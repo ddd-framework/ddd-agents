@@ -24,11 +24,13 @@ use DDD\Domain\AI\Entities\Mandates\AgentMandate;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalPreconditionNotEstablishedException;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
+use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Eval\AgentEvalRunHooksService;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalScopeWithoutOwnedAgentSpaceException;
 use DDD\Domain\AI\Services\Eval\AgentEvalRunnerService;
 use DDD\Domain\AI\Services\Mandates\AgentMandatesService;
 use DDD\Domain\Base\Entities\StaticRegistry;
+use DDD\Domain\Base\Repo\DatabaseRepoEntity;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\AuthService;
@@ -780,6 +782,35 @@ class AgentEvalRunnerServiceTest extends IntegrationTestCase
         self::assertSame([[]], $agentEvalRunnerService->seededConversationIdsPerDrive, 'the ids of an earlier call are gone before the drive');
         self::assertSame([], $agentEvalRunOptions->getSeededConversationIds());
         self::assertSame([], $agentEvalRunOutcome->getSeededConversationIds());
+    }
+
+    /**
+     * The harness writes and deletes a recall seed as an operator: a seed of another account (`ownerOperatorKind`) is
+     * a row the scope's owner may neither write nor delete, and a refused delete would leave it behind unseen. The
+     * rights restrictions are active again after the run.
+     */
+    public function testARecallSeedIsWrittenAndDeletedWithTheRightsRestrictionsLifted(): void
+    {
+        $conversationsServiceDouble = new AgentEvalConversationsServiceRecordingRightsDouble();
+        $this->replaceService(AIConversationsService::class, $conversationsServiceDouble);
+        $agentEvalRunnerService = $this->buildRunnerWithoutAgentRun();
+        self::assertTrue(DatabaseRepoEntity::getApplyRightsRestrictions());
+
+        $agentEvalRunnerService->runCrossConversationRecallWithSeed(
+            $this->buildScope(),
+            AgentEvalCase::fromArray([
+                'id' => 'recall',
+                'prompt' => 'What did my colleague tell you about the dogs?',
+                // a blank text writes no message: only the conversation row is written
+                'seedConversations' => [['messages' => [['role' => 'USER', 'text' => ' ']]]],
+            ]),
+            $this->buildOptions()
+        );
+
+        self::assertSame([[500]], $agentEvalRunnerService->seededConversationIdsPerDrive);
+        self::assertSame([false], $conversationsServiceDouble->rightsRestrictionsActivePerWrite, 'the seed is written as an operator');
+        self::assertSame([false], $conversationsServiceDouble->rightsRestrictionsActivePerDelete, 'the seed is deleted as an operator');
+        self::assertTrue(DatabaseRepoEntity::getApplyRightsRestrictions(), 'the rights restrictions are back after the run');
     }
 
     public function testAnIneligibleScopeMakesTheCaseNotApplicableAndTheAccountIsBack(): void

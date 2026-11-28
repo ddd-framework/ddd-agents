@@ -1381,7 +1381,9 @@ class AgentEvalRunnerService extends Service
     }
 
     /**
-     * Deletes the seeded conversations (their messages go with them); best effort: a cleanup never masks the result.
+     * Deletes the seeded conversations (their messages go with them) as the harness, an operator: with the rights
+     * restrictions lifted, because a seed of another account (`ownerOperatorKind`) is a row the scope's owner may not
+     * delete, and a refused delete would leave it behind without a word. Best effort: a cleanup never masks the result.
      *
      * @param AIConversations $seededConversations
      * @return void
@@ -1390,19 +1392,26 @@ class AgentEvalRunnerService extends Service
     {
         /** @var AIConversationsService $aIConversationsService */
         $aIConversationsService = DDDService::instance()->getService(AIConversationsService::class);
-        foreach ($seededConversations->getElements() as $seededConversation) {
-            try {
-                $aIConversationsService->delete($seededConversation);
-            } catch (Throwable) {
-                // best effort, see the docblock
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            foreach ($seededConversations->getElements() as $seededConversation) {
+                try {
+                    $aIConversationsService->delete($seededConversation);
+                } catch (Throwable) {
+                    // best effort, see the docblock
+                }
             }
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
     }
 
     /**
      * Stores a conversation of the scope with the given text messages, each embedded at once (the embedding is what the
      * recall search ranks on), marked as seeded evaluation history so it stays findable. Blank texts are skipped; a
-     * role other than ASSISTANT is the owner's.
+     * role other than ASSISTANT is the owner's. The conversation and its messages are written as the harness, an
+     * operator, with the rights restrictions lifted: a seed of another account (`$ownerAccountId`, `ownerOperatorKind`)
+     * is a row the scope's owner may not write.
      *
      * @param AgentEvalScope $agentEvalScope
      * @param array<int, array<string, mixed>> $messageBlocks each `{role, text}`
@@ -1430,24 +1439,29 @@ class AgentEvalRunnerService extends Service
         $seedRunSettings->evalSeededHistory = true;
         $conversation->runSettings = $seedRunSettings;
         $conversation->budgetBypass = $this->isConsoleBudgetBypassGranted();
-        $this->storeAssembledConversation($conversation, $agentEvalScope);
-        $messagesService = $this->getMessagesService();
-        $indexInConversation = 0;
-        foreach ($messageBlocks as $messageBlock) {
-            $text = trim((string)($messageBlock['text'] ?? ''));
-            if ($text === '') {
-                continue;
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $this->storeAssembledConversation($conversation, $agentEvalScope);
+            $messagesService = $this->getMessagesService();
+            $indexInConversation = 0;
+            foreach ($messageBlocks as $messageBlock) {
+                $text = trim((string)($messageBlock['text'] ?? ''));
+                if ($text === '') {
+                    continue;
+                }
+                $isAssistant = strtoupper((string)($messageBlock['role'] ?? 'USER')) === 'ASSISTANT';
+                $message = AIConversationMessage::newInstance();
+                $message->aiConversationId = (int)$conversation->id;
+                $message->role = $isAssistant ? AIConversationMessage::ROLE_ASSISTANT : AIConversationMessage::ROLE_USER;
+                $message->authorType = $isAssistant ? AIConversationMessage::AUTHOR_ASSISTANT : AIConversationMessage::AUTHOR_USER;
+                $message->messageType = AIConversationMessage::MESSAGE_TEXT;
+                $message->message = $text;
+                $message->indexInConversation = $indexInConversation++;
+                $message->update();
+                $messagesService->embedMessage($message, async: false);
             }
-            $isAssistant = strtoupper((string)($messageBlock['role'] ?? 'USER')) === 'ASSISTANT';
-            $message = AIConversationMessage::newInstance();
-            $message->aiConversationId = (int)$conversation->id;
-            $message->role = $isAssistant ? AIConversationMessage::ROLE_ASSISTANT : AIConversationMessage::ROLE_USER;
-            $message->authorType = $isAssistant ? AIConversationMessage::AUTHOR_ASSISTANT : AIConversationMessage::AUTHOR_USER;
-            $message->messageType = AIConversationMessage::MESSAGE_TEXT;
-            $message->message = $text;
-            $message->indexInConversation = $indexInConversation++;
-            $message->update();
-            $messagesService->embedMessage($message, async: false);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
         return $conversation;
     }

@@ -92,7 +92,7 @@ children of kind `toolsCase`; "runner" = `AgentEvalRunnerService`.
 | `forbiddenSkills` | string or list | `[]` | eval-selection: fails when one of them was loaded, also beside the expected skill |
 | `expectPlan` | `direct` or `required` | none | eval-tools on a stored run: the plan-dynamics verdict (`planOnDirect`, `missingOnRequired`); reported, not judged |
 | `expectMentions` | list of strings | `[]` | eval-recall: every entry must appear in the final answer (case-insensitive) |
-| `seedConversations` | list of `{messages: [{role, text}]}` | `[]` | eval-recall: the past conversations stored and embedded before the drive; `role` `ASSISTANT` (any case) = the agent, else the owner; blank texts skipped |
+| `seedConversations` | list of `{messages: [{role, text}], agentSpaceId?, ownerOperatorKind?}` | `[]` | eval-recall: the past conversations stored and embedded before the drive; `role` `ASSISTANT` (any case) = the agent, else the owner; blank texts skipped. `agentSpaceId` (an id or `{{ref:agentSpace:<name>}}`, `resolveAgentSpaceReference()`) stores the seed in another space, `ownerOperatorKind` (`resolveSeedOwnerAccountId()`) gives it to another account; both hooks of `AgentEvalRunHooksService`. The harness writes and deletes every seed with the rights restrictions lifted, so a seed the scope's owner may not write (another account's) is stored and cleaned up all the same |
 | `goal`, `userFacts`, `successRubric`, `runSettings`, `contextRetentionSettings`, `compactionSettings` | see [the judged flavor's keys](#the-judged-flavors-keys) | | judged flavor |
 
 A case that does not apply to its space (space not eligible, an expected skill or tool the catalog knows but the space

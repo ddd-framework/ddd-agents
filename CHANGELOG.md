@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.13
+
+- **Recall seeds of another account.** The eval harness writes and deletes the `seedConversations` of a recall case
+  with the rights restrictions lifted (`AgentEvalRunnerService::seedPersistedConversation()`,
+  `deleteSeededConversations()`; the previous state is restored in a `finally`), so a seed with `ownerOperatorKind`
+  (another account) is stored and cleaned up under a host whose conversation writes are restricted to the own account.
+  Before, the write was refused and the delete failed silently. The drive itself runs under the owner's rights as
+  before. Skill reference `evaluation-fixtures.md` names `agentSpaceId`, `ownerOperatorKind` and the operator write.
+
 ## 0.11.12
 
 - **Conversation search across every readable agent space.** `searchConversations`, `readConversation` (also with
