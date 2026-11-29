@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Drives\AgentDriveFiles;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMounts;
 use DDD\Domain\AI\Entities\Drives\AgentConnectionItemReference;
+use DDD\Domain\AI\Entities\Drives\AgentConnectionItemReferences;
 use DDD\Domain\AI\Entities\Drives\AgentDrivePath;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSaveRefusals;
 use DDD\Domain\Common\Entities\Files\Sources\FileReference;
@@ -278,6 +279,39 @@ class AgentDriveStoresService extends Service
             }
         }
         return null;
+    }
+
+    /**
+     * Whether the reference names an item of a connected drive (`external/<id>` of a resolver whose references are
+     * connection items): such a file never reaches the sandbox, several are read with one readDocuments call.
+     */
+    public function isConnectionItemReference(string $reference): bool
+    {
+        foreach ($this->agentDriveReferenceResolvers as $agentDriveReferenceResolver) {
+            if (!$agentDriveReferenceResolver instanceof AgentConnectionItemReferenceResolver) {
+                continue;
+            }
+            $referencePrefix = $agentDriveReferenceResolver->getReferencePrefix();
+            if ($referencePrefix !== '' && str_starts_with($reference, $referencePrefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The items of the call's connected drives that carry this bare provider id (every resolver that can tell); empty = none known */
+    public function findConnectionItemsOfProviderItem(string $providerItemId, AgentToolCallProvenance $callProvenance): AgentConnectionItemReferences
+    {
+        $agentConnectionItemReferences = new AgentConnectionItemReferences();
+        foreach ($this->agentDriveReferenceResolvers as $agentDriveReferenceResolver) {
+            if (!$agentDriveReferenceResolver instanceof AgentConnectionProviderItemResolver) {
+                continue;
+            }
+            foreach ($agentDriveReferenceResolver->findConnectionItemsOfProviderItem($providerItemId, $callProvenance)->getElements() as $agentConnectionItemReference) {
+                $agentConnectionItemReferences->add($agentConnectionItemReference);
+            }
+        }
+        return $agentConnectionItemReferences;
     }
 
     protected function resolveReferenceOfResolver(AgentDriveMounts $agentDriveMounts, string $argument, string $normalizedArgument): ?AgentDrivePath

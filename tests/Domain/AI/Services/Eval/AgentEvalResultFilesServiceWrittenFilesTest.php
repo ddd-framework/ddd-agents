@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Eval;
 
+use DDD\Domain\AI\Services\Eval\AgentEvalResultFilesService;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRow;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRows;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunSummary;
@@ -151,6 +152,18 @@ class AgentEvalResultFilesServiceWrittenFilesTest extends AgentEvalResultFilesTe
         self::assertSame('all', $agentEvalResultFilesService->getScopeTagOfToolsRun(null, ''));
         self::assertSame('2026-07-13_205441-OPENAI.GPT6_LUNA-all', $agentEvalResultFilesService->getToolsRunName($startedAtTimestamp, 'OPENAI.GPT6_LUNA', 'all'));
         self::assertSame('2026-07-13_205441-default-case-x', $agentEvalResultFilesService->getToolsRunName($startedAtTimestamp, null, 'case-x'));
+        // many cases in --case: the folder name stays below the limit and differs for another case list
+        $caseIds = [];
+        for ($caseNumber = 1; $caseNumber <= 8; $caseNumber++) {
+            $caseIds[] = 'routing.someLongCaseName' . $caseNumber . '.noShellWrite.de';
+        }
+        $eightCases = 'case-' . implode('_', $caseIds);
+        $longRunName = $agentEvalResultFilesService->getToolsRunName($startedAtTimestamp, null, $eightCases);
+        self::assertSame(AgentEvalResultFilesService::MAXIMUM_TOOLS_RUN_NAME_LENGTH, strlen($longRunName));
+        self::assertStringStartsWith('2026-07-13_205441-default-case-routing.someLongCaseName1', $longRunName);
+        self::assertMatchesRegularExpression('/-[0-9a-f]{' . AgentEvalResultFilesService::TOOLS_RUN_NAME_HASH_LENGTH . '}$/', $longRunName);
+        self::assertNotSame($longRunName, $agentEvalResultFilesService->getToolsRunName($startedAtTimestamp, null, $eightCases . '_routing.oneMore.de'));
+        self::assertSame($longRunName, $agentEvalResultFilesService->getToolsRunName($startedAtTimestamp, null, $eightCases), 'the same run, the same folder');
         self::assertSame($this->resultsDirectory . '/2026-07-13_205441-default-all', $agentEvalResultFilesService->getToolsRunDirectory('2026-07-13_205441-default-all'));
         self::assertSame($this->resultsDirectory . '/2026-07-13_205441-default-all.json', $agentEvalResultFilesService->getToolsRunFile('2026-07-13_205441-default-all'));
         self::assertSame('catalog.last-7-days_ber.json', $agentEvalResultFilesService->getCaseFileNameOfToolsRun('catalog.last-7-days/über', 0));

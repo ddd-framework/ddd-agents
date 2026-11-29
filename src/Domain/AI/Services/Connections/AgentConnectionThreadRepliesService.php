@@ -15,6 +15,7 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Listeners\Conversations\AIConversationSettledOwnerTurnListener;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
+use DDD\Domain\AI\Services\Eval\EvalOutboundRecipientsService;
 use DDD\Infrastructure\Services\DDDService;
 use Throwable;
 
@@ -60,6 +61,10 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
         if (!$chatAdapter instanceof ChatAgentConnectionAdapter) {
             return;
         }
+        if ($this->isBlockedByEvalOutboundGuard($conversation, $agentConnection, $agentConnectionThread)) {
+            // recorded on the issues channel by the guard; an eval run's answer never reaches a real chat
+            return;
+        }
         /** @var AIConversationMessagesService $aIConversationMessagesService */
         $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
         $messagesByIndex = [];
@@ -97,6 +102,33 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
             );
             $agentConnectionThread->postedUpToMessageIndex = $postedUpToIndex;
         }
+    }
+
+    /**
+     * Whether the eval outbound guard ({@see EvalOutboundRecipientsService}) refuses the thread's channel: in eval
+     * context (the conversation belongs to an eval run tree, or an eval account owns it) a real chat channel has no
+     * test sink. The FAKE provider reaches nobody and is not asked.
+     */
+    protected function isBlockedByEvalOutboundGuard(AIConversation $conversation, AgentConnection $agentConnection, AgentConnectionThread $agentConnectionThread): bool
+    {
+        if ($agentConnection->provider === AgentConnection::PROVIDER_FAKE) {
+            return false;
+        }
+        $evalOutboundRecipientsService = $this->getEvalOutboundRecipientsService();
+        return $evalOutboundRecipientsService->checkRecipientWithoutTestSink(
+            EvalOutboundRecipientsService::CHANNEL_CHAT_POST,
+            'chat channel ' . $agentConnectionThread->externalChannelId,
+            isset($conversation->accountId) ? (int)$conversation->accountId : null,
+            null,
+            $evalOutboundRecipientsService->isConversationOfAnEvalRunTree($conversation)
+        )->isBlocked();
+    }
+
+    protected function getEvalOutboundRecipientsService(): EvalOutboundRecipientsService
+    {
+        /** @var EvalOutboundRecipientsService $evalOutboundRecipientsService */
+        $evalOutboundRecipientsService = DDDService::instance()->getService(EvalOutboundRecipientsService::class);
+        return $evalOutboundRecipientsService;
     }
 
     protected function markAnswerOwedAgain(AgentConnectionThread $agentConnectionThread): void

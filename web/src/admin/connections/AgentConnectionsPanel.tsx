@@ -26,6 +26,7 @@ import {
   AGENT_CONNECTIONS_PAGE_SURFACE,
   type AgentConnectionDriveSelection,
   type AgentConnectionLevelsRequest,
+  type AgentConnectionReconnectRequest,
   type AgentConnectionsOAuthAdapter,
   type AgentConnectReturn,
   isAgentConnectCancelledReason,
@@ -113,6 +114,14 @@ export interface AgentConnectionsPanelProps {
   /** A request to open the levels drawer of a connection (a deep link); handled once the list is loaded. */
   levelsRequest?: AgentConnectionLevelsRequest | null;
   onLevelsRequestHandled?: () => void;
+  /**
+   * A request to reconnect a connection (the deep link `?connection=<id>&reconnect=1`, e.g. "Reconnect" of a screen that
+   * found the connection expired): once the list is loaded the panel scrolls to the connection and starts its
+   * reconnect once; `onReconnectRequestHandled` then lets the host drop the parameters, so a reload does not start it
+   * again.
+   */
+  reconnectRequest?: AgentConnectionReconnectRequest | null;
+  onReconnectRequestHandled?: () => void;
   /** False: no "Drives and folders" (a host that does not mount the drive routes). Default true. */
   driveRoots?: boolean;
   /** The connection whose drives and folders are open, when the host keeps it (the URL); with it pass the callback. */
@@ -153,7 +162,7 @@ const LastUsedCell = ({ lastUsedAt }: { lastUsedAt: string | null | undefined })
 
 interface PanelContentProps extends Pick<
   AgentConnectionsPanelProps,
-  "scope" | "connectProviders" | "urlStateAdapter" | "displayMode" | "onDisplayModeChange" | "tableView" | "levelsRequest" | "onLevelsRequestHandled" | "driveRoots" | "selectedDrive" | "onSelectedDriveChange" | "isItemSearchAvailable" | "isSharedDrivesSectionAvailable" | "renderFrame" | "className"
+  "scope" | "connectProviders" | "urlStateAdapter" | "displayMode" | "onDisplayModeChange" | "tableView" | "levelsRequest" | "onLevelsRequestHandled" | "reconnectRequest" | "onReconnectRequestHandled" | "driveRoots" | "selectedDrive" | "onSelectedDriveChange" | "isItemSearchAvailable" | "isSharedDrivesSectionAvailable" | "renderFrame" | "className"
 > {
   connections: AgentConnectionSummary[];
   connectableProviders: readonly string[];
@@ -176,6 +185,8 @@ const PanelContent = ({
   tableView = true,
   levelsRequest: hostLevelsRequest = null,
   onLevelsRequestHandled,
+  reconnectRequest = null,
+  onReconnectRequestHandled,
   driveRoots = true,
   selectedDrive: hostSelectedDrive,
   onSelectedDriveChange,
@@ -296,6 +307,28 @@ const PanelContent = ({
       notify.submitError(toFormSubmitError(error, t("Google could not be connected")));
     }
   };
+
+  // A reconnect request of the host (the deep link `?connection=<id>&reconnect=1`): once the list is there, scroll to
+  // the connection and start its reconnect once; the host then drops the parameters (a reload starts nothing).
+  const startedReconnectOf = useRef<number | null>(null);
+  useEffect(() => {
+    if (!isSuccess || reconnectRequest === null || startedReconnectOf.current === reconnectRequest.connectionId) return;
+    startedReconnectOf.current = reconnectRequest.connectionId;
+    onReconnectRequestHandled?.();
+    const connection = connections.find((candidate) => candidate.connectionId === reconnectRequest.connectionId) ?? null;
+    if (connection === null) {
+      notify.error(t("This connection is not in your list."));
+      return;
+    }
+    if (typeof document !== "undefined") document.querySelector(`[data-connection-id="${connection.connectionId}"]`)?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    if (!writesAllowed || !canManageAgentConnection(connection, viewer) || connection.provider !== "GOOGLE" || !isOAuthAvailable) {
+      notify.error(t("This connection cannot be reconnected here."));
+      return;
+    }
+    void handleReconnect(connection);
+    // handleReconnect is a plain function of this render; the request and the list decide when it runs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSuccess, reconnectRequest, connections, onReconnectRequestHandled, writesAllowed, viewer, isOAuthAvailable, t]);
 
   const handlersFor = (connection: AgentConnectionSummary): AgentConnectionActionHandlers => ({
     onChangeLevels: () => setLevelsId(connection.connectionId),

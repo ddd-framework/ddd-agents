@@ -77,11 +77,26 @@ class AgentConnectionDriveRootSpacesTest extends UnitTestCase
     {
         self::assertSame(AgentConnectionDriveRoot::KIND_SHARED_DRIVE, $this->attachRoot('drive-1')->rootKind, 'the root item of a shared drive carries its own drive id');
         self::assertSame(AgentConnectionDriveRoot::KIND_FOLDER, $this->attachRoot('root-a')->rootKind);
-        self::assertSame(AgentConnectionDriveRoot::KIND_FILE, $this->attachRoot('file-1')->rootKind);
+        self::assertSame(AgentConnectionDriveRoot::KIND_FILE, AgentConnectionDriveRoot::kindOfDriveItem((new FakeAgentConnectionAdapter())->getDriveItem('file-1')));
         self::assertStringContainsString('SHARED_DRIVE', (string)$this->driveReleasesService->recordingActionsService->recordedActions[0]->outcomeText);
         $subFolderOfASharedDrive = (new FakeAgentConnectionAdapter())->getDriveItem('root-a');
         $subFolderOfASharedDrive->driveId = 'drive-1';
         self::assertSame(AgentConnectionDriveRoot::KIND_FOLDER, AgentConnectionDriveRoot::kindOfDriveItem($subFolderOfASharedDrive), 'a folder inside a shared drive is a folder');
+    }
+
+    public function testOnlyAFolderOrASharedDriveIsAttachedAsARoot(): void
+    {
+        $recordedActionCount = count($this->driveReleasesService->recordingActionsService->recordedActions);
+        try {
+            $this->attachRoot('file-1');
+            self::fail('a single file is never a root');
+        } catch (AgentConnectionRefusedException $refused) {
+            self::assertStringContainsString('"Offer.pdf" is a file', $refused->getMessage());
+        }
+        self::assertSame(0, $this->driveReleasesService->findRootsOfConnection($this->agentConnection, true)->count(), 'nothing is stored');
+        self::assertCount($recordedActionCount, $this->driveReleasesService->recordingActionsService->recordedActions, 'nothing is recorded');
+        self::assertSame(AgentConnectionDriveRoot::KIND_SHARED_DRIVE, $this->attachRoot('drive-1')->rootKind);
+        self::assertSame(AgentConnectionDriveRoot::KIND_FOLDER, $this->attachRoot('sub-a')->rootKind);
     }
 
     public function testARootStoredWithoutAKindGetsItWhenAPersonListsTheRoots(): void

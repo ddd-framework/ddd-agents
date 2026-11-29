@@ -31,6 +31,7 @@ import {
 } from "./skill-catalog-tree";
 import { SKILL_ROW_GRID_CLASS_NAME, SKILL_ROW_WITH_LOADS_GRID_CLASS_NAME, SkillTreeRowView } from "./SkillTreeRowView";
 import { describeSkillPurposeText } from "./skill-purpose-texts";
+import { SkillLoadSourcesPanel } from "./SkillLoadSourcesPanel";
 import { SkillPurposesPanel } from "./SkillPurposesPanel";
 import { ToolSchemaDrawer } from "./ToolSchemaDrawer";
 
@@ -532,6 +533,7 @@ export const AgentSkillCatalogScreen = ({
         <NoteList notes={loadNotes} />
       </div>
       {catalog.totals && <SkillCatalogTotalsCard totals={catalog.totals} />}
+      <SkillLoadSourcesPanel api={api} period={period} />
 
       <div className="flex flex-wrap items-center gap-3">
         <SearchField

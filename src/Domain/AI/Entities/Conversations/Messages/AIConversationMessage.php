@@ -51,6 +51,8 @@ use DDD\Domain\Base\Repo\DB\Database\DatabaseColumn;
 use DDD\Domain\Base\Repo\DB\Database\DatabaseVirtualColumn;
 use DDD\Infrastructure\Base\DateTime\Date;
 use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Reflection\ReflectionClass;
+use DDD\Infrastructure\Reflection\ReflectionProperty;
 use DDD\Domain\Base\Repo\DB\Database\DatabaseIndex;
 use DDD\Domain\Base\Repo\DB\Database\FullTextMode;
 use DDD\Infrastructure\Traits\Serializer\Attributes\DontPersistProperty;
@@ -170,6 +172,25 @@ class AIConversationMessage extends Entity
         }
         $text = self::normalizeMangledPreCallMessageToSentinel($text);
         return trim(str_replace(self::PRE_CALL_MESSAGE_MARKER, '', $text));
+    }
+
+    /**
+     * The message text is plain text, never markup: a request body hydrates it verbatim. The request hydration runs
+     * every body string through the HTML purifier, which drops anything that looks like a tag, so an owner's
+     * `drive pin drivespaces/<folder>/<file>` reached the model as `drivespaces//`. Every reader escapes the text
+     * (the web renders it as text, the HTML transcript escapes it), so nothing interprets it as HTML.
+     */
+    public function setPropertyFromObject(
+        \ReflectionProperty|ReflectionProperty &$property,
+        mixed &$value,
+        $throwErrors = true,
+        ?ReflectionClass $reflectionClass = null,
+        bool $sanitizeInput = false
+    ): void {
+        if ($sanitizeInput && $property->name === 'message') {
+            $sanitizeInput = false;
+        }
+        parent::setPropertyFromObject($property, $value, $throwErrors, $reflectionClass, $sanitizeInput);
     }
 
     /**

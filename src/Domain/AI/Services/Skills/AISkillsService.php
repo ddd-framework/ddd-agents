@@ -70,7 +70,7 @@ class AISkillsService extends Service
         'description', 'shortDescription', 'decisionCriteria', 'salesTriggers', 'nonEvictable', 'preloadedOnImagePlaceholder', 'requiredFeatureFlags',
         'anyOfRequiredFeatureFlags', 'requiresVisionCapabilities', 'requiredAccountRights', 'requiresAccountBillingAccess',
         'isSubSkill', 'subSkillNames', 'onlyUnderPurposeNames', 'notUnderPurposeNames', 'preloadOnWidgetTypes',
-        'providesWidgetTypes', 'onlyOnInitiatorTypes', 'turnMinimumSteps', 'subSkillOf',
+        'providesWidgetTypes', 'onlyOnInitiatorTypes', 'turnMinimumSteps', 'subSkillOf', 'baseSubSkillCandidateNames',
     ];
 
     /**
@@ -247,6 +247,8 @@ class AISkillsService extends Service
         $skill->isBaseSkill = !$skill->isSubSkill && in_array($skillName, $this->getConfiguredBaseSkillNames(), true);
         if ($skill->isBaseSkill) {
             $skill->nonEvictable = true;
+            // the sub-skills the base skill's own preload pass asks over (no hierarchy edge, see AISkill)
+            $skill->baseSubSkillCandidateNames = array_values(array_unique(array_map('strval', (array)($frontmatter['baseSubSkillCandidateNames'] ?? []))));
         }
         // A placeholder skill (frontmatter): no catalog line, loaded when an earlier tool picture's placeholder is in view
         $skill->isPreloadedOnImagePlaceholder = !$skill->isSubSkill && (bool)($frontmatter['preloadedOnImagePlaceholder'] ?? false);

@@ -6,8 +6,15 @@ namespace DDD\Tests\Agents\Presentation\Mcp\AI;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFile;
+use DDD\Domain\AI\Entities\Documents\AgentDocumentSettings;
+use DDD\Domain\AI\Entities\Drives\AgentConnectionItemReference;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFiles;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFindAnswer;
+use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
+use DDD\Domain\AI\Entities\Drives\AgentDriveMounts;
 use DDD\Domain\AI\Services\Documents\AgentDocumentTextExtractionService;
+use DDD\Domain\AI\Services\Drives\AgentConnectionItemReferenceResolver;
+use DDD\Domain\AI\Services\Drives\AgentDriveReferenceResolver;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFilesFindRequestDto;
@@ -41,9 +48,13 @@ class AgentDriveFindActionLinesTest extends UnitTestCase
             $agentDriveFindAnswer->hits->add($fileHit);
         }
         $agentDriveMCPPackage = new class () extends AgentFilesMCPPackage {
-            public function addActionLinesForTest(AgentDriveFindAnswer $agentDriveFindAnswer, AgentDriveStoresService $agentDriveStoresService): void
+            public function addActionLinesForTest(AgentDriveFindAnswer $agentDriveFindAnswer, AgentDriveStoresService $agentDriveStoresService, ?string $query = null): void
             {
-                $this->addActionLines($agentDriveFindAnswer, new AgentDriveFilesFindRequestDto(), $agentDriveStoresService, new AgentDocumentTextExtractionService(), AgentToolCallProvenance::forEvalHarness(null));
+                $requestDto = new AgentDriveFilesFindRequestDto();
+                if ($query !== null) {
+                    $requestDto->query = $query;
+                }
+                $this->addActionLines($agentDriveFindAnswer, $requestDto, $agentDriveStoresService, new AgentDocumentTextExtractionService(), AgentToolCallProvenance::forEvalHarness(null));
             }
         };
         $agentDriveMCPPackage->addActionLinesForTest($agentDriveFindAnswer, $agentDriveStoresService);
@@ -57,7 +68,15 @@ class AgentDriveFindActionLinesTest extends UnitTestCase
 
         $agentDriveFindAnswer = new AgentDriveFindAnswer();
         $agentDriveMCPPackage->addActionLinesForTest($agentDriveFindAnswer, $agentDriveStoresService);
-        self::assertSame(['Nothing found: try another term once, or list the folder with listFiles.'], $agentDriveFindAnswer->lines);
+        self::assertSame(['Nothing found: try another term once, or list the folder with listFiles. If that finds nothing either, the file is not here: say so and stop searching.'], $agentDriveFindAnswer->lines);
+
+        $agentDriveFindAnswer = new AgentDriveFindAnswer();
+        $agentDriveMCPPackage->addActionLinesForTest($agentDriveFindAnswer, $agentDriveStoresService, 'Gehaltsliste');
+        self::assertSame(['Nothing found: try another term once, or list the folder with listFiles. If that finds nothing either, the file is not here: say so and stop searching.'], $agentDriveFindAnswer->lines, 'one word: no one-word hint');
+
+        $agentDriveFindAnswer = new AgentDriveFindAnswer();
+        $agentDriveMCPPackage->addActionLinesForTest($agentDriveFindAnswer, $agentDriveStoresService, 'Gehaltsliste 2026');
+        self::assertSame(['Nothing found: no file holds all these words. Search again ONCE with ONE word (the most telling one), or list the folder with listFiles. If that finds nothing either, the file is not here: say so and stop searching.'], $agentDriveFindAnswer->lines, 'several words: one-word hint with a stop');
 
         $agentDriveFindAnswer = new AgentDriveFindAnswer();
         $agentDriveFindAnswer->continuation = 'more';
@@ -93,6 +112,60 @@ class AgentDriveFindActionLinesTest extends UnitTestCase
         return $agentDriveFile;
     }
 
+    public function testManyFilesOfAConnectedDriveGoToOneReadDocumentsCallNotToTheSandbox(): void
+    {
+        $agentDriveStoresService = new AgentDriveStoresService();
+        $agentDriveStoresService->setAgentDriveStores([new InMemoryAgentDriveStore()]);
+        $agentDriveStoresService->setAgentDriveReferenceResolvers([new class () implements AgentDriveReferenceResolver, AgentConnectionItemReferenceResolver {
+            public function getReferencePrefix(): string
+            {
+                return 'external/';
+            }
+
+            public function findMountOfReference(AgentDriveMounts $agentDriveMounts, int $itemId): ?AgentDriveMount
+            {
+                return null;
+            }
+
+            public function resolveConnectionItemReference(string $reference, AgentToolCallProvenance $callProvenance): ?AgentConnectionItemReference
+            {
+                return null;
+            }
+        }]);
+        $agentDriveFindAnswer = new AgentDriveFindAnswer();
+        for ($invoiceNumber = 1; $invoiceNumber <= 5; $invoiceNumber++) {
+            $fileHit = $this->buildHit('drivespaces/Vertrieb/Rechnungen 2026/R-0' . $invoiceNumber . '.pdf', 'external/2' . $invoiceNumber, false);
+            $agentDriveFindAnswer->hits->add($fileHit);
+        }
+        $agentDriveMCPPackage = new class () extends AgentFilesMCPPackage {
+            public int $maxDocumentsPerRead = 3;
+
+            public function addActionLinesForTest(AgentDriveFindAnswer $agentDriveFindAnswer, AgentDriveStoresService $agentDriveStoresService): void
+            {
+                $this->addActionLines($agentDriveFindAnswer, new AgentDriveFilesFindRequestDto(), $agentDriveStoresService, new AgentDocumentTextExtractionService(), AgentToolCallProvenance::forEvalHarness(null));
+            }
+
+            protected function readDocumentSettings(): AgentDocumentSettings
+            {
+                return AgentDocumentSettings::fromConfigNode(['maxDocumentsPerRead' => $this->maxDocumentsPerRead]);
+            }
+        };
+
+        $agentDriveMCPPackage->addActionLinesForTest($agentDriveFindAnswer, $agentDriveStoresService);
+        $answerText = implode("\n", $agentDriveFindAnswer->lines);
+
+        self::assertStringNotContainsString('Agent.Sandbox.Shell', $answerText, 'the sandbox does not reach a connected drive');
+        self::assertStringNotContainsString('drive get', $answerText);
+        self::assertStringContainsString('Computing over these 5 .pdf files of a connected drive (sums, counts, fields): ONE readDocuments {"paths": ["external/21","external/22","external/23"]} and the rest in further calls of up to 3, never readDocument per file', $answerText);
+
+        $ownDriveHits = new AgentDriveFiles();
+        for ($invoiceNumber = 1; $invoiceNumber <= 4; $invoiceNumber++) {
+            $ownDriveHit = $this->buildHit('invoices/R' . $invoiceNumber . '.pdf', 'drive/3' . $invoiceNumber, false);
+            $ownDriveHits->add($ownDriveHit);
+        }
+        self::assertStringStartsWith('Computing over these 4 .pdf files (sums, counts, fields): Agent.Sandbox.Shell', (string)AgentFilesMCPPackage::buildSandboxHint($ownDriveHits), 'own-drive files still go to the sandbox');
+    }
+
     public function testAQueryThatNamesAMountPointsToListingIt(): void
     {
         $agentDriveMounts = new \DDD\Domain\AI\Entities\Drives\AgentDriveMounts();
@@ -117,5 +190,21 @@ class AgentDriveFindActionLinesTest extends UnitTestCase
             AgentFilesMCPPackage::buildMountNameHint('Vertrieb', $agentDriveMounts, $agentDrivePlaceLines),
             'the identity line of the search names drive, connection and account'
         );
+    }
+
+    public function testTheNextStepsGoBySheetsPicturesAndDocuments(): void
+    {
+        $fileHits = new \DDD\Domain\AI\Entities\Drives\AgentDriveFiles();
+        foreach ([['Pipeline', 'external/18', AgentFilesMCPPackage::CONTENT_TYPE_GOOGLE_SHEET], ['Logo.png', 'external/22', 'image/png'], ['Plan.pdf', 'external/20', 'application/pdf']] as [$name, $reference, $contentType]) {
+            $fileHit = $this->buildHit($name, $reference, false);
+            $fileHit->contentType = $contentType;
+            $fileHits->add($fileHit);
+        }
+        $lines = AgentFilesMCPPackage::buildNextStepLines($fileHits);
+        self::assertSame('Next, in ONE round: readDocument per file (external/20) as parallel calls.', $lines[0]);
+        self::assertStringStartsWith('Google Sheets (external/18): their figures and rows with describeSpreadsheet', $lines[1]);
+        self::assertStringContainsString('readSheetRange {"itemId": "external/18", "range": …}', $lines[1], 'the sheet call names the reference that resolves the connection');
+        self::assertStringStartsWith('Pictures (external/22): into a document or deck: copyFiles into the workspace', $lines[2]);
+        self::assertSame('To show them: showFiles {"paths": ["external/18","external/22","external/20"]}.', $lines[3]);
     }
 }

@@ -242,3 +242,42 @@ export interface AgentSkillLoadCountsResponse {
   isLoadCountDataAvailable?: boolean;
   loadCounts?: AgentSkillLoadCounts | null;
 }
+
+/** How one skill came into conversations in a period, by source (`AISkillCatalogSkillLoadSource`). */
+export interface AgentSkillLoadSource {
+  skillName: string;
+  /** Applied preloads of the decision model's first pass. */
+  preloadCount?: number;
+  /** Applied preloads of a follow-up pass (a sub-skill under a preloaded root). */
+  subPassPreloadCount?: number;
+  /** Calls of the skill-loading tool that named the skill: loads the chat model asked for itself. */
+  modelLoadCount?: number;
+  /** Turns that preloaded the skill and used a tool of a preloaded skill. */
+  preloadUsedCount?: number;
+  /** Turns that preloaded the skill and used none. */
+  preloadUnusedCount?: number;
+}
+
+/** The loads of a period by source (`AISkillCatalogSkillLoadSources`, an object set), with the preload outcomes. */
+export interface AgentSkillLoadSources {
+  /** The skills, the most loaded by the chat model first. */
+  elements?: readonly AgentSkillLoadSource[] | null;
+  countedEventCount?: number;
+  /** True: the period holds more rows than one read counts; the newest were counted. */
+  isTruncated?: boolean;
+  preloadUsedTurnCount?: number;
+  preloadUnusedTurnCount?: number;
+  /** The share of the preloading turns that used the preload (0…1); null without one. */
+  preloadUsedShare?: number | null;
+  /** False: the chat model's own loads could not be counted on this database. */
+  isModelLoadCountAvailable?: boolean;
+}
+
+/** `GET {prefix}/skillLoadSources`. */
+export interface AgentSkillLoadSourcesResponse {
+  rangeFrom?: string;
+  rangeTo?: string;
+  /** False: the turn events could not be read on this database. */
+  isLoadSourceDataAvailable?: boolean;
+  loadSources?: AgentSkillLoadSources | null;
+}

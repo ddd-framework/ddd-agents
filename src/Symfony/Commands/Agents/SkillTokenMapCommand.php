@@ -7,6 +7,8 @@ namespace DDD\Symfony\Commands\Agents;
 use DDD\Domain\AI\Entities\Skills\Catalog\Costs\AISkillLoadCost;
 use DDD\Domain\AI\Entities\Skills\Catalog\Costs\AISkillLoadCostRow;
 use DDD\Domain\AI\Entities\Skills\Catalog\Costs\AISkillLoadCostRows;
+use DDD\Domain\AI\Entities\Skills\Catalog\Costs\AISkillPurposeLoadCost;
+use DDD\Domain\AI\Entities\Skills\Catalog\Costs\AISkillPurposeLoadCosts;
 use DDD\Domain\AI\Entities\Skills\Catalog\Costs\AISkillSharedPackage;
 use DDD\Domain\AI\Entities\Skills\Catalog\Costs\AISkillSignatureCost;
 use DDD\Domain\AI\Entities\Skills\Catalog\Costs\AISkillToolSignatureCost;
@@ -15,6 +17,8 @@ use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalog;
 use DDD\Domain\AI\Services\AIPromptsService;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogEntry;
 use DDD\Domain\AI\Services\Skills\AISkillsService;
+use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
+use DDD\Domain\AI\Services\Conversations\Purposes\AIConversationPurposesService;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogSharedBlocks;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogToolComponents;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillToolDocumentation;
@@ -42,6 +46,7 @@ use Symfony\Component\Console\Output\OutputInterface;
  *   php bin/console app:agent:skill-token-map --tool=getOrders        # one tool + component breakdown
  *   php bin/console app:agent:skill-token-map --tool=getOrders --doc        # + the EXACT wire schema the model receives
  *   php bin/console app:agent:skill-token-map --shared-blocks         # the two once-per-turn shared system blocks
+ *   php bin/console app:agent:skill-token-map --purposes              # the skill part at the start of every purpose's conversation
  *   php bin/console app:agent:skill-token-map --top=15                # how many entries in the ranking sections
  *   php bin/console app:agent:skill-token-map --base-load             # what every call carries: base skills + catalog lines
  *   php bin/console app:agent:skill-token-map --combination=A,B,C     # union cost of these skills (+ the base), each schema once
@@ -65,6 +70,7 @@ class SkillTokenMapCommand extends AgentConsoleCommand
             ->addOption('shared-blocks', null, InputOption::VALUE_NONE, 'Dump the two once-per-turn shared system blocks (QueryOptions syntax + shared request parameters) with their token cost + rendered markdown')
             ->addOption('base-load', null, InputOption::VALUE_NONE, 'The skill part every call carries: the base skills (config AI.baseSkills, tools counted once) and the catalog lines of the offered roots without them')
             ->addOption('combination', null, InputOption::VALUE_REQUIRED, 'Comma-separated skill names: the union cost of loading them together with the base skills (instructions + every tool schema counted once), and which packages several of them bind')
+            ->addOption('purposes', null, InputOption::VALUE_NONE, 'The skill part at the start of each registered purpose\'s conversation: the base skills plus the purpose\'s preloadSkillNames loaded, the catalog lines of the roots it still offers (its rail when it has one); the purpose text is not counted')
             ->addOption('signature-form', null, InputOption::VALUE_NONE, 'With --skill=<name>: each tool of the skill as the wire schema (toolDelivery native) and as the compact signature the callTool delivery sends, with both token counts');
     }
 
@@ -128,6 +134,16 @@ class SkillTokenMapCommand extends AgentConsoleCommand
             }
             $this->renderSignatureCost($signatureCost, $output);
             return $signatureCost->tools->count() > 0 ? Command::SUCCESS : Command::FAILURE;
+        }
+
+        if ($input->getOption('purposes')) {
+            $purposeLoadCosts = $this->buildPurposeLoadCosts($catalog);
+            if ($json) {
+                $output->writeln((string)json_encode($purposeLoadCosts, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+                return Command::SUCCESS;
+            }
+            $this->renderPurposeLoadCosts($purposeLoadCosts, $output);
+            return Command::SUCCESS;
         }
 
         $combinationOption = $input->getOption('combination');
@@ -251,7 +267,13 @@ class SkillTokenMapCommand extends AgentConsoleCommand
      * @param string[] $combinationSkillNames
      * @return AISkillLoadCost
      */
-    public function buildLoadCost(AISkillCatalog $catalog, array $combinationSkillNames): AISkillLoadCost
+    /**
+     * @param AISkillCatalog $catalog
+     * @param string[] $combinationSkillNames the skills loaded beside the base skills
+     * @param string[]|null $offeredRootSkillNames the roots whose catalog line counts; null = every offered root
+     * @return AISkillLoadCost
+     */
+    public function buildLoadCost(AISkillCatalog $catalog, array $combinationSkillNames, ?array $offeredRootSkillNames = null): AISkillLoadCost
     {
         /** @var AISkillsService $aISkillsService */
         $aISkillsService = DDDService::instance()->getService(AISkillsService::class);
@@ -264,7 +286,10 @@ class SkillTokenMapCommand extends AgentConsoleCommand
         $catalogLineTokens = 0;
         $catalogLineCount = 0;
         foreach ($catalog->skills as $skillEntry) {
-            if ($skillEntry->isSubSkill || $skillEntry->isPurposeBound || in_array($skillEntry->name, $baseSkillNames, true)) {
+            if ($skillEntry->isSubSkill || in_array($skillEntry->name, $baseSkillNames, true)) {
+                continue;
+            }
+            if ($offeredRootSkillNames === null ? $skillEntry->isPurposeBound : !in_array($skillEntry->name, $offeredRootSkillNames, true)) {
                 continue;
             }
             $catalogLineTokens += $skillEntry->catalogLineTokens;
@@ -324,6 +349,73 @@ class SkillTokenMapCommand extends AgentConsoleCommand
         $loadCost->toolDefTokens = array_sum($toolTokensByName);
         $loadCost->total = $catalogLineTokens + $instructionTokens + $loadCost->toolDefTokens;
         return $loadCost;
+    }
+
+    /**
+     * The skill part at the start of each registered purpose's conversation: the base skills plus the purpose's
+     * `preloadSkillNames` loaded; the catalog lines of the roots the purpose still offers, which are the roots offered
+     * under the purpose, bounded by its rail (`allowedLoadSkillNames`) when it has one, without the preloaded ones.
+     * A purpose that does not load is left out.
+     *
+     * @param AISkillCatalog $catalog
+     * @return AISkillPurposeLoadCosts
+     */
+    public function buildPurposeLoadCosts(AISkillCatalog $catalog): AISkillPurposeLoadCosts
+    {
+        /** @var AISkillsService $aISkillsService */
+        $aISkillsService = DDDService::instance()->getService(AISkillsService::class);
+        /** @var AIConversationPurposesService $aIConversationPurposesService */
+        $aIConversationPurposesService = DDDService::instance()->getService(AIConversationPurposesService::class);
+        $purposeLoadCosts = new AISkillPurposeLoadCosts();
+        $throwErrorsBefore = $aIConversationPurposesService->disableThrowErrors();
+        try {
+            foreach (AIConversationPurpose::getAllPurposeNames() as $purposeName) {
+                $purpose = $aIConversationPurposesService->getPurposeByName($purposeName);
+                if (!$purpose instanceof AIConversationPurpose) {
+                    continue;
+                }
+                $offeredRootSkillNames = [];
+                foreach ($aISkillsService->getCatalog()->filterByPurposeName($purposeName)->filterByInitiatorType(null)->getElements() as $offeredSkill) {
+                    $offeredRootSkillNames[] = $offeredSkill->name;
+                }
+                if ($purpose->allowedLoadSkillNames !== []) {
+                    $offeredRootSkillNames = array_values(array_intersect($offeredRootSkillNames, $purpose->getLoadableSkillNames()));
+                }
+                $offeredRootSkillNames = array_values(array_diff($offeredRootSkillNames, $purpose->preloadSkillNames));
+                $purposeLoadCost = new AISkillPurposeLoadCost();
+                $purposeLoadCost->purposeName = $purposeName;
+                $purposeLoadCost->preloadSkillNames = $purpose->preloadSkillNames;
+                $purposeLoadCost->hasRail = $purpose->allowedLoadSkillNames !== [];
+                $purposeLoadCost->loadCost = $this->buildLoadCost($catalog, $purpose->preloadSkillNames, $offeredRootSkillNames);
+                $purposeLoadCosts->add($purposeLoadCost);
+            }
+        } finally {
+            $aIConversationPurposesService->restoreThrowErrors($throwErrorsBefore);
+        }
+        return $purposeLoadCosts;
+    }
+
+    protected function renderPurposeLoadCosts(AISkillPurposeLoadCosts $purposeLoadCosts, OutputInterface $output): void
+    {
+        $output->writeln('<info>Skill part at the start of each purpose</info> — base skills + preloaded skills + catalog lines of the roots still offered (wire schema, GPT-3 BPE; purpose text, system text and meta tools not counted)');
+        foreach ($purposeLoadCosts->getElements() as $purposeLoadCost) {
+            $loadCost = $purposeLoadCost->loadCost;
+            $output->writeln(sprintf(
+                '  %-34s %7s tok = catalog %6s (%2d lines%s) + instructions %6s + %3d tools %6s  preload: %s',
+                $purposeLoadCost->purposeName,
+                number_format($loadCost->total),
+                number_format($loadCost->catalogLineTokens),
+                $loadCost->catalogLineCount,
+                $purposeLoadCost->hasRail ? ', rail' : '',
+                number_format($loadCost->instructionTokens),
+                $loadCost->toolCount,
+                number_format($loadCost->toolDefTokens),
+                $purposeLoadCost->preloadSkillNames === [] ? '—' : implode(', ', $purposeLoadCost->preloadSkillNames)
+            ));
+            foreach ($loadCost->unknownSkillNames as $unknownSkillName) {
+                $output->writeln(sprintf('    <error>unknown preloaded skill: %s</error>', $unknownSkillName));
+            }
+        }
     }
 
     /**

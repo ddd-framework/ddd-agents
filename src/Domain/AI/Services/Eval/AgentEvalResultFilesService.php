@@ -88,6 +88,12 @@ class AgentEvalResultFilesService extends Service
     /** @var string The folder name of a run without a model of its own */
     public const string DEFAULT_MODEL_FOLDER_NAME = 'default';
 
+    /** @var int The longest folder name of a tools run (a file system allows 255 bytes per name) */
+    public const int MAXIMUM_TOOLS_RUN_NAME_LENGTH = 160;
+
+    /** @var int The hex characters of the scope hash that end a shortened run name */
+    public const int TOOLS_RUN_NAME_HASH_LENGTH = 12;
+
     // ------------------------------------------------------------------ the folder and the names
 
     /**
@@ -192,10 +198,19 @@ class AgentEvalResultFilesService extends Service
         return $caseId !== null && $caseId !== '' ? 'case-' . $this->getSafeFileNameSegment($caseId) : 'all';
     }
 
-    /** The name of a run of the tools command, `<date>_<time>-<model>-<scope>` (no model: `default`). */
+    /**
+     * The name of a run of the tools command, `<date>_<time>-<model>-<scope>` (no model: `default`). A name longer
+     * than {@see MAXIMUM_TOOLS_RUN_NAME_LENGTH} (many cases in `--case`) keeps its start and ends in a hash of the whole
+     * scope, so the folder stays below the file system's name limit and two different case lists never share one.
+     */
     public function getToolsRunName(int $startedAtTimestamp, ?string $modelName, string $scopeTag): string
     {
-        return date('Y-m-d_His', $startedAtTimestamp) . '-' . $this->getSafeFileNameSegment($modelName ?? static::DEFAULT_MODEL_FOLDER_NAME) . '-' . $scopeTag;
+        $runName = date('Y-m-d_His', $startedAtTimestamp) . '-' . $this->getSafeFileNameSegment($modelName ?? static::DEFAULT_MODEL_FOLDER_NAME) . '-' . $scopeTag;
+        if (strlen($runName) <= static::MAXIMUM_TOOLS_RUN_NAME_LENGTH) {
+            return $runName;
+        }
+        $scopeHash = substr(hash('sha256', $scopeTag), 0, static::TOOLS_RUN_NAME_HASH_LENGTH);
+        return substr($runName, 0, static::MAXIMUM_TOOLS_RUN_NAME_LENGTH - static::TOOLS_RUN_NAME_HASH_LENGTH - 1) . '-' . $scopeHash;
     }
 
     /** The folder of a run of the tools command in child processes. */

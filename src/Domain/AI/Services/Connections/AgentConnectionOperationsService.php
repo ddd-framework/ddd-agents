@@ -41,6 +41,7 @@ use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\FilesAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\MailAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService;
+use DDD\Domain\AI\Services\Eval\EvalOutboundRecipientsService;
 use DDD\Infrastructure\Services\DDDService;
 use Throwable;
 
@@ -617,6 +618,7 @@ class AgentConnectionOperationsService
         if ($agentConnectionOperation->callProvenance?->isEvalHarnessCall && $agentConnection->provider !== AgentConnection::PROVIDER_FAKE) {
             $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, 'Evaluation runs never send through a real connection.');
         }
+        $this->requireEvalOutboundGuard($agentConnectionOperation);
         $agentConnectionsConfiguration = AgentConnectionsConfiguration::current();
         if ($agentConnectionsConfiguration->isProductionStage() || $agentConnection->provider === AgentConnection::PROVIDER_FAKE) {
             return;
@@ -646,6 +648,56 @@ class AgentConnectionOperationsService
                 );
             }
         }
+    }
+
+    /**
+     * The eval outbound guard ({@see EvalOutboundRecipientsService}) for a step through a real provider, in every
+     * stage: in eval context (a tool call of an eval run, an eval account acting) a mail or an invitation reaches only
+     * allow-listed test inboxes, a message only allow-listed test numbers, and a post is refused — a chat channel has no
+     * test sink. The FAKE provider reaches nobody and is not asked. The refusal is recorded by the guard on the issues
+     * channel and audited here; nothing was sent.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    protected function requireEvalOutboundGuard(AgentConnectionOperation $agentConnectionOperation): void
+    {
+        if ($agentConnectionOperation->agentConnection->provider === AgentConnection::PROVIDER_FAKE || $agentConnectionOperation->recipients === []) {
+            return;
+        }
+        $evalOutboundRecipientsService = $this->getEvalOutboundRecipientsService();
+        $conversation = $agentConnectionOperation->callProvenance?->conversation;
+        $isEvalRunConversation = $conversation !== null && $evalOutboundRecipientsService->isConversationOfAnEvalRunTree($conversation);
+        $actingAccountId = $agentConnectionOperation->actingAccountId;
+        $evalOutboundRecipientChecks = match ($agentConnectionOperation->capability) {
+            AgentConnectionPermission::CAPABILITY_MAIL, AgentConnectionPermission::CAPABILITY_CALENDAR => [
+                $evalOutboundRecipientsService->checkEmailRecipients($agentConnectionOperation->recipients, $actingAccountId, null, $isEvalRunConversation),
+            ],
+            AgentConnectionPermission::CAPABILITY_MESSAGING => array_map(
+                static fn (string $phoneNumber) => $evalOutboundRecipientsService->checkPhoneRecipient(EvalOutboundRecipientsService::CHANNEL_SMS, $phoneNumber, $actingAccountId, null, $isEvalRunConversation),
+                $agentConnectionOperation->recipients
+            ),
+            default => [
+                $evalOutboundRecipientsService->checkRecipientWithoutTestSink(
+                    EvalOutboundRecipientsService::CHANNEL_CHAT_POST,
+                    $this->describeTargets($agentConnectionOperation->recipients),
+                    $actingAccountId,
+                    null,
+                    $isEvalRunConversation
+                ),
+            ],
+        };
+        foreach ($evalOutboundRecipientChecks as $evalOutboundRecipientCheck) {
+            if ($evalOutboundRecipientCheck->isBlocked()) {
+                $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $evalOutboundRecipientCheck->buildBlockedNotice());
+            }
+        }
+    }
+
+    protected function getEvalOutboundRecipientsService(): EvalOutboundRecipientsService
+    {
+        /** @var EvalOutboundRecipientsService $evalOutboundRecipientsService */
+        $evalOutboundRecipientsService = DDDService::instance()->getService(EvalOutboundRecipientsService::class);
+        return $evalOutboundRecipientsService;
     }
 
     /** @throws AgentConnectionRefusedException */

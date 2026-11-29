@@ -86,7 +86,7 @@ class AgentConnectionDriveRoot extends Entity
     #[Length(max: 255)]
     public ?string $itemName = null;
 
-    /** @var string|null What the root is at the provider: a shared drive, a folder or a single file; or a rule without an item */
+    /** @var string|null What the root is at the provider: a shared drive or a folder (a single file only on a root of an older release; {@see \DDD\Domain\AI\Services\Connections\AgentConnectionDriveReleasesService::addRoot()} refuses files); or a rule without an item */
     #[Length(max: 24)]
     #[Choice(choices: self::KINDS)]
     public ?string $rootKind = self::KIND_UNKNOWN;

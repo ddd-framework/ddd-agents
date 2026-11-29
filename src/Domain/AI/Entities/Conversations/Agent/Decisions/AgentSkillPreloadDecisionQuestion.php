@@ -98,6 +98,24 @@ class AgentSkillPreloadDecisionQuestion extends ValueObject
     /** @var array<string, mixed> The offer at decision time (`offered`, `loaded`, `criteriaVersion`), stored for the turn event. */
     public array $snapshot = [];
 
+    /**
+     * @var array<string, string> A BASE skill's pass: sub-skill candidate name => the root it is loaded with (the
+     * candidate's root is not loaded; the pass assumes it). Empty in every other pass.
+     */
+    public array $rootSkillNameBySubSkillName = [];
+
+    /**
+     * The skills a pick of this question loads, root first: the pick alone, or in a base skill's pass the candidate's
+     * root and the candidate ({@see $rootSkillNameBySubSkillName}).
+     *
+     * @return string[]
+     */
+    public function buildSkillNamesLoadedWithPick(string $pickedSkillName): array
+    {
+        $rootSkillName = $this->rootSkillNameBySubSkillName[$pickedSkillName] ?? null;
+        return $rootSkillName !== null ? [$rootSkillName, $pickedSkillName] : [$pickedSkillName];
+    }
+
     /** A pass over the sub-skills of one loaded root (any subject), not the roots pass. */
     public function isSubSkillPass(): bool
     {

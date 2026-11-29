@@ -79,6 +79,24 @@ class GoogleDriveWorkspaceClientTest extends UnitTestCase
         self::assertFalse(GoogleDriveWorkspaceClient::toDriveItem($withForeignCapability)->canManageMembers, 'a file carries no such capability, whatever a payload says');
     }
 
+    public function testEveryItemReadAsksWhoChangedItLastAndTheItemCarriesTheName(): void
+    {
+        $driveClient = $this->buildClient(
+            static::jsonResponse(self::FILE_JSON + ['lastModifyingUser' => ['displayName' => ' Anna Owner ']]),
+            static::jsonResponse(['files' => [self::FOLDER_JSON]]),
+        );
+
+        $driveItem = $driveClient->getDriveItem('file-1');
+        $driveClient->listFolderChildren('folder-1', null, 50);
+
+        self::assertSame('Anna Owner', $driveItem->modifiedByName);
+        foreach ($this->sentRequests as $sentRequest) {
+            self::assertStringContainsString('lastModifyingUser(displayName)', (string)$sentRequest['options']['query']['fields'], $sentRequest['url']);
+        }
+        self::assertNull(GoogleDriveWorkspaceClient::toDriveItem(self::FOLDER_JSON)->modifiedByName, 'no user in the answer: no name');
+        self::assertNull(GoogleDriveWorkspaceClient::toDriveItem(self::FILE_JSON + ['lastModifyingUser' => ['displayName' => '']])->modifiedByName);
+    }
+
     public function testANewFileIsUploadedInAResumableSessionInChunks(): void
     {
         $content = static::buildContent(614400);

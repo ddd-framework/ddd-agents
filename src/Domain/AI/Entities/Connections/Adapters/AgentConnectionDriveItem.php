@@ -40,6 +40,8 @@ class AgentConnectionDriveItem extends ValueObject
     public ?string $headRevisionId = null;
     public ?string $version = null;
     public ?DateTime $modifiedAt = null;
+    /** The display name of who changed the item last, as the provider names it; null when it does not say */
+    public ?string $modifiedByName = null;
     public ?string $webViewLink = null;
     public ?string $driveId = null;
     public bool $isTrashed = false;

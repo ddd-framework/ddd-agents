@@ -54,6 +54,9 @@ class AgentConnectionDriveReleasesService
     /** @var string[] the roles a release to the agent may grant (never organizer) */
     public const array RELEASE_ROLES = ['reader', 'commenter', 'writer', 'fileOrganizer'];
 
+    /** @var string[] the kinds of item {@see addRoot()} attaches: a folder or a shared drive, never a single file */
+    public const array ATTACHABLE_ROOT_KINDS = [AgentConnectionDriveRoot::KIND_FOLDER, AgentConnectionDriveRoot::KIND_SHARED_DRIVE];
+
     /** @var array<string, string> the stored name of a rule root per kind (a screen names it by its kind) */
     public const array RULE_ROOT_NAMES = [
         AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES => 'All shared drives',
@@ -99,15 +102,19 @@ class AgentConnectionDriveReleasesService
 
     /**
      * Adds an item the connection's token can reach as an ACTIVE root (the caller checked that `$accountId` manages the
-     * connection). Never the whole drive: the item must be a folder, a shared drive or a single file.
+     * connection). The item must be a folder or a shared drive: never the whole drive, never a single file (the picker
+     * attaches only folders and shared drives; a file is reached through the folder that holds it).
      *
-     * @throws AgentConnectionRefusedException
+     * @throws AgentConnectionRefusedException the item is a whole drive or a file
      */
     public function addRoot(AgentConnection $agentConnection, string $itemId, int $accountId, string $releaseWay): AgentConnectionDriveRoot
     {
         $driveItem = $this->requireDriveAdapter($agentConnection)->getDriveItem($itemId);
         if ($driveItem->itemId === '' || in_array($driveItem->itemId, ['root', 'my-drive'], true)) {
-            throw new AgentConnectionRefusedException('A whole drive is never a root: pick a folder, a shared drive or a file.');
+            throw new AgentConnectionRefusedException('A whole drive is never a root: pick a folder or a shared drive.');
+        }
+        if (!in_array(AgentConnectionDriveRoot::kindOfDriveItem($driveItem), self::ATTACHABLE_ROOT_KINDS, true)) {
+            throw new AgentConnectionRefusedException("\"{$driveItem->name}\" is a file: a root is a folder or a shared drive. Pick the folder that holds it.");
         }
         $agentConnectionDriveRoot = $this->upsertRoot($agentConnection, $driveItem, $releaseWay, AgentConnectionDriveRoot::STATUS_ACTIVE, $accountId);
         $this->writeFolderBoundary($agentConnection, $itemId, true, $agentConnectionDriveRoot);

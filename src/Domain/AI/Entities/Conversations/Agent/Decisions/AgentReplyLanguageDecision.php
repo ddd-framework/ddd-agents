@@ -110,6 +110,27 @@ class AgentReplyLanguageDecision extends AgentDecision
     }
 
     /**
+     * The language of a standing directive this decision OVERRULED: the directive named a real language (not an
+     * abstention, at or above the confidence floor) and a younger source of the chain (request, written, anchor)
+     * decided another one. Null when no directive stood, when the directive itself won, or when it named the decided
+     * language. The directive's text still stands in the prompt ("always follow them"), so the cue must name it as
+     * overruled, or status updates follow the directive while the answer follows the cue.
+     */
+    public function findOverruledDirectiveLanguageCode(): ?string
+    {
+        $directiveLanguageCode = trim((string)($this->directiveLanguageCode ?? ''));
+        if ($this->source === self::SOURCE_DIRECTIVE
+            || $directiveLanguageCode === ''
+            || $directiveLanguageCode === $this->languageCode
+            || in_array($directiveLanguageCode, [self::ANSWER_NONE, self::ANSWER_UNDECIDABLE, self::ANSWER_OTHER, self::ANSWER_CONFLICTING], true)
+            || (float)($this->directiveConfidence ?? 0.0) < self::MINIMUM_CONFIDENCE
+        ) {
+            return null;
+        }
+        return $directiveLanguageCode;
+    }
+
+    /**
      * The RECENCY chain, pure. Returns the language code and the source that decided it.
      *
      * 1. A request in this turn (a real code, confidence ≥ the minimum) — youngest, and it outranks the written

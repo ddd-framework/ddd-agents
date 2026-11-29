@@ -68,6 +68,32 @@ class AgentConnectionsService extends EntitiesService
      */
     public function findUsableConnectionsOfAccount(int $accountId, AgentConnectionReach $agentConnectionReach): AgentConnections
     {
+        return $this->findConnectionsOfAccountInStatuses($accountId, $agentConnectionReach, [AgentConnection::STATUS_CONNECTED, AgentConnection::STATUS_EXPIRED, AgentConnection::STATUS_PAUSED]);
+    }
+
+    /**
+     * The connections `$accountId` reaches, as a person's list shows them: those of
+     * {@see findUsableConnectionsOfAccount()} and also a connection in ERROR (shown with its state and the way to
+     * connect it again; nothing of it is read). Only for lists: who reads or acts on a connection asks
+     * {@see findUsableConnectionsOfAccount()}.
+     */
+    public function findListedConnectionsOfAccount(int $accountId, AgentConnectionReach $agentConnectionReach): AgentConnections
+    {
+        return $this->findConnectionsOfAccountInStatuses(
+            $accountId,
+            $agentConnectionReach,
+            [AgentConnection::STATUS_CONNECTED, AgentConnection::STATUS_EXPIRED, AgentConnection::STATUS_PAUSED, AgentConnection::STATUS_ERROR]
+        );
+    }
+
+    /**
+     * The connections `$accountId` reaches in one of `$statuses` (in this stage, of an enabled provider); the reach
+     * as {@see findUsableConnectionsOfAccount()} describes it. Read without rights (the filter is this method's own).
+     *
+     * @param string[] $statuses
+     */
+    protected function findConnectionsOfAccountInStatuses(int $accountId, AgentConnectionReach $agentConnectionReach, array $statuses): AgentConnections
+    {
         $agentConnectionsConfiguration = AgentConnectionsConfiguration::current();
         $usableConnections = AgentConnections::newInstance();
         if (!$agentConnectionsConfiguration->isEnabled()) {
@@ -97,7 +123,7 @@ class AgentConnectionsService extends EntitiesService
             }
             $queryBuilder->andWhere($reachCondition)
                 ->andWhere("$alias.status IN (:usableStatuses)")
-                ->setParameter('usableStatuses', [AgentConnection::STATUS_CONNECTED, AgentConnection::STATUS_EXPIRED, AgentConnection::STATUS_PAUSED])
+                ->setParameter('usableStatuses', $statuses)
                 ->andWhere("$alias.environment = :currentStage")->setParameter('currentStage', $currentStage)
                 ->andWhere("$alias.provider IN (:enabledProviders)")->setParameter('enabledProviders', $enabledProviders !== [] ? $enabledProviders : ['-'])
                 ->orderBy("$alias.id", 'ASC');

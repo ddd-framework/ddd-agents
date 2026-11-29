@@ -110,7 +110,7 @@ does not know at all stays a failure.
 | `skills` | list | all of them loaded |
 | `forbiddenSkills` | string or list | none of them loaded |
 | `noSkill` | `true` | no skill loaded at all |
-| `anyOfSkills` | list | applicability only: the case applies while one of them is offered (not a pass check) |
+| `anyOfSkills` | list | one of them must be loaded (a pass check); the case also applies while one of them is offered |
 | `tool` | string or list | a call of one of them must exist; the checked call: a COMPLETED one carrying every `argsContain` text, else any COMPLETED one, else the first |
 | `status` | string | the checked call's terminal status; default `COMPLETED`. Without it a call the run's own tool block refused counts as made |
 | `argsContain` | object argument → text or list | the named argument of the checked call contains each text: a string argument as it is, any other value as unescaped JSON, a dotted key reads a nested value, a missing argument is empty; an integer key (a JSON list) reads the whole arguments as unescaped JSON. An argument the platform fills when the model leaves it out (e.g. the run's agent space) counts as passed. A text that starts with the key itself (`"dateFrom":"2026`, the form written before 0.1.3) is searched in the whole arguments |

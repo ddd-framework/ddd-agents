@@ -72,4 +72,28 @@ class AgentModelInputReplyLanguageCueTest extends UnitTestCase
         self::assertStringContainsString('(measured from the owner\'s own words)', $cue);
         self::assertStringNotContainsString('supersedes', $cue);
     }
+
+    public function testAnOverruledDirectiveIsNamedSoStatusUpdatesFollowTheDecidedLanguage(): void
+    {
+        // conversation 32053 on mgn: written German this turn, a standing directive "Im Chat auf Rumänisch antworten"
+        // in the prompt; without the sentence a status update came in Romanian, the answers in German
+        foreach ([AgentReplyLanguageDecision::SOURCE_WRITTEN, AgentReplyLanguageDecision::SOURCE_ANCHOR] as $source) {
+            $agentContext = new AgentModelInput();
+            $agentContext->userLanguageCode = 'de';
+            $agentContext->configuredLanguageCode = 'de';
+            $agentContext->replyLanguageSource = $source;
+            $agentContext->overruledDirectiveLanguageCode = 'ro';
+            $cue = $agentContext->buildReplyLanguageTailCue();
+            self::assertStringContainsString('your sentences are German. A standing instruction of the owner names Romanian: the owner\'s newer words decided German, so that instruction does not set the language of any sentence in this conversation now. It STAYS German', $cue, $source);
+            self::assertStringEndsWith('EVERY owner-visible sentence: answers, status updates.', $cue);
+        }
+    }
+
+    public function testADirectiveNamingTheDecidedLanguageChangesNothing(): void
+    {
+        $agentContext = new AgentModelInput();
+        $agentContext->userLanguageCode = 'de';
+        $agentContext->overruledDirectiveLanguageCode = 'de';
+        self::assertSame(self::GOLDEN_NAMED_CUE, $agentContext->buildReplyLanguageTailCue());
+    }
 }

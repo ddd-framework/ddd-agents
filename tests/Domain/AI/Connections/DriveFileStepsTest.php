@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItem;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Listeners\Connections\AgentConnectionDriveItemWrittenListener;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveStepsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperation;
@@ -204,6 +205,32 @@ class DriveFileStepsTest extends UnitTestCase
         self::assertSame('Secret.txt', $this->getItem('secret')->name);
         $this->assertStepRefused($this->buildStep(AgentConnectionDriveStepsService::STEP_RENAME, itemId: 'file-a', fileName: '   '), 'needs a name');
         $this->assertStepRefused($this->buildStep(AgentConnectionDriveStepsService::STEP_RENAME, itemId: 'file-a', fileName: str_repeat('n', 256)), 'needs a name');
+    }
+
+    public function testARenameMoveAndTrashTellTheListenersWhatTheProviderAnswered(): void
+    {
+        $recordingListener = new class () implements AgentConnectionDriveItemWrittenListener {
+            /** @var string[] stepKind:itemId:name:parent of each call */
+            public array $toldWrites = [];
+
+            public function onDriveItemWritten(AgentConnectionOperation $agentConnectionOperation, string $stepKind, string $providerItemId, ?AgentConnectionDriveItem $writtenItem): void
+            {
+                $this->toldWrites[] = $stepKind . ':' . $providerItemId . ':' . ($writtenItem?->name ?? '-') . ':' . ($writtenItem?->parentIds[0] ?? '-');
+            }
+        };
+        $this->stepsService->setDriveItemWrittenListeners([$recordingListener]);
+
+        $this->stepsService->executeStep($this->buildStep(AgentConnectionDriveStepsService::STEP_RENAME, itemId: 'file-a', fileName: 'Renamed.txt'));
+        $this->stepsService->executeStep($this->buildStep(AgentConnectionDriveStepsService::STEP_MOVE, itemId: 'file-a', parentFolderId: 'root-b'));
+        $this->stepsService->executeStep($this->buildStep(AgentConnectionDriveStepsService::STEP_TRASH, itemId: 'doc-a'));
+        $this->assertStepRefused($this->buildStep(AgentConnectionDriveStepsService::STEP_RENAME, itemId: 'secret', fileName: 'Mine.txt'), 'lies outside the folders released');
+        $this->stepsService->executeStep($this->buildStep(AgentConnectionDriveStepsService::STEP_CREATE_FOLDER, parentFolderId: 'sub-a', fileName: 'Drafts'));
+
+        self::assertSame(
+            ['RENAME:file-a:Renamed.txt:sub-a', 'MOVE:file-a:Renamed.txt:root-b', 'TRASH:doc-a:-:-'],
+            $recordingListener->toldWrites,
+            'told after each accepted rename, move and trash with the provider\'s answer; a refused step and a create are not told'
+        );
     }
 
     /** @return array<string, array{string, string|null}> */

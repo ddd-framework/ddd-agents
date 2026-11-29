@@ -276,6 +276,43 @@ class OfferedSkillCatalog extends ValueObject
         return array_values(array_unique($skillNames));
     }
 
+    /**
+     * The answer set of a BASE skill's own preload pass: its {@see AISkill::$baseSubSkillCandidateNames} that are
+     * offered, not loaded and not vision-locked. A candidate is offered only while its root is loaded or assumed loaded,
+     * so the caller builds this catalog with the candidates' roots assumed ({@see getOfferedRootSkillNamesListing()}).
+     * Empty for a skill that is no offered base skill.
+     *
+     * @return string[]
+     */
+    public function getPreloadableBaseSubSkillCandidateNames(string $baseSkillName): array
+    {
+        foreach ($this->skills->getElements() as $aiSkill) {
+            if ((string) $aiSkill->name === $baseSkillName) {
+                if (!$aiSkill->isBaseSkill || $aiSkill->baseSubSkillCandidateNames === []) {
+                    return [];
+                }
+                return array_values(array_diff(array_intersect($aiSkill->baseSubSkillCandidateNames, $this->getSkillNames()), $this->alreadyLoadedSkillNames, $this->visionLockedSkillNames));
+            }
+        }
+        return [];
+    }
+
+    /**
+     * The offered roots that list $subSkillName among their sub-skills (the hierarchy edge), catalog order.
+     *
+     * @return string[]
+     */
+    public function getOfferedRootSkillNamesListing(string $subSkillName): array
+    {
+        $rootSkillNames = [];
+        foreach ($this->skills->getElements() as $aiSkill) {
+            if (!$aiSkill->isSubSkill && in_array($subSkillName, $aiSkill->subSkillNames, true)) {
+                $rootSkillNames[] = (string) $aiSkill->name;
+            }
+        }
+        return $rootSkillNames;
+    }
+
     public function isOffered(string $skillName): bool
     {
         return in_array($skillName, $this->getSkillNames(), true);

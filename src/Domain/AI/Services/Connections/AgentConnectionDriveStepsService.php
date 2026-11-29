@@ -15,6 +15,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Libs\Connections\AgentConnectionStepContent;
+use DDD\Domain\AI\Listeners\Connections\AgentConnectionDriveItemWrittenListener;
 use DDD\Domain\AI\Listeners\Connections\AgentConnectionStepContentSource;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\CopyingDriveAgentConnectionAdapter;
@@ -113,6 +114,21 @@ class AgentConnectionDriveStepsService
         $this->stepContentSources = $stepContentSources;
     }
 
+    /** @var string[] The steps whose written item the {@see AgentConnectionDriveItemWrittenListener}s are told about */
+    public const array STEPS_TOLD_TO_LISTENERS = [self::STEP_RENAME, self::STEP_MOVE, self::STEP_TRASH];
+
+    /** @var iterable<AgentConnectionDriveItemWrittenListener> */
+    protected iterable $driveItemWrittenListeners = [];
+
+    /** @param iterable<AgentConnectionDriveItemWrittenListener> $driveItemWrittenListeners */
+    #[Required]
+    public function setDriveItemWrittenListeners(
+        #[AutowireIterator(AgentConnectionDriveItemWrittenListener::TAG)]
+        iterable $driveItemWrittenListeners
+    ): void {
+        $this->driveItemWrittenListeners = $driveItemWrittenListeners;
+    }
+
     /** The operation (AgentConnectionAction::OPERATION_*) a caller builds a file step with; DELETE for a trash */
     public static function operationOfStep(string $stepKind): ?string
     {
@@ -152,14 +168,15 @@ class AgentConnectionDriveStepsService
         if (in_array($stepKind, static::STEPS_REFUSED_FOR_A_ROOT, true) && $this->isRootOfReach($agentConnectionOperation, $itemId)) {
             throw new AgentConnectionRefusedException(static::ROOT_NOT_MOVED_OR_TRASHED);
         }
+        if (in_array($stepKind, static::STEPS_TOLD_TO_LISTENERS, true)) {
+            return $this->runStepToldToListeners($agentConnectionOperation, $adapter, $stepKind, $itemId, $targetFolderId);
+        }
         return match ($stepKind) {
             static::STEP_CREATE_FOLDER => $this->toSendResult($adapter->createDriveFolder($targetFolderId, $this->requireItemName($stepArguments))),
             static::STEP_UPLOAD => $this->toSendResult($this->uploadNewFile($agentConnectionOperation, $adapter, $targetFolderId)),
             static::STEP_COPY_BATCH => $this->copyBatch($agentConnectionOperation, $adapter, $targetFolderId),
             static::STEP_REPLACE_CONTENT => $this->toSendResult($this->replaceFileContent($agentConnectionOperation, $adapter, $itemId)),
             static::STEP_CREATE_DOCUMENT => $this->createDocumentWithContent($adapter, $targetFolderId, $stepArguments),
-            static::STEP_MOVE => $this->toSendResult($adapter->moveDriveItem($itemId, $targetFolderId)),
-            static::STEP_RENAME => $this->toSendResult($adapter->renameDriveItem($itemId, $this->requireItemName($stepArguments))),
             static::STEP_EDIT_DOC => $adapter->editGoogleDoc($this->buildEditRequests($stepArguments)),
             static::STEP_EDIT_SLIDES => $adapter->editSlides($this->buildEditRequests($stepArguments)),
             static::STEP_UPDATE_SHEET => $this->updateSheetRangeUnchangedSinceRead($adapter, $itemId, $stepArguments),
@@ -167,9 +184,29 @@ class AgentConnectionDriveStepsService
             static::STEP_COMMENT => $adapter->createComment($itemId, (string)$stepArguments->commentContent, $stepArguments->quotedText),
             static::STEP_REPLY => $adapter->replyToComment($itemId, (string)$stepArguments->commentId, (string)$stepArguments->commentContent),
             static::STEP_RESOLVE => $adapter->resolveComment($itemId, (string)$stepArguments->commentId),
-            static::STEP_TRASH => $adapter->trashDriveItem($itemId),
             default => throw new AgentConnectionRefusedException("Unknown drive step $stepKind."),
         };
+    }
+
+    /**
+     * A rename, move or trash at the provider, then every {@see AgentConnectionDriveItemWrittenListener} is told the
+     * item as the provider answered (a mirror follows at once).
+     */
+    protected function runStepToldToListeners(AgentConnectionOperation $agentConnectionOperation, DriveAgentConnectionAdapter $adapter, string $stepKind, string $itemId, string $targetFolderId): AgentConnectionSendResult
+    {
+        $writtenItem = null;
+        if ($stepKind === static::STEP_TRASH) {
+            $sendResult = $adapter->trashDriveItem($itemId);
+        } else {
+            $writtenItem = $stepKind === static::STEP_MOVE
+                ? $adapter->moveDriveItem($itemId, $targetFolderId)
+                : $adapter->renameDriveItem($itemId, $this->requireItemName($agentConnectionOperation->stepArguments));
+            $sendResult = $this->toSendResult($writtenItem);
+        }
+        foreach ($this->driveItemWrittenListeners as $driveItemWrittenListener) {
+            $driveItemWrittenListener->onDriveItemWritten($agentConnectionOperation, $stepKind, $itemId, $writtenItem);
+        }
+        return $sendResult;
     }
 
     protected function requireStillInsideRoots(AgentConnectionOperation $agentConnectionOperation, DriveAgentConnectionAdapter $driveAdapter, string $itemId): void

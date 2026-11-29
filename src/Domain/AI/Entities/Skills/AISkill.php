@@ -274,6 +274,18 @@ class AISkill extends Entity
     public bool $isBaseSkill = false;
 
     /**
+     * @var string[] The sub-skills a BASE skill's own pass may preload (frontmatter `baseSubSkillCandidateNames`, read
+     * only on a base skill): a base skill is loaded before the preload question, so the roots pass never routes through
+     * it, and a sub-skill hanging under a root the roots pass does not pick for a request the base skill serves (a named
+     * Google Sheet: Agent.Connections.Documents under Agent.Connections.Overview) is never reached. The base-skill pass
+     * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentSkillPreloadDecisionsService::buildBaseSkillSubSkillPreloadRequestInputs()})
+     * asks over exactly these; a pick is loaded together with its root. No hierarchy edge: the root stays the only
+     * parent ({@see $subSkillNames}), the candidates change neither the catalog nor `load_skills`. The skill-file lint
+     * allows the key only on a base skill and each entry only as an existing sub-skill.
+     */
+    public array $baseSubSkillCandidateNames = [];
+
+    /**
      * @var bool PLACEHOLDER-SKILL marker (frontmatter `preloadedOnImagePlaceholder: true`): the skill has no line in
      * the skill catalog and is never a pick of the decision model; the platform loads it in a turn whose messages hold
      * the placeholder of an earlier tool picture ({@see \DDD\Domain\AI\Entities\MCPPackages\ToolCallImageReference::PLACEHOLDER_MARKER}),

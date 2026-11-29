@@ -53,6 +53,7 @@ class AISkillFilesLintService extends Service
     public const array SKILL_FRONTMATTER_LIST_KEYS = [
         'requiredFeatureFlags', 'anyOfRequiredFeatureFlags', 'requiredAccountRights', 'subSkillNames',
         'onlyUnderPurposeNames', 'notUnderPurposeNames', 'preloadOnWidgetTypes', 'providesWidgetTypes', 'onlyOnInitiatorTypes',
+        'baseSubSkillCandidateNames',
     ];
 
     /** @var string The config of the application's provider word of its package ids (`rb`, `rc`, `df`) */
@@ -331,6 +332,9 @@ class AISkillFilesLintService extends Service
                         $problems[] = "$skillFile: sub-skill '$subSkillName' resolves to no skill file";
                     }
                 }
+                if (array_key_exists('baseSubSkillCandidateNames', $frontmatter)) {
+                    array_push($problems, ...$this->findBaseSubSkillCandidateProblems($skillFile, $frontmatter, $aISkillsService));
+                }
             }
         }
         foreach ($aISkillSourcesService->findCollidingNames($skillNamesByRoot) as $lowercaseSkillName => $holders) {
@@ -366,6 +370,38 @@ class AISkillFilesLintService extends Service
         }
         if (array_key_exists('isSubSkill', $frontmatter) && $frontmatter['isSubSkill'] === false) {
             $problems[] = "$skillFile: 'subSkillOf' beside 'isSubSkill: false' (subSkillOf makes it a sub-skill; drop isSubSkill)";
+        }
+        return $problems;
+    }
+
+    /**
+     * The problems of a skill file's `baseSubSkillCandidateNames` ({@see AISkill::$baseSubSkillCandidateNames}): set on a
+     * sub-skill (a base skill is a root), or an entry that resolves to no skill file, is a root, or is a base skill.
+     * Which roots are base skills is host config (`AI.baseSkills`, the package's default is none), so a package skill
+     * carrying the key for the hosts that make it a base skill is no problem; on a root that is not a base skill the key
+     * is read by nothing ({@see findBaseSkillProblems()} checks the entries of the configured base skills again).
+     *
+     * @param array<string, mixed> $frontmatter
+     * @return string[]
+     */
+    public function findBaseSubSkillCandidateProblems(string $skillFile, array $frontmatter, AISkillsService $aISkillsService): array
+    {
+        $problems = [];
+        if (array_key_exists('subSkillOf', $frontmatter) || ($frontmatter['isSubSkill'] ?? false) === true) {
+            $problems[] = "$skillFile: 'baseSubSkillCandidateNames' on a sub-skill (only a base skill, a root, carries it)";
+        }
+        foreach ((array)$frontmatter['baseSubSkillCandidateNames'] as $candidateName) {
+            if (!is_string($candidateName)) {
+                continue; // reported as no list of strings
+            }
+            $candidateSkill = $aISkillsService->getAISkillByName($candidateName);
+            if ($candidateSkill === null) {
+                $problems[] = "$skillFile: base sub-skill candidate '$candidateName' resolves to no skill file";
+            } elseif ($candidateSkill->isBaseSkill) {
+                $problems[] = "$skillFile: base sub-skill candidate '$candidateName' is a base skill, not a sub-skill";
+            } elseif (!$candidateSkill->isSubSkill) {
+                $problems[] = "$skillFile: base sub-skill candidate '$candidateName' is a root, not a sub-skill (the roots pass offers it already)";
+            }
         }
         return $problems;
     }
@@ -471,6 +507,14 @@ class AISkillFilesLintService extends Service
             if ($aISkill->isSubSkill) {
                 $problems[] = "base skill '$configuredBaseSkillName' is a sub-skill: a base skill is a root";
                 continue;
+            }
+            foreach ($aISkill->baseSubSkillCandidateNames as $candidateName) {
+                if (!isset($packageClassesBySkillName[$candidateName])) {
+                    continue; // a candidate this application does not bind is simply never asked about
+                }
+                if (!($aISkillsService->getAISkillByName($candidateName)?->isSubSkill ?? false)) {
+                    $problems[] = "base skill '$configuredBaseSkillName': base sub-skill candidate '$candidateName' is no sub-skill in this binding";
+                }
             }
             foreach ($packageClassesBySkillName[$configuredBaseSkillName] as $packageClass) {
                 $baseSkillNamesByPackageClass[$packageClass] = $configuredBaseSkillName;

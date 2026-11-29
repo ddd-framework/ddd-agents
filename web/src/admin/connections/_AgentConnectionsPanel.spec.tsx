@@ -205,6 +205,32 @@ describe("the way back from a provider", () => {
   });
 });
 
+describe("the reconnect link", () => {
+  it("starts the reconnect of the linked connection once and lets the host drop the parameters", async () => {
+    const startOAuth = vi.fn(() => ({ connectionId: 60, authorizationUrl: "https://accounts.example.com/consent" }));
+    const openAuthorizationUrl = vi.fn();
+    const onReconnectRequestHandled = vi.fn();
+    const oauth = oauthAdapter({ openAuthorizationUrl });
+    const { rerender } = renderPanel({ api: apiOf([connected, needsReauthorisation], { startOAuth }), oauth, reconnectRequest: { connectionId: 2 }, onReconnectRequestHandled });
+    await vi.waitFor(() => expect(openAuthorizationUrl).toHaveBeenCalledWith("https://accounts.example.com/consent"));
+    expect(startOAuth).toHaveBeenCalledTimes(1);
+    expect(startOAuth.mock.calls[0]?.[0]).toMatchObject({ provider: "google" });
+    expect(onReconnectRequestHandled).toHaveBeenCalledTimes(1);
+    expect(oauth.writePending).toHaveBeenCalledWith(expect.stringContaining('"reconnectOf":2'));
+    // the same request again (the host has not dropped it yet) starts nothing more
+    rerender(withProviders(<AgentConnectionsPanel accountId={VIEWER_ACCOUNT_ID} api={apiOf([connected, needsReauthorisation], { startOAuth })} oauth={oauth} texts={{ agentName: "Ada" }} reconnectRequest={{ connectionId: 2 }} onReconnectRequestHandled={onReconnectRequestHandled} />));
+    expect(startOAuth).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts nothing for a connection that is not in the list or that the viewer may not change", () => {
+    const startOAuth = vi.fn(() => ({ connectionId: 60, authorizationUrl: "https://accounts.example.com/consent" }));
+    const onReconnectRequestHandled = vi.fn();
+    renderPanel({ api: apiOf([connected, sharedByAColleague], { startOAuth }), reconnectRequest: { connectionId: 4 }, onReconnectRequestHandled });
+    expect(onReconnectRequestHandled).toHaveBeenCalledTimes(1);
+    expect(startOAuth).not.toHaveBeenCalled();
+  });
+});
+
 describe("drives and folders", () => {
   const driveRoots = () => ({
     driveRoots: {

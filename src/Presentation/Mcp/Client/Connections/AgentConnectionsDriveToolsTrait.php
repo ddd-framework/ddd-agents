@@ -29,9 +29,10 @@ trait AgentConnectionsDriveToolsTrait
     /**
      * A reference of `findFiles` (`external/<id>`) as `itemId`: the provider's id and its connection go into the
      * request (the reference names the connection; a different `connection` argument yields to it). A plain provider
-     * id stays as it is.
+     * id without `connection` takes the connection of the one connected drive that knows it; known in several, the
+     * call is refused with their references. Unknown, or with `connection`, it stays as it is.
      *
-     * @throws AgentConnectionRefusedException a reference no resolver knows
+     * @throws AgentConnectionRefusedException a reference no resolver knows; a provider id several connections hold
      */
     protected function resolveItemReference(object $requestDto, AgentToolCallProvenance $callProvenance): void
     {
@@ -40,17 +41,40 @@ trait AgentConnectionsDriveToolsTrait
             // the number of a reference without its prefix (a provider id is never digits only)
             $itemId = 'external/' . $itemId;
         }
-        if (!preg_match('#^[a-z][a-z0-9_-]*/\d+$#i', $itemId) && !str_starts_with($itemId, AgentDriveMount::MOUNTED_SPACES_FOLDER . '/')) {
-            return;
-        }
         /** @var AgentDriveStoresService $agentDriveStoresService */
         $agentDriveStoresService = DDDService::instance()->getService(AgentDriveStoresService::class);
+        if (!preg_match('#^[a-z][a-z0-9_-]*/\d+$#i', $itemId) && !str_starts_with($itemId, AgentDriveMount::MOUNTED_SPACES_FOLDER . '/')) {
+            $this->resolveConnectionOfProviderItem($requestDto, $itemId, $agentDriveStoresService, $callProvenance);
+            return;
+        }
         $agentConnectionItemReference = $agentDriveStoresService->resolveConnectionItemReference($itemId, $callProvenance);
         if ($agentConnectionItemReference === null) {
             throw new AgentConnectionRefusedException(sprintf('"%s" names no item of a connected drive: pass the reference findFiles answered (external/<id>) or the path of a connected drive (drivespaces/<name>/…).', $itemId));
         }
         $requestDto->itemId = $agentConnectionItemReference->providerItemId;
         $requestDto->connection = (string)$agentConnectionItemReference->agentConnectionId;
+    }
+
+    /**
+     * A bare provider id (`sheet-pipeline`, `1ShE…`) without `connection`: the connection of the one connected drive of
+     * the call that knows it. Several know it: refused, naming each reference. None knows it: left to the connection
+     * choice (the default, or the only one).
+     *
+     * @throws AgentConnectionRefusedException the provider id is known in several connections
+     */
+    protected function resolveConnectionOfProviderItem(object $requestDto, string $providerItemId, AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance): void
+    {
+        if ($providerItemId === '' || trim((string)($requestDto->connection ?? '')) !== '') {
+            return;
+        }
+        $agentConnectionItemReferences = $agentDriveStoresService->findConnectionItemsOfProviderItem($providerItemId, $callProvenance);
+        if ($agentConnectionItemReferences->countConnections() > 1) {
+            throw new AgentConnectionRefusedException(sprintf('"%s" is in several connected drives; pass the reference of the one you mean as itemId: %s.', $providerItemId, $agentConnectionItemReferences->describeReferences()));
+        }
+        $agentConnectionItemReference = $agentConnectionItemReferences->first();
+        if ($agentConnectionItemReference !== null) {
+            $requestDto->connection = (string)$agentConnectionItemReference->agentConnectionId;
+        }
     }
 
     protected function runDriveWrite(?string $connectionReference, string $itemId, AgentToolCallProvenance $callProvenance, string $toolName, string $operation, AgentConnectionStepArguments $stepArguments, string $approvalSummary, string $approvalContent, string $note): AgentConnectionDriveResultMcpResponseDto

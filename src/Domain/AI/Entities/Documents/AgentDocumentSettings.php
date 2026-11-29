@@ -27,6 +27,9 @@ class AgentDocumentSettings extends ValueObject
     /** @var int The most characters one read returns (the next pages are named for a further read) */
     public int $maxCharactersPerRead = 40_000;
 
+    /** @var int The most documents one readDocuments call reads (they share maxCharactersPerRead) */
+    public int $maxDocumentsPerRead = 20;
+
     /** @var bool Whether a PDF without a text layer is read by OCR (tesseract) */
     public bool $ocrEnabled = true;
 
@@ -59,6 +62,7 @@ class AgentDocumentSettings extends ValueObject
         $settings->maxDocumentBytes = static::readPositiveInt($configNode, 'maxDocumentBytes', $settings->maxDocumentBytes);
         $settings->maxExtractedPages = static::readPositiveInt($configNode, 'maxExtractedPages', $settings->maxExtractedPages);
         $settings->maxCharactersPerRead = static::readPositiveInt($configNode, 'maxCharactersPerRead', $settings->maxCharactersPerRead);
+        $settings->maxDocumentsPerRead = static::readPositiveInt($configNode, 'maxDocumentsPerRead', $settings->maxDocumentsPerRead);
         $settings->ocrEnabled = static::readBool($configNode, 'ocr', $settings->ocrEnabled);
         $settings->cacheGroup = is_string($configNode['cacheGroup'] ?? null) && trim($configNode['cacheGroup']) !== '' ? trim($configNode['cacheGroup']) : null;
         $settings->cacheTtlSeconds = static::readPositiveInt($configNode, 'cacheTtlSeconds', $settings->cacheTtlSeconds);

@@ -134,6 +134,12 @@ answer or switched off. The constant is on `AgentDecisionModelSettings`.
 - **Sees:** the offered roots (or the sub-skills a root unlocks) with each skill's decision catalog entry, the loaded
   skills with their catalog entries and tool summaries, the recent turns, the task plan, the stored facts of the agent
   space, the meta tools, and the host's facts from `DDD\Domain\AI\Services\Conversations\Agent\AgentDecisionFactsService::collectSkillPreloadFacts()`.
+  The module's default contributes one fact, `openScreen` (`AgentDecisionFactsService::FACT_OPEN_SCREEN`): the
+  screen the user has open, described as the `[SIGNAL:ui]` note describes it
+  (`AgentUIStateNotesService::describeScreenOfUIState()`, e.g. `area Support Center (support-tickets) · view list ·
+  no unsaved changes`) plus the sentence that "here" or "the list I have open" refer to it. It is there only when the
+  application binds `Agent.UI` and a fresh, visible client reported a UI state; without it "zeig mir hier nur die
+  offenen Tickets" reads like a question about ticket data. A host subclass adds its facts to `parent::collectSkillPreloadFacts()`.
   The stored facts (`AIConversation::buildStoredFactLinesForDecisions()`, read by this site and by `reasoningEffort`)
   lead with the record of a bound conversation: one line `record of this conversation: <what the record is>`
   (`AIConversationSubjectDescription::renderDecisionFactLine()`, at most 200 characters of the describer's line,

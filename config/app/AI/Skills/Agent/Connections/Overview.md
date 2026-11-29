@@ -4,10 +4,12 @@ subSkillNames: [Agent.Connections.Mail, Agent.Connections.Calendar, Agent.Connec
 decisionCriteria: "Which external accounts (mailboxes, calendars, contacts, drives, chat) are connected and usable here, under which name and at which level."
 shortDescription: 'connected mailboxes, calendars, contacts, drives and chat: what is connected, names, levels'
 description: >-
-  The connected external accounts usable in this conversation: the owner's own (a mailbox, a calendar, contacts, a
-  drive) and the agent's own identities (its chat bot, its own mailbox, team mailboxes), each with a name, provider,
-  identity, status and a level per capability. Answers "what do you have access to", "which mailbox", and what is
-  missing for a request. Connecting is done by a person in the connection settings, never by you.
+  What is connected and usable here: the owner's accounts (a mailbox, a calendar, contacts, a drive) and the agent's
+  own identities, each with name, provider, status and level per capability; answers "what do you have
+  access to", what is missing for a request. Its sub-skills do the work: e-mail, calendar, contacts, a Google Doc,
+  Sheet or Slides (a figure in a sheet), items of a connected drive, the team chat. Not for writing a text the owner
+  sends on their own (a WhatsApp, an out-of-office reply): that needs no connection. Connecting is done by a person
+  in the connection settings, never by you.
 ---
 # Connections
 

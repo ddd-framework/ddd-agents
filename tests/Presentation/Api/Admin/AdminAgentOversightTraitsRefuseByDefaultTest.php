@@ -38,7 +38,7 @@ class AdminAgentOversightTraitsRefuseByDefaultTest extends IntegrationTestCase
                 new class {
                     use AdminAgentSkillCatalogTrait;
                 },
-                ['/skills', '/tools/{toolName}', '/sharedBlocks', '/purposes', '/skillLoadCounts'],
+                ['/skills', '/tools/{toolName}', '/sharedBlocks', '/purposes', '/skillLoadCounts', '/skillLoadSources'],
             ],
             'schedules' => [
                 new class {

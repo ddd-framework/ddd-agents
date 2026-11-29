@@ -108,7 +108,14 @@ Sources, recorded on the loaded capability (`LoadedCapability::SOURCE_STRUCTURAL
 | the decision model | — | root first, then a sub-skill of a loaded root; the decision layer belongs to `ddd-module-agents-decisions-and-guards-specialist` |
 
 Only a plan item and the decision model may preload a sub-skill; a base skill is always a root. The lint reports a
-configured base skill that is unbound or a sub-skill, and a package of a base skill that another skill binds too. The preload decisions are made in
+configured base skill that is unbound or a sub-skill, and a package of a base skill that another skill binds too.
+
+A base skill may name sub-skills of other roots in `baseSubSkillCandidateNames` (`Agent.Files`:
+`Agent.Connections.Documents`, `Agent.Connections.Files`). At the turn start, beside the passes of the loaded roots,
+`AgentSkillPreloadDecisionsService::addBaseSkillSubSkillQuestions()` asks one sub-skill question per loaded base skill
+over the candidates whose root is offered and not loaded, built with those roots assumed loaded (the candidates' own
+gates hold). A pick loads root and candidate (`AgentSkillPreloadDecisionQuestion::buildSkillNamesLoadedWithPick()`);
+a candidate whose root is loaded already is left to that root's pass. The hierarchy does not change. The preload decisions are made in
 `AgentSkillPreloadDecisionsService`.
 
 ## Delegation children

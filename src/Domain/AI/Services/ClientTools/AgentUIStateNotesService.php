@@ -57,26 +57,11 @@ class AgentUIStateNotesService extends Service
      */
     public function buildUINoteOfConversation(AIConversation $conversation): ?string
     {
-        $rootConversationId = (int)($conversation->rootConversationId ?? $conversation->id ?? 0);
-        if ($rootConversationId <= 0 || !$this->isUISkillBound()) {
+        $reportedPresences = $this->findPresencesWithUIStateOfConversation($conversation);
+        if ($reportedPresences === null || $reportedPresences->isEmpty()) {
             return null;
         }
-        $hasReportedUIState = false;
-        $freshPresences = new AgentClientPresences();
-        $now = new DateTime();
-        foreach ($this->getAgentClientPresenceService()->findPresencesOfConversation($rootConversationId)->getElements() as $agentClientPresence) {
-            if ($agentClientPresence->uiStateJson === null) {
-                continue;
-            }
-            $hasReportedUIState = true;
-            if ($agentClientPresence->isFresh($now)) {
-                $freshPresences->add($agentClientPresence);
-            }
-        }
-        if (!$hasReportedUIState) {
-            return null;
-        }
-        $targetPresence = $freshPresences->pickTargetPresence();
+        $targetPresence = $this->pickFreshTargetPresence($reportedPresences);
         if ($targetPresence === null) {
             return static::NO_CLIENT_NOTE;
         }
@@ -86,10 +71,42 @@ class AgentUIStateNotesService extends Service
         return $this->buildScreenNote($targetPresence, $conversation);
     }
 
+    /**
+     * The screen the user has open now, as the screen note describes it without its lead and its reading hints
+     * (`area Support Center (support-tickets) · view list · no unsaved changes`): null when the conversation has no
+     * UI, no client of it is fresh or the client is in the background. The decision questions read it as a fact
+     * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentDecisionFactsService}).
+     *
+     * @throws Throwable a failed read
+     */
+    public function buildOpenScreenDescriptionOfConversation(AIConversation $conversation): ?string
+    {
+        $reportedPresences = $this->findPresencesWithUIStateOfConversation($conversation);
+        if ($reportedPresences === null || $reportedPresences->isEmpty()) {
+            return null;
+        }
+        $targetPresence = $this->pickFreshTargetPresence($reportedPresences);
+        if ($targetPresence === null || $targetPresence->visible === false) {
+            return null;
+        }
+        return $this->describeScreenOfUIState($targetPresence->getUIState() ?? new AgentUIState(), $conversation);
+    }
+
     /** The note of one client's UI state */
     public function buildScreenNote(AgentClientPresence $agentClientPresence, AIConversation $conversation): string
     {
-        $agentUIState = $agentClientPresence->getUIState() ?? new AgentUIState();
+        return static::SCREEN_NOTE_LEAD . ' ' . $this->describeScreenOfUIState($agentClientPresence->getUIState() ?? new AgentUIState(), $conversation)
+            . '. Values on it can be unsaved; read them with getCurrentScreen, stored values with the data tools. '
+            . AgentStateDeltaTexts::BACKGROUND_SUFFIX;
+    }
+
+    /**
+     * One UI state as the note's parts joined by ` · `: the area, the record, tab and view, the unsaved and invalid
+     * field counts, an open dialog, the windows. Public for the decision facts and for the probe of the decision
+     * model, which describes a fixture's screen exactly as a turn would.
+     */
+    public function describeScreenOfUIState(AgentUIState $agentUIState, AIConversation $conversation): string
+    {
         $agentUIScreen = $this->getAgentUIScreenCatalogService()->describeScreen($agentUIState, $conversation);
         $noteParts = [$this->describeArea($agentUIScreen)];
         if ($agentUIScreen !== null && $agentUIScreen->recordId !== null && AgentUIState::isValidToken($agentUIScreen->recordId)) {
@@ -117,8 +134,41 @@ class AgentUIStateNotesService extends Service
         if ($windowsDescription !== null) {
             $noteParts[] = $windowsDescription;
         }
-        return static::SCREEN_NOTE_LEAD . ' ' . implode(' · ', $noteParts) . '. Values on it can be unsaved; read them with '
-            . 'getCurrentScreen, stored values with the data tools. ' . AgentStateDeltaTexts::BACKGROUND_SUFFIX;
+        return implode(' · ', $noteParts);
+    }
+
+    /**
+     * The presences of the conversation's root that reported a UI state; null when the conversation has no root id
+     * or the application does not bind `Agent.UI`.
+     *
+     * @throws Throwable a failed read
+     */
+    protected function findPresencesWithUIStateOfConversation(AIConversation $conversation): ?AgentClientPresences
+    {
+        $rootConversationId = (int)($conversation->rootConversationId ?? $conversation->id ?? 0);
+        if ($rootConversationId <= 0 || !$this->isUISkillBound()) {
+            return null;
+        }
+        $reportedPresences = new AgentClientPresences();
+        foreach ($this->getAgentClientPresenceService()->findPresencesOfConversation($rootConversationId)->getElements() as $agentClientPresence) {
+            if ($agentClientPresence->uiStateJson !== null) {
+                $reportedPresences->add($agentClientPresence);
+            }
+        }
+        return $reportedPresences;
+    }
+
+    /** The client the note describes among the reported ones: the target of the fresh ones, null when none is fresh */
+    protected function pickFreshTargetPresence(AgentClientPresences $reportedPresences): ?AgentClientPresence
+    {
+        $freshPresences = new AgentClientPresences();
+        $now = new DateTime();
+        foreach ($reportedPresences->getElements() as $agentClientPresence) {
+            if ($agentClientPresence->isFresh($now)) {
+                $freshPresences->add($agentClientPresence);
+            }
+        }
+        return $freshPresences->pickTargetPresence();
     }
 
     /** Whether the application binds `Agent.UI`: without it no client reports a UI state, and nothing is read */

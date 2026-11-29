@@ -11,6 +11,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDocumentEdit;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDocumentEdits;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveChanges;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItem;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSheetRange;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
@@ -215,6 +216,26 @@ class DriveDocumentsTest extends UnitTestCase
         self::assertSame([['2', '=A1*2'], ['y', '']], $fakeAdapter->readSheetRange('sheet-1', 'Sheet1!A1:B2')->rows);
         $this->expectException(AgentConnectionRefusedException::class);
         $stepsService->updateSheetForTest($fakeAdapter, 'sheet-1', $stepArguments);
+    }
+
+    public function testTheA1KeyTreatsQuotedAndPlainSheetNamesAsOneRange(): void
+    {
+        self::assertSame('Sheet1!A1:C3', AgentConnectionSheetRange::buildA1ComparisonKey("'Sheet1'!A1:C3"));
+        self::assertSame('Sheet1!A1:C3', AgentConnectionSheetRange::buildA1ComparisonKey(' Sheet1!$a$1:$c$3 '));
+        self::assertSame("It's Q1!B2", AgentConnectionSheetRange::buildA1ComparisonKey("'It''s Q1'!B2"), "'' in a quoted name is one '");
+        self::assertSame('Budget', AgentConnectionSheetRange::buildA1ComparisonKey("'Budget'"), 'a sheet or named range without cells only loses its quotes');
+        self::assertNotSame(AgentConnectionSheetRange::buildA1ComparisonKey('Sheet1!A1:C3'), AgentConnectionSheetRange::buildA1ComparisonKey('Sheet2!A1:C3'));
+    }
+
+    public function testTheFakeReadsAndWritesAQuotedRangeAsThePlainOne(): void
+    {
+        $fakeAdapter = new FakeAgentConnectionAdapter();
+        self::assertSame([['1', '=A1*2'], ['x', '']], $fakeAdapter->readSheetRange('sheet-1', "'Sheet1'!A1:B2")->rows, 'as the provider: the quoted name is the same sheet');
+        $sheetRange = AgentConnectionSheetRange::newInstance();
+        $sheetRange->range = "'Sheet1'!A1:B2";
+        $sheetRange->rows = [['3', '']];
+        $fakeAdapter->updateSheetRange('sheet-1', $sheetRange);
+        self::assertSame([['3', '']], $fakeAdapter->readSheetRange('sheet-1', 'Sheet1!A1:B2')->rows, 'the write lands on the stored range, no second key');
     }
 
     public function testAnEditStepWithoutItsRevisionIsRefused(): void

@@ -35,8 +35,9 @@ use Throwable;
  * In eval context every recipient must be an allow-listed test sink (config `AI.evalOutboundRecipients`: test inboxes,
  * test domains, test phone numbers, plus the application's additional numbers); a send naming anything else is
  * BLOCKED — nothing leaves —, recorded on the issues channel and answered with
- * {@see EvalOutboundRecipientCheck::buildBlockedNotice()}. Push, the in-app ring and webhooks have no test sink: there
- * every eval send is blocked. Outside eval context nothing changes. The scope a caller passes is the application's
+ * {@see EvalOutboundRecipientCheck::buildBlockedNotice()}. The in-app ring, webhooks and chat posts have no test sink:
+ * there every eval send is blocked; a send to accounts of the application (push, in-app message,
+ * {@see checkAccountRecipients()}) reaches only the eval accounts. Outside eval context nothing changes. The scope a caller passes is the application's
  * scope entity; the core reads only its id and asks the hooks for the rest.
  */
 class EvalOutboundRecipientsService extends Service
@@ -54,6 +55,12 @@ class EvalOutboundRecipientsService extends Service
     public const string CHANNEL_PUSH_NOTIFICATION = 'push notification';
 
     public const string CHANNEL_A2A_WEBHOOK = 'A2A push webhook';
+
+    /** @var string A message the application shows inside its own app to one or more of its accounts (a chat, a reply) */
+    public const string CHANNEL_IN_APP_MESSAGE = 'in-app message';
+
+    /** @var string A post into a channel of a connected chat workspace (Slack) */
+    public const string CHANNEL_CHAT_POST = 'chat post';
 
     /** @var string The masked recipient of a device channel (push, in-app ring) — a device has no address to show */
     public const string DEVICE_RECIPIENT_LABEL = 'the account\'s registered devices';
@@ -179,6 +186,67 @@ class EvalOutboundRecipientsService extends Service
         }
         return $this->recordIfBlocked(
             EvalOutboundRecipientCheck::forEvalContext($channel, $evalContextReason, [self::DEVICE_RECIPIENT_LABEL]),
+            $accountId,
+            $scope
+        );
+    }
+
+    /**
+     * Checks a send that reaches accounts of the application (a push to an account's devices, an in-app message): in
+     * eval context only an eval account is a test sink ({@see findConfiguredEvalAccountIds()}), every other account is
+     * blocked. An audience the caller cannot name account by account (a World's community chat, the members of a
+     * campaign) is passed as `$unlistedAudienceLabel` and is blocked in eval context as a whole. A blocked check is
+     * already recorded on the issues channel.
+     *
+     * @param string $channel {@see CHANNEL_PUSH_NOTIFICATION} or {@see CHANNEL_IN_APP_MESSAGE}
+     * @param int[] $recipientAccountIds The accounts the send reaches
+     * @param int|null $accountId The account the send is made on behalf of (often the recipient itself)
+     * @param string|null $unlistedAudienceLabel The audience beyond the listed accounts, null when there is none
+     */
+    public function checkAccountRecipients(
+        string $channel,
+        array $recipientAccountIds,
+        ?int $accountId,
+        ?Entity $scope,
+        bool $isEvalRunConversation = false,
+        ?string $unlistedAudienceLabel = null
+    ): EvalOutboundRecipientCheck {
+        $evalContextReason = $this->findEvalContextReason($accountId, $scope, $isEvalRunConversation);
+        if ($evalContextReason === null) {
+            return EvalOutboundRecipientCheck::forNotEvalContext($channel);
+        }
+        $evalAccountIds = $this->findConfiguredEvalAccountIds();
+        $blockedRecipientsMasked = [];
+        foreach ($recipientAccountIds as $recipientAccountId) {
+            if (!in_array((int)$recipientAccountId, $evalAccountIds, true)) {
+                $blockedRecipientsMasked[] = 'account #' . (int)$recipientAccountId;
+            }
+        }
+        if ($unlistedAudienceLabel !== null) {
+            $blockedRecipientsMasked[] = $unlistedAudienceLabel;
+        }
+        return $this->recordIfBlocked(
+            EvalOutboundRecipientCheck::forEvalContext($channel, $evalContextReason, $blockedRecipientsMasked),
+            $accountId,
+            $scope
+        );
+    }
+
+    /**
+     * Checks a send to a recipient that has no test sink (a channel of a connected chat workspace, any real provider
+     * target that is no e-mail address): in eval context it is always blocked (and recorded on the issues channel).
+     *
+     * @param string $channel One of the CHANNEL_* constants
+     * @param string $recipientLabel How the recipient is shown in the notice (a channel id, never a person's address)
+     */
+    public function checkRecipientWithoutTestSink(string $channel, string $recipientLabel, ?int $accountId, ?Entity $scope, bool $isEvalRunConversation = false): EvalOutboundRecipientCheck
+    {
+        $evalContextReason = $this->findEvalContextReason($accountId, $scope, $isEvalRunConversation);
+        if ($evalContextReason === null) {
+            return EvalOutboundRecipientCheck::forNotEvalContext($channel);
+        }
+        return $this->recordIfBlocked(
+            EvalOutboundRecipientCheck::forEvalContext($channel, $evalContextReason, [$recipientLabel !== '' ? $recipientLabel : 'the recipient']),
             $accountId,
             $scope
         );

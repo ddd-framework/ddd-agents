@@ -10,6 +10,8 @@ import {
   pendingAgentConnectSurfaceOf,
   readAgentConnectionDriveSelection,
   readAgentConnectionLevelsRequest,
+  readAgentConnectionReconnectRequest,
+  buildAgentConnectionReconnectSearch,
   readAgentConnectReturnParameters,
   resolveAgentConnectReturn,
   serializePendingAgentConnect,
@@ -87,5 +89,15 @@ describe("address readers", () => {
     expect(readAgentConnectionDriveSelection(new URLSearchParams("connection=5&driveRoot=x"))).toEqual({ connectionId: 5, driveRootId: null });
     expect(readAgentConnectionDriveSelection(new URLSearchParams("driveRoot=31"))).toBeNull();
     expect(agentConnectionDriveRootDomId(5, 31)).toBe("connection-5-drive-root-31");
+  });
+
+  it("builds and reads the reconnect link; it names the connection for that and opens no drives", () => {
+    const search = buildAgentConnectionReconnectSearch({ connectionId: 5 });
+    expect(search).toBe("connection=5&reconnect=1");
+    expect(readAgentConnectionReconnectRequest(new URLSearchParams(search))).toEqual({ connectionId: 5 });
+    expect(readAgentConnectionDriveSelection(new URLSearchParams(search))).toBeNull();
+    expect(readAgentConnectionReconnectRequest(new URLSearchParams("connection=5"))).toBeNull();
+    expect(readAgentConnectionReconnectRequest(new URLSearchParams("connection=five&reconnect=1"))).toBeNull();
+    expect(readAgentConnectionReconnectRequest(new URLSearchParams("reconnect=1"))).toBeNull();
   });
 });

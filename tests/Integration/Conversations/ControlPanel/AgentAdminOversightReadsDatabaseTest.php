@@ -17,7 +17,9 @@ use DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityFailureGroup;
 use DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityFailureKind;
 use DDD\Domain\AI\Entities\Conversations\RuntimeSettings\AgentRuntimeSettingChange;
 use DDD\Domain\AI\Entities\Conversations\RuntimeSettings\AgentRuntimeSettingsValues;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
+use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogSkillLoadSource;
 use DDD\Domain\AI\Entities\Evals\AgentEvalStoredRunOptions;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteCases\AgentEvalSuiteCase;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRun;
@@ -236,6 +238,40 @@ class AgentAdminOversightReadsDatabaseTest extends DatabaseTestCase
             array_map(static fn(AISkillCatalogSkillLoadCount $loadCount): array => [$loadCount->skillName, $loadCount->loadCount], $skillLoadCounts->getElements())
         );
         self::assertSame(1, $skillLoadCounts->countedCallCount);
+    }
+
+    public function testTheSkillLoadsOfThePeriodAreSplitBySourceWithThePreloadOutcomes(): void
+    {
+        $this->insertTheConversationsOfTheFirstWeekOfMarch();
+        $this->insertSkillPreloadEvent(self::RECORDS_CONVERSATION_ID, AIConversationTurnEvent::KIND_DECISION, ['pass' => 1, 'applied' => true, 'admittedSkillNames' => ['Records.Read']], '2026-03-02 09:01:10');
+        $this->insertSkillPreloadEvent(self::RECORDS_CONVERSATION_ID, AIConversationTurnEvent::KIND_DECISION, ['pass' => 2, 'applied' => true, 'unlockedByRootSkillName' => 'Records.Read', 'admittedSkillNames' => ['Records.Write']], '2026-03-02 09:01:20');
+        $this->insertSkillPreloadEvent(self::RECORDS_CONVERSATION_ID, AIConversationTurnEvent::KIND_DECISION, ['pass' => 1, 'applied' => false, 'admittedSkillNames' => ['Records.Archive']], '2026-03-02 09:09:10');
+        $this->insertSkillPreloadEvent(self::RECORDS_CONVERSATION_ID, AIConversationTurnEvent::KIND_PRELOAD_OUTCOME, ['outcome' => 'used', 'preloadedSkillNames' => ['Records.Read', 'Records.Write']], '2026-03-02 09:08:00');
+        $this->insertSkillPreloadEvent(self::BUDGET_CONVERSATION_ID, AIConversationTurnEvent::KIND_PRELOAD_OUTCOME, ['outcome' => 'unused', 'preloadedSkillNames' => ['Records.Read']], '2026-03-03 11:00:00');
+        // left out: an evaluation run, another environment, the week before
+        $this->insertSkillPreloadEvent(self::EVAL_CONVERSATION_ID, AIConversationTurnEvent::KIND_DECISION, ['pass' => 1, 'applied' => true, 'admittedSkillNames' => ['Records.Read']], '2026-03-04 10:01:00', true);
+        $this->insertSkillPreloadEvent(self::OTHER_ENVIRONMENT_CONVERSATION_ID, AIConversationTurnEvent::KIND_DECISION, ['pass' => 1, 'applied' => true, 'admittedSkillNames' => ['Records.Read']], '2026-03-05 10:01:00');
+        $this->insertSkillPreloadEvent(self::RECORDS_CONVERSATION_ID, AIConversationTurnEvent::KIND_DECISION, ['pass' => 1, 'applied' => true, 'admittedSkillNames' => ['Records.Read']], '2026-02-20 09:00:00');
+
+        $skillLoadSources = $this->getSkillCatalogUsageService()->findSkillLoadSources(AgentControlPanelRange::forDays('2026-03-01', '2026-03-07'));
+
+        self::assertSame(
+            [['Records.Read', 1, 0, 1, 1, 1], ['Records.Write', 0, 1, 0, 1, 0]],
+            array_map(
+                static fn(AISkillCatalogSkillLoadSource $loadSource): array => [
+                    $loadSource->skillName,
+                    $loadSource->preloadCount,
+                    $loadSource->subPassPreloadCount,
+                    $loadSource->modelLoadCount,
+                    $loadSource->preloadUsedCount,
+                    $loadSource->preloadUnusedCount,
+                ],
+                $skillLoadSources->getElements()
+            )
+        );
+        self::assertSame([1, 1, 0.5], [$skillLoadSources->preloadUsedTurnCount, $skillLoadSources->preloadUnusedTurnCount, $skillLoadSources->preloadUsedShare]);
+        self::assertTrue($skillLoadSources->isModelLoadCountAvailable);
+        self::assertFalse($skillLoadSources->isTruncated);
     }
 
     public function testTheFailuresOfThePeriodAreGroupedByKindWithTheirNewestConversation(): void
@@ -521,6 +557,26 @@ class AgentAdminOversightReadsDatabaseTest extends DatabaseTestCase
             'initiatorMessageIndex' => $initiatorMessageIndex,
             'evalRun' => $isEvalRun ? 1 : 0,
             'payload' => json_encode(['outcome' => $outcome]),
+            'created' => $created,
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    protected function insertSkillPreloadEvent(int $conversationId, string $kind, array $payload, string $created, bool $isEvalRun = false): void
+    {
+        $eventId = $this->nextEventId++;
+        $this->insertRow(DBAIConversationTurnEventModel::getTableName(), [
+            'id' => $eventId,
+            'aiConversationId' => $conversationId,
+            'kind' => $kind,
+            'site' => AgentDecisionModelSettings::SITE_SKILL_PRELOAD,
+            'subject' => 'turn',
+            'eventKey' => 'skill-preload-' . $eventId,
+            'initiatorMessageIndex' => 0,
+            'evalRun' => $isEvalRun ? 1 : 0,
+            'payload' => json_encode($payload),
             'created' => $created,
         ]);
     }

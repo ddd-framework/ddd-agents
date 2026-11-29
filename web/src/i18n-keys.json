@@ -1224,6 +1224,18 @@
       ]
     },
     {
+      "key": "%used% used, %unused% unused",
+      "defaultText": "%used% used, %unused% unused",
+      "placeholders": [
+        "unused",
+        "used"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
+      ]
+    },
+    {
       "key": "(counted separately)",
       "defaultText": "(counted separately)",
       "placeholders": [],
@@ -5834,6 +5846,17 @@
       ]
     },
     {
+      "key": "Follow-up pass",
+      "defaultText": "Follow-up pass",
+      "placeholders": [],
+      "contexts": [
+        "skill-load-source"
+      ],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
+      ]
+    },
+    {
       "key": "Follows the connection’s sharing",
       "defaultText": "Follows the connection’s sharing",
       "placeholders": [],
@@ -6206,6 +6229,15 @@
       ],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
+      ]
+    },
+    {
+      "key": "How each skill came into the conversations: preloaded by the decision model (first pass, or the follow-up pass under a preloaded root) or loaded by the chat model itself with load_skills. A skill the model loads itself that no preload brought is a preload candidate.",
+      "defaultText": "How each skill came into the conversations: preloaded by the decision model (first pass, or the follow-up pass under a preloaded root) or loaded by the chat model itself with load_skills. A skill the model loads itself that no preload brought is a preload candidate.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
       ]
     },
     {
@@ -6906,6 +6938,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
+      ]
+    },
+    {
+      "key": "Loads by source",
+      "defaultText": "Loads by source",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
       ]
     },
     {
@@ -8160,6 +8201,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
+      ]
+    },
+    {
+      "key": "No skill was loaded in this period.",
+      "defaultText": "No skill was loaded in this period.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
       ]
     },
     {
@@ -9567,12 +9617,45 @@
       ]
     },
     {
+      "key": "Preload",
+      "defaultText": "Preload",
+      "placeholders": [],
+      "contexts": [
+        "skill-load-source"
+      ],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
+      ]
+    },
+    {
       "key": "Preload outcome",
       "defaultText": "Preload outcome",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "Preload unused",
+      "defaultText": "Preload unused",
+      "placeholders": [],
+      "contexts": [
+        "skill-load-source"
+      ],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
+      ]
+    },
+    {
+      "key": "Preload used",
+      "defaultText": "Preload used",
+      "placeholders": [],
+      "contexts": [
+        "skill-load-source"
+      ],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
       ]
     },
     {
@@ -9605,6 +9688,15 @@
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx",
         "src/admin/skills/SkillPurposesPanel.tsx"
+      ]
+    },
+    {
+      "key": "Preloads used",
+      "defaultText": "Preloads used",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
       ]
     },
     {
@@ -11723,6 +11815,15 @@
       ]
     },
     {
+      "key": "Show fewer skills",
+      "defaultText": "Show fewer skills",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
+      ]
+    },
+    {
       "key": "Show hidden widget",
       "defaultText": "Show hidden widget",
       "placeholders": [],
@@ -12019,10 +12120,12 @@
       "defaultText": "Skill",
       "placeholders": [],
       "contexts": [
+        "skill-catalog",
         "tool-schema"
       ],
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx",
+        "src/admin/skills/SkillLoadSourcesPanel.tsx",
         "src/admin/skills/ToolSchemaDrawer.tsx"
       ]
     },
@@ -13756,6 +13859,15 @@
       ]
     },
     {
+      "key": "The loads of the chat model cannot be counted on this database: only the preloads are shown.",
+      "defaultText": "The loads of the chat model cannot be counted on this database: only the preloads are shown.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
+      ]
+    },
+    {
       "key": "The loop refused or aborted a call the model repeated.",
       "defaultText": "The loop refused or aborted a call the model repeated.",
       "placeholders": [],
@@ -13907,6 +14019,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
+      ]
+    },
+    {
+      "key": "The period holds more rows than one read counts: the newest were counted.",
+      "defaultText": "The period holds more rows than one read counts: the newest were counted.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
       ]
     },
     {
@@ -14393,6 +14514,15 @@
       ]
     },
     {
+      "key": "The skill load sources could not be loaded.",
+      "defaultText": "The skill load sources could not be loaded.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
+      ]
+    },
+    {
       "key": "The skill that brought this tool",
       "defaultText": "The skill that brought this tool",
       "placeholders": [],
@@ -14612,6 +14742,15 @@
       ]
     },
     {
+      "key": "The turn events cannot be read on this database: no load sources.",
+      "defaultText": "The turn events cannot be read on this database: no load sources.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
+      ]
+    },
+    {
       "key": "The turn is asked to stop.",
       "defaultText": "The turn is asked to stop.",
       "placeholders": [],
@@ -14822,6 +14961,15 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/EntityMentionConversationWidget/shared/entity-mention-presentation.ts"
+      ]
+    },
+    {
+      "key": "This connection cannot be reconnected here.",
+      "defaultText": "This connection cannot be reconnected here.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionsPanel.tsx"
       ]
     },
     {
@@ -18265,6 +18413,15 @@
       ]
     },
     {
+      "key": "no preloading turn",
+      "defaultText": "no preloading turn",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
+      ]
+    },
+    {
       "key": "no purpose definition",
       "defaultText": "no purpose definition",
       "placeholders": [],
@@ -18550,6 +18707,15 @@
       ],
       "usedIn": [
         "src/chat/trace/trace-format.ts"
+      ]
+    },
+    {
+      "key": "preload candidate",
+      "defaultText": "preload candidate",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
       ]
     },
     {
@@ -19637,6 +19803,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
+      ]
+    },
+    {
+      "key": "{count, plural, one {Show all # skill} other {Show all # skills}}",
+      "defaultText": "{count, plural, one {Show all # skill} other {Show all # skills}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/SkillLoadSourcesPanel.tsx"
       ]
     },
     {

@@ -440,6 +440,15 @@ class AgentModelInput extends ValueObject
     public ?string $configuredLanguageCode = null;
 
     /**
+     * @var string|null The language of a standing directive the applied reply-language decision OVERRULED
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecision::findOverruledDirectiveLanguageCode()}).
+     * The directive's text stays in the prompt's standing instructions ("always follow them"); the cue names it as
+     * overruled so every owner-visible sentence of the turn — status updates included — follows the one decided
+     * language. Null = no overruled directive (the cue keeps its wording).
+     */
+    public ?string $overruledDirectiveLanguageCode = null;
+
+    /**
      * @var AgentToolResultImagesOfToolCalls|null The resolved image bytes to embed INSIDE each tool result on the
      * wire, one element per tool call. Populated by the loop's
      * {@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationModelCallsService::resolveToolCallImages()} — already
@@ -1994,6 +2003,15 @@ class AgentModelInput extends ValueObject
             && $this->configuredLanguageCode !== null && $this->configuredLanguageCode !== '' && $this->configuredLanguageCode !== $languageCode
             ? ' This supersedes any other language named in your instructions.'
             : '';
+        // a standing directive that names another language stays in the prompt ("always follow them"): name it as
+        // overruled, or status updates follow the directive while the answer follows this cue
+        $overruledDirectiveLanguageCode = trim((string)($this->overruledDirectiveLanguageCode ?? ''));
+        if ($overruledDirectiveLanguageCode !== '' && $overruledDirectiveLanguageCode !== $languageCode) {
+            $overruledDirectiveLanguageName = AgentLanguageNames::englishNameForLanguageCode($overruledDirectiveLanguageCode) ?? strtoupper($overruledDirectiveLanguageCode);
+            $supersedeSentence .= ' A standing instruction of the owner names ' . $overruledDirectiveLanguageName
+                . ': the owner\'s newer words decided ' . $languageName . ', so that instruction does not set the language'
+                . ' of any sentence in this conversation now.';
+        }
         return '[SIGNAL:reply-language] Write your ENTIRE reply in ' . $languageName . ' ("' . $languageCode . '"). The owner writes '
             . $languageName . $measuredClause . '. The pages, listings and data you just read may be in another language'
             . ' — that changes nothing: their content is quoted, your sentences are ' . $languageName . '.' . $supersedeSentence

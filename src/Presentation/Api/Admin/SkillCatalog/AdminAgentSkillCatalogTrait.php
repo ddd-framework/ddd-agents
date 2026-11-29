@@ -6,6 +6,7 @@ namespace DDD\Presentation\Api\Admin\SkillCatalog;
 
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentControlPanelRange;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogSkillLoadCounts;
+use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogSkillLoadSources;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillToolDocumentation;
 use DDD\Domain\AI\Services\Skills\AISkillCatalogDocService;
 use DDD\Domain\AI\Services\Skills\AISkillCatalogUsageService;
@@ -17,6 +18,7 @@ use DDD\Presentation\Api\Admin\SkillCatalog\Dtos\AdminAgentPurposesGetResponseDt
 use DDD\Presentation\Api\Admin\SkillCatalog\Dtos\AdminAgentSkillCatalogGetRequestDto;
 use DDD\Presentation\Api\Admin\SkillCatalog\Dtos\AdminAgentSkillCatalogGetResponseDto;
 use DDD\Presentation\Api\Admin\SkillCatalog\Dtos\AdminAgentSkillLoadCountsGetResponseDto;
+use DDD\Presentation\Api\Admin\SkillCatalog\Dtos\AdminAgentSkillLoadSourcesGetResponseDto;
 use DDD\Presentation\Api\Admin\SkillCatalog\Dtos\AdminAgentSkillSharedBlocksGetResponseDto;
 use DDD\Presentation\Api\Admin\SkillCatalog\Dtos\AdminAgentSkillToolGetRequestDto;
 use DDD\Presentation\Api\Admin\SkillCatalog\Dtos\AdminAgentSkillToolGetResponseDto;
@@ -155,6 +157,35 @@ trait AdminAgentSkillCatalogTrait
             DDDService::instance()->getLogger()->warning('AdminAgentSkillCatalogTrait: the skill load counts could not be read: ' . $loadCountsError->getMessage());
             $responseDto->loadCounts = new AISkillCatalogSkillLoadCounts();
             $responseDto->isLoadCountDataAvailable = false;
+        }
+        return $responseDto;
+    }
+
+    /**
+     * How the skills came into conversations in a period, by source: the decision model's preloads (first pass and
+     * follow-up passes) and the chat model's own loads, with the share of the preloading turns that used the preload.
+     * When the turn events cannot be read the answer carries no figures and says so.
+     *
+     * @param AdminAgentSkillUsageGetRequestDto $requestDto
+     * @return AdminAgentSkillLoadSourcesGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     */
+    #[Get('/skillLoadSources')]
+    #[Summary('AgentSkills Load Sources')]
+    public function getAgentSkillLoadSources(AdminAgentSkillUsageGetRequestDto $requestDto): AdminAgentSkillLoadSourcesGetResponseDto
+    {
+        $this->throwForbiddenUnlessAgentSkillCatalogAllowed();
+        $agentControlPanelRange = AgentControlPanelRange::forDays($requestDto->from, $requestDto->to, static::DEFAULT_SKILL_USAGE_DAYS);
+        $responseDto = new AdminAgentSkillLoadSourcesGetResponseDto();
+        $responseDto->rangeFrom = $agentControlPanelRange->fromDay;
+        $responseDto->rangeTo = $agentControlPanelRange->toDay;
+        try {
+            $responseDto->loadSources = $this->getSkillCatalogUsageServiceOfEndpoints()->findSkillLoadSources($agentControlPanelRange);
+        } catch (Throwable $loadSourcesError) {
+            DDDService::instance()->getLogger()->warning('AdminAgentSkillCatalogTrait: the skill load sources could not be read: ' . $loadSourcesError->getMessage());
+            $responseDto->loadSources = new AISkillCatalogSkillLoadSources();
+            $responseDto->isLoadSourceDataAvailable = false;
         }
         return $responseDto;
     }

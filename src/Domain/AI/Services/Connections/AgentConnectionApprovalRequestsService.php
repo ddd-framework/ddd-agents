@@ -29,6 +29,7 @@ use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
+use DDD\Domain\AI\Services\Eval\EvalOutboundRecipientsService;
 use DDD\Infrastructure\Services\DDDService;
 use Throwable;
 
@@ -93,6 +94,10 @@ class AgentConnectionApprovalRequestsService extends EntitiesService
                 if (!$chatAdapter instanceof ChatAgentConnectionAdapter || !$chatConnection->isUsable()) {
                     continue;
                 }
+                if ($this->isBlockedByEvalOutboundGuard($agentConnectionApprovalRequest, $chatConnection, (string)$approvalAddress->externalAddress)) {
+                    // recorded on the issues channel by the guard; the request stays in the admin list
+                    continue;
+                }
                 $sendResult = $chatAdapter->postChatMessage($this->buildApprovalPost($agentConnectionApprovalRequest, (string)$approvalAddress->externalAddress));
                 if ($agentConnectionApprovalRequest->postedExternalReference === null) {
                     $agentConnectionApprovalRequest->postedExternalReference = $chatConnection->id . ':' . $approvalAddress->externalAddress . ':' . $sendResult->externalId;
@@ -102,6 +107,31 @@ class AgentConnectionApprovalRequestsService extends EntitiesService
                 $agentConnectionsService->recordProviderError($chatConnection, 'approval post: ' . $postFailure->getMessage());
             }
         }
+    }
+
+    /**
+     * Whether the eval outbound guard ({@see EvalOutboundRecipientsService}) refuses the approval channel: a request an
+     * eval run (or an eval account) raised is never posted into a real chat channel. The FAKE provider is not asked.
+     */
+    protected function isBlockedByEvalOutboundGuard(AgentConnectionApprovalRequest $agentConnectionApprovalRequest, AgentConnection $chatConnection, string $channelId): bool
+    {
+        if ($chatConnection->provider === AgentConnection::PROVIDER_FAKE) {
+            return false;
+        }
+        $evalOutboundRecipientsService = $this->getEvalOutboundRecipientsService();
+        return $evalOutboundRecipientsService->checkRecipientWithoutTestSink(
+            EvalOutboundRecipientsService::CHANNEL_CHAT_POST,
+            'approval channel ' . $channelId,
+            $agentConnectionApprovalRequest->accountId ?? null,
+            null
+        )->isBlocked();
+    }
+
+    protected function getEvalOutboundRecipientsService(): EvalOutboundRecipientsService
+    {
+        /** @var EvalOutboundRecipientsService $evalOutboundRecipientsService */
+        $evalOutboundRecipientsService = DDDService::instance()->getService(EvalOutboundRecipientsService::class);
+        return $evalOutboundRecipientsService;
     }
 
     public function buildApprovalPost(AgentConnectionApprovalRequest $agentConnectionApprovalRequest, string $channelId): AgentConnectionChatPost

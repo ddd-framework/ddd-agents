@@ -43,7 +43,7 @@ class AgentFilesMCPPackageTest extends UnitTestCase
         $this->agentDriveStoresService->setAgentDriveStores([$this->inMemoryAgentDriveStore]);
     }
 
-    public function testTheSchemaBuildsAndExposesTheSevenTools(): void
+    public function testTheSchemaBuildsAndExposesTheEightTools(): void
     {
         $packageDocumentation = MCPPackageDocumentation::createFromClassName(AgentFilesMCPPackage::class);
         $toolNames = [];
@@ -51,9 +51,18 @@ class AgentFilesMCPPackageTest extends UnitTestCase
             $toolNames[] = $toolDocumentation->name;
         }
         sort($toolNames);
-        self::assertSame(['copyFiles', 'findFiles', 'listFiles', 'readDocument', 'showFiles', 'viewDocumentPages', 'viewImages'], $toolNames);
+        self::assertSame(['copyFiles', 'findFiles', 'listFiles', 'readDocument', 'readDocuments', 'showFiles', 'viewDocumentPages', 'viewImages'], $toolNames);
         self::assertSame('agent.files', $packageDocumentation->name);
         self::assertStringNotContainsString('array<', (string)json_encode($packageDocumentation->toObject(forPersistence: false)));
+    }
+
+    public function testTheSkillSendsASumOverAConnectedDriveToReadDocuments(): void
+    {
+        $skillText = (string)file_get_contents(dirname(__DIR__, 4) . '/config/app/AI/Skills/Agent/Files.md');
+        self::assertSame(1, preg_match('/^decisionCriteria: "(.*)"$/m', $skillText, $criteriaMatch));
+        self::assertStringContainsString('A sum or analysis over files of a connected drive: readDocuments, not the sandbox.', $criteriaMatch[1], 'jev invoiceTotals picked Agent.Sandbox.Shell (2026-11-29)');
+        $bodyText = (string)preg_replace('/\s+/', ' ', $skillText);
+        self::assertStringContainsString('Several files of a connected drive (`external/<id>`, a Google Drive mount) in ONE call: `readDocuments`', $bodyText);
     }
 
     public function testAFolderAndTheMountsAreListedWithoutContent(): void

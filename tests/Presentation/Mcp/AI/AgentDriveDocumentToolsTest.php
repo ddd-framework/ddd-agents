@@ -14,6 +14,7 @@ use DDD\Infrastructure\Libs\Config;
 use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveDocumentPagesViewRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveDocumentReadRequestDto;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveDocumentsReadRequestDto;
 use DDD\Tests\Agents\Domain\AI\Services\Documents\AgentDocumentFixtures;
 use DDD\Tests\Agents\Domain\AI\Services\Documents\AgentDocumentTextExtractionServiceDouble;
 use DDD\Tests\Agents\Domain\AI\Services\Drives\Fixtures\ContentReadingInMemoryAgentDriveStore;
@@ -127,6 +128,68 @@ class AgentDriveDocumentToolsTest extends UnitTestCase
         $this->expectException(ForbiddenException::class);
         $this->expectExceptionMessage('virus scan');
         (new AgentFilesMCPPackage())->readDocument($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
+    }
+
+    public function testSeveralDocumentsAreReadInOneCallAndAFailingOneGetsItsOwnLine(): void
+    {
+        $this->contentReadingAgentDriveStore->referencesByPath['reports/Notes.txt'] = 'drive/11';
+        $this->contentReadingAgentDriveStore->bytesByPath['reports/Notes.txt'] = 'Invoice total 650 EUR';
+        $this->contentReadingAgentDriveStore->referencesByPath['reports/Scan.pdf'] = 'drive/12';
+        $this->contentReadingAgentDriveStore->forbiddenPaths = ['reports/Scan.pdf'];
+        $this->extractionService->documentsConfigNode = ['maxCharactersPerRead' => 9_000];
+        $readRequestDto = new AgentDriveDocumentsReadRequestDto();
+        $readRequestDto->paths = ['drive/7', 'reports/Scan.pdf', 'reports/Missing.pdf', 'reports/Notes.txt', ' ', 'drive/7'];
+
+        $responseDto = (new AgentFilesMCPPackage())->readDocuments($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
+
+        $markdown = $responseDto->toLlmMarkdown();
+        self::assertSame(2, $responseDto->readCount, 'the blank and the repeated path are dropped');
+        self::assertSame(2, $responseDto->failedCount);
+        self::assertStringStartsWith("2 documents read · 2 not read\nEach document shows up to 2250 characters from page 1", $markdown, 'the four distinct paths share the read');
+        self::assertStringContainsString('drivespaces/library/Deck.pptx · document ', $markdown);
+        self::assertStringContainsString('reports/Notes.txt · document ', $markdown);
+        self::assertStringContainsString('Invoice total 650 EUR', $markdown);
+        self::assertSame(2, substr_count($markdown, ToolResultUntrustedSegments::OPENING_TAG), 'every document is its own untrusted passage');
+        self::assertStringContainsString('Not read: reports/Scan.pdf: reports/Scan.pdf waits for its virus scan', $markdown);
+        self::assertStringContainsString('Not read: reports/Missing.pdf: ', $markdown);
+        self::assertSame(ToolResultUntrustedSegments::READING_RULE, $responseDto->buildPlatformNoteForModel());
+    }
+
+    public function testReadDocumentsRefusesNoPathsTooManyPathsAndASwitchedOffPlatform(): void
+    {
+        $readRequestDto = new AgentDriveDocumentsReadRequestDto();
+        try {
+            (new AgentFilesMCPPackage())->readDocuments($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
+            self::fail('no paths are refused');
+        } catch (BadRequestException $badRequestException) {
+            self::assertStringContainsString('readDocuments needs `paths`', $badRequestException->getMessage());
+        }
+
+        $this->extractionService->documentsConfigNode = ['maxDocumentsPerRead' => 2];
+        $readRequestDto->paths = ['drive/7', 'reports/A.pdf', 'reports/B.pdf'];
+        try {
+            (new AgentFilesMCPPackage())->readDocuments($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
+            self::fail('more paths than the setting allows are refused');
+        } catch (BadRequestException $badRequestException) {
+            self::assertStringContainsString('at most 2 documents per call (AI.documents maxDocumentsPerRead)', $badRequestException->getMessage());
+        }
+        self::assertSame([], $this->contentReadingAgentDriveStore->readPaths, 'nothing is read before the cap is checked');
+
+        $this->extractionService->documentsConfigNode = ['enabled' => false];
+        $readRequestDto->paths = ['drive/7'];
+        $this->expectException(ForbiddenException::class);
+        (new AgentFilesMCPPackage())->readDocuments($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
+    }
+
+    public function testReadDocumentsIsAReadThatReturnsUntrustedContent(): void
+    {
+        $readDocumentsMethod = new \ReflectionMethod(AgentFilesMCPPackage::class, 'readDocuments');
+        $effectAttributes = $readDocumentsMethod->getAttributes(\DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect::class);
+        self::assertCount(1, $effectAttributes);
+        self::assertSame(\DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect::READ, $effectAttributes[0]->newInstance()->effect);
+        self::assertCount(1, $readDocumentsMethod->getAttributes(\DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent::class));
+        $readDocumentMethod = new \ReflectionMethod(AgentFilesMCPPackage::class, 'readDocument');
+        self::assertSame(count($readDocumentMethod->getAttributes()), count($readDocumentsMethod->getAttributes()), 'the same attributes, so the same rights, as readDocument');
     }
 
     public function testPdfPagesAreShownAsImagesInTheAskedOrder(): void

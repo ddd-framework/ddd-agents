@@ -18,7 +18,8 @@ use DDD\Domain\Base\Entities\ValueObject;
  * the conversation, the messages of its tree (delegation children included) and their aggregate accessors.
  *
  * Supported keys, one check method per group, joined by {@see evaluateConversation()} in this order:
- * - `skill` (one name) and `skills` (a list, all of them): every named skill must have been loaded; `forbiddenSkills`
+ * - `skill` (one name) and `skills` (a list, all of them): every named skill must have been loaded; `anyOfSkills` (a
+ *   list): one of them must have been loaded; `forbiddenSkills`
  *   (a name or a list): none of them may have been loaded; `noSkill` (true): no skill may have been loaded at all
  *   ({@see buildSkillFailures()}, {@see buildForbiddenSkillFailures()});
  * - `tool` (a name or a list, any of them): a matching call must exist; the call that is checked is chosen by
@@ -230,7 +231,8 @@ class AgentEvalExpectation extends ValueObject
     }
 
     /**
-     * `skill` and `skills`: one failure per expected skill that was not loaded anywhere in the tree.
+     * `skill` and `skills`: one failure per expected skill that was not loaded anywhere in the tree; `anyOfSkills`: one
+     * failure when none of its skills was loaded.
      *
      * @return string[]
      */
@@ -246,6 +248,14 @@ class AgentEvalExpectation extends ValueObject
                     implode(', ', $loadedSkillNames)
                 );
             }
+        }
+        $anyOfSkillNames = $this->getStringListOfKey('anyOfSkills');
+        if ($anyOfSkillNames !== [] && array_intersect($anyOfSkillNames, $loadedSkillNames) === []) {
+            $skillFailures[] = sprintf(
+                "skill not loaded: expected one of '%s', loaded [%s]",
+                implode('|', $anyOfSkillNames),
+                implode(', ', $loadedSkillNames)
+            );
         }
         return $skillFailures;
     }

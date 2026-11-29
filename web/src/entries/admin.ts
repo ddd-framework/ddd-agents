@@ -137,6 +137,9 @@ export type {
   AgentSkillLoadCount,
   AgentSkillLoadCounts,
   AgentSkillLoadCountsResponse,
+  AgentSkillLoadSource,
+  AgentSkillLoadSources,
+  AgentSkillLoadSourcesResponse,
   AgentSkillPurposesResponse,
   AgentSkillPurposeUsage,
   AgentSkillSharedBlocksResponse,
@@ -149,6 +152,7 @@ export type {
 } from "../admin/skills/agent-skill-catalog-types";
 export { AGENT_SKILL_CATALOG_URL_KEYS, type AgentSkillCatalogSection, AgentSkillCatalogScreen, type AgentSkillCatalogScreenProps } from "../admin/skills/AgentSkillCatalogScreen";
 export { SkillPurposesPanel, type SkillPurposesPanelProps } from "../admin/skills/SkillPurposesPanel";
+export { isSkillPreloadCandidate, SKILL_LOAD_SOURCES_COLLAPSED_ROW_COUNT, SkillLoadSourcesPanel, type SkillLoadSourcesPanelProps } from "../admin/skills/SkillLoadSourcesPanel";
 export { SharedBlocksPanel, type SharedBlocksPanelProps } from "../admin/skills/SharedBlocksPanel";
 export { SKILL_INSTRUCTIONS_FILL_CLASS_NAME, SKILL_TOOL_DEFINITIONS_FILL_CLASS_NAME, skillToolTokenPartFillClassNameOf } from "../admin/skills/skill-catalog-colors";
 export {
@@ -708,21 +712,25 @@ export {
   AGENT_CONNECT_RETURN_PARAMETERS,
   AGENT_CONNECTION_DRIVE_LINK_PARAMETERS,
   AGENT_CONNECTION_LEVELS_LINK_PARAMETERS,
+  AGENT_CONNECTION_RECONNECT_LINK_PARAMETERS,
   AGENT_CONNECTIONS_PAGE_SURFACE,
   type AgentConnectionDriveSelection,
   type AgentConnectionLevelsRequest,
+  type AgentConnectionReconnectRequest,
   type AgentConnectionsOAuthAdapter,
   type AgentConnectReturn,
   type AgentConnectReturnParameters,
   agentConnectionDriveRootDomId,
   buildAgentConnectionDriveSearch,
   buildAgentConnectionLevelsSearch,
+  buildAgentConnectionReconnectSearch,
   isAgentConnectCancelledReason,
   parsePendingAgentConnect,
   type PendingAgentConnect,
   pendingAgentConnectSurfaceOf,
   readAgentConnectionDriveSelection,
   readAgentConnectionLevelsRequest,
+  readAgentConnectionReconnectRequest,
   readAgentConnectReturnParameters,
   resolveAgentConnectReturn,
   serializePendingAgentConnect,

@@ -252,12 +252,14 @@ describe("the api of the skill catalog", () => {
     expect(requests.purposes({ from: "2026-11-15", to: "2026-11-28" })).toEqual({ url: "/api/admin/ai/skillCatalog/purposes?from=2026-11-15&to=2026-11-28" });
     expect(requests.purposes()).toEqual({ url: "/api/admin/ai/skillCatalog/purposes" });
     expect(requests.skillLoadCounts({ from: "2026-11-15", to: "2026-11-28" })).toEqual({ url: "/api/admin/ai/skillCatalog/skillLoadCounts?from=2026-11-15&to=2026-11-28" });
+    expect(requests.skillLoadSources({ from: "2026-11-15", to: "2026-11-28" })).toEqual({ url: "/api/admin/ai/skillCatalog/skillLoadSources?from=2026-11-15&to=2026-11-28" });
     expect(Object.keys(agentSkillCatalogEndpointDefinitions("/prefix"))).toEqual([
       "adminUiAgentSkillCatalog",
       "adminUiAgentSkillToolDocumentation",
       "adminUiAgentSkillSharedBlocks",
       "adminUiAgentSkillPurposes",
       "adminUiAgentSkillLoadCounts",
+      "adminUiAgentSkillLoadSources",
     ]);
   });
 

@@ -166,12 +166,38 @@ export const buildAgentConnectionDriveSearch = ({ connectionId, driveRootId }: A
   return parameters.toString();
 };
 
-/** The drive selection of an address, `null` without a valid `connection` id. */
+/**
+ * The drive selection of an address, `null` without a valid `connection` id. An address that asks to reconnect
+ * (`reconnect=1`, {@link readAgentConnectionReconnectRequest}) names the connection for that and opens no drives.
+ */
 export const readAgentConnectionDriveSelection = (parameters: Pick<URLSearchParams, "get">): AgentConnectionDriveSelection | null => {
+  if (parameters.get("reconnect") === "1") return null;
   const connection = parameters.get("connection");
   if (connection === null || !/^\d+$/.test(connection)) return null;
   const driveRoot = parameters.get("driveRoot");
   return { connectionId: Number(connection), driveRootId: driveRoot !== null && /^\d+$/.test(driveRoot) ? Number(driveRoot) : null };
+};
+
+/**
+ * The search parameters of the deep link that renews a connection: `connection=<id>&reconnect=1`. A screen that finds
+ * the connection expired links here ("Reconnect"); the panel scrolls to the connection and starts its reconnect once.
+ */
+export const AGENT_CONNECTION_RECONNECT_LINK_PARAMETERS = ["connection", "reconnect"] as const;
+
+/** A request to reconnect one connection (the deep link `connection=<id>&reconnect=1`). */
+export interface AgentConnectionReconnectRequest {
+  connectionId: number;
+}
+
+/** The query string (without `?`) of a reconnect request: `connection=<id>&reconnect=1`. */
+export const buildAgentConnectionReconnectSearch = ({ connectionId }: AgentConnectionReconnectRequest): string =>
+  new URLSearchParams({ connection: String(connectionId), reconnect: "1" }).toString();
+
+/** The reconnect request of an address, `null` unless `reconnect=1` names a valid `connection` id. */
+export const readAgentConnectionReconnectRequest = (parameters: Pick<URLSearchParams, "get">): AgentConnectionReconnectRequest | null => {
+  if (parameters.get("reconnect") !== "1") return null;
+  const connection = parameters.get("connection");
+  return connection !== null && /^\d+$/.test(connection) ? { connectionId: Number(connection) } : null;
 };
 
 /** The DOM id of a root's row in the drive roots of a connection (the target of the deep link). */

@@ -266,6 +266,23 @@ class AgentEvalExpectationTest extends UnitTestCase
         self::assertSame(["skill not loaded: expected 'Example.Figures', loaded []"], $result->failures);
     }
 
+    public function testAnyOfSkillsPassesWhenOneOfThemIsLoaded(): void
+    {
+        $conversation = $this->conversation([['readFigures', '{}', 'COMPLETED']], loadedSkillNames: ['Example.Documents']);
+        $result = $this->evaluate($conversation, ['anyOfSkills' => ['Example.Figures', 'Example.Documents'], 'tool' => 'readFigures']);
+
+        self::assertTrue($result->passed, implode(' | ', $result->failures));
+    }
+
+    public function testAnyOfSkillsFailsWhenNoneOfThemIsLoaded(): void
+    {
+        $conversation = $this->conversation([['readFigures', '{}', 'COMPLETED']], loadedSkillNames: ['Example.Other']);
+        $result = $this->evaluate($conversation, ['anyOfSkills' => ['Example.Figures', 'Example.Documents'], 'tool' => 'readFigures']);
+
+        self::assertFalse($result->passed);
+        self::assertSame(["skill not loaded: expected one of 'Example.Figures|Example.Documents', loaded [Example.Other]"], $result->failures);
+    }
+
     public function testFailsWhenExpectedToolNotCalled(): void
     {
         $conversation = $this->conversation([['listFigureSources', '{}', 'COMPLETED']]);

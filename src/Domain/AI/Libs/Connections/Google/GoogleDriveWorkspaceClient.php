@@ -37,7 +37,7 @@ class GoogleDriveWorkspaceClient
     public const string SHEETS_URL = 'https://sheets.googleapis.com/v4/spreadsheets/';
     public const string SLIDES_URL = 'https://slides.googleapis.com/v1/presentations/';
 
-    public const string ITEM_FIELDS = 'id,name,mimeType,parents,size,md5Checksum,headRevisionId,version,modifiedTime,webViewLink,driveId,trashed,capabilities(canEdit,canComment,canShare,canTrash)';
+    public const string ITEM_FIELDS = 'id,name,mimeType,parents,size,md5Checksum,headRevisionId,version,modifiedTime,webViewLink,driveId,trashed,capabilities(canEdit,canComment,canShare,canTrash),lastModifyingUser(displayName)';
 
     /** @var array<string, string> the rendition of a native document when bytes are asked without a format */
     public const array DEFAULT_EXPORT_MIME_TYPES = [
@@ -353,6 +353,9 @@ class GoogleDriveWorkspaceClient
         $driveItem->webViewLink = isset($fileJson['webViewLink']) ? (string)$fileJson['webViewLink'] : null;
         $driveItem->driveId = isset($fileJson['driveId']) ? (string)$fileJson['driveId'] : null;
         $driveItem->isTrashed = !empty($fileJson['trashed']);
+        // Google answers the user of the last change only where the caller may see it (missing for anonymous edits)
+        $modifiedByName = trim((string)($fileJson['lastModifyingUser']['displayName'] ?? ''));
+        $driveItem->modifiedByName = $modifiedByName !== '' ? $modifiedByName : null;
         $capabilities = (array)($fileJson['capabilities'] ?? []);
         $driveItem->canEdit = !empty($capabilities['canEdit']);
         $driveItem->canComment = !empty($capabilities['canComment']);

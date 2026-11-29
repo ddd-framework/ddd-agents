@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Skills;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\LoadSkillsTool;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentControlPanelRange;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulation;
@@ -14,9 +15,12 @@ use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogPurposeRunCount;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogPurposeRunCounts;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogPurposeUsage;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogPurposeUsages;
+use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogSkillLoadCounts;
+use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogSkillLoadSources;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
+use DDD\Domain\AI\Repo\DB\Conversations\TurnEvents\DBAIConversationTurnEventModel;
 use DDD\Domain\AI\Services\Conversations\ControlPanel\AgentConversationPopulationService;
 use DDD\Domain\AI\Services\Conversations\Purposes\AIConversationPurposesService;
 use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonPath;
@@ -36,6 +40,9 @@ class AISkillCatalogUsageService extends Service
 {
     /** @var int The most calls of the skill-loading tool one read counts (the newest of the period) */
     public const int MAX_COUNTED_SKILL_LOAD_CALLS = 20000;
+
+    /** @var int The most turn events of the skill-preload site one read counts (applied decisions and outcomes, the newest of the period) */
+    public const int MAX_COUNTED_SKILL_LOAD_EVENTS = 100000;
 
     /**
      * Every registered purpose with its runs of the period, in the order of the registry.
@@ -97,6 +104,65 @@ class AISkillCatalogUsageService extends Service
         $skillLoadCounts = AISkillCatalogSkillLoadCounts::fromArgumentTexts(array_slice($argumentTexts, 0, static::MAX_COUNTED_SKILL_LOAD_CALLS));
         $skillLoadCounts->isTruncated = $isTruncated;
         return $skillLoadCounts;
+    }
+
+    /**
+     * How the skills came into conversations in the period, by source — the decision model's preloads (first pass and
+     * follow-up passes), the chat model's own loads — and the share of the preloading turns that used the preload
+     * ({@see AISkillCatalogSkillLoadSources}). Without the generated tool columns the chat model's loads are left out
+     * and the set says so; the preload figures stay.
+     *
+     * @param AgentControlPanelRange $agentControlPanelRange
+     * @return AISkillCatalogSkillLoadSources
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function findSkillLoadSources(AgentControlPanelRange $agentControlPanelRange): AISkillCatalogSkillLoadSources
+    {
+        $populationScope = $this->findPopulationScopeOfPeriod($agentControlPanelRange);
+        $sqlDialect = EntityManagerFactory::getDialect();
+        // only the fields the counts need: a decision payload carries the whole catalog and its probabilities (KBs)
+        $fieldRows = EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative(
+            'SELECT `kind`,'
+            . ' ' . $sqlDialect->jsonText('`payload`', JsonPath::fromKeys('pass')) . ' AS `pass`,'
+            . ' ' . $sqlDialect->jsonText('`payload`', JsonPath::fromKeys('admittedSkillNames')) . ' AS `admittedSkillNames`,'
+            . ' ' . $sqlDialect->jsonText('`payload`', JsonPath::fromKeys('outcome')) . ' AS `outcome`,'
+            . ' ' . $sqlDialect->jsonText('`payload`', JsonPath::fromKeys('preloadedSkillNames')) . ' AS `preloadedSkillNames`'
+            . ' FROM `' . DBAIConversationTurnEventModel::getTableName() . '`'
+            . ' WHERE `site` = :site'
+            . ' AND (`kind` = :preloadOutcomeKind OR (`kind` = :decisionKind AND ' . $sqlDialect->jsonText('`payload`', JsonPath::fromKeys('applied')) . ' = :appliedText))'
+            . ' AND `created` >= :from AND `created` <= :to'
+            . ' AND ' . $populationScope->buildMembershipConditionSql('`aiConversationId`')
+            . ' ORDER BY `id` DESC LIMIT ' . (static::MAX_COUNTED_SKILL_LOAD_EVENTS + 1),
+            [
+                'site' => AgentDecisionModelSettings::SITE_SKILL_PRELOAD,
+                'decisionKind' => AIConversationTurnEvent::KIND_DECISION,
+                'preloadOutcomeKind' => AIConversationTurnEvent::KIND_PRELOAD_OUTCOME,
+                'appliedText' => 'true',
+                'from' => $agentControlPanelRange->from->format('Y-m-d H:i:s'),
+                'to' => $agentControlPanelRange->to->format('Y-m-d H:i:s'),
+            ] + $populationScope->getSqlParameters()
+        );
+        $isTruncated = count($fieldRows) > static::MAX_COUNTED_SKILL_LOAD_EVENTS;
+        $turnEventRows = [];
+        foreach (array_slice($fieldRows, 0, static::MAX_COUNTED_SKILL_LOAD_EVENTS) as $fieldRow) {
+            $turnEventRows[] = ['kind' => $fieldRow['kind'] ?? null, 'payload' => [
+                'applied' => true,
+                'pass' => $fieldRow['pass'] ?? null,
+                'admittedSkillNames' => json_decode((string)($fieldRow['admittedSkillNames'] ?? ''), true),
+                'outcome' => $fieldRow['outcome'] ?? null,
+                'preloadedSkillNames' => json_decode((string)($fieldRow['preloadedSkillNames'] ?? ''), true),
+            ]];
+        }
+        $modelLoadCounts = null;
+        try {
+            $modelLoadCounts = $this->findSkillLoadCounts($agentControlPanelRange);
+        } catch (Throwable $modelLoadCountsError) {
+            // the generated tool columns are missing: the preload figures stay, the chat model's loads are left out
+            DDDService::instance()->getLogger()->warning('AISkillCatalogUsageService: the loads of the chat model could not be counted: ' . $modelLoadCountsError->getMessage());
+        }
+        $skillLoadSources = AISkillCatalogSkillLoadSources::fromTurnEventRowsAndModelLoadCounts($turnEventRows, $modelLoadCounts);
+        $skillLoadSources->isTruncated = $isTruncated || ($modelLoadCounts?->isTruncated ?? false);
+        return $skillLoadSources;
     }
 
     /**

@@ -1,6 +1,7 @@
 ---
-decisionCriteria: "Find, list, read, look at, copy or show a file in any place: the own drive, the library, a World's files, a connected Google Drive, a file of another source."
+decisionCriteria: "Find, list, read, look at, copy or show a file in any place: the own drive, the library, a World's files, a connected Google Drive, a file of another source. A sum or analysis over files of a connected drive: readDocuments, not the sandbox."
 shortDescription: 'files in every place: find, list, read, look at, copy, show'
+baseSubSkillCandidateNames: [Agent.Connections.Documents, Agent.Connections.Files]
 description: >-
   The base of the file area: one search over every drive (own drive, mounted spaces, connected Google Drives), list a
   folder, read a document, look at pictures, copy a file between places and show files as cards. Special actions stay
@@ -12,7 +13,8 @@ description: >-
 
 **Places.** Own drive (no prefix), mounts below `drivespaces/<name>/` (library, a World's files, a Google Drive;
 `listFiles drivespaces` names them), other sources (`media/<id>`). Pass on the reference an answer gave
-(`drive/<id>`, `external/<id>`, `media/<id>`): it survives a rename, a path does not.
+(`drive/<id>`, `external/<id>`, `media/<id>`): it survives a rename, a path does not. A drive or folder named like
+a mount ("der Drive-Ordner Vertrieb"): `listFiles drivespaces/<name>` at once, no search.
 
 **Tools, never `ls`/`find`/`grep`.** Find by name, topic or content, in every place at once: `findFiles`. A folder:
 `listFiles`. Content: `readDocument`, several in ONE parallel round; layout or scans
@@ -38,6 +40,8 @@ them with `searchWorkspaceFiles` (load Agent.Sandbox.Shell), never `findFiles`.
 
 **Numbers and building files → sandbox (Agent.Sandbox.Shell)**, from the first file on: sums, counts, extracted
 fields, converting, decks, PDFs. A mount file lies below `drivespaces/<name>/`; "not local" → `drive get <path>`.
+Several files of a connected drive (`external/<id>`, a Google Drive mount) in ONE call: `readDocuments` with all their
+references, then compute from that answer; the sandbox does not reach a connected drive (no `drive get`/`drive pin`).
 
 **Where a file lies:** answer from the place line above its `findFiles` hit (mount, root, connection, account).
 

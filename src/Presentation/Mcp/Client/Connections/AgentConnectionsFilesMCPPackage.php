@@ -20,12 +20,15 @@ use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionFileCreateReques
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionResultMcpResponseDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionDriveItemRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionDriveResultMcpResponseDto;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionItemMoveRequestDto;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionItemRenameRequestDto;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveStepsService;
 
 /**
  * The file actions of a connected drive that no base tool covers (skill `Agent.Connections.Files`, package id
- * `agent.connections.files`): create a text file and move an item to the trash, each with approval. Finding,
+ * `agent.connections.files`): create a text file, rename or move an item, move an item to the trash, each with
+ * approval. Finding,
  * listing, reading and copying are the base tools of Agent.Files; native documents are
  * {@see AgentConnectionsDocumentsMCPPackage}. Every call stays inside the folders released for the connection and for
  * the space it is reached through.
@@ -39,10 +42,11 @@ class AgentConnectionsFilesMCPPackage extends AgentConnectionsBaseMCPPackage
 
     public static ?string $name = 'agent.connections.files';
 
-    public static ?string $description = 'A connected drive inside its released roots: create a text file or move an item to the trash, each with approval.';
+    public static ?string $description = 'A connected drive inside its released roots: create a text file, rename or move an item, or move an item to the trash, each with approval.';
 
     /**
-     * CREATES a text file in a released folder. Show the owner name, folder and text and get a yes first.
+     * CREATES a text file in a released folder. Call it directly with the folder: the call itself asks the owner for the
+     * yes and names account, connection, drive and target path (no askOwner before it).
      *
      * @example {"name": "Kickoff.txt", "text": "Start on 1 April", "parentFolderId": "drivespaces/Sales"}
      */
@@ -88,6 +92,62 @@ class AgentConnectionsFilesMCPPackage extends AgentConnectionsBaseMCPPackage
     {
         $this->resolveItemReference($requestDto, $callProvenance);
         return $this->runDriveWrite($requestDto->connection, $requestDto->itemId, $callProvenance, 'trashDriveItem', AgentConnectionAction::OPERATION_DELETE, AgentConnectionStepArguments::forDriveStep(AgentConnectionDriveStepsService::STEP_TRASH), 'Move ' . $requestDto->itemId . ' to the trash', 'Move the item ' . $requestDto->itemId . ' to the trash of the drive.', 'Moved to the trash.');
+    }
+
+    /**
+     * RENAMES a file or folder of a connected drive (the provider's own rename: same item, same folder, new name).
+     * Takes the reference findFiles or listFiles answered (`external/<id>`) or the path. Needs the write level and the
+     * owner's yes to the exact old and new name.
+     *
+     * @example {"itemId": "external/22", "newName": "Logo Stadtwerke alt.png"}
+     */
+    #[MCPTool]
+    #[MCPToolEffect(MCPToolEffect::WRITE, isOutwardAction: true)]
+    #[MCPToolSummary('Rename a file or folder of a connected drive; needs the write level and the owner\'s yes.')]
+    public function renameFile(AgentConnectionItemRenameRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionDriveResultMcpResponseDto
+    {
+        $newName = trim($requestDto->newName);
+        if ($newName === '' || mb_strlen($newName) > 255 || str_contains($newName, '/')) {
+            throw new AgentConnectionRefusedException('newName is the new name of 1 to 255 characters, without a slash (moving into another folder is moveItem).');
+        }
+        $namedItem = $requestDto->itemId;
+        $this->resolveItemReference($requestDto, $callProvenance);
+        $stepArguments = AgentConnectionStepArguments::forDriveStep(AgentConnectionDriveStepsService::STEP_RENAME);
+        $stepArguments->fileName = $newName;
+        return $this->runDriveWrite($requestDto->connection, $requestDto->itemId, $callProvenance, 'renameFile', AgentConnectionAction::OPERATION_UPDATE, $stepArguments, 'Rename ' . $namedItem . ' to "' . $newName . '"', 'Rename the item ' . $namedItem . ' to "' . $newName . '" (same folder).', 'Renamed.');
+    }
+
+    /**
+     * MOVES a file or folder of a connected drive into another folder of the SAME drive (inside its released roots).
+     * Takes references or paths for both (`external/<id>`, `drivespaces/<name>/…`). Needs the write level and the
+     * owner's yes to the item and the target folder; a released root is never moved, a folder never into itself.
+     *
+     * @example {"itemId": "external/22", "targetFolderId": "drivespaces/Vertrieb/Archiv"}
+     */
+    #[MCPTool]
+    #[MCPToolEffect(MCPToolEffect::WRITE, isOutwardAction: true)]
+    #[MCPToolSummary('Move a file or folder into another folder of the same connected drive; needs the write level and the owner\'s yes.')]
+    public function moveItem(AgentConnectionItemMoveRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionDriveResultMcpResponseDto
+    {
+        $namedItem = $requestDto->itemId;
+        $namedFolder = trim($requestDto->targetFolderId);
+        if ($namedFolder === '') {
+            throw new AgentConnectionRefusedException('targetFolderId names the folder the item moves into (external/<id> or drivespaces/<name>/…).');
+        }
+        $this->resolveItemReference($requestDto, $callProvenance);
+        $itemConnection = trim((string)$requestDto->connection);
+        $folderReference = AgentConnectionItemReference::of($namedFolder, $itemConnection !== '' ? $itemConnection : null);
+        $this->resolveItemReference($folderReference, $callProvenance);
+        $folderConnection = trim((string)$folderReference->connection);
+        if ($itemConnection !== '' && $folderConnection !== '' && $folderConnection !== $itemConnection) {
+            throw new AgentConnectionRefusedException(sprintf('%s and %s lie in different connected drives: an item moves only inside its own drive (copy it with copyFiles instead).', $namedItem, $namedFolder));
+        }
+        if ((string)$folderReference->itemId === $requestDto->itemId) {
+            throw new AgentConnectionRefusedException('An item is not moved into itself.');
+        }
+        $stepArguments = AgentConnectionStepArguments::forDriveStep(AgentConnectionDriveStepsService::STEP_MOVE);
+        $stepArguments->parentFolderId = (string)$folderReference->itemId;
+        return $this->runDriveWrite($itemConnection !== '' ? $itemConnection : ($folderConnection !== '' ? $folderConnection : null), $requestDto->itemId, $callProvenance, 'moveItem', AgentConnectionAction::OPERATION_UPDATE, $stepArguments, 'Move ' . $namedItem . ' into ' . $namedFolder, 'Move the item ' . $namedItem . ' into the folder ' . $namedFolder . ' of the same drive.', 'Moved.');
     }
 
     /** @return string[] the folders of the connection and of the release it is reached through (both hold) */

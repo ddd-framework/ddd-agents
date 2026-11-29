@@ -36,4 +36,11 @@ class AgentDocumentSettingsTest extends TestCase
         self::assertSame(36, AgentDocumentSettings::fromConfigNode(['pageImages' => ['resolutionDpi' => 10]])->pageImageResolutionDpi);
         self::assertEquals(new AgentDocumentSettings(), AgentDocumentSettings::fromConfigNode(null));
     }
+
+    public function testTheDocumentsPerReadDocumentsCallComeFromTheSettings(): void
+    {
+        self::assertSame(20, (new AgentDocumentSettings())->maxDocumentsPerRead);
+        self::assertSame(5, AgentDocumentSettings::fromConfigNode(['maxDocumentsPerRead' => 5])->maxDocumentsPerRead);
+        self::assertSame(20, AgentDocumentSettings::fromConfigNode(['maxDocumentsPerRead' => 0])->maxDocumentsPerRead, 'zero keeps the default');
+    }
 }

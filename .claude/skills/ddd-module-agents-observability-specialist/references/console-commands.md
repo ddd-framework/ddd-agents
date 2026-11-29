@@ -385,9 +385,13 @@ reflection and the skill files, no database.
 | `--tool` | none | only this tool (implies `--detail`) |
 | `--doc` | flag | with `--tool`: dump that tool's full wire schema |
 | `--shared-blocks` | flag | dump the two once-per-turn shared system blocks |
+| `--base-load` | flag | the skill part every call carries: the base skills (tools counted once) and the catalog lines of the offered roots |
+| `--combination` | none | comma-separated skills: the union cost of loading them beside the base skills, and the packages several of them bind |
+| `--signature-form` | flag | with `--skill`: each tool as native wire schema and as callTool signature, both token counts |
+| `--purposes` | flag | per registered purpose: the base skills plus its `preloadSkillNames` loaded and the catalog lines of the roots it still offers (its rail when it has one); the purpose text is not counted |
 
 - **Writes:** nothing. **Envelope:** no model call.
-- **Exit codes:** `0`; `1` for `--doc` without `--tool`, or a tool the catalog does not hold.
+- **Exit codes:** `0`; `1` for `--doc` without `--tool`, a tool the catalog does not hold, `--signature-form` without `--skill`, or an unknown skill in `--combination`.
 - **Budget:** no option. **Override points:** none beyond the base.
 
 ### `app:mcp:documentation` — `MCPDocumentationCommand`

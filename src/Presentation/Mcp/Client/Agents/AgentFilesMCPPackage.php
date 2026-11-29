@@ -41,10 +41,14 @@ use DDD\Domain\Common\Services\Files\FileSourcesService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
+use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveDocumentMcpResponseDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveDocumentPagesViewRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveDocumentReadRequestDto;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveDocumentsMcpResponseDto;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveDocumentsReadRequestDto;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFileSaveRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFilesListRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFilesMcpResponseDto;
@@ -74,7 +78,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
 {
     public static ?string $name = 'agent.files';
 
-    public static ?string $description = 'Find files in every drive at once — own drive, mounted spaces, connected Google Drives — by words and filters (findFiles), browse the drive mounts without a download (listFiles), copy files — of a drive or of another file source by its reference, e.g. images/901 — into a drive space on the server (copyFiles), show files to the owner as cards (showFiles), read the text of a document — PDF, Word, Excel, PowerPoint, OpenDocument, plain text — page by page (readDocument), look at PDF pages as images (viewDocumentPages) and look at pictures of any file source (viewImages).';
+    public static ?string $description = 'Find files in every drive at once — own drive, mounted spaces, connected Google Drives — by words and filters (findFiles), browse the drive mounts without a download (listFiles), copy files — of a drive or of another file source by its reference, e.g. images/901 — into a drive space on the server (copyFiles), show files to the owner as cards (showFiles), read the text of a document — PDF, Word, Excel, PowerPoint, OpenDocument, plain text — page by page (readDocument), read several documents in one call — e.g. many files of a connected drive (readDocuments) —, look at PDF pages as images (viewDocumentPages) and look at pictures of any file source (viewImages).';
 
     public const int DEFAULT_LIST_LIMIT = 100;
     public const int MAX_LIST_LIMIT = 500;
@@ -125,8 +129,65 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $agentDriveFilesMcpResponseDto->files = $agentDriveListing->agentDriveFiles ?? new AgentDriveFiles();
         $agentDriveFilesMcpResponseDto->nextCursor = $agentDriveListing->nextCursor;
         $agentDriveFilesMcpResponseDto->totalCount = $agentDriveListing->totalCount;
-        $agentDriveFilesMcpResponseDto->note = static::buildSandboxHint($agentDriveFilesMcpResponseDto->files);
+        $agentDriveFilesMcpResponseDto->note = $this->buildComputeHint($agentDriveFilesMcpResponseDto->files, $agentDriveStoresService);
         return $agentDriveFilesMcpResponseDto;
+    }
+
+    /**
+     * The hint for computing over many files of one type: files of the own drive and the mounted spaces go to the
+     * sandbox ({@see buildSandboxHint()}); files of a connected drive, which the sandbox does not reach, to ONE
+     * readDocuments call ({@see buildBatchReadHint()}).
+     */
+    protected function buildComputeHint(AgentDriveFiles $agentDriveFiles, AgentDriveStoresService $agentDriveStoresService, ?string $folderPath = null): ?string
+    {
+        $sandboxFiles = new AgentDriveFiles();
+        $connectionReferencesByExtension = [];
+        foreach ($agentDriveFiles->getElements() as $agentDriveFile) {
+            if (!$agentDriveFile->isFolder && $agentDriveStoresService->isConnectionItemReference($agentDriveFile->reference)) {
+                $extension = strtolower((string)pathinfo($agentDriveFile->name, PATHINFO_EXTENSION));
+                if ($extension !== '') {
+                    $connectionReferencesByExtension[$extension][] = $agentDriveFile->reference;
+                }
+                continue;
+            }
+            $sandboxFiles->add($agentDriveFile);
+        }
+        $hints = [];
+        $sandboxHint = static::buildSandboxHint($sandboxFiles, $folderPath);
+        if ($sandboxHint !== null) {
+            $hints[] = $sandboxHint;
+        }
+        foreach ($connectionReferencesByExtension as $extension => $connectionReferences) {
+            if (count($connectionReferences) > static::FIND_SANDBOX_HINT_FILES) {
+                $hints[] = static::buildBatchReadHint($connectionReferences, (string)$extension, $this->readDocumentSettings()->maxDocumentsPerRead);
+            }
+        }
+        return $hints !== [] ? implode(' ', $hints) : null;
+    }
+
+    /**
+     * Many files of one type in a connected drive: ONE readDocuments call with their references, never one read each
+     * and never the sandbox (it does not reach a connected drive).
+     *
+     * @param string[] $connectionReferences
+     */
+    public static function buildBatchReadHint(array $connectionReferences, string $extension, int $maxDocumentsPerRead): string
+    {
+        $maxDocumentsPerRead = max(1, $maxDocumentsPerRead);
+        $firstReferences = array_slice($connectionReferences, 0, $maxDocumentsPerRead);
+        return sprintf(
+            'Computing over these %d .%s files of a connected drive (sums, counts, fields): ONE readDocuments {"paths": %s}%s, never readDocument per file; the sandbox does not reach a connected drive.',
+            count($connectionReferences),
+            $extension,
+            (string)json_encode($firstReferences, JSON_UNESCAPED_SLASHES),
+            count($connectionReferences) > $maxDocumentsPerRead ? sprintf(' and the rest in further calls of up to %d', $maxDocumentsPerRead) : ''
+        );
+    }
+
+    /** The document settings (`AI.documents`) the hints name */
+    protected function readDocumentSettings(): AgentDocumentSettings
+    {
+        return AgentDocumentSettings::fromConfigNode(Config::get(AgentDocumentTextExtractionService::CONFIG_KEY));
     }
 
     /**
@@ -419,7 +480,85 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         AgentToolCallProvenance $callProvenance
     ): AgentDriveDocumentMcpResponseDto {
         $settings = $agentDocumentTextExtractionService->getSettings();
-        $agentDriveFileContent = $this->readDocumentContent($requestDto->path, 'readDocument', $settings, $agentDriveStoresService, $callProvenance);
+        return $this->buildDocumentRead($requestDto->path, 'readDocument', max(1, $requestDto->fromPage ?? 1), $requestDto->toPage, $settings->maxCharactersPerRead, $settings, $agentDriveStoresService, $agentDocumentTextExtractionService, $callProvenance);
+    }
+
+    /** @var int The least text a document of a readDocuments call gets, however many share the call */
+    public const int MIN_CHARACTERS_PER_DOCUMENT = 2_000;
+
+    /**
+     * Reads the text of SEVERAL documents in one call: the way for many files of a connected drive (invoices,
+     * reports), which the sandbox does not reach. Each document is answered as readDocument answers it (header line
+     * with path and pages, text as one untrusted passage) from its first page, the documents share the text of one
+     * read; a document that cannot be read gets its own line and never stops the others. At most
+     * `AI.documents maxDocumentsPerRead` paths per call. For own-drive and library files computing over many goes to
+     * the sandbox.
+     *
+     * @example {"paths": ["external/24", "external/25", "external/26"]}
+     * @example {"paths": ["drivespaces/Vertrieb/Rechnungen 2026/R-01.pdf", "drivespaces/Vertrieb/Rechnungen 2026/R-02.pdf"]}
+     */
+    #[MCPTool]
+    #[MCPToolEffect(MCPToolEffect::READ)]
+    #[MCPToolParallelSafe('reads of the drive stores and text extractions')]
+    #[MCPToolReturnsUntrustedContent('the texts of documents someone uploaded')]
+    #[MCPToolSummary('Reads the text of several drive documents in one call (e.g. every invoice of a connected drive folder); a file that fails gets its own line.')]
+    public function readDocuments(
+        AgentDriveDocumentsReadRequestDto $requestDto,
+        AgentDriveStoresService $agentDriveStoresService,
+        AgentDocumentTextExtractionService $agentDocumentTextExtractionService,
+        AgentToolCallProvenance $callProvenance
+    ): AgentDriveDocumentsMcpResponseDto {
+        $settings = $agentDocumentTextExtractionService->getSettings();
+        if (!$settings->enabled) {
+            throw new ForbiddenException('Reading documents is switched off on this platform (AI.documents enabled).');
+        }
+        $pathArguments = $this->findNonEmptyArguments($requestDto->paths);
+        if ($pathArguments === []) {
+            throw new BadRequestException('readDocuments needs `paths`: the documents (paths drivespaces/<space>/… or references external/<id>, drive/<id> as findFiles and listFiles answer them).');
+        }
+        if (count($pathArguments) > $settings->maxDocumentsPerRead) {
+            throw new BadRequestException(sprintf(
+                'readDocuments reads at most %d documents per call (AI.documents maxDocumentsPerRead); split the %d paths into calls of %d.',
+                $settings->maxDocumentsPerRead,
+                count($pathArguments),
+                $settings->maxDocumentsPerRead
+            ));
+        }
+        $charactersPerDocument = max(static::MIN_CHARACTERS_PER_DOCUMENT, intdiv($settings->maxCharactersPerRead, count($pathArguments)));
+        $responseDto = new AgentDriveDocumentsMcpResponseDto();
+        foreach ($pathArguments as $pathArgument) {
+            try {
+                $documentResponseDto = $this->buildDocumentRead($pathArgument, 'readDocuments', 1, null, $charactersPerDocument, $settings, $agentDriveStoresService, $agentDocumentTextExtractionService, $callProvenance);
+            } catch (NotFoundException|BadRequestException|ForbiddenException|AgentConnectionProviderException $notRead) {
+                // one document never blocks the batch: its reason is its own line
+                $responseDto->addFailure($pathArgument, $notRead->getMessage());
+                continue;
+            }
+            $responseDto->addDocument($documentResponseDto);
+        }
+        if (count($pathArguments) > 1) {
+            $responseDto->note = sprintf('Each document shows up to %d characters from page 1; more of one: readDocument with its path and the fromPage its line names.', $charactersPerDocument);
+        }
+        return $responseDto;
+    }
+
+    /**
+     * One document read as readDocument answers it: from `$fromPage`, at most `$maxCharacters` of text.
+     *
+     * @throws NotFoundException|BadRequestException|ForbiddenException
+     */
+    protected function buildDocumentRead(
+        string $pathArgument,
+        string $toolName,
+        int $fromPage,
+        ?int $requestedToPage,
+        int $maxCharacters,
+        AgentDocumentSettings $settings,
+        AgentDriveStoresService $agentDriveStoresService,
+        AgentDocumentTextExtractionService $agentDocumentTextExtractionService,
+        AgentToolCallProvenance $callProvenance
+    ): AgentDriveDocumentMcpResponseDto {
+        $agentDriveFileContent = $this->readDocumentContent($pathArgument, $toolName, $settings, $agentDriveStoresService, $callProvenance);
         $agentDocumentText = $agentDocumentTextExtractionService->extractDocumentText($agentDriveFileContent, $settings);
         $responseDto = new AgentDriveDocumentMcpResponseDto();
         $responseDto->path = $agentDriveFileContent->getDisplayName();
@@ -433,7 +572,6 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $responseDto->note = $agentDocumentText->failureReason;
             return $responseDto;
         }
-        $fromPage = max(1, $requestDto->fromPage ?? 1);
         if ($fromPage > $agentDocumentText->countExtractedPages()) {
             throw new BadRequestException(sprintf(
                 '%s has %d readable %ss; fromPage %d is past the end.',
@@ -443,8 +581,8 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
                 $fromPage
             ));
         }
-        $toPage = $requestDto->toPage !== null ? max($fromPage, $requestDto->toPage) : null;
-        $agentDocumentPagesRead = $agentDocumentText->renderPagesForModel($fromPage, $toPage, $settings->maxCharactersPerRead);
+        $toPage = $requestedToPage !== null ? max($fromPage, $requestedToPage) : null;
+        $agentDocumentPagesRead = $agentDocumentText->renderPagesForModel($fromPage, $toPage, $maxCharacters);
         $responseDto->fromPage = $agentDocumentPagesRead->fromPage;
         $responseDto->toPage = $agentDocumentPagesRead->toPage;
         $responseDto->nextPage = $agentDocumentPagesRead->nextPage;
@@ -678,6 +816,50 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         return null;
     }
 
+    /** @var string The content type of a Google Sheet: its figures come from its cells, not from a read of its text */
+    public const string CONTENT_TYPE_GOOGLE_SHEET = 'application/vnd.google-apps.spreadsheet';
+
+    /**
+     * The next calls for the file hits of one findFiles round, by what they are: documents are read, Google Sheets
+     * are read by their cells, pictures go into the workspace for a document or are looked at; all of them are shown.
+     *
+     * @return string[]
+     */
+    public static function buildNextStepLines(AgentDriveFiles $fileHits): array
+    {
+        $documentReferences = [];
+        $sheetReferences = [];
+        $pictureReferences = [];
+        $allReferences = [];
+        foreach ($fileHits->getElements() as $fileHit) {
+            $reference = $fileHit->reference !== '' ? $fileHit->reference : $fileHit->path;
+            $allReferences[] = $reference;
+            if ($fileHit->contentType === static::CONTENT_TYPE_GOOGLE_SHEET) {
+                $sheetReferences[] = $reference;
+            } elseif (str_starts_with((string)$fileHit->contentType, 'image/')) {
+                $pictureReferences[] = $reference;
+            } else {
+                $documentReferences[] = $reference;
+            }
+        }
+        $lines = [];
+        if ($documentReferences !== []) {
+            $lines[] = sprintf('Next, in ONE round: readDocument per file (%s) as parallel calls.', implode(', ', $documentReferences));
+        }
+        if ($sheetReferences !== []) {
+            $lines[] = sprintf(
+                'Google Sheets (%1$s): their figures and rows with describeSpreadsheet {"itemId": "%2$s"}, then readSheetRange {"itemId": "%2$s", "range": …} (Agent.Connections.Documents). Pass this reference as itemId in both calls: it names the connection; the sheet id describeSpreadsheet answers does not. readDocument reads no cells.',
+                implode(', ', $sheetReferences),
+                $sheetReferences[0]
+            );
+        }
+        if ($pictureReferences !== []) {
+            $lines[] = sprintf('Pictures (%s): into a document or deck: copyFiles into the workspace, then use the copy; to look at one: viewImages.', implode(', ', $pictureReferences));
+        }
+        $lines[] = sprintf('To show them: showFiles {"paths": %s}.', json_encode($allReferences, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        return $lines;
+    }
+
     /** The mounted spaces (not the own drive) a word names: their mount name or the last part of their title, without case */
     public static function findMountsNamedBy(string $word, AgentDriveMounts $agentDriveMounts): AgentDriveMounts
     {
@@ -768,7 +950,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             }
             $moreCount = max(0, (int)($agentDriveListing->totalCount ?? count($entries)) - count($entries));
             $agentDriveFindAnswer->lines[] = sprintf('Inside %s/: %s%s', $folderHit->path, $entries !== [] ? implode(' · ', $entries) : '(empty)', $moreCount > 0 ? sprintf(' · +%d more (listFiles)', $moreCount) : '');
-            $folderSandboxHint = static::buildSandboxHint($agentDriveListing->agentDriveFiles ?? new AgentDriveFiles(), $folderHit->path);
+            $folderSandboxHint = $this->buildComputeHint($agentDriveListing->agentDriveFiles ?? new AgentDriveFiles(), $agentDriveStoresService, $folderHit->path);
             if ($folderSandboxHint !== null) {
                 $folderSandboxHints[] = $folderSandboxHint;
             }
@@ -778,21 +960,21 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $this->addFirstPageLines($agentDriveFindAnswer, $fileHits[0], $agentDriveStoresService, $agentDocumentTextExtractionService, $callProvenance);
         }
         if ($fileHits !== []) {
-            $references = array_map(static fn (AgentDriveFile $agentDriveFile): string => $agentDriveFile->reference !== '' ? $agentDriveFile->reference : $agentDriveFile->path, array_slice($fileHits, 0, 8));
-            $agentDriveFindAnswer->lines[] = sprintf(
-                'Next, in ONE round: readDocument per file (%s) as parallel calls; to show them: showFiles {"paths": %s}.',
-                implode(', ', $references),
-                json_encode($references, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-            );
+            $nextStepHits = array_slice($fileHits, 0, 8);
+            $nextStepHitSet = new AgentDriveFiles();
+            $nextStepHitSet->add(...$nextStepHits);
+            array_push($agentDriveFindAnswer->lines, ...static::buildNextStepLines($nextStepHitSet));
         }
         $fileHitSet = new AgentDriveFiles();
         $fileHitSet->add(...$fileHits);
-        $sandboxHint = static::buildSandboxHint($fileHitSet);
+        $sandboxHint = $this->buildComputeHint($fileHitSet, $agentDriveStoresService);
         if ($sandboxHint !== null) {
             $agentDriveFindAnswer->lines[] = $sandboxHint;
         }
         $agentDriveFindAnswer->lines[] = match (true) {
-            $agentDriveFindAnswer->hits->isEmpty() && $agentDriveFindAnswer->continuation === null => 'Nothing found: try another term once, or list the folder with listFiles.',
+            $agentDriveFindAnswer->hits->isEmpty() && $agentDriveFindAnswer->continuation === null && str_contains(trim((string)($requestDto->query ?? '')), ' ')
+                => 'Nothing found: no file holds all these words. Search again ONCE with ONE word (the most telling one), or list the folder with listFiles. If that finds nothing either, the file is not here: say so and stop searching.',
+            $agentDriveFindAnswer->hits->isEmpty() && $agentDriveFindAnswer->continuation === null => 'Nothing found: try another term once, or list the folder with listFiles. If that finds nothing either, the file is not here: say so and stop searching.',
             $agentDriveFindAnswer->continuation === null => 'No further hits: act on these; search again only with another term.',
             default => 'More hits exist: pass the continuation only if these are not enough.',
         };

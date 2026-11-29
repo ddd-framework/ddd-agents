@@ -3018,6 +3018,7 @@ class AIConversation extends Entity
         $agentContext->userLanguageCode = $appliedReplyLanguageDecision?->languageCode ?? $this->resolveUserLanguageCode();
         $agentContext->replyLanguageSource = $appliedReplyLanguageDecision?->source;
         $agentContext->configuredLanguageCode = $this->resolveUserLanguageCode();
+        $agentContext->overruledDirectiveLanguageCode = $appliedReplyLanguageDecision?->findOverruledDirectiveLanguageCode();
     }
 
     /**

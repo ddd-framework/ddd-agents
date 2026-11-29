@@ -243,21 +243,34 @@ trait FakeDriveAgentConnectionAdapterTrait
     {
         $sheetRange = AgentConnectionSheetRange::newInstance();
         $sheetRange->range = $range;
-        $sheetRange->rows = array_values((array)(static::driveWorld()['sheets'][$spreadsheetId]['ranges'][$range] ?? []));
+        $sheetRange->rows = array_values((array)(static::driveWorld()['sheets'][$spreadsheetId]['ranges'][$this->findStoredSheetRangeKey($spreadsheetId, $range)] ?? []));
         return $sheetRange;
+    }
+
+    /** The key under which the fake holds this range: `'Sheet1'!A1:C3` finds `Sheet1!A1:C3`, as the provider would; else the range itself */
+    protected function findStoredSheetRangeKey(string $spreadsheetId, string $range): string
+    {
+        $comparisonKey = AgentConnectionSheetRange::buildA1ComparisonKey($range);
+        foreach (array_keys((array)(static::driveWorld()['sheets'][$spreadsheetId]['ranges'] ?? [])) as $storedRange) {
+            if (AgentConnectionSheetRange::buildA1ComparisonKey((string)$storedRange) === $comparisonKey) {
+                return (string)$storedRange;
+            }
+        }
+        return $range;
     }
 
     public function updateSheetRange(string $spreadsheetId, AgentConnectionSheetRange $sheetRange): AgentConnectionSendResult
     {
-        static::$world['drive']['sheets'][$spreadsheetId]['ranges'][$sheetRange->range] = $sheetRange->rows;
+        static::$world['drive']['sheets'][$spreadsheetId]['ranges'][$this->findStoredSheetRangeKey($spreadsheetId, $sheetRange->range)] = $sheetRange->rows;
         $this->bumpDriveRevision($spreadsheetId);
         return $this->recordStep('FILES:UPDATE_SHEET', ['spreadsheetId' => $spreadsheetId, 'range' => $sheetRange->range, 'rows' => $sheetRange->rows], 'sheet-');
     }
 
     public function appendSheetRows(string $spreadsheetId, AgentConnectionSheetRange $sheetRange): AgentConnectionSendResult
     {
+        $storedRangeKey = $this->findStoredSheetRangeKey($spreadsheetId, $sheetRange->range);
         foreach ($sheetRange->rows as $row) {
-            static::$world['drive']['sheets'][$spreadsheetId]['ranges'][$sheetRange->range][] = $row;
+            static::$world['drive']['sheets'][$spreadsheetId]['ranges'][$storedRangeKey][] = $row;
         }
         $this->bumpDriveRevision($spreadsheetId);
         return $this->recordStep('FILES:APPEND_SHEET', ['spreadsheetId' => $spreadsheetId, 'range' => $sheetRange->range, 'rows' => $sheetRange->rows], 'sheet-');
