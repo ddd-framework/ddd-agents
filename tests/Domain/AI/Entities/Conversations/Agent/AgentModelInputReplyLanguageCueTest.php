@@ -75,7 +75,7 @@ class AgentModelInputReplyLanguageCueTest extends UnitTestCase
 
     public function testAnOverruledDirectiveIsNamedSoStatusUpdatesFollowTheDecidedLanguage(): void
     {
-        // conversation 32053 on mgn: written German this turn, a standing directive "Im Chat auf Rumänisch antworten"
+        // a real turn: written German this turn, a standing directive "Im Chat auf Rumänisch antworten"
         // in the prompt; without the sentence a status update came in Romanian, the answers in German
         foreach ([AgentReplyLanguageDecision::SOURCE_WRITTEN, AgentReplyLanguageDecision::SOURCE_ANCHOR] as $source) {
             $agentContext = new AgentModelInput();

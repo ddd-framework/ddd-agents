@@ -194,8 +194,8 @@ class EvalOutboundRecipientsService extends Service
     /**
      * Checks a send that reaches accounts of the application (a push to an account's devices, an in-app message): in
      * eval context only an eval account is a test sink ({@see findConfiguredEvalAccountIds()}), every other account is
-     * blocked. An audience the caller cannot name account by account (a World's community chat, the members of a
-     * campaign) is passed as `$unlistedAudienceLabel` and is blocked in eval context as a whole. A blocked check is
+     * blocked. An audience the caller cannot name account by account (a group chat, the members of a
+     * mailing list) is passed as `$unlistedAudienceLabel` and is blocked in eval context as a whole. A blocked check is
      * already recorded on the issues channel.
      *
      * @param string $channel {@see CHANNEL_PUSH_NOTIFICATION} or {@see CHANNEL_IN_APP_MESSAGE}

@@ -49,25 +49,18 @@ class AISkillCatalogSkillLoadSources extends ObjectSet
     /**
      * The sources of the stored turn events of the skill-preload site and the chat model's loads.
      *
-     * @param array<int, array{kind?: mixed, payload?: mixed}> $turnEventRows the rows' `kind` and their stored JSON `payload`
      * @param AISkillCatalogSkillLoadCounts|null $modelLoadCounts the chat model's loads; null = they could not be counted
-     * @return static
      */
-    public static function fromTurnEventRowsAndModelLoadCounts(array $turnEventRows, ?AISkillCatalogSkillLoadCounts $modelLoadCounts): static
+    public static function fromTurnEventRowsAndModelLoadCounts(AISkillCatalogTurnEventRows $turnEventRows, ?AISkillCatalogSkillLoadCounts $modelLoadCounts): static
     {
         $skillLoadSources = new static();
-        $skillLoadSources->countedEventCount = count($turnEventRows);
+        $skillLoadSources->countedEventCount = $turnEventRows->count();
         $skillLoadSources->isModelLoadCountAvailable = $modelLoadCounts !== null;
-        foreach ($turnEventRows as $turnEventRow) {
-            $payload = static::decodePayload($turnEventRow['payload'] ?? null);
-            if ($payload === null) {
-                continue;
-            }
-            $kind = (string)($turnEventRow['kind'] ?? '');
-            if ($kind === AIConversationTurnEvent::KIND_DECISION) {
-                $skillLoadSources->countAppliedPreloadDecision($payload);
-            } elseif ($kind === AIConversationTurnEvent::KIND_PRELOAD_OUTCOME) {
-                $skillLoadSources->countPreloadOutcome($payload);
+        foreach ($turnEventRows->getElements() as $turnEventRow) {
+            if ($turnEventRow->kind === AIConversationTurnEvent::KIND_DECISION) {
+                $skillLoadSources->countAppliedPreloadDecision($turnEventRow);
+            } elseif ($turnEventRow->kind === AIConversationTurnEvent::KIND_PRELOAD_OUTCOME) {
+                $skillLoadSources->countPreloadOutcome($turnEventRow);
             }
         }
         foreach ($modelLoadCounts?->getElements() ?? [] as $modelLoadCount) {
@@ -93,18 +86,14 @@ class AISkillCatalogSkillLoadSources extends ObjectSet
         return $skillLoadSource;
     }
 
-    /**
-     * An applied preload decision: each admitted skill counts once, as a first-pass or a follow-up-pass preload.
-     *
-     * @param array<string, mixed> $payload
-     */
-    protected function countAppliedPreloadDecision(array $payload): void
+    /** An applied preload decision: each admitted skill counts once, as a first-pass or a follow-up-pass preload. */
+    protected function countAppliedPreloadDecision(AISkillCatalogTurnEventRow $turnEventRow): void
     {
-        if (($payload['applied'] ?? false) !== true) {
+        if (!$turnEventRow->isApplied) {
             return;
         }
-        $isFollowUpPass = (int)($payload['pass'] ?? static::FIRST_PRELOAD_PASS) > static::FIRST_PRELOAD_PASS;
-        foreach (static::readSkillNames($payload['admittedSkillNames'] ?? null) as $skillName) {
+        $isFollowUpPass = ($turnEventRow->pass ?? static::FIRST_PRELOAD_PASS) > static::FIRST_PRELOAD_PASS;
+        foreach ($turnEventRow->admittedSkillNames as $skillName) {
             $skillLoadSource = $this->findOrAddSkill($skillName);
             if ($isFollowUpPass) {
                 $skillLoadSource->subPassPreloadCount++;
@@ -114,14 +103,10 @@ class AISkillCatalogSkillLoadSources extends ObjectSet
         }
     }
 
-    /**
-     * The outcome of one preloading turn: the turn counts once, and once for each skill it preloaded.
-     *
-     * @param array<string, mixed> $payload
-     */
-    protected function countPreloadOutcome(array $payload): void
+    /** The outcome of one preloading turn: the turn counts once, and once for each skill it preloaded. */
+    protected function countPreloadOutcome(AISkillCatalogTurnEventRow $turnEventRow): void
     {
-        $outcome = (string)($payload['outcome'] ?? '');
+        $outcome = $turnEventRow->outcome;
         if (!in_array($outcome, [AgentPreloadOutcomeRecorderService::OUTCOME_USED, AgentPreloadOutcomeRecorderService::OUTCOME_UNUSED], true)) {
             return;
         }
@@ -131,7 +116,7 @@ class AISkillCatalogSkillLoadSources extends ObjectSet
         } else {
             $this->preloadUnusedTurnCount++;
         }
-        foreach (static::readSkillNames($payload['preloadedSkillNames'] ?? null) as $skillName) {
+        foreach ($turnEventRow->preloadedSkillNames as $skillName) {
             $skillLoadSource = $this->findOrAddSkill($skillName);
             if ($isUsed) {
                 $skillLoadSource->preloadUsedCount++;
@@ -145,51 +130,17 @@ class AISkillCatalogSkillLoadSources extends ObjectSet
     protected function sortByModelLoads(): void
     {
         $skillLoadSources = $this->getElements();
-        usort(
-            $skillLoadSources,
-            static fn (AISkillCatalogSkillLoadSource $sourceA, AISkillCatalogSkillLoadSource $sourceB): int => [$sourceB->modelLoadCount, $sourceB->preloadCount + $sourceB->subPassPreloadCount, $sourceA->skillName]
-                <=> [$sourceA->modelLoadCount, $sourceA->preloadCount + $sourceA->subPassPreloadCount, $sourceB->skillName]
-        );
+        usort($skillLoadSources, [static::class, 'compareByModelLoads']);
         $this->clear();
         foreach ($skillLoadSources as $skillLoadSource) {
             $this->add($skillLoadSource);
         }
     }
 
-    /**
-     * A stored payload as an array; a payload stored as a JSON string of the JSON object is read too.
-     *
-     * @return array<string, mixed>|null
-     */
-    protected static function decodePayload(mixed $payload): ?array
+    /** The order of {@see sortByModelLoads()}: more chat-model loads first, then more preloads, then by name. */
+    protected static function compareByModelLoads(AISkillCatalogSkillLoadSource $sourceA, AISkillCatalogSkillLoadSource $sourceB): int
     {
-        if (is_array($payload)) {
-            return $payload;
-        }
-        $decoded = is_string($payload) ? json_decode($payload, true) : null;
-        if (is_string($decoded)) {
-            $decoded = json_decode($decoded, true);
-        }
-        return is_array($decoded) ? $decoded : null;
-    }
-
-    /**
-     * The distinct non-empty skill names of a stored list.
-     *
-     * @return string[]
-     */
-    protected static function readSkillNames(mixed $skillNames): array
-    {
-        if (!is_array($skillNames)) {
-            return [];
-        }
-        $readSkillNames = [];
-        foreach ($skillNames as $skillName) {
-            $skillName = is_string($skillName) ? trim($skillName) : '';
-            if ($skillName !== '') {
-                $readSkillNames[$skillName] = $skillName;
-            }
-        }
-        return array_values($readSkillNames);
+        return [$sourceB->modelLoadCount, $sourceB->preloadCount + $sourceB->subPassPreloadCount, $sourceA->skillName]
+            <=> [$sourceA->modelLoadCount, $sourceA->preloadCount + $sourceA->subPassPreloadCount, $sourceB->skillName];
     }
 }

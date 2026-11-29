@@ -100,7 +100,8 @@ class AgentSkillPreloadDecisionQuestion extends ValueObject
 
     /**
      * @var array<string, string> A BASE skill's pass: sub-skill candidate name => the root it is loaded with (the
-     * candidate's root is not loaded; the pass assumes it). Empty in every other pass.
+     * candidate's root is not loaded; the pass assumes it). Empty in every other pass. A string map, in-process
+     * only: the question is built per decision and never stored or returned (the turn event stores `$snapshot`).
      */
     public array $rootSkillNameBySubSkillName = [];
 

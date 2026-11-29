@@ -545,7 +545,7 @@ class AgentSkillPreloadDecisionsService extends Service
     }
 
     /**
-     * The BASE skills' own passes (L19): a base skill is loaded before the preload question, so the roots pass never
+     * The BASE skills' own passes: a base skill is loaded before the preload question, so the roots pass never
      * routes through it, and a sub-skill under a root the roots pass does not pick for a request the base skill serves
      * stays out of reach (a named Google Sheet: Agent.Connections.Documents under Agent.Connections.Overview). Per
      * loaded base skill with {@see AISkill::$baseSubSkillCandidateNames}: one question over the candidates whose root

@@ -31,9 +31,9 @@ class SkillTokenMapPurposeLoadCostTest extends UnitTestCase
 
     public function testThePurposeListBoundsTheCatalogLinesAndCountsAPurposeBoundRoot(): void
     {
-        $loadCost = (new SkillTokenMapCommand())->buildLoadCost($this->buildCatalog(), ['Support.Tickets'], ['Challenges.Campaigns', 'Support.Act', 'Support.Sub']);
+        $loadCost = (new SkillTokenMapCommand())->buildLoadCost($this->buildCatalog(), ['Support.Tickets'], ['Orders.Reports', 'Support.Act', 'Support.Sub']);
 
-        self::assertSame(2, $loadCost->catalogLineCount, 'Challenges.Campaigns and the purpose-bound Support.Act; the sub-skill carries no line');
+        self::assertSame(2, $loadCost->catalogLineCount, 'Orders.Reports and the purpose-bound Support.Act; the sub-skill carries no line');
         self::assertSame(45, $loadCost->catalogLineTokens);
         self::assertSame(['Support.Tickets'], $loadCost->combinationSkillNames);
         self::assertSame(300, $loadCost->instructionTokens);
@@ -43,12 +43,12 @@ class SkillTokenMapPurposeLoadCostTest extends UnitTestCase
 
     protected function buildCatalog(): AISkillCatalog
     {
-        $campaigns = AISkillCatalogEntry::make('Challenges.Campaigns', 700, 300, 400, 1, [$this->buildPackage('findCampaigns')], false, [], 25);
+        $reports = AISkillCatalogEntry::make('Orders.Reports', 700, 300, 400, 1, [$this->buildPackage('findReports')], false, [], 25);
         $tickets = AISkillCatalogEntry::make('Support.Tickets', 700, 300, 400, 1, [$this->buildPackage('findTickets')], false, ['Support.Sub'], 30);
         $subSkill = AISkillCatalogEntry::make('Support.Sub', 300, 100, 200, 1, [$this->buildPackage('subTool')], true, [], 10);
         $purposeBound = AISkillCatalogEntry::make('Support.Act', 300, 100, 200, 1, [$this->buildPackage('actTool')], false, [], 20);
         $purposeBound->isPurposeBound = true;
-        return AISkillCatalog::make(new AISkillCatalogTotals(), [$campaigns, $tickets, $subSkill, $purposeBound]);
+        return AISkillCatalog::make(new AISkillCatalogTotals(), [$reports, $tickets, $subSkill, $purposeBound]);
     }
 
     protected function buildPackage(string $toolName): AISkillCatalogPackage

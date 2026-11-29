@@ -31,7 +31,7 @@ class AgentConnectionsFilesRenameMoveTest extends UnitTestCase
         $filesPackage = $this->buildFilesPackage();
         $requestDto = new AgentConnectionItemRenameRequestDto();
         $requestDto->itemId = 'external/22';
-        $requestDto->newName = ' Logo Stadtwerke alt.png ';
+        $requestDto->newName = ' Logo old.png ';
 
         $filesPackage->renameFile($requestDto, AgentToolCallProvenance::forEvalHarness(null));
 
@@ -39,8 +39,8 @@ class AgentConnectionsFilesRenameMoveTest extends UnitTestCase
         self::assertSame('logo-provider-id', $filesPackage->writtenItemId);
         self::assertSame(AgentConnectionAction::OPERATION_UPDATE, $filesPackage->writtenOperation);
         self::assertSame(AgentConnectionDriveStepsService::STEP_RENAME, $filesPackage->writtenStepArguments->stepKind);
-        self::assertSame('Logo Stadtwerke alt.png', $filesPackage->writtenStepArguments->fileName);
-        self::assertStringContainsString('external/22 to "Logo Stadtwerke alt.png"', $filesPackage->writtenApprovalSummary, 'the owner sees old reference and new name');
+        self::assertSame('Logo old.png', $filesPackage->writtenStepArguments->fileName);
+        self::assertStringContainsString('external/22 to "Logo old.png"', $filesPackage->writtenApprovalSummary, 'the owner sees old reference and new name');
     }
 
     public function testAMoveIsOneMoveStepIntoTheResolvedFolder(): void

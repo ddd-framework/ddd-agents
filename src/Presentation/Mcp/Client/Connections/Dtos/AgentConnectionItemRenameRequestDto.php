@@ -15,7 +15,7 @@ class AgentConnectionItemRenameRequestDto extends RequestDto
     /** @var string The file or folder: the reference findFiles or listFiles answered (`external/<id>`) or its path (`drivespaces/<name>/…`) */
     #[Parameter(in: Parameter::BODY, required: true)]
     public string $itemId = '';
-    /** @var string The new name, with its extension (e.g. "Logo Stadtwerke alt.png") */
+    /** @var string The new name, with its extension (e.g. "Logo old.png") */
     #[Parameter(in: Parameter::BODY, required: true)]
     public string $newName = '';
 }

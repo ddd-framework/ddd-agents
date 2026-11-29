@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 
 /**
- * The sub-skill candidates of a base skill (frontmatter `baseSubSkillCandidateNames`, L19): read only on a base skill;
+ * The sub-skill candidates of a base skill (frontmatter `baseSubSkillCandidateNames`): read only on a base skill;
  * the base skill's own preload pass answers over the candidates that are offered once their root is assumed loaded,
  * the root stays the only parent (no hierarchy edge, the catalog and `load_skills` unchanged); a pick loads its root
  * with it; the lint allows the key on no sub-skill and each entry only as a sub-skill.

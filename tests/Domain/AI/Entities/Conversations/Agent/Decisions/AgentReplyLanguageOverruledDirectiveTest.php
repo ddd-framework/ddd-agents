@@ -9,7 +9,7 @@ use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
  * The language of a standing directive the decision overruled: named only when the directive held a real language at
- * or above the floor and a younger source decided another one (the stamps of conversation 32053 on mgn).
+ * or above the floor and a younger source decided another one (the stamps of a real turn).
  */
 class AgentReplyLanguageOverruledDirectiveTest extends UnitTestCase
 {

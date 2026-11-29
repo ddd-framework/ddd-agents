@@ -99,7 +99,7 @@ class AgentConnectionsFilesMCPPackage extends AgentConnectionsBaseMCPPackage
      * Takes the reference findFiles or listFiles answered (`external/<id>`) or the path. Needs the write level and the
      * owner's yes to the exact old and new name.
      *
-     * @example {"itemId": "external/22", "newName": "Logo Stadtwerke alt.png"}
+     * @example {"itemId": "external/22", "newName": "Logo old.png"}
      */
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::WRITE, isOutwardAction: true)]

@@ -18,6 +18,7 @@ use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogPurposeUsages;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogSkillLoadCounts;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogSkillLoadSources;
+use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogTurnEventRows;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Repo\DB\Conversations\TurnEvents\DBAIConversationTurnEventModel;
@@ -143,15 +144,15 @@ class AISkillCatalogUsageService extends Service
             ] + $populationScope->getSqlParameters()
         );
         $isTruncated = count($fieldRows) > static::MAX_COUNTED_SKILL_LOAD_EVENTS;
-        $turnEventRows = [];
+        $turnEventRows = new AISkillCatalogTurnEventRows();
         foreach (array_slice($fieldRows, 0, static::MAX_COUNTED_SKILL_LOAD_EVENTS) as $fieldRow) {
-            $turnEventRows[] = ['kind' => $fieldRow['kind'] ?? null, 'payload' => [
+            $turnEventRows->addStoredEvent((string)($fieldRow['kind'] ?? ''), [
                 'applied' => true,
                 'pass' => $fieldRow['pass'] ?? null,
                 'admittedSkillNames' => json_decode((string)($fieldRow['admittedSkillNames'] ?? ''), true),
                 'outcome' => $fieldRow['outcome'] ?? null,
                 'preloadedSkillNames' => json_decode((string)($fieldRow['preloadedSkillNames'] ?? ''), true),
-            ]];
+            ]);
         }
         $modelLoadCounts = null;
         try {

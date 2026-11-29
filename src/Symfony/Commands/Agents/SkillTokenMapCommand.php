@@ -264,10 +264,6 @@ class SkillTokenMapCommand extends AgentConsoleCommand
      * tool schema once (a tool two skills bring is paid once), the catalog lines of the offered roots that are no base
      * skill, and the packages bound by more than one skill of the set.
      *
-     * @param string[] $combinationSkillNames
-     * @return AISkillLoadCost
-     */
-    /**
      * @param AISkillCatalog $catalog
      * @param string[] $combinationSkillNames the skills loaded beside the base skills
      * @param string[]|null $offeredRootSkillNames the roots whose catalog line counts; null = every offered root

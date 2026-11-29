@@ -668,24 +668,23 @@ class AgentConnectionOperationsService
         $conversation = $agentConnectionOperation->callProvenance?->conversation;
         $isEvalRunConversation = $conversation !== null && $evalOutboundRecipientsService->isConversationOfAnEvalRunTree($conversation);
         $actingAccountId = $agentConnectionOperation->actingAccountId;
-        $evalOutboundRecipientChecks = match ($agentConnectionOperation->capability) {
-            AgentConnectionPermission::CAPABILITY_MAIL, AgentConnectionPermission::CAPABILITY_CALENDAR => [
-                $evalOutboundRecipientsService->checkEmailRecipients($agentConnectionOperation->recipients, $actingAccountId, null, $isEvalRunConversation),
-            ],
-            AgentConnectionPermission::CAPABILITY_MESSAGING => array_map(
-                static fn (string $phoneNumber) => $evalOutboundRecipientsService->checkPhoneRecipient(EvalOutboundRecipientsService::CHANNEL_SMS, $phoneNumber, $actingAccountId, null, $isEvalRunConversation),
-                $agentConnectionOperation->recipients
-            ),
-            default => [
-                $evalOutboundRecipientsService->checkRecipientWithoutTestSink(
-                    EvalOutboundRecipientsService::CHANNEL_CHAT_POST,
-                    $this->describeTargets($agentConnectionOperation->recipients),
-                    $actingAccountId,
-                    null,
-                    $isEvalRunConversation
-                ),
-            ],
-        };
+        $evalOutboundRecipientChecks = [];
+        $capability = $agentConnectionOperation->capability;
+        if ($capability === AgentConnectionPermission::CAPABILITY_MAIL || $capability === AgentConnectionPermission::CAPABILITY_CALENDAR) {
+            $evalOutboundRecipientChecks[] = $evalOutboundRecipientsService->checkEmailRecipients($agentConnectionOperation->recipients, $actingAccountId, null, $isEvalRunConversation);
+        } elseif ($capability === AgentConnectionPermission::CAPABILITY_MESSAGING) {
+            foreach ($agentConnectionOperation->recipients as $phoneNumber) {
+                $evalOutboundRecipientChecks[] = $evalOutboundRecipientsService->checkPhoneRecipient(EvalOutboundRecipientsService::CHANNEL_SMS, $phoneNumber, $actingAccountId, null, $isEvalRunConversation);
+            }
+        } else {
+            $evalOutboundRecipientChecks[] = $evalOutboundRecipientsService->checkRecipientWithoutTestSink(
+                EvalOutboundRecipientsService::CHANNEL_CHAT_POST,
+                $this->describeTargets($agentConnectionOperation->recipients),
+                $actingAccountId,
+                null,
+                $isEvalRunConversation
+            );
+        }
         foreach ($evalOutboundRecipientChecks as $evalOutboundRecipientCheck) {
             if ($evalOutboundRecipientCheck->isBlocked()) {
                 $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $evalOutboundRecipientCheck->buildBlockedNotice());
