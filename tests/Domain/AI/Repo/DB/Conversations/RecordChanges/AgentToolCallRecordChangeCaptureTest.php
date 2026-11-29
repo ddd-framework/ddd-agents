@@ -89,7 +89,7 @@ class AgentToolCallRecordChangeCaptureTest extends UnitTestCase
     public function testUpdateByIdThenAgainKeepsTheFirstStoredValue(): void
     {
         $capture = $this->buildCapture(['Tickets#7' => ['id' => 7, 'status' => 'OPEN', 'assignee' => null]]);
-        $capture->captureStatement('UPDATE "Tickets" SET "status" = ?, "assignee" = ? WHERE "id" = ?', ['PENDING', 'Rudi', 7]);
+        $capture->captureStatement('UPDATE "Tickets" SET "status" = ?, "assignee" = ? WHERE "id" = ?', ['PENDING', 'Alex', 7]);
         $capture->captureStatement('UPDATE "Tickets" SET "status" = ? WHERE "id" = ?', ['SOLVED', 7]);
         $recordChange = $capture->toolCallRecordChanges->recordChanges[0];
         $this->assertCount(1, $capture->toolCallRecordChanges->recordChanges);
@@ -97,7 +97,7 @@ class AgentToolCallRecordChangeCaptureTest extends UnitTestCase
         $this->assertSame('OPEN', $recordChange->fieldChanges[0]->before);
         $this->assertSame('SOLVED', $recordChange->fieldChanges[0]->after);
         $this->assertNull($recordChange->fieldChanges[1]->before);
-        $this->assertSame('Rudi', $recordChange->fieldChanges[1]->after);
+        $this->assertSame('Alex', $recordChange->fieldChanges[1]->after);
     }
 
     public function testDeleteByIdListsTheStoredFieldsAndBookkeepingAndBulkWritesAreLeftOut(): void
