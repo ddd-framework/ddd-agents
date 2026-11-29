@@ -348,7 +348,7 @@ class DelegationSubAgentRecord extends ValueObject
 
     /**
      * The pure twin of the run-end write: a copy whose current run ended with the given
-     * status, verdict, reason and cost. The record itself stays unchanged; an already ended run stays as it is.
+     * status, verdict, reason, cost and tokens. The record itself stays unchanged; an already ended run stays as it is.
      */
     public function withRunEnded(
         string $terminalStatus,
@@ -356,7 +356,8 @@ class DelegationSubAgentRecord extends ValueObject
         ?string $failureReason,
         ?string $failureDetail,
         ?float $costInUsd,
-        DateTime $finishedAt
+        DateTime $finishedAt,
+        ?DelegationSubAgentRunTokens $tokens = null
     ): self {
         $recordWithRunEnded = self::fromStoredArray($this->mapToRepository());
         $endedRun = $recordWithRunEnded->getCurrentRun();
@@ -369,7 +370,43 @@ class DelegationSubAgentRecord extends ValueObject
         $endedRun->failureReason = $failureReason;
         $endedRun->failureDetail = DelegationSubAgentRun::cutFailureDetail($failureDetail);
         $endedRun->costInUsd = $costInUsd;
+        $endedRun->stampTokens($tokens);
         return $recordWithRunEnded;
+    }
+
+    /**
+     * The tokens of the current run, read where its cost is read ({@see buildCostOfCurrentRun()}): the child's
+     * whole tokens at the run's end minus what the earlier runs already carry — a continuation's child holds the
+     * earlier runs' rows too. Never below zero.
+     *
+     * Null when an earlier run carries a cost but no tokens (it ended before runs were stamped): its share of the
+     * child's tokens is unknown, so this run gets no stamp instead of a count that holds the earlier run's work.
+     * An earlier run without a cost (timed out, cancelled) counts nothing, as with the cost.
+     *
+     * @param DelegationSubAgentRunTokens $childTotalTokens the tokens of all rows of the child conversation
+     * @return DelegationSubAgentRunTokens|null
+     */
+    public function buildTokensOfCurrentRun(DelegationSubAgentRunTokens $childTotalTokens): ?DelegationSubAgentRunTokens
+    {
+        $earlierInputTokens = 0;
+        $earlierOutputTokens = 0;
+        $earlierCachedInputTokens = 0;
+        foreach ($this->runs->getRunsBefore($this->currentRunNumber) as $earlierRun) {
+            if (!$earlierRun->hasTokens()) {
+                if ($earlierRun->costInUsd !== null) {
+                    return null;
+                }
+                continue;
+            }
+            $earlierInputTokens += (int)$earlierRun->inputTokens;
+            $earlierOutputTokens += (int)$earlierRun->outputTokens;
+            $earlierCachedInputTokens += (int)$earlierRun->cachedInputTokens;
+        }
+        return DelegationSubAgentRunTokens::of(
+            $childTotalTokens->inputTokens - $earlierInputTokens,
+            $childTotalTokens->outputTokens - $earlierOutputTokens,
+            $childTotalTokens->cachedInputTokens - $earlierCachedInputTokens
+        );
     }
 
     /**

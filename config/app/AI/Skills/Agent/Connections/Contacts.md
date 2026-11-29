@@ -1,4 +1,5 @@
 ---
+isSubSkill: true
 requiredAccountRights: ['useAgentConnections']
 decisionCriteria: "Find a person's address or phone in connected contacts or the directory, read or label a contact, or create, change, merge or delete one."
 shortDescription: 'connected contacts and directory: find people, labels; create, change, merge, delete with approval'

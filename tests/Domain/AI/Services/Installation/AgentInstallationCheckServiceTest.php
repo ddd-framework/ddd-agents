@@ -18,8 +18,8 @@ use DDD\Domain\AI\Entities\Voice\AgentVoiceAccountRights;
 use DDD\Domain\AI\Services\Installation\AgentInstallationCheckService;
 use DDD\Domain\Common\Entities\Roles\Role;
 use DDD\Infrastructure\Libs\Config;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
-use DDD\Presentation\Mcp\Client\Agents\WebSearchMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentWebSearchMCPPackage;
 use DDD\Symfony\Commands\Agents\AgentCheckInstallationCommand;
 use DDD\Tests\Agents\Domain\AI\Services\Conversations\Goals\AgentGoalsSwitch;
 use DDD\Tests\Agents\Support\UnitTestCase;
@@ -84,7 +84,7 @@ class AgentInstallationCheckServiceTest extends UnitTestCase
     public function testABindingToAMissingClassAnUnknownIdOrNoPackageIsBlocking(): void
     {
         $this->setAIConfigValue('skillPackages', [
-            'Agent.Tasks' => [AgentTaskSchedulesMCPPackage::class],
+            'Agent.Tasks' => [AgentTasksMCPPackage::class],
             'Demo.Missing' => ['App\\Presentation\\Mcp\\RemovedMCPPackage'],
             'Demo.Unknown' => ['demo.unknown.package'],
             'Demo.Plain' => [AgentCheckInstallationCommand::class],
@@ -170,8 +170,8 @@ class AgentInstallationCheckServiceTest extends UnitTestCase
     public function testASkillThatDoesNotNameTheClassLevelRightOfItsPackageIsReportedUnlessAccepted(): void
     {
         $this->setAIConfigValue('skillPackages', [
-            'Agent.Tasks' => [WebSearchMCPPackage::class],
-            'Agent.Web.Search' => [WebSearchMCPPackage::class],
+            'Agent.Tasks' => [AgentWebSearchMCPPackage::class],
+            'Agent.Web.Search' => [AgentWebSearchMCPPackage::class],
         ]);
 
         $findings = $this->runOnlyCheck(AgentInstallationCheckService::CHECK_SKILL_RIGHTS);
@@ -179,13 +179,13 @@ class AgentInstallationCheckServiceTest extends UnitTestCase
         self::assertStringContainsString(AgentAccountRights::USE_WEB, $findings->getElements()[0]->message);
         self::assertStringContainsString("requiredAccountRights: ['useWeb']", (string)$findings->getElements()[0]->hint);
 
-        $acceptedFindings = $this->runOnlyCheck(AgentInstallationCheckService::CHECK_SKILL_RIGHTS, null, ['acceptedSkillRightGaps' => [WebSearchMCPPackage::class]]);
+        $acceptedFindings = $this->runOnlyCheck(AgentInstallationCheckService::CHECK_SKILL_RIGHTS, null, ['acceptedSkillRightGaps' => [AgentWebSearchMCPPackage::class]]);
         self::assertSame(0, $acceptedFindings->count());
     }
 
     public function testAToolOverlayWithAnUnknownKeyOrAnUnknownToolNameIsReported(): void
     {
-        $this->setAIConfigValue('skillPackages', ['Agent.Tasks' => [AgentTaskSchedulesMCPPackage::class]]);
+        $this->setAIConfigValue('skillPackages', ['Agent.Tasks' => [AgentTasksMCPPackage::class]]);
         $this->setAIConfigValue('toolOverlays', [
             'getTaskSchedules' => ['description' => 'The tasks of the space.', 'sumary' => 'typo'],
             'scheduleOneTimeTask' => ['accountRights' => []],

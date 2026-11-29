@@ -9,7 +9,7 @@ configuration · the price of a second · checking the installation.
 
 Nothing to do. The shipped `config/app/AI/agentVoice.php` sets `enabled` to false, and then:
 
-- the tool package `AgentVoiceCallsMCPPackage` is not available, so the skill `Agent.Voice` is not offered (the shipped
+- the tool package `AgentVoiceMCPPackage` is not available, so the skill `Agent.Voice` is not offered (the shipped
   `skillPackages.php` binds it; a binding to an unavailable package is left out);
 - the call table is not required (`app:agent:check-installation`, check `missingTables`);
 - the right `useVoice` is not reported as held by nobody;
@@ -46,7 +46,7 @@ Nothing to do. The shipped `config/app/AI/agentVoice.php` sets `enabled` to fals
 8. **The right.** The package declares `useVoice` (`AgentVoiceAccountRights::USE_VOICE`); the application maps it in
    its `AI.accountRights`. The shipped mapping does not name it: nobody holds it until the application says who.
 9. **The skill** `Agent.Voice` is bound to the tool package by the shipped `skillPackages.php`. An application that
-   replaced that file adds the line `AISkill::AGENT_VOICE => [AgentVoiceCallsMCPPackage::class]`.
+   replaced that file adds the line `AISkill::AGENT_VOICE => [AgentVoiceMCPPackage::class]`.
 10. **Stale calls** need no entry of their own: the cron line of `app:agent:reap` closes them. An application
     command that overrides `closeStaleChannelSessions()` calls the parent.
 11. **The price** of a session second for the provider's model in the model catalog (below); without one the seconds

@@ -27,7 +27,7 @@ use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
-use DDD\Presentation\Mcp\Client\Voice\AgentVoiceCallsMCPPackage;
+use DDD\Presentation\Mcp\Client\Voice\AgentVoiceMCPPackage;
 use DDD\Presentation\Mcp\Client\Voice\Dtos\AgentVoiceCallEndRequestDto;
 use DDD\Presentation\Mcp\Client\Voice\Dtos\AgentVoiceCallsGetRequestDto;
 use DDD\Presentation\Mcp\Client\Voice\Dtos\AgentVoiceCallStartRequestDto;
@@ -82,16 +82,16 @@ class AgentVoiceCallsMCPPackageTest extends AgentVoiceIntegrationTestCase
 
     public function testThePackageIsAvailableOnlyWhileTheVoiceChannelIsOn(): void
     {
-        static::assertTrue(AgentVoiceCallsMCPPackage::isAvailable());
+        static::assertTrue(AgentVoiceMCPPackage::isAvailable());
         $this->declareAgentVoiceConfiguration(static::buildShippedAgentVoiceConfigurationWith(['enabled' => false]));
-        static::assertFalse(AgentVoiceCallsMCPPackage::isAvailable());
+        static::assertFalse(AgentVoiceMCPPackage::isAvailable());
     }
 
     public function testEveryToolRequiresTheRightUseVoiceThroughThePackagesAttribute(): void
     {
         static::assertSame('useVoice', AgentVoiceAccountRights::USE_VOICE);
-        static::assertSame([AgentVoiceAccountRights::USE_VOICE], MCPPackage::findRequiredAccountRightNamesOfClass(AgentVoiceCallsMCPPackage::class));
-        $reflectionClass = new \ReflectionClass(AgentVoiceCallsMCPPackage::class);
+        static::assertSame([AgentVoiceAccountRights::USE_VOICE], MCPPackage::findRequiredAccountRightNamesOfClass(AgentVoiceMCPPackage::class));
+        $reflectionClass = new \ReflectionClass(AgentVoiceMCPPackage::class);
         foreach (['startVoiceCall', 'endVoiceCall', 'getVoiceCalls'] as $toolName) {
             static::assertSame(
                 [AgentVoiceAccountRights::USE_VOICE],
@@ -114,7 +114,7 @@ class AgentVoiceCallsMCPPackageTest extends AgentVoiceIntegrationTestCase
 
     public function testTheToolsAndTheirArgumentsAreTheContracts(): void
     {
-        $packageDocumentation = MCPPackageDocumentation::createFromClassName(AgentVoiceCallsMCPPackage::class);
+        $packageDocumentation = MCPPackageDocumentation::createFromClassName(AgentVoiceMCPPackage::class);
 
         $argumentNamesByToolName = [];
         foreach ($packageDocumentation->functions as $toolDocumentation) {
@@ -146,7 +146,7 @@ class AgentVoiceCallsMCPPackageTest extends AgentVoiceIntegrationTestCase
         $startRequestDto->task = '  Go through the open points.  ';
         $startRequestDto->purposeName = '   ';
 
-        $responseDto = (new AgentVoiceCallsMCPPackage())->startVoiceCall($startRequestDto, $agentVoiceCallStartsService, $callProvenance);
+        $responseDto = (new AgentVoiceMCPPackage())->startVoiceCall($startRequestDto, $agentVoiceCallStartsService, $callProvenance);
 
         static::assertSame(AgentVoiceCallStart::CHANNEL_APP, $responseDto->channel);
         static::assertSame(static::CALL_ID, $responseDto->callId);
@@ -170,7 +170,7 @@ class AgentVoiceCallsMCPPackageTest extends AgentVoiceIntegrationTestCase
         $startRequestDto->conversation = AgentVoiceCallStart::CONVERSATION_NEW;
         $startRequestDto->purposeName = ' FirstSteps ';
 
-        (new AgentVoiceCallsMCPPackage())->startVoiceCall($startRequestDto, $agentVoiceCallStartsService, $callProvenance);
+        (new AgentVoiceMCPPackage())->startVoiceCall($startRequestDto, $agentVoiceCallStartsService, $callProvenance);
     }
 
     public function testTheCallOfADelegatedTaskContinuesTheRootConversation(): void
@@ -189,7 +189,7 @@ class AgentVoiceCallsMCPPackageTest extends AgentVoiceIntegrationTestCase
             ->with(static::identicalTo($this->signedInAccount), null, static::identicalTo($rootConversation), false, null, null)
             ->willReturn(AgentVoiceCallStart::forAppRinging($this->buildCall()));
 
-        (new AgentVoiceCallsMCPPackage())->startVoiceCall(new AgentVoiceCallStartRequestDto(), $agentVoiceCallStartsService, $callProvenance);
+        (new AgentVoiceMCPPackage())->startVoiceCall(new AgentVoiceCallStartRequestDto(), $agentVoiceCallStartsService, $callProvenance);
     }
 
     public function testARefusedCallStartIsAnsweredWithItsSentence(): void
@@ -199,7 +199,7 @@ class AgentVoiceCallsMCPPackageTest extends AgentVoiceIntegrationTestCase
 
         $this->expectException(BadRequestException::class);
         $this->expectExceptionMessage('No call: the owner is on a call with the agent right now. Work the request in that call, or offer a schedule that calls back later.');
-        (new AgentVoiceCallsMCPPackage())->startVoiceCall(new AgentVoiceCallStartRequestDto(), $agentVoiceCallStartsService, new AgentToolCallProvenance());
+        (new AgentVoiceMCPPackage())->startVoiceCall(new AgentVoiceCallStartRequestDto(), $agentVoiceCallStartsService, new AgentToolCallProvenance());
     }
 
     public function testACallStartWithoutASignedInAccountIsRefusedBeforeTheCallStart(): void
@@ -211,7 +211,7 @@ class AgentVoiceCallsMCPPackageTest extends AgentVoiceIntegrationTestCase
 
         $this->expectException(ForbiddenException::class);
         $this->expectExceptionMessage('No authenticated account');
-        (new AgentVoiceCallsMCPPackage())->startVoiceCall(new AgentVoiceCallStartRequestDto(), $agentVoiceCallStartsService, new AgentToolCallProvenance());
+        (new AgentVoiceMCPPackage())->startVoiceCall(new AgentVoiceCallStartRequestDto(), $agentVoiceCallStartsService, new AgentToolCallProvenance());
     }
 
     public function testAnEndIsAskedForTheAccountAndTheRootConversationOfTheToolCall(): void
@@ -223,7 +223,7 @@ class AgentVoiceCallsMCPPackageTest extends AgentVoiceIntegrationTestCase
             ->willReturn(AgentVoiceCallEnd::forEnded(AgentVoiceCallEnd::OUTCOME_ENDS_AFTER_GOODBYE, $endedCall, AgentVoiceCall::CALL_STATE_IN_PROGRESS));
         $callProvenance = new AgentToolCallProvenance(conversationId: static::CONVERSATION_ID, rootConversationId: static::ROOT_CONVERSATION_ID, conversation: $this->buildConversation(static::CONVERSATION_ID));
 
-        $responseDto = (new AgentVoiceCallsMCPPackage())->endVoiceCall(new AgentVoiceCallEndRequestDto(), $agentVoiceCallEndsService, $callProvenance);
+        $responseDto = (new AgentVoiceMCPPackage())->endVoiceCall(new AgentVoiceCallEndRequestDto(), $agentVoiceCallEndsService, $callProvenance);
 
         static::assertSame(static::CALL_ID, $responseDto->callId);
         static::assertSame(AgentVoiceCallEnd::OUTCOME_ENDS_AFTER_GOODBYE, $responseDto->outcome);
@@ -241,7 +241,7 @@ class AgentVoiceCallsMCPPackageTest extends AgentVoiceIntegrationTestCase
         $endRequestDto = new AgentVoiceCallEndRequestDto();
         $endRequestDto->callId = static::CALL_ID;
 
-        $responseDto = (new AgentVoiceCallsMCPPackage())->endVoiceCall($endRequestDto, $agentVoiceCallEndsService, new AgentToolCallProvenance(conversationId: static::CONVERSATION_ID));
+        $responseDto = (new AgentVoiceMCPPackage())->endVoiceCall($endRequestDto, $agentVoiceCallEndsService, new AgentToolCallProvenance(conversationId: static::CONVERSATION_ID));
 
         static::assertSame(AgentVoiceCallEnd::OUTCOME_ENDED_NOW, $responseDto->outcome);
         static::assertSame('Call #7 was still ringing and is withdrawn: it no longer rings. Tell the owner in one sentence.', $responseDto->note);
@@ -261,7 +261,7 @@ class AgentVoiceCallsMCPPackageTest extends AgentVoiceIntegrationTestCase
 
         $this->expectException(BadRequestException::class);
         $this->expectExceptionMessage('No call ended: there is no such call of this account. No call of this account is ringing or running right now.');
-        (new AgentVoiceCallsMCPPackage())->endVoiceCall($endRequestDto, $agentVoiceCallEndsService, new AgentToolCallProvenance(conversationId: static::CONVERSATION_ID, conversation: $this->buildConversation(static::CONVERSATION_ID)));
+        (new AgentVoiceMCPPackage())->endVoiceCall($endRequestDto, $agentVoiceCallEndsService, new AgentToolCallProvenance(conversationId: static::CONVERSATION_ID, conversation: $this->buildConversation(static::CONVERSATION_ID)));
     }
 
     public function testARefusedEndNamesTheCallsThatRingOrRun(): void
@@ -271,7 +271,7 @@ class AgentVoiceCallsMCPPackageTest extends AgentVoiceIntegrationTestCase
 
         $this->expectException(BadRequestException::class);
         $this->expectExceptionMessage('No call ended: there is no such call of this account. Calls ringing or running right now: #8, #9. Pass the callId of the one the owner means (getVoiceCalls with onlyRunning shows them).');
-        (new AgentVoiceCallsMCPPackage())->endVoiceCall(new AgentVoiceCallEndRequestDto(), $agentVoiceCallEndsService, new AgentToolCallProvenance());
+        (new AgentVoiceMCPPackage())->endVoiceCall(new AgentVoiceCallEndRequestDto(), $agentVoiceCallEndsService, new AgentToolCallProvenance());
     }
 
     public function testAToolCallWithoutAnyAccountIsRefused(): void
@@ -283,7 +283,7 @@ class AgentVoiceCallsMCPPackageTest extends AgentVoiceIntegrationTestCase
 
         $this->expectException(BadRequestException::class);
         $this->expectExceptionMessage('This call has no account: the voice calls are read for the owner of the conversation.');
-        (new AgentVoiceCallsMCPPackage())->getVoiceCalls(new AgentVoiceCallsGetRequestDto(), $agentVoiceCallsService, new AgentToolCallProvenance());
+        (new AgentVoiceMCPPackage())->getVoiceCalls(new AgentVoiceCallsGetRequestDto(), $agentVoiceCallsService, new AgentToolCallProvenance());
     }
 
     public function testTheRunningCallsAreTheOpenCallsOfTheSignedInAccountNow(): void
@@ -301,7 +301,7 @@ class AgentVoiceCallsMCPPackageTest extends AgentVoiceIntegrationTestCase
         $getRequestDto = new AgentVoiceCallsGetRequestDto();
         $getRequestDto->onlyRunning = true;
 
-        $responseDto = (new AgentVoiceCallsMCPPackage())->getVoiceCalls($getRequestDto, $agentVoiceCallsService, new AgentToolCallProvenance(conversationId: static::CONVERSATION_ID));
+        $responseDto = (new AgentVoiceMCPPackage())->getVoiceCalls($getRequestDto, $agentVoiceCallsService, new AgentToolCallProvenance(conversationId: static::CONVERSATION_ID));
 
         static::assertTrue($responseDto->onlyRunning);
         static::assertSame(static::CONVERSATION_ID, $responseDto->currentConversationId);
@@ -319,7 +319,7 @@ class AgentVoiceCallsMCPPackageTest extends AgentVoiceIntegrationTestCase
         $getRequestDto = new AgentVoiceCallsGetRequestDto();
         $getRequestDto->top = 5;
 
-        $responseDto = (new AgentVoiceCallsMCPPackage())->getVoiceCalls($getRequestDto, $agentVoiceCallsService, new AgentToolCallProvenance(conversationId: static::CONVERSATION_ID, rootConversationId: static::ROOT_CONVERSATION_ID));
+        $responseDto = (new AgentVoiceMCPPackage())->getVoiceCalls($getRequestDto, $agentVoiceCallsService, new AgentToolCallProvenance(conversationId: static::CONVERSATION_ID, rootConversationId: static::ROOT_CONVERSATION_ID));
 
         static::assertSame([5], $this->topDuringHistoryReads);
         static::assertSame(['id DESC'], $this->orderByDuringHistoryReads, 'newest first when the request asks for no order');
@@ -339,7 +339,7 @@ class AgentVoiceCallsMCPPackageTest extends AgentVoiceIntegrationTestCase
         $getRequestDto->orderBy = OrderByOptions::fromString('startedAt asc');
 
         try {
-            (new AgentVoiceCallsMCPPackage())->getVoiceCalls($getRequestDto, $agentVoiceCallsService, new AgentToolCallProvenance());
+            (new AgentVoiceMCPPackage())->getVoiceCalls($getRequestDto, $agentVoiceCallsService, new AgentToolCallProvenance());
             static::fail('a failed read must reach the caller');
         } catch (RuntimeException $readFailure) {
             static::assertSame('the call log is gone', $readFailure->getMessage());

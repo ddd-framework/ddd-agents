@@ -1,0 +1,491 @@
+import type { AdminWireChangeHistory, AdminWireSet } from "../wire/admin-wire";
+
+/** A level of one capability (`AgentConnectionPermission::LEVEL_*`), lowest first. */
+export type AgentConnectionLevel = "OFF" | "READ" | "DRAFT" | "WRITE_WITH_APPROVAL" | "DELETE_WITH_APPROVAL" | "SEND_WITH_APPROVAL" | "SEND_BY_RULE";
+
+/** A capability of a connection (`AgentConnectionPermission::CAPABILITY_*`). */
+export type AgentConnectionCapability = "MAIL" | "CALENDAR" | "CONTACTS" | "FILES" | "CHAT" | "MESSAGING";
+
+/** Who sees a connection (`AgentConnectionsService::VISIBILITY_*`). */
+export type AgentConnectionVisibility = "OWNER_ONLY" | "AGENT_SPACE";
+
+/** One capability with a level (`AgentConnectionLevelRequest`). */
+export interface AgentConnectionCapabilityLevel {
+  capability: AgentConnectionCapability;
+  level: AgentConnectionLevel;
+}
+
+/** A capability and level as the wire carries them (`AgentConnectionLevelRequest`): plain strings. */
+export interface AgentConnectionLevelRequest {
+  capability?: string;
+  level?: string;
+}
+
+/** One boundary line of a connection or release (`AgentConnectionScopeBoundary`). */
+export interface AgentConnectionScopeBoundary {
+  kind?: "FOLDER" | "LABEL" | "CALENDAR" | "CONTACT_LABEL" | "CONTACT_SOURCE" | (string & {});
+  value?: string;
+}
+
+/** One connection as the screens see it (`AgentConnectionSummaryDto`). */
+export interface AgentConnectionSummary {
+  connectionId: number;
+  name?: string | null;
+  /** `GOOGLE`, `IMAP`, `SLACK`, … (the adapter's provider name). */
+  provider?: string | null;
+  externalAddress?: string | null;
+  /** `ACCOUNT_GRANTED` (an account's own connection) or `AGENT_OWNED` (a system connection of the agent). */
+  ownership?: string | null;
+  ownerAccountId?: number | string | null;
+  connectedByAccountId?: number | string | null;
+  /** `OWNER_ONLY` or `AGENT_SPACE`. */
+  visibility?: string | null;
+  /** `IN_PROGRESS`, `CONNECTED`, `EXPIRED`, `PAUSED`, `REVOKED`, `ERROR`. */
+  status?: string | null;
+  /** Per capability the level the asking account may use: `"MAIL=DRAFT (draft); CALENDAR=READ (read, free/busy)"`. */
+  levels?: string | null;
+  scopeBoundaries?: AdminWireSet<AgentConnectionScopeBoundary> | null;
+  isDefault?: boolean;
+  lastErrorText?: string | null;
+  /** Offsetless UTC (`Y-m-d H:i:s`). */
+  lastUsedAt?: string | null;
+  connectedAt?: string | null;
+}
+
+/** `GET /connections`. */
+export interface AgentConnectionsResponse {
+  connections: AgentConnectionSummary[];
+  /** The providers that can be connected here (switched on and configured). */
+  connectableProviders: string[];
+  /** Whether the account may manage the agent's system connections. */
+  mayManageSystemConnections: boolean;
+  /** The spaces the account may share a connection with. */
+  shareableAgentSpaceIds: number[];
+}
+
+export interface AgentConnectionPermission {
+  id?: number | string | null;
+  agentConnectionId?: number | null;
+  capability?: string | null;
+  level?: string | null;
+  grantedByAccountId?: number | null;
+  changeHistory?: AdminWireChangeHistory | null;
+}
+
+export interface AgentConnectionRelease {
+  id?: number | string | null;
+  agentConnectionId?: number | null;
+  targetType?: string | null;
+  agentSpaceId?: number | null;
+  capabilityCeilings?: AdminWireSet<AgentConnectionLevelRequest> | null;
+  scopeBoundaries?: AdminWireSet<AgentConnectionScopeBoundary> | null;
+  grantedByAccountId?: number | null;
+  revokedAt?: string | null;
+  revokedByAccountId?: number | null;
+  changeHistory?: AdminWireChangeHistory | null;
+}
+
+export interface AgentConnectionAddress {
+  id?: number | string | null;
+  agentConnectionId?: number | null;
+  externalAddress?: string | null;
+  displayName?: string | null;
+  role?: string | null;
+  audience?: string | null;
+  behaviour?: string | null;
+  postingUse?: string | null;
+  requiredAccountRight?: string | null;
+  purposeName?: string | null;
+}
+
+export interface AgentConnectionAccountLink {
+  id?: number | string | null;
+  agentConnectionId?: number | null;
+  externalUserId?: string | null;
+  externalDisplayName?: string | null;
+  accountId?: number | null;
+  verifiedAt?: string | null;
+  verificationMethod?: string | null;
+}
+
+export interface AgentConnectionAction {
+  id?: number | string | null;
+  agentConnectionId?: number | null;
+  capability?: string | null;
+  operation?: string | null;
+  toolName?: string | null;
+  aiConversationId?: number | null;
+  actingAccountId?: number | null;
+  target?: string | null;
+  outcome?: string | null;
+  outcomeText?: string | null;
+  agentConnectionApprovalRequestId?: number | null;
+  providerFeeUsd?: number | null;
+  changeHistory?: AdminWireChangeHistory | null;
+}
+
+/** `GET /connections/{connectionId}` and the answer of every write on one connection. */
+export interface AgentConnectionDetailResponse {
+  connection: AgentConnectionSummary;
+  permissions?: AdminWireSet<AgentConnectionPermission> | null;
+  releases?: AdminWireSet<AgentConnectionRelease> | null;
+  addresses?: AdminWireSet<AgentConnectionAddress> | null;
+  accountLinks?: AdminWireSet<AgentConnectionAccountLink> | null;
+  actions?: AdminWireSet<AgentConnectionAction> | null;
+  /** The scopes the provider granted. */
+  grantedScopes?: string[];
+  /** Per capability the highest level the provider's grant covers; a higher level needs a consent first. */
+  grantedLevels?: AgentConnectionLevelRequest[];
+}
+
+export interface AgentConnectionIdArg {
+  connectionId: number;
+}
+
+/** `POST /connections/{connectionId}/level`. */
+export interface AgentConnectionLevelArg extends AgentConnectionIdArg {
+  capability: string;
+  level: string;
+}
+
+/** `POST /connections/{connectionId}/settings`: a field that is not sent stays as it is. */
+export interface AgentConnectionSettingsArg extends AgentConnectionIdArg {
+  displayName?: string | null;
+  visibility?: AgentConnectionVisibility | null;
+  targetAgentSpaceId?: number | null;
+  scopeBoundaries?: { elements: AgentConnectionScopeBoundary[] } | null;
+  isDefaultForItsCapabilities?: boolean | null;
+  paused?: boolean | null;
+}
+
+/** `POST /connections/{connectionId}/release`. */
+export interface AgentConnectionReleaseArg extends AgentConnectionIdArg {
+  agentSpaceId: number;
+  /** `null` / left out = every capability, at most READ. */
+  capabilityCeilings?: { elements: AgentConnectionLevelRequest[] } | null;
+  scopeBoundaries?: { elements: AgentConnectionScopeBoundary[] } | null;
+}
+
+/** `POST /oauth/{provider}/start`: a connect (name, capabilities, visibility) or, with `connectionId`, more scopes for higher levels. */
+export interface AgentConnectionOAuthStartArg {
+  /** The provider in lower case (`google`). */
+  provider: string;
+  capabilities?: string[];
+  displayName?: string | null;
+  loginHint?: string | null;
+  systemConnection?: boolean;
+  visibility?: AgentConnectionVisibility | null;
+  targetAgentSpaceId?: number | null;
+  connectionId?: number | null;
+  requestedLevels?: AgentConnectionLevelRequest[];
+}
+
+export interface AgentConnectionOAuthStartResponse {
+  connectionId: number;
+  /** The consent screen the browser opens. */
+  authorizationUrl: string;
+  /** The redirect URI that must be registered at the provider. */
+  redirectUri: string;
+}
+
+/** `POST /connections/imap`. */
+export interface AgentConnectionImapArg {
+  displayName?: string | null;
+  fromAddress: string;
+  username: string;
+  password: string;
+  imapHost: string;
+  imapPort?: number;
+  smtpHost: string;
+  smtpPort?: number;
+  draftsFolder?: string | null;
+  systemConnection?: boolean;
+}
+
+/** `POST /system/slack`. */
+export interface AgentConnectionSlackArg {
+  displayName?: string | null;
+}
+
+/** `POST /connections/{connectionId}/addresses`. */
+export interface AgentConnectionAddressArg extends AgentConnectionIdArg {
+  externalAddress: string;
+  displayName?: string | null;
+  behaviour?: string;
+  postingUse?: string;
+  audience?: string;
+  requiredAccountRight?: string | null;
+  purposeName?: string | null;
+}
+
+/** `POST /connections/{connectionId}/accountLinks`. */
+export interface AgentConnectionAccountLinkArg extends AgentConnectionIdArg {
+  externalUserId: string;
+  accountId: number;
+}
+
+/** One answer a person may give to an approval request (`AgentConnectionApprovalOption`). */
+export interface AgentConnectionApprovalOption {
+  /** `AgentConnectionApprovalRequest::OPTION_*`; the `option` of the answer route. */
+  key?: string;
+  label?: string;
+}
+
+export interface AgentConnectionApprovalRequest {
+  id?: number | string | null;
+  agentConnectionId?: number | null;
+  accountId?: number | null;
+  aiConversationId?: number | null;
+  toolName?: string | null;
+  capability?: string | null;
+  operation?: string | null;
+  summary?: string | null;
+  content?: string | null;
+  options?: AdminWireSet<AgentConnectionApprovalOption> | null;
+  status?: string | null;
+  answeredByAccountId?: number | null;
+  answeredVia?: string | null;
+  answeredAt?: string | null;
+  expiresAt?: string | null;
+  changeHistory?: AdminWireChangeHistory | null;
+}
+
+/** `GET /approvals?includeAnswered`. */
+export interface AgentConnectionApprovalsArg {
+  includeAnswered?: boolean;
+}
+
+export interface AgentConnectionApprovalsResponse {
+  approvalRequests?: AdminWireSet<AgentConnectionApprovalRequest> | null;
+}
+
+/** `POST /approvals/{approvalRequestId}/answer`. */
+export interface AgentConnectionApprovalAnswerArg {
+  approvalRequestId: number;
+  option: string;
+}
+
+/** How a root came to a drive connection (`AgentConnectionDriveRoot::WAY_*`). */
+export type AgentConnectionDriveRootWay = "OWN_IDENTITY" | "RELEASED_TO_AGENT" | "PERSON_ROOT" | "PICKER";
+
+/**
+ * `AgentConnectionDriveRoot::STATUS_*`. `REVOKED`: taken away by a person (`revokedByAccountId`, `revokedAt`); `LOST`:
+ * gone at the provider (`revokedAt` is when it was noticed, no account). Only `ACTIVE` roots are used by the agent.
+ */
+export type AgentConnectionDriveRootStatus = "ACTIVE" | "UNASSIGNED" | "REVOKED" | "LOST";
+
+/**
+ * A root that is a rule, not one item (no `itemId`): `ALL_SHARED_DRIVES` = every shared drive the account sees, new ones
+ * automatically; `WHOLE_ACCOUNT` = the account's own drive and every shared drive, only while the connection is visible
+ * to its owner alone. Offered only where the drive answers list it in `supportedRootKinds`.
+ */
+export type AgentConnectionDriveRootRuleKind = "ALL_SHARED_DRIVES" | "WHOLE_ACCOUNT";
+
+/**
+ * What a root is at the provider (`AgentConnectionDriveRoot::KIND_*`), or a rule; `UNKNOWN` for a row stored before the
+ * kind was kept.
+ */
+export type AgentConnectionDriveRootKind = "SHARED_DRIVE" | "FOLDER" | "FILE" | "UNKNOWN" | AgentConnectionDriveRootRuleKind;
+
+/** One root of a drive connection (`AgentConnectionDriveRoot`): a folder, shared drive or file the agent may use. */
+export interface AgentConnectionDriveRoot {
+  id?: number | string | null;
+  agentConnectionId?: number | null;
+  /** The provider's folder, shared drive or file id. */
+  itemId?: string | null;
+  itemName?: string | null;
+  rootKind?: AgentConnectionDriveRootKind | (string & {}) | null;
+  releaseWay?: AgentConnectionDriveRootWay | (string & {}) | null;
+  status?: AgentConnectionDriveRootStatus | (string & {}) | null;
+  /** The provider's role of the agent's identity on the item (reader, commenter, writer, fileOrganizer). */
+  providerRole?: string | null;
+  grantedByAccountId?: number | null;
+  /** Release to the agent: the releasing person's own connection whose token created the share. */
+  sourceAgentConnectionId?: number | null;
+  /** When it was revoked by a person, or noticed as lost at the provider. */
+  revokedAt?: string | null;
+  /** The person who revoked it; none for a root lost at the provider. */
+  revokedByAccountId?: number | null;
+  /**
+   * False or absent: every agent space the connection is shared with uses the root. True: only the spaces of its active
+   * releases (`AgentConnectionDriveRootRelease`), none = no space; the owner's own use is not affected.
+   */
+  restrictedToAgentSpaces?: boolean | null;
+  changeHistory?: AdminWireChangeHistory | null;
+}
+
+/** What an active rule root stands for now (`AgentConnectionDriveRootRuleResolution`). */
+export interface AgentConnectionDriveRootRuleResolution {
+  agentConnectionDriveRootId: number;
+  rootKind?: AgentConnectionDriveRootRuleKind | (string & {}) | null;
+  /** How many shared drives the rule covers now; `null` when the provider could not be asked. */
+  resolvedDriveCount?: number | null;
+  /** The shared drives it covers, for the whole account the account's own drive first. */
+  resolvedItems?: AgentConnectionDriveItemsPage | null;
+}
+
+/** One release of a root to one agent space (`AgentConnectionDriveRootRelease`); `revokedAt` empty = active. */
+export interface AgentConnectionDriveRootRelease {
+  id?: number | string | null;
+  agentConnectionDriveRootId?: number | null;
+  agentConnectionId?: number | null;
+  agentSpaceId?: number | null;
+  grantedByAccountId?: number | null;
+  revokedAt?: string | null;
+  revokedByAccountId?: number | null;
+  /** Its creation is when the root was released. */
+  changeHistory?: AdminWireChangeHistory | null;
+}
+
+/** The host's label of an agent space or an account named in a drive answer (`AgentInspectLabel`). */
+export interface AgentConnectionDriveLabel {
+  id: number;
+  label?: string | null;
+  description?: string | null;
+}
+
+/** One item of a connected drive (`AgentConnectionDriveItem`). */
+export interface AgentConnectionDriveItem {
+  itemId: string;
+  name?: string;
+  mimeType?: string;
+  /** `FOLDER`, `FILE`, `GOOGLE_DOC`, `GOOGLE_SHEET`, `GOOGLE_SLIDES`, `GOOGLE_OTHER`. */
+  kind?: string;
+  parentIds?: string[];
+  sizeBytes?: number | null;
+  modifiedAt?: string | null;
+  webViewLink?: string | null;
+  /** The shared drive the item lives in; for a shared drive itself its own id. */
+  driveId?: string | null;
+  isTrashed?: boolean;
+  canEdit?: boolean;
+  canComment?: boolean;
+  canShare?: boolean;
+  canTrash?: boolean;
+  canManageMembers?: boolean;
+}
+
+/** A page of drive items; `nextPageToken` continues it. */
+export interface AgentConnectionDriveItemsPage {
+  elements?: AgentConnectionDriveItem[] | null;
+  nextPageToken?: string | null;
+}
+
+/**
+ * The answer of every drive route: the roots (the ended ones too unless `includeRevoked` was false), their releases to
+ * agent spaces, the spaces the viewer may release to and the connection is shared with, the host's labels, the items
+ * of a folder or of a search when asked, what happened.
+ */
+export interface AgentConnectionDriveRootsResponse {
+  driveRoots?: AdminWireSet<AgentConnectionDriveRoot> | null;
+  /** The releases of the roots to agent spaces, active and taken back (of one root on the releases route). */
+  driveRootReleases?: AdminWireSet<AgentConnectionDriveRootRelease> | null;
+  /** The agent spaces the viewer may release a root of this connection to; empty = none. */
+  releasableAgentSpaceIds?: number[] | null;
+  /** The agent spaces the connection itself is shared with (what a root follows while it is not restricted). */
+  connectionAgentSpaceIds?: number[] | null;
+  agentSpaceLabels?: AgentConnectionDriveLabel[] | null;
+  accountLabels?: AgentConnectionDriveLabel[] | null;
+  driveItems?: AgentConnectionDriveItemsPage | null;
+  /** Per active rule root what it covers now. */
+  driveRootRuleResolutions?: AgentConnectionDriveRootRuleResolution[] | null;
+  /** The rule kinds a root of this connection may be added as; absent or empty = single folders and shared drives only. */
+  supportedRootKinds?: string[] | null;
+  /** The filters the item search of this connection applies (`AgentConnectionDriveSearchFilterName`); a filter not listed is refused. */
+  supportedSearchFilters?: string[] | null;
+  note?: string | null;
+}
+
+/** `GET /connections/{connectionId}/driveRoots?includeRevoked`. */
+export interface AgentConnectionDriveRootsArg extends AgentConnectionIdArg {
+  /** False: without the ended roots and the releases taken back. Default true. */
+  includeRevoked?: boolean;
+}
+
+/** `GET /connections/{connectionId}/driveItems/search?query&pageToken`: folders and shared drives by name. */
+export interface AgentConnectionDriveItemsSearchArg extends AgentConnectionIdArg {
+  /** 2 to 200 characters. */
+  query: string;
+  /** The `nextPageToken` of the previous page of the same query. */
+  pageToken?: string | null;
+  /** Changed on or after this day (`Y-m-d`); sent only where `supportedSearchFilters` lists it, like every filter. */
+  modifiedFrom?: string | null;
+  /** Changed on or before this day (`Y-m-d`, the whole day). */
+  modifiedTo?: string | null;
+  /** Created on or after this day (`Y-m-d`). */
+  createdFrom?: string | null;
+  /** Created on or before this day (`Y-m-d`, the whole day). */
+  createdTo?: string | null;
+  /** Of one of these kinds (`AgentConnectionDriveSearchType`). */
+  types?: readonly string[] | null;
+  minSizeBytes?: number | null;
+  maxSizeBytes?: number | null;
+  /** Below this folder or shared drive, at any depth. */
+  inFolderId?: string | null;
+}
+
+/** `GET /driveRoots/{driveRootId}/releases?includeRevoked`. */
+export interface AgentConnectionDriveRootReleasesArg {
+  driveRootId: number;
+  includeRevoked?: boolean;
+}
+
+/** `POST /driveRoots/{driveRootId}/releases`. */
+export interface AgentConnectionDriveRootReleaseArg {
+  driveRootId: number;
+  /** One of `releasableAgentSpaceIds`. */
+  agentSpaceId: number;
+}
+
+/** `POST /driveRootReleases/{driveRootReleaseId}/revoke`. */
+export interface AgentConnectionDriveRootReleaseRevokeArg {
+  driveRootReleaseId: number;
+}
+
+/**
+ * What the top of a drive lists for the picker (`section` of `driveItems`): the account's own drive, the shared drives
+ * it is a member of (one item per drive), or the folders others shared with it.
+ */
+export type AgentConnectionDriveItemsSection = "MY_DRIVE" | "SHARED_DRIVES" | "SHARED_WITH_ME";
+
+/** `GET /connections/{connectionId}/driveItems?section&folderId&pageToken`. */
+export interface AgentConnectionDriveItemsArg extends AgentConnectionIdArg {
+  /** The top to list while no folder is named; left out = the server's default, the account's own drive. */
+  section?: AgentConnectionDriveItemsSection | null;
+  /** The folder or shared drive whose children are listed; with it the section is not sent (the server ignores it). */
+  folderId?: string | null;
+  pageToken?: string | null;
+}
+
+/** `POST /connections/{connectionId}/driveRoots`: one item (`itemId`), or a rule (`rootKind`, no item). */
+export interface AgentConnectionDriveRootAddArg extends AgentConnectionIdArg {
+  /** The folder or shared drive; left out for a rule. */
+  itemId?: string;
+  /** Left out = one item (`FOLDER`); a rule only where `supportedRootKinds` lists it. */
+  rootKind?: AgentConnectionDriveRootRuleKind;
+  /** `PERSON_ROOT` (default), `PICKER`, or `OWN_IDENTITY` (the system right). */
+  releaseWay?: "PERSON_ROOT" | "PICKER" | "OWN_IDENTITY";
+}
+
+/** `POST /connections/{connectionId}/driveRoots/remove` and `/assign`: one item, or (remove only) the rule root of a kind. */
+export interface AgentConnectionDriveRootItemArg extends AgentConnectionIdArg {
+  itemId?: string;
+  /** Remove only: the active rule root of this kind instead of an item. */
+  rootKind?: AgentConnectionDriveRootRuleKind;
+}
+
+/** The roles a release to the agent may grant (`AgentConnectionDriveReleasesService::RELEASE_ROLES`). */
+export type AgentConnectionDriveReleaseRole = "reader" | "commenter" | "writer" | "fileOrganizer";
+
+/** `POST /connections/{connectionId}/releaseToAgent`: `connectionId` is the releasing person's own connection. */
+export interface AgentConnectionReleaseToAgentArg extends AgentConnectionIdArg {
+  itemId: string;
+  /** The agent's own drive identity (a system connection). */
+  agentConnectionId: number;
+  role?: AgentConnectionDriveReleaseRole;
+}
+
+/** `POST /driveRoots/{driveRootId}/revoke`, `/restrict` and `/followConnection`. */
+export interface AgentConnectionDriveRootRevokeArg {
+  driveRootId: number;
+}

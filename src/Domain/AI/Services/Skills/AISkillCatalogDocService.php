@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Services\Skills;
 use DDD\Domain\AI\Entities\Conversations\Agent\SubSkillToolDiscovery;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\LoadSkillsTool;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolOverlays;
 use DDD\Domain\AI\Entities\MCPPackages\ToolDefinitions;
 use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalog;
@@ -19,6 +20,7 @@ use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogToolComponents;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogTotals;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillNamespaceGroupDefinitions;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillToolDocumentation;
+use DDD\Domain\AI\Services\Conversations\ControlPanel\AgentAdminReadCacheService;
 use DDD\Domain\AI\Services\Conversations\Purposes\AIConversationPurposesService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Services\AIPromptsService;
@@ -47,6 +49,147 @@ class AISkillCatalogDocService extends Service
 {
     /** @var string Config path of the skill namespace groups (`config/app/AI/skillNamespaceGroups.php`) */
     public const string CONFIG_SKILL_NAMESPACE_GROUPS = 'AI.skillNamespaceGroups';
+
+    /**
+     * The whole catalog ({@see self::buildSkillCatalog()}), served from the cache while the surface it was built from
+     * is unchanged ({@see self::buildSurfaceFingerprint()}) and for at most
+     * {@see AgentAdminReadCacheService::CATALOG_TTL_SECONDS} seconds: building it reflects every tool of every
+     * package and counts its tokens.
+     *
+     * @param bool $refresh true = build again and store the result
+     * @return AISkillCatalog
+     */
+    public function findSkillCatalog(bool $refresh = false): AISkillCatalog
+    {
+        $cacheKey = static::buildSurfaceCacheKey('skillCatalog.catalog', $this->buildSurfaceFingerprint());
+        $agentAdminReadCacheService = $this->getAgentAdminReadCacheService();
+        $cachedSkillCatalog = $refresh ? null : $agentAdminReadCacheService->read($cacheKey);
+        if ($cachedSkillCatalog instanceof AISkillCatalog) {
+            return $cachedSkillCatalog;
+        }
+        $aiSkillCatalog = $this->buildSkillCatalog();
+        $agentAdminReadCacheService->write($cacheKey, $aiSkillCatalog, AgentAdminReadCacheService::CATALOG_TTL_SECONDS);
+        return $aiSkillCatalog;
+    }
+
+    /**
+     * The documentation of one tool ({@see self::buildToolDocumentation()}), cached like the catalog. A tool that
+     * does not exist is not cached.
+     *
+     * @param string $toolName
+     * @param bool $refresh true = build again and store the result
+     * @return AISkillToolDocumentation|null
+     */
+    public function findToolDocumentation(string $toolName, bool $refresh = false): ?AISkillToolDocumentation
+    {
+        $cacheKey = static::buildSurfaceCacheKey('skillCatalog.tool', $this->buildSurfaceFingerprint(), $toolName);
+        $agentAdminReadCacheService = $this->getAgentAdminReadCacheService();
+        $cachedToolDocumentation = $refresh ? null : $agentAdminReadCacheService->read($cacheKey);
+        if ($cachedToolDocumentation instanceof AISkillToolDocumentation) {
+            return $cachedToolDocumentation;
+        }
+        $aiSkillToolDocumentation = $this->buildToolDocumentation($toolName);
+        $agentAdminReadCacheService->write($cacheKey, $aiSkillToolDocumentation, AgentAdminReadCacheService::CATALOG_TTL_SECONDS);
+        return $aiSkillToolDocumentation;
+    }
+
+    /**
+     * The shared blocks ({@see self::buildSharedBlocks()}), cached like the catalog.
+     *
+     * @param bool $refresh true = build again and store the result
+     * @return AISkillCatalogSharedBlocks
+     */
+    public function findSharedBlocks(bool $refresh = false): AISkillCatalogSharedBlocks
+    {
+        $cacheKey = static::buildSurfaceCacheKey('skillCatalog.sharedBlocks', $this->buildSurfaceFingerprint());
+        $agentAdminReadCacheService = $this->getAgentAdminReadCacheService();
+        $cachedSharedBlocks = $refresh ? null : $agentAdminReadCacheService->read($cacheKey);
+        if ($cachedSharedBlocks instanceof AISkillCatalogSharedBlocks) {
+            return $cachedSharedBlocks;
+        }
+        $aiSkillCatalogSharedBlocks = $this->buildSharedBlocks();
+        $agentAdminReadCacheService->write($cacheKey, $aiSkillCatalogSharedBlocks, AgentAdminReadCacheService::CATALOG_TTL_SECONDS);
+        return $aiSkillCatalogSharedBlocks;
+    }
+
+    /**
+     * A hash over what the catalog is built from and what can be read without building it: the registered skills
+     * with their bound packages, the raw text of every skill file, the application's tool overlays and space
+     * argument, the namespace groups and the two discovery switches. It does not see a changed tool class or
+     * purpose file: for those the cached answers expire ({@see AgentAdminReadCacheService::CATALOG_TTL_SECONDS}) or
+     * are rebuilt on request.
+     *
+     * @return string
+     */
+    public function buildSurfaceFingerprint(): string
+    {
+        /** @var AISkillsService $aiSkillsService */
+        $aiSkillsService = AISkill::getService();
+        $surfaceParts = [];
+        foreach (AISkill::getAllSkillNames() as $skillName) {
+            $rawSkillFile = $aiSkillsService->findRawSkillFile($skillName);
+            $surfaceParts[$skillName] = [
+                'packages' => AISkill::getPackagesForSkill($skillName),
+                'file' => sha1(is_string($rawSkillFile) ? $rawSkillFile : (string)json_encode($rawSkillFile)),
+            ];
+        }
+        return static::buildSurfaceFingerprintFromParts(
+            $surfaceParts,
+            MCPToolOverlays::getSchemaConfigurationFingerprint(),
+            Config::get(self::CONFIG_SKILL_NAMESPACE_GROUPS),
+            SubSkillToolDiscovery::listsSubSkillsUnderLoadedParent(),
+            SubSkillToolDiscovery::listsToolsInCatalog()
+        );
+    }
+
+    /**
+     * The fingerprint of the given parts of the surface. Pure: equal parts give an equal fingerprint whatever the
+     * order the skills are registered in, and any changed part gives another one.
+     *
+     * @param array<string, array<string, mixed>> $surfaceParts skill name => its packages and the hash of its file
+     * @param string $schemaConfigurationFingerprint the fingerprint of the tool overlays and the space argument
+     * @param mixed $skillNamespaceGroups the configured namespace groups
+     * @param bool $listsSubSkillsUnderLoadedParent
+     * @param bool $listsToolsInCatalog
+     * @return string
+     */
+    public static function buildSurfaceFingerprintFromParts(
+        array $surfaceParts,
+        string $schemaConfigurationFingerprint,
+        mixed $skillNamespaceGroups,
+        bool $listsSubSkillsUnderLoadedParent,
+        bool $listsToolsInCatalog
+    ): string {
+        ksort($surfaceParts);
+        return sha1((string)json_encode([
+            $surfaceParts,
+            $schemaConfigurationFingerprint,
+            $skillNamespaceGroups,
+            $listsSubSkillsUnderLoadedParent,
+            $listsToolsInCatalog,
+        ]));
+    }
+
+    /**
+     * The cache key of one read of the catalog: the read, the fingerprint of the surface and, for a read of one
+     * thing, its name. Pure.
+     *
+     * @param string $readName
+     * @param string $surfaceFingerprint
+     * @param string|null $subject the tool of a tool read; null for a read of the whole
+     * @return string
+     */
+    public static function buildSurfaceCacheKey(string $readName, string $surfaceFingerprint, ?string $subject = null): string
+    {
+        return AgentAdminReadCacheService::buildCacheKey($readName, ['surface' => $surfaceFingerprint, 'subject' => $subject]);
+    }
+
+    protected function getAgentAdminReadCacheService(): AgentAdminReadCacheService
+    {
+        /** @var AgentAdminReadCacheService $agentAdminReadCacheService */
+        $agentAdminReadCacheService = DDDService::instance()->getService(AgentAdminReadCacheService::class);
+        return $agentAdminReadCacheService;
+    }
 
     /**
      * The whole catalog as a typed tree: totals + Skill → Package → Tool (heaviest first at every level).
@@ -135,6 +278,7 @@ class AISkillCatalogDocService extends Service
                 $catalogLineTokens,
                 $skill->onlyUnderPurposeNames ?? [],
                 $skill->notUnderPurposeNames ?? [],
+                $skill->isBaseSkill ?? false,
             );
         }
         usort($skills, static fn (AISkillCatalogEntry $a, AISkillCatalogEntry $b): int => $b->total <=> $a->total);

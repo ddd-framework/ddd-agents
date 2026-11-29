@@ -1,0 +1,595 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Tests\Agents\Presentation\Api\Admin\Connections;
+
+use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItems;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoot;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionReleases;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\AgentConnectionDriveReleasesService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootReleasesService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootRulesService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootsService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
+use DDD\Domain\Common\Entities\Accounts\Account;
+use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Exceptions\ConflictException;
+use DDD\Infrastructure\Exceptions\ForbiddenException;
+use DDD\Infrastructure\Exceptions\NotFoundException;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveItemsGetRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveItemsSearchGetRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootItemPostRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootPostRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootReleasePostRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootReleaseRevokePostRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootReleasesGetRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootRevokePostRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootsGetRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootsGetResponseDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionReleasePostRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionSettingsPostRequestDto;
+use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
+use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionDriveReleasesService;
+use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionDriveRootReleasesService;
+use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionDriveRootsService;
+use DDD\Tests\Agents\Support\IntegrationTestCase;
+use Throwable;
+
+/**
+ * The drive routes of a connection, each with who may: reading needs a readable connection, attaching, removing,
+ * checking, searching, releasing to a space, restricting and following the connection need a manageable one,
+ * assigning and discovering the system right; a release of a root is taken back by the person who made it or the
+ * system right. And what the answers carry: the ended roots, the releases of the roots, the spaces and the labels.
+ */
+class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
+{
+    protected const int CONNECTION_ID = 41;
+    protected const int OWNER_ACCOUNT_ID = 4;
+    protected const int MEMBER_ACCOUNT_ID = 5;
+    protected const int STRANGER_ACCOUNT_ID = 6;
+    protected const int SPACE_A = 13;
+    protected const int SPACE_B = 14;
+
+    protected InMemoryAgentConnectionDriveReleasesService $driveReleasesService;
+
+    protected AdminAgentConnectionDrivesFixtureController $controller;
+
+    protected AgentConnection $agentConnection;
+
+    protected function setUp(): void
+    {
+        FakeAgentConnectionAdapter::reset();
+        FakeAgentConnectionAdapter::seed(['drive' => ['items' => [
+            ['id' => 'drive-2', 'name' => 'Sales drive', 'mimeType' => 'application/vnd.google-apps.folder', 'driveId' => 'drive-2', 'version' => '1'],
+            ['id' => 'drive-1', 'name' => 'Marketing drive', 'mimeType' => 'application/vnd.google-apps.folder', 'driveId' => 'drive-1', 'version' => '1'],
+            ['id' => 'drive-1-folder', 'name' => 'Campaigns', 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => ['drive-1'], 'driveId' => 'drive-1', 'version' => '1'],
+            ['id' => 'root-a', 'name' => 'Marketing plans', 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => ['root'], 'version' => '1'],
+            ['id' => 'root-b', 'name' => 'Reports', 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => ['root'], 'version' => '1'],
+            ['id' => 'loose-file', 'name' => 'current.csv', 'mimeType' => 'text/csv', 'parents' => ['root'], 'headRevisionId' => '1'],
+            ['id' => 'shared-1', 'name' => 'Shared in', 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => ['elsewhere'], 'version' => '1', 'sharedWithMe' => true],
+            ['id' => 'shared-file', 'name' => 'Shared sheet', 'mimeType' => 'application/vnd.google-apps.spreadsheet', 'parents' => ['elsewhere'], 'version' => '1', 'sharedWithMe' => true],
+            ['id' => 'root', 'name' => 'My Drive', 'mimeType' => 'application/vnd.google-apps.folder', 'version' => '1'],
+        ]]]);
+        $this->driveReleasesService = new InMemoryAgentConnectionDriveReleasesService();
+        $agentConnectionsService = $this->driveReleasesService->inMemoryConnectionsService;
+        $this->agentConnection = AgentConnection::newInstance();
+        $this->agentConnection->id = self::CONNECTION_ID;
+        $this->agentConnection->displayName = 'Team drive';
+        $this->agentConnection->provider = AgentConnection::PROVIDER_FAKE;
+        $this->agentConnection->ownership = AgentConnection::OWNERSHIP_ACCOUNT_GRANTED;
+        $this->agentConnection->accountId = self::OWNER_ACCOUNT_ID;
+        $this->agentConnection->status = AgentConnection::STATUS_CONNECTED;
+        $this->agentConnection->environment = AgentConnectionsConfiguration::current()->getCurrentStage();
+        $agentConnectionsService->connectionsById[self::CONNECTION_ID] = $this->agentConnection;
+        $agentConnectionsService->shareableAgentSpaceIds = [self::SPACE_A, self::SPACE_B];
+        $agentConnectionsService->memberAgentSpaceIdsByAccountId[self::MEMBER_ACCOUNT_ID] = [self::SPACE_A];
+        $agentConnectionRelease = AgentConnectionRelease::newInstance();
+        $agentConnectionRelease->id = 130;
+        $agentConnectionRelease->targetType = AgentConnectionRelease::TARGET_AGENT_SPACE;
+        $agentConnectionRelease->agentSpaceId = self::SPACE_A;
+        $agentConnectionRelease->capabilityCeilings = AgentConnectionCapabilityCeilings::fromLevelsByCapability([AgentConnectionPermission::CAPABILITY_FILES => AgentConnectionPermission::LEVEL_READ]);
+        $agentConnectionsService->releases->add($agentConnectionRelease);
+
+        $this->replaceService(AgentConnectionsService::class, $agentConnectionsService);
+        $this->replaceService(AgentConnectionDriveReleasesService::class, $this->driveReleasesService);
+        $this->replaceService(AgentConnectionDriveRootsService::class, new InMemoryAgentConnectionDriveRootsService($this->driveReleasesService));
+        $this->replaceService(AgentConnectionDriveRootReleasesService::class, new InMemoryAgentConnectionDriveRootReleasesService($this->driveReleasesService));
+        // the rules read the fake drive (the provider of the test connection has no configured adapter)
+        $this->replaceService(AgentConnectionDriveRootRulesService::class, new class extends AgentConnectionDriveRootRulesService {
+            protected function findDriveAdapter(AgentConnection $agentConnection): ?DriveAgentConnectionAdapter
+            {
+                return new FakeAgentConnectionAdapter();
+            }
+        });
+        $this->controller = new AdminAgentConnectionDrivesFixtureController();
+        $this->signInAs(self::OWNER_ACCOUNT_ID);
+    }
+
+    public function testTheListCarriesKindsEndedRootsReleasesSpacesAndLabelsAndLeavesTheEndedOutOnRequest(): void
+    {
+        $sharedDriveRootId = $this->addRoot('drive-1');
+        $this->addRoot('root-a');
+        $this->addRoot('root-b');
+        $this->controller->removeAgentConnectionDriveRoot($this->rootItemRequest('root-b'));
+        $this->controller->releaseAgentConnectionDriveRootToAgentSpace($this->releaseRequest($sharedDriveRootId, self::SPACE_B));
+
+        $responseDto = $this->controller->listAgentConnectionDriveRoots($this->rootsRequest());
+        $rootsByItemId = $this->rootsByItemId($responseDto);
+        self::assertSame(['drive-1', 'root-a', 'root-b'], array_keys($rootsByItemId), 'the revoked root is listed by default');
+        self::assertSame(AgentConnectionDriveRoot::KIND_SHARED_DRIVE, $rootsByItemId['drive-1']->rootKind);
+        self::assertSame(AgentConnectionDriveRoot::KIND_FOLDER, $rootsByItemId['root-a']->rootKind);
+        self::assertTrue($rootsByItemId['drive-1']->restrictedToAgentSpaces);
+        self::assertFalse($rootsByItemId['root-a']->restrictedToAgentSpaces);
+        self::assertSame(AgentConnectionDriveRoot::STATUS_REVOKED, $rootsByItemId['root-b']->status);
+        self::assertSame(self::OWNER_ACCOUNT_ID, $rootsByItemId['root-b']->revokedByAccountId);
+        self::assertNotNull($rootsByItemId['root-b']->revokedAt);
+        self::assertCount(1, $responseDto->driveRootReleases->getElements());
+        self::assertSame(self::SPACE_B, $responseDto->driveRootReleases->first()->agentSpaceId);
+        self::assertSame(self::OWNER_ACCOUNT_ID, $responseDto->driveRootReleases->first()->grantedByAccountId);
+        self::assertSame([self::SPACE_A, self::SPACE_B], $responseDto->releasableAgentSpaceIds);
+        self::assertSame([self::SPACE_A], $responseDto->connectionAgentSpaceIds, 'the space the connection itself is released to');
+        self::assertSame(['Space 13', 'Space 14'], $this->labelsOf($responseDto->agentSpaceLabels));
+        self::assertSame(['Person 4'], $this->labelsOf($responseDto->accountLabels));
+
+        $withoutEnded = $this->rootsRequest();
+        $withoutEnded->includeRevoked = false;
+        self::assertSame(['drive-1', 'root-a'], array_keys($this->rootsByItemId($this->controller->listAgentConnectionDriveRoots($withoutEnded))));
+    }
+
+    public function testARevokedRootIsAttachedAgainThroughTheAddRoute(): void
+    {
+        $rootId = $this->addRoot('root-a');
+        $this->controller->removeAgentConnectionDriveRoot($this->rootItemRequest('root-a'));
+        self::assertSame([], $this->agentConnection->getScopeBoundaryValues('FOLDER'));
+        self::assertSame($rootId, $this->addRoot('root-a'));
+        self::assertSame(['root-a'], $this->agentConnection->getScopeBoundaryValues('FOLDER'));
+    }
+
+    public function testTheCheckRouteMarksARootTheProviderLostAndTheAnswerKeepsIt(): void
+    {
+        $this->addRoot('root-a');
+        FakeAgentConnectionAdapter::seed(['drive' => ['items' => [
+            ['id' => 'root-a', 'name' => 'Marketing plans', 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => ['root'], 'version' => '1', 'trashed' => true],
+        ]]]);
+        $responseDto = $this->controller->checkAgentConnectionDriveRoots($this->rootsRequest());
+        self::assertSame('1 roots lost at the provider.', $responseDto->note);
+        self::assertSame(AgentConnectionDriveRoot::STATUS_LOST, $this->rootsByItemId($responseDto)['root-a']->status);
+        self::assertNull($this->rootsByItemId($responseDto)['root-a']->revokedByAccountId, 'nobody revoked it');
+        self::assertSame(['Person 4'], $this->labelsOf($responseDto->accountLabels), 'the person who attached it is still named');
+    }
+
+    public function testTheSearchRouteAnswersFoldersAndSharedDrivesByNameAndRefusesAShortQuery(): void
+    {
+        $requestDto = new AdminAgentConnectionDriveItemsSearchGetRequestDto();
+        $requestDto->connectionId = self::CONNECTION_ID;
+        $requestDto->query = ' marketing ';
+        $responseDto = $this->controller->searchAgentConnectionDriveItems($requestDto);
+        $foundItemIds = [];
+        foreach ($responseDto->driveItems->getElements() as $driveItem) {
+            $foundItemIds[] = $driveItem->itemId;
+        }
+        self::assertSame(['drive-1', 'root-a'], $foundItemIds, 'the shared drive first');
+        $requestDto->query = ' m ';
+        $this->expectException(BadRequestException::class);
+        $this->controller->searchAgentConnectionDriveItems($requestDto);
+    }
+
+    public function testEveryAnswerNamesTheSupportedRuleKindsOfADriveAndNoSearchFilterByDefault(): void
+    {
+        $responseDto = $this->controller->listAgentConnectionDriveRoots($this->rootsRequest());
+        self::assertSame(AgentConnectionDriveRoot::RULE_KINDS, $responseDto->supportedRootKinds, 'a drive connection supports both rules');
+        self::assertSame([], $responseDto->supportedSearchFilters);
+        self::assertSame([], $responseDto->driveRootRuleResolutions);
+
+        $this->controller->isDrive = false;
+        $this->controller->supportedSearchFilters = [AdminAgentConnectionDriveItemsSearchGetRequestDto::FILTER_MODIFIED_FROM];
+        $responseDto = $this->controller->listAgentConnectionDriveRoots($this->rootsRequest());
+        self::assertSame([], $responseDto->supportedRootKinds, 'no rule without a drive adapter');
+        self::assertSame(['modifiedFrom'], $responseDto->supportedSearchFilters);
+    }
+
+    public function testTheSearchRefusesAFilterItDoesNotApplyAndAnUnknownKind(): void
+    {
+        $requestDto = new AdminAgentConnectionDriveItemsSearchGetRequestDto();
+        $requestDto->connectionId = self::CONNECTION_ID;
+        $requestDto->query = 'marketing';
+        $requestDto->modifiedFrom = '2026-11-01';
+        $requestDto->types = 'FOLDER';
+        $requestDto->inFolderId = '';
+        try {
+            $this->controller->searchAgentConnectionDriveItems($requestDto);
+            self::fail('a filter the search does not apply is refused');
+        } catch (BadRequestException $exception) {
+            self::assertSame('modifiedFrom, types: not supported by the search of this connection.', $exception->getMessage(), 'an empty filter is not named');
+        }
+
+        $this->controller->supportedSearchFilters = AdminAgentConnectionDriveItemsSearchGetRequestDto::FILTERS;
+        self::assertNotNull($this->controller->searchAgentConnectionDriveItems($requestDto)->driveItems, 'supported filters pass');
+        $requestDto->types = 'folder, PODCAST';
+        $this->assertThrows(AgentConnectionRefusedException::class, fn() => $this->controller->searchAgentConnectionDriveItems($requestDto), 'a kind types does not know (400)');
+    }
+
+    public function testByDefaultTheSearchAppliesWhatTheDriveAdapterSupportsAndLeavesSharedDrivesOutBelowAFolder(): void
+    {
+        $this->controller->supportedSearchFilters = null;
+        $requestDto = new AdminAgentConnectionDriveItemsSearchGetRequestDto();
+        $requestDto->connectionId = self::CONNECTION_ID;
+        $requestDto->query = 'marketing';
+        $responseDto = $this->controller->searchAgentConnectionDriveItems($requestDto);
+        self::assertSame((new FakeAgentConnectionAdapter())->getSupportedDriveFolderSearchFilters(), $responseDto->supportedSearchFilters, 'the answer names what the adapter applies');
+        self::assertNotContains(AdminAgentConnectionDriveItemsSearchGetRequestDto::FILTER_MIN_SIZE_BYTES, $responseDto->supportedSearchFilters, 'folders have no size');
+        self::assertSame(['drive-1', 'root-a'], $this->itemIdsOf($responseDto->driveItems), 'without a filter the shared drive comes first');
+
+        $requestDto->inFolderId = 'root';
+        self::assertSame(['root-a'], $this->itemIdsOf($this->controller->searchAgentConnectionDriveItems($requestDto)->driveItems), 'below a folder: no shared drive');
+        $requestDto->inFolderId = null;
+        $requestDto->types = 'SHARED_DRIVE';
+        self::assertSame(['drive-1'], $this->itemIdsOf($this->controller->searchAgentConnectionDriveItems($requestDto)->driveItems), 'only shared drives');
+        $requestDto->types = null;
+        $requestDto->minSizeBytes = 10;
+        $this->assertThrows(AgentConnectionRefusedException::class, fn() => $this->controller->searchAgentConnectionDriveItems($requestDto), 'a size the folder search does not apply is refused (400)');
+    }
+
+    public function testARuleRootIsStoredWithoutAnItemAsARuleLineAndAnsweredWithWhatItCoversNow(): void
+    {
+        $responseDto = $this->controller->addAgentConnectionDriveRoot($this->ruleRootPostRequest(AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES));
+        $ruleRoot = $this->driveReleasesService->findRuleRoot($this->agentConnection, AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES);
+        self::assertNotNull($ruleRoot);
+        self::assertNull($ruleRoot->itemId, 'a rule has no item');
+        self::assertSame('All shared drives', $ruleRoot->itemName);
+        self::assertSame(AgentConnectionDriveRoot::STATUS_ACTIVE, $ruleRoot->status);
+        self::assertSame(self::OWNER_ACCOUNT_ID, $ruleRoot->grantedByAccountId);
+        self::assertSame(['ALL_SHARED_DRIVES'], $this->agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER_RULE));
+        self::assertSame([], $this->agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER), 'no item line');
+
+        self::assertCount(1, $responseDto->driveRootRuleResolutions);
+        $ruleResolution = $responseDto->driveRootRuleResolutions[0];
+        self::assertSame($ruleRoot->id, $ruleResolution->agentConnectionDriveRootId);
+        self::assertSame(2, $ruleResolution->resolvedDriveCount, 'the two shared drives of the fake');
+        self::assertSame(['drive-1', 'drive-2'], $this->itemIdsOf($ruleResolution->resolvedItems), 'by name');
+
+        $this->assertThrows(ConflictException::class, fn() => $this->controller->addAgentConnectionDriveRoot($this->ruleRootPostRequest(AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES)), 'one active rule root per kind');
+        $this->assertThrows(AgentConnectionRefusedException::class, fn() => $this->controller->releaseAgentConnectionDriveRootToAgentSpace($this->releaseRequest((int)$ruleRoot->id, self::SPACE_B)), 'a rule follows its connection');
+        self::assertSame('0 roots lost at the provider.', $this->controller->checkAgentConnectionDriveRoots($this->rootsRequest())->note, 'a rule has no item to lose');
+    }
+
+    public function testARuleRootIsRemovedByItsKindAndAttachedAgainOnItsOwnRow(): void
+    {
+        $this->controller->addAgentConnectionDriveRoot($this->ruleRootPostRequest(AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES));
+        $ruleRootId = $this->driveReleasesService->findRuleRoot($this->agentConnection, AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES)?->id;
+        $this->assertThrows(BadRequestException::class, fn() => $this->controller->removeAgentConnectionDriveRoot($this->rootItemRequest('')), 'an empty item never names the rule');
+
+        $removeRequest = $this->rootItemRequest('');
+        $removeRequest->rootKind = AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES;
+        $responseDto = $this->controller->removeAgentConnectionDriveRoot($removeRequest);
+        self::assertSame(AgentConnectionDriveRoot::STATUS_REVOKED, $this->driveReleasesService->findRuleRoot($this->agentConnection, AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES)?->status);
+        self::assertSame([], $this->agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER_RULE));
+        self::assertSame([], $responseDto->driveRootRuleResolutions, 'an ended rule stands for nothing');
+
+        $this->controller->addAgentConnectionDriveRoot($this->ruleRootPostRequest(AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES));
+        self::assertSame($ruleRootId, $this->driveReleasesService->findRuleRoot($this->agentConnection, AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES)?->id, 'the same row again');
+        self::assertCount(1, $this->driveReleasesService->storedRoots);
+    }
+
+    public function testTheWholeAccountOnlyWhileTheConnectionIsTheOwnersAloneAndItKeepsItThere(): void
+    {
+        $wholeAccount = $this->ruleRootPostRequest(AgentConnectionDriveRoot::KIND_WHOLE_ACCOUNT);
+        $this->assertThrows(BadRequestException::class, fn() => $this->controller->addAgentConnectionDriveRoot($wholeAccount), 'the connection is released to a space');
+
+        $this->driveReleasesService->inMemoryConnectionsService->releases = new AgentConnectionReleases();
+        $responseDto = $this->controller->addAgentConnectionDriveRoot($wholeAccount);
+        self::assertSame(['root', 'drive-1', 'drive-2'], $this->itemIdsOf($responseDto->driveRootRuleResolutions[0]->resolvedItems), 'My Drive first');
+        self::assertSame(2, $responseDto->driveRootRuleResolutions[0]->resolvedDriveCount, 'shared drives only');
+
+        $settingsRequest = new AdminAgentConnectionSettingsPostRequestDto();
+        $settingsRequest->connectionId = self::CONNECTION_ID;
+        $settingsRequest->visibility = AgentConnectionsService::VISIBILITY_AGENT_SPACE;
+        $settingsRequest->targetAgentSpaceId = self::SPACE_A;
+        $this->assertThrows(BadRequestException::class, fn() => $this->controller->updateAgentConnectionSettings($settingsRequest), 'no sharing while the whole account is a root');
+        $releaseRequest = new AdminAgentConnectionReleasePostRequestDto();
+        $releaseRequest->connectionId = self::CONNECTION_ID;
+        $releaseRequest->agentSpaceId = self::SPACE_A;
+        $this->assertThrows(BadRequestException::class, fn() => $this->controller->releaseAgentConnection($releaseRequest), 'no release while the whole account is a root');
+
+        $this->signInAs(self::MEMBER_ACCOUNT_ID);
+        $this->assertThrows(NotFoundException::class, fn() => $this->controller->addAgentConnectionDriveRoot($this->ruleRootPostRequest(AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES)), 'a rule needs a manageable connection like an item');
+    }
+
+    public function testNoRuleRootOnAConnectionThatIsNoDrive(): void
+    {
+        $this->controller->isDrive = false;
+        $this->assertThrows(BadRequestException::class, fn() => $this->controller->addAgentConnectionDriveRoot($this->ruleRootPostRequest(AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES)), 'not supported');
+        self::assertSame([], $this->driveReleasesService->storedRoots);
+    }
+
+    public function testAnItemRootNeedsItsItemAndAnUnknownKindIsRefused(): void
+    {
+        $withoutItem = $this->rootPostRequest(' ', AgentConnectionDriveRoot::WAY_PERSON_ROOT);
+        $this->assertThrows(BadRequestException::class, fn() => $this->controller->addAgentConnectionDriveRoot($withoutItem), 'a folder root without its item');
+        $unknownKind = $this->rootPostRequest('root-a', AgentConnectionDriveRoot::WAY_PERSON_ROOT);
+        $unknownKind->rootKind = 'EVERYTHING_ELSE';
+        $this->assertThrows(BadRequestException::class, fn() => $this->controller->addAgentConnectionDriveRoot($unknownKind), 'an unknown kind');
+        $folderKind = $this->rootPostRequest('root-a', AgentConnectionDriveRoot::WAY_PERSON_ROOT);
+        $folderKind->rootKind = AdminAgentConnectionDriveRootPostRequestDto::ROOT_KIND_FOLDER;
+        self::assertArrayHasKey('root-a', $this->rootsByItemId($this->controller->addAgentConnectionDriveRoot($folderKind)), 'FOLDER is the kind of an item');
+    }
+
+    public function testTheItemsToPickAreListedPerSectionAndAFolderIdWinsOverTheSection(): void
+    {
+        $itemsRequest = new AdminAgentConnectionDriveItemsGetRequestDto();
+        $itemsRequest->connectionId = self::CONNECTION_ID;
+        self::assertSame(AdminAgentConnectionDriveItemsGetRequestDto::SECTION_MY_DRIVE, $itemsRequest->section, 'a caller that names no section gets the own drive, as before');
+        self::assertSame(['root-a', 'root-b', 'loose-file'], $this->pickableItemIdsOf($itemsRequest), 'the top of the own drive');
+
+        $itemsRequest->section = AdminAgentConnectionDriveItemsGetRequestDto::SECTION_SHARED_DRIVES;
+        $sharedDrives = $this->controller->listAgentConnectionDriveItems($itemsRequest)->driveItems;
+        self::assertSame(['Marketing drive', 'Sales drive'], array_map(static fn($driveItem): string => (string)$driveItem->name, array_values($sharedDrives->getElements())), 'the shared drives themselves, by name');
+        foreach ($sharedDrives->getElements() as $sharedDrive) {
+            self::assertSame($sharedDrive->itemId, $sharedDrive->driveId, 'a shared drive is the item whose id is its drive id');
+            self::assertTrue($sharedDrive->isFolder());
+            self::assertSame(AgentConnectionDriveRoot::KIND_SHARED_DRIVE, AgentConnectionDriveRoot::kindOfDriveItem($sharedDrive));
+        }
+        self::assertNull($sharedDrives->nextPageToken);
+
+        $itemsRequest->section = AdminAgentConnectionDriveItemsGetRequestDto::SECTION_SHARED_WITH_ME;
+        self::assertSame(['shared-1'], $this->pickableItemIdsOf($itemsRequest), 'the folders shared with the account; a shared file is no root to pick');
+
+        $itemsRequest->section = AdminAgentConnectionDriveItemsGetRequestDto::SECTION_SHARED_WITH_ME;
+        $itemsRequest->folderId = 'drive-1';
+        self::assertSame(['drive-1-folder'], $this->pickableItemIdsOf($itemsRequest), 'inside a shared drive: the folder id is listed, the section is not read');
+
+        $itemsRequest->folderId = null;
+        $itemsRequest->section = 'TRASH';
+        $this->assertThrows(BadRequestException::class, fn() => $this->controller->listAgentConnectionDriveItems($itemsRequest), 'an unknown section');
+        self::assertCount(0, $this->driveReleasesService->storedRoots, 'listing stores nothing');
+    }
+
+    public function testASharedDriveOfTheSharedDrivesSectionIsAttachedAsAWhole(): void
+    {
+        $sharedDriveRootId = $this->addRoot('drive-2');
+        $responseDto = $this->controller->listAgentConnectionDriveRoots($this->rootsRequest());
+        self::assertSame($sharedDriveRootId, $this->rootsByItemId($responseDto)['drive-2']->id);
+        self::assertSame(AgentConnectionDriveRoot::KIND_SHARED_DRIVE, $this->rootsByItemId($responseDto)['drive-2']->rootKind);
+        self::assertSame(['drive-2'], $this->agentConnection->getScopeBoundaryValues('FOLDER'));
+    }
+
+    public function testAReleaseOfARootIsListedPerRootAndTakenBackAndTheRootFollowsTheConnectionAgain(): void
+    {
+        $rootId = $this->addRoot('root-a');
+        $otherRootId = $this->addRoot('root-b');
+        $this->controller->releaseAgentConnectionDriveRootToAgentSpace($this->releaseRequest($rootId, self::SPACE_A));
+        $this->controller->releaseAgentConnectionDriveRootToAgentSpace($this->releaseRequest($otherRootId, self::SPACE_B));
+
+        $releasesRequest = new AdminAgentConnectionDriveRootReleasesGetRequestDto();
+        $releasesRequest->driveRootId = $rootId;
+        $releasesOfRoot = $this->controller->listAgentConnectionDriveRootReleases($releasesRequest)->driveRootReleases->getElements();
+        self::assertCount(1, $releasesOfRoot, 'only the releases of the named root');
+        $driveRootRelease = array_values($releasesOfRoot)[0];
+        self::assertSame(self::SPACE_A, $driveRootRelease->agentSpaceId);
+
+        $revokeRequest = new AdminAgentConnectionDriveRootReleaseRevokePostRequestDto();
+        $revokeRequest->driveRootReleaseId = $driveRootRelease->id;
+        $afterRevoke = $this->controller->revokeAgentConnectionDriveRootRelease($revokeRequest);
+        self::assertSame('Release taken back.', $afterRevoke->note);
+        self::assertCount(2, $afterRevoke->driveRootReleases->getElements(), 'the revoked release stays in the answer');
+        self::assertTrue($this->rootsByItemId($afterRevoke)['root-a']->restrictedToAgentSpaces, 'released to no space: the owner alone');
+        $releasesRequest->includeRevoked = false;
+        self::assertCount(0, $this->controller->listAgentConnectionDriveRootReleases($releasesRequest)->driveRootReleases->getElements());
+
+        $afterFollow = $this->controller->followAgentConnectionSharingWithDriveRoot($this->rootIdRequest($rootId));
+        self::assertFalse($this->rootsByItemId($afterFollow)['root-a']->restrictedToAgentSpaces);
+        $afterRestrict = $this->controller->restrictAgentConnectionDriveRootToAgentSpaces($this->rootIdRequest($rootId));
+        self::assertTrue($this->rootsByItemId($afterRestrict)['root-a']->restrictedToAgentSpaces);
+    }
+
+    public function testAStrangerReadsNothingAndAMemberOfAReleasedSpaceReadsButChangesNothing(): void
+    {
+        $rootId = $this->addRoot('root-a');
+        $this->signInAs(self::STRANGER_ACCOUNT_ID);
+        $this->assertThrows(NotFoundException::class, fn() => $this->controller->listAgentConnectionDriveRoots($this->rootsRequest()), 'a stranger does not learn that the connection exists');
+        $releasesRequest = new AdminAgentConnectionDriveRootReleasesGetRequestDto();
+        $releasesRequest->driveRootId = $rootId;
+        $this->assertThrows(NotFoundException::class, fn() => $this->controller->listAgentConnectionDriveRootReleases($releasesRequest), 'nor the releases of its roots');
+
+        $this->signInAs(self::MEMBER_ACCOUNT_ID);
+        self::assertSame(['root-a'], array_keys($this->rootsByItemId($this->controller->listAgentConnectionDriveRoots($this->rootsRequest()))));
+        self::assertSame([], $this->controller->listAgentConnectionDriveRoots($this->rootsRequest())->releasableAgentSpaceIds, 'a reader may release to no space');
+        self::assertCount(0, $this->controller->listAgentConnectionDriveRootReleases($releasesRequest)->driveRootReleases->getElements());
+        $itemsRequest = new AdminAgentConnectionDriveItemsGetRequestDto();
+        $itemsRequest->connectionId = self::CONNECTION_ID;
+        $sharedDrivesRequest = new AdminAgentConnectionDriveItemsGetRequestDto();
+        $sharedDrivesRequest->connectionId = self::CONNECTION_ID;
+        $sharedDrivesRequest->section = AdminAgentConnectionDriveItemsGetRequestDto::SECTION_SHARED_DRIVES;
+        $sharedWithMeRequest = new AdminAgentConnectionDriveItemsGetRequestDto();
+        $sharedWithMeRequest->connectionId = self::CONNECTION_ID;
+        $sharedWithMeRequest->section = AdminAgentConnectionDriveItemsGetRequestDto::SECTION_SHARED_WITH_ME;
+        $searchRequest = new AdminAgentConnectionDriveItemsSearchGetRequestDto();
+        $searchRequest->connectionId = self::CONNECTION_ID;
+        $searchRequest->query = 'marketing';
+        $writesOfAManager = [
+            'items to pick' => fn() => $this->controller->listAgentConnectionDriveItems($itemsRequest),
+            'shared drives to pick' => fn() => $this->controller->listAgentConnectionDriveItems($sharedDrivesRequest),
+            'shared folders to pick' => fn() => $this->controller->listAgentConnectionDriveItems($sharedWithMeRequest),
+            'search' => fn() => $this->controller->searchAgentConnectionDriveItems($searchRequest),
+            'add' => fn() => $this->controller->addAgentConnectionDriveRoot($this->rootPostRequest('root-b', AgentConnectionDriveRoot::WAY_PERSON_ROOT)),
+            'remove' => fn() => $this->controller->removeAgentConnectionDriveRoot($this->rootItemRequest('root-a')),
+            'check' => fn() => $this->controller->checkAgentConnectionDriveRoots($this->rootsRequest()),
+            'release to a space' => fn() => $this->controller->releaseAgentConnectionDriveRootToAgentSpace($this->releaseRequest($rootId, self::SPACE_A)),
+            'restrict' => fn() => $this->controller->restrictAgentConnectionDriveRootToAgentSpaces($this->rootIdRequest($rootId)),
+            'follow the connection' => fn() => $this->controller->followAgentConnectionSharingWithDriveRoot($this->rootIdRequest($rootId)),
+        ];
+        foreach ($writesOfAManager as $routeName => $callRoute) {
+            $this->assertThrows(ForbiddenException::class, $callRoute, $routeName . ': only who manages the connection');
+        }
+        self::assertSame(['root-a'], $this->agentConnection->getScopeBoundaryValues('FOLDER'), 'nothing changed');
+        self::assertCount(0, $this->driveReleasesService->storedRootReleases);
+    }
+
+    public function testTheOwnerWithoutTheRightToManageOwnConnectionsChangesNothing(): void
+    {
+        $this->controller->holdsOwnConnectionsRight = false;
+        $this->assertThrows(ForbiddenException::class, fn() => $this->controller->addAgentConnectionDriveRoot($this->rootPostRequest('root-a', AgentConnectionDriveRoot::WAY_PERSON_ROOT)), 'the right to manage own connections is needed');
+        self::assertCount(0, $this->controller->listAgentConnectionDriveRoots($this->rootsRequest())->driveRoots->getElements(), 'reading stays');
+    }
+
+    public function testAssignDiscoverAndARootOfTheOwnIdentityNeedTheSystemRight(): void
+    {
+        foreach ([
+            'assign' => fn() => $this->controller->assignAgentConnectionDriveRoot($this->rootItemRequest('shared-1')),
+            'discover' => fn() => $this->controller->discoverAgentConnectionDriveItems($this->rootsRequest()),
+            'add as own identity' => fn() => $this->controller->addAgentConnectionDriveRoot($this->rootPostRequest('root-a', AgentConnectionDriveRoot::WAY_OWN_IDENTITY)),
+        ] as $routeName => $callRoute) {
+            $this->assertThrows(ForbiddenException::class, $callRoute, $routeName . ': the system right');
+        }
+        self::assertCount(0, $this->driveReleasesService->storedRoots);
+        $this->assertThrows(BadRequestException::class, fn() => $this->controller->addAgentConnectionDriveRoot($this->rootPostRequest('root-a', AgentConnectionDriveRoot::WAY_RELEASED_TO_AGENT)), 'a release to the agent is no way of the add route');
+    }
+
+    public function testAReleaseOfARootIsTakenBackOnlyByThePersonWhoMadeItOrWithTheSystemRight(): void
+    {
+        $rootId = $this->addRoot('root-a');
+        $this->controller->releaseAgentConnectionDriveRootToAgentSpace($this->releaseRequest($rootId, self::SPACE_A));
+        $driveRootRelease = $this->driveReleasesService->storedRootReleases[0];
+        $revokeRequest = new AdminAgentConnectionDriveRootReleaseRevokePostRequestDto();
+        $revokeRequest->driveRootReleaseId = $driveRootRelease->id;
+
+        $this->signInAs(self::STRANGER_ACCOUNT_ID);
+        $this->assertThrows(NotFoundException::class, fn() => $this->controller->revokeAgentConnectionDriveRootRelease($revokeRequest), 'no reader of the connection');
+        $this->signInAs(self::MEMBER_ACCOUNT_ID);
+        $this->assertThrows(AgentConnectionRefusedException::class, fn() => $this->controller->revokeAgentConnectionDriveRootRelease($revokeRequest), 'a reader who did not release it');
+        self::assertTrue($driveRootRelease->isActive());
+        $this->controller->holdsSystemRight = true;
+        $this->controller->revokeAgentConnectionDriveRootRelease($revokeRequest);
+        self::assertSame(self::MEMBER_ACCOUNT_ID, $driveRootRelease->revokedByAccountId, 'the system right takes it back');
+
+        $unknownRelease = new AdminAgentConnectionDriveRootReleaseRevokePostRequestDto();
+        $unknownRelease->driveRootReleaseId = 999;
+        $this->assertThrows(NotFoundException::class, fn() => $this->controller->revokeAgentConnectionDriveRootRelease($unknownRelease), 'an unknown release');
+        $this->assertThrows(NotFoundException::class, fn() => $this->controller->followAgentConnectionSharingWithDriveRoot($this->rootIdRequest(999)), 'an unknown root');
+    }
+
+    protected function signInAs(int $accountId): void
+    {
+        $account = new Account();
+        $account->id = $accountId;
+        $this->controller->signedInAccount = $account;
+    }
+
+    /** @return string[] the ids of the items the picker is answered */
+    protected function pickableItemIdsOf(AdminAgentConnectionDriveItemsGetRequestDto $itemsRequest): array
+    {
+        $itemIds = [];
+        foreach ($this->controller->listAgentConnectionDriveItems($itemsRequest)->driveItems->getElements() as $driveItem) {
+            $itemIds[] = (string)$driveItem->itemId;
+        }
+        return $itemIds;
+    }
+
+    /** @return int the id of the root's row */
+    protected function addRoot(string $itemId): int
+    {
+        $responseDto = $this->controller->addAgentConnectionDriveRoot($this->rootPostRequest($itemId, AgentConnectionDriveRoot::WAY_PERSON_ROOT));
+        return $this->rootsByItemId($responseDto)[$itemId]->id;
+    }
+
+    protected function rootsRequest(): AdminAgentConnectionDriveRootsGetRequestDto
+    {
+        $requestDto = new AdminAgentConnectionDriveRootsGetRequestDto();
+        $requestDto->connectionId = self::CONNECTION_ID;
+        return $requestDto;
+    }
+
+    protected function rootPostRequest(string $itemId, string $releaseWay): AdminAgentConnectionDriveRootPostRequestDto
+    {
+        $requestDto = new AdminAgentConnectionDriveRootPostRequestDto();
+        $requestDto->connectionId = self::CONNECTION_ID;
+        $requestDto->itemId = $itemId;
+        $requestDto->releaseWay = $releaseWay;
+        return $requestDto;
+    }
+
+    protected function rootItemRequest(string $itemId): AdminAgentConnectionDriveRootItemPostRequestDto
+    {
+        $requestDto = new AdminAgentConnectionDriveRootItemPostRequestDto();
+        $requestDto->connectionId = self::CONNECTION_ID;
+        $requestDto->itemId = $itemId;
+        return $requestDto;
+    }
+
+    protected function rootIdRequest(int $driveRootId): AdminAgentConnectionDriveRootRevokePostRequestDto
+    {
+        $requestDto = new AdminAgentConnectionDriveRootRevokePostRequestDto();
+        $requestDto->driveRootId = $driveRootId;
+        return $requestDto;
+    }
+
+    protected function releaseRequest(int $driveRootId, int $agentSpaceId): AdminAgentConnectionDriveRootReleasePostRequestDto
+    {
+        $requestDto = new AdminAgentConnectionDriveRootReleasePostRequestDto();
+        $requestDto->driveRootId = $driveRootId;
+        $requestDto->agentSpaceId = $agentSpaceId;
+        return $requestDto;
+    }
+
+    protected function ruleRootPostRequest(string $ruleKind): AdminAgentConnectionDriveRootPostRequestDto
+    {
+        $requestDto = $this->rootPostRequest('', AgentConnectionDriveRoot::WAY_PERSON_ROOT);
+        $requestDto->rootKind = $ruleKind;
+        return $requestDto;
+    }
+
+    /** @return string[] */
+    protected function itemIdsOf(?AgentConnectionDriveItems $driveItems): array
+    {
+        $itemIds = [];
+        foreach ($driveItems?->getElements() ?? [] as $driveItem) {
+            $itemIds[] = $driveItem->itemId;
+        }
+        return $itemIds;
+    }
+
+    /** @return array<string, AgentConnectionDriveRoot> */
+    protected function rootsByItemId(AdminAgentConnectionDriveRootsGetResponseDto $responseDto): array
+    {
+        $rootsByItemId = [];
+        foreach ($responseDto->driveRoots->getElements() as $agentConnectionDriveRoot) {
+            $rootsByItemId[(string)$agentConnectionDriveRoot->itemId] = $agentConnectionDriveRoot;
+        }
+        return $rootsByItemId;
+    }
+
+    /**
+     * @param \DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabel[] $labels
+     * @return string[]
+     */
+    protected function labelsOf(array $labels): array
+    {
+        $labelTexts = [];
+        foreach ($labels as $label) {
+            $labelTexts[] = $label->label;
+        }
+        sort($labelTexts);
+        return $labelTexts;
+    }
+
+    /** @param class-string<Throwable> $expectedClass */
+    protected function assertThrows(string $expectedClass, callable $callRoute, string $message): void
+    {
+        try {
+            $callRoute();
+        } catch (Throwable $thrown) {
+            self::assertSame($expectedClass, $thrown::class, $message . ' — ' . $thrown->getMessage());
+            return;
+        }
+        self::fail($message . ': nothing was thrown');
+    }
+}

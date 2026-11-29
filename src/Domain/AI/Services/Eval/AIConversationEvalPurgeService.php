@@ -24,6 +24,7 @@ use DDD\Domain\AI\Interfaces\AIConversationProgressReporterInterface;
 use DDD\Domain\AI\Repo\DB\Conversations\A2A\DBAIConversationTaskPushNotificationConfigModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Agent\DBAIConversationDelegationBatchModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Agent\DBAIConversationToolCallBatchModel;
+use DDD\Domain\AI\Repo\DB\Conversations\FileChanges\DBAIConversationFileChangeModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Compaction\DBAIConversationCompactionNodeModel;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
@@ -36,6 +37,7 @@ use DDD\Domain\AI\Repo\DB\Mandates\DBAgentMandateModel;
 use DDD\Domain\AI\Repo\DB\Voice\Calls\DBAgentVoiceCallModel;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentEvalAccountsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallImageStoreService;
+use DDD\Domain\AI\Services\Conversations\FileChanges\AIConversationFileChangesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\Goals\AgentGoalStoreService;
 use DDD\Domain\AI\Services\Conversations\Memories\AgentMemoryStoreService;
@@ -232,6 +234,9 @@ class AIConversationEvalPurgeService extends Service
             DBAIConversationDelegationBatchModel::getTableName() . '.spawnedByMessageId' => 'the batch goes with its parent conversation',
             DBAIConversationTraceEventModel::getTableName() . '.agentVoiceCallId' => 'the trace event goes with its conversation',
             DBAIConversationSubjectBindingModel::getTableName() . '.aiConversationId' => 'the subject row goes with its conversation through the foreign key (ON DELETE CASCADE); the table may not exist yet in a host before the DDL, so no statement names it',
+            DBAIConversationFileChangeModel::getTableName() . '.aiConversationId' => 'the file change goes with its conversation through the foreign key (ON DELETE CASCADE); the table may not exist yet in a host before the DDL, so no statement names it',
+            DBAIConversationFileChangeModel::getTableName() . '.rootConversationId' => 'inside the tree: the file change goes with its conversation',
+            DBAIConversationFileChangeModel::getTableName() . '.aiConversationMessageId' => 'the file change goes with its conversation, like the tool-call row it names',
             DBAgentEvalSuiteCaseModel::getTableName() . '.aiConversationId' => 'the stored case of a suite run keeps the id of the conversation it ran as a plain number; the record outlives the conversation',
         ];
     }
@@ -511,9 +516,11 @@ class AIConversationEvalPurgeService extends Service
         $purgeKeys = $this->buildPurgeKeys($treesToPurge, $settings);
         // read before the messages go, erased only once every step of the batch finished
         $toolCallImageReferences = $settings->dryRun ? [] : $this->findStoredToolCallImageReferencesOfMessages($purgeKeys->getMessageIds(), $settings);
+        $fileDiffStorageKeys = $settings->dryRun ? [] : $this->findStoredFileDiffStorageKeysOfConversations($purgeKeys->getConversationIds());
         $batchResult = $this->runPurgeSteps($steps, $purgeKeys, $settings, $report, $startedAtSeconds, $averageRowBytesByTableName);
         if ($batchResult === static::STEP_RESULT_DONE) {
             $report->toolPicturesErased += $this->eraseStoredToolCallImages($toolCallImageReferences);
+            $report->fileDiffsErased += $this->eraseStoredFileDiffs($fileDiffStorageKeys);
             $report->recordPurgedTrees($treesToPurge, $purgeKeys, $evalMarkersByRootConversationId);
         } else {
             $report->batchesLeftIncomplete++;
@@ -607,6 +614,56 @@ class AIConversationEvalPurgeService extends Service
             return $agentToolCallImageStoreService->eraseStoredPicturesOfReferences($toolCallImageReferences);
         } catch (Throwable $eraseFailure) {
             DDDService::instance()->getLogger()->warning('[AgentEvalPurge] tool pictures not erased: ' . $eraseFailure->getMessage());
+            return 0;
+        }
+    }
+
+    /**
+     * The keys of the stored file diffs of conversations
+     * ({@see AIConversationFileChangesService::findStoredDiffStorageKeysOfConversationIds()}): read before the
+     * conversations go, since the rows that hold the keys are deleted with them. Never throws: a failed read leaves
+     * the diffs to the bucket's lifecycle rule.
+     *
+     * @param int[] $conversationIds
+     * @return string[]
+     */
+    protected function findStoredFileDiffStorageKeysOfConversations(array $conversationIds): array
+    {
+        if ($conversationIds === []) {
+            return [];
+        }
+        try {
+            /** @var AIConversationFileChangesService $aiConversationFileChangesService */
+            $aiConversationFileChangesService = DDDService::instance()->getService(AIConversationFileChangesService::class);
+            if ($aiConversationFileChangesService->getSettings()->objectStorageName === null) {
+                // no diff store is configured: no row holds a key, and the table need not exist yet
+                return [];
+            }
+            return $aiConversationFileChangesService->findStoredDiffStorageKeysOfConversationIds($conversationIds);
+        } catch (Throwable $readFailure) {
+            DDDService::instance()->getLogger()->warning('[AgentEvalPurge] file diffs not read: ' . $readFailure->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * Erases the stored file diffs of purged conversations
+     * ({@see AIConversationFileChangesService::eraseStoredDiffsOfStorageKeys()}).
+     *
+     * @param string[] $fileDiffStorageKeys
+     * @return int the objects deleted
+     */
+    protected function eraseStoredFileDiffs(array $fileDiffStorageKeys): int
+    {
+        if ($fileDiffStorageKeys === []) {
+            return 0;
+        }
+        try {
+            /** @var AIConversationFileChangesService $aiConversationFileChangesService */
+            $aiConversationFileChangesService = DDDService::instance()->getService(AIConversationFileChangesService::class);
+            return $aiConversationFileChangesService->eraseStoredDiffsOfStorageKeys($fileDiffStorageKeys);
+        } catch (Throwable $eraseFailure) {
+            DDDService::instance()->getLogger()->warning('[AgentEvalPurge] file diffs not erased: ' . $eraseFailure->getMessage());
             return 0;
         }
     }

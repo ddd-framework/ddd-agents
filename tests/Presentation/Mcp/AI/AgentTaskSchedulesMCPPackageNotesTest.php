@@ -12,7 +12,7 @@ use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Libs\Config;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\TaskScheduleDeleteMcpResponseDto;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
@@ -64,15 +64,15 @@ class AgentTaskSchedulesMCPPackageNotesTest extends UnitTestCase
 
         self::assertSame(
             'One-time task scheduled for 2026-08-07 15:30 local time — that is TODAY. ',
-            AgentTaskSchedulesMCPPackage::composeOneTimeMomentNote(DateTime::fromTimestamp(strtotime('2026-08-07 13:30:00 UTC')), 'Europe/Berlin', $now)
+            AgentTasksMCPPackage::composeOneTimeMomentNote(DateTime::fromTimestamp(strtotime('2026-08-07 13:30:00 UTC')), 'Europe/Berlin', $now)
         );
         self::assertSame(
             'One-time task scheduled for 2026-08-08 09:00 local time — that is TOMORROW. ',
-            AgentTaskSchedulesMCPPackage::composeOneTimeMomentNote(DateTime::fromTimestamp(strtotime('2026-08-08 07:00:00 UTC')), 'Europe/Berlin', $now)
+            AgentTasksMCPPackage::composeOneTimeMomentNote(DateTime::fromTimestamp(strtotime('2026-08-08 07:00:00 UTC')), 'Europe/Berlin', $now)
         );
         self::assertSame(
             'One-time task scheduled for 2026-08-10 09:00 local time — that is Monday. ',
-            AgentTaskSchedulesMCPPackage::composeOneTimeMomentNote(DateTime::fromTimestamp(strtotime('2026-08-10 07:00:00 UTC')), 'Europe/Berlin', $now)
+            AgentTasksMCPPackage::composeOneTimeMomentNote(DateTime::fromTimestamp(strtotime('2026-08-10 07:00:00 UTC')), 'Europe/Berlin', $now)
         );
     }
 
@@ -83,7 +83,7 @@ class AgentTaskSchedulesMCPPackageNotesTest extends UnitTestCase
 
         self::assertSame(
             'One-time task scheduled for 2026-08-08 08:00 local time — that is TODAY. ',
-            AgentTaskSchedulesMCPPackage::composeOneTimeMomentNote(DateTime::fromTimestamp(strtotime('2026-08-08 06:00:00 UTC')), 'Europe/Berlin', $now)
+            AgentTasksMCPPackage::composeOneTimeMomentNote(DateTime::fromTimestamp(strtotime('2026-08-08 06:00:00 UTC')), 'Europe/Berlin', $now)
         );
     }
 
@@ -94,8 +94,8 @@ class AgentTaskSchedulesMCPPackageNotesTest extends UnitTestCase
         $agentSpace = new AgentSpace();
         $agentSpace->id = 17;
 
-        self::assertSame("agentSpaceId eq '17'", AgentTaskSchedulesMCPPackage::buildScopeFilterString($agentSpace, $account));
-        self::assertSame("agentSpaceId eq 'NULL' and accountId eq '581'", AgentTaskSchedulesMCPPackage::buildScopeFilterString(null, $account));
+        self::assertSame("agentSpaceId eq '17'", AgentTasksMCPPackage::buildScopeFilterString($agentSpace, $account));
+        self::assertSame("agentSpaceId eq 'NULL' and accountId eq '581'", AgentTasksMCPPackage::buildScopeFilterString(null, $account));
     }
 
     public function testTheDeleteNamesWhatHappened(): void

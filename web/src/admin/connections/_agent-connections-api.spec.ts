@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { agentConnectionsEndpointDefinitions, buildAgentConnectionsRequests } from "./agent-connections-api";
+
+const requests = buildAgentConnectionsRequests("/api/admin/agent-connections/");
+
+describe("buildAgentConnectionsRequests", () => {
+  it("reads the list, one connection and the approvals on the prefix without its trailing slash", () => {
+    expect(requests.list()).toEqual({ url: "/api/admin/agent-connections/connections" });
+    expect(requests.detail({ connectionId: 12 })).toEqual({ url: "/api/admin/agent-connections/connections/12" });
+    expect(requests.approvals()).toEqual({ url: "/api/admin/agent-connections/approvals" });
+    expect(requests.approvals({ includeAnswered: true })).toEqual({ url: "/api/admin/agent-connections/approvals?includeAnswered=1" });
+  });
+
+  it("posts level, settings, release and disconnect of a connection with the path id kept out of the body", () => {
+    expect(requests.setLevel({ connectionId: 12, capability: "MAIL", level: "DRAFT" })).toEqual({ url: "/api/admin/agent-connections/connections/12/level", method: "POST", body: { capability: "MAIL", level: "DRAFT" } });
+    expect(requests.updateSettings({ connectionId: 12, displayName: "Team" })).toEqual({ url: "/api/admin/agent-connections/connections/12/settings", method: "POST", body: { displayName: "Team" } });
+    expect(requests.release({ connectionId: 12, agentSpaceId: 3 })).toEqual({ url: "/api/admin/agent-connections/connections/12/release", method: "POST", body: { agentSpaceId: 3 } });
+    expect(requests.disconnect({ connectionId: 12 })).toEqual({ url: "/api/admin/agent-connections/connections/12/disconnect", method: "POST" });
+  });
+
+  it("starts a consent on the provider's lower-case path, for a connect and for more scopes", () => {
+    expect(requests.startOAuth({ provider: "GOOGLE", displayName: "Mail", capabilities: ["MAIL"], visibility: "OWNER_ONLY" })).toEqual({
+      url: "/api/admin/agent-connections/oauth/google/start",
+      method: "POST",
+      body: { displayName: "Mail", capabilities: ["MAIL"], visibility: "OWNER_ONLY" },
+    });
+    expect(requests.startOAuth({ provider: "google", connectionId: 12, requestedLevels: [{ capability: "FILES", level: "WRITE_WITH_APPROVAL" }] }).body).toEqual({ connectionId: 12, requestedLevels: [{ capability: "FILES", level: "WRITE_WITH_APPROVAL" }] });
+  });
+
+  it("connects a mailbox and the Slack bot, upserts a channel, links an account, answers an approval", () => {
+    expect(requests.connectImap({ fromAddress: "a@example.com", username: "a", password: "p", imapHost: "imap", smtpHost: "smtp" }).url).toBe("/api/admin/agent-connections/connections/imap");
+    expect(requests.connectSlack({ displayName: null })).toEqual({ url: "/api/admin/agent-connections/system/slack", method: "POST", body: { displayName: null } });
+    expect(requests.upsertAddress({ connectionId: 12, externalAddress: "C1" })).toEqual({ url: "/api/admin/agent-connections/connections/12/addresses", method: "POST", body: { externalAddress: "C1" } });
+    expect(requests.linkAccount({ connectionId: 12, externalUserId: "U1", accountId: 7 })).toEqual({ url: "/api/admin/agent-connections/connections/12/accountLinks", method: "POST", body: { externalUserId: "U1", accountId: 7 } });
+    expect(requests.answerApproval({ approvalRequestId: 44, option: "APPROVE" })).toEqual({ url: "/api/admin/agent-connections/approvals/44/answer", method: "POST", body: { option: "APPROVE" } });
+  });
+
+  it("reads and changes the roots of a drive connection", () => {
+    expect(requests.driveRoots({ connectionId: 12 })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveRoots" });
+    expect(requests.driveItems({ connectionId: 12 })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveItems" });
+    expect(requests.driveItems({ connectionId: 12, folderId: "a b", pageToken: "t1" })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveItems?folderId=a%20b&pageToken=t1" });
+    // the section names a top of the drive; below it the folder alone is sent
+    expect(requests.driveItems({ connectionId: 12, section: "MY_DRIVE" })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveItems?section=MY_DRIVE" });
+    expect(requests.driveItems({ connectionId: 12, section: "SHARED_DRIVES", folderId: null, pageToken: "t1" })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveItems?section=SHARED_DRIVES&pageToken=t1" });
+    expect(requests.driveItems({ connectionId: 12, section: "SHARED_WITH_ME", folderId: "f1" })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveItems?folderId=f1" });
+    expect(requests.driveItems({ connectionId: 12, section: null, folderId: "f1" })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveItems?folderId=f1" });
+    expect(requests.addDriveRoot({ connectionId: 12, itemId: "f", releaseWay: "PERSON_ROOT" })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveRoots", method: "POST", body: { itemId: "f", releaseWay: "PERSON_ROOT" } });
+    expect(requests.removeDriveRoot({ connectionId: 12, itemId: "f" })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveRoots/remove", method: "POST", body: { itemId: "f" } });
+    expect(requests.assignDriveRoot({ connectionId: 12, itemId: "f" })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveRoots/assign", method: "POST", body: { itemId: "f" } });
+    expect(requests.discoverDriveItems({ connectionId: 12 })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveRoots/discover", method: "POST" });
+    expect(requests.releaseDriveItemToAgent({ connectionId: 12, itemId: "f", agentConnectionId: 2, role: "reader" })).toEqual({
+      url: "/api/admin/agent-connections/connections/12/releaseToAgent",
+      method: "POST",
+      body: { itemId: "f", agentConnectionId: 2, role: "reader" },
+    });
+    expect(requests.revokeDriveRelease({ driveRootId: 31 })).toEqual({ url: "/api/admin/agent-connections/driveRoots/31/revoke", method: "POST" });
+  });
+
+  it("lists the roots with the ended ones by default and sends only the wish to leave them out", () => {
+    expect(requests.driveRoots({ connectionId: 12, includeRevoked: true })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveRoots" });
+    expect(requests.driveRoots({ connectionId: 12, includeRevoked: false })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveRoots?includeRevoked=0" });
+    expect(requests.checkDriveRoots({ connectionId: 12 })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveRoots/check", method: "POST" });
+  });
+
+  it("searches the folders and shared drives of a connection by name, page by page", () => {
+    expect(requests.searchDriveItems({ connectionId: 12, query: "off ers" })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveItems/search?query=off%20ers" });
+    expect(requests.searchDriveItems({ connectionId: 12, query: "off", pageToken: "t2" })).toEqual({ url: "/api/admin/agent-connections/connections/12/driveItems/search?query=off&pageToken=t2" });
+  });
+
+  it("releases a root to an agent space, takes a release back, restricts a root and lets it follow the connection again", () => {
+    expect(requests.driveRootReleases({ driveRootId: 31 })).toEqual({ url: "/api/admin/agent-connections/driveRoots/31/releases" });
+    expect(requests.driveRootReleases({ driveRootId: 31, includeRevoked: false })).toEqual({ url: "/api/admin/agent-connections/driveRoots/31/releases?includeRevoked=0" });
+    expect(requests.releaseDriveRootToAgentSpace({ driveRootId: 31, agentSpaceId: 5 })).toEqual({ url: "/api/admin/agent-connections/driveRoots/31/releases", method: "POST", body: { agentSpaceId: 5 } });
+    expect(requests.revokeDriveRootRelease({ driveRootReleaseId: 61 })).toEqual({ url: "/api/admin/agent-connections/driveRootReleases/61/revoke", method: "POST" });
+    expect(requests.restrictDriveRoot({ driveRootId: 31 })).toEqual({ url: "/api/admin/agent-connections/driveRoots/31/restrict", method: "POST" });
+    expect(requests.followConnectionWithDriveRoot({ driveRootId: 31 })).toEqual({ url: "/api/admin/agent-connections/driveRoots/31/followConnection", method: "POST" });
+  });
+});
+
+describe("agentConnectionsEndpointDefinitions", () => {
+  it("defines one operation per route, queries for the reads only", () => {
+    const definitions = agentConnectionsEndpointDefinitions("/api/admin/agent-connections");
+    const queries = Object.entries(definitions).filter(([, definition]) => definition.kind === "query").map(([name]) => name);
+    expect(queries.sort()).toEqual([
+      "adminUiAgentConnection",
+      "adminUiAgentConnectionApprovals",
+      "adminUiAgentConnectionDriveItems",
+      "adminUiAgentConnectionDriveRootReleases",
+      "adminUiAgentConnectionDriveRoots",
+      "adminUiAgentConnectionSearchDriveItems",
+      "adminUiAgentConnections",
+    ]);
+    expect(Object.keys(definitions)).toHaveLength(28);
+  });
+
+  it("refreshes the roots and the connection after every write on a root, the reads carry the roots' tag", () => {
+    const definitions = agentConnectionsEndpointDefinitions("/api/admin/agent-connections") as Record<string, { kind: string; providesTags?: unknown; invalidatesTags?: unknown }>;
+    const driveWrites = ["CheckDriveRoots", "ReleaseDriveRootToAgentSpace", "RevokeDriveRootRelease", "RestrictDriveRoot", "FollowConnectionWithDriveRoot"];
+    for (const name of driveWrites) {
+      const definition = definitions[`adminUiAgentConnection${name}`];
+      expect(definition?.kind).toBe("mutation");
+      expect(definition?.invalidatesTags).toEqual(definitions.adminUiAgentConnectionAddDriveRoot?.invalidatesTags);
+    }
+    for (const name of ["SearchDriveItems", "DriveRootReleases"]) {
+      expect(definitions[`adminUiAgentConnection${name}`]?.providesTags).toEqual(definitions.adminUiAgentConnectionDriveRoots?.providesTags);
+    }
+  });
+});

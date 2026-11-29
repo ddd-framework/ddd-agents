@@ -237,6 +237,11 @@ class LoadSkillsTool extends ValueObject implements AgentMetaTool
         $lines = [];
         $marksALoadedSkill = false;
         foreach ($catalog->getElements() as $skill) {
+            if ($skill->isBaseSkill || $skill->isPreloadedOnImagePlaceholder) {
+                // a base skill is loaded by the platform in every conversation, a placeholder skill when its
+                // placeholder is in view: no routing case, no catalog line
+                continue;
+            }
             if ($topLevelOnly && $skill->isSubSkill) {
                 // the hierarchy: one line per top-level skill, which speaks for its whole sub-tree; a sub-skill is
                 // listed by its loaded parent

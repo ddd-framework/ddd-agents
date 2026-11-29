@@ -60,6 +60,12 @@ class DBAIConversationModel extends DoctrineModel
 	public mixed $agentWorkingState;
 
 	#[ORM\Column(type: 'string')]
+	public ?string $environment;
+
+	#[ORM\Column(type: 'boolean')]
+	public bool $evalRun = false;
+
+	#[ORM\Column(type: 'string')]
 	public ?string $runState = 'IDLE';
 
 	#[ORM\Column(type: 'string')]

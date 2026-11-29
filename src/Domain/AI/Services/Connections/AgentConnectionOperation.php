@@ -17,6 +17,9 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 #[Exclude]
 class AgentConnectionOperation
 {
+    /** @var string The tool name of a step a person triggers in a management screen starts with it (audit; outside the agent's send limits) */
+    public const string PERSON_TOOL_NAME_PREFIX = 'person.';
+
     public AgentConnection $agentConnection;
     public string $capability = '';
     public string $operation = '';
@@ -32,6 +35,8 @@ class AgentConnectionOperation
     public AgentConnectionStepArguments $stepArguments;
     /** @var int|null Set when an approved request is executed: its hash must match */
     public ?int $approvedRequestId = null;
+    /** @var AgentConnectionReach|null The reach the step is checked with when it is set (a person's request); else the call's */
+    public ?AgentConnectionReach $reach = null;
 
     public static function create(AgentConnection $agentConnection, string $capability, string $operation, string $toolName, ?int $actingAccountId, ?AgentToolCallProvenance $callProvenance): static
     {
@@ -47,6 +52,23 @@ class AgentConnectionOperation
         return $agentConnectionOperation;
     }
 
+    /**
+     * A step a person triggers in a management screen: no tool call (no call provenance), the tool name
+     * `person.<actionName>`, checked with the person's reach ({@see AgentConnectionReach::ofPerson()}).
+     */
+    public static function createForPerson(AgentConnection $agentConnection, string $capability, string $operation, string $actionName, int $actingAccountId, AgentConnectionReach $agentConnectionReach): static
+    {
+        $agentConnectionOperation = static::create($agentConnection, $capability, $operation, static::PERSON_TOOL_NAME_PREFIX . $actionName, $actingAccountId, null);
+        $agentConnectionOperation->reach = $agentConnectionReach;
+        return $agentConnectionOperation;
+    }
+
+    /** Whether a person triggered the step in a management screen ({@see createForPerson()}): never a tool call */
+    public function isPersonStep(): bool
+    {
+        return $this->callProvenance === null && $this->reach !== null && str_starts_with($this->toolName, static::PERSON_TOOL_NAME_PREFIX);
+    }
+
     public function getContentHash(): string
     {
         return hash('sha256', $this->capability . '|' . $this->operation . '|' . $this->stepArguments->toStoredJson());
@@ -54,6 +76,9 @@ class AgentConnectionOperation
 
     public function getReach(): AgentConnectionReach
     {
+        if ($this->reach !== null) {
+            return $this->reach;
+        }
         if ($this->callProvenance === null) {
             return AgentConnectionReach::inSpace($this->agentSpaceId);
         }

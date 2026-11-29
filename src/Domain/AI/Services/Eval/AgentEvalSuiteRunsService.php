@@ -126,6 +126,24 @@ class AgentEvalSuiteRunsService extends EntitiesService
     }
 
     /**
+     * The recorded runs, the newest first, under the read rights of the signed-in account.
+     *
+     * @param int $limit how many runs, 1–200
+     * @param int $offset how many of the newest runs to skip
+     * @return AgentEvalSuiteRuns
+     */
+    public function findNewestSuiteRuns(int $limit = 20, int $offset = 0): AgentEvalSuiteRuns
+    {
+        $repoClass = $this->getEntitySetRepoClassInstance();
+        $queryBuilder = $repoClass::createQueryBuilder();
+        $baseModelAlias = $repoClass::getBaseModelAlias();
+        $queryBuilder->orderBy("{$baseModelAlias}.id", 'DESC')
+            ->setFirstResult(max(0, $offset))
+            ->setMaxResults(max(1, min(200, $limit)));
+        return $repoClass->find($queryBuilder, false) ?? AgentEvalSuiteRuns::newInstance();
+    }
+
+    /**
      * @param int $timestamp Unix time
      * @return DateTime the moment in UTC
      */

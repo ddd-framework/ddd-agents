@@ -12,18 +12,18 @@ skill `ddd-files-specialist`) reaches the agent, and what a host configures.
 | Job | Who does it |
 |---|---|
 | **Find** files (search, list, filter by the record they belong to) | one tool per source, written by the module or host that owns the source (a media library's search tool, a ticket's attachment list). It answers references `<source>/<id>`. |
-| **Show** a file card | `showDriveFiles` (generic) |
-| **Read** a document | `readDriveDocument`, `viewDriveDocumentPages` (generic) |
+| **Show** a file card | `showFiles` (generic) |
+| **Read** a document | `readDocument`, `viewDocumentPages` (generic) |
 | **Look at** a picture | `viewImages` (generic) |
-| **Copy** into a drive | `saveDriveFile` with the reference as source (generic; the target drive store imports) |
+| **Copy** into a drive | `copyFiles` with the reference as source (generic; the target drive store imports) |
 
-**Why find lives in the host and view in `agent.drive`:** finding is project-specific (a media library is searched by
+**Why find lives in the host and view in `agent.files`:** finding is project-specific (a media library is searched by
 meaning over descriptions, a ticket's attachments are listed by ticket, a customer's uploads by customer), so the
 module or host that owns the source writes its find tool, bound to its own skills. Showing, reading, looking at and
-copying a file are the same for every source once it has a reference, so they live once in `agent.drive` and work
+copying a file are the same for every source once it has a reference, so they live once in `agent.files` and work
 for a new source without any change.
 
-A source has no folders: `listDriveFiles` on a reference is refused, and the refusal names the source's find tool from
+A source has no folders: `listFiles` on a reference is refused, and the refusal names the source's find tool from
 the config below. A tool that finds files of a source therefore returns references, never bytes, URLs or pictures of
 its own: the generic tools do the rest under the same rights and flow rule.
 
@@ -36,11 +36,11 @@ resolves to the read-only mount of the adapter store `files` (`FileSourcesAgentD
 `AgentDriveStore` and `AgentDriveFileContentReader` over `FileSourcesService`): no mounts, no folders, nothing saved
 INTO a source.
 
-`saveDriveFile` with a reference as source hands it to the target's drive store, which copies with its own import
+`copyFiles` with a reference as source hands it to the target's drive store, which copies with its own import
 (ddd-clouddrive ≥ 0.5.0: its import service, under the application's flow rule). The owner's consent
 of a `WRITE_WITH_CONSENT` mount counts as the consent the flow rule may ask for.
 
-`agent.drive` is offered as soon as a drive store OR a file source is installed (`AgentDriveStoresService::hasFileSources()`).
+`agent.files` is offered as soon as a drive store OR a file source is installed (`AgentDriveStoresService::hasFileSources()`).
 
 ## Configuration: `config/app/AI/fileSources.php` (`AI.fileSources`, `AgentFileSourceSettings`)
 
@@ -70,7 +70,7 @@ LARGE 2048 pixels on the long edge) answers one line per picture and the picture
 1. reads the facts under the caller's rights (`requireFileFacts`, 404 for an unreadable file);
 2. asks the flow rule with `FileFlowTarget::forModel()` BEFORE any byte is read (a refusal is a 403 with the rule's
    sentence);
-3. refuses a file that is no picture (and names `readDriveDocument`);
+3. refuses a file that is no picture (and names `readDocument`);
 4. reads the bytes within `maxSourceBytes`, renders through `FileSourcesService::renderImagePreviewOfContent()`
    (upright, without metadata, capped by `maxSourcePixels`);
 5. keeps the picture in the tool picture store under the store `files` with the id
@@ -88,7 +88,7 @@ reaches the object store; after the TTL it is rendered again from the source, un
 account. The tiers and the store are configured in `AI.toolCallImageStore` (context skill).
 
 A host tool that showed pictures of its own store through an own `ToolCallImageStore` can drop tool and store: make the
-store a `FileSource`, name its find tool in `findTools`, and bind `agent.drive`.
+store a `FileSource`, name its find tool in `findTools`, and bind `agent.files`.
 
 ## A worked flow: a logo from the media library onto a slide
 
@@ -99,12 +99,12 @@ are shortened.
 ```
 owner ──► agent
   ├─ searchMediaLibrary   host package    → candidates with their references
-  ├─ viewImages           agent.drive     → the agent sees the picture
+  ├─ viewImages           agent.files     → the agent sees the picture
   │     └─ FileSourcesService → the host's media source → AgentFilePicturesService
-  ├─ saveDriveFile        agent.drive     → a copy into the own drive
+  ├─ copyFiles        agent.files     → a copy into the own drive
   │     └─ CloudDriveAgentDriveStoreService → DriveImportsService → flow rule → read → scan → drive node
   ├─ (sandbox builds the deck from /workspace/presentations/assets/…)
-  └─ showDriveFiles       agent.drive     → file cards in the chat
+  └─ showFiles       agent.files     → file cards in the chat
 ```
 
 ### 1. Find (the host's tool)
@@ -115,7 +115,7 @@ owner ──► agent
 
 The host's tool searches under the caller's rights and answers one line per file WITH its reference, never bytes or a
 URL: "1. media/16846 · SPONSOR_LOGO · 800×400 PNG · 24.1 KB" (descriptions written by people are marked untrusted).
-Its name is in `AI.fileSources.findTools` (`'media' => 'searchMediaLibrary'`), so a `listDriveFiles("media/…")` refusal
+Its name is in `AI.fileSources.findTools` (`'media' => 'searchMediaLibrary'`), so a `listFiles("media/…")` refusal
 points the model to it.
 
 ### 2. Look at it (`viewImages`)
@@ -125,12 +125,12 @@ points the model to it.
 ```
 
 ```
-AgentDriveMCPPackage::viewImages()                          at most maxPerCall files; SMALL 512 · MEDIUM 1024 · LARGE 2048 px
+AgentFilesMCPPackage::viewImages()                          at most maxPerCall files; SMALL 512 · MEDIUM 1024 · LARGE 2048 px
   ├─ resolvePictureReference("media/16846") → FileSourcesService::findFileReference() → FileReference(media, 16846)
   ├─ AgentFilePicturesService::renderPictureForModel(ref, 1024)
   │    ├─ FileSourcesService::requireFileFacts(ref)          the source's read rights (404 = not readable)
   │    ├─ FileFlowPolicyService::decideFileFlow(facts, FileFlowTarget::forModel())   403 with the rule's sentence
-  │    ├─ refuse a non-picture ("… is no picture (…). Read a document with readDriveDocument.")
+  │    ├─ refuse a non-picture ("… is no picture (…). Read a document with readDocument.")
   │    ├─ FileSourcesService::readFileContent(ref, maxSourceBytes)
   │    ├─ renderImagePreviewOfContent(): first frame, upright, no metadata, ≤ 1024 px, ≤ maxSourcePixels
   │    └─ the conversation keeps the id "media/16846:1024:<fingerprint>"; the sent bytes go to the tiers keyed by
@@ -149,14 +149,14 @@ The pictures follow in this order. Judge each yourself (does it show what was as
 A refused file is a line `media/99999 NOT shown: <reason of the source or the rule>`; when every file is refused the
 tool answers 400 with all lines.
 
-### 3. Copy it into the drive (`saveDriveFile`)
+### 3. Copy it into the drive (`copyFiles`)
 
 ```json
-{"name": "saveDriveFile", "arguments": {"paths": ["media/16846"], "to": "presentations/assets"}}
+{"name": "copyFiles", "arguments": {"paths": ["media/16846"], "to": "presentations/assets"}}
 ```
 
 ```
-AgentDriveMCPPackage::saveDriveFile()                       WRITE, owner confirmation; at most 50 paths
+AgentFilesMCPPackage::copyFiles()                       WRITE, owner confirmation; at most 50 paths
   ├─ resolveDrivePath("presentations/assets")               the own drive, mode MODE_READ_WRITE ("rw")
   ├─ mode WRITE_WITH_CONSENT only (a target people outside the team see):
   │    ├─ AgentDriveStoresService::findSaveRefusals()       the store's precheck (AgentDriveSavePrecheck): sources that
@@ -197,10 +197,10 @@ The copy has its own reference (`drive/…`) and lives under the drive's rights 
 | the file is too large | a refused line from the cap; nothing cut |
 | the scan blocks the file | a refused line: copied, but the drive did not release its content |
 
-### 4. Show the result (`showDriveFiles`)
+### 4. Show the result (`showFiles`)
 
 ```json
-{"name": "showDriveFiles", "arguments": {"paths": ["presentations/Sponsors.pptx", "presentations/Sponsors.pdf"], "title": "Sponsor deck"}}
+{"name": "showFiles", "arguments": {"paths": ["presentations/Sponsors.pptx", "presentations/Sponsors.pdf"], "title": "Sponsor deck"}}
 ```
 
 The tool finds the files per store (paths not found are collected), appends a `DriveFiles` widget to the conversation

@@ -1,0 +1,101 @@
+import type { CodeHighlighterLoader } from "@mgamadeus/ddd-admin-ui/files";
+import type { PageLinkComponent } from "@mgamadeus/ddd-admin-ui/primitives";
+import { createContext, type ReactNode, useContext } from "react";
+import type { TraceDescribeMount, TraceFileChange, TraceHostBindings } from "../../chat/trace/trace-types";
+import type { ConversationTraceLevel } from "../../contract/conversation-trace";
+import type { AgentInspectApi } from "./agent-inspect-api";
+import type { AgentInspectFileChange, AgentInspectStep } from "./agent-inspect-types";
+import type { AgentTraceFrameAttributes } from "./inspect-parts";
+
+/** What the admin may do to the open conversation; each function asks before it acts. */
+export interface AgentInspectActions {
+  /** False: the controls show, disabled (the environment locks writes). */
+  writesAllowed: boolean;
+  /**
+   * Opens the dialog that writes a message as admin; `truncateFromIndex` branches from that position first and
+   * `initialMessage` fills the message (running a turn again with the message that started it).
+   */
+  openDrive: (options?: { truncateFromIndex?: number; truncateLabel?: string; initialMessage?: string }) => void;
+  /** Truncates from a position (`indexInConversation`) after a confirmation. */
+  truncateFrom: (fromIndex: number, label: string) => void;
+  /** Runs a reading tool call again after a confirmation and shows its answer. */
+  replayToolCall: (step: AgentInspectStep) => void;
+}
+
+/** The file and the change of the sandbox and files tabs a link names (`?file=…&change=…`). */
+export interface AgentInspectFileSelection {
+  /** The path of the picked file in its mount; null for none. */
+  filePath: string | null;
+  /** The picked change of that file; null for its newest. */
+  fileChangeId: number | null;
+  select: (filePath: string | null, fileChangeId?: number | null) => void;
+}
+
+/** What the detail hands the host's file preview beside the change. */
+export interface AgentInspectFilePreviewOptions {
+  /**
+   * The file's content as the recorded change wrote it (rebuilt from the change's diff, drawn by type, with a note
+   * that says so), for the host to show in place of its own "cannot show this file" state: the stored file is gone,
+   * the reader may not open it, its malware check has not released it. Null when the change's diff does not hold the
+   * whole file (then the host shows its own state).
+   */
+  fallback: ReactNode | null;
+}
+
+/**
+ * The host's preview of a changed file as it is stored (the rendered document, the picture, the highlighted code);
+ * null for a change without a stored version (a temporary file, a deleted file): the detail then shows
+ * `options.fallback` itself when there is one, else the diff alone.
+ */
+export type AgentInspectRenderFilePreview = (fileChange: AgentInspectFileChange, options?: AgentInspectFilePreviewOptions) => ReactNode;
+
+/** What the parts of the conversation detail share. */
+export interface AgentInspectScope {
+  api: AgentInspectApi;
+  conversationId: number;
+  /** The level the trace is read at: `DEBUG` while the debug switch is on. */
+  level: ConversationTraceLevel;
+  isDebug: boolean;
+  locale: string | undefined;
+  formatCost: (costInUsd: number) => string;
+  linkComponent: PageLinkComponent;
+  /** The host's bindings of the trace blocks: links, records, mounts, money, the whole diff of a change. */
+  host: TraceHostBindings;
+  describeMount?: TraceDescribeMount;
+  loadFullDiff: (fileChange: TraceFileChange) => Promise<string>;
+  renderMarkdown?: (source: string) => ReactNode;
+  frameAttributes?: AgentTraceFrameAttributes;
+  /** How the agent is named beside its answers. */
+  agentDisplayName: string;
+  buildConversationHref?: (conversationId: number) => string | null;
+  /** Null: the reader may not drive conversations. */
+  actions: AgentInspectActions | null;
+  /** The reader may read what a model call was sent (the composition and the payload); false hides those actions. */
+  canReadModelContext: boolean;
+  /** Opens what the model was sent at the call of a message. */
+  openModelContext: (messageId: number, view?: "composition" | "payload") => void;
+  /** Opens the detail of one step beside the conversation. */
+  openStepDetail: (stepId: string) => void;
+  /** Opens "Save as evaluation case" for the turn of a message; undefined when the host offers none. */
+  openEvalCase?: (messageId: number) => void;
+  fileSelection: AgentInspectFileSelection;
+  /** The host's preview of a changed file as it is stored; see `AgentInspectRenderFilePreview`. */
+  renderFilePreview?: AgentInspectRenderFilePreview;
+  /** The host's highlighter, for the source of a file rebuilt from a recorded change; without it the source stays plain. */
+  loadCodeHighlighter?: CodeHighlighterLoader;
+  /** The host's facts of the conversation's live workspace (state, usage, a link to its screen), above the sandbox tab. */
+  renderSandboxFacts?: () => ReactNode;
+  /** The host's display name of a model by its catalog name ("GPT-6 Luna"); null or absent: the name in words. */
+  describeModelName?: (modelName: string) => string | null;
+}
+
+const AgentInspectScopeContext = createContext<AgentInspectScope | null>(null);
+
+export const AgentInspectScopeProvider = AgentInspectScopeContext.Provider;
+
+/** The scope of the conversation detail the part is drawn in. */
+export const useAgentInspectScope = (): AgentInspectScope => {
+  const scope = useContext(AgentInspectScopeContext);
+  if (scope === null) throw new Error("This block is a part of AgentConversationDetailScreen and needs its scope.");
+  return scope;
+};

@@ -265,6 +265,23 @@ class AISkill extends Entity
     public bool $isSubSkill = false;
 
     /**
+     * @var bool BASE-SKILL marker (config `AI.baseSkills`, never frontmatter): the platform loads the skill at the
+     * start of every turn in which it is not loaded yet ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentSkillPreloadDecisionsService::preloadBaseSkills()}),
+     * it is pinned ({@see $nonEvictable}), has no line in the skill catalog and is never a pick of the decision
+     * model: what nearly every conversation needs is no routing case. The offer gates hold as for any skill (rights,
+     * flags, the purpose rail): an account or a purposed run that may not load it simply does not get it.
+     */
+    public bool $isBaseSkill = false;
+
+    /**
+     * @var bool PLACEHOLDER-SKILL marker (frontmatter `preloadedOnImagePlaceholder: true`): the skill has no line in
+     * the skill catalog and is never a pick of the decision model; the platform loads it in a turn whose messages hold
+     * the placeholder of an earlier tool picture ({@see \DDD\Domain\AI\Entities\MCPPackages\ToolCallImageReference::PLACEHOLDER_MARKER}),
+     * with the base skills ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentSkillPreloadDecisionsService::preloadBaseSkills()}).
+     */
+    public bool $isPreloadedOnImagePlaceholder = false;
+
+    /**
      * @var string[] The ROOT's sub-skill edges (frontmatter `subSkillNames`): while THIS skill is loaded, the
      * listed sub-skills enter the load_skills catalog. Listing a general (non-sub) skill is harmless — it is in
      * the catalog anyway. See {@see $isSubSkill} for the visibility half.

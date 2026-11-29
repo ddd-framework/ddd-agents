@@ -16,7 +16,7 @@ class RecurringTaskScheduleCreateRequestDto extends RequestDto
     #[NotNull]
     public ?string $task = null;
 
-    /** @var string|null 3-6 word label in the user's language shown in the owner's task list — ALWAYS provide it */
+    /** @var string|null 3-6 word label, ALWAYS provide it */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $title = null;
 
@@ -33,15 +33,15 @@ class RecurringTaskScheduleCreateRequestDto extends RequestDto
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?int $maxRuns = null;
 
-    /** @var string|null How each run's final report reaches the owner: EMAIL (default — mail to the owner's own address) or CHAT (the report appears only in the task list) */
+    /** @var string|null EMAIL (default) or CHAT, as for scheduleOneTimeTask */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $reportChannel = null;
 
-    /** @var string|null Optional IANA time zone (e.g. "Europe/Berlin") the times are meant in — ONLY when the user explicitly names a different zone; omit to use the local zone */
+    /** @var string|null IANA zone, as for scheduleOneTimeTask */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $timezoneIdentifier = null;
 
-    /** @var string|null The purpose every run starts with (its model, skills, seeded plan) — ONLY when the owner or a loaded skill names one; omit for the default */
+    /** @var string|null As for scheduleOneTimeTask */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $purposeName = null;
 

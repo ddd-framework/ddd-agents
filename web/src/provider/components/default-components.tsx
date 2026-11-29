@@ -314,7 +314,9 @@ const DefaultSplitView = (props: AgentsSplitViewProps) => {
   // Narrow and closed: no divider to carry the toggle, so it floats over the chat — the only way back to the canvas
   // unless the chat shows its own re-open control.
   const floatsReopenOverMain = coversMain && !isSideOpen && !sideToggle?.mainPaneShowsReopen;
-  const togglesFloat = isMainCovered || floatsReopenOverMain;
+  // Covering with its own close control in the side pane: a floating toggle would sit on top of that control.
+  const floatsCloseOverSide = isMainCovered && !sideToggle?.sidePaneShowsClose;
+  const togglesFloat = floatsCloseOverSide || floatsReopenOverMain;
   const toggleLabel = useTranslatedText(isSideOpen ? "Close canvas" : "Re-open canvas");
   const sidePaneRef = useRef<HTMLDivElement>(null);
   const lastFocusedInMainRef = useRef<HTMLElement | null>(null);

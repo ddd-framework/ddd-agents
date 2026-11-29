@@ -82,6 +82,13 @@ $agents-light-colors: (
   "assistant-400": #6366f1,
   "assistant-500": #4f46e5,
   "assistant-600": #4338ca,
+  // The terminal block of a trace (`chat/trace`): a dark panel in both themes, with its own text, prompt, success and
+  // error colours.
+  "terminal-bg": #1b1f27,
+  "terminal-fg": #d7dae0,
+  "terminal-prompt": #5eead4,
+  "terminal-success": #86efac,
+  "terminal-error": #fca5a5,
 );
 
 // Colours emitted as an `r, g, b` triplet (`--agents-<name>-rgb`, the 0.1 way to mix an alpha) and as the plain colour
@@ -154,6 +161,11 @@ $agents-dark-colors: (
   "assistant-400": #818cf8,
   "assistant-500": #6366f1,
   "assistant-600": #a5b4fc,
+  "terminal-bg": #0b0d12,
+  "terminal-fg": #d7dae0,
+  "terminal-prompt": #5eead4,
+  "terminal-success": #86efac,
+  "terminal-error": #fca5a5,
 );
 
 $agents-dark-triplets: (

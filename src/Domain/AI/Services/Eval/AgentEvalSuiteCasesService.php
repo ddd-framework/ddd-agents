@@ -9,12 +9,15 @@ use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteCases\AgentEvalSuiteCas
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRun;
 use DDD\Domain\AI\Repo\DB\Evals\SuiteRuns\AgentEvalSuiteCases\DBAgentEvalSuiteCase;
 use DDD\Domain\AI\Repo\DB\Evals\SuiteRuns\AgentEvalSuiteCases\DBAgentEvalSuiteCases;
+use DDD\Domain\AI\Repo\DB\Evals\SuiteRuns\AgentEvalSuiteCases\DBAgentEvalSuiteCaseModel;
 use DDD\Domain\Base\Entities\QueryOptions\FiltersOptions;
 use DDD\Domain\Base\Entities\QueryOptions\OrderByOptions;
+use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Services\DDDService;
+use Doctrine\DBAL\ArrayParameterType;
 use Psr\Cache\InvalidArgumentException;
 use ReflectionException;
 
@@ -33,6 +36,39 @@ use ReflectionException;
 class AgentEvalSuiteCasesService extends EntitiesService
 {
     public const string DEFAULT_ENTITY_CLASS = AgentEvalSuiteCase::class;
+
+    /**
+     * What the cases of recorded runs sum to, in one read: per run and model the number of cases and the cost the
+     * cases recorded ({@see AgentEvalSuiteCase::$costUsd}). A read without the read rights of the cases: the caller
+     * decides who may call.
+     *
+     * @param int[] $agentEvalSuiteRunIds
+     * @return array<int, array<string, float|null>> run id => model name ('' for cases without one) => the summed
+     *                                               cost in USD, null when no case of that run and model recorded a
+     *                                               cost; a run without a case is missing
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function findCostInUSDBySuiteRunIdAndModelName(array $agentEvalSuiteRunIds): array
+    {
+        $agentEvalSuiteRunIds = array_values(array_unique(array_filter(array_map('intval', $agentEvalSuiteRunIds))));
+        if ($agentEvalSuiteRunIds === []) {
+            return [];
+        }
+        $costRows = EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative(
+            'SELECT `agentEvalSuiteRunId`, `modelName`, SUM(`costUsd`) AS `costInUSD`'
+            . ' FROM `' . DBAgentEvalSuiteCaseModel::getTableName() . '`'
+            . ' WHERE `agentEvalSuiteRunId` IN (:agentEvalSuiteRunIds)'
+            . ' GROUP BY `agentEvalSuiteRunId`, `modelName` ORDER BY `agentEvalSuiteRunId`, `modelName`',
+            ['agentEvalSuiteRunIds' => $agentEvalSuiteRunIds],
+            ['agentEvalSuiteRunIds' => ArrayParameterType::INTEGER]
+        );
+        $costInUSDBySuiteRunIdAndModelName = [];
+        foreach ($costRows as $costRow) {
+            $costInUSDBySuiteRunIdAndModelName[(int)$costRow['agentEvalSuiteRunId']][(string)($costRow['modelName'] ?? '')]
+                = $costRow['costInUSD'] === null ? null : (float)$costRow['costInUSD'];
+        }
+        return $costInUSDBySuiteRunIdAndModelName;
+    }
 
     /**
      * One page of a run's cases in the order they were recorded, optionally only the given verdicts.

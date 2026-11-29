@@ -173,9 +173,10 @@ export interface AgentsSplitViewProps {
   /**
    * The toggle button on the divider. While the side pane covers the main pane it floats over the top end; below
    * `coversBelowWidth` with the side pane closed it floats over the main pane as the re-open control, unless
-   * `mainPaneShowsReopen` says the main pane shows a re-open control of its own.
+   * `mainPaneShowsReopen` says the main pane shows a re-open control of its own. `sidePaneShowsClose` says the side
+   * pane shows a close control of its own: while it covers the main pane no floating toggle is laid over it.
    */
-  sideToggle?: { onToggle: () => void; verticalPositionPercent?: number; mainPaneShowsReopen?: boolean };
+  sideToggle?: { onToggle: () => void; verticalPositionPercent?: number; mainPaneShowsReopen?: boolean; sidePaneShowsClose?: boolean };
 }
 
 /** The change of a figure as an arrow and a signed amount, coloured by whether it is good. */

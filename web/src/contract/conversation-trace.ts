@@ -1,0 +1,649 @@
+/**
+ * The turn trace of a conversation as the conversation client port returns it: what the agent did in each turn, step by
+ * step, for the step rows of the chat and of an analysis view. The shape follows the server's trace read
+ * (`GET …/{id}/trace`): a field keeps the server's name where it is neutral, and a server name that carries its entity
+ * vocabulary is renamed (`initiatorMessageId` → `turnMessageId`, `wasHeldForOwnerConsent` → `isHeldForConsent`,
+ * `fileChangeId` → `id`). The server decides how much a read carries (`level`): the fields marked "debug level" are
+ * null or absent in a read at the level of steps.
+ */
+
+// ── Vocabulary ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** How much a trace read carries: the steps as the owner may read them, or the debug facts beside them. */
+export type ConversationTraceLevel = "STEPS" | "DEBUG";
+
+export type ConversationTraceStepKind =
+  | "THINKING"
+  | "MODEL_CALL"
+  | "TOOL_CALL"
+  | "SKILL_LOAD"
+  | "SUB_AGENT"
+  | "WIDGET"
+  | "COMPACTION"
+  | "SIGNAL"
+  | "DECISION"
+  | "TASK_PLAN"
+  | "ERROR";
+
+/** What a tool does to the data it works on, as the tool declared it. */
+export type ConversationTraceToolEffect = "READ" | "WORKSPACE" | "WRITE" | "DELETE";
+
+/** The status of a step: the stored status of its call, or `ERROR` for an error row. */
+export type ConversationTraceStepStatus =
+  | "PENDING"
+  | "RUNNING"
+  | "COMPLETED"
+  | "FAILED"
+  | "CANCEL_REQUESTED"
+  | "CANCELLED"
+  | "ERROR"
+  /** A control tool of the loop refused the call by design (`wait_for_sub_agents` on a turn that owes an answer): no failure. */
+  | "REFUSED";
+
+/** Why a control call was refused (`step.refusalReason`); `other` for a refusal text the server does not know. */
+export type ConversationTraceRefusalReason = "turnAnswersOwner" | "ownerWroteDuringTurn" | "noSubAgentRunning" | "other";
+
+/** What a sub-agent's task is (`subAgent.taskKind`): a task in words, a background job (one tool or operation, no model call), a run that exists already. */
+export type ConversationTraceSubAgentTaskKind = "agent" | "toolRun" | "awaitedRun";
+
+export type ConversationFileChangeType = "ADDED" | "MODIFIED" | "DELETED" | "RENAMED" | "DIRECTORY_CREATED";
+
+/**
+ * What a file change carries as its diff: none (not a content change), the whole diff inline (`diffPreview`), a
+ * preview with the whole diff stored (`getFileChangeDiff`), a binary file, a file over the size cap, or a diff that
+ * could not be computed.
+ */
+export type ConversationFileChangeDiffState = "NONE" | "INLINE" | "STORED" | "BINARY" | "TOO_LARGE" | "UNAVAILABLE";
+
+// ── Parts of a step ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A record a call's arguments name by id; the host maps the argument name to a label and a route. */
+export interface ConversationTraceEntityReference {
+  argumentName: string;
+  id: number;
+}
+
+/** One field a call changed on one record: the stored column name and its value before and after the call, as text. */
+export interface ConversationTraceFieldChange {
+  fieldName: string;
+  /** Null when the record did not exist yet or the field was empty. */
+  before: string | null;
+  /** Null when the record was deleted or the field was emptied. */
+  after: string | null;
+  /** A value was cut (a long text, a credential shortened to its first characters). */
+  isCut: boolean;
+}
+
+/** What a call did to one record. */
+export type ConversationTraceRecordChangeOperation = "CREATED" | "CHANGED" | "DELETED";
+
+/** One record a call created, changed or deleted, captured at the call's own write statements. */
+export interface ConversationTraceRecordChange {
+  operation: ConversationTraceRecordChangeOperation;
+  /** The table of the record (`SupportDirectives`). */
+  tableName: string;
+  /** Null for a created record whose id the database assigned. */
+  recordId: number | null;
+  fieldChanges: ConversationTraceFieldChange[];
+  /** Changed fields left out beyond the server's cap. */
+  omittedFieldCount: number;
+}
+
+/** The facts of one model call (debug level). */
+export interface ConversationTraceModelCall {
+  modelName: string | null;
+  effort: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cachedInputTokens: number | null;
+  /** The share of the input tokens read from the cache, 0–100. */
+  cachePercent: number | null;
+  costInUsd: number | null;
+  reasoningTokens: number | null;
+  /** Input tokens the call wrote to the cache. */
+  cacheWriteTokens: number | null;
+  /** The provider API the call went through, as the server names it. */
+  wireApi: string | null;
+  /** The tool the call was forced to choose, when one was forced. */
+  forcedToolChoice: string | null;
+  /** Milliseconds the provider took, and milliseconds the loop spent around the call. */
+  providerCallMs: number | null;
+  loopOverheadMs: number | null;
+  /** The request of the call is stored (the sent payload can be read). */
+  hasStoredPayload: boolean;
+  /** The message whose context composition is the context of this call; null when the server names none. */
+  contextMessageId: number | null;
+  /** 1 for the first model call of the turn, 2 for the next. */
+  callNumberInTurn: number | null;
+  /** The tools the model called in this call, in order; empty when it answered with text. */
+  toolNames: string[];
+  /** How the call ended (`toolCalls`, `answer`, `empty`), as the server derives it. */
+  stopReason: string | null;
+  /** How tools were delivered on the call (`callTool`, `direct`), when stored. */
+  toolDelivery: string | null;
+  retryCount: number | null;
+}
+
+/** One probability a decision stored beside its answer. */
+export interface ConversationTraceDecisionProbability {
+  name: string;
+  /** 0–1. */
+  probability: number;
+}
+
+/** A decision the agent's loop took beside the model (a `DECISION` step; debug level). */
+export interface ConversationTraceDecision {
+  /** Which decision it is, as the server keys it (`replyLanguage`, `skillPreload`, `reasoningEffort`, …). */
+  site: string | null;
+  /** The decision's name in words, as the server words it ("Reply language"). */
+  siteLabel: string | null;
+  /** What keeps two decisions of one site apart (a pass, the tool of a consent, the evicted skill). */
+  subject: string | null;
+  /** Who decided (`decisionModel`, `rule`, `default`), and the same in words ("Decision model", "Rule · platform"). */
+  engine: string | null;
+  engineLabel: string | null;
+  /** The site's mode when it decided (`on`, `shadow`). */
+  mode: string | null;
+  /**
+   * Where the decision stands: `APPLIED` (the loop acted on it), `DECIDED` (answered, nothing to apply), `SHADOW`
+   * (answered, recorded only), `FALLBACK` (no answer), `SKIPPED` (nobody was asked).
+   */
+  status: string | null;
+  /** What came of it, in one line ("effort medium → high"). */
+  resultSummary: string | null;
+  modelName: string | null;
+  modelVersion: string | null;
+  /** The call's time; the decisions of one request share it. */
+  durationMs: number | null;
+  /** The leading probability of the answer, 0–1. */
+  confidence: number | null;
+  /** The probabilities the decision stored, highest first. */
+  probabilities: ConversationTraceDecisionProbability[];
+  /** Why the loop went on without the decision's answer (`FALLBACK`). */
+  fallbackReason: string | null;
+  /** Why the answer led to no action. */
+  skipReason: string | null;
+  /** The state the decision was sent, the questions it was asked, the model's raw answers and what the loop resolved from them, each as JSON text. */
+  inputJson: string | null;
+  isInputCut: boolean;
+  questionsJson: string | null;
+  isQuestionsCut: boolean;
+  outputJson: string | null;
+  isOutputCut: boolean;
+  outcomeJson: string | null;
+  isOutcomeCut: boolean;
+}
+
+/** One skill (or single tool) of a skill load. */
+export interface ConversationTraceSkillLoadEntry {
+  name: string;
+  /** `SKILL` or `TOOL`. */
+  type: string | null;
+  /** `LOADED`, `ALREADY_LOADED`, `NOT_LOADED`. */
+  outcome: string | null;
+  /** `MODEL`, `DECISION_MODEL`, `PLAN_ITEM`, `STRUCTURAL`, `ALWAYS_LOADED`, `TOOL_CALL`. */
+  cause: string | null;
+  residentTokens: number | null;
+  /** Tokens of the skill with the schemas of its tools. */
+  residentTokensWithTools: number | null;
+  tools: ConversationTraceLoadedSkillTool[];
+}
+
+/** What a step loaded: a `SKILL_LOAD` step, or a tool call that loaded skills (the entries at debug level only). */
+export interface ConversationTraceSkillLoad {
+  /** `MODEL` (the model asked for it), `PRELOAD` (loaded without a call of the model), `TOOL_CALL` (another tool's call loaded it). */
+  cause: string | null;
+  loadedCount: number | null;
+  notLoadedCount: number | null;
+  /** The names the model asked for. */
+  requestedNames: string[];
+  skills: ConversationTraceSkillLoadEntry[];
+  /** What was not loaded and why, as the server stored it. */
+  notLoadedText: string | null;
+}
+
+/** One item of a task plan. */
+export interface ConversationTraceTaskPlanItem {
+  key: string;
+  /** The item's number in the plan ("1", "1.2"). */
+  numberPath: string | null;
+  depth: number;
+  title: string;
+  /** `open`, `done`, `blocked`, … as the server stores it. */
+  status: string | null;
+}
+
+/** The compaction of a `COMPACTION` step (the summary text at debug level only). */
+export interface ConversationTraceCompaction {
+  /** The level of the summary (a summary of summaries has a higher one). */
+  level: number | null;
+  /** Messages the summary stands for, and the positions of the first and the last of them. */
+  foldedMessageCount: number | null;
+  foldedFromMessageIndex: number | null;
+  foldedToMessageIndex: number | null;
+  /** Tokens of those messages, and tokens of the summary in their place. */
+  tokensBefore: number | null;
+  tokensAfter: number | null;
+  /** The share of the folded tokens the summary saved, 0–100. */
+  compressionPercent: number | null;
+  modelName: string | null;
+  summaryText: string | null;
+  isSummaryCut: boolean;
+  /** The facts the compaction keeps beside its summary, as JSON text. */
+  preservedFactsJson: string | null;
+}
+
+/** The signal of a `SIGNAL` step: a note the platform wrote into the conversation. */
+export interface ConversationTraceSignal {
+  source: string | null;
+  /** The tag of a text that starts with `[SIGNAL:<kind>]` (`plan`, `ui`), else the source in words. */
+  kind: string | null;
+  /** The tag of a text that starts with `[SIGNAL:<tag>]`, as written; null when the text carries none (the source stays in `source`). */
+  tag?: string | null;
+  text: string | null;
+  isTextCut: boolean;
+}
+
+/** The widget of a `WIDGET` step (the payload at debug level only). */
+export interface ConversationTraceWidget {
+  type: string | null;
+  /** Who emitted it (`model`, a tool), as the server names it. */
+  emittedBy: string | null;
+  /** The payload passed the widget's validation. */
+  isValid: boolean;
+  /** The widget's own title and summary, where its payload names them. */
+  title: string | null;
+  summary: string | null;
+  payloadJson: string | null;
+  isPayloadCut: boolean;
+  /** The message that holds the widget. */
+  messageId?: number | null;
+  /** The id of the `WIDGET` step of the widget (`m<messageId>.widget<ordinal>`). */
+  stepId?: string | null;
+}
+
+export interface ConversationTraceLoadedSkillTool {
+  name: string;
+  /** Tokens the tool's schema holds in the context. */
+  residentTokens: number | null;
+  /** Calls of the tool in the conversation so far. */
+  usageCount: number | null;
+}
+
+/** A skill loaded at a model call, with its tools (debug level). */
+export interface ConversationTraceLoadedSkill {
+  name: string;
+  residentTokens: number | null;
+  /** Loaded since the model call before. */
+  isNew: boolean;
+  /** Loaded by the conversation itself, never by a `load` call. */
+  isAlwaysLoaded: boolean;
+  /** What loaded the skill (`MODEL`, `DECISION_MODEL`, `PLAN_ITEM`, `STRUCTURAL`, `ALWAYS_LOADED`, …), as the server names it. */
+  cause: string | null;
+  tools: ConversationTraceLoadedSkillTool[];
+}
+
+/** The shell command of a call (the output at debug level only). */
+export interface ConversationTraceTerminal {
+  command: string | null;
+  cwd: string | null;
+  exitCode: number | null;
+  durationMs: number | null;
+  output: string | null;
+  errorOutput: string | null;
+  /** The output was shortened by the runner. */
+  isTruncated: boolean;
+  isBackground: boolean;
+  timedOut: boolean;
+}
+
+/** One file a call changed (the diff preview at debug level only). */
+export interface ConversationFileChange {
+  id: number | null;
+  /** Where the change happened (`SANDBOX`, `CLOUDDRIVE`, `EXTERNAL_DRIVE`). */
+  source: string | null;
+  /** The kind of the mount (`OWN_DRIVE`, `SHARED_DRIVE`, `EXTERNAL_DRIVE`, `SCRATCH`); the host labels it. */
+  mountKind: string | null;
+  mountName: string | null;
+  driveSpaceId: number | null;
+  path: string;
+  /** The path before a rename. */
+  previousPath: string | null;
+  changeType: ConversationFileChangeType | null;
+  sizeBefore: number | null;
+  sizeAfter: number | null;
+  sha256Before: string | null;
+  sha256After: string | null;
+  contentType: string | null;
+  isBinary: boolean;
+  linesAdded: number | null;
+  linesRemoved: number | null;
+  diffState: ConversationFileChangeDiffState | null;
+  /** The diff as unified diff text: all of it (`INLINE`) or its start (`STORED`). */
+  diffPreview: string | null;
+  driveNodeId: number | null;
+  driveFileVersionId: number | null;
+  externalRevisionId: string | null;
+}
+
+export interface ConversationTraceSubAgentRun {
+  runNumber: number | null;
+  /** `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`, … as the server stores it. */
+  status: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  /** What the sub-agent answered its parent. */
+  verdict: string | null;
+  failureReason: string | null;
+  costInUsd: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  /** What the run reported, readable: the text of a tool response, never its JSON (both levels). */
+  resultText?: string | null;
+  isResultTextCut?: boolean;
+  /** The run stored the serialized response of a tool; `verdict` (the raw JSON) is then debug level only. */
+  isToolResponse?: boolean;
+  /** A tool response only: it reported an error; null otherwise. */
+  isError?: boolean | null;
+}
+
+/** The sub-agent of a `SUB_AGENT` step. */
+export interface ConversationTraceSubAgent {
+  /** The number of the sub-agent in its parent conversation. */
+  number: number | null;
+  label: string;
+  taskText: string | null;
+  skillNames: string[];
+  childConversationId: number | null;
+  /** The status of the newest run. */
+  status: string | null;
+  runs: ConversationTraceSubAgentRun[];
+  /** The model the sub-agent's conversation ran on (debug level). */
+  modelName: string | null;
+  /** That model as the model catalog names it ("GPT-6 Luna"); null when the server names none (debug level). */
+  modelLabel?: string | null;
+  /** The totals of the sub-agent's conversation over all its runs (debug level). */
+  costInUsd: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cachedInputTokens: number | null;
+  messageCount: number | null;
+  /** What the task is; null when the server names none. */
+  taskKind?: ConversationTraceSubAgentTaskKind | null;
+  /** A `toolRun` task: the tool it runs; null for an operation the application names. */
+  toolName?: string | null;
+  /** A `toolRun` task: the operation (`executeTool` for a tool, else the application's operation name). */
+  operationName?: string | null;
+  /** A `toolRun` task: the stable id of the background job, `<operation>:<tool name>` (`executeTool:countRows`) or the operation. */
+  backgroundJobKey?: string | null;
+  /** The readable verdict of the current run (the text of a tool response for a background job). */
+  verdictText?: string | null;
+  /** What the current run reported, readable (both levels). */
+  resultText?: string | null;
+  isResultTextCut?: boolean;
+}
+
+// ── Steps and turns ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * A message of a turn as the trace carries it: the message that started the turn, or a text the assistant wrote in
+ * it. The text is the stored one (widget blocks and line breaks kept) with credentials shortened; a long text is cut
+ * (`isTextCut`) and its whole text is read by the per-message read of the audience.
+ */
+export interface ConversationTraceMessage {
+  messageId: number | null;
+  /** The position of the message in the conversation (`indexInConversation`). */
+  messageIndex: number | null;
+  /** Who wrote it: `OWNER`, `SIGNAL`, `ORCHESTRATOR` or `PLATFORM` for the message that started a turn, `ASSISTANT` for a text of the assistant. */
+  authorKind: string | null;
+  text: string;
+  /** Characters of the whole text. */
+  textChars: number;
+  isTextCut: boolean;
+  createdAt: string | null;
+  /** The source of a signal that started the turn, or the marker of a text the platform wrote in the agent's name; null for a plain message. */
+  signalSource: string | null;
+  /** A text of the assistant: the model call that wrote it also called tools (a text between two steps, not the turn's answer). */
+  isInterim: boolean;
+  /** A text of the assistant: the model that wrote it, as the model catalog names it ("GPT-6 Luna"), else in words. */
+  modelLabel: string | null;
+  /** Debug level: the name of that model as the server stores it. */
+  modelName: string | null;
+  /** The types of the widget blocks the text holds, in order. */
+  widgetTypes: string[];
+  /** An answer: the widgets it shows, in order (type, title, message; the payload at debug level only). */
+  widgets?: ConversationTraceWidget[];
+  /** An owner message that arrived while a turn ran, so it started no turn of its own at that moment. */
+  isQueuedDuringRun?: boolean;
+  /** Such a message: the number of the turn that was running when it arrived. */
+  arrivedDuringTurnNumber?: number | null;
+  /** Such a message: the number of the turn that took it up (the same turn or the next one); null while none has. */
+  handledInTurnNumber?: number | null;
+  /** Such a message: the platform note that handed it to the model. */
+  foldSignalMessageId?: number | null;
+}
+
+/** One step of a turn. */
+export interface ConversationTraceStep {
+  /** A key that is stable within the turn: the server's step id, else the row's message id, its kind and its position. */
+  key: string;
+  /** The id the server gives the step, unique within the conversation (never parsed, only compared); null when it sends none. */
+  stepId: string | null;
+  /** The number of the turn the step belongs to; null when the server names none. */
+  turnNumber: number | null;
+  kind: ConversationTraceStepKind;
+  /** The stored message the step comes from; null for a step from an event. */
+  messageId: number | null;
+  /** The tool that was called: the real tool, also when the model called it through `call_tool`. */
+  toolName: string | null;
+  deliveredThroughCallTool: boolean;
+  effect: ConversationTraceToolEffect | null;
+  status: ConversationTraceStepStatus | null;
+  /** The stored status of the call when `status` tells something else (`FAILED` behind `REFUSED`). */
+  storedStatus?: string | null;
+  /** A `REFUSED` step: why the call was refused. */
+  refusalReason?: ConversationTraceRefusalReason | null;
+  /** The step of a background job in the trace of its own conversation: the operation it ran (`executeTool` or the application's). */
+  backgroundOperationName?: string | null;
+  /** That step: the stable id of the job, `<operation>:<tool name>` or the operation. */
+  backgroundJobKey?: string | null;
+  startedAt: string | null;
+  durationMs: number | null;
+  /** The narrated activity line, as the owner read it; null when none was narrated. */
+  line: string | null;
+  /** The tool name in words (`searchServiceAreas` reads "search service areas"). */
+  toolNameInWords: string | null;
+  /** The loaded skills that brought the tool at the time of the call; empty when unknown. */
+  toolSkillNames: string[];
+  /** The model of a `MODEL_CALL` or `THINKING` step in words ("GPT6 LUNA"). */
+  modelLabel: string | null;
+  /** What the model wrote about its thinking at a `THINKING` or `MODEL_CALL` step, where the provider returned it readable. */
+  thinkingSummary?: string | null;
+  entityReferences: ConversationTraceEntityReference[];
+  /** The records a writing call created, changed or deleted, each field before and after; empty for a read. */
+  recordChanges?: ConversationTraceRecordChange[];
+  /** Changed records left out beyond the server's cap. */
+  omittedRecordChangeCount?: number;
+  /** The owner-consent check held a write of the call back. */
+  isHeldForConsent: boolean;
+  /** A gate refused the call before it ran, or it was dropped as a repeat. */
+  isRefused: boolean;
+  /** The start of the text of an `ERROR` step. */
+  errorText: string | null;
+  /** The code of an `ERROR` step, as the server names it, and whether the turn went on with another model call after it. */
+  errorCode: string | null;
+  wasRetried: boolean;
+  /** The widget type of a `WIDGET` step. */
+  widgetType: string | null;
+  /** The widget of a `WIDGET` step. */
+  widget: ConversationTraceWidget | null;
+  /** The decision of a `DECISION` step. */
+  decision: ConversationTraceDecision | null;
+  /** The compaction of a `COMPACTION` step. */
+  compaction: ConversationTraceCompaction | null;
+  /** The signal of a `SIGNAL` step. */
+  signal: ConversationTraceSignal | null;
+  /** What the step loaded: a `SKILL_LOAD` step, or a tool call that loaded skills. */
+  skillLoad: ConversationTraceSkillLoad | null;
+  /** The items of the task plan after a `TASK_PLAN` step; empty when the server sends none. */
+  taskPlanItems: ConversationTraceTaskPlanItem[];
+  /** The task plan after a `TASK_PLAN` step. */
+  taskPlanTitle: string | null;
+  taskPlanItemCount: number | null;
+  taskPlanOpenItemCount: number | null;
+  terminal: ConversationTraceTerminal | null;
+  fileChanges: ConversationFileChange[];
+  subAgent: ConversationTraceSubAgent | null;
+  /** Debug level: the arguments of the call as JSON. */
+  argumentsJson: string | null;
+  isArgumentsCut: boolean;
+  /** Debug level: the stored result of the call (its start when `isResultCut`). */
+  result: string | null;
+  /** Debug level: characters of the whole stored result. */
+  resultChars: number | null;
+  isResultCut: boolean;
+  /** Debug level: the facts of a `MODEL_CALL` or `THINKING` step. */
+  modelCall: ConversationTraceModelCall | null;
+  /** Debug level: the skills loaded at a model call; null when they are those of the model call before. */
+  loadedSkills: ConversationTraceLoadedSkill[] | null;
+  /** Debug level: the skills the call loaded. */
+  loadedSkillNames: string[];
+  /** The text the assistant wrote in the model call of this step, before the call's tools ran; null without one. */
+  assistantText: string | null;
+  /** Characters of that whole text. */
+  assistantTextChars: number | null;
+  isAssistantTextCut: boolean;
+}
+
+/** The figures of one turn (tokens, cost, model and effort at debug level only). */
+export interface ConversationTurnTraceTotals {
+  durationMs: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cachedInputTokens: number | null;
+  /** The share of the input tokens read from the cache, 0–100. */
+  cachePercent: number | null;
+  costInUsd: number | null;
+  stepCount: number;
+  commandCount: number;
+  fileCount: number;
+  linesAdded: number;
+  linesRemoved: number;
+  modelName: string | null;
+  effort: string | null;
+  /** How the turn ended (`answered`, `gaveUp`, `failed`, `cancelled`, `expired`, `waitingForSubAgents`); null while it runs. */
+  outcome: string | null;
+}
+
+/** The trace of one turn: the message that started it and what the agent did until its answer. */
+export interface ConversationTurnTrace {
+  /** The number of the turn in its conversation, from 1, oldest first. */
+  turnNumber: number;
+  /** The message that started the turn (the owner's message, a signal); null for rows before the first one. */
+  turnMessageId: number | null;
+  /** The position of that message in the conversation (`indexInConversation`); null when the server names none. */
+  turnMessageIndex: number | null;
+  startedAt: string | null;
+  isRunning: boolean;
+  /** The owner stopped the turn. */
+  isStoppedByOwner: boolean;
+  /** The message that started the turn, with its text; null when the server sends none. */
+  initiatorMessage: ConversationTraceMessage | null;
+  /** The texts the assistant wrote in the turn, in order: interim texts (`isInterim`) and the answer. */
+  answerMessages: ConversationTraceMessage[];
+  /** Owner messages that arrived while this turn ran (`isQueuedDuringRun`), in order; place them by `messageIndex`. */
+  queuedMessages?: ConversationTraceMessage[];
+  /** The loop started this turn for a queued owner message after the turn before had ended. */
+  isStartedForQueuedOwnerMessage?: boolean;
+  /** Such a turn: the platform note that is its first row. */
+  startedBySignalMessageId?: number | null;
+  steps: ConversationTraceStep[];
+  totals: ConversationTurnTraceTotals;
+}
+
+/**
+ * How a trace read was asked for: the page of the newest turns, a page from a turn number, or the follow-up read of a
+ * running conversation ("the turns that hold a row after this position"), which is no page.
+ */
+export type ConversationTraceWindowMode = "NEWEST" | "FROM_TURN" | "FOLLOW_UP";
+
+/** The answer of a trace read. */
+export interface ConversationTurnTraces {
+  conversationId: number | null;
+  level: ConversationTraceLevel;
+  /** Oldest first. */
+  turns: ConversationTurnTrace[];
+  /** How the window was asked for; null when the server does not say. */
+  windowMode: ConversationTraceWindowMode | null;
+  /** Turns of the whole conversation; null when the server names no count. */
+  totalTurnCount: number | null;
+  /** The numbers of the first and the last turn of `turns`; null for an answer without turns. */
+  firstTurnNumber: number | null;
+  lastTurnNumber: number | null;
+  /**
+   * A page read (`NEWEST`, `FROM_TURN`): turns exist before the first, and after the last, turn of the page. Both are
+   * false on a follow-up read, which is no page: a reader keeps the paging facts of its page reads.
+   */
+  hasOlderTurns: boolean;
+  hasNewerTurns: boolean;
+  /** The position (`indexInConversation`) of the newest row the read saw: the `afterMessageIndex` of the next read. */
+  newestMessageIndex: number | null;
+  /** A turn runs right now. */
+  isRunLive: boolean;
+}
+
+/** Which turns a trace read returns. Without options: the newest turns, as many as the server's default window holds. */
+export interface ConversationTurnTracesOptions {
+  /** The level asked for; the server answers at most the level the reader is allowed. */
+  level?: ConversationTraceLevel;
+  /** The first turn of the window (turns are numbered from 1, oldest first). */
+  fromTurnNumber?: number;
+  /** Turns of the window. */
+  limit?: number;
+  /** Only the turns that hold a row after this position, each of them whole: the read that follows a running turn. */
+  afterMessageIndex?: number;
+}
+
+/** The answer of a stop of the running turn. */
+export interface ConversationTurnStop {
+  /** A running turn was stopped; false when none ran. */
+  isStopped: boolean;
+  /** The run state of the conversation after the stop, as the server stores it; null when it names none. */
+  runState: string | null;
+}
+
+// ── Context composition and stored diffs ─────────────────────────────────────────────────────────────────────────
+
+/** One part of what a model call was sent (the system prompt, a skill, the tool schemas, the history, …). */
+export interface ConversationContextSegment {
+  key: string;
+  /** The segment's name as the server words it. */
+  label: string;
+  tokens: number;
+  /** The share of the context, 0–100. */
+  percent: number | null;
+}
+
+/** What one model call was sent, by segment (debug level; the context ring's and the composition bar's data). */
+export interface ConversationContextComposition {
+  messageId: number | null;
+  /** Tokens in the context at this call: the provider's count of the newest call when the server names it, else the segments' sum. */
+  totalTokens: number | null;
+  /**
+   * The size the context may reach before the conversation is compacted (the compaction threshold in effect, at most
+   * the model's context window); null when the server names none.
+   */
+  contextWindowTokens: number | null;
+  /** The share of that size in use, 0–100 (above 100 while a compaction is due). */
+  fillPercent: number | null;
+  segments: ConversationContextSegment[];
+}
+
+/** The whole diff of one file change (`diffState` `STORED`). */
+export interface ConversationFileChangeDiff {
+  fileChangeId: number;
+  /** Unified diff text. */
+  diff: string;
+  /** The stored diff itself was cut at the server's cap. */
+  isCut: boolean;
+}

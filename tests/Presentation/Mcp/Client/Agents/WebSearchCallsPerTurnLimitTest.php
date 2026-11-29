@@ -10,7 +10,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Presentation\Mcp\Client\Agents\ToolCallsOfTheCurrentTurn;
-use DDD\Presentation\Mcp\Client\Agents\WebSearchMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentWebSearchMCPPackage;
 use DDD\Tests\Agents\Presentation\Mcp\Client\Agents\Fixtures\LimitedWebSearchHostService;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use DDD\Tests\Agents\Support\WebSearchTestConfiguration;
@@ -27,12 +27,12 @@ class WebSearchCallsPerTurnLimitTest extends UnitTestCase
         $configValuesBefore = WebSearchTestConfiguration::declareWebSearchConfiguration(WebSearchTestConfiguration::buildEnabledConfiguration());
         try {
             $threeSearches = $this->buildTurnWithSearches(3);
-            WebSearchMCPPackage::throwIfSearchCallsOfTheTurnAreUsedUp(new AgentToolCallProvenance(conversationMessages: $threeSearches));
+            AgentWebSearchMCPPackage::throwIfSearchCallsOfTheTurnAreUsedUp(new AgentToolCallProvenance(conversationMessages: $threeSearches));
             self::assertSame(3, ToolCallsOfTheCurrentTurn::countCallsThatDidWorkInMessages($threeSearches, 'searchTheWeb'));
 
             $this->expectException(BadRequestException::class);
             $this->expectExceptionMessage('At most 3 searches per turn');
-            WebSearchMCPPackage::throwIfSearchCallsOfTheTurnAreUsedUp(new AgentToolCallProvenance(conversationMessages: $this->buildTurnWithSearches(4)));
+            AgentWebSearchMCPPackage::throwIfSearchCallsOfTheTurnAreUsedUp(new AgentToolCallProvenance(conversationMessages: $this->buildTurnWithSearches(4)));
         } finally {
             WebSearchTestConfiguration::restoreConfigValues($configValuesBefore);
         }
@@ -66,7 +66,7 @@ class WebSearchCallsPerTurnLimitTest extends UnitTestCase
         $webSearchConfiguration['hits']['maxSearchCallsPerTurn'] = 0;
         $configValuesBefore = WebSearchTestConfiguration::declareWebSearchConfiguration($webSearchConfiguration);
         try {
-            WebSearchMCPPackage::throwIfSearchCallsOfTheTurnAreUsedUp(new AgentToolCallProvenance(conversationMessages: $this->buildTurnWithSearches(6)));
+            AgentWebSearchMCPPackage::throwIfSearchCallsOfTheTurnAreUsedUp(new AgentToolCallProvenance(conversationMessages: $this->buildTurnWithSearches(6)));
             self::assertNull(ToolCallsOfTheCurrentTurn::countCallsThatDidWork(new AgentToolCallProvenance(), 'searchTheWeb'));
         } finally {
             WebSearchTestConfiguration::restoreConfigValues($configValuesBefore);
@@ -79,15 +79,15 @@ class WebSearchCallsPerTurnLimitTest extends UnitTestCase
         try {
             $limitedWebSearchHostService = new LimitedWebSearchHostService();
             $limitedWebSearchHostService->maxSearchCallsPerTurn = 6;
-            WebSearchMCPPackage::throwIfSearchCallsOfTheTurnAreUsedUp(new AgentToolCallProvenance(conversationMessages: $this->buildTurnWithSearches(6)), $limitedWebSearchHostService);
+            AgentWebSearchMCPPackage::throwIfSearchCallsOfTheTurnAreUsedUp(new AgentToolCallProvenance(conversationMessages: $this->buildTurnWithSearches(6)), $limitedWebSearchHostService);
 
             $limitedWebSearchHostService->maxSearchCallsPerTurn = 0;
-            WebSearchMCPPackage::throwIfSearchCallsOfTheTurnAreUsedUp(new AgentToolCallProvenance(conversationMessages: $this->buildTurnWithSearches(9)), $limitedWebSearchHostService);
+            AgentWebSearchMCPPackage::throwIfSearchCallsOfTheTurnAreUsedUp(new AgentToolCallProvenance(conversationMessages: $this->buildTurnWithSearches(9)), $limitedWebSearchHostService);
 
             $limitedWebSearchHostService->maxSearchCallsPerTurn = null;
             $this->expectException(BadRequestException::class);
             $this->expectExceptionMessage('At most 3 searches per turn');
-            WebSearchMCPPackage::throwIfSearchCallsOfTheTurnAreUsedUp(new AgentToolCallProvenance(conversationMessages: $this->buildTurnWithSearches(4)), $limitedWebSearchHostService);
+            AgentWebSearchMCPPackage::throwIfSearchCallsOfTheTurnAreUsedUp(new AgentToolCallProvenance(conversationMessages: $this->buildTurnWithSearches(4)), $limitedWebSearchHostService);
         } finally {
             WebSearchTestConfiguration::restoreConfigValues($configValuesBefore);
         }

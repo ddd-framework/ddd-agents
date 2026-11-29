@@ -37,7 +37,7 @@ class GoogleDriveWorkspaceClient
     public const string SHEETS_URL = 'https://sheets.googleapis.com/v4/spreadsheets/';
     public const string SLIDES_URL = 'https://slides.googleapis.com/v1/presentations/';
 
-    public const string ITEM_FIELDS = 'id,name,mimeType,parents,size,md5Checksum,headRevisionId,version,modifiedTime,webViewLink,driveId,trashed,capabilities(canEdit,canComment,canShare,canTrash,canManageMembers)';
+    public const string ITEM_FIELDS = 'id,name,mimeType,parents,size,md5Checksum,headRevisionId,version,modifiedTime,webViewLink,driveId,trashed,capabilities(canEdit,canComment,canShare,canTrash)';
 
     /** @var array<string, string> the rendition of a native document when bytes are asked without a format */
     public const array DEFAULT_EXPORT_MIME_TYPES = [
@@ -182,11 +182,11 @@ class GoogleDriveWorkspaceClient
 
     public function editGoogleDoc(AgentConnectionDocumentEditRequests $documentEditRequests): AgentConnectionSendResult
     {
-        $this->requestJson('POST', static::DOCS_URL . rawurlencode($documentEditRequests->documentId) . ':batchUpdate', [], [
+        $batchUpdateJson = $this->requestJson('POST', static::DOCS_URL . rawurlencode($documentEditRequests->documentId) . ':batchUpdate', [], [
             'requests' => (array)json_decode($documentEditRequests->providerRequestsJson, true),
             'writeControl' => ['requiredRevisionId' => $documentEditRequests->requiredRevisionId],
         ]);
-        return static::sendResult($documentEditRequests->documentId);
+        return static::editResult($documentEditRequests->documentId, $batchUpdateJson);
     }
 
     public function describeSpreadsheet(string $spreadsheetId): AgentConnectionDocumentRead
@@ -249,11 +249,11 @@ class GoogleDriveWorkspaceClient
 
     public function editSlides(AgentConnectionDocumentEditRequests $documentEditRequests): AgentConnectionSendResult
     {
-        $this->requestJson('POST', static::SLIDES_URL . rawurlencode($documentEditRequests->documentId) . ':batchUpdate', [], [
+        $batchUpdateJson = $this->requestJson('POST', static::SLIDES_URL . rawurlencode($documentEditRequests->documentId) . ':batchUpdate', [], [
             'requests' => (array)json_decode($documentEditRequests->providerRequestsJson, true),
             'writeControl' => ['requiredRevisionId' => $documentEditRequests->requiredRevisionId],
         ]);
-        return static::sendResult($documentEditRequests->documentId);
+        return static::editResult($documentEditRequests->documentId, $batchUpdateJson);
     }
 
     public function listComments(string $itemId, bool $includeResolved): AgentConnectionDriveComments
@@ -312,8 +312,13 @@ class GoogleDriveWorkspaceClient
     {
         $queryParameters = [
             'q' => $query, 'pageSize' => (string)max(1, min(1000, $pageSize)), 'supportsAllDrives' => 'true', 'includeItemsFromAllDrives' => 'true',
-            'fields' => 'nextPageToken,files(' . static::ITEM_FIELDS . ')', 'orderBy' => 'folder,name',
+            'fields' => 'nextPageToken,files(' . static::ITEM_FIELDS . ')',
         ];
+        // The provider refuses a sort order on a query with a fullText term (403 "Sorting is not supported for queries
+        // with fullText terms"); such a query answers by relevance.
+        if (!str_contains($query, 'fullText contains')) {
+            $queryParameters['orderBy'] = 'folder,name';
+        }
         if ($pageToken !== null) {
             $queryParameters['pageToken'] = $pageToken;
         }
@@ -353,7 +358,8 @@ class GoogleDriveWorkspaceClient
         $driveItem->canComment = !empty($capabilities['canComment']);
         $driveItem->canShare = !empty($capabilities['canShare']);
         $driveItem->canTrash = !empty($capabilities['canTrash']);
-        $driveItem->canManageMembers = !empty($capabilities['canManageMembers']);
+        // a capability of the drives resource, never of a file (asking files for it answers 400): not read here
+        $driveItem->canManageMembers = false;
         return $driveItem;
     }
 
@@ -381,6 +387,22 @@ class GoogleDriveWorkspaceClient
     {
         $sendResult = AgentConnectionSendResult::newInstance();
         $sendResult->externalId = $externalId;
+        return $sendResult;
+    }
+
+    /**
+     * The result of a `batchUpdate` of a native document: the answer's `writeControl.requiredRevisionId` is the
+     * revision the edit left the document at (null when the provider names none).
+     *
+     * @param string $documentId
+     * @param array<string, mixed> $batchUpdateJson the provider's answer
+     * @return AgentConnectionSendResult
+     */
+    public static function editResult(string $documentId, array $batchUpdateJson): AgentConnectionSendResult
+    {
+        $sendResult = static::sendResult($documentId);
+        $revisionId = $batchUpdateJson['writeControl']['requiredRevisionId'] ?? null;
+        $sendResult->revisionId = is_string($revisionId) && $revisionId !== '' ? $revisionId : null;
         return $sendResult;
     }
 
@@ -432,5 +454,465 @@ class GoogleDriveWorkspaceClient
             throw new AgentConnectionRefusedException(sprintf('The drive provider refused (%d): %s', $statusCode, mb_substr($reason, 0, 300)));
         }
         throw new AgentConnectionProviderException(sprintf('The drive provider failed (%d): %s', $statusCode, mb_substr($reason, 0, 300)));
+    }
+
+    /** Creates a folder in `$parentFolderId` (`files.create` with the folder mime type) */
+    public function createDriveFolder(string $parentFolderId, string $name): AgentConnectionDriveItem
+    {
+        return $this->createDriveFileWithoutContent($parentFolderId, $name, 'application/vnd.google-apps.folder');
+    }
+
+    /**
+     * Creates an empty native document (`files.create` with the Google mime type, no content).
+     *
+     * @param string $kind AgentConnectionDriveItem::KIND_GOOGLE_DOC, KIND_GOOGLE_SHEET or KIND_GOOGLE_SLIDES
+     * @throws AgentConnectionRefusedException
+     */
+    public function createNativeDocument(string $parentFolderId, string $name, string $kind): AgentConnectionDriveItem
+    {
+        $mimeType = array_search($kind, AgentConnectionDriveItem::KIND_BY_MIME_TYPE, true);
+        if (!is_string($mimeType) || !in_array($kind, [AgentConnectionDriveItem::KIND_GOOGLE_DOC, AgentConnectionDriveItem::KIND_GOOGLE_SHEET, AgentConnectionDriveItem::KIND_GOOGLE_SLIDES], true)) {
+            throw new AgentConnectionRefusedException("No native document of the kind $kind is created here (a Google Doc, Sheet or Slides).");
+        }
+        return $this->createDriveFileWithoutContent($parentFolderId, $name, $mimeType);
+    }
+
+    /**
+     * Uploads a new binary file with Drive's resumable upload: the session is opened with the metadata, then the
+     * stream is sent in chunks ({@see getResumableUploadChunkBytes()}), never as one string.
+     *
+     * @throws AgentConnectionRefusedException
+     * @throws AgentConnectionProviderException
+     */
+    public function uploadNewDriveFile(string $parentFolderId, string $name, \DDD\Domain\AI\Libs\Connections\AgentConnectionStepContent $stepContent): AgentConnectionDriveItem
+    {
+        $sessionUrl = $this->openResumableUploadSession('POST', static::UPLOAD_URL . 'files', ['name' => $name, 'parents' => [$parentFolderId]], $stepContent);
+        return static::toDriveItem($this->sendResumableUploadContent($sessionUrl, $stepContent));
+    }
+
+    /**
+     * Replaces the content of a binary file with a resumable upload (a new head revision), refused when the head
+     * revision read right before is not `$expectedHeadRevisionId`.
+     *
+     * @throws AgentConnectionRefusedException
+     * @throws AgentConnectionProviderException
+     */
+    public function replaceDriveFileContent(string $itemId, \DDD\Domain\AI\Libs\Connections\AgentConnectionStepContent $stepContent, string $expectedHeadRevisionId): AgentConnectionDriveItem
+    {
+        $driveItem = $this->getDriveItem($itemId);
+        if ($driveItem->kind !== AgentConnectionDriveItem::KIND_FILE) {
+            throw new AgentConnectionRefusedException(sprintf('"%s" is no binary file: only the content of a binary file is replaced (a native document is edited, a folder has no content).', $driveItem->name));
+        }
+        if ($driveItem->getRevisionKey() !== $expectedHeadRevisionId) {
+            throw new AgentConnectionRefusedException(sprintf('"%s" changed since it was read (revision %s, now %s); read it again.', $driveItem->name, $expectedHeadRevisionId, $driveItem->getRevisionKey()));
+        }
+        $sessionUrl = $this->openResumableUploadSession('PATCH', static::UPLOAD_URL . 'files/' . rawurlencode($itemId), [], $stepContent);
+        return static::toDriveItem($this->sendResumableUploadContent($sessionUrl, $stepContent));
+    }
+
+    /** Moves an item into `$newParentFolderId` (`files.update` with addParents / removeParents); already there = unchanged */
+    public function moveDriveItem(string $itemId, string $newParentFolderId): AgentConnectionDriveItem
+    {
+        $driveItem = $this->getDriveItem($itemId);
+        if ($driveItem->parentIds === [$newParentFolderId]) {
+            return $driveItem;
+        }
+        $queryParameters = ['addParents' => $newParentFolderId, 'supportsAllDrives' => 'true', 'fields' => static::ITEM_FIELDS];
+        $previousParentIds = array_values(array_diff($driveItem->parentIds, [$newParentFolderId]));
+        if ($previousParentIds !== []) {
+            $queryParameters['removeParents'] = implode(',', $previousParentIds);
+        }
+        // an empty file resource as the body: a PATCH without a body carries no Content-Length
+        return static::toDriveItem($this->decode($this->requestWithOptions('PATCH', static::DRIVE_URL . 'files/' . rawurlencode($itemId), ['query' => $queryParameters, 'json' => new \stdClass()])));
+    }
+
+    /** The provider's own copy of a file (`files.copy`) into `$parentFolderId` under `$name` */
+    public function copyDriveItem(string $itemId, string $parentFolderId, string $name): AgentConnectionDriveItem
+    {
+        return static::toDriveItem($this->requestJson('POST', static::DRIVE_URL . 'files/' . rawurlencode($itemId) . '/copy', ['supportsAllDrives' => 'true', 'fields' => static::ITEM_FIELDS], [
+            'name' => $name, 'parents' => [$parentFolderId],
+        ]));
+    }
+
+    public function renameDriveItem(string $itemId, string $newName): AgentConnectionDriveItem
+    {
+        return static::toDriveItem($this->requestJson('PATCH', static::DRIVE_URL . 'files/' . rawurlencode($itemId), ['supportsAllDrives' => 'true', 'fields' => static::ITEM_FIELDS], ['name' => $newName]));
+    }
+
+    /** {@see searchDriveItems()} over one shared drive (`corpora=drive`, `driveId`) */
+    public function searchDriveItemsInSharedDrive(string $sharedDriveId, string $query, ?string $pageToken, int $pageSize): AgentConnectionDriveItems
+    {
+        $escapedQuery = static::escapeQueryValue($query);
+        return $this->listFiles("trashed = false and (name contains '$escapedQuery' or fullText contains '$escapedQuery')", $pageToken, $pageSize, $sharedDriveId);
+    }
+
+    /** The bytes of one chunk of a resumable upload: a multiple of 256 KiB (the provider accepts no other size before the last chunk) */
+    protected function getResumableUploadChunkBytes(): int
+    {
+        return 32 * 262144;
+    }
+
+    protected function createDriveFileWithoutContent(string $parentFolderId, string $name, string $mimeType): AgentConnectionDriveItem
+    {
+        return static::toDriveItem($this->requestJson('POST', static::DRIVE_URL . 'files', ['supportsAllDrives' => 'true', 'fields' => static::ITEM_FIELDS], [
+            'name' => $name, 'mimeType' => $mimeType, 'parents' => [$parentFolderId],
+        ]));
+    }
+
+    /**
+     * Opens a resumable upload session (`uploadType=resumable`) with the file's metadata and answers the session URL
+     * the content is sent to. A session URL outside the provider's own hosts is never used (the token would follow).
+     *
+     * @param array<string, mixed> $metadata the file resource of the new file; empty for a content replacement
+     * @throws AgentConnectionRefusedException
+     * @throws AgentConnectionProviderException
+     */
+    protected function openResumableUploadSession(string $method, string $url, array $metadata, \DDD\Domain\AI\Libs\Connections\AgentConnectionStepContent $stepContent): string
+    {
+        $response = $this->requestWithOptions($method, $url, [
+            'query' => ['uploadType' => 'resumable', 'supportsAllDrives' => 'true', 'fields' => static::ITEM_FIELDS],
+            'json' => $metadata === [] ? new \stdClass() : $metadata,
+            'headers' => [
+                'X-Upload-Content-Type' => $stepContent->contentType !== '' ? $stepContent->contentType : 'application/octet-stream',
+                'X-Upload-Content-Length' => (string)$stepContent->sizeBytes,
+            ],
+        ]);
+        $sessionUrl = $response->getHeaderLine('Location');
+        $sessionHost = (string)parse_url($sessionUrl, PHP_URL_HOST);
+        if (parse_url($sessionUrl, PHP_URL_SCHEME) !== 'https' || ($sessionHost !== 'googleapis.com' && !str_ends_with($sessionHost, '.googleapis.com'))) {
+            throw new AgentConnectionProviderException('The drive provider opened no upload session.');
+        }
+        return $sessionUrl;
+    }
+
+    /**
+     * Sends the stream to a resumable upload session in chunks (`Content-Range: bytes first-last/total`). The provider
+     * answers 308 with the bytes it holds until the last chunk; when it holds fewer than were sent, the upload goes on
+     * from there (a seekable stream) or fails.
+     *
+     * @return array<string, mixed> the file JSON of the finished upload
+     * @throws AgentConnectionRefusedException
+     * @throws AgentConnectionProviderException
+     */
+    protected function sendResumableUploadContent(string $sessionUrl, \DDD\Domain\AI\Libs\Connections\AgentConnectionStepContent $stepContent): array
+    {
+        $stream = $stepContent->stream;
+        $totalBytes = $stepContent->sizeBytes;
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
+        if ($totalBytes === 0) {
+            return $this->decode($this->requestWithOptions('PUT', $sessionUrl, ['headers' => ['Content-Length' => '0', 'Content-Range' => 'bytes */0'], 'body' => '']));
+        }
+        $chunkBytes = $this->getResumableUploadChunkBytes();
+        $sentBytes = 0;
+        while ($sentBytes < $totalBytes) {
+            $expectedChunkBytes = min($chunkBytes, $totalBytes - $sentBytes);
+            $chunk = '';
+            while (strlen($chunk) < $expectedChunkBytes && !$stream->eof()) {
+                $readBytes = $stream->read($expectedChunkBytes - strlen($chunk));
+                if ($readBytes === '') {
+                    break;
+                }
+                $chunk .= $readBytes;
+            }
+            if (strlen($chunk) !== $expectedChunkBytes) {
+                throw new AgentConnectionRefusedException(sprintf('The content to upload ended after %d of %d bytes; the upload was not finished.', $sentBytes + strlen($chunk), $totalBytes));
+            }
+            $response = $this->requestWithOptions('PUT', $sessionUrl, [
+                'headers' => ['Content-Length' => (string)$expectedChunkBytes, 'Content-Range' => sprintf('bytes %d-%d/%d', $sentBytes, $sentBytes + $expectedChunkBytes - 1, $totalBytes)],
+                'body' => $chunk,
+                'timeout' => 300,
+            ]);
+            $sentBytes += $expectedChunkBytes;
+            if ($response->getStatusCode() !== 308) {
+                if ($sentBytes < $totalBytes) {
+                    throw new AgentConnectionProviderException(sprintf('The drive provider ended the upload after %d of %d bytes.', $sentBytes, $totalBytes));
+                }
+                return $this->decode($response);
+            }
+            // 308: `Range: bytes=0-<last>` names what the provider holds (absent = nothing)
+            $heldBytes = preg_match('/^bytes=0-(\d+)$/', trim($response->getHeaderLine('Range')), $rangeMatch) === 1 ? (int)$rangeMatch[1] + 1 : 0;
+            if ($heldBytes !== $sentBytes) {
+                if ($heldBytes > $sentBytes || !$stream->isSeekable()) {
+                    throw new AgentConnectionProviderException(sprintf('The drive provider holds %d of the %d bytes sent; the upload was not finished.', $heldBytes, $sentBytes));
+                }
+                $stream->seek($heldBytes);
+                $sentBytes = $heldBytes;
+            }
+        }
+        throw new AgentConnectionProviderException('The drive provider did not finish the upload.');
+    }
+
+    /**
+     * One request with its own Guzzle options (headers, a stream chunk as the body, a JSON object), with the error
+     * mapping of {@see request()}. Never follows a redirect: the token would follow it.
+     *
+     * @param array<string, mixed> $options
+     * @throws AgentConnectionRefusedException
+     * @throws AgentConnectionProviderException
+     */
+    protected function requestWithOptions(string $method, string $url, array $options): ResponseInterface
+    {
+        try {
+            $response = $this->httpClient->request($method, $url, $options + ['http_errors' => false, 'timeout' => 60, 'allow_redirects' => false]);
+        } catch (GuzzleException $transportFailure) {
+            throw new AgentConnectionProviderException('The drive provider did not answer: ' . $transportFailure->getMessage());
+        }
+        $statusCode = $response->getStatusCode();
+        if ($statusCode < 400) {
+            return $response;
+        }
+        $errorJson = json_decode((string)$response->getBody(), true);
+        $reason = is_array($errorJson) ? (string)($errorJson['error']['message'] ?? '') : '';
+        if (in_array($statusCode, [400, 403, 404, 409, 412], true)) {
+            throw new AgentConnectionRefusedException(sprintf('The drive provider refused (%d): %s', $statusCode, mb_substr($reason, 0, 300)));
+        }
+        throw new AgentConnectionProviderException(sprintf('The drive provider failed (%d): %s', $statusCode, mb_substr($reason, 0, 300)));
+    }
+
+    /**
+     * The folders whose name matches, across My Drive and every shared drive (`files.list`, `corpora=allDrives`), for a
+     * person who picks roots with the connection's own token. The first page starts with the shared drives themselves
+     * whose name matches (`drives.list`; each as a folder item whose id is its drive's id); `nextPageToken` continues
+     * the folders.
+     *
+     * @throws AgentConnectionRefusedException
+     * @throws AgentConnectionProviderException
+     */
+    public function searchDriveFolders(string $query, ?string $pageToken, int $pageSize): AgentConnectionDriveItems
+    {
+        $driveItems = AgentConnectionDriveItems::newInstance();
+        $sharedDriveIds = [];
+        if ($pageToken === null) {
+            foreach ($this->findSharedDrivesByName($query)->getElements() as $sharedDrive) {
+                $driveItems->add($sharedDrive);
+                $sharedDriveIds[] = $sharedDrive->itemId;
+            }
+        }
+        $escapedQuery = static::escapeQueryValue($query);
+        $queryParameters = [
+            'q' => "mimeType = 'application/vnd.google-apps.folder' and name contains '$escapedQuery' and trashed = false",
+            'corpora' => 'allDrives', 'includeItemsFromAllDrives' => 'true', 'supportsAllDrives' => 'true',
+            'pageSize' => (string)max(1, min(1000, $pageSize)),
+            'fields' => 'nextPageToken,files(' . static::ITEM_FIELDS . ')',
+        ];
+        if ($pageToken !== null) {
+            $queryParameters['pageToken'] = $pageToken;
+        }
+        $listJson = $this->requestJson('GET', static::DRIVE_URL . 'files', $queryParameters);
+        foreach ((array)($listJson['files'] ?? []) as $fileJson) {
+            $folder = static::toDriveItem((array)$fileJson);
+            // the root folder of a shared drive already stands in the list as the drive
+            if (!in_array($folder->itemId, $sharedDriveIds, true)) {
+                $driveItems->add($folder);
+            }
+        }
+        $driveItems->nextPageToken = isset($listJson['nextPageToken']) ? (string)$listJson['nextPageToken'] : null;
+        return $driveItems;
+    }
+
+    /**
+     * The shared drives the token sees whose name contains `$query` (compared here, case-insensitive), each as a folder
+     * item with `itemId` = `driveId` = the drive's id. A drive's own capabilities are read here, so `canManageMembers`
+     * is the drive's (a file carries none). At most 1000 drives are looked at.
+     */
+    protected function findSharedDrivesByName(string $query): AgentConnectionDriveItems
+    {
+        $sharedDrives = AgentConnectionDriveItems::newInstance();
+        $drivesPageToken = null;
+        for ($pageNumber = 0; $pageNumber < 10; $pageNumber++) {
+            $queryParameters = ['pageSize' => '100', 'fields' => 'nextPageToken,drives(id,name,capabilities(canEdit,canComment,canShare,canManageMembers))'];
+            if ($drivesPageToken !== null) {
+                $queryParameters['pageToken'] = $drivesPageToken;
+            }
+            $drivesJson = $this->requestJson('GET', static::DRIVE_URL . 'drives', $queryParameters);
+            foreach ((array)($drivesJson['drives'] ?? []) as $driveJson) {
+                $driveName = (string)($driveJson['name'] ?? '');
+                if ($query !== '' && mb_stripos($driveName, $query) === false) {
+                    continue;
+                }
+                $sharedDrive = AgentConnectionDriveItem::newInstance();
+                $sharedDrive->itemId = (string)($driveJson['id'] ?? '');
+                $sharedDrive->driveId = $sharedDrive->itemId;
+                $sharedDrive->name = $driveName;
+                $sharedDrive->mimeType = 'application/vnd.google-apps.folder';
+                $sharedDrive->kind = AgentConnectionDriveItem::KIND_FOLDER;
+                $capabilities = (array)($driveJson['capabilities'] ?? []);
+                $sharedDrive->canEdit = !empty($capabilities['canEdit']);
+                $sharedDrive->canComment = !empty($capabilities['canComment']);
+                $sharedDrive->canShare = !empty($capabilities['canShare']);
+                $sharedDrive->canManageMembers = !empty($capabilities['canManageMembers']);
+                $sharedDrives->add($sharedDrive);
+            }
+            $drivesPageToken = isset($drivesJson['nextPageToken']) ? (string)$drivesJson['nextPageToken'] : null;
+            if ($drivesPageToken === null) {
+                break;
+            }
+        }
+        return $sharedDrives;
+    }
+
+    /**
+     * The shared drives the token sees (`drives.list` answers only drives the account is a member of), by name (A to
+     * Z, any case), each as a folder item with `itemId` = `driveId` = the drive's id and the drive's own capabilities.
+     * The provider knows no order for drives, so all of them (at most 1000) are read and the page is cut here:
+     * `$pageToken` is the offset of the page, `$pageSize` at most 100. No shared drive: an empty list.
+     *
+     * @throws AgentConnectionRefusedException
+     * @throws AgentConnectionProviderException
+     */
+    public function listSharedDrives(?string $pageToken, int $pageSize): AgentConnectionDriveItems
+    {
+        $sharedDrives = [];
+        foreach ($this->findSharedDrivesByName('')->getElements() as $sharedDrive) {
+            $sharedDrives[] = $sharedDrive;
+        }
+        return static::pageOfSharedDrives($sharedDrives, $pageToken, $pageSize);
+    }
+
+    /**
+     * One page of shared drives in the order of their names (ties by id), `$pageToken` being the offset.
+     *
+     * @param AgentConnectionDriveItem[] $sharedDrives
+     */
+    public static function pageOfSharedDrives(array $sharedDrives, ?string $pageToken, int $pageSize): AgentConnectionDriveItems
+    {
+        usort(
+            $sharedDrives,
+            static fn (AgentConnectionDriveItem $firstDrive, AgentConnectionDriveItem $secondDrive): int => [mb_strtolower((string)$firstDrive->name), $firstDrive->itemId] <=> [mb_strtolower((string)$secondDrive->name), $secondDrive->itemId]
+        );
+        $pageOffset = max(0, (int)$pageToken);
+        $boundedPageSize = max(1, min(100, $pageSize));
+        $driveItems = AgentConnectionDriveItems::newInstance();
+        foreach (array_slice($sharedDrives, $pageOffset, $boundedPageSize) as $sharedDrive) {
+            $driveItems->add($sharedDrive);
+        }
+        $driveItems->nextPageToken = $pageOffset + $boundedPageSize < count($sharedDrives) ? (string)($pageOffset + $boundedPageSize) : null;
+        return $driveItems;
+    }
+
+    /**
+     * {@see searchDriveFolders()} with filters (drive lane, appended): dates and types as `q` operators, the folder as
+     * `'<id>' in parents` over the folders below it (read breadth first, at most
+     * {@see \DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters::MAXIMUM_FOLDERS_BELOW}, else refused).
+     * Shared drives come first and only while the filters allow them. No `orderBy` (no fullText term here, kept anyway
+     * by {@see listFiles()}'s rule for every new builder).
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function searchDriveFoldersWithFilters(string $query, ?string $pageToken, int $pageSize, \DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters $searchFilters): AgentConnectionDriveItems
+    {
+        $driveItems = AgentConnectionDriveItems::newInstance();
+        $sharedDriveIds = [];
+        if ($pageToken === null && $searchFilters->allowsSharedDrives()) {
+            foreach ($this->findSharedDrivesByName($query)->getElements() as $sharedDrive) {
+                $driveItems->add($sharedDrive);
+                $sharedDriveIds[] = $sharedDrive->itemId;
+            }
+        }
+        $wantsFolders = $searchFilters->types === [] || in_array(\DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters::TYPE_FOLDER, $searchFilters->types, true);
+        if (!$wantsFolders) {
+            return $driveItems;
+        }
+        $clauses = ["mimeType = 'application/vnd.google-apps.folder'", 'trashed = false'];
+        if ($query !== '') {
+            $clauses[] = "name contains '" . static::escapeQueryValue($query) . "'";
+        }
+        $dateFilters = new \DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters($searchFilters->modifiedFrom, $searchFilters->modifiedTo, $searchFilters->createdFrom, $searchFilters->createdTo);
+        array_push($clauses, ...$dateFilters->toGoogleQueryClauses());
+        if ($searchFilters->inFolderId !== null) {
+            $clauses[] = $this->buildBelowFolderClause($searchFilters->inFolderId);
+        }
+        $queryParameters = [
+            'q' => implode(' and ', $clauses),
+            'corpora' => 'allDrives', 'includeItemsFromAllDrives' => 'true', 'supportsAllDrives' => 'true',
+            'pageSize' => (string)max(1, min(1000, $pageSize)),
+            'fields' => 'nextPageToken,files(' . static::ITEM_FIELDS . ')',
+        ];
+        if ($pageToken !== null) {
+            $queryParameters['pageToken'] = $pageToken;
+        }
+        $listJson = $this->requestJson('GET', static::DRIVE_URL . 'files', $queryParameters);
+        foreach ((array)($listJson['files'] ?? []) as $fileJson) {
+            $folder = static::toDriveItem((array)$fileJson);
+            if (!in_array($folder->itemId, $sharedDriveIds, true)) {
+                $driveItems->add($folder);
+            }
+        }
+        $driveItems->nextPageToken = isset($listJson['nextPageToken']) ? (string)$listJson['nextPageToken'] : null;
+        return $driveItems;
+    }
+
+    /**
+     * `('<a>' in parents or '<b>' in parents …)` over a folder and every folder below it (the provider's `in parents`
+     * matches direct parents only).
+     *
+     * @throws AgentConnectionRefusedException when the tree holds more folders than a query takes
+     */
+    public function buildBelowFolderClause(string $folderId): string
+    {
+        $folderIds = [$folderId];
+        $pendingFolderIds = [$folderId];
+        $maximumFolders = \DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters::MAXIMUM_FOLDERS_BELOW;
+        while ($pendingFolderIds !== []) {
+            $parentClauses = array_map(static fn(string $pendingFolderId): string => "'" . static::escapeQueryValue($pendingFolderId) . "' in parents", $pendingFolderIds);
+            $pendingFolderIds = [];
+            $childPageToken = null;
+            do {
+                $queryParameters = [
+                    'q' => "mimeType = 'application/vnd.google-apps.folder' and trashed = false and (" . implode(' or ', $parentClauses) . ')',
+                    'corpora' => 'allDrives', 'includeItemsFromAllDrives' => 'true', 'supportsAllDrives' => 'true',
+                    'pageSize' => '1000', 'fields' => 'nextPageToken,files(id)',
+                ];
+                if ($childPageToken !== null) {
+                    $queryParameters['pageToken'] = $childPageToken;
+                }
+                $childrenJson = $this->requestJson('GET', static::DRIVE_URL . 'files', $queryParameters);
+                foreach ((array)($childrenJson['files'] ?? []) as $childJson) {
+                    $childId = (string)($childJson['id'] ?? '');
+                    if ($childId === '' || in_array($childId, $folderIds, true)) {
+                        continue;
+                    }
+                    $folderIds[] = $childId;
+                    $pendingFolderIds[] = $childId;
+                    if (count($folderIds) > $maximumFolders) {
+                        throw new AgentConnectionRefusedException(sprintf('The folder holds more than %d folders below it; search inside one of them.', $maximumFolders));
+                    }
+                }
+                $childPageToken = isset($childrenJson['nextPageToken']) ? (string)$childrenJson['nextPageToken'] : null;
+            } while ($childPageToken !== null);
+        }
+        return '(' . implode(' or ', array_map(static fn(string $belowFolderId): string => "'" . static::escapeQueryValue($belowFolderId) . "' in parents", $folderIds)) . ')';
+    }
+
+    /**
+     * {@see searchDriveItems()} / {@see searchDriveItemsInSharedDrive()} with the one filter set (drive lane, appended):
+     * words in name or full text (optional when a filter is set), dates and types as `q` operators, the folder over the
+     * tree below it; size is applied to the provider's page (no `q` operator), so a page may hold fewer hits than asked
+     * while `nextPageToken` goes on. `orderBy` follows {@see listFiles()} (never with a fullText term).
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function searchDriveItemsWithFilters(string $query, ?string $pageToken, int $pageSize, \DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters $searchFilters, ?string $sharedDriveId = null): AgentConnectionDriveItems
+    {
+        $clauses = ['trashed = false'];
+        if (trim($query) !== '') {
+            $escapedQuery = static::escapeQueryValue(trim($query));
+            $clauses[] = "(name contains '$escapedQuery' or fullText contains '$escapedQuery')";
+        }
+        array_push($clauses, ...$searchFilters->toGoogleQueryClauses());
+        if ($searchFilters->inFolderId !== null) {
+            $clauses[] = $this->buildBelowFolderClause($searchFilters->inFolderId);
+        }
+        $pageItems = $this->listFiles(implode(' and ', $clauses), $pageToken, $pageSize, $sharedDriveId);
+        $driveItems = AgentConnectionDriveItems::newInstance();
+        foreach ($pageItems->getElements() as $driveItem) {
+            if ($searchFilters->matchesSize($driveItem->isFolder() ? null : $driveItem->sizeBytes)) {
+                $driveItems->add($driveItem);
+            }
+        }
+        $driveItems->nextPageToken = $pageItems->nextPageToken;
+        return $driveItems;
     }
 }

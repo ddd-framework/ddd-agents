@@ -1,0 +1,255 @@
+import { mapWireTraceFileChange, mapWireTraceMessage, mapWireTraceStep, mapWireTurnTrace } from "../../client/http/agents-http-trace-mappers";
+import type { WireTraceFileChange, WireTraceMessage, WireTraceStep, WireTurnTrace } from "../../client/http/agents-http-trace-wire";
+import type { ConversationTraceLevel, ConversationTraceSubAgent, ConversationTraceWindowMode } from "../../contract/conversation-trace";
+import type {
+  AgentInspectCompactionNode,
+  AgentInspectDelegationsResponse,
+  AgentInspectDelegationTree,
+  AgentInspectFileChange,
+  AgentInspectFileChangesResponse,
+  AgentInspectMessage,
+  AgentInspectMessageTextResponse,
+  AgentInspectSandboxChronicle,
+  AgentInspectSandboxEntry,
+  AgentInspectSandboxResponse,
+  AgentInspectStep,
+  AgentInspectSubAgent,
+  AgentInspectTouchedFile,
+  AgentInspectTouchedMount,
+  AgentInspectTrace,
+  AgentInspectTraceResponse,
+  AgentInspectTurn,
+} from "./agent-inspect-types";
+
+// The mappers of the inspection reads. Tolerant like the client's trace mappers they stand on: a field the server
+// does not send reads as null, false or an empty list, and a list arrives as an array or as a set (`{ elements }`).
+
+type WireObject = Record<string, unknown>;
+
+const isWireObject = (value: unknown): value is WireObject => typeof value === "object" && value !== null && !Array.isArray(value);
+
+const numberOrNull = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
+
+const stringOrNull = (value: unknown): string | null => (typeof value === "string" ? value : null);
+
+/** The elements of a list that arrives as an array or as a set. */
+export const readInspectList = (value: unknown): unknown[] => {
+  if (Array.isArray(value)) return value;
+  if (isWireObject(value) && Array.isArray(value.elements)) return value.elements;
+  return [];
+};
+
+const objectsOf = (value: unknown): WireObject[] => readInspectList(value).filter(isWireObject);
+
+/** An `AgentTraceFileChange` with the facts the files table reads. */
+export const mapAgentInspectFileChange = (wireFileChange: unknown): AgentInspectFileChange | null => {
+  if (!isWireObject(wireFileChange)) return null;
+  return {
+    ...mapWireTraceFileChange(wireFileChange as WireTraceFileChange),
+    conversationId: numberOrNull(wireFileChange.aiConversationId),
+    messageId: numberOrNull(wireFileChange.aiConversationMessageId),
+    toolName: stringOrNull(wireFileChange.toolName),
+    changedAt: stringOrNull(wireFileChange.changedAt),
+    hasStoredDiff: wireFileChange.hasStoredDiff === true,
+  };
+};
+
+const fileChangesOf = (value: unknown): AgentInspectFileChange[] =>
+  readInspectList(value)
+    .map(mapAgentInspectFileChange)
+    .filter((fileChange): fileChange is AgentInspectFileChange => fileChange !== null);
+
+/** `GET /{id}/fileChanges`: the file changes, oldest first. */
+export const mapAgentInspectFileChanges = (response: AgentInspectFileChangesResponse | null | undefined): AgentInspectFileChange[] =>
+  fileChangesOf(response?.fileChanges);
+
+const mapSubAgent = (wireSubAgent: unknown, mapped: ConversationTraceSubAgent | null): AgentInspectSubAgent | null => {
+  if (!isWireObject(wireSubAgent) || mapped === null) return null;
+  const queuedAtByRunNumber: Record<number, string> = {};
+  for (const wireRun of objectsOf(wireSubAgent.runs)) {
+    const runNumber = numberOrNull(wireRun.runNumber);
+    const queuedAt = stringOrNull(wireRun.queuedAt);
+    if (runNumber !== null && queuedAt !== null) queuedAtByRunNumber[runNumber] = queuedAt;
+  }
+  return {
+    ...mapped,
+    delegateCallMessageId: numberOrNull(wireSubAgent.delegateCallMessageId),
+    requestedByToolName: stringOrNull(wireSubAgent.requestedByToolName),
+    notifiesParentWithoutResuming: wireSubAgent.notifiesParentWithoutResuming === true,
+    childRunState: stringOrNull(wireSubAgent.childRunState),
+    tokensAreChildConversationTotal: wireSubAgent.tokensAreChildConversationTotal === true,
+    queuedAtByRunNumber,
+  };
+};
+
+/** An `AgentTraceSubAgent` outside a step (the delegation tree). */
+export const mapAgentInspectSubAgent = (wireSubAgent: unknown): AgentInspectSubAgent | null => {
+  if (!isWireObject(wireSubAgent)) return null;
+  const step = mapWireTraceStep({ kind: "SUB_AGENT", subAgent: wireSubAgent } as WireTraceStep, 0);
+  return mapSubAgent(wireSubAgent, step?.subAgent ?? null);
+};
+
+/** A compaction node as sent; null for anything else. */
+export const mapAgentInspectCompactionNode = (wireNode: unknown): AgentInspectCompactionNode | null =>
+  isWireObject(wireNode) ? (wireNode as AgentInspectCompactionNode) : null;
+
+/** An `AgentTraceStep`: the contract's step and the admin facts; null for a step of an unknown kind. */
+export const mapAgentInspectStep = (wireStep: unknown, position: number, turnNumber: number | null = null): AgentInspectStep | null => {
+  if (!isWireObject(wireStep)) return null;
+  const step = mapWireTraceStep(wireStep as WireTraceStep, position);
+  if (step === null) return null;
+  const wireModelCall = isWireObject(wireStep.modelCall) ? wireStep.modelCall : null;
+  return {
+    ...step,
+    stepId: step.stepId ?? (turnNumber === null ? step.key : `t${turnNumber}.${step.key}`),
+    contextMessageId: step.modelCall?.contextMessageId ?? (step.kind === "MODEL_CALL" ? step.messageId : null),
+    messageIndex: numberOrNull(wireStep.messageIndex),
+    detailKind: stringOrNull(wireStep.detailKind),
+    isSilent: wireStep.isSilent === true,
+    isTruncated: wireStep.isTruncated === true,
+    isCallToolWithoutToolName: wireStep.isCallToolWithoutToolName === true,
+    wasRefusedByGate: wireStep.wasRefusedByGate === true,
+    wasRefusedAsDuplicate: wireStep.wasRefusedAsDuplicate === true,
+    wasRefusedAsFinal: wireStep.wasRefusedAsFinal === true,
+    wasRemovedForSecurity: wireStep.wasRemovedForSecurity === true,
+    errorCode: stringOrNull(wireStep.errorCode),
+    executionCostInUsd: numberOrNull(wireStep.executionCostInUSD ?? wireStep.executionCostInUsd),
+    modelCallFacts: wireModelCall
+      ? {
+          wireApi: stringOrNull(wireModelCall.wireApi),
+          cacheWriteTokens: numberOrNull(wireModelCall.cacheWriteTokens),
+          forceToolChoice: stringOrNull(wireModelCall.forceToolChoice),
+          providerCallMs: numberOrNull(wireModelCall.providerCallMs),
+          loopOverheadMs: numberOrNull(wireModelCall.loopOverheadMs),
+          hasStoredPayload: wireModelCall.hasStoredPayload === true,
+        }
+      : null,
+    loadedSkillsSameAsPreviousModelCall: wireStep.loadedSkillsSameAsPreviousModelCall === true,
+    compactionNode: mapAgentInspectCompactionNode(wireStep.compaction),
+    signalSource: stringOrNull(wireStep.signalSource),
+    signalText: stringOrNull(wireStep.signalText),
+    eventKind: stringOrNull(wireStep.eventKind),
+    eventSite: stringOrNull(wireStep.eventSite),
+    eventSubject: stringOrNull(wireStep.eventSubject),
+    eventPayloadExcerpt: stringOrNull(wireStep.eventPayloadExcerpt),
+    subAgent: mapSubAgent(wireStep.subAgent, step.subAgent),
+    fileChanges: fileChangesOf(wireStep.fileChanges),
+  };
+};
+
+/** An `AgentTurnTrace`. */
+export const mapAgentInspectTurn = (wireTurn: unknown): AgentInspectTurn | null => {
+  if (!isWireObject(wireTurn)) return null;
+  const turn = mapWireTurnTrace(wireTurn as WireTurnTrace);
+  const steps = readInspectList(wireTurn.steps)
+    .map((wireStep, position) => mapAgentInspectStep(wireStep, position, turn.turnNumber))
+    .filter((step): step is AgentInspectStep => step !== null);
+  return {
+    ...turn,
+    steps,
+    initiatorMessageIndex: numberOrNull(wireTurn.initiatorMessageIndex),
+    initiatorTextExcerpt: stringOrNull(wireTurn.initiatorTextExcerpt),
+    initiatorAuthor: stringOrNull(wireTurn.initiatorAuthor),
+    initiatorSignalSource: stringOrNull(wireTurn.initiatorSignalSource),
+    endedAt: stringOrNull(wireTurn.endedAt),
+    isTruncated: wireTurn.isTruncated === true,
+    modelCallCount: numberOrNull(wireTurn.modelCallCount) ?? 0,
+    toolCallCount: numberOrNull(wireTurn.toolCallCount) ?? 0,
+    subAgentCount: numberOrNull(wireTurn.subAgentCount) ?? 0,
+    answerMessageIds: readInspectList(wireTurn.answerMessageIds).filter((id): id is number => typeof id === "number"),
+  };
+};
+
+const TRACE_LEVELS: readonly ConversationTraceLevel[] = ["STEPS", "DEBUG"];
+const TRACE_WINDOW_MODES: readonly ConversationTraceWindowMode[] = ["NEWEST", "FROM_TURN", "FOLLOW_UP"];
+
+/** `GET /{id}/messages/{messageId}/text`: the message with its whole text; null for an answer without one. */
+export const mapAgentInspectMessageText = (response: AgentInspectMessageTextResponse | null | undefined): AgentInspectMessage | null =>
+  mapWireTraceMessage(isWireObject(response?.message) ? (response.message as WireTraceMessage) : null);
+
+/** `GET /{id}/trace`; an answer without turns reads as an empty trace. */
+export const mapAgentInspectTrace = (response: AgentInspectTraceResponse | null | undefined): AgentInspectTrace => {
+  const wireTrace: WireObject = isWireObject(response?.trace) ? response.trace : isWireObject(response) && "turns" in response ? (response as WireObject) : {};
+  const level = TRACE_LEVELS.find((candidate) => candidate === wireTrace.detailLevel) ?? "STEPS";
+  const turns = readInspectList(wireTrace.turns)
+    .map(mapAgentInspectTurn)
+    .filter((turn): turn is AgentInspectTurn => turn !== null);
+  return {
+    conversationId: numberOrNull(wireTrace.aiConversationId),
+    level,
+    turns,
+    windowMode: TRACE_WINDOW_MODES.find((candidate) => candidate === wireTrace.windowMode) ?? null,
+    totalTurnCount: numberOrNull(wireTrace.totalTurnCount) ?? turns.length,
+    firstTurnNumber: numberOrNull(wireTrace.firstTurnNumber) ?? turns[0]?.turnNumber ?? null,
+    lastTurnNumber: numberOrNull(wireTrace.lastTurnNumber) ?? turns[turns.length - 1]?.turnNumber ?? null,
+    hasOlderTurns: wireTrace.hasOlderTurns === true,
+    hasNewerTurns: wireTrace.hasNewerTurns === true,
+    newestMessageIndex: numberOrNull(wireTrace.newestMessageIndex),
+    isRunLive: wireTrace.isRunLive === true,
+    runState: stringOrNull(wireTrace.runState),
+  };
+};
+
+/** `GET /{id}/delegations`. */
+export const mapAgentInspectDelegationTree = (response: AgentInspectDelegationsResponse | null | undefined): AgentInspectDelegationTree => {
+  const wireTree = response?.delegationTree ?? null;
+  return {
+    conversationId: numberOrNull(wireTree?.aiConversationId),
+    runState: stringOrNull(wireTree?.runState),
+    subAgents: readInspectList(wireTree?.subAgents)
+      .map(mapAgentInspectSubAgent)
+      .filter((subAgent): subAgent is AgentInspectSubAgent => subAgent !== null),
+    batches: objectsOf(wireTree?.batches),
+    waitingWindows: objectsOf(wireTree?.waitingWindows),
+    waitingWindowSource: stringOrNull(wireTree?.waitingWindowSource),
+  };
+};
+
+const mapTouchedFile = (wireFile: WireObject): AgentInspectTouchedFile => ({
+  path: stringOrNull(wireFile.path) ?? "",
+  changeCount: numberOrNull(wireFile.changeCount) ?? 0,
+  lastChangeType: stringOrNull(wireFile.lastChangeType),
+  linesAdded: numberOrNull(wireFile.linesAdded) ?? 0,
+  linesRemoved: numberOrNull(wireFile.linesRemoved) ?? 0,
+  history: fileChangesOf(wireFile.history),
+});
+
+const mapTouchedMount = (wireMount: WireObject): AgentInspectTouchedMount => ({
+  mountKind: stringOrNull(wireMount.mountKind),
+  mountName: stringOrNull(wireMount.mountName),
+  driveSpaceId: numberOrNull(wireMount.driveSpaceId),
+  files: objectsOf(wireMount.files).map(mapTouchedFile),
+});
+
+const mapSandboxEntry = (wireEntry: WireObject, position: number): AgentInspectSandboxEntry => {
+  const kind = wireEntry.kind === "FILE_CHANGE" ? "FILE_CHANGE" : "COMMAND";
+  // The terminal goes through the step mapper, so a command reads here as it does in a turn.
+  const terminalStep = isWireObject(wireEntry.terminal) ? mapWireTraceStep({ kind: "TOOL_CALL", terminal: wireEntry.terminal } as WireTraceStep, position) : null;
+  const messageId = numberOrNull(wireEntry.messageId);
+  return {
+    key: `${kind}:${messageId ?? "none"}:${position}`,
+    kind,
+    at: stringOrNull(wireEntry.at),
+    messageId,
+    messageIndex: numberOrNull(wireEntry.messageIndex),
+    toolName: stringOrNull(wireEntry.toolName),
+    status: stringOrNull(wireEntry.status),
+    terminal: terminalStep?.terminal ?? null,
+    fileChange: mapAgentInspectFileChange(wireEntry.fileChange),
+  };
+};
+
+/** `GET /{id}/sandbox`. */
+export const mapAgentInspectSandboxChronicle = (response: AgentInspectSandboxResponse | null | undefined): AgentInspectSandboxChronicle => {
+  const wireChronicle = response?.sandboxChronicle ?? null;
+  const entries = objectsOf(wireChronicle?.entries).map(mapSandboxEntry);
+  return {
+    conversationId: numberOrNull(wireChronicle?.aiConversationId),
+    entries,
+    mounts: objectsOf(wireChronicle?.mounts).map(mapTouchedMount),
+    commandCount: numberOrNull(wireChronicle?.commandCount) ?? entries.filter((entry) => entry.kind === "COMMAND").length,
+    fileChangeCount: numberOrNull(wireChronicle?.fileChangeCount) ?? entries.filter((entry) => entry.kind === "FILE_CHANGE").length,
+    linesAdded: numberOrNull(wireChronicle?.linesAdded) ?? 0,
+    linesRemoved: numberOrNull(wireChronicle?.linesRemoved) ?? 0,
+  };
+};

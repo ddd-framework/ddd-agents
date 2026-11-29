@@ -16,7 +16,7 @@ use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\Base\Entities\LazyLoad\LazyLoadRepo;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\WebSearchHitsMcpResponseDto;
-use DDD\Presentation\Mcp\Client\Agents\WebSearchMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentWebSearchMCPPackage;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use ReflectionMethod;
 
@@ -40,7 +40,7 @@ class WebSearchMCPPackagesSchemaTest extends UnitTestCase
 
     public function testTheSchemasBuildWithTheFourTools(): void
     {
-        $searchDocumentation = MCPPackageDocumentation::createFromClassName(WebSearchMCPPackage::class);
+        $searchDocumentation = MCPPackageDocumentation::createFromClassName(AgentWebSearchMCPPackage::class);
         $toolNames = [];
         foreach ($searchDocumentation->functions as $toolDocumentation) {
             $toolNames[] = $toolDocumentation->name;
@@ -55,7 +55,7 @@ class WebSearchMCPPackagesSchemaTest extends UnitTestCase
     public function testEveryToolDeclaresItsAttributes(): void
     {
         foreach (self::SEARCH_TOOL_NAMES as $toolName) {
-            $reflectionMethod = new ReflectionMethod(WebSearchMCPPackage::class, $toolName);
+            $reflectionMethod = new ReflectionMethod(AgentWebSearchMCPPackage::class, $toolName);
             self::assertCount(1, $reflectionMethod->getAttributes(MCPToolReturnsUntrustedContent::class), $toolName);
             self::assertCount(1, $reflectionMethod->getAttributes(MCPToolResultIsNeverStubbedByTheBudget::class), $toolName);
             self::assertSame(45, $reflectionMethod->getAttributes(MCPToolExecutionTimeout::class)[0]->newInstance()->seconds, $toolName);
@@ -66,7 +66,7 @@ class WebSearchMCPPackagesSchemaTest extends UnitTestCase
     {
         $packageBinding = require dirname(__DIR__, 4) . '/config/app/AI/skillPackages.php';
 
-        self::assertSame([WebSearchMCPPackage::class], $packageBinding[AISkill::AGENT_WEB_SEARCH] ?? null);
+        self::assertSame([AgentWebSearchMCPPackage::class], $packageBinding[AISkill::AGENT_WEB_SEARCH] ?? null);
         self::assertFileExists(dirname(__DIR__, 4) . '/config/app/AI/Skills/Agent/Web/Search.md');
         self::assertFileExists(dirname(__DIR__, 4) . '/config/app/AI/Prompts/AI/WebSearch/PageExtract.md');
     }
@@ -91,10 +91,10 @@ class WebSearchMCPPackagesSchemaTest extends UnitTestCase
         $callProvenance = new AgentToolCallProvenance();
         $callProvenance->conversationMessages = $messages;
 
-        $webPageExcerpts = WebSearchMCPPackage::buildExcerptsFromEarlierSearches($callProvenance, ['https://example.com/pricing', 'https://unknown.example/']);
+        $webPageExcerpts = AgentWebSearchMCPPackage::buildExcerptsFromEarlierSearches($callProvenance, ['https://example.com/pricing', 'https://unknown.example/']);
 
         self::assertSame(["Basic from 9 €\nPro from 19 €"], $webPageExcerpts->findSnippetsOfUrl('https://example.com/pricing'));
         self::assertSame([], $webPageExcerpts->findSnippetsOfUrl('https://unknown.example/'));
-        self::assertSame(0, WebSearchMCPPackage::buildExcerptsFromEarlierSearches(new AgentToolCallProvenance(), ['https://example.com'])->count());
+        self::assertSame(0, AgentWebSearchMCPPackage::buildExcerptsFromEarlierSearches(new AgentToolCallProvenance(), ['https://example.com'])->count());
     }
 }

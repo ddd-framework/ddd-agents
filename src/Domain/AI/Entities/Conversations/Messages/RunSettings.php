@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Messages;
 
+use DDD\Domain\AI\Entities\Conversations\RuntimeSettings\AgentRuntimeSettingsValues;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffectCatalog;
 use DDD\Domain\AI\Entities\Models\AIModel;
 use DDD\Domain\Base\Entities\ValueObject;
@@ -451,6 +452,16 @@ class RunSettings extends ValueObject
      */
     #[Choice(choices: [ContextRetentionSettings::STATE_CHANGE_DELIVERY_EVERY_CALL, ContextRetentionSettings::STATE_CHANGE_DELIVERY_ONCE_WHEN_CHANGED])]
     public ?string $requestedStateChangeDelivery = null;
+
+    /**
+     * @var AgentRuntimeSettingsValues|null The runtime settings of the environment as they were when this conversation
+     *      was created ({@see \DDD\Domain\AI\Services\Conversations\RuntimeSettings\AgentRuntimeSettingsService::applyToNewConversation()}):
+     *      written once, at creation; a delegation child carries its parent's. The effort resolver reads the default
+     *      effort and the ceiling from it; the model, the compaction trigger and the two switches were copied onto the
+     *      conversation where it held none of its own. Null = created without runtime settings: every default is the
+     *      package's or the configuration's.
+     */
+    public ?AgentRuntimeSettingsValues $runtimeSettingsStamp = null;
 
     /** Effective total step budget for one user turn (falls back to the global default when unset). */
     public function getMaxStepsPerTurn(int $globalDefault): int

@@ -10,6 +10,8 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Infrastructure\Services\DDDService;
 use Symfony\Component\Console\Attribute\AsCommand;
+use DDD\Domain\AI\Services\Connections\AgentConnectionDriveReleasesService;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoot;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -30,6 +32,8 @@ class AgentConnectionsSeedFakeCommand extends AgentConsoleCommand
         $this->addOption('accountId', null, InputOption::VALUE_REQUIRED, 'The account that owns the connection');
         $this->addOption('name', null, InputOption::VALUE_REQUIRED, 'The connection name', 'Test-Postfach');
         $this->addOption('level', null, InputOption::VALUE_REQUIRED, 'Level of every capability', AgentConnectionPermission::LEVEL_SEND_WITH_APPROVAL);
+        $this->addOption('connectionId', null, InputOption::VALUE_REQUIRED, 'Take this FAKE connection of the account (and give it --name) instead of finding one by name');
+        $this->addOption('driveRoots', null, InputOption::VALUE_REQUIRED, 'Drive items of the FAKE world released as roots, comma-separated ids (e.g. root-vertrieb,shared-marketing); roots not named are removed');
     }
 
     protected function executeConsoleWork(InputInterface $input, OutputInterface $output): int
@@ -56,6 +60,20 @@ class AgentConnectionsSeedFakeCommand extends AgentConsoleCommand
                     $agentConnection = $existingConnection;
                 }
             }
+            $connectionId = (int)$input->getOption('connectionId');
+            if ($connectionId > 0) {
+                $agentConnection = null;
+                foreach ($agentConnectionsService->findOfStage($accountId, false, AgentConnection::PROVIDER_FAKE)->getElements() as $existingConnection) {
+                    if ((int)$existingConnection->id === $connectionId) {
+                        $agentConnection = $existingConnection;
+                    }
+                }
+                if ($agentConnection === null) {
+                    $output->writeln("<error>No FAKE connection #$connectionId of account $accountId.</error>");
+                    return self::FAILURE;
+                }
+                $agentConnection->displayName = $name;
+            }
             if ($agentConnection === null) {
                 $agentConnection = $agentConnectionsService->createPendingConnection(AgentConnection::OWNERSHIP_ACCOUNT_GRANTED, AgentConnection::PROVIDER_FAKE, $accountId, $accountId, $name);
                 $agentConnection->externalAccountId = 'fake-' . $accountId;
@@ -67,10 +85,36 @@ class AgentConnectionsSeedFakeCommand extends AgentConsoleCommand
             foreach (AgentConnectionPermission::CAPABILITIES as $capability) {
                 $agentConnectionsService->setLevel($agentConnection, $capability, $level, $accountId);
             }
+            $driveRootsOption = $input->getOption('driveRoots');
+            if (is_string($driveRootsOption) && trim($driveRootsOption) !== '') {
+                $this->seedDriveRoots($agentConnection, array_values(array_filter(array_map('trim', explode(',', $driveRootsOption)), static fn (string $itemId): bool => $itemId !== '')), $accountId, $output);
+            }
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
         $output->writeln("FAKE connection #{$agentConnection->id} \"$name\" of account $accountId at $level.");
         return self::SUCCESS;
+    }
+
+    /**
+     * Makes exactly these FAKE drive items the connection's active roots (picker way): adds the missing ones and removes
+     * the ones not named, so a repeated seed leaves the same roots.
+     *
+     * @param string[] $itemIds
+     */
+    protected function seedDriveRoots(AgentConnection $agentConnection, array $itemIds, int $accountId, OutputInterface $output): void
+    {
+        /** @var AgentConnectionDriveReleasesService $driveReleasesService */
+        $driveReleasesService = DDDService::instance()->getService(AgentConnectionDriveReleasesService::class);
+        foreach ($driveReleasesService->findRootsOfConnection($agentConnection)->getElements() as $agentConnectionDriveRoot) {
+            $rootItemId = (string)($agentConnectionDriveRoot->itemId ?? '');
+            if ($rootItemId !== '' && !in_array($rootItemId, $itemIds, true)) {
+                $driveReleasesService->removeRoot($agentConnection, $rootItemId, $accountId);
+            }
+        }
+        foreach ($itemIds as $itemId) {
+            $driveReleasesService->addRoot($agentConnection, $itemId, $accountId, AgentConnectionDriveRoot::WAY_PICKER);
+        }
+        $output->writeln('Drive roots: ' . implode(', ', $itemIds) . '.');
     }
 }

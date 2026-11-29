@@ -11,7 +11,7 @@ use DDD\Domain\AI\Entities\Voice\AgentVoiceAccountRights;
 use DDD\Domain\AI\Services\Skills\AISkillFilesLintService;
 use DDD\Domain\AI\Services\Skills\AISkillsService;
 use DDD\Infrastructure\Services\DDDService;
-use DDD\Presentation\Mcp\Client\Voice\AgentVoiceCallsMCPPackage;
+use DDD\Presentation\Mcp\Client\Voice\AgentVoiceMCPPackage;
 use DDD\Tests\Agents\Voice\Support\AgentVoiceIntegrationTestCase;
 
 /**
@@ -58,7 +58,7 @@ class AgentVoiceSkillFileTest extends AgentVoiceIntegrationTestCase
     {
         $skillFrontmatterAndBody = AISkillsService::splitFrontmatter((string)file_get_contents(static::getSkillFile()));
 
-        static::assertSame(MCPPackage::findRequiredAccountRightNamesOfClass(AgentVoiceCallsMCPPackage::class), $skillFrontmatterAndBody->frontmatter['requiredAccountRights']);
+        static::assertSame(MCPPackage::findRequiredAccountRightNamesOfClass(AgentVoiceMCPPackage::class), $skillFrontmatterAndBody->frontmatter['requiredAccountRights']);
     }
 
     public function testTheSkillFileLintOfTheAgentPackageFindsNoProblem(): void
@@ -91,7 +91,7 @@ class AgentVoiceSkillFileTest extends AgentVoiceIntegrationTestCase
         $skillText = (string)file_get_contents(static::getSkillFile());
         $packageArgumentNames = [];
         $packageToolNames = [];
-        foreach (MCPPackageDocumentation::createFromClassName(AgentVoiceCallsMCPPackage::class)->functions as $toolDocumentation) {
+        foreach (MCPPackageDocumentation::createFromClassName(AgentVoiceMCPPackage::class)->functions as $toolDocumentation) {
             $packageToolNames[] = $toolDocumentation->name;
             $inputSchema = json_decode((string)json_encode($toolDocumentation->inputSchema->toObject(forPersistence: false)), true);
             array_push($packageArgumentNames, ...array_keys($inputSchema['properties'] ?? []));
@@ -135,7 +135,7 @@ class AgentVoiceSkillFileTest extends AgentVoiceIntegrationTestCase
 
     public function testASkillBoundToThePackageAloneIsNotOfferedWhileTheVoiceChannelIsOff(): void
     {
-        $packageBinding = [AISkill::AGENT_VOICE => [AgentVoiceCallsMCPPackage::class]];
+        $packageBinding = [AISkill::AGENT_VOICE => [AgentVoiceMCPPackage::class]];
 
         $this->declareAgentVoiceConfiguration(static::buildShippedAgentVoiceConfigurationWith(['enabled' => false]));
         static::assertSame([], AISkill::withoutUnavailablePackages($packageBinding));

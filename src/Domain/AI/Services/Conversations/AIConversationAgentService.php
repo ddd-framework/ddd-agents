@@ -76,6 +76,7 @@ use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
 use DDD\Domain\AI\Services\Mandates\AgentMandatesService;
 use DDD\Domain\AI\Services\Conversations\Purposes\AIConversationPurposesService;
+use DDD\Domain\AI\Services\Conversations\RuntimeSettings\AgentRuntimeSettingsService;
 use DDD\Domain\AI\Entities\Conversations\Messages\CompactionSettings;
 use DDD\Domain\AI\Entities\Conversations\Messages\ContextRetentionSettings;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
@@ -95,6 +96,7 @@ use DDD\Domain\AI\Services\Conversations\Eligibility\AgentAutomationEligibilityS
 use DDD\Domain\AI\Services\Skills\AISkillsService;
 use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Services\Decisions\AgentPreloadOutcomeRecorderService;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Domain\AI\Exceptions\AiBudgetExceededException;
 use DDD\Domain\AI\Exceptions\AIScopeNotEligibleException;
@@ -271,6 +273,8 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // A CALL conversation preloads the skills bound to its initiator — what a call needs is live from
             // the first delegated turn, without the model having to discover it from a spoken sentence.
             $agentSkillPreloadDecisionsService->preloadSkillsBoundToInitiatorType($conversation);
+            // The base skills every conversation starts with are loaded at the same shared entry.
+            $agentSkillPreloadDecisionsService->preloadBaseSkills($conversation);
             // A DELEGATION child never spawns children — the inline child path already ran without
             // threads, the async path offered `delegate`; one level of delegation everywhere (grandchildren escaped the
             // parent batch's timeout / cancellation and every run-associated activity count).
@@ -601,6 +605,13 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             $aIConversationDelegationNotificationsService->deliverLostNotificationsOfParent($conversation);
             $this->generateAgentReply($conversation, emitRealtimeSignal: true, asyncDelegations: true, runToken: $runToken, aiModelName: $conversation->aiModelNameOverride ?? null, compactAsync: true, agentRun: $agentRun);
 
+            // The owner stopped the turn while this worker drove it: the stop cleared the claim and wrote the turn's
+            // end itself. None of the follow-ups below is this worker's any more — a note for an owner message that
+            // arrived after the stop would start the stopped work again, a replay or a release would be refused.
+            if ($agentRun->lastLoopStopReason?->isClaimLost() === true && $this->endsWorkerOfTurnStoppedByOwner($conversation, $highestIndexBeforeTurn)) {
+                return;
+            }
+
             // Folded a settled batch's verdicts this turn → mark it FOLDED so it never re-triggers a fold.
             if ($settledUnfoldedBatchId !== null) {
                 $aIConversationDelegationBatchesService->markChildResultsReadByParent($settledUnfoldedBatchId);
@@ -783,6 +794,11 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             );
             $this->releaseAfterTurnFailure($agentRun, $conversation, $runToken, $runRelease);
         } catch (Throwable $turnError) {
+            // A claim lost to the owner's stop in a step after the loop (the loop itself ends silently): the stop has
+            // ended the turn, so this is no turn error. A claim lost to another worker keeps the path below.
+            if ($turnError instanceof AgentRunClaimLostException && $this->endsWorkerOfTurnStoppedByOwner($conversation, $highestIndexBeforeTurn)) {
+                return;
+            }
             $this->aiTrace('turn.error', ['conversationId' => $conversation->id ?? null, 'message' => $turnError->getMessage()]);
             // Exception mid-run, after the turn's first heartbeat. Every such error counts one
             // attempt — also after real progress: the release leaves the turn OWED (IDLE + the handover marker, status
@@ -909,6 +925,40 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         $yieldedInsteadOfFailing = $runRelease->finishesIntoDelegationBatch
             && $this->finishDelegationChild($conversation, $runToken, AIConversationRunState::FAILED, $aIConversationDelegationBatchesService, $agentRun);
         $this->applyRunRelease($agentRun, $conversation, $runToken, $runRelease, $yieldedInsteadOfFailing);
+    }
+
+    /**
+     * Whether this worker lost its run claim because the owner stopped the turn it drove
+     * ({@see AIConversationRunClaimsService::stopLiveTurn()}), told from the stop's own final row above the turn's
+     * start ({@see AIConversationRunClaimsService::wasTurnStoppedByOwnerBetweenMessageIndexes()}). When it did, the
+     * worker ends here: the stop wrote the turn's end, its release and its realtime signal, so the worker releases
+     * nothing, re-fires nothing and reports no error — one notice-level log line and one trace line say what happened.
+     * A claim lost to another worker (a reaper that took over a hung turn, a concurrent drive) answers false and keeps
+     * every existing path, including its error log. A failed read answers false as well: the existing path decides.
+     *
+     * @param AIConversation $conversation The conversation whose turn this worker drove
+     * @param int $highestIndexBeforeTurn The highest message index stored before the turn's drive began
+     * @return bool Whether the owner's stop ended the turn — the caller returns without a release
+     */
+    protected function endsWorkerOfTurnStoppedByOwner(AIConversation $conversation, int $highestIndexBeforeTurn): bool
+    {
+        /** @var AIConversationRunClaimsService $aIConversationRunClaimsService */
+        $aIConversationRunClaimsService = DDDService::instance()->getService(AIConversationRunClaimsService::class);
+        try {
+            if (!$aIConversationRunClaimsService->wasTurnStoppedByOwnerBetweenMessageIndexes($conversation, $highestIndexBeforeTurn + 1)) {
+                return false;
+            }
+        } catch (Throwable $stoppedTurnReadError) {
+            $this->aiTrace('turn.stoppedByOwner.readFailed', ['conversationId' => $conversation->id ?? null, 'error' => $stoppedTurnReadError->getMessage()]);
+            return false;
+        }
+        $aIConversationRunClaimsService->forgetRunTokenClaimedInThisProcess($conversation);
+        $this->aiTrace('turn.stoppedByOwner.workerEnded', ['conversationId' => $conversation->id ?? null]);
+        DDDService::instance()->getLogger()->notice(
+            'AIConversationAgentService: the owner stopped the turn of conversation ' . ($conversation->id ?? 'transient')
+            . ' while this worker drove it — the worker ends without a release (the stop ended the turn).'
+        );
+        return true;
     }
 
     /**
@@ -1378,11 +1428,16 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                 if ($runSettingsOverride !== null && $adminIsOperatingSession && ($runSettingsOverride->agentWireApi !== null || $runSettingsOverride->previousReasoningCarryOver !== null)) {
                     $runSettingsForValidation->applyOverride(RunSettingsOverride::fromValues(agentWireApi: $runSettingsOverride->agentWireApi, previousReasoningCarryOver: $runSettingsOverride->previousReasoningCarryOver) ?? new RunSettingsOverride(), null, new DateTime());
                 }
+                // without a model picked for this start the conversation runs on the default model of the environment's
+                // runtime settings, when an operator set one: the validation reads the model the conversation will run on
+                /** @var AgentRuntimeSettingsService $agentRuntimeSettingsService */
+                $agentRuntimeSettingsService = DDDService::instance()->getService(AgentRuntimeSettingsService::class);
+                $aiModelNameOfNewConversation = $aiModelName ?? $agentRuntimeSettingsService->findDefaultModelNameForNewConversations();
                 // a strategy taken from the global default follows the model's wire API (a Chat Completions model gets the swap)
                 $contextRetentionSettingsForNewConversation = ContextRetentionSettings::buildForNewConversation($contextRetentionSettings, $runSettings?->requestedSkillLoadingStrategy, $runSettings?->requestedRebuildEpochOnSituationChange, $runSettings?->requestedStateChangeDelivery,
-                    $aIConversationModelCallsService->resolveAgentWireApi($aiModelName, $runSettingsForValidation));
+                    $aIConversationModelCallsService->resolveAgentWireApi($aiModelNameOfNewConversation, $runSettingsForValidation));
                 $agentWireConfigurationForNewConversation = $aIConversationModelCallsService->resolveAgentWireConfigurationForNewConversation(
-                    $aiModelName,
+                    $aiModelNameOfNewConversation,
                     $runSettingsForValidation,
                     $contextRetentionSettingsForNewConversation
                 );
@@ -1476,6 +1531,11 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                 // skill-loading strategy alone (a later change of the global default never flips a running conversation).
                 $conversation->contextRetentionSettings = $contextRetentionSettingsForNewConversation;
                 $conversation->updatePartialIgnoringRights('contextRetentionSettings');
+                // the runtime settings of the environment once more: the run settings of this start replaced the ones
+                // the row was created with, and with them the stamp. Values this start set itself are kept.
+                /** @var AgentRuntimeSettingsService $agentRuntimeSettingsServiceForNewConversation */
+                $agentRuntimeSettingsServiceForNewConversation = DDDService::instance()->getService(AgentRuntimeSettingsService::class);
+                $agentRuntimeSettingsServiceForNewConversation->applyToNewConversation($conversation);
                 // AFTER the identity stamps: what a conversation is told about the past depends on its purpose
                 // and on whether a person is present.
                 $aIConversationsService->composeCreationSnapshots($conversation);
@@ -3153,6 +3213,8 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         }
         if ($runRelease->turnEndOutcome !== null) {
             $aIConversationTurnEventsService->recordTurnEndEventOfRun($agentRun, $conversation, $runToken, $runRelease->turnEndOutcome, $runRelease->turnEndRecordedLate);
+            // the outcome of an applied skill preload: did the turn call a tool of a preloaded skill (decision-stats "Preload outcomes (on)")
+            DDDService::instance()->getService(AgentPreloadOutcomeRecorderService::class)->recordPreloadOutcomeOfCurrentTurn($conversation, $runToken);
         }
         // a token-guarded release that wrote nothing (the claim was lost or already released — a second release after a
         // throw in an answered turn's follow-up) publishes no status: the row's owner, or the earlier release, already did

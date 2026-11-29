@@ -116,7 +116,7 @@ read of the chat traits, within its poll interval, and the same read states the 
 
 ## The agent's tools and skill
 
-`AgentVoiceCallsMCPPackage`, bound to the skill `Agent.Voice` (`config/app/AI/Skills/Agent/Voice.md`), requires the
+`AgentVoiceMCPPackage`, bound to the skill `Agent.Voice` (`config/app/AI/Skills/Agent/Voice.md`), requires the
 right `useVoice`:
 
 | Tool | Arguments | Answer |
@@ -126,7 +126,7 @@ right `useVoice`:
 | `getVoiceCalls` | `onlyRunning` | the calls of the signed-in account |
 
 The tools act on the signed-in account's calls only. The package is available only while voice can run
-(`AgentVoiceCallsMCPPackage::isAvailable()` asks `canVoiceRunHere()`), so the skill is offered to nobody otherwise.
+(`AgentVoiceMCPPackage::isAvailable()` asks `canVoiceRunHere()`), so the skill is offered to nobody otherwise.
 
 `startVoiceCall()` of `AgentVoiceCallStartsService`, in order: nothing for an agent space or account that takes no
 automation any more; a purpose only for a call in a NEW conversation; never while the owner is on a call with the

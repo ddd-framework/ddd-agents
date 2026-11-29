@@ -298,6 +298,29 @@ class AIConversationMessagesToolCallAndSubAgentRecordDatabaseTest extends Databa
         self::assertSame(0.0, $messagesService->findTotalCostInUsdOfConversation($this->buildConversation(999)));
     }
 
+    public function testTheTokensOfAConversationAreTheSumsOfItsRowsAndARunEndStoresThemAsNumbers(): void
+    {
+        $this->insertToolCallRow(611, 1, ['name' => 'readPage'], ['inputTokens' => 1000, 'outputTokens' => 200, 'cachedInputTokens' => 600]);
+        $this->insertToolCallRow(612, 2, ['name' => 'readPage'], ['inputTokens' => 500, 'outputTokens' => 100]);
+        $this->insertToolCallRow(self::DELEGATE_CALL_MESSAGE_ID, 3, ['toolCallId' => 'call_d', 'name' => DelegateTool::NAME, 'status' => AIConversationMessage::STATUS_RUNNING]);
+        $messagesService = $this->getMessagesService();
+
+        $tokens = $messagesService->findTotalTokensOfConversation($this->buildConversation(self::PARENT_CONVERSATION_ID));
+        self::assertSame([1500, 300, 600], [$tokens->inputTokens, $tokens->outputTokens, $tokens->cachedInputTokens]);
+        $noRows = $messagesService->findTotalTokensOfConversation($this->buildConversation(999));
+        self::assertSame([0, 0, 0], [$noRows->inputTokens, $noRows->outputTokens, $noRows->cachedInputTokens]);
+
+        self::assertTrue($messagesService->writeSubAgentRecordOfSpawn(self::DELEGATE_CALL_MESSAGE_ID, $this->buildSubAgentRecordWithQueuedRun(1, 201)));
+        self::assertTrue($messagesService->writeSubAgentRunStarted(self::DELEGATE_CALL_MESSAGE_ID, 1, DateTime::fromString('2026-03-04 05:06:07')));
+        self::assertTrue($messagesService->writeSubAgentRunEnded(
+            self::DELEGATE_CALL_MESSAGE_ID,
+            DelegationSubAgentRun::ended(1, DelegationSubAgentRun::STATUS_COMPLETED, DateTime::fromString('2026-03-04 05:07:00'), 'done', null, null, 0.0125, $tokens)
+        ));
+
+        $storedRun = $this->findStoredJsonColumn(self::DELEGATE_CALL_MESSAGE_ID, 'delegationResults')['subAgent']['runs']['1'];
+        self::assertSame([1500, 300, 600], [$storedRun['inputTokens'], $storedRun['outputTokens'], $storedRun['cachedInputTokens']], 'the tokens stay JSON numbers');
+    }
+
     public function testTheHarvestMarkerIsWrittenOnTheNamedRowsOnly(): void
     {
         $this->insertToolCallRow(601, 1, ['name' => 'readPage']);

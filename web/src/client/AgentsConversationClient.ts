@@ -25,6 +25,13 @@ import type {
   StartedConversation,
   StartedPurposeConversation,
 } from "../contract/conversation";
+import type {
+  ConversationContextComposition,
+  ConversationFileChangeDiff,
+  ConversationTurnStop,
+  ConversationTurnTraces,
+  ConversationTurnTracesOptions,
+} from "../contract/conversation-trace";
 
 /**
  * The conversation client port (one function per row of the table, derived from the chat
@@ -161,6 +168,29 @@ export interface AgentsConversationClient {
 
   /** The reconstructed request of a model call (the admin details panel). Optional. */
   getMessageSentPayload?: (conversationId: number, messageId: number) => Promise<ConversationMessageSentPayload>;
+
+  /**
+   * Stops the turn that runs in the conversation (`POST …/{id}/stop`): the server ends it after the step in flight,
+   * the conversation stays open for the owner's next message, and the run status turns idle through the live updates.
+   * The answer says whether a turn was stopped (false: none ran). Optional: without it the chat offers no stop.
+   */
+  stopTurn?: (conversationId: number) => Promise<ConversationTurnStop>;
+
+  /**
+   * What the agent did, turn by turn (`GET …/{id}/trace`): the newest turns without options, a window of turns, or the
+   * turns that changed after a message position (the read that follows a running turn). The server decides the level
+   * of detail the reader gets. Optional: without it a host shows no step rows.
+   */
+  getTurnTraces?: (conversationId: number, options?: ConversationTurnTracesOptions) => Promise<ConversationTurnTraces>;
+
+  /**
+   * What one model call was sent, by segment (`GET …/{id}/messages/{messageId}/contextComposition`; a debug read).
+   * Optional.
+   */
+  getMessageContextComposition?: (conversationId: number, messageId: number) => Promise<ConversationContextComposition>;
+
+  /** The whole stored diff of one file change (`GET …/fileChanges/{fileChangeId}/diff`). Optional. */
+  getFileChangeDiff?: (fileChangeId: number) => Promise<ConversationFileChangeDiff>;
 
   /**
    * Live updates: `onSignal` receives the conversation's signal as data, the first one right after the

@@ -13,12 +13,12 @@ npm install @mgamadeus/ddd-agents@~0.1.1 @types/google.maps@^3.55.0 apexcharts@^
 ```
 
 The second part is the peer set (React 19 assumed present). `@mgamadeus/ddd-admin-ui`, `@mgamadeus/ddd-web` and
-`lucide-react` are optional peers: only `/voice/admin` loads them.
+`lucide-react` are optional peers: only `/voice/admin` and `/admin` load them.
 `react-apexcharts` stays below 1.6.0: from 1.6.0 it needs apexcharts 4, the package draws with apexcharts 3.
 The agent skills come with the Composer package (`vendor/mgamadeus/ddd-agents/.claude/skills`), not with this one.
 
 Entries: `@mgamadeus/ddd-agents` (provider and setup), `/provider` (the provider alone), `/chat`, `/renderer`, `/widgets`, `/kit`, `/contract`,
-`/client`, `/client/testing`, `/preview`, `/image-render`, `/ui`, `/voice`, `/voice/admin`, and the stylesheet `@mgamadeus/ddd-agents/styles.css`
+`/client`, `/client/testing`, `/preview`, `/image-render`, `/ui`, `/voice`, `/voice/admin`, `/admin`, and the stylesheet `@mgamadeus/ddd-agents/styles.css`
 (import it once). Non-code files (widget documentation, preview fixtures, contracts, the node schema, the
 sandbox frame, SCSS tokens) are exported one subpath per file at their path below `src`. React 19 and the libraries listed under `peerDependencies` come from the application.
 
@@ -184,7 +184,8 @@ const uiClient = useAgentUIClient({
 Every interface text of the package goes through `AgentsEnvironment.texts.translate(key, replacements, context)`; the key
 is the English text with `%placeholders%`, `context` the plural category (`one` / `other`) where a count decides.
 `@mgamadeus/ddd-agents/i18n-keys.json` lists every key: `key`, `defaultText`, `placeholders`, `contexts`, `usedIn` (the
-source files). Set `texts` app-wide (`setAgentsEnvironment`) or per subtree (`<AgentsProvider environment={{ texts }}>`).
+source files). A counted text of the trace blocks has one key per form, each asked with its category
+(`%count% step` with `one`, `%count% steps` with `other`), so the English default reads right as it is. Set `texts` app-wide (`setAgentsEnvironment`) or per subtree (`<AgentsProvider environment={{ texts }}>`).
 
 ```ts
 setAgentsEnvironment({
@@ -194,7 +195,7 @@ setAgentsEnvironment({
 
 Icon-only buttons carry their accessible name through the same function (the composer's send button: `Send message`;
 the scroll-to-latest button beside it: `Scroll to the latest message`). In the package, `pnpm i18n-keys` rewrites the manifest from the sources; the build and the specs fail when it is stale. A
-key the generator cannot see as a literal is wrapped in `textKey("…")`. The admin screens of `/voice/admin` are the one
+key the generator cannot see as a literal is wrapped in `textKey("…")`. The admin screens of `/voice/admin` and `/admin` are the
 exception to the first sentence: they ask the text function of `@mgamadeus/ddd-admin-ui` (see there); the manifest lists
 their keys with their contexts.
 
@@ -214,7 +215,7 @@ their keys with their contexts.
 
 ## Drive file cards (`DriveFiles`)
 
-The widget `DriveFiles` (written by the tool `showDriveFiles`) shows files of a drive store as cards: name, type, size,
+The widget `DriveFiles` (written by the tool `showFiles`) shows files of a drive store as cards: name, type, size,
 date, a thumbnail, open (an office file opens its PDF twin of the same name, else it only downloads), download and a
 link to the file's place in the host's drive screen. The block names a store and references only; the cards are read
 through the source the host registers once, before the first chat:
@@ -287,6 +288,57 @@ conversation's layers (they go up to 10; the default uses 20) and an opaque back
 overflowing horizontally (`box-sizing: border-box`, the split clipped with `overflow: hidden`). The default chat starts its
 thread at the top of the pane (`--agents-chat-top-padding: 24px` on its chat area); a host with a top bar floating over
 the thread sets that variable on `[data-agents-chat-scroll]` or through its own `chatAreaClassName`.
+
+## The trace of a turn in the chat (`TurnTrace`)
+
+What the agent did between a message and its answer, as calm rows under the message that started the turn. `AgentChat`
+mounts the host's `TurnTrace` component after every turn-starting message (`AgentChatTurnTraceProps`: `conversationId`,
+`turnMessageId`, `phase` `"live"` | `"done"`, `isCompact`); `showsQueuedMessages` marks a message that waits behind the
+running turn. `ConversationTurnTrace` is the ready-made trace for that slot:
+
+```tsx
+const TurnTrace = (props: AgentChatTurnTraceProps) => (
+  <ConversationTurnTrace {...props} client={client} viewMode={viewMode} host={traceHost} isDebugAllowed={mayDebug}
+    onOpenContext={mayDebug ? openContextDialog : undefined} buildAnalysisHref={buildAnalysisHref} />
+);
+<AgentChat TurnTrace={TurnTrace} showsQueuedMessages … />
+```
+
+Pass one stable component (what changes comes through a context of the host), or every render mounts the traces anew.
+
+- **View modes** (`TraceViewMode`, switched with `TraceViewModeSwitch`; the host stores the choice). `summary`: one
+  line "12 steps · 48 s" that opens the steps. `normal`: the steps folded, each with its narrated line; a row opens to
+  its terminal, its file edits and its plain facts (tool, effect, state, time). `verbose` (only with `isDebugAllowed`,
+  else shown as `normal`; reads the trace at the `DEBUG` level): every step open to its details — tool names,
+  arguments and result (those of the real tool for a call through `call_tool`), a model call with its figures and
+  "Context of this call", a decision with its kind, status, result and what was sent and answered, a compaction, a
+  signal, a widget's payload, the loaded skills with their cause — and the turn's figures (`TurnMetaLine`). Decisions,
+  model calls, compactions and signals are verbose-only.
+- **While the turn runs** (`phase="live"`): the group stands open, steps arrive one line each, `RunStatusLine` shows
+  the clock and Stop, the task plan stands above (its items when the trace names them). A host that also shows an
+  activity ticker keeps one source of live step rows: the trace in `normal` and `verbose`, the ticker in `summary`.
+- **Reads.** All traces of a conversation share one `ConversationTraceLoader` (`getConversationTraceLoader`): the
+  turns on screen are read in windows, a live turn is followed with `afterMessageIndex`, a new message reads again.
+  A failed read renders nothing; the chat is never broken by its trace. `useConversationTraces` gives a pane beside
+  the chat the same turns (`collectTraceFileChangesByTurn`, `collectTraceBackgroundTasks`); `ConversationChildTrace`
+  reads the steps of a sub-agent when its row opens.
+- **Port functions** (optional members of `AgentsConversationClient`; the HTTP client has them, an adapter maps its
+  answers with `mapWireTurnTraces`, `mapWireFileChangeDiff`, `mapWireContextComposition`, `mapWireTurnStop` of `/client`):
+  `getTurnTraces(conversationId, { level, fromTurnNumber, limit, afterMessageIndex })`, `getFileChangeDiff(fileChangeId)`
+  (the whole diff of a change whose row carries none or only its start), `stopTurn(conversationId)` (Stop of the
+  status line; without it no button), `getMessageContextComposition(conversationId, messageId)` (the context ring).
+- **What a host supplies** (`TraceHostBindings`, all optional): `linkComponent`; `describeEntity` /
+  `buildEntityHref(argumentName, id)` for the chips of the records a step names; `describeMount(mountKind, mountName,
+  driveSpaceId)`; `formatCost`; `openFileInViewer` with `canOpenFileInViewer`; `buildChildConversationHref` or
+  `openChildConversation`; `buildSandboxHref(conversationId, { path?, fileChangeId? })` — the screen of the
+  conversation's sandbox: linked from the head of a turn that ran a command or changed a file and from every changed
+  file (`FileEditBlock`, `ChangedFilesPane`); `openModelCallContext(messageId)` (default: `onOpenContext`) for
+  "Context of this call", called with `modelCall.contextMessageId`; `renderStepExtras`. Beside them on
+  `ConversationTurnTrace`: the debug gate `isDebugAllowed`, `viewMode`, `onOpenContext(messageId)` ("What the model
+  saw" on the turn's figures) and `buildAnalysisHref(conversationId, turnMessageId)` ("Open in analysis").
+
+The step fields follow the server's trace (`contract/conversation-trace.ts`); every field is optional on the wire, so a
+server that sends less shows less: a decision known only by its stored event still names its site and status.
 
 ## Voice (`/voice`, `/voice/admin`)
 
@@ -395,7 +447,7 @@ not.
 ### The admin screens of the calls (`/voice/admin`)
 
 The calls an administrator may read, on the blocks of `@mgamadeus/ddd-admin-ui`: the RTK Query client of the admin
-call routes (`AdminAgentVoiceCallsTrait`) and two screens. This is the one entry that loads the optional peers
+call routes (`AdminAgentVoiceCallsTrait`) and two screens. This entry and `/admin` are the two that load the optional peers
 `@mgamadeus/ddd-admin-ui` (≥ 0.7.0), `@mgamadeus/ddd-web` (≥ 0.13.0) and `lucide-react`; an application that uses the
 other entries installs none of them (`boundary.json` names the three for this entry, `scripts/check-package.mjs` fails
 the build when another entry loads one).
@@ -449,6 +501,86 @@ export const agentVoiceAdminApi = createAgentVoiceAdminApi({ baseApi: adminApi, 
 - The screens need `AdminUiProvider` above them and Tailwind scanning
   `node_modules/@mgamadeus/ddd-agents/dist/voice-admin.js`. They use neither the package stylesheet nor
   `AgentVoiceCallProvider`.
+
+## The agent's admin views (`/admin`)
+
+What an administrator reads about the agent, on the blocks of `@mgamadeus/ddd-admin-ui`: the context of one model call
+(what the request was made of, in tokens), the request body as it was sent, and the skill catalog (what every skill,
+tool package and tool adds to a turn). Like `/voice/admin` the entry loads the optional peers `@mgamadeus/ddd-admin-ui`,
+`@mgamadeus/ddd-web` and `lucide-react`, needs `AdminUiProvider` above it and translates through the admin UI's text
+function (`useTranslate().t`, the marker `m`); its keys are in `i18n-keys.json` with `usedIn` below `src/admin/` and the
+contexts `agent-context`, `detail-view`, `payload-view`, `skill-catalog`, `tool-schema`, `tool-schema-part`. Tailwind
+has to scan `node_modules/@mgamadeus/ddd-agents/dist/admin.js`.
+
+```tsx
+import {
+  AgentSkillCatalogScreen,
+  ContextCompositionPanel,
+  SentPayloadPanel,
+  createAgentInspectContextApi,
+  createAgentSkillCatalogApi,
+} from "@mgamadeus/ddd-agents/admin";
+
+export const agentInspectContextApi = createAgentInspectContextApi({ baseApi: adminApi, apiPrefix: "/api/admin/ai/conversations" });
+export const agentSkillCatalogApi = createAgentSkillCatalogApi({ baseApi: adminApi, apiPrefix: "/api/admin/ai/skillCatalog" });
+
+<ContextCompositionPanel api={agentInspectContextApi} conversationId={conversationId} messageId={messageId} showCompactionThreshold />;
+<SentPayloadPanel api={agentInspectContextApi} conversationId={conversationId} messageId={messageId} comparableMessages={otherModelCalls} />;
+<AgentSkillCatalogScreen api={agentSkillCatalogApi} selectedToolName={toolName} onSelectTool={setToolName} />;
+```
+
+**Context of a model call**
+
+- `createAgentInspectContextApi({ baseApi, apiPrefix })` injects two queries (once per base api and prefix):
+  `useContextCompositionQuery({ conversationId, messageId })` on
+  `GET <prefix>/{conversationId}/messages/{messageId}/contextComposition` → `{ contextComposition, compactionThreshold? }`
+  and `useSentPayloadQuery({ conversationId, messageId })` on `…/sentPayload` → `{ payload, isStoredPayload }` (the
+  routes of `AdminAgentConversationsInspectTrait`). `createStaticAgentInspectContextApi({ contextComposition?,
+  sentPayload? })` answers fixed data for reviews and tests.
+- `ContextCompositionPanel` (`api`, `conversationId`, `messageId`, `showCompactionThreshold?`, `renderMarkdown?`): a
+  segmented bar with one part per structural segment (system parts, tool schema blocks) and one part per role of the
+  message tail (user messages, assistant replies, tool calls, tool results, signals; `×N` in the legend), a legend with
+  tokens and shares, the line "N segments (M raw messages) · ≈T tokens", the mark "Reconstructed" or "As sent", and
+  "View whole context". A click on a part or a legend entry opens its segments in a dialog: formatted (Markdown through
+  `renderMarkdown`, else the admin UI's `MarkdownPreview` in its untrusted pipeline; a text that parses as a JSON object
+  or array as a tree), raw, and copy. `showCompactionThreshold` adds the conversation's compaction threshold above the
+  bar (threshold, where it comes from, how full the context is, whether compaction is due).
+- A segment is labelled by the `label` the backend sends; without one the panel builds the label from the segment's
+  type and provenance (`AGENT_CONTEXT_SEGMENT_TYPE_LABELS`, one entry per case of the backend's segment type enum). A
+  type the package does not know yet shows under its own name in the family of the signals.
+- Colours: every segment type belongs to one of ten families (`AGENT_CONTEXT_SEGMENT_TYPE_FAMILIES`); a family has one
+  fill slot of `SERIES_FILL_CLASS_NAMES`, neighbours of one family step through its three strengths. The slots read the
+  host's categorical chart colours `--series-1` … `--series-8` and fall back to the admin UI's colour roles where a host
+  defines none; text never wears a series colour.
+- `SentPayloadPanel` (`api`, `conversationId`, `messageId`, `comparableMessages?: { messageId, label }[]`,
+  `defaultMode?`, `defaultComparedMessageId?`): the request body as a JSON tree or as text, with copy, and the mark
+  "Stored payload" or "Rebuilt payload". With `comparableMessages` it offers a line diff against the payload of another
+  model call (lines only in this call are removed lines, lines only in the other one added lines; unchanged runs fold).
+  A payload may arrive as an object or as JSON text.
+
+**Skill catalog**
+
+- `createAgentSkillCatalogApi({ baseApi, apiPrefix })` injects three queries: `useSkillCatalogQuery()` on
+  `GET <prefix>/skills` → `{ catalog }`, `useSkillToolDocumentationQuery({ toolName })` on
+  `GET <prefix>/tools/{toolName}` → `{ documentation }` and `useSkillSharedBlocksQuery()` on `GET <prefix>/sharedBlocks`
+  → `{ sharedBlocks }` (the routes of `AdminAgentSkillCatalogTrait`). `createStaticAgentSkillCatalogApi({ skills?,
+  tool?, sharedBlocks? })` answers fixed data.
+- `AgentSkillCatalogScreen` (`api`, `title?`, `description?`, `headerActions?`, `selectedToolName?`, `onSelectTool?`,
+  `renderMarkdown?`): the totals (general, purpose-bound, all), the general skills by namespace group (collapsible, the
+  ungrouped ones last), the purpose-bound skills by purpose (with what the purpose preloads and may load), per skill its
+  catalog line, total and a two-colour bar (instructions, tool definitions), its packages and tools, sub-skills nested
+  under their root, a search over skills, packages and tools, the shared blocks, and a side sheet per tool: token
+  breakdown (description, each parameter, envelope, `$defs`), the parameter table and the wire schema as the model
+  receives it. With `selectedToolName` and `onSelectTool` the host keeps the open tool (in the URL, for example).
+- The keyed maps of the answer (`parameters`, `defs`, `variants`) may arrive as an object or, when empty, as `[]`;
+  `parameterTokens: [{ name, tokens }]` is read when present. The pure helpers (`buildSkillNamespaceSections`,
+  `buildSkillPurposeSections`, `filterSkillTreeRows`, `buildSkillToolTokenParts`, `buildSkillToolParameterRows`, …) are
+  exported for hosts that draw their own view.
+
+**Generic blocks** (no agent in them; candidates for `@mgamadeus/ddd-admin-ui`): `ProportionBar` with
+`computeProportionShares`, `JsonTree`, `CodeBlock`, `DetailModal`, `Disclosure`, `TokenFigure`, `LineDiffView` with
+`diffLines` (a line diff by longest common subsequence; above `maximumCells` it lists removed then added lines and says
+so) and `foldEqualLines`.
 
 ## Stylesheet and theme
 

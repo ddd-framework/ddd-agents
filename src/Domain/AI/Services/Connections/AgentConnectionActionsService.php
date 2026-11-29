@@ -111,7 +111,10 @@ class AgentConnectionActionsService extends EntitiesService
         }
     }
 
-    /** Outward steps DONE since `$since` */
+    /**
+     * Outward steps DONE since `$since`, the base of the agent's send limits: a step a person triggered in a
+     * management screen (tool name `person.*`, {@see AgentConnectionOperation::PERSON_TOOL_NAME_PREFIX}) never counts
+     */
     public function countOutwardDoneSince(int $agentConnectionId, DateTime $since): int
     {
         DDDService::instance()->deactivateEntityRightsRestrictions();
@@ -123,6 +126,7 @@ class AgentConnectionActionsService extends EntitiesService
                 ->andWhere("$alias.agentConnectionId = :agentConnectionId")->setParameter('agentConnectionId', $agentConnectionId)
                 ->andWhere("$alias.operation IN (:outwardOperations)")->setParameter('outwardOperations', AgentConnectionAction::OUTWARD_OPERATIONS)
                 ->andWhere("$alias.outcome = :done")->setParameter('done', AgentConnectionAction::OUTCOME_DONE)
+                ->andWhere("($alias.toolName IS NULL OR $alias.toolName NOT LIKE :personToolNames)")->setParameter('personToolNames', AgentConnectionOperation::PERSON_TOOL_NAME_PREFIX . '%')
                 ->andWhere("$alias.created >= :since")->setParameter('since', $since);
             return (int)$queryBuilder->getQuery()->getSingleScalarResult();
         } finally {

@@ -47,6 +47,8 @@ import { type ActivityTicker, type ActivityTickerTurn, useActivityTicker } from 
 import { useConversationActivity } from "./use-conversation-activity";
 import { useConversationLiveUpdates } from "./use-conversation-live-updates";
 import { CONVERSATION_MESSAGE_PAGE_SIZE, useConversationMessagePages } from "./use-conversation-message-pages";
+import { findTurnsInFlight, isTurnInitiatorMessage } from "./turn-initiators";
+import { QueuedMessageChip } from "../trace/QueuedMessageChip";
 import { useConversationScrollJump } from "./use-conversation-scroll-jump";
 import { useConversationSignals } from "./use-conversation-signals";
 import {
@@ -86,6 +88,17 @@ export interface AgentChatAssistantAvatarProps {
 /** What the host's activity history under a message gets: the finished turn that message started, if any. */
 export interface AgentChatActivityHistoryProps {
   turn: ActivityTickerTurn | null;
+}
+
+/** What the host's trace of one turn gets (`TurnTrace`): the message that started the turn and where the turn stands. */
+export interface AgentChatTurnTraceProps {
+  conversationId: number;
+  /** The message that may have started a turn: the owner's message or a signal that owes work. */
+  turnMessageId: number | string;
+  /** live = the turn this message started runs right now; done = it ended (or the message started none). */
+  phase: "live" | "done";
+  /** The chat is the compact side panel: the trace takes its narrow form. */
+  isCompact: boolean;
 }
 
 /** What a host does with the composer of a mounted chat (`AgentChat`'s `composerRef`). */
@@ -198,6 +211,18 @@ export interface AgentChatControllerProps {
   ContentOverlay?: ComponentType<AgentChatActivityProps>;
   /** The kept activity lines under the message that started a turn (with `keepActivityHistoryAfterAnswer`). */
   ActivityHistory?: ComponentType<AgentChatActivityHistoryProps>;
+  /**
+   * The trace of a turn (its step rows), between the message that started the turn and the answer. Mounted once after
+   * every message that can start a turn (the owner's messages and the signals that owe work), for turns read from the
+   * history as for turns watched live; the component reads the turn's trace by `turnMessageId` and renders nothing for
+   * a message that started none. When given it stands in place of `ActivityHistory`. Default: none.
+   */
+  TurnTrace?: ComponentType<AgentChatTurnTraceProps>;
+  /**
+   * Marks the owner's messages sent while a turn runs as queued (`QueuedMessageChip` under the message) until the turn
+   * ends: the agent reads them after its current step. Default false.
+   */
+  showsQueuedMessages?: boolean;
   /** Rendered inside the chat's widget provider (the host's canvas syncs). */
   children?: ReactNode;
   /**
@@ -292,6 +317,8 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
     AssistantAvatar,
     ContentOverlay,
     ActivityHistory,
+    TurnTrace,
+    showsQueuedMessages = false,
     children,
     disableSplitView = false,
     hostHasCanvasSurface = !disableSplitView,
@@ -717,15 +744,53 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
     return [startingIdeasMessage];
   }, [showsStartingIdeas, startingIdeasMarkdown, messages]);
 
-  const renderActivityHistoryAfterMessage = useCallback(
-    (message: ChatMessage) =>
-      ActivityHistory ? (
-        <ActivityHistory
-          turn={typeof message.id === "number" ? (activityHistoryByTurnMessageId.get(message.id) ?? null) : null}
-        />
-      ) : null,
-    [ActivityHistory, activityHistoryByTurnMessageId],
+  // The turn in flight and the owner's messages queued behind it (the trace's phase, the queued chips).
+  // The activity read's turn counts only while that read says its turn runs: after the turn ended it still names the
+  // old turn until the next one is known, and the owner's next message would read as queued behind it.
+  const namedLiveTurnMessageId = activityRunning ? (activityTurnMessageId ?? null) : null;
+  const turnsInFlight = useMemo(
+    () => findTurnsInFlight(messages, isTurnRunning, namedLiveTurnMessageId),
+    [messages, isTurnRunning, namedLiveTurnMessageId],
   );
+  const hasTurnTraceSlot = TurnTrace !== undefined && liveConversationId !== undefined;
+  const showsKeptActivityHistory = keepActivityHistoryAfterAnswer && ActivityHistory !== undefined && TurnTrace === undefined;
+
+  // What stands right after a message: the trace of the turn it started (or the kept activity lines of a host without
+  // a trace), and the queued mark of an owner message the running turn has not read yet.
+  const renderAfterMessage = useCallback(
+    (message: ChatMessage) => {
+      // A message queued behind the running turn has started no turn yet: no trace, and the queued mark when asked for.
+      const isQueued = turnsInFlight.queuedMessages.includes(message);
+      const turnTrace =
+        TurnTrace && liveConversationId !== undefined && message.id != null && !isQueued && isTurnInitiatorMessage(message) ? (
+          <TurnTrace
+            conversationId={liveConversationId}
+            turnMessageId={message.id}
+            phase={message.id === turnsInFlight.liveTurnMessageId ? "live" : "done"}
+            isCompact={isCompact}
+          />
+        ) : null;
+      const activityHistory =
+        showsKeptActivityHistory && ActivityHistory ? (
+          <ActivityHistory
+            turn={typeof message.id === "number" ? (activityHistoryByTurnMessageId.get(message.id) ?? null) : null}
+          />
+        ) : null;
+      if (!isQueued) return turnTrace ?? activityHistory;
+      return showsQueuedMessages ? <QueuedMessageChip isCompact={isCompact} /> : null;
+    },
+    [
+      ActivityHistory,
+      TurnTrace,
+      activityHistoryByTurnMessageId,
+      isCompact,
+      liveConversationId,
+      showsKeptActivityHistory,
+      showsQueuedMessages,
+      turnsInFlight,
+    ],
+  );
+  const rendersAfterMessages = hasTurnTraceSlot || showsKeptActivityHistory || showsQueuedMessages;
 
   const unansweredWidgetMessageId = useMemo(() => findUnansweredWidgetMessageId(messages ?? []), [messages]);
   const renderAssistantAvatar = useCallback(
@@ -786,8 +851,8 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
                 // The input never locks while the agent works: a message posted mid-turn is answered in the next turn.
                 allowSendWhileAiThinking
                 thinkingIndicator={<ThinkingIndicator {...activityProps} />}
-                // Only while the history is kept: otherwise every row would carry an empty history slot.
-                renderAfterMessage={keepActivityHistoryAfterAnswer ? renderActivityHistoryAfterMessage : undefined}
+                // Only with something to stand there: otherwise every row would carry an empty slot.
+                renderAfterMessage={rendersAfterMessages ? renderAfterMessage : undefined}
                 renderAssistantAvatar={AssistantAvatar ? renderAssistantAvatar : undefined}
                 hideAssistantMeta
                 userMessageTheme="dark"

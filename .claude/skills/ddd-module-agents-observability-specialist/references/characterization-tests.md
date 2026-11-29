@@ -10,7 +10,7 @@ wire schemas, purposes, HTTP MCP bundles — under the application's own contain
 names the value that changed by its path, not a file hash:
 
 ```
-~ packages → AgentTaskSchedulesMCPPackage → tools → getTaskSchedules → description: "#… (880 characters)" => "#… (899 characters)"
+~ packages → AgentTasksMCPPackage → tools → getTaskSchedules → description: "#… (880 characters)" => "#… (899 characters)"
 ```
 
 The package pins its own surface with the same hook and ships it (`agent-package-surface.json` beside the class). An

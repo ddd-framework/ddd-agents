@@ -122,6 +122,7 @@ rings it after every client tool request, so a host override keeps working; move
 | a row the turn wrote, once committed (`AIConversationMessagePublicationService`) | running |
 | the run is released | the release's status — only when the release wrote the row (`AIConversationRunClaimsService::releaseRun()` returned true); a release that lost its claim publishes nothing, the row's owner already did |
 | a run is cancelled (`AIConversationRunClaimsService::cancelLiveRun()`), after the commit | cancelled |
+| the owner stops the running turn (`AIConversationRunClaimsService::stopLiveTurn()`), after the commit | idle — the stop's final row is stored, so a client that reads on the ping finds it |
 
 A publish after commit matters: a client that reads on the ping must find the row. A signal that owes no work (a render
 report) publishes nothing and resumes nothing.
@@ -131,6 +132,12 @@ report) publishes nothing and resumes nothing.
 `AIConversationRealtimeSignalService::STATUS_RUNNING`, `STATUS_IDLE`, `STATUS_FAILED`, `STATUS_CANCELLED` — lowercase
 wire values, distinct from the run-state enum of the conversation. A client may read `cancelled` like `idle`: nothing
 runs any more.
+
+After a stop exactly one signal goes out, and it is the stop's: the worker that drove the stopped turn has lost its
+claim, its release writes nothing and therefore publishes nothing. A client needs no status of its own for a stop — it
+reads `idle`, loads the new rows and finds the assistant text that says the turn was stopped
+(`AIConversationMessage::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER` on the row). A row the stopped worker had published
+before the stop stays; nothing it would have written after it arrives.
 
 ## Activity lines
 

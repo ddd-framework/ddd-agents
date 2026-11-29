@@ -83,6 +83,18 @@ class AISkillCatalogTotals extends ValueObject
     /** @var int Σ of the purpose-bound skills' totals (each counted once). */
     public int $purposeBoundSumOfSkillTotals = 0;
 
+    /** @var int Base skills: pinned into every conversation, without a catalog line (not in {@see $rootCatalogTokens}). */
+    public int $baseSkillCount = 0;
+
+    /** @var int Distinct tools of the base skills. */
+    public int $baseToolCount = 0;
+
+    /** @var int Σ of the base skills' `.md` instruction blocks. */
+    public int $baseInstructionTokens = 0;
+
+    /** @var int Σ of the base skills' totals (instruction block + tool definitions): part of every conversation's base load. */
+    public int $baseSkillTokens = 0;
+
     /** @var int Distinct purposes at least one purpose-bound skill is offered under. */
     public int $purposeCount = 0;
 
@@ -128,6 +140,9 @@ class AISkillCatalogTotals extends ValueObject
         $this->generalInstructionTokens = 0;
         $this->generalSumOfSkillTotals = 0;
         $this->rootCatalogTokens = 0;
+        $this->baseSkillCount = 0;
+        $this->baseSkillTokens = 0;
+        $this->baseInstructionTokens = 0;
         $this->purposeBoundRootSkillCount = 0;
         $this->purposeBoundSubSkillCount = 0;
         $this->purposeBoundCatalogTokens = 0;
@@ -135,7 +150,15 @@ class AISkillCatalogTotals extends ValueObject
         $this->purposeBoundSumOfSkillTotals = 0;
         $generalToolNames = [];
         $purposeBoundToolNames = [];
+        $baseToolNames = [];
         foreach ($entries as $entry) {
+            if ($entry->isBaseSkill) {
+                // pinned from the start: no catalog line, its whole footprint is base load
+                $this->baseSkillCount++;
+                $this->baseSkillTokens += $entry->total;
+                $this->baseInstructionTokens += $entry->instructionTokens;
+                $baseToolNames = array_merge($baseToolNames, $entry->getToolNames());
+            }
             if ($entry->isPurposeBound) {
                 if ($entry->isSubSkill) {
                     $this->purposeBoundSubSkillCount++;
@@ -152,7 +175,9 @@ class AISkillCatalogTotals extends ValueObject
                 $this->generalSubSkillCount++;
             } else {
                 $this->generalRootSkillCount++;
-                $this->rootCatalogTokens += $entry->catalogLineTokens;
+                if (!$entry->isBaseSkill) {
+                    $this->rootCatalogTokens += $entry->catalogLineTokens;
+                }
             }
             $this->generalInstructionTokens += $entry->instructionTokens;
             $this->generalSumOfSkillTotals += $entry->total;
@@ -160,6 +185,7 @@ class AISkillCatalogTotals extends ValueObject
         }
         $this->generalToolCount = count(array_unique($generalToolNames));
         $this->purposeBoundToolCount = count(array_unique($purposeBoundToolNames));
+        $this->baseToolCount = count(array_unique($baseToolNames));
         $this->purposeCount = $purposeCount;
     }
 }

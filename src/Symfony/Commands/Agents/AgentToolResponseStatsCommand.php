@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace DDD\Symfony\Commands\Agents;
 
+use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentToolResponseStat;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentToolResponseStats;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
+use DDD\Domain\AI\Services\Conversations\ControlPanel\AgentConversationPopulationService;
 use DDD\Domain\Common\Entities\Charts\TimeInterval;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
+use ReflectionClass;
+use ReflectionMethod;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\Table;
@@ -60,7 +66,9 @@ class AgentToolResponseStatsCommand extends AgentConsoleCommand
             ->addOption('tool', null, InputOption::VALUE_REQUIRED, 'Drill down into ONE tool: its largest single responses')
             ->addOption('samples', null, InputOption::VALUE_REQUIRED, 'How many largest responses to list with --tool', '20')
             ->addOption('message', null, InputOption::VALUE_REQUIRED, 'Dump ONE tool-call message\'s full arguments + result payload')
-            ->addOption('head', null, InputOption::VALUE_REQUIRED, 'With --message: print only the first N chars of the result (default: full)');
+            ->addOption('head', null, InputOption::VALUE_REQUIRED, 'With --message: print only the first N chars of the result (default: full)')
+            ->addOption('without-evals', null, InputOption::VALUE_NONE, 'Only the conversations of this environment without evaluation runs (the population the admin figures count)')
+            ->addOption('by-package', null, InputOption::VALUE_NONE, 'Totals per bound MCP package (a tool counts for the package that declares it) instead of per tool');
     }
 
     protected function liftsEntityRightsRestrictions(): bool
@@ -110,7 +118,13 @@ class AgentToolResponseStatsCommand extends AgentConsoleCommand
 
         $aiConversationMessagesService = $this->getAIConversationMessagesService();
         try {
-            $agentToolResponseStats = $aiConversationMessagesService->findToolResponseStats($rangeFrom, $rangeTo);
+            $populationScope = null;
+            if ($input->getOption('without-evals')) {
+                /** @var AgentConversationPopulationService $agentConversationPopulationService */
+                $agentConversationPopulationService = DDDService::instance()->getService(AgentConversationPopulationService::class);
+                $populationScope = $agentConversationPopulationService->resolveScopeOfCurrentEnvironment($rangeFrom, $rangeTo);
+            }
+            $agentToolResponseStats = $aiConversationMessagesService->findToolResponseStats($rangeFrom, $rangeTo, $populationScope);
         } catch (Throwable $throwable) {
             $output->writeln('<error>Tool-size aggregation failed — are the virtual* tool-size columns applied on this database? ' . $throwable->getMessage() . '</error>');
             return Command::FAILURE;
@@ -126,6 +140,10 @@ class AgentToolResponseStatsCommand extends AgentConsoleCommand
             return Command::FAILURE;
         }
         $toolResponseStats = $agentToolResponseStats->getStatsSortedByMeasure($orderBy);
+        if ($input->getOption('by-package')) {
+            $this->printPackageTotals($toolResponseStats, $rankingRowLimit, $output);
+            return Command::SUCCESS;
+        }
 
         $rankingTable = new Table($output);
         $rankingTable->setHeaders(['#', 'tool', 'calls', 'Ø chars', 'Ø tok', 'max chars', 'max tok', 'Σ chars', 'Σ tok']);
@@ -148,6 +166,65 @@ class AgentToolResponseStatsCommand extends AgentConsoleCommand
         }
         $output->writeln('<fg=gray>drill down: --tool=<name> · sort: --order-by=avg|max|sum|calls</>');
         return Command::SUCCESS;
+    }
+
+    /**
+     * The totals per bound package: calls and result characters of its tools summed, the tools no bound package
+     * declares (renamed, removed, meta tools) under "(no bound package)".
+     *
+     * @param AgentToolResponseStat[] $toolResponseStats
+     */
+    protected function printPackageTotals(array $toolResponseStats, int $rankingRowLimit, OutputInterface $output): void
+    {
+        $packageNameByToolName = [];
+        foreach (AISkill::getPackageClassesBySkillName() as $packageClasses) {
+            foreach ($packageClasses as $packageClass) {
+                if (!class_exists($packageClass)) {
+                    continue;
+                }
+                foreach ((new ReflectionClass($packageClass))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+                    if ($method->getAttributes(MCPTool::class) !== []) {
+                        $packageNameByToolName[$method->getName()] ??= (new ReflectionClass($packageClass))->getShortName();
+                    }
+                }
+            }
+        }
+        $totalsByPackageName = [];
+        foreach ($toolResponseStats as $toolResponseStat) {
+            $packageName = $packageNameByToolName[$toolResponseStat->toolName] ?? '(no bound package)';
+            $totalsByPackageName[$packageName] ??= ['calls' => 0, 'chars' => 0, 'maxChars' => 0, 'tools' => 0];
+            $totalsByPackageName[$packageName]['calls'] += $toolResponseStat->callCount;
+            $totalsByPackageName[$packageName]['chars'] += $toolResponseStat->sumResultChars;
+            $totalsByPackageName[$packageName]['maxChars'] = max($totalsByPackageName[$packageName]['maxChars'], $toolResponseStat->maxResultChars);
+            $totalsByPackageName[$packageName]['tools']++;
+        }
+        uasort($totalsByPackageName, [static::class, 'comparePackageTotalsByCalls']);
+        $packageTable = new Table($output);
+        $packageTable->setHeaders(['#', 'package', 'tools called', 'calls', 'Ø tok', 'max tok', 'Σ tok']);
+        $rowIndex = 0;
+        foreach (array_slice($totalsByPackageName, 0, $rankingRowLimit, true) as $packageName => $packageTotals) {
+            $packageTable->addRow([
+                ++$rowIndex,
+                $packageName,
+                $packageTotals['tools'],
+                number_format($packageTotals['calls']),
+                number_format($this->estimatedTokensOf($packageTotals['calls'] > 0 ? intdiv($packageTotals['chars'], $packageTotals['calls']) : 0)),
+                number_format($this->estimatedTokensOf($packageTotals['maxChars'])),
+                number_format($this->estimatedTokensOf($packageTotals['chars'])),
+            ]);
+        }
+        $packageTable->render();
+    }
+
+    /**
+     * The order of the package totals: most calls first.
+     *
+     * @param array<string, int> $leftPackageTotals
+     * @param array<string, int> $rightPackageTotals
+     */
+    public static function comparePackageTotalsByCalls(array $leftPackageTotals, array $rightPackageTotals): int
+    {
+        return $rightPackageTotals['calls'] <=> $leftPackageTotals['calls'];
     }
 
     /**

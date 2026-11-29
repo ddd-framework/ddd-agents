@@ -14,7 +14,7 @@ use DDD\Domain\AI\Services\Voice\Live\OpenAILiveVoiceProviderAdapter;
 use DDD\Domain\AI\Services\Voice\SessionWorker\AgentLiveVoiceSessionsService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Modules\Agents\AgentsModule;
-use DDD\Presentation\Mcp\Client\Voice\AgentVoiceCallsMCPPackage;
+use DDD\Presentation\Mcp\Client\Voice\AgentVoiceMCPPackage;
 use DDD\Tests\Agents\Support\PackageTestAutoloader;
 use DDD\Tests\Agents\Support\TestContainerRegistry;
 use DDD\Tests\Agents\Support\UnitTestCase;
@@ -116,14 +116,14 @@ class VoiceWithoutSessionWorkerLibraryTest extends UnitTestCase
         $agentVoiceCallAdmissionService = DDDService::instance()->getService(AgentVoiceCallAdmissionService::class);
 
         self::assertFalse($agentVoiceCallAdmissionService->canVoiceRunHere(), 'switched off is the default');
-        self::assertFalse(AgentVoiceCallsMCPPackage::isAvailable());
+        self::assertFalse(AgentVoiceMCPPackage::isAvailable());
 
         $this->configValuesBeforeTheTest = AgentVoiceTestConfiguration::declareAgentVoiceConfiguration(AgentVoiceTestConfiguration::buildSwitchedOnConfiguration());
 
         self::assertTrue($agentVoiceCallAdmissionService->canVoiceRunHere());
         self::assertFalse($agentVoiceCallAdmissionService->isVoiceSwitchedOnWithoutSessionWorkerLibrary());
-        self::assertTrue(AgentVoiceCallsMCPPackage::isAvailable());
-        $voiceSkillBinding = [AISkill::AGENT_VOICE => [AgentVoiceCallsMCPPackage::class]];
+        self::assertTrue(AgentVoiceMCPPackage::isAvailable());
+        $voiceSkillBinding = [AISkill::AGENT_VOICE => [AgentVoiceMCPPackage::class]];
         self::assertSame($voiceSkillBinding, AISkill::withoutUnavailablePackages($voiceSkillBinding));
     }
 

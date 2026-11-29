@@ -11,4 +11,8 @@ class AdminAgentConnectionDriveRootsGetRequestDto extends RequestDto
 {
     #[Parameter(in: Parameter::PATH, required: true)]
     public int $connectionId;
+
+    /** @var bool Also the roots that ended (revoked by a person, lost at the provider) and the releases taken back */
+    #[Parameter(in: Parameter::QUERY, required: false)]
+    public bool $includeRevoked = true;
 }

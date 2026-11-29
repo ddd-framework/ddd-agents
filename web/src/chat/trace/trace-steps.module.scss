@@ -1,0 +1,976 @@
+// The step rows of a turn's trace and the small blocks around them: the fold of a turn's steps, a step's detail, the
+// thinking row, the turn's figures, the view mode switch, the status line of a running turn, the queued mark, the task
+// plan row, the context ring and the chip of a record.
+@use "./trace-mixins" as *;
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: px(2);
+  min-width: 0;
+  color: var(--agents-fg);
+}
+
+// ── Row ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  width: 100%;
+  min-width: 0;
+  min-height: px(30);
+  padding: 0 px(8);
+  border-radius: px(8);
+  box-sizing: border-box;
+  color: var(--agents-fg);
+  font-size: px(13.5);
+  font-weight: 400;
+  line-height: px(20);
+  text-align: left;
+}
+
+.rowInteractive:hover {
+  background: tint(--agents-fg, 4%);
+}
+
+// The toggle of a row with a detail: it covers the row, the links of the row lie above it.
+.rowToggle {
+  @include plain-button;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.rowInteractive .chips,
+.rowInteractive .meta a,
+.rowInteractive .meta button {
+  position: relative;
+  z-index: 1;
+}
+
+.rowOpen {
+  background: tint(--agents-fg, 4%);
+}
+
+.rowIcon {
+  flex: none;
+  color: var(--agents-fg-light);
+}
+
+.label {
+  flex: 0 1 auto;
+  @include ellipsis;
+  font-weight: 600;
+}
+
+.labelRegular {
+  font-weight: 400;
+}
+
+// A label with an object or chips beside it keeps its width: the object gives way first, then the chips.
+.labelLead {
+  flex-shrink: 0;
+  max-width: 60%;
+}
+
+.target {
+  // The object shrinks before anything else in the row (a factor large enough that the chips lose nothing with it).
+  flex: 0 1000000 auto;
+  @include ellipsis;
+  color: var(--agents-fg-light);
+  font-family: $trace-mono;
+  font-size: px(12.5);
+}
+
+// The object as a sentence (a narrated line, an error text) instead of code.
+.targetText {
+  font-family: inherit;
+  font-size: px(13);
+}
+
+.chips {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: px(4);
+  min-width: 0;
+  overflow: hidden;
+}
+
+// A chip in a row never shrinks to a stub: the row's chips are cut at the end instead.
+.chips .entityChip {
+  min-width: px(52);
+}
+
+.viaCallTool {
+  flex: none;
+  color: var(--agents-fg-lightest);
+  font-family: $trace-mono;
+  font-size: px(11);
+  white-space: nowrap;
+}
+
+.meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: px(8);
+  margin-left: auto;
+  padding-left: px(4);
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  color: var(--agents-fg-light);
+}
+
+.rowFold {
+  color: var(--agents-fg-light);
+
+  .label {
+    color: var(--agents-fg-light);
+  }
+}
+
+.rowThinking {
+  color: var(--agents-fg-light);
+  font-style: italic;
+
+  .label {
+    font-weight: 400;
+    // the slanted last letter leans past the box: the clip of the ellipsis would cut it
+    padding-inline-end: px(2);
+  }
+}
+
+.rowWaiting {
+  color: var(--agents-warning-900);
+
+  .label,
+  .target {
+    color: var(--agents-warning-900);
+  }
+}
+
+.added {
+  color: var(--agents-success-900);
+  font-weight: 600;
+}
+
+.removed {
+  color: var(--agents-danger-900);
+  font-weight: 600;
+}
+
+.stateDone {
+  color: var(--agents-success-900);
+}
+
+.stateFailed {
+  color: var(--agents-danger-900);
+}
+
+.stateWaiting {
+  color: var(--agents-warning-900);
+}
+
+.stateCancelled {
+  color: var(--agents-fg-lightest);
+}
+
+.spinner {
+  display: inline-block;
+  flex: none;
+  width: px(14);
+  height: px(14);
+  border: 2px solid tint(--agents-fg-cta, 22%);
+  border-top-color: var(--agents-fg-cta);
+  border-radius: 50%;
+  box-sizing: border-box;
+  animation: trace-spin 0.9s linear infinite;
+}
+
+.spinnerWaiting {
+  border-color: tint(--agents-warning-900, 25%);
+  border-top-color: var(--agents-warning-900);
+}
+
+@keyframes trace-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2.4s;
+  }
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: px(6);
+  min-width: 0;
+  margin: px(2) 0 px(6) px(31);
+}
+
+.nest {
+  display: flex;
+  flex-direction: column;
+  gap: px(2);
+  min-width: 0;
+  margin-left: px(18);
+  padding-left: px(10);
+  border-left: 1px solid var(--agents-divider-gl);
+}
+
+.compact {
+  .body {
+    margin-left: px(12);
+  }
+
+  .nest {
+    margin-left: px(10);
+    padding-left: px(6);
+  }
+
+  .row {
+    padding: 0 px(6);
+  }
+
+  .viaCallTool {
+    display: none;
+  }
+}
+
+// ── Chips and badges ────────────────────────────────────────────────────────────────────────────────────────────────
+
+.entityChip {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: px(4);
+  min-width: 0;
+  max-width: px(240);
+  height: px(22);
+  padding: 0 px(8);
+  border-radius: px(6);
+  box-sizing: border-box;
+  background: var(--agents-bg-hover-primary);
+  color: var(--agents-fg-cta);
+  font-size: px(12);
+  font-style: normal;
+  font-weight: 600;
+  line-height: px(22);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.entityChipLabel {
+  @include ellipsis;
+}
+
+.entityChipIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  width: px(12);
+  height: px(12);
+
+  > * {
+    width: 100%;
+    height: 100%;
+  }
+}
+
+a.entityChip {
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: px(4);
+  height: px(20);
+  padding: 0 px(8);
+  border-radius: px(10);
+  box-sizing: border-box;
+  background: var(--agents-bg-var);
+  color: var(--agents-fg-light);
+  font-size: px(11.5);
+  font-style: normal;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badgeWarning {
+  background: tint(--agents-warning-500, 16%);
+  color: var(--agents-warning-900);
+}
+
+.badgeSuccess {
+  background: tint(--agents-success-500, 16%);
+  color: var(--agents-success-900);
+}
+
+.badgeDanger {
+  background: tint(--agents-danger-500, 14%);
+  color: var(--agents-danger-900);
+}
+
+.badgeInfo {
+  background: var(--agents-bg-hover-primary);
+  color: var(--agents-fg-cta);
+}
+
+// ── A step's detail ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: px(8);
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.detailPanels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: px(8);
+}
+
+.detailPanelsSingle {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container (max-width: 520px) {
+  .detailPanels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: px(10);
+  background: var(--agents-bg-var);
+  @include hairline;
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  min-height: px(28);
+  padding: px(2) px(6) px(2) px(12);
+  color: var(--agents-fg-light);
+  font-size: px(11.5);
+}
+
+.panelTitle {
+  color: var(--agents-fg);
+  font-weight: 600;
+}
+
+.panelCut {
+  color: var(--agents-warning-900);
+  font-weight: 600;
+}
+
+.panelGrow {
+  flex: 1;
+}
+
+.copyButton {
+  @include plain-button;
+  display: inline-flex;
+  align-items: center;
+  gap: px(4);
+  height: px(24);
+  padding: 0 px(6);
+  border-radius: px(6);
+  color: var(--agents-fg-light);
+  font-size: px(11.5);
+  font-weight: 600;
+
+  &:hover {
+    background: tint(--agents-fg, 6%);
+    color: var(--agents-fg);
+  }
+}
+
+.code {
+  overflow: auto;
+  max-height: px(320);
+  margin: 0;
+  padding: px(2) px(12) px(10);
+  color: var(--agents-fg);
+  font-family: $trace-mono;
+  font-size: px(12);
+  line-height: px(18);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  tab-size: 2;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(6);
+  min-width: 0;
+}
+
+.empty {
+  padding: px(2) px(12) px(10);
+  color: var(--agents-fg-lightest);
+  font-size: px(12);
+}
+
+// ── The figures of a turn ───────────────────────────────────────────────────────────────────────────────────────────
+
+.metaLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(6);
+  min-width: 0;
+  padding: 0 px(8);
+  font-size: px(12);
+}
+
+.metaLineCompact {
+  padding: 0;
+}
+
+.pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: px(5);
+  height: px(24);
+  padding: 0 px(9);
+  border-radius: px(12);
+  box-sizing: border-box;
+  background: var(--agents-bg-surface);
+  color: var(--agents-fg);
+  font-size: px(12);
+  font-weight: 600;
+  white-space: nowrap;
+  @include hairline;
+}
+
+.pillIcon {
+  color: var(--agents-fg-light);
+}
+
+.pillModel {
+  background: tint(--agents-accent1-500, 12%);
+  box-shadow: none;
+  color: var(--agents-accent1-500);
+
+  .pillIcon {
+    color: inherit;
+  }
+}
+
+.pillWarning {
+  background: tint(--agents-warning-500, 16%);
+  box-shadow: none;
+  color: var(--agents-warning-900);
+}
+
+.pillDanger {
+  background: tint(--agents-danger-500, 14%);
+  box-shadow: none;
+  color: var(--agents-danger-900);
+}
+
+.pillCode {
+  font-family: $trace-mono;
+  font-size: px(11.5);
+  font-weight: 500;
+}
+
+.pillSuccess {
+  background: tint(--agents-success-500, 16%);
+  box-shadow: none;
+  color: var(--agents-success-900);
+}
+
+// A sentence of a step's detail (what a decision came to, the title of a widget) and a quiet note under it.
+.detailText {
+  min-width: 0;
+  color: var(--agents-fg);
+  font-size: px(13);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.detailQuiet {
+  min-width: 0;
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.metaGrow {
+  flex: 1;
+}
+
+.link {
+  @include plain-button;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: px(5);
+  border-radius: px(4);
+  color: var(--agents-fg-cta);
+  font-size: px(12.5);
+  font-style: normal;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+// ── View modes ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.viewModes {
+  display: inline-flex;
+  gap: px(2);
+  height: px(30);
+  padding: px(2);
+  border-radius: px(15);
+  box-sizing: border-box;
+  background: tint(--agents-fg, 6%);
+}
+
+.viewMode {
+  @include plain-button;
+  display: inline-flex;
+  align-items: center;
+  gap: px(5);
+  height: px(26);
+  padding: 0 px(10);
+  border-radius: px(13);
+  color: var(--agents-fg-light);
+  font-size: px(12.5);
+  white-space: nowrap;
+}
+
+.viewModeOn {
+  background: var(--agents-bg-surface);
+  box-shadow: 0 1px 2px tint(--agents-shadow, 10%);
+  color: var(--agents-fg);
+  font-weight: 600;
+}
+
+.viewModeVerboseOn {
+  background: var(--agents-fg);
+  box-shadow: none;
+  color: var(--agents-bg);
+  font-weight: 600;
+}
+
+.viewModesCompact .viewMode {
+  padding: 0 px(8);
+}
+
+// ── The trace of one turn in the thread ─────────────────────────────────────────────────────────────────────────────
+
+.turnTrace {
+  display: flex;
+  flex-direction: column;
+  gap: px(8);
+  min-width: 0;
+  margin: px(6) 0;
+}
+
+.turnTraceCompact {
+  gap: px(6);
+  margin: px(4) 0;
+}
+
+// The one line of a turn in the short view: it opens the turn's steps.
+.summaryChip {
+  @include plain-button;
+  @include focus-ring;
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: px(6);
+  max-width: 100%;
+  height: px(24);
+  padding: 0 px(9);
+  border-radius: px(12);
+  color: var(--agents-fg-light);
+  font-size: px(12.5);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+
+  &:hover {
+    background: tint(--agents-fg, 5%);
+    color: var(--agents-fg);
+  }
+}
+
+// ── A running turn ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+.statusLine {
+  display: flex;
+  align-items: center;
+  gap: px(10);
+  min-width: 0;
+  padding: 0 px(4);
+  color: var(--agents-fg-light);
+  font-size: px(12.5);
+  line-height: px(26);
+}
+
+.statusText {
+  @include ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.statusWord {
+  color: var(--agents-fg);
+  font-weight: 600;
+}
+
+.stopButton {
+  @include plain-button;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: px(6);
+  height: px(26);
+  padding: 0 px(10);
+  border-radius: px(13);
+  box-shadow: inset 0 0 0 1px var(--agents-brd-gl);
+  background: var(--agents-bg-surface);
+  color: var(--agents-fg);
+  font-size: px(12);
+  font-weight: 600;
+  line-height: 1;
+
+  &:hover {
+    background: var(--agents-bg-var);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+}
+
+.stopSquare {
+  width: px(9);
+  height: px(9);
+  border-radius: px(2);
+  background: currentColor;
+}
+
+.queued {
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  min-width: 0;
+  padding: px(6) px(10);
+  border-radius: px(10);
+  background: tint(--agents-warning-500, 12%);
+  color: var(--agents-warning-900);
+  font-size: px(12.5);
+  line-height: px(18);
+}
+
+.queuedInThread {
+  align-self: flex-end;
+  max-width: 100%;
+}
+
+// ── Approval of a held tool call ────────────────────────────────────────────────────────────────────────────────
+
+.consentCard {
+  display: flex;
+  flex-direction: column;
+  gap: px(10);
+  padding: px(14) px(16);
+  border-radius: px(14);
+  box-shadow: inset 0 0 0 px(1.5) var(--agents-warning-500);
+  background: var(--agents-bg-surface);
+  color: var(--agents-fg);
+}
+
+.consentCardCompact {
+  padding: px(12);
+}
+
+.consentHead {
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  min-width: 0;
+  color: var(--agents-warning-900);
+}
+
+.consentTitle {
+  @include ellipsis;
+  flex: 1;
+  color: var(--agents-fg);
+  font-size: px(14);
+  font-weight: 600;
+}
+
+.consentCalls {
+  margin: 0;
+  padding: px(10) px(12);
+  border-radius: px(10);
+  background: var(--agents-bg-var);
+  color: var(--agents-fg);
+  font-size: px(13);
+  line-height: px(19);
+  list-style: none;
+}
+
+.consentActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(8);
+}
+
+.consentApprove,
+.consentDecline {
+  @include plain-button;
+  height: px(32);
+  padding: 0 px(14);
+  border-radius: px(16);
+  font-size: px(13);
+  font-weight: 600;
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+}
+
+.consentApprove {
+  background: var(--agents-warning-500);
+  color: var(--agents-fg);
+
+  &:hover:not(:disabled) {
+    background: tint(--agents-warning-500, 80%);
+  }
+}
+
+.consentDecline {
+  box-shadow: inset 0 0 0 1px var(--agents-brd-gl);
+  background: var(--agents-bg-surface);
+
+  &:hover:not(:disabled) {
+    background: var(--agents-bg-var);
+  }
+}
+
+.consentNote {
+  margin-inline-start: auto;
+  color: var(--agents-fg-light);
+  font-size: px(12);
+}
+
+// A message the finished turn took up: a quiet label above its bubble, no longer a wait.
+.queuedTakenUp {
+  align-self: flex-end;
+  max-width: 100%;
+  padding: 0 px(4);
+  background: transparent;
+  color: var(--agents-fg-light);
+  font-size: px(12);
+}
+
+.queuedText {
+  min-width: 0;
+}
+
+.queuedQuote {
+  color: var(--agents-fg);
+  font-weight: 600;
+}
+
+// ── Task plan ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: px(4);
+  min-width: 0;
+  padding: px(8) px(12);
+  border-radius: px(12);
+  background: var(--agents-bg-surface);
+  color: var(--agents-fg);
+  font-size: px(13);
+  @include hairline;
+}
+
+.planHead {
+  @include plain-button;
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  width: 100%;
+  min-height: px(24);
+  border-radius: px(6);
+}
+
+// The head of a plan without a list to open.
+.planHeadStatic {
+  cursor: default;
+}
+
+.planTitle {
+  @include ellipsis;
+  font-weight: 600;
+}
+
+.planProgress {
+  flex: none;
+  color: var(--agents-fg-light);
+  white-space: nowrap;
+}
+
+.planItems {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.planItem {
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  min-height: px(26);
+  font-size: px(13);
+}
+
+.planItemDone {
+  color: var(--agents-fg-light);
+}
+
+.planItemCurrent {
+  font-weight: 600;
+}
+
+.planBox {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: px(16);
+  height: px(16);
+  border-radius: px(5);
+  box-shadow: inset 0 0 0 1.5px var(--agents-brd-gl);
+  box-sizing: border-box;
+}
+
+.planItemDone .planBox {
+  background: var(--agents-success-500);
+  box-shadow: none;
+  color: var(--agents-fg-on-accent);
+}
+
+.planItemCurrent .planBox {
+  box-shadow: inset 0 0 0 2px var(--agents-fg-cta);
+}
+
+// ── Context ring ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.ring {
+  @include plain-button;
+  display: inline-flex;
+  align-items: center;
+  gap: px(6);
+  border-radius: px(13);
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex: none;
+  cursor: default;
+}
+
+.ringInteractive {
+  cursor: pointer;
+
+  &:hover {
+    color: var(--agents-fg);
+  }
+}
+
+.ringSvg {
+  flex: none;
+  transform: rotate(-90deg);
+}
+
+.ringTrack {
+  fill: none;
+  stroke: var(--agents-bg-var);
+}
+
+.ringArc {
+  fill: none;
+  stroke: var(--agents-fg-cta);
+  stroke-linecap: round;
+}
+
+.ringArcHigh {
+  stroke: var(--agents-warning-500);
+}
+
+.ringArcFull {
+  stroke: var(--agents-danger-500);
+}
+
+.visuallyHidden {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+// ── Keyboard focus ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+.rowToggle,
+a.entityChip,
+.copyButton,
+.link,
+.viewMode,
+.stopButton,
+.planHead,
+.ring {
+  @include focus-ring;
+}

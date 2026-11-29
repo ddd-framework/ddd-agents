@@ -56,6 +56,39 @@ class AgentContextSegment extends ValueObject
     /** @var string|null PURPOSE_DIRECTIVE provenance: the purpose this one inherits its plan and rail from, if any. */
     public ?string $purposeInheritsFromName = null;
 
+    /**
+     * @var string|null The label of the segment ({@see getLabel()}) as part of the serialized segment: set when the
+     *     segment is serialized, so a client shows it as it is and needs no table of its own.
+     */
+    public ?string $label = null;
+
+    /**
+     * Fills {@see $label} before the segment is serialized.
+     *
+     * @param bool $cached
+     * @param bool $returnUniqueKeyInsteadOfContent
+     * @param array $path
+     * @param bool $ignoreHideAttributes
+     * @param bool $ignoreNullValues
+     * @param bool $forPersistence
+     * @param int $flags
+     * @return void
+     */
+    public function onToObject(
+        $cached = true,
+        bool $returnUniqueKeyInsteadOfContent = false,
+        array $path = [],
+        bool $ignoreHideAttributes = false,
+        bool $ignoreNullValues = true,
+        bool $forPersistence = true,
+        int $flags = 0
+    ): void {
+        if (isset($this->type)) {
+            $this->label = $this->getLabel();
+        }
+        parent::onToObject($cached, $returnUniqueKeyInsteadOfContent, $path, $ignoreHideAttributes, $ignoreNullValues, $forPersistence, $flags);
+    }
+
     public static function of(AgentContextSegmentType $type, string $text): static
     {
         $segment = new static();

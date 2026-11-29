@@ -5,15 +5,67 @@ declare(strict_types=1);
 namespace DDD\Presentation\Api\Admin\Connections\Dtos;
 
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItems;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootReleases;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootRuleResolution;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoots;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabel;
 use DDD\Presentation\Base\Dtos\RestResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
 class AdminAgentConnectionDriveRootsGetResponseDto extends RestResponseDto
 {
-    /** @var AgentConnectionDriveRoots The roots (ACTIVE, UNASSIGNED) with the way each came */
+    /**
+     * @var AgentConnectionDriveRoots The roots with the way each came, its kind and its status: ACTIVE, UNASSIGNED and,
+     * unless `includeRevoked` is false, the ended ones (REVOKED by a person, LOST at the provider) with who and when
+     */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public AgentConnectionDriveRoots $driveRoots;
+
+    /**
+     * @var AgentConnectionDriveRootReleases The releases of these roots to agent spaces (of one root when the route
+     * names one): the active ones and, unless `includeRevoked` is false, the ones taken back. A root with
+     * `restrictedToAgentSpaces` is used only in the spaces of its active releases; any other root in every space the
+     * connection is released to.
+     */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public AgentConnectionDriveRootReleases $driveRootReleases;
+
+    /** @var int[] The agent spaces the account may release a root of this connection to (empty: it may release none) */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public array $releasableAgentSpaceIds = [];
+
+    /** @var int[] The agent spaces the connection itself is released to (what a root follows while it is not restricted) */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public array $connectionAgentSpaceIds = [];
+
+    /** @var AgentInspectLabel[] The application's labels of the agent spaces named here (empty when it supplies none) */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public array $agentSpaceLabels = [];
+
+    /** @var AgentInspectLabel[] The application's labels of the accounts named here (empty when it supplies none) */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public array $accountLabels = [];
+
+    /**
+     * @var AgentConnectionDriveRootRuleResolution[] Per active rule root (ALL_SHARED_DRIVES, WHOLE_ACCOUNT) what it
+     * stands for now: how many shared drives and which items
+     */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public array $driveRootRuleResolutions = [];
+
+    /**
+     * @var string[] The rule kinds a root of this connection may be added as (ALL_SHARED_DRIVES, WHOLE_ACCOUNT); empty:
+     * only single folders and shared drives
+     */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public array $supportedRootKinds = [];
+
+    /**
+     * @var string[] The filters the item search of this connection applies (modifiedFrom, modifiedTo, createdFrom,
+     * createdTo, types, minSizeBytes, maxSizeBytes, inFolderId); a filter not listed is refused
+     */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public array $supportedSearchFilters = [];
 
     /** @var AgentConnectionDriveItems|null The items of a folder (picking roots) */
     #[Parameter(in: Parameter::RESPONSE, required: false)]

@@ -29,6 +29,16 @@ class AgentToolResponseStat extends ValueObject
     /** @var int Largest single tool result in the range, in characters. */
     public int $maxResultChars;
 
+    /** @var int|null Calls of the tool in the range whose stored status is failed; null when the assembler did not read it. */
+    public ?int $failedCallCount = null;
+
+    /**
+     * @var int|null The 95th percentile of the result length in characters, by the nearest-rank rule: the smallest
+     * length 95 % of the tool's calls with a stored result do not exceed. Exact, not sampled. Null when the assembler
+     * did not read it or the tool has no call with a stored result.
+     */
+    public ?int $p95ResultChars = null;
+
     /**
      * The value of one ranking measure ({@see AgentToolResponseStats::MEASURES}): Ø result chars, the largest result,
      * the summed result chars or the call count; null for an unknown measure.

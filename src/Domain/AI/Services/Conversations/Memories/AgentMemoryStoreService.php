@@ -29,7 +29,7 @@ use ReflectionException;
 /**
  * THE memory port of the agent: every read and write of the durable memory (the owner's standing directives, curated
  * facts and solutions) goes through this store — the core's questions ({@see AgentMemoriesService}, while
- * `AI.agentMemory.enabled` is on), the memory tools ({@see \DDD\Presentation\Mcp\Client\Agents\AgentMemoriesMCPPackage}),
+ * `AI.agentMemory.enabled` is on), the memory tools ({@see \DDD\Presentation\Mcp\Client\Agents\AgentMemoryMCPPackage}),
  * the curation after a turn ({@see AgentMemoryCurationService}), the embedding repair and the evaluation purge. Nothing
  * outside the store, its repositories and its entities names the package's memory table or one of its columns.
  *

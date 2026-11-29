@@ -61,6 +61,18 @@ class AgentActivityLinesCommand extends AgentConsoleCommand
     }
 
     /**
+     * The command replays and narrates any conversation, as the other debug commands read one (inspect, diagnose): an
+     * application whose read rights confine a conversation to its account would otherwise find only the conversations
+     * of the default console account.
+     *
+     * @return bool
+     */
+    protected function liftsEntityRightsRestrictions(): bool
+    {
+        return true;
+    }
+
+    /**
      * Runs the endpoint read or the replay per model.
      *
      * @param InputInterface $input

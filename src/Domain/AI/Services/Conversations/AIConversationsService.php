@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Services\Conversations;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceSqlCondition;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
+use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulationScope;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleNewestRun;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleRunSummary;
@@ -60,6 +61,7 @@ use DDD\Domain\AI\Entities\Conversations\Eligibility\AgentEligibilityLogContext;
 use DDD\Domain\AI\Services\Conversations\Eligibility\AgentAutomationEligibilityService;
 use DDD\Domain\AI\Services\Conversations\Situations\AgentSituationalContextService;
 use DDD\Domain\AI\Services\Conversations\Environments\AgentEnvironmentNamesService;
+use DDD\Domain\AI\Services\Conversations\RuntimeSettings\AgentRuntimeSettingsService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Services\Conversations\Purposes\AIConversationPurposesService;
 use Doctrine\DBAL\ArrayParameterType;
@@ -111,6 +113,8 @@ class AIConversationsService extends EntitiesService
      * internal-provisioning account, excluded from every customer figure); `null` counts every account.
      * @param bool $excludeTestUsers Leave test accounts out — together with the exclusion above this turns the
      * fleet-wide control-panel figure into the CUSTOMER figure the KPI cube reports. Off by default.
+     * @param AgentConversationPopulationScope|null $populationScope Only the conversations of this scope (the control
+     * panel passes the environment of the process without evaluation runs); null = every conversation of the table.
      * @throws \Doctrine\DBAL\Exception
      */
     public function findConversationCountsPerBucket(
@@ -118,10 +122,11 @@ class AIConversationsService extends EntitiesService
         DateTime $to,
         bool $byWeek = false,
         ?int $excludedAccountId = null,
-        bool $excludeTestUsers = false
+        bool $excludeTestUsers = false,
+        ?AgentConversationPopulationScope $populationScope = null
     ): DateValueSequence {
         return $this->getEntityRepoClassInstance()
-            ->findConversationCountsPerBucket($from, $to, $byWeek, $excludedAccountId, $excludeTestUsers);
+            ->findConversationCountsPerBucket($from, $to, $byWeek, $excludedAccountId, $excludeTestUsers, $populationScope);
     }
 
     /**
@@ -130,6 +135,8 @@ class AIConversationsService extends EntitiesService
      *
      * @param int|null $excludedAccountId Account id to leave out — see {@see findConversationCountsPerBucket()}.
      * @param bool $excludeTestUsers Leave test accounts out — see {@see findConversationCountsPerBucket()}.
+     * @param AgentConversationPopulationScope|null $populationScope Only the conversations of this scope — see
+     * {@see findConversationCountsPerBucket()}.
      * @throws \Doctrine\DBAL\Exception
      */
     public function findActiveAccountCountsPerBucket(
@@ -137,10 +144,11 @@ class AIConversationsService extends EntitiesService
         DateTime $to,
         bool $byWeek = false,
         ?int $excludedAccountId = null,
-        bool $excludeTestUsers = false
+        bool $excludeTestUsers = false,
+        ?AgentConversationPopulationScope $populationScope = null
     ): DateValueSequence {
         return $this->getEntityRepoClassInstance()
-            ->findActiveAccountCountsPerBucket($from, $to, $byWeek, $excludedAccountId, $excludeTestUsers);
+            ->findActiveAccountCountsPerBucket($from, $to, $byWeek, $excludedAccountId, $excludeTestUsers, $populationScope);
     }
 
     /**
@@ -167,11 +175,13 @@ class AIConversationsService extends EntitiesService
      * DISTINCT active accounts over one window (the control panel's WAU/MAU number) — same active-user definition as
      * {@see self::findActiveAccountCountsPerBucket()}.
      *
+     * @param AgentConversationPopulationScope|null $populationScope Only the conversations of this scope — see
+     * {@see findConversationCountsPerBucket()}.
      * @throws \Doctrine\DBAL\Exception
      */
-    public function countDistinctActiveAccounts(DateTime $from, DateTime $to): int
+    public function countDistinctActiveAccounts(DateTime $from, DateTime $to, ?AgentConversationPopulationScope $populationScope = null): int
     {
-        return $this->getEntityRepoClassInstance()->countDistinctActiveAccounts($from, $to);
+        return $this->getEntityRepoClassInstance()->countDistinctActiveAccounts($from, $to, $populationScope);
     }
 
     /**
@@ -180,11 +190,18 @@ class AIConversationsService extends EntitiesService
      * (default: costliest first), limited.
      *
      * @param string $orderBy 'totalCostInUSD' | 'totalTokens' | 'messageCount'
+     * @param AgentConversationPopulationScope|null $populationScope Only the conversations of this scope — see
+     * {@see findConversationCountsPerBucket()}.
      * @throws \Doctrine\DBAL\Exception
      */
-    public function findTopConversationStats(DateTime $from, DateTime $to, string $orderBy = 'totalCostInUSD', int $limit = 50): \DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationStats
-    {
-        return $this->getEntityRepoClassInstance()->findTopConversationStats($from, $to, $orderBy, $limit);
+    public function findTopConversationStats(
+        DateTime $from,
+        DateTime $to,
+        string $orderBy = 'totalCostInUSD',
+        int $limit = 50,
+        ?AgentConversationPopulationScope $populationScope = null
+    ): \DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationStats {
+        return $this->getEntityRepoClassInstance()->findTopConversationStats($from, $to, $orderBy, $limit, $populationScope);
     }
 
     /**
@@ -1228,18 +1245,70 @@ class AIConversationsService extends EntitiesService
             . ' (SELECT COALESCE(SUM(' . DBAIConversationMessage::buildCostInUSDIncludingToolCallExecutionSql('messages') . "), 0) FROM `{$messagesTable}` `messages`"
             . "  WHERE `messages`.`aiConversationId` = `{$conversationsTable}`.`id`)"
             // what the run booked outside its messages and tool calls (decision calls, summary, compaction, …)
-            . " + COALESCE(`{$conversationsTable}`.`overheadCostsInUSD`, 0) AS `costInUSD`"
+            . " + COALESCE(`{$conversationsTable}`.`overheadCostsInUSD`, 0) AS `costInUSD`,"
+            . ' (' . $this->buildStoppedByOwnerAtOfRunSql("`{$conversationsTable}`.`id`") . ') AS `stoppedByOwnerAt`'
             . " FROM `{$conversationsTable}`"
             // ROOT runs only: a delegation child inherits its parent's scheduleId and is not a run of its own.
             . " WHERE `scheduleId` = :scheduleId AND `delegatedFromMessageId` IS NULL{$keysetPredicate}"
             . ' ORDER BY `id` DESC LIMIT ' . max(1, min(100, $limit)),
-            $parameters
+            $parameters + $this->buildStoppedByOwnerAtOfRunParameters()
         );
         $scheduleRunSummaries = [];
+        $stoppedRunOutcome = null;
         foreach ($runRows as $runRow) {
-            $scheduleRunSummaries[] = AIConversationScheduleRunSummary::fromRunSummaryRow($runRow);
+            $scheduleRunSummary = AIConversationScheduleRunSummary::fromRunSummaryRow($runRow);
+            if ($scheduleRunSummary->stoppedByOwnerAt !== null) {
+                // a stopped run has no summary of its end: the list says in the reader's language how it ended
+                $stoppedRunOutcome ??= $this->translateStoppedRunOutcome();
+                $scheduleRunSummary->outcome = $stoppedRunOutcome;
+            }
+            $scheduleRunSummaries[] = $scheduleRunSummary;
         }
         return $scheduleRunSummaries;
+    }
+
+    /**
+     * The scalar subquery "when the owner stopped this run": the creation time of the final row of a stop
+     * ({@see AIConversationMessage::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER}) of the conversation `$conversationIdSql` after
+     * which no text was written — a run that went on after a stop (the owner wrote again) is no stopped run. Its two
+     * values are bound by {@see buildStoppedByOwnerAtOfRunParameters()}. Pure.
+     *
+     * @param string $conversationIdSql The SQL of the conversation id the subquery is correlated with
+     * @return string
+     */
+    protected function buildStoppedByOwnerAtOfRunSql(string $conversationIdSql): string
+    {
+        $messagesTable = DBAIConversationMessageModel::getTableName();
+        return "SELECT `stoppedText`.`created` FROM `{$messagesTable}` `stoppedText`"
+            . " WHERE `stoppedText`.`aiConversationId` = {$conversationIdSql} AND `stoppedText`.`messageType` = :stoppedRunTextType"
+            . ' AND `stoppedText`.`signalSource` = :stoppedRunMarker AND `stoppedText`.`truncatedAt` IS NULL'
+            . " AND NOT EXISTS (SELECT 1 FROM `{$messagesTable}` `laterText`"
+            . ' WHERE `laterText`.`aiConversationId` = `stoppedText`.`aiConversationId`'
+            . ' AND `laterText`.`indexInConversation` > `stoppedText`.`indexInConversation`'
+            . ' AND `laterText`.`messageType` = :stoppedRunTextType AND `laterText`.`truncatedAt` IS NULL)'
+            . ' ORDER BY `stoppedText`.`indexInConversation` DESC LIMIT 1';
+    }
+
+    /** @return array<string, string> The values {@see buildStoppedByOwnerAtOfRunSql()} binds */
+    protected function buildStoppedByOwnerAtOfRunParameters(): array
+    {
+        return [
+            'stoppedRunTextType' => AIConversationMessage::MESSAGE_TEXT,
+            'stoppedRunMarker' => AIConversationMessage::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER,
+        ];
+    }
+
+    /**
+     * {@see AIConversationScheduleRunSummary::STOPPED_RUN_OUTCOME} in the reader's language
+     * ({@see AgentOwnerFacingTextTranslationService::translateOwnerFacingText()}; the key is the English text).
+     *
+     * @return string
+     */
+    protected function translateStoppedRunOutcome(): string
+    {
+        /** @var AgentOwnerFacingTextTranslationService $agentOwnerFacingTextTranslationService */
+        $agentOwnerFacingTextTranslationService = DDDService::instance()->getService(AgentOwnerFacingTextTranslationService::class);
+        return $agentOwnerFacingTextTranslationService->translateOwnerFacingText(AIConversationScheduleRunSummary::STOPPED_RUN_OUTCOME);
     }
 
     /**
@@ -1263,7 +1332,8 @@ class AIConversationsService extends EntitiesService
         // Newest row per group via "no newer sibling exists" — served by the (scheduleId, id) access path.
         $newestRunRows = EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative(
             'SELECT `conversation`.`scheduleId` AS `scheduleId`, `conversation`.`id` AS `conversationId`, `conversation`.`runState`,'
-            . ' LEFT(' . EntityManagerFactory::getDialect()->jsonFieldText('`conversation`.`summary`', 'outcome') . ', ' . AIConversationScheduleNewestRun::OUTCOME_EXCERPT_CHARACTERS . ') AS `outcome`'
+            . ' LEFT(' . EntityManagerFactory::getDialect()->jsonFieldText('`conversation`.`summary`', 'outcome') . ', ' . AIConversationScheduleNewestRun::OUTCOME_EXCERPT_CHARACTERS . ') AS `outcome`,'
+            . ' (' . $this->buildStoppedByOwnerAtOfRunSql('`conversation`.`id`') . ') AS `stoppedByOwnerAt`'
             . " FROM `{$conversationsTable}` `conversation`"
             // ROOT runs on BOTH sides: a delegation child inherits the scheduleId — without the predicate a newer
             // child replaces its own parent as the schedule's newest run.
@@ -1271,12 +1341,17 @@ class AIConversationsService extends EntitiesService
             . " AND NOT EXISTS (SELECT 1 FROM `{$conversationsTable}` `newerRun`"
             . '  WHERE `newerRun`.`scheduleId` = `conversation`.`scheduleId` AND `newerRun`.`delegatedFromMessageId` IS NULL'
             . '  AND `newerRun`.`id` > `conversation`.`id`)',
-            ['scheduleIds' => $scheduleIds],
+            ['scheduleIds' => $scheduleIds] + $this->buildStoppedByOwnerAtOfRunParameters(),
             ['scheduleIds' => \Doctrine\DBAL\ArrayParameterType::INTEGER]
         );
         $newestRunByScheduleId = [];
+        $stoppedRunOutcome = null;
         foreach ($newestRunRows as $newestRunRow) {
             $scheduleNewestRun = AIConversationScheduleNewestRun::fromNewestRunRow($newestRunRow);
+            if ($scheduleNewestRun->stoppedByOwnerAt !== null) {
+                $stoppedRunOutcome ??= $this->translateStoppedRunOutcome();
+                $scheduleNewestRun->outcomeExcerpt = mb_substr($stoppedRunOutcome, 0, AIConversationScheduleNewestRun::OUTCOME_EXCERPT_CHARACTERS);
+            }
             $newestRunByScheduleId[$scheduleNewestRun->scheduleId] = $scheduleNewestRun;
         }
         return $newestRunByScheduleId;
@@ -2462,8 +2537,21 @@ class AIConversationsService extends EntitiesService
     ): DefaultObject {
         if ($entity instanceof AIConversation && !isset($entity->id)) {
             $this->stampEnvironmentOnNewConversation($entity);
+            $this->stampRuntimeSettingsOnNewConversation($entity);
         }
         return parent::update($entity, $depth);
+    }
+
+    /**
+     * The environment's runtime settings on a conversation that has never been persisted
+     * ({@see AgentRuntimeSettingsService::applyToNewConversation()}): only the values an operator set, never over a
+     * value the conversation already holds. Nothing for an environment without settings.
+     */
+    protected function stampRuntimeSettingsOnNewConversation(AIConversation $conversation): void
+    {
+        /** @var AgentRuntimeSettingsService $agentRuntimeSettingsService */
+        $agentRuntimeSettingsService = DDDService::instance()->getService(AgentRuntimeSettingsService::class);
+        $agentRuntimeSettingsService->applyToNewConversation($conversation);
     }
 
     /** The stamp of a conversation that has never been persisted; never overwrites a stamp already present. */
@@ -2534,13 +2622,91 @@ class AIConversationsService extends EntitiesService
                 return $stampedRows;
             }
             $stampedRows += (int)$connection->executeStatement(
-                'UPDATE `' . $tableName . '` SET `agentWorkingState` = ' . $environmentStampWriteSql
+                'UPDATE `' . $tableName . '` SET `agentWorkingState` = ' . $environmentStampWriteSql . ', `environment` = :environment'
                 . ' WHERE `id` IN (:unstampedConversationIds) AND ' . $noEnvironmentStampSql,
                 ['environment' => $environment, 'unstampedConversationIds' => $unstampedConversationIds],
                 ['unstampedConversationIds' => \Doctrine\DBAL\ArrayParameterType::INTEGER]
             );
             $highestConversationIdOfEarlierBatches = max($unstampedConversationIds);
         }
+    }
+
+    /**
+     * The condition (on the row itself, no alias) of a conversation whose indexed columns differ from the documents
+     * they copy: `environment` from the stamp of `agentWorkingState`, `evalRun` from `runSettings.evalRun`.
+     */
+    protected function buildIndexedMarksDifferFromDocumentsSql(): string
+    {
+        $sqlDialect = EntityManagerFactory::getDialect();
+        $environmentStampSql = '(' . $sqlDialect->jsonFieldText('`agentWorkingState`', 'environment') . ')';
+        return "(COALESCE(`environment`, '') <> COALESCE({$environmentStampSql}, `environment`, '')"
+            . ' OR `evalRun` <> ' . $this->buildEvalRunOfRunSettingsSql() . ')';
+    }
+
+    /** The boolean `runSettings.evalRun` of the row (false without run settings or without the mark). */
+    protected function buildEvalRunOfRunSettingsSql(): string
+    {
+        $sqlDialect = EntityManagerFactory::getDialect();
+        $evalRunStampSql = '(' . $sqlDialect->jsonFieldText('`runSettings`', 'evalRun') . ')';
+        return "(CASE WHEN {$evalRunStampSql} = 'true' THEN " . $sqlDialect->boolLiteral(true) . ' ELSE ' . $sqlDialect->boolLiteral(false) . ' END)';
+    }
+
+    /**
+     * How many conversations carry indexed columns (`environment`, `evalRun`) that differ from their documents — the
+     * dry-run figure of the copy and the check of `--verify` (0 = every predicate may read the columns alone).
+     */
+    public function countConversationsWhoseIndexedMarksDifferFromDocuments(): int
+    {
+        return (int)EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM `' . DBAIConversationModel::getTableName() . '` WHERE ' . $this->buildIndexedMarksDifferFromDocumentsSql()
+        );
+    }
+
+    /**
+     * Copies the JSON marks into the indexed columns of every conversation whose columns differ: `environment` = the
+     * stamp of `agentWorkingState` (a row without a stamp keeps its column), `evalRun` = `runSettings.evalRun`. Walks
+     * the table upwards by id in ranges of `$batchSize` ids, one UPDATE per range (no table lock, no row limit on the
+     * UPDATE, which PostgreSQL does not know). Returns the number of rows written.
+     *
+     * @param int $batchSize
+     * @return int
+     */
+    public function copyIndexedMarksFromDocuments(int $batchSize = 2000): int
+    {
+        $batchSize = max(1, $batchSize);
+        $highestConversationId = $this->findHighestConversationId();
+        $writtenRows = 0;
+        for ($fromConversationId = 1; $fromConversationId <= $highestConversationId; $fromConversationId += $batchSize) {
+            $writtenRows += $this->copyIndexedMarksFromDocumentsInIdRange($fromConversationId, $fromConversationId + $batchSize - 1);
+        }
+        return $writtenRows;
+    }
+
+    /** The highest conversation id; 0 on an empty table (the upper end of a walk by id ranges) */
+    public function findHighestConversationId(): int
+    {
+        return (int)EntityManagerFactory::getInstance()->getConnection()->fetchOne('SELECT COALESCE(MAX(`id`), 0) FROM `' . DBAIConversationModel::getTableName() . '`');
+    }
+
+    /**
+     * One range of {@see copyIndexedMarksFromDocuments()}: copies the marks of the conversations with an id between
+     * both ids (inclusive) whose columns differ. Returns the number of rows written.
+     *
+     * @param int $fromConversationId
+     * @param int $toConversationId
+     * @return int
+     */
+    public function copyIndexedMarksFromDocumentsInIdRange(int $fromConversationId, int $toConversationId): int
+    {
+        $sqlDialect = EntityManagerFactory::getDialect();
+        $environmentStampSql = '(' . $sqlDialect->jsonFieldText('`agentWorkingState`', 'environment') . ')';
+        return (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
+            'UPDATE `' . DBAIConversationModel::getTableName() . '`'
+            . " SET `environment` = COALESCE({$environmentStampSql}, `environment`),"
+            . ' `evalRun` = ' . $this->buildEvalRunOfRunSettingsSql()
+            . ' WHERE `id` BETWEEN :fromConversationId AND :toConversationId AND ' . $this->buildIndexedMarksDifferFromDocumentsSql(),
+            ['fromConversationId' => $fromConversationId, 'toConversationId' => $toConversationId]
+        );
     }
 
     /** The conversation's stored delegation anchor by a raw read (no registry, no rights) — null when the row is gone. */
@@ -3313,7 +3479,7 @@ class AIConversationsService extends EntitiesService
             . ' WHERE `id` = :rootConversationId OR `rootConversationId` = :rootConversationId ORDER BY (`id` = :rootConversationId) DESC, `id`',
             ['rootConversationId' => $rootConversationId]
         );
-        $treeConversationIdList = implode(',', array_map(static fn (array $conversationRow): int => (int)$conversationRow['id'], $conversationRows));
+        $treeConversationIdList = implode(',', array_map('intval', array_column($conversationRows, 'id')));
         if ($treeConversationIdList === '') {
             return [];
         }

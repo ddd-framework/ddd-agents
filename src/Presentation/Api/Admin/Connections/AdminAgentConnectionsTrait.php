@@ -12,6 +12,7 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use Symfony\Component\HttpFoundation\Cookie;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionImapCredentials;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionOAuthStart;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequest;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequests;
@@ -59,7 +60,7 @@ use DDD\Presentation\Base\Dtos\RedirectResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Summary;
 use DDD\Presentation\Base\Router\Routes\Get;
 use DDD\Presentation\Base\Router\Routes\Post;
-use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsMCPPackage;
+use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsOverviewMCPPackage;
 use Throwable;
 
 /**
@@ -104,7 +105,7 @@ trait AdminAgentConnectionsTrait
                 continue;
             }
             $seenIds[$agentConnection->id] = true;
-            $responseDto->connections[] = AgentConnectionsMCPPackage::summarize($agentConnection, $agentConnectionsService, (int)$account->id, AgentConnectionReach::acrossMemberSpaces());
+            $responseDto->connections[] = AgentConnectionsOverviewMCPPackage::summarize($agentConnection, $agentConnectionsService, (int)$account->id, AgentConnectionReach::acrossMemberSpaces());
         }
         /** @var AgentConnectionAdaptersService $agentConnectionAdaptersService */
         $agentConnectionAdaptersService = DDDService::instance()->getService(AgentConnectionAdaptersService::class);
@@ -156,7 +157,8 @@ trait AdminAgentConnectionsTrait
             $changedPropertyNames[] = 'displayName';
         }
         if ($requestDto->scopeBoundaries !== null) {
-            $agentConnection->scopeBoundaries = $requestDto->scopeBoundaries->normalized();
+            // the lines the package writes itself (a drive root's agent spaces) are never taken from or dropped by a request
+            $agentConnection->scopeBoundaries = $requestDto->scopeBoundaries->normalized()->withSystemBoundariesOf($agentConnection->scopeBoundaries ?? null);
             $changes[] = 'boundaries';
             $changedPropertyNames[] = 'scopeBoundaries';
         }
@@ -177,9 +179,25 @@ trait AdminAgentConnectionsTrait
             $this->getActionsServiceOfEndpoints()->recordAdministration($agentConnection, AgentConnectionAction::OPERATION_SETTINGS, (int)$account->id, implode(', ', $changes));
         }
         if ($requestDto->visibility !== null) {
+            if ($requestDto->visibility !== AgentConnectionsService::VISIBILITY_OWNER_ONLY) {
+                $this->requireNoWholeAccountDriveRoot($agentConnection);
+            }
             $agentConnectionsService->setVisibility($agentConnection, $requestDto->visibility, (int)$account->id, $requestDto->targetAgentSpaceId);
         }
         return $this->buildDetail($agentConnection, $account);
+    }
+
+    /**
+     * A connection whose drive root is the whole account stays its owner's alone: it is released to no space until
+     * that root is removed
+     *
+     * @throws BadRequestException
+     */
+    protected function requireNoWholeAccountDriveRoot(AgentConnection $agentConnection): void
+    {
+        if (in_array(AgentConnectionScopeBoundary::FOLDER_RULE_WHOLE_ACCOUNT, $agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER_RULE), true)) {
+            throw new BadRequestException('rootKind: WHOLE_ACCOUNT only on a connection visible to its owner alone. Remove the root "Whole account" first.');
+        }
     }
 
     /** Releases a connection to an agent space with optional per-capability ceilings and boundaries. */
@@ -189,6 +207,7 @@ trait AdminAgentConnectionsTrait
     {
         $account = $this->requireConnectionsAccount();
         $agentConnection = $this->requireManageableConnection($account, $requestDto->connectionId);
+        $this->requireNoWholeAccountDriveRoot($agentConnection);
         $agentConnectionRelease = $this->getAgentConnectionsServiceOfEndpoints()->releaseToAgentSpace($agentConnection, $requestDto->agentSpaceId, $requestDto->capabilityCeilings, (int)$account->id);
         if ($requestDto->scopeBoundaries !== null) {
             $agentConnectionRelease->scopeBoundaries = $requestDto->scopeBoundaries->normalized();
@@ -410,7 +429,7 @@ trait AdminAgentConnectionsTrait
     {
         $agentConnectionsService = $this->getAgentConnectionsServiceOfEndpoints();
         $responseDto = new AdminAgentConnectionGetResponseDto();
-        $responseDto->connection = AgentConnectionsMCPPackage::summarize($agentConnection, $agentConnectionsService, (int)$account->id, AgentConnectionReach::acrossMemberSpaces());
+        $responseDto->connection = AgentConnectionsOverviewMCPPackage::summarize($agentConnection, $agentConnectionsService, (int)$account->id, AgentConnectionReach::acrossMemberSpaces());
         $responseDto->permissions = AgentConnectionPermissions::newInstance();
         foreach ($agentConnectionsService->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
             $responseDto->permissions->add($agentConnectionPermission);

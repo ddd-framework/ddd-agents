@@ -113,6 +113,34 @@ every violation and exits 1 on any.
 conversations spawned by the rows with messages, tokens and cost, one block per sub-agent with each run and its
 deadline row, and the older fork-join batches with their member tally. `toLlmMarkdown()` prints it.
 
+## File changes of a tool call
+
+A tool that writes files hands each change to `AIConversationFileChangesService` as an `AIConversationFileChangeDraft`
+(`recordFileChange()`, `recordFileChanges()`): source (`SANDBOX`, `CLOUDDRIVE`, `EXTERNAL_DRIVE`), mount, path, change
+type, sizes, hashes, the drive or provider ids and, when the recorder holds them, the two texts. The service writes
+one `AIConversationFileChange` row per change (table `AIConversationFileChanges`), bound to the conversation, its tree
+root and the tool-call row. The texts are compared by `AgentTextDiffService` (line based, unified diff) and never
+stored; credentials in the diff are shortened (`RequestSnapshot::shortenSecretsInText()`).
+
+| `diffState` | Meaning |
+|---|---|
+| `INLINE` | the whole diff is `diffPreview` |
+| `STORED` | `diffPreview` is the start; with a `diffStorageKey` the whole diff lies in the object store, without one the preview is all there is |
+| `BINARY`, `TOO_LARGE`, `UNAVAILABLE` | no diff: a side is no text, is above the limit, or could not be read |
+| `NONE` | a change without content (rename, folder, deletion without the old text) or texts that are equal |
+
+Recorded only for a call of a conversation (`isRecordedForCall()`: not the HTTP-MCP server, not a harness call of an
+evaluation) and while `AI.fileChanges.enabled`. A failure of the record never fails the tool; it is written to the
+issues log. A missing table switches the record off for the process and is tolerated by the installation check.
+
+Config `config/app/AI/fileChanges.php` (`AI.fileChanges`): `enabled`, `textMaxBytesPerSide`, `maxLines`,
+`previewMaxBytes`, `objectStorageName` (null = previews only), `objectKeyPrefix`, `maxDiffedFilesPerCall`,
+`diffTimeBudgetMilliseconds`.
+
+Reads: `findOfConversation()`, `findOfConversationTree()`, `findOfToolCallMessageIds()` under the reader's rights,
+`readFullDiff()` for the whole diff. A host that deletes conversations calls `eraseStoredDiffsOfConversationIds()`
+before the rows go; the eval purge does.
+
 ## Trace log lines
 
 Services and handlers that use `AITraceLogTrait` write one line per async boundary (`turn.settled`,
@@ -145,6 +173,10 @@ with `--maxSeconds` below the cron ticker's limit of 360 s (the default is 1500 
 
 The classes this reference names, with their namespace (for the `use` lines of a host's code):
 `DDD\Domain\AI\Entities\Conversations\AIConversation` ·
+`DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChange` ·
+`DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChangeDraft` ·
+`DDD\Domain\AI\Services\Conversations\FileChanges\AIConversationFileChangesService` ·
+`DDD\Domain\AI\Services\Files\AgentTextDiffService` ·
 `DDD\Domain\AI\Entities\Conversations\Diagnostics\AIConversationDelegationTreeReport` ·
 `DDD\Domain\AI\Entities\Conversations\Diagnostics\AIConversationIntegrityReport` ·
 `DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage` ·

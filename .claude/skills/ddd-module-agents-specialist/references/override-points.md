@@ -233,6 +233,8 @@ the meta tools leave out is `config/app/AI/agentModelInputOptions.php` (both: `d
   #[DatabaseIndex(DatabaseIndex::TYPE_INDEX, ['reportDeliveredAt', 'reportOwedAt'])]
   #[DatabaseIndex(DatabaseIndex::TYPE_INDEX, ['agentSpaceId', 'accountId', 'entryPointKey'])]
   #[DatabaseIndex(DatabaseIndex::TYPE_INDEX, ['purposeName', 'created'])]
+  #[DatabaseIndex(DatabaseIndex::TYPE_INDEX, ['evalRun', 'environment', 'created'])]
+  #[DatabaseIndex(DatabaseIndex::TYPE_INDEX, ['evalRun', 'environment', 'lastInboundMessageAt'])]
   #[LazyLoadRepo(LazyLoadRepo::DB, repoClass: DBAIConversation::class)]
   ```
 - A subclass of the message (`AIConversationMessage`) with a column of its own lists it in its context load:

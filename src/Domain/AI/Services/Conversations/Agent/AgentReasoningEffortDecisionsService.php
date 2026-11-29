@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReasoningEffortDec
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReasoningEffortFloor;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReasoningEffortLimits;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Entities\Conversations\RuntimeSettings\AgentRuntimeSettingsValues;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
@@ -341,7 +342,10 @@ class AgentReasoningEffortDecisionsService extends Service
                 'planItemMinimum' => $agentReasoningEffortLimits->planItemMinimum,
             ]);
         }
-        return $agentReasoningEffortLimits->resolveEffortToSend($reasoningEffortDecision, $currentInitiatorIndex);
+        // where this layer sends nothing (the catalog value) a stamped default effort or a stamped ceiling below the
+        // catalog's effort is sent instead; null without a stamp, as before
+        return $agentReasoningEffortLimits->resolveEffortToSend($reasoningEffortDecision, $currentInitiatorIndex)
+            ?? AgentRuntimeSettingsValues::resolveEffortSentInPlaceOfTheCatalogEffort($conversation, $agentReasoningEffortLimits);
     }
 
     /**
@@ -354,7 +358,9 @@ class AgentReasoningEffortDecisionsService extends Service
     public function buildReasoningEffortLimits(AIConversation $conversation, AgentDecisionModelSettings $decisionModelSettings, bool $conversationWorksAutonomously): AgentReasoningEffortLimits
     {
         $agentReasoningEffortLimits = AgentReasoningEffortLimits::fromConversation($conversation, $decisionModelSettings);
-        $catalogEfforts = $this->resolveConfiguredAndCeilingReasoningEffort($conversation);
+        // the default effort and the ceiling of the runtime settings the conversation was created under come before
+        // the model catalog's (nothing changes for a conversation without that stamp)
+        $catalogEfforts = AgentRuntimeSettingsValues::resolveEffortsForConversation($conversation, $this->resolveConfiguredAndCeilingReasoningEffort($conversation));
         $agentReasoningEffortLimits->configuredEffort = $catalogEfforts->configuredEffort;
         $agentReasoningEffortLimits->ceilingEffort = $catalogEfforts->ceilingEffort;
         $agentReasoningEffortLimits->purposeBaseEffort = $this->resolvePurposeBaseReasoningEffort($conversation);

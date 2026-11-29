@@ -1,4 +1,5 @@
 ---
+isSubSkill: true
 requiredAccountRights: ['useAgentConnections']
 decisionCriteria: "Read calendars, find free time, list events, or create an event in a connected calendar."
 shortDescription: 'connected calendars: free/busy, events, create events (invitations with approval)'

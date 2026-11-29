@@ -1765,14 +1765,15 @@ class AgentEvalRunnerService extends Service
      */
     protected function preloadEntitledPurposeSkills(AIConversation $conversation, AIConversationPurpose $aIConversationPurpose, AIConversationMessage $anchorMessage): void
     {
-        if ($aIConversationPurpose->preloadSkillNames === []) {
+        $preloadSkillNames = $aIConversationPurpose->findPreloadSkillNamesForConversation($conversation);
+        if ($preloadSkillNames === []) {
             return;
         }
         $featureFlags = $conversation->findFeatureFlags();
         /** @var AISkillsService $aISkillsService */
         $aISkillsService = DDDService::instance()->getService(AISkillsService::class);
         $entitledPreloadSkillNames = [];
-        foreach ($aIConversationPurpose->preloadSkillNames as $preloadSkillName) {
+        foreach ($preloadSkillNames as $preloadSkillName) {
             $preloadSkill = $aISkillsService->getAISkillByName($preloadSkillName);
             if ($preloadSkill !== null && $featureFlags !== null && !$preloadSkill->isIncludedInFeatureFlags($featureFlags)) {
                 continue;

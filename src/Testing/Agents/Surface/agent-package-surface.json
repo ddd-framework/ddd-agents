@@ -36,6 +36,7 @@
             "decisionCriteria": "#71e449bac304 (154 characters)",
             "description": "#98ce32fbe38d (185 characters)",
             "instruction": "#f39a13a1660c (940 characters)",
+            "isPreloadedOnImagePlaceholder": true,
             "name": "Agent.Images",
             "shortDescription": "see again a picture of an earlier tool result that is no longer attached",
             "toolNames": [
@@ -98,7 +99,7 @@
                 "updateTaskSchedule"
             ],
             "packages": [
-                "AgentTaskSchedulesMCPPackage"
+                "AgentTasksMCPPackage"
             ]
         },
         "Agent.UI": {
@@ -594,7 +595,7 @@
                 }
             }
         },
-        "AgentTaskSchedulesMCPPackage": {
+        "AgentTasksMCPPackage": {
             "packageId": "agent.tasks",
             "description": "#a0e6bb06b5f2 (308 characters)",
             "usesQueryOptions": true,
@@ -731,16 +732,28 @@
                     "parameters": {
                         "task": "#23dbd4133ef0 (283 characters)",
                         "title": {
-                            "description": "3-6 word label in the user's language shown in the owner's task list — ALWAYS provide it",
+                            "description": "3-6 word label, ALWAYS provide it",
                             "name": "title",
                             "type": "string"
                         },
                         "cronSchedule": "#3be00ea216ac (253 characters)",
                         "doneCriteria": "#7b2eb0906261 (262 characters)",
                         "maxRuns": "#a489d2ede2fa (254 characters)",
-                        "reportChannel": "#efc798c787b6 (288 characters)",
-                        "timezoneIdentifier": "#b7e2247f3ea9 (300 characters)",
-                        "purposeName": "#8e221dc19d1f (277 characters)",
+                        "reportChannel": {
+                            "description": "EMAIL (default) or CHAT, as for scheduleOneTimeTask",
+                            "name": "reportChannel",
+                            "type": "string"
+                        },
+                        "timezoneIdentifier": {
+                            "description": "IANA zone, as for scheduleOneTimeTask",
+                            "name": "timezoneIdentifier",
+                            "type": "string"
+                        },
+                        "purposeName": {
+                            "description": "As for scheduleOneTimeTask",
+                            "name": "purposeName",
+                            "type": "string"
+                        },
                         "agentSpaceId": {
                             "description": "The space the task works for; omit it for the space this conversation works for",
                             "name": "agentSpaceId",
@@ -764,13 +777,13 @@
                         "description": "#8093c74f0121 (1101 characters)",
                         "parameters": {
                             "task": "#d3155287cad6 (185 characters)",
-                            "title": "#9c1266888302 (122 characters)",
+                            "title": "#fb1922fa4790 (67 characters)",
                             "cronSchedule": "#04b4b96ee1dc (147 characters)",
                             "doneCriteria": "#3f309e79748e (156 characters)",
                             "maxRuns": "#88dafd173c0a (153 characters)",
-                            "reportChannel": "#592621501f8e (181 characters)",
-                            "timezoneIdentifier": "#f29282306637 (188 characters)",
-                            "purposeName": "#2f87e56991e8 (172 characters)",
+                            "reportChannel": "#c7a81d50f8d7 (85 characters)",
+                            "timezoneIdentifier": "#16f1414ba61b (71 characters)",
+                            "purposeName": "#be6226c13411 (60 characters)",
                             "agentSpaceId": "#1e2c96c982c3 (114 characters)"
                         },
                         "rest": "#289ae02c218e (451 characters)"
@@ -1114,7 +1127,7 @@
                         },
                         "task": "#c983f94d4bc1 (256 characters)",
                         "title": {
-                            "description": "New 3-6 word label in the user's language shown in the owner's task list",
+                            "description": "New 3-6 word label",
                             "name": "title",
                             "type": "string"
                         },
@@ -1123,12 +1136,32 @@
                             "name": "cronSchedule",
                             "type": "string"
                         },
-                        "runAtLocalTime": "#b11742f10fa5 (297 characters)",
-                        "runInMinutes": "#fd40ec947533 (269 characters)",
+                        "runAtLocalTime": {
+                            "description": "ONE-TIME, not run yet: new LOCAL time \"YYYY-MM-DD HH:MM\"; or runInMinutes",
+                            "name": "runAtLocalTime",
+                            "type": "string"
+                        },
+                        "runInMinutes": {
+                            "description": "ONE-TIME, not run yet: new start in minutes from now; or runAtLocalTime",
+                            "name": "runInMinutes",
+                            "type": "integer"
+                        },
                         "doneCriteria": "#30f3999229e9 (282 characters)",
-                        "reportChannel": "#0ef3fdf27db8 (248 characters)",
-                        "timezoneIdentifier": "#cac55bb2be3f (272 characters)",
-                        "purposeName": "#f6c5233d46f1 (287 characters)"
+                        "reportChannel": {
+                            "description": "New report channel EMAIL or CHAT (future runs)",
+                            "name": "reportChannel",
+                            "type": "string"
+                        },
+                        "timezoneIdentifier": {
+                            "description": "IANA zone, as for scheduleOneTimeTask",
+                            "name": "timezoneIdentifier",
+                            "type": "string"
+                        },
+                        "purposeName": {
+                            "description": "New purpose of the future runs, as for scheduleOneTimeTask; \"Schedule.Run\" = the default",
+                            "name": "purposeName",
+                            "type": "string"
+                        }
                     },
                     "inputSchemaWithoutParameters": "#b2a22207bbd8 (404 characters)",
                     "declarations": {
@@ -1148,14 +1181,14 @@
                         "parameters": {
                             "scheduleId": "#1831eb1efb90 (84 characters)",
                             "task": "#3510705905b2 (158 characters)",
-                            "title": "#3ee556ea13f2 (106 characters)",
+                            "title": "#84a409aeab78 (52 characters)",
                             "cronSchedule": "#97048383157e (128 characters)",
-                            "runAtLocalTime": "#0caf76647a43 (189 characters)",
-                            "runInMinutes": "#4112cd071b03 (163 characters)",
+                            "runAtLocalTime": "#5411b0854643 (109 characters)",
+                            "runInMinutes": "#2e594a266b84 (106 characters)",
                             "doneCriteria": "#29ca1ce7d860 (176 characters)",
-                            "reportChannel": "#b36137ac1825 (141 characters)",
-                            "timezoneIdentifier": "#9b9d4284bf5a (160 characters)",
-                            "purposeName": "#77a2ce72b828 (182 characters)"
+                            "reportChannel": "#f329b1215569 (80 characters)",
+                            "timezoneIdentifier": "#16f1414ba61b (71 characters)",
+                            "purposeName": "#04fc09a9bba6 (124 characters)"
                         },
                         "rest": "#0600a8ae6170 (331 characters)"
                     }

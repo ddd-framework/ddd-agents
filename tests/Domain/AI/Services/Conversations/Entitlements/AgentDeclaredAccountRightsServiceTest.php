@@ -7,7 +7,7 @@ namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Entitlements;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights;
 use DDD\Domain\AI\Services\Conversations\Entitlements\AgentDeclaredAccountRightsService;
 use DDD\Infrastructure\Services\DDDService;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -30,7 +30,7 @@ class AgentDeclaredAccountRightsServiceTest extends TestCase
         $scheduleRight = $agentDeclaredAccountRightsService->findDeclaredAccountRights()->findByRightName(AgentAccountRights::SCHEDULE_AGENT_TASKS);
         self::assertNotNull($scheduleRight);
         self::assertContains(AgentAccountRights::class, $scheduleRight->declaringClassNames);
-        self::assertContains(AgentTaskSchedulesMCPPackage::class, $scheduleRight->declaringClassNames);
+        self::assertContains(AgentTasksMCPPackage::class, $scheduleRight->declaringClassNames);
         $sortedRightNames = $declaredRightNames;
         sort($sortedRightNames);
         self::assertSame($sortedRightNames, $declaredRightNames);

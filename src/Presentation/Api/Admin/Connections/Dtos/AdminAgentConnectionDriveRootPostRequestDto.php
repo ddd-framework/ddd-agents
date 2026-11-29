@@ -9,11 +9,40 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
 class AdminAgentConnectionDriveRootPostRequestDto extends RequestDto
 {
+    /** @var string One item of the drive: a folder or shared drive (`itemId`) */
+    public const string ROOT_KIND_FOLDER = 'FOLDER';
+
+    /** @var string A rule: every shared drive the account sees, new ones automatically (no `itemId`) */
+    public const string ROOT_KIND_ALL_SHARED_DRIVES = 'ALL_SHARED_DRIVES';
+
+    /** @var string A rule: the account's own drive and every shared drive, only while the connection is its owner's alone (no `itemId`) */
+    public const string ROOT_KIND_WHOLE_ACCOUNT = 'WHOLE_ACCOUNT';
+
+    /** @var string[] The kinds that are rules, not items */
+    public const array RULE_ROOT_KINDS = [self::ROOT_KIND_ALL_SHARED_DRIVES, self::ROOT_KIND_WHOLE_ACCOUNT];
+
     #[Parameter(in: Parameter::PATH, required: true)]
     public int $connectionId;
-    #[Parameter(in: Parameter::BODY, required: true)]
+
+    /** @var string The folder, shared drive or file to add; required for the kind FOLDER, not sent for a rule */
+    #[Parameter(in: Parameter::BODY, required: false)]
     public string $itemId = '';
+
     /** @var string PERSON_ROOT (picked on an own connection) or PICKER (a Picker-only connection) */
     #[Parameter(in: Parameter::BODY, required: false)]
     public string $releaseWay = 'PERSON_ROOT';
+
+    /**
+     * @var string|null FOLDER (default: the item `itemId`), or a rule without an item: ALL_SHARED_DRIVES,
+     * WHOLE_ACCOUNT (only when the connection is visible to its owner alone). A rule is refused unless the drive
+     * answers name it in `supportedRootKinds`.
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $rootKind = null;
+
+    /** Whether the request adds a rule instead of one item */
+    public function isRuleRoot(): bool
+    {
+        return in_array($this->rootKind, self::RULE_ROOT_KINDS, true);
+    }
 }

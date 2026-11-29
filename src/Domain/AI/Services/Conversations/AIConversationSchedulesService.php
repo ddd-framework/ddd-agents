@@ -545,7 +545,7 @@ class AIConversationSchedulesService extends EntitiesService
      * account; only the pot moves.
      *
      * An application whose task tools name another payer
-     * ({@see \DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage::findBudgetPayerOfCall()}) overrides
+     * ({@see \DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage::findBudgetPayerOfCall()}) overrides
      * this one with the same rule, so the tools and the fire step read the same pot. The space of the schedule, when
      * the rule needs it, is read only then: {@see findAgentSpaceOfSchedule()} (an attached space as it is, else read
      * with the read rights lifted; null = no space or a space that no longer exists).
@@ -867,7 +867,7 @@ class AIConversationSchedulesService extends EntitiesService
     /**
      * Removes a schedule row for good, without the entity delete rights — like the status changes
      * ({@see transitionStatus()}): the caller decided the scope before (the task tools by the scope rule of their
-     * lists, `AgentTaskSchedulesMCPPackage::isScheduleInScopeOfAccount()`; an admin console by its own access), so a
+     * lists, `AgentTasksMCPPackage::isScheduleInScopeOfAccount()`; an admin console by its own access), so a
      * sub-account that may use the space deletes a schedule it sees. The rights state is restored afterwards.
      */
     protected function hardDeleteScheduleWithoutEntityRights(AIConversationSchedule $schedule): void
@@ -2105,6 +2105,49 @@ class AIConversationSchedulesService extends EntitiesService
                 . $scheduleBookkeepingError->getMessage()
                 . ' at ' . $scheduleBookkeepingError->getFile() . ':' . $scheduleBookkeepingError->getLine()
                 . "\n" . $scheduleBookkeepingError->getTraceAsString()
+            );
+        }
+    }
+
+    /**
+     * Schedule bookkeeping for a run the owner STOPPED while it ran
+     * ({@see AIConversationRunClaimsService::stopLiveTurn()}): the run has ended, neither completed nor failed. The
+     * failure streak stays as it is (a stop arms no backoff and clears none), no notice goes to the conversation the
+     * schedule was created in (who stopped the run knows) and the done criteria are not judged (there is no answer of
+     * the model to judge). A ONE-TIME schedule closes as DONE like after any end of its single execution — nothing
+     * would run it again. The run history shows the stop from the run's own rows
+     * ({@see AIConversationsService::findScheduleRunSummaries()}). No-op for every conversation without a
+     * {@see AIConversation::$scheduleId} and for a sub-agent's conversation (it is no run of its own). Best-effort,
+     * like {@see recordRunTerminalOfConversation()}: schedule bookkeeping never breaks the stop.
+     *
+     * @param AIConversation $conversation The conversation of the stopped run
+     * @return void
+     */
+    public function recordRunStoppedByOwnerOfConversation(AIConversation $conversation): void
+    {
+        if (($conversation->scheduleId ?? null) === null || ($conversation->delegatedFromMessageId ?? null) !== null) {
+            return;
+        }
+        try {
+            // system bookkeeping of a row the fire cron owns — without the rights of the account that stopped the run
+            DDDService::instance()->deactivateEntityRightsRestrictions();
+            try {
+                $schedule = $this->find($conversation->scheduleId, useEntityRegistrCache: false);
+                if ($schedule instanceof AIConversationSchedule) {
+                    $oneTimeDoneTransition = $schedule->buildTransitionTo(AIConversationScheduleTransition::OPERATION_DONE_AFTER_ONE_TIME_RUN, new DateTime());
+                    if ($oneTimeDoneTransition->isAllowed) {
+                        $this->transitionStatus($schedule, (string)$oneTimeDoneTransition->targetStatus);
+                    }
+                }
+            } finally {
+                DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+            }
+            $this->aiTrace('schedule.runTerminal', ['conversationId' => $conversation->id ?? null, 'scheduleId' => $conversation->scheduleId, 'runCompleted' => false, 'stoppedByOwner' => true]);
+        } catch (Throwable $scheduleBookkeepingError) {
+            DDDService::instance()->getLogger()->error(
+                "AIConversationSchedulesService: schedule bookkeeping of a stopped run failed for conversation {$conversation->id} (schedule {$conversation->scheduleId}): "
+                . $scheduleBookkeepingError->getMessage()
+                . ' at ' . $scheduleBookkeepingError->getFile() . ':' . $scheduleBookkeepingError->getLine()
             );
         }
     }

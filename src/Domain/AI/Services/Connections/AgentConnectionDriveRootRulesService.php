@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Domain\AI\Services\Connections;
+
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItem;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItems;
+use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoot;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
+use DDD\Infrastructure\Services\DDDService;
+
+/**
+ * Drive roots that are a RULE, not one item (`AgentConnectionDriveRoot::rootKind`, `itemId` null): ALL_SHARED_DRIVES
+ * = every shared drive the connection's account sees now (new ones automatically), WHOLE_ACCOUNT = My Drive plus all
+ * of them (only for a connection visible to its owner alone; the root route enforces that). A rule is resolved to the
+ * concrete items through the provider (`drives.list`, `files.get('root')`), remembered per connection for
+ * {@see RESOLUTION_TTL_SECONDS}. A provider failure resolves a rule to nothing (fail closed) and is logged.
+ */
+class AgentConnectionDriveRootRulesService
+{
+    public const string RULE_ALL_SHARED_DRIVES = 'ALL_SHARED_DRIVES';
+
+    public const string RULE_WHOLE_ACCOUNT = 'WHOLE_ACCOUNT';
+
+    public const array RULES = [self::RULE_ALL_SHARED_DRIVES, self::RULE_WHOLE_ACCOUNT];
+
+    public const int RESOLUTION_TTL_SECONDS = 300;
+
+    /** @var int `drives.list` is read to at most this many shared drives (10 pages of 100) */
+    public const int MAXIMUM_SHARED_DRIVES = 1000;
+
+    public const int SHARED_DRIVES_PAGE_SIZE = 100;
+
+    /** @var string the name of the My Drive space when the provider answers none */
+    public const string MY_DRIVE_NAME = 'My Drive';
+
+    /** @var array<string, array{resolvedAt: int, items: AgentConnectionDriveItems}> per connection id and rule */
+    protected array $resolutionsByKey = [];
+
+    public static function isRuleRoot(AgentConnectionDriveRoot $agentConnectionDriveRoot): bool
+    {
+        return in_array((string)$agentConnectionDriveRoot->rootKind, static::RULES, true)
+            && ($agentConnectionDriveRoot->itemId === null || $agentConnectionDriveRoot->itemId === '');
+    }
+
+    /**
+     * The items the rules stand for now (shared drives, and for WHOLE_ACCOUNT My Drive), each once.
+     *
+     * @param string[] $ruleValues
+     */
+    public function resolveRuleItems(AgentConnection $agentConnection, array $ruleValues): AgentConnectionDriveItems
+    {
+        $resolvedItems = AgentConnectionDriveItems::newInstance();
+        $seenItemIds = [];
+        foreach (array_unique($ruleValues) as $ruleValue) {
+            if (!in_array($ruleValue, static::RULES, true)) {
+                continue;
+            }
+            foreach ($this->resolveRule($agentConnection, $ruleValue)->getElements() as $driveItem) {
+                if (isset($seenItemIds[$driveItem->itemId])) {
+                    continue;
+                }
+                $seenItemIds[$driveItem->itemId] = true;
+                $resolvedItems->add($driveItem);
+            }
+        }
+        return $resolvedItems;
+    }
+
+    /**
+     * @param string[] $ruleValues
+     * @return string[]
+     */
+    public function resolveRuleItemIds(AgentConnection $agentConnection, array $ruleValues): array
+    {
+        return array_map(static fn(AgentConnectionDriveItem $driveItem): string => $driveItem->itemId, array_values($this->resolveRuleItems($agentConnection, $ruleValues)->getElements()));
+    }
+
+    /**
+     * Whether one of the rules has no resolution in this process yet (a new worker) or one older than its time to
+     * live: the spaces of the connection should be synced before they are listed or used.
+     *
+     * @param string[] $ruleValues
+     */
+    public function isResolutionStale(AgentConnection $agentConnection, array $ruleValues): bool
+    {
+        foreach (array_unique($ruleValues) as $ruleValue) {
+            if (!in_array($ruleValue, static::RULES, true)) {
+                continue;
+            }
+            $resolution = $this->resolutionsByKey[$this->keyOf($agentConnection, $ruleValue)] ?? null;
+            if ($resolution === null || time() - $resolution['resolvedAt'] >= static::RESOLUTION_TTL_SECONDS) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Forgets the resolutions of one connection, or of every connection */
+    public function forgetResolutions(?AgentConnection $agentConnection = null): void
+    {
+        if ($agentConnection === null) {
+            $this->resolutionsByKey = [];
+            return;
+        }
+        foreach (static::RULES as $ruleValue) {
+            unset($this->resolutionsByKey[$this->keyOf($agentConnection, $ruleValue)]);
+        }
+    }
+
+    protected function resolveRule(AgentConnection $agentConnection, string $ruleValue): AgentConnectionDriveItems
+    {
+        $key = $this->keyOf($agentConnection, $ruleValue);
+        $resolution = $this->resolutionsByKey[$key] ?? null;
+        if ($resolution !== null && time() - $resolution['resolvedAt'] < static::RESOLUTION_TTL_SECONDS) {
+            return $resolution['items'];
+        }
+        $resolvedItems = AgentConnectionDriveItems::newInstance();
+        $driveAdapter = $this->findDriveAdapter($agentConnection);
+        if ($driveAdapter !== null) {
+            try {
+                if ($ruleValue === static::RULE_WHOLE_ACCOUNT) {
+                    $myDrive = $driveAdapter->getDriveItem('root');
+                    if ($myDrive->name === '') {
+                        $myDrive->name = static::MY_DRIVE_NAME;
+                    }
+                    $resolvedItems->add($myDrive);
+                }
+                foreach ($this->listAllSharedDrives($driveAdapter)->getElements() as $sharedDrive) {
+                    $resolvedItems->add($sharedDrive);
+                }
+            } catch (AgentConnectionRefusedException $refused) {
+                // fail closed: the rule stands for nothing until the provider answers again
+                DDDService::instance()->getLogger()->warning('[AgentConnectionDriveRootRules] rule not resolved', [
+                    'agentConnectionId' => $agentConnection->id ?? null,
+                    'rule' => $ruleValue,
+                    'reason' => mb_substr($refused->getMessage(), 0, 500),
+                ]);
+                $resolvedItems = AgentConnectionDriveItems::newInstance();
+            }
+        }
+        $this->resolutionsByKey[$key] = ['resolvedAt' => time(), 'items' => $resolvedItems];
+        return $resolvedItems;
+    }
+
+    protected function listAllSharedDrives(DriveAgentConnectionAdapter $driveAdapter): AgentConnectionDriveItems
+    {
+        $sharedDrives = AgentConnectionDriveItems::newInstance();
+        $pageToken = null;
+        do {
+            $page = $driveAdapter->listSharedDrives($pageToken, static::SHARED_DRIVES_PAGE_SIZE);
+            foreach ($page->getElements() as $sharedDrive) {
+                $sharedDrives->add($sharedDrive);
+            }
+            $pageToken = $page->nextPageToken;
+        } while ($pageToken !== null && $sharedDrives->count() < static::MAXIMUM_SHARED_DRIVES);
+        return $sharedDrives;
+    }
+
+    protected function findDriveAdapter(AgentConnection $agentConnection): ?DriveAgentConnectionAdapter
+    {
+        /** @var AgentConnectionAdaptersService $agentConnectionAdaptersService */
+        $agentConnectionAdaptersService = DDDService::instance()->getService(AgentConnectionAdaptersService::class);
+        $adapter = $agentConnectionAdaptersService->getAdapterOfConnection($agentConnection);
+        return $adapter instanceof DriveAgentConnectionAdapter ? $adapter : null;
+    }
+
+    protected function keyOf(AgentConnection $agentConnection, string $ruleValue): string
+    {
+        return ($agentConnection->id ?? 0) . ':' . $ruleValue;
+    }
+}

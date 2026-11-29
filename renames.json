@@ -469,6 +469,69 @@
             "old": "app:ai:composed-view:export-node-schema",
             "new": "app:agent:export-composed-view-node-schema",
             "note": "the old name stays an alias"
+        },
+        {
+            "version": "0.11.12",
+            "kind": "class",
+            "old": "DDD\\Presentation\\Mcp\\Client\\Agents\\AgentTaskSchedulesMCPPackage",
+            "new": "DDD\\Presentation\\Mcp\\Client\\Agents\\AgentTasksMCPPackage",
+            "note": "class named by its package id; same-path host subclasses move with it; version is a placeholder (the version of composer.json, the schema allows no \"unreleased\"); the DDD Core Orchestrator sets the release version (skill-landscape rebuild)"
+        },
+        {
+            "version": "0.11.12",
+            "kind": "class",
+            "old": "DDD\\Presentation\\Mcp\\Client\\Agents\\AgentMemoriesMCPPackage",
+            "new": "DDD\\Presentation\\Mcp\\Client\\Agents\\AgentMemoryMCPPackage",
+            "note": "class named by its package id; same-path host subclasses move with it; version is a placeholder (the version of composer.json, the schema allows no \"unreleased\"); the DDD Core Orchestrator sets the release version (skill-landscape rebuild)"
+        },
+        {
+            "version": "0.11.12",
+            "kind": "class",
+            "old": "DDD\\Presentation\\Mcp\\Client\\Voice\\AgentVoiceCallsMCPPackage",
+            "new": "DDD\\Presentation\\Mcp\\Client\\Voice\\AgentVoiceMCPPackage",
+            "note": "class named by its package id; same-path host subclasses move with it; version is a placeholder (the version of composer.json, the schema allows no \"unreleased\"); the DDD Core Orchestrator sets the release version (skill-landscape rebuild)"
+        },
+        {
+            "version": "0.11.12",
+            "kind": "class",
+            "old": "DDD\\Presentation\\Mcp\\Client\\Agents\\WebSearchMCPPackage",
+            "new": "DDD\\Presentation\\Mcp\\Client\\Agents\\AgentWebSearchMCPPackage",
+            "note": "class named by its package id; same-path host subclasses move with it; version is a placeholder (the version of composer.json, the schema allows no \"unreleased\"); the DDD Core Orchestrator sets the release version (skill-landscape rebuild)"
+        },
+        {
+            "version": "0.11.12",
+            "kind": "class",
+            "old": "DDD\\Presentation\\Mcp\\Client\\Connections\\AgentConnectionsMCPPackage",
+            "new": "DDD\\Presentation\\Mcp\\Client\\Connections\\AgentConnectionsOverviewMCPPackage",
+            "note": "class named by its package id; same-path host subclasses move with it; version is a placeholder (the version of composer.json, the schema allows no \"unreleased\"); the DDD Core Orchestrator sets the release version (skill-landscape rebuild)"
+        },
+        {
+            "version": "0.11.12",
+            "kind": "packageId",
+            "old": "agent.drive",
+            "new": "agent.files",
+            "note": "version is a placeholder (the version of composer.json, the schema allows no \"unreleased\"); the DDD Core Orchestrator sets the release version (skill-landscape rebuild)"
+        },
+        {
+            "version": "0.11.12",
+            "kind": "class",
+            "old": "DDD\\Presentation\\Mcp\\Client\\Agents\\AgentDriveMCPPackage",
+            "new": "DDD\\Presentation\\Mcp\\Client\\Agents\\AgentFilesMCPPackage",
+            "note": "version is a placeholder (the version of composer.json, the schema allows no \"unreleased\"); the DDD Core Orchestrator sets the release version (skill-landscape rebuild)"
+        },
+        {
+            "version": "0.11.12",
+            "kind": "class",
+            "old": "DDD\\Presentation\\Mcp\\Client\\Connections\\AgentConnectionsDriveMCPPackage",
+            "new": "DDD\\Presentation\\Mcp\\Client\\Connections\\AgentConnectionsFilesMCPPackage",
+            "note": "version is a placeholder (the version of composer.json, the schema allows no \"unreleased\"); the DDD Core Orchestrator sets the release version (skill-landscape rebuild)"
+        },
+        {
+            "version": "0.11.12",
+            "kind": "packageId",
+            "old": "agent.connections.drive",
+            "new": "agent.connections.files",
+            "note": "version is a placeholder (the version of composer.json, the schema allows no \"unreleased\"); the DDD Core Orchestrator sets the release version (skill-landscape rebuild)"
         }
     ]
 }

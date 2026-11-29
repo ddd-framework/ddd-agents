@@ -34,7 +34,7 @@ use Throwable;
 /**
  * The web research of the package: the page lists of a search engine ({@see findHitListsForQueries()}), the page
  * readings of a fast model ({@see findWebPageExtracts()}), the page reads as markdown ({@see getWebPageAsMarkdown()},
- * {@see getWebPagesAsMarkdown()}). Behind the tools of `WebSearchMCPPackage`, and open to an application's own
+ * {@see getWebPagesAsMarkdown()}). Behind the tools of `AgentWebSearchMCPPackage`, and open to an application's own
  * consumers. Page screenshots are the page tools of `mgamadeus/ddd-agent-browser`.
  *
  * Each capability calls the endpoint the application configures (`AI.webSearch.endpoints.*`); a capability without an

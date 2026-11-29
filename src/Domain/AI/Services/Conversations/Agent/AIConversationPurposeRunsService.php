@@ -308,10 +308,11 @@ class AIConversationPurposeRunsService extends Service
      */
     public function buildPurposeKickoffCapabilities(AIConversation $conversation, AIConversationPurpose $purpose): ?LoadedCapabilities
     {
-        if ($purpose->preloadSkillNames === []) {
+        $preloadSkillNames = $purpose->findPreloadSkillNamesForConversation($conversation);
+        if ($preloadSkillNames === []) {
             return null;
         }
-        $entitledPreloadSkillNames = $conversation->findPermittedSkillNames($purpose->preloadSkillNames);
+        $entitledPreloadSkillNames = $conversation->findPermittedSkillNames($preloadSkillNames);
         $preloadedCapabilities = $conversation->buildSeededCapabilities($entitledPreloadSkillNames, true, LoadedCapabilityOrigin::atTurn(0, 0));
         if ($purpose->pinPreloadedSkills) {
             $preloadedCapabilities->markAllNonEvictable();

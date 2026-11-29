@@ -8,7 +8,7 @@ declare(strict_types=1);
  * ({@see \DDD\Domain\AI\Entities\Drives\AgentFileSourceSettings}). An application replaces this file whole with its
  * own `config/app/AI/fileSources.php`; a missing key keeps its default.
  *
- * The drive tools of the package `agent.drive` take a file of any source by its reference `<source>/<id>`
+ * The drive tools of the package `agent.files` take a file of any source by its reference `<source>/<id>`
  * (`media/901`): shown as a card, read as a document, looked at as a picture, copied into a drive.
  *
  * `findTools`: per source name, the tool that finds or lists its files. A source has no folders; when the model

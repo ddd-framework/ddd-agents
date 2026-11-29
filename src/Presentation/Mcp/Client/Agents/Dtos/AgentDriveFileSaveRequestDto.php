@@ -7,7 +7,7 @@ namespace DDD\Presentation\Mcp\Client\Agents\Dtos;
 use DDD\Presentation\Base\Dtos\RequestDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
-/** Input of `saveDriveFile`: files copied into a folder of another drive space (or of the own drive), on the server. */
+/** Input of `copyFiles`: files copied into a folder of another drive space (or of the own drive), on the server. */
 class AgentDriveFileSaveRequestDto extends RequestDto
 {
     /** @var string[] The files to copy: workspace paths (`reports/Zuordnung.xlsx`, `drivespaces/library/Brand/Logo.svg`) or references (`drive/<id>`, or `<source>/<id>` of another file source such as `media/901`); at most 50 */

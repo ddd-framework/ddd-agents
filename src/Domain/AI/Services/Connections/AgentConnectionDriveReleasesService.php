@@ -10,12 +10,15 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItem;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoot;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootRelease;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootReleases;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoots;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Listeners\Connections\AgentConnectionDriveRootsChangedListener;
 use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
 use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Exceptions\ConflictException;
 use DDD\Infrastructure\Services\DDDService;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Contracts\Service\Attribute\Required;
@@ -33,6 +36,16 @@ use Throwable;
  * - a Picker selection on a separate Picker-only connection: the provider grants only the picked items (WAY_PICKER).
  * An ACTIVE root is a `FOLDER:` boundary line of the connection, written with a partial update; every change is
  * audited and announced to the {@see AgentConnectionDriveRootsChangedListener}s (the drive spaces, the live mounts).
+ *
+ * A root that ends keeps its row: REVOKED when a person took it away, LOST when the provider no longer has it
+ * ({@see markLostRoots()}). Only ACTIVE roots carry a boundary line, so an ended root is used by nobody; a person
+ * attaches it again with {@see addRoot()}.
+ *
+ * Which agent spaces use a root: all the connection is released to, until the root is restricted to agent spaces
+ * ({@see releaseRootToAgentSpace()}, {@see revokeRootRelease()}, {@see followConnectionSharing()}). The rows
+ * ({@see AgentConnectionDriveRootRelease}) keep who and when; what is enforced are the connection's
+ * {@see AgentConnectionScopeBoundary::KIND_FOLDER_AGENT_SPACE} lines, which {@see AgentConnectionAccess} reads for
+ * every reach through a release.
  */
 class AgentConnectionDriveReleasesService
 {
@@ -40,6 +53,12 @@ class AgentConnectionDriveReleasesService
 
     /** @var string[] the roles a release to the agent may grant (never organizer) */
     public const array RELEASE_ROLES = ['reader', 'commenter', 'writer', 'fileOrganizer'];
+
+    /** @var array<string, string> the stored name of a rule root per kind (a screen names it by its kind) */
+    public const array RULE_ROOT_NAMES = [
+        AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES => 'All shared drives',
+        AgentConnectionDriveRoot::KIND_WHOLE_ACCOUNT => 'Whole account',
+    ];
 
     /** @var iterable<AgentConnectionDriveRootsChangedListener> */
     protected iterable $driveRootsChangedListeners = [];
@@ -53,6 +72,11 @@ class AgentConnectionDriveReleasesService
         $this->driveRootsChangedListeners = $driveRootsChangedListeners;
     }
 
+    /**
+     * The roots of a connection, oldest first. Without `$withRevoked` only the roots in use or waiting (ACTIVE,
+     * UNASSIGNED): what every reader that resolves roots for the agent asks for. With it also the ended ones (REVOKED,
+     * LOST), for a person's management view and the audit.
+     */
     public function findRootsOfConnection(AgentConnection $agentConnection, bool $withRevoked = false): AgentConnectionDriveRoots
     {
         DDDService::instance()->deactivateEntityRightsRestrictions();
@@ -64,7 +88,7 @@ class AgentConnectionDriveReleasesService
             $queryBuilder = $repository::createQueryBuilder(true);
             $queryBuilder->andWhere("$alias.agentConnectionId = :agentConnectionId")->setParameter('agentConnectionId', (int)$agentConnection->id);
             if (!$withRevoked) {
-                $queryBuilder->andWhere("$alias.status <> :revokedStatus")->setParameter('revokedStatus', AgentConnectionDriveRoot::STATUS_REVOKED);
+                $queryBuilder->andWhere("$alias.status NOT IN (:endedStatuses)")->setParameter('endedStatuses', AgentConnectionDriveRoot::ENDED_STATUSES);
             }
             $queryBuilder->orderBy("$alias.id", 'ASC');
             return $repository->find($queryBuilder, false) ?? AgentConnectionDriveRoots::newInstance();
@@ -86,23 +110,163 @@ class AgentConnectionDriveReleasesService
             throw new AgentConnectionRefusedException('A whole drive is never a root: pick a folder, a shared drive or a file.');
         }
         $agentConnectionDriveRoot = $this->upsertRoot($agentConnection, $driveItem, $releaseWay, AgentConnectionDriveRoot::STATUS_ACTIVE, $accountId);
-        $this->writeFolderBoundary($agentConnection, $itemId, true);
-        $this->recordAndAnnounce($agentConnection, $accountId, sprintf('root added: %s "%s" (%s)', $itemId, $driveItem->name, $releaseWay));
+        $this->writeFolderBoundary($agentConnection, $itemId, true, $agentConnectionDriveRoot);
+        $this->recordAndAnnounce($agentConnection, $accountId, sprintf('root added: %s "%s" (%s, %s)', $itemId, $driveItem->name, $releaseWay, (string)$agentConnectionDriveRoot->rootKind));
         return $agentConnectionDriveRoot;
     }
 
-    /** Takes a root away (ACTIVE or UNASSIGNED → REVOKED); the item itself is never touched */
-    public function removeRoot(AgentConnection $agentConnection, string $itemId, int $accountId): void
+    /**
+     * Adds a rule root (no item; {@see AgentConnectionDriveRoot::RULE_KINDS}) as ACTIVE: every shared drive the
+     * connection's account sees, or with WHOLE_ACCOUNT also its own drive, resolved at use
+     * ({@see AgentConnectionDriveRootRulesService}). The caller checked that `$accountId` manages the connection and,
+     * for the whole account, that the connection is its owner's alone. One active rule root per kind; an ended one
+     * of the kind is attached again. The connection carries the rule as a {@see AgentConnectionScopeBoundary::KIND_FOLDER_RULE} line.
+     *
+     * @throws AgentConnectionRefusedException
+     * @throws ConflictException a rule root of the kind is active already
+     */
+    public function addRuleRoot(AgentConnection $agentConnection, string $ruleKind, int $accountId, string $releaseWay): AgentConnectionDriveRoot
     {
-        $agentConnectionDriveRoot = $this->findRoot($agentConnection, $itemId);
-        if ($agentConnectionDriveRoot !== null) {
+        if (!in_array($ruleKind, AgentConnectionDriveRoot::RULE_KINDS, true)) {
+            throw new AgentConnectionRefusedException('A rule root is one of ' . implode(', ', AgentConnectionDriveRoot::RULE_KINDS) . '.');
+        }
+        $this->requireDriveAdapter($agentConnection);
+        $agentConnectionDriveRoot = $this->findRuleRoot($agentConnection, $ruleKind);
+        if ($agentConnectionDriveRoot !== null && !$agentConnectionDriveRoot->hasEnded()) {
+            throw new ConflictException("The connection already has an active root of the kind {$ruleKind}.");
+        }
+        $agentConnectionDriveRoot ??= AgentConnectionDriveRoot::newInstance();
+        $agentConnectionDriveRoot->agentConnectionId = (int)$agentConnection->id;
+        $agentConnectionDriveRoot->itemId = null;
+        $agentConnectionDriveRoot->itemName = self::RULE_ROOT_NAMES[$ruleKind];
+        $agentConnectionDriveRoot->rootKind = $ruleKind;
+        $agentConnectionDriveRoot->releaseWay = $releaseWay;
+        $agentConnectionDriveRoot->status = AgentConnectionDriveRoot::STATUS_ACTIVE;
+        $agentConnectionDriveRoot->grantedByAccountId = $accountId;
+        $agentConnectionDriveRoot->revokedAt = null;
+        $agentConnectionDriveRoot->revokedByAccountId = null;
+        $agentConnectionDriveRoot->restrictedToAgentSpaces = false;
+        $storedRoot = $this->persistRoot($agentConnectionDriveRoot);
+        $this->writeRuleBoundary($agentConnection, $ruleKind, true);
+        $this->recordAndAnnounce($agentConnection, $accountId, sprintf('rule root added: %s (%s)', $ruleKind, $releaseWay));
+        return $storedRoot;
+    }
+
+    /** Takes the active rule root of a kind away (REVOKED, with who and when); nothing at the provider is touched */
+    public function removeRuleRoot(AgentConnection $agentConnection, string $ruleKind, int $accountId): void
+    {
+        $agentConnectionDriveRoot = $this->findRuleRoot($agentConnection, $ruleKind);
+        if ($agentConnectionDriveRoot !== null && !$agentConnectionDriveRoot->hasEnded()) {
             $agentConnectionDriveRoot->status = AgentConnectionDriveRoot::STATUS_REVOKED;
             $agentConnectionDriveRoot->revokedAt = new DateTime();
             $agentConnectionDriveRoot->revokedByAccountId = $accountId;
-            $agentConnectionDriveRoot->updatePartialIgnoringRights('status', 'revokedAt', 'revokedByAccountId');
+            $this->persistRoot($agentConnectionDriveRoot, 'status', 'revokedAt', 'revokedByAccountId');
+            $this->revokeActiveReleasesOfRoot($agentConnection, $agentConnectionDriveRoot, $accountId);
         }
-        $this->writeFolderBoundary($agentConnection, $itemId, false);
+        $this->writeRuleBoundary($agentConnection, $ruleKind, false);
+        $this->recordAndAnnounce($agentConnection, $accountId, 'rule root removed: ' . $ruleKind);
+    }
+
+    /** The rule root of a kind: the active one, else the newest ended one, else null */
+    public function findRuleRoot(AgentConnection $agentConnection, string $ruleKind): ?AgentConnectionDriveRoot
+    {
+        $foundRoot = null;
+        foreach ($this->findRootsOfConnection($agentConnection, true)->getElements() as $agentConnectionDriveRoot) {
+            if (!AgentConnectionDriveRootRulesService::isRuleRoot($agentConnectionDriveRoot) || $agentConnectionDriveRoot->rootKind !== $ruleKind) {
+                continue;
+            }
+            if (!$agentConnectionDriveRoot->hasEnded()) {
+                return $agentConnectionDriveRoot;
+            }
+            $foundRoot = $agentConnectionDriveRoot;
+        }
+        return $foundRoot;
+    }
+
+    /** Takes a root away (ACTIVE or UNASSIGNED → REVOKED, with who and when); the item itself is never touched */
+    public function removeRoot(AgentConnection $agentConnection, string $itemId, int $accountId): void
+    {
+        $this->endRoot($agentConnection, $itemId, AgentConnectionDriveRoot::STATUS_REVOKED, $accountId);
         $this->recordAndAnnounce($agentConnection, $accountId, 'root removed: ' . $itemId);
+    }
+
+    /**
+     * Marks a root the provider no longer has (the item was deleted or trashed, or its share was taken back there) as
+     * LOST: no person revoked it, the row stays, nobody uses it any more.
+     */
+    public function markRootLost(AgentConnection $agentConnection, string $itemId): void
+    {
+        $this->endRoot($agentConnection, $itemId, AgentConnectionDriveRoot::STATUS_LOST, null);
+        $this->recordAndAnnounce($agentConnection, null, 'root lost at the provider: ' . $itemId);
+    }
+
+    /**
+     * Asks the provider for every ACTIVE root of a usable connection and marks the ones it no longer has as LOST: the
+     * item is in the trash, or the provider answers that it does not exist (404 or 410). Any other refusal (a rate
+     * limit, an expired grant, an outage) changes nothing. Answers how many roots were lost.
+     *
+     * @throws AgentConnectionRefusedException the connection is no drive
+     */
+    public function markLostRoots(AgentConnection $agentConnection): int
+    {
+        if (!$agentConnection->isUsable()) {
+            return 0;
+        }
+        $driveAdapter = $this->requireDriveAdapter($agentConnection);
+        $lostCount = 0;
+        foreach ($this->findRootsOfConnection($agentConnection)->getElements() as $agentConnectionDriveRoot) {
+            // a rule has no item to lose: what it stands for is read at the provider each time
+            if (!$agentConnectionDriveRoot->isActive() || AgentConnectionDriveRootRulesService::isRuleRoot($agentConnectionDriveRoot)) {
+                continue;
+            }
+            try {
+                $isLost = $driveAdapter->getDriveItem((string)$agentConnectionDriveRoot->itemId)->isTrashed;
+            } catch (AgentConnectionRefusedException $providerRefusal) {
+                // only "it does not exist" loses a root; everything else may pass and is asked again next time
+                $isLost = preg_match('/\((404|410)\)/', $providerRefusal->getMessage()) === 1;
+            }
+            if ($isLost) {
+                $this->markRootLost($agentConnection, (string)$agentConnectionDriveRoot->itemId);
+                $lostCount++;
+            }
+        }
+        return $lostCount;
+    }
+
+    /**
+     * Reads the kind of the roots that have none yet (rows from before the kind was kept) at the provider, one read
+     * each, for a person's management view of a usable connection; with `$storeResolvedKinds` the kind is stored (a
+     * request that writes), without it only the answer carries it (a request that reads writes nothing). A root the
+     * provider does not answer for keeps UNKNOWN and is asked again at the next view. Answers how many kinds were read.
+     */
+    public function resolveUnknownRootKinds(AgentConnection $agentConnection, AgentConnectionDriveRoots $agentConnectionDriveRoots, bool $storeResolvedKinds): int
+    {
+        if (!$agentConnection->isUsable()) {
+            return 0;
+        }
+        $resolvedCount = 0;
+        $driveAdapter = null;
+        foreach ($agentConnectionDriveRoots->getElements() as $agentConnectionDriveRoot) {
+            if (($agentConnectionDriveRoot->rootKind ?? AgentConnectionDriveRoot::KIND_UNKNOWN) !== AgentConnectionDriveRoot::KIND_UNKNOWN || $agentConnectionDriveRoot->hasEnded()) {
+                continue;
+            }
+            try {
+                $driveAdapter ??= $this->requireDriveAdapter($agentConnection);
+                $agentConnectionDriveRoot->rootKind = AgentConnectionDriveRoot::kindOfDriveItem($driveAdapter->getDriveItem((string)$agentConnectionDriveRoot->itemId));
+            } catch (AgentConnectionRefusedException $providerRefusal) {
+                DDDService::instance()->getLogger()->info('[AgentConnectionDriveRoots] kind of a root not resolved', [
+                    'agentConnectionId' => $agentConnection->id ?? null,
+                    'itemId' => $agentConnectionDriveRoot->itemId,
+                    'reason' => mb_substr($providerRefusal->getMessage(), 0, 300),
+                ]);
+                continue;
+            }
+            if ($storeResolvedKinds) {
+                $this->persistRoot($agentConnectionDriveRoot, 'rootKind');
+            }
+            $resolvedCount++;
+        }
+        return $resolvedCount;
     }
 
     /**
@@ -130,16 +294,27 @@ class AgentConnectionDriveReleasesService
         }
         $sourceAdapter = $this->requireDriveAdapter($sourceConnection);
         $driveItem = $sourceAdapter->getDriveItem($itemId);
-        if (!$driveItem->canShare && !$driveItem->canManageMembers) {
-            throw new AgentConnectionRefusedException(sprintf('The provider does not let this account share "%s" (it needs the right to share; a shared drive needs the manager role).', $driveItem->name));
+        // Adding a member to a shared drive is a capability of the drive, which the read of an item never carries
+        // (only a listing of drives does): for a shared drive the provider decides at the share itself. A folder or
+        // file carries its own right to share.
+        $isSharedDrive = AgentConnectionDriveRoot::kindOfDriveItem($driveItem) === AgentConnectionDriveRoot::KIND_SHARED_DRIVE;
+        if (!$isSharedDrive && !$driveItem->canShare) {
+            throw new AgentConnectionRefusedException(sprintf('The provider does not let this account share "%s" (it needs the right to share).', $driveItem->name));
         }
-        $sendResult = $sourceAdapter->shareDriveItem($itemId, (string)$agentIdentityConnection->externalAddress, $role);
+        try {
+            $sendResult = $sourceAdapter->shareDriveItem($itemId, (string)$agentIdentityConnection->externalAddress, $role);
+        } catch (AgentConnectionRefusedException $providerRefusal) {
+            if (!$isSharedDrive) {
+                throw $providerRefusal;
+            }
+            throw new AgentConnectionRefusedException(sprintf('The provider does not let this account add a member to the shared drive "%s" (it needs the manager role there). %s', $driveItem->name, mb_substr($providerRefusal->getMessage(), 0, 300)));
+        }
         $agentConnectionDriveRoot = $this->upsertRoot($agentIdentityConnection, $driveItem, AgentConnectionDriveRoot::WAY_RELEASED_TO_AGENT, AgentConnectionDriveRoot::STATUS_ACTIVE, $accountId);
         $agentConnectionDriveRoot->providerRole = $role;
         $agentConnectionDriveRoot->sourceAgentConnectionId = (int)$sourceConnection->id;
         $agentConnectionDriveRoot->providerPermissionId = $sendResult->externalId;
-        $agentConnectionDriveRoot->updatePartialIgnoringRights('providerRole', 'sourceAgentConnectionId', 'providerPermissionId');
-        $this->writeFolderBoundary($agentIdentityConnection, $itemId, true);
+        $this->persistRoot($agentConnectionDriveRoot, 'providerRole', 'sourceAgentConnectionId', 'providerPermissionId');
+        $this->writeFolderBoundary($agentIdentityConnection, $itemId, true, $agentConnectionDriveRoot);
         $this->recordAndAnnounce($agentIdentityConnection, $accountId, sprintf('released to the agent: %s "%s" as %s from connection #%d', $itemId, $driveItem->name, $role, (int)$sourceConnection->id));
         $this->getActionsService()->recordAdministration($sourceConnection, AgentConnectionAction::OPERATION_SETTINGS, $accountId, sprintf('shared %s with the agent\'s identity as %s', $itemId, $role));
         return $agentConnectionDriveRoot;
@@ -188,8 +363,8 @@ class AgentConnectionDriveReleasesService
         }
         $agentConnectionDriveRoot->status = AgentConnectionDriveRoot::STATUS_ACTIVE;
         $agentConnectionDriveRoot->grantedByAccountId = $accountId;
-        $agentConnectionDriveRoot->updatePartialIgnoringRights('status', 'grantedByAccountId');
-        $this->writeFolderBoundary($agentConnection, $itemId, true);
+        $this->persistRoot($agentConnectionDriveRoot, 'status', 'grantedByAccountId');
+        $this->writeFolderBoundary($agentConnection, $itemId, true, $agentConnectionDriveRoot);
         $this->recordAndAnnounce($agentConnection, $accountId, 'unassigned item assigned as root: ' . $itemId);
         return $agentConnectionDriveRoot;
     }
@@ -228,10 +403,177 @@ class AgentConnectionDriveReleasesService
         return $newCount;
     }
 
+    /**
+     * The releases of the roots of a connection to agent spaces, oldest first; with `$withRevoked` also the ones
+     * taken back (the audit a management view shows).
+     */
+    public function findRootReleasesOfConnection(AgentConnection $agentConnection, bool $withRevoked = false): AgentConnectionDriveRootReleases
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentConnectionDriveRootReleases::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.agentConnectionId = :agentConnectionId")->setParameter('agentConnectionId', (int)$agentConnection->id);
+            if (!$withRevoked) {
+                $queryBuilder->andWhere("$alias.revokedAt IS NULL");
+            }
+            $queryBuilder->orderBy("$alias.id", 'ASC');
+            return $repository->find($queryBuilder, false) ?? AgentConnectionDriveRootReleases::newInstance();
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+    }
+
+    /**
+     * Releases an ACTIVE root to one agent space (the caller checked that `$accountId` manages the connection). From
+     * the first release on the root is restricted to agent spaces: only the spaces it is released to use it, and each
+     * of them only while the connection itself is released there (a release of a root narrows, it never grants).
+     * Refused when the host does not let the account publish the connection into that space. A space the root is
+     * already released to answers that release.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function releaseRootToAgentSpace(AgentConnection $agentConnection, AgentConnectionDriveRoot $agentConnectionDriveRoot, int $agentSpaceId, int $accountId): AgentConnectionDriveRootRelease
+    {
+        $this->requireActiveRootOfConnection($agentConnection, $agentConnectionDriveRoot);
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        if ($agentSpaceId <= 0 || !in_array($agentSpaceId, $agentConnectionsService->findShareableAgentSpaceIdsOfAccount($agentConnection, $accountId), true)
+            || !$agentConnectionsService->mayShareToAgentSpace($agentConnection, $accountId, $agentSpaceId)) {
+            throw new AgentConnectionRefusedException('Publishing into this space is not allowed for this account.');
+        }
+        foreach ($this->findRootReleasesOfConnection($agentConnection)->getElements() as $existingRelease) {
+            if ($existingRelease->agentConnectionDriveRootId === $agentConnectionDriveRoot->id && $existingRelease->agentSpaceId === $agentSpaceId) {
+                return $existingRelease;
+            }
+        }
+        $agentConnectionDriveRootRelease = AgentConnectionDriveRootRelease::newInstance();
+        $agentConnectionDriveRootRelease->agentConnectionDriveRootId = $agentConnectionDriveRoot->id;
+        $agentConnectionDriveRootRelease->agentConnectionId = $agentConnection->id;
+        $agentConnectionDriveRootRelease->agentSpaceId = $agentSpaceId;
+        $agentConnectionDriveRootRelease->grantedByAccountId = $accountId;
+        $storedRelease = $this->persistRootRelease($agentConnectionDriveRootRelease);
+        if (!$agentConnectionDriveRoot->isRestrictedToAgentSpaces()) {
+            $agentConnectionDriveRoot->restrictedToAgentSpaces = true;
+            $this->persistRoot($agentConnectionDriveRoot, 'restrictedToAgentSpaces');
+        }
+        $this->writeFolderBoundary($agentConnection, (string)$agentConnectionDriveRoot->itemId, true, $agentConnectionDriveRoot);
+        $this->recordAndAnnounce($agentConnection, $accountId, sprintf('root %s released to agent space #%d (restricted to its released spaces)', (string)$agentConnectionDriveRoot->itemId, $agentSpaceId));
+        return $storedRelease;
+    }
+
+    /**
+     * Restricts an ACTIVE root to agent spaces without naming one: no space uses it until it is released to one (the
+     * owner's own reach stays). For a root that must leave a shared connection's spaces at once.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function restrictRootToAgentSpaces(AgentConnection $agentConnection, AgentConnectionDriveRoot $agentConnectionDriveRoot, int $accountId): void
+    {
+        $this->requireActiveRootOfConnection($agentConnection, $agentConnectionDriveRoot);
+        if ($agentConnectionDriveRoot->isRestrictedToAgentSpaces()) {
+            return;
+        }
+        $agentConnectionDriveRoot->restrictedToAgentSpaces = true;
+        $this->persistRoot($agentConnectionDriveRoot, 'restrictedToAgentSpaces');
+        $this->writeFolderBoundary($agentConnection, (string)$agentConnectionDriveRoot->itemId, true, $agentConnectionDriveRoot);
+        $this->recordAndAnnounce($agentConnection, $accountId, sprintf('root %s restricted to agent spaces (none released yet)', (string)$agentConnectionDriveRoot->itemId));
+    }
+
+    /**
+     * Takes the release of a root to an agent space back: the row keeps who and when, the root stays restricted (with
+     * no release left, no space uses it). Allowed for the person who released it or a manager of system connections
+     * (`$mayManageSystemConnections`, the host's answer).
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function revokeRootRelease(AgentConnection $agentConnection, AgentConnectionDriveRootRelease $agentConnectionDriveRootRelease, int $accountId, bool $mayManageSystemConnections): void
+    {
+        if ($agentConnectionDriveRootRelease->agentConnectionId !== $agentConnection->id) {
+            throw new AgentConnectionRefusedException('This release belongs to another connection.');
+        }
+        if ($agentConnectionDriveRootRelease->grantedByAccountId !== $accountId && !$mayManageSystemConnections) {
+            throw new AgentConnectionRefusedException('Only the person who released it or a manager of the agent\'s connections takes it back.');
+        }
+        if (!$agentConnectionDriveRootRelease->isActive()) {
+            return;
+        }
+        $agentConnectionDriveRootRelease->revokedAt = new DateTime();
+        $agentConnectionDriveRootRelease->revokedByAccountId = $accountId;
+        $this->persistRootRelease($agentConnectionDriveRootRelease, 'revokedAt', 'revokedByAccountId');
+        $agentConnectionDriveRoot = $this->findRootById($agentConnection, (int)$agentConnectionDriveRootRelease->agentConnectionDriveRootId);
+        if ($agentConnectionDriveRoot !== null && $agentConnectionDriveRoot->isActive()) {
+            $this->writeFolderBoundary($agentConnection, (string)$agentConnectionDriveRoot->itemId, true, $agentConnectionDriveRoot);
+        }
+        $this->recordAndAnnounce($agentConnection, $accountId, sprintf('release of root %s to agent space #%d taken back', (string)($agentConnectionDriveRoot?->itemId ?? '?'), (int)$agentConnectionDriveRootRelease->agentSpaceId));
+    }
+
+    /**
+     * Lets a root follow the releases of its connection again (the caller checked that `$accountId` manages the
+     * connection): its releases to agent spaces are revoked and the restriction ends, so every space the connection
+     * is released to uses the root.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function followConnectionSharing(AgentConnection $agentConnection, AgentConnectionDriveRoot $agentConnectionDriveRoot, int $accountId): void
+    {
+        if ($agentConnectionDriveRoot->agentConnectionId !== $agentConnection->id) {
+            throw new AgentConnectionRefusedException('This root belongs to another connection.');
+        }
+        if (!$agentConnectionDriveRoot->isRestrictedToAgentSpaces()) {
+            return;
+        }
+        $this->revokeActiveReleasesOfRoot($agentConnection, $agentConnectionDriveRoot, $accountId);
+        $agentConnectionDriveRoot->restrictedToAgentSpaces = false;
+        $this->persistRoot($agentConnectionDriveRoot, 'restrictedToAgentSpaces');
+        if ($agentConnectionDriveRoot->isActive()) {
+            $this->writeFolderBoundary($agentConnection, (string)$agentConnectionDriveRoot->itemId, true, $agentConnectionDriveRoot);
+        }
+        $this->recordAndAnnounce($agentConnection, $accountId, sprintf('root %s follows the releases of its connection again', (string)$agentConnectionDriveRoot->itemId));
+    }
+
+    public function findRootById(AgentConnection $agentConnection, int $agentConnectionDriveRootId): ?AgentConnectionDriveRoot
+    {
+        foreach ($this->findRootsOfConnection($agentConnection, true)->getElements() as $agentConnectionDriveRoot) {
+            if ($agentConnectionDriveRoot->id === $agentConnectionDriveRootId) {
+                return $agentConnectionDriveRoot;
+            }
+        }
+        return null;
+    }
+
+    /** @throws AgentConnectionRefusedException */
+    protected function requireActiveRootOfConnection(AgentConnection $agentConnection, AgentConnectionDriveRoot $agentConnectionDriveRoot): void
+    {
+        if ($agentConnectionDriveRoot->agentConnectionId !== $agentConnection->id || !isset($agentConnectionDriveRoot->id)) {
+            throw new AgentConnectionRefusedException('This root belongs to another connection.');
+        }
+        if (!$agentConnectionDriveRoot->isActive()) {
+            throw new AgentConnectionRefusedException('Only an active root is released to agent spaces; attach it again first.');
+        }
+        if (AgentConnectionDriveRootRulesService::isRuleRoot($agentConnectionDriveRoot)) {
+            throw new AgentConnectionRefusedException('A rule root follows the releases of its connection; it is not released to single agent spaces.');
+        }
+    }
+
+    /** Revokes every active release of one root to an agent space (the root ended, or follows its connection again) */
+    protected function revokeActiveReleasesOfRoot(AgentConnection $agentConnection, AgentConnectionDriveRoot $agentConnectionDriveRoot, ?int $accountId): void
+    {
+        foreach ($this->findRootReleasesOfConnection($agentConnection)->getElements() as $agentConnectionDriveRootRelease) {
+            if ($agentConnectionDriveRootRelease->agentConnectionDriveRootId !== $agentConnectionDriveRoot->id) {
+                continue;
+            }
+            $agentConnectionDriveRootRelease->revokedAt = new DateTime();
+            $agentConnectionDriveRootRelease->revokedByAccountId = $accountId;
+            $this->persistRootRelease($agentConnectionDriveRootRelease, 'revokedAt', 'revokedByAccountId');
+        }
+    }
+
     public function findRoot(AgentConnection $agentConnection, string $itemId): ?AgentConnectionDriveRoot
     {
         foreach ($this->findRootsOfConnection($agentConnection, true)->getElements() as $agentConnectionDriveRoot) {
-            if ((string)$agentConnectionDriveRoot->itemId === $itemId) {
+            // a rule root has no item: an empty item id never names it
+            if ((string)$agentConnectionDriveRoot->itemId === $itemId && !AgentConnectionDriveRootRulesService::isRuleRoot($agentConnectionDriveRoot)) {
                 return $agentConnectionDriveRoot;
             }
         }
@@ -244,29 +586,119 @@ class AgentConnectionDriveReleasesService
         $agentConnectionDriveRoot->agentConnectionId = (int)$agentConnection->id;
         $agentConnectionDriveRoot->itemId = $driveItem->itemId;
         $agentConnectionDriveRoot->itemName = mb_substr($driveItem->name, 0, 255);
+        $agentConnectionDriveRoot->rootKind = AgentConnectionDriveRoot::kindOfDriveItem($driveItem);
         $agentConnectionDriveRoot->releaseWay = $releaseWay;
         $agentConnectionDriveRoot->status = $status;
         $agentConnectionDriveRoot->grantedByAccountId = $accountId;
         $agentConnectionDriveRoot->revokedAt = null;
         $agentConnectionDriveRoot->revokedByAccountId = null;
-        DDDService::instance()->deactivateEntityRightsRestrictions();
-        try {
-            /** @var AgentConnectionDriveRoot $storedRoot */
-            $storedRoot = $agentConnectionDriveRoot->update();
-        } finally {
-            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
-        }
-        return $storedRoot;
+        return $this->persistRoot($agentConnectionDriveRoot);
     }
 
-    /** Adds or removes one folder boundary of the connection (partial update: other code writes the row too) */
-    protected function writeFolderBoundary(AgentConnection $agentConnection, string $itemId, bool $isPresent): void
+    /**
+     * Ends a root (REVOKED by `$accountId`, or LOST at the provider): the row stays with who and when, its folder
+     * line and its agent-space lines go, its active releases to agent spaces are revoked. A root restricted to agent
+     * spaces stays restricted: attached again it is used by no space until it is released again.
+     */
+    protected function endRoot(AgentConnection $agentConnection, string $itemId, string $endedStatus, ?int $accountId): void
+    {
+        $agentConnectionDriveRoot = $this->findRoot($agentConnection, $itemId);
+        if ($agentConnectionDriveRoot !== null && !$agentConnectionDriveRoot->hasEnded()) {
+            $agentConnectionDriveRoot->status = $endedStatus;
+            $agentConnectionDriveRoot->revokedAt = new DateTime();
+            $agentConnectionDriveRoot->revokedByAccountId = $accountId;
+            $this->persistRoot($agentConnectionDriveRoot, 'status', 'revokedAt', 'revokedByAccountId');
+            $this->revokeActiveReleasesOfRoot($agentConnection, $agentConnectionDriveRoot, $accountId);
+        }
+        $this->writeFolderBoundary($agentConnection, $itemId, false);
+    }
+
+    /**
+     * Adds or removes the folder boundary of one root (partial update: other code writes the row too). Added for a
+     * root restricted to agent spaces, its restriction line is written with it (and one line per space it is released
+     * to); removed, every agent-space line of the root goes with it.
+     */
+    protected function writeFolderBoundary(AgentConnection $agentConnection, string $itemId, bool $isPresent, ?AgentConnectionDriveRoot $agentConnectionDriveRoot = null): void
     {
         $scopeBoundaries = ($agentConnection->scopeBoundaries ?? null) ?? new AgentConnectionScopeBoundaries();
-        $agentConnection->scopeBoundaries = $scopeBoundaries->withBoundary(AgentConnectionScopeBoundary::KIND_FOLDER, $itemId, $isPresent);
+        if (in_array($itemId, $scopeBoundaries->getValuesOfKind(AgentConnectionScopeBoundary::KIND_FOLDER), true) !== $isPresent) {
+            // a folder line that already stands keeps its place
+            $scopeBoundaries = $scopeBoundaries->withBoundary(AgentConnectionScopeBoundary::KIND_FOLDER, $itemId, $isPresent);
+        }
+        if (!$isPresent || $agentConnectionDriveRoot !== null) {
+            // the agent-space lines are rebuilt from the root and its releases; without the root they stay as stored
+            $scopeBoundaries = $scopeBoundaries->withoutAgentSpacesOfDriveRoot($itemId);
+        }
+        if ($isPresent && $agentConnectionDriveRoot !== null && $agentConnectionDriveRoot->isRestrictedToAgentSpaces()) {
+            $scopeBoundaries = $scopeBoundaries->withDriveRootAgentSpace($itemId, null, true);
+            $activeAgentSpaceIds = isset($agentConnectionDriveRoot->id)
+                ? $this->findRootReleasesOfConnection($agentConnection)->getActiveAgentSpaceIdsOfRoot($agentConnectionDriveRoot->id)
+                : [];
+            foreach ($activeAgentSpaceIds as $agentSpaceId) {
+                $scopeBoundaries = $scopeBoundaries->withDriveRootAgentSpace($itemId, $agentSpaceId, true);
+            }
+        }
+        $agentConnection->scopeBoundaries = $scopeBoundaries;
+        $this->persistScopeBoundaries($agentConnection);
+    }
+
+    /**
+     * Adds or removes the rule line of a rule root (partial update) and forgets what the rules stood for, so the next
+     * reach resolves them again
+     */
+    protected function writeRuleBoundary(AgentConnection $agentConnection, string $ruleKind, bool $isPresent): void
+    {
+        $scopeBoundaries = ($agentConnection->scopeBoundaries ?? null) ?? new AgentConnectionScopeBoundaries();
+        if (in_array($ruleKind, $scopeBoundaries->getValuesOfKind(AgentConnectionScopeBoundary::KIND_FOLDER_RULE), true) !== $isPresent) {
+            $scopeBoundaries = $scopeBoundaries->withBoundary(AgentConnectionScopeBoundary::KIND_FOLDER_RULE, $ruleKind, $isPresent);
+        }
+        $agentConnection->scopeBoundaries = $scopeBoundaries;
+        $this->persistScopeBoundaries($agentConnection);
+        /** @var AgentConnectionDriveRootRulesService $agentConnectionDriveRootRulesService */
+        $agentConnectionDriveRootRulesService = DDDService::instance()->getService(AgentConnectionDriveRootRulesService::class);
+        $agentConnectionDriveRootRulesService->forgetResolutions($agentConnection);
+    }
+
+    /** Writes the boundary lines of the connection (only that column) */
+    protected function persistScopeBoundaries(AgentConnection $agentConnection): void
+    {
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             $agentConnection->updatePartialIgnoringRights('scopeBoundaries');
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+    }
+
+    /** Stores a root: the named columns of an existing row, or the whole row (a new root, or one attached again) */
+    protected function persistRoot(AgentConnectionDriveRoot $agentConnectionDriveRoot, string ...$propertyNames): AgentConnectionDriveRoot
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            if ($propertyNames !== []) {
+                $agentConnectionDriveRoot->updatePartialIgnoringRights(...$propertyNames);
+                return $agentConnectionDriveRoot;
+            }
+            /** @var AgentConnectionDriveRoot $storedRoot */
+            $storedRoot = $agentConnectionDriveRoot->update();
+            return $storedRoot;
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+    }
+
+    /** Stores a release of a root: the named columns of an existing row, or a new row */
+    protected function persistRootRelease(AgentConnectionDriveRootRelease $agentConnectionDriveRootRelease, string ...$propertyNames): AgentConnectionDriveRootRelease
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            if ($propertyNames !== []) {
+                $agentConnectionDriveRootRelease->updatePartialIgnoringRights(...$propertyNames);
+                return $agentConnectionDriveRootRelease;
+            }
+            /** @var AgentConnectionDriveRootRelease $storedRelease */
+            $storedRelease = $agentConnectionDriveRootRelease->update();
+            return $storedRelease;
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }

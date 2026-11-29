@@ -34,12 +34,12 @@ return [
 | Rule | Right | Wrong |
 |---|---|---|
 | A skill is <Topic>.<Feature>, three parts at most, upper camel case; the topic is a functional subject, never an audience or a persona | Reputation.Reviews, Agent.Web.Search | Admin.Reviews, Assistant.Tasks, Agent.Sandbox.Documents.Pptx |
-| Agent.* is the agent's own tools and organs (memory, tasks, mandates, settings, budget, web, sandbox, the user's UI); every other topic is the world it works on | Agent.Memory, Agent.UI, CloudDrive.Files | Memory.Management, Agent.Campaigns |
+| Agent.* is the agent's own tools and organs (memory, tasks, mandates, settings, budget, web, sandbox, the user's UI); every other topic is the world it works on | Agent.Memory, Agent.UI, CloudDrive.Management | Memory.Management, Agent.Campaigns |
 | The feature names what is done or read, never the topic again, never two subjects | System.Workers, System.Crons | Accounts.Accounts, System.WorkersAndCrons |
 | No skill file beside a folder of the same name (the config reads the file, never the folder) | Website/Builder.md and Website/Build/*.md | Website/Build.md and Website/Build/ |
 | A package id is <provider>.<topic>.<feature> in the skill's words; where provider and topic are one word it is written once | rb.challenges.campaigns, ddd.system.health, agent.memory | admin.challenges.campaigns, agent.memories |
 | The provider is the host's prefix (AI.packageIdProvider), ddd for a feature of Core, or a module's word; never an audience (admin, client, public, partner, batch) and never derived from a folder | | |
-| A package several skills bind keeps a feature of its own | rb.admin.finder, agent.drive | |
+| A package several skills bind keeps a feature of its own | rb.admin.finder, agent.files | |
 | The binding names classes; a rename is code and config, no alias (an old name in a stored conversation is skipped) | | |
 
 The same rules for every package and host, with the other layers (Composer, console, config, env, images): the framework's rulebook `ddd-module-orchestrator` › references/package-cuts-and-names.md (mgamadeus/ddd).

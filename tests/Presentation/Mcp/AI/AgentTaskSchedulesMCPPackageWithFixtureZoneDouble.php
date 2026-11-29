@@ -9,11 +9,11 @@ use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
 use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Base\DateTime\DateTime;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\TaskScheduleUpdateRequestDto;
 
 /** The task package with the zone of the schedule's space given, its timing edits and scope check opened for the test */
-class AgentTaskSchedulesMCPPackageWithFixtureZoneDouble extends AgentTaskSchedulesMCPPackage
+class AgentTaskSchedulesMCPPackageWithFixtureZoneDouble extends AgentTasksMCPPackage
 {
     public ?string $fixtureTimezoneOfScope = 'Europe/Berlin';
 

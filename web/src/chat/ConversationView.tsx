@@ -334,6 +334,8 @@ export const ConversationView = (props: ConversationViewProps) => {
                 verticalPositionPercent: 50,
                 // The chat's own re-open control is shown: the split view adds no second one while it covers.
                 mainPaneShowsReopen: showsNarrowReopenControl,
+                // The canvas pane carries its own close button: no floating toggle over it while it covers the chat.
+                sidePaneShowsClose: true,
               }
             : undefined
         }

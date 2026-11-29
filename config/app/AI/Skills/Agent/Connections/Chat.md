@@ -1,4 +1,5 @@
 ---
+isSubSkill: true
 requiredAccountRights: ['useAgentConnections']
 decisionCriteria: "Read a chat thread or post a message in the team's chat workspace (Slack)."
 shortDescription: 'team chat (Slack): read a thread, post a message'

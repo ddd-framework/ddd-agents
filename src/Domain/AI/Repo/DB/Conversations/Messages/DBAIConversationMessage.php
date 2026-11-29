@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Conversations\Messages;
 
+use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulationScope;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentToolResponseSample;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentToolResponseSamples;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentToolResponseStat;
@@ -172,12 +173,16 @@ class DBAIConversationMessage extends DBEntity
      * ⚠️ Throws while the `virtual*` columns are not applied on the database yet — the caller
      * maps that to `AgentControlPanelStatistics::$toolResponseDataAvailable = false` instead of failing the panel.
      *
+     * @param AgentConversationPopulationScope|null $populationScope Only the calls of the conversations of this scope
+     * (the control panel passes the environment of the process without evaluation runs); null = every call of the
+     * table. With a scope the read is no longer served by the covering index alone.
      * @throws DBALException
      */
-    public function findToolResponseStats(DateTime $from, DateTime $to): AgentToolResponseStats
+    public function findToolResponseStats(DateTime $from, DateTime $to, ?AgentConversationPopulationScope $populationScope = null): AgentToolResponseStats
     {
         $connection = EntityManagerFactory::getInstance()->getConnection();
         $tableName = DBAIConversationMessageModel::getTableName();
+        $populationFilter = $populationScope !== null ? 'AND ' . $populationScope->buildMembershipConditionSql('`aiConversationId`') : '';
 
         // The sum of a tool whose calls all carry no result reads 0, not NULL: a NULL sorts last in a descending
         // order on MariaDB and first on PostgreSQL.
@@ -192,6 +197,7 @@ class DBAIConversationMessage extends DBEntity
             WHERE `virtualCreatedDate` >= :fromDay
             AND `virtualCreatedDate` <= :toDay
             AND `virtualToolName` IS NOT NULL
+            $populationFilter
             GROUP BY `virtualToolName`
             ORDER BY `sumResultChars` DESC
         SQL;
@@ -199,6 +205,9 @@ class DBAIConversationMessage extends DBEntity
         $statement = $connection->prepare($sql);
         $statement->bindValue('fromDay', $from->format('Y-m-d'));
         $statement->bindValue('toDay', $to->format('Y-m-d'));
+        foreach ($populationScope?->getSqlParameters() ?? [] as $parameterName => $parameterValue) {
+            $statement->bindValue($parameterName, $parameterValue);
+        }
 
         $agentToolResponseStats = new AgentToolResponseStats();
         foreach ($statement->executeQuery()->fetchAllAssociative() as $toolStatRow) {
@@ -211,6 +220,88 @@ class DBAIConversationMessage extends DBEntity
             $agentToolResponseStats->add($agentToolResponseStat);
         }
         return $agentToolResponseStats;
+    }
+
+    /**
+     * The percentile of the result length per tool over a range of days, by the nearest-rank rule: the smallest
+     * result length that at least `$percentile` percent of the tool's calls do not exceed (for 95: the length 19 of
+     * 20 calls stay at or below). Calls without a stored result are left out, as in the average of
+     * {@see self::findToolResponseStats()}.
+     *
+     * Exact, and the same statement on both engines: the calls of a tool are numbered by their result length
+     * (`ROW_NUMBER()` and `COUNT(*)` as window functions, MariaDB 10.2 and PostgreSQL), and the call at the rank
+     * `CEIL(percentile / 100 × calls)` is read. The ordered-set aggregate `PERCENTILE_CONT` is an aggregate on
+     * PostgreSQL and a window function on MariaDB, so it has no common form.
+     *
+     * @param DateTime $from
+     * @param DateTime $to
+     * @param int $percentile 1–100
+     * @param AgentConversationPopulationScope|null $populationScope Only the calls of the conversations of this
+     * scope; null = every call of the table.
+     * @return array<string, int> tool name => result length in characters
+     * @throws DBALException while the `virtual*` columns are not applied on the database, or on an engine without
+     *                       window functions
+     */
+    public function findToolResultCharsPercentileByToolName(
+        DateTime $from,
+        DateTime $to,
+        int $percentile = 95,
+        ?AgentConversationPopulationScope $populationScope = null
+    ): array {
+        $tableName = DBAIConversationMessageModel::getTableName();
+        $percentile = max(1, min(100, $percentile));
+        // an exact decimal on both engines (`0.95`), written into the statement: it is a clamped integer
+        $percentileFraction = number_format($percentile / 100, 2, '.', '');
+        $populationFilter = $populationScope !== null ? 'AND ' . $populationScope->buildMembershipConditionSql('`aiConversationId`') : '';
+
+        $sql = <<<SQL
+            SELECT `rankedCall`.`toolName` AS `toolName`, `rankedCall`.`resultChars` AS `resultChars`
+            FROM (
+                SELECT
+                    `virtualToolName` AS `toolName`,
+                    `virtualToolResultChars` AS `resultChars`,
+                    ROW_NUMBER() OVER (PARTITION BY `virtualToolName` ORDER BY `virtualToolResultChars` ASC, `id` ASC) AS `rankInTool`,
+                    COUNT(*) OVER (PARTITION BY `virtualToolName`) AS `callsOfTool`
+                FROM `$tableName`
+                WHERE `virtualCreatedDate` >= :fromDay
+                AND `virtualCreatedDate` <= :toDay
+                AND `virtualToolName` IS NOT NULL
+                AND `virtualToolResultChars` IS NOT NULL
+                $populationFilter
+            ) `rankedCall`
+            WHERE `rankedCall`.`rankInTool` = CEIL($percentileFraction * `rankedCall`.`callsOfTool`)
+        SQL;
+
+        $percentileRows = EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative(
+            $sql,
+            ['fromDay' => $from->format('Y-m-d'), 'toDay' => $to->format('Y-m-d')] + ($populationScope?->getSqlParameters() ?? [])
+        );
+        $resultCharsByToolName = [];
+        foreach ($percentileRows as $percentileRow) {
+            $resultCharsByToolName[(string)$percentileRow['toolName']] = (int)$percentileRow['resultChars'];
+        }
+        return $resultCharsByToolName;
+    }
+
+    /**
+     * The nearest-rank percentile of a list of values: the value at the rank `ceil(percentile / 100 × count)` of the
+     * ascending list — the rule of {@see self::findToolResultCharsPercentileByToolName()}, for a caller that holds
+     * the values. Null for an empty list.
+     *
+     * @param int[] $values
+     * @param int $percentile 1–100
+     * @return int|null
+     */
+    public static function calculateNearestRankPercentile(array $values, int $percentile = 95): ?int
+    {
+        if ($values === []) {
+            return null;
+        }
+        $values = array_map('intval', array_values($values));
+        sort($values);
+        $percentile = max(1, min(100, $percentile));
+        $rank = (int)ceil($percentile / 100 * count($values));
+        return $values[max(1, $rank) - 1];
     }
 
     /**

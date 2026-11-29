@@ -21,7 +21,7 @@ class TaskScheduleUpdateRequestDto extends RequestDto
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $task = null;
 
-    /** @var string|null New 3-6 word label in the user's language shown in the owner's task list */
+    /** @var string|null New 3-6 word label */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $title = null;
 
@@ -29,11 +29,11 @@ class TaskScheduleUpdateRequestDto extends RequestDto
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $cronSchedule = null;
 
-    /** @var string|null Move a ONE-TIME task to this LOCAL date and time, format "YYYY-MM-DD HH:MM" — only while it has not run yet. Exactly one of runInMinutes / runAtLocalTime */
+    /** @var string|null ONE-TIME, not run yet: new LOCAL time "YYYY-MM-DD HH:MM"; or runInMinutes */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $runAtLocalTime = null;
 
-    /** @var int|null Move a ONE-TIME task to THIS many minutes from now — only while it has not run yet. Exactly one of runInMinutes / runAtLocalTime */
+    /** @var int|null ONE-TIME, not run yet: new start in minutes from now; or runAtLocalTime */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?int $runInMinutes = null;
 
@@ -42,15 +42,15 @@ class TaskScheduleUpdateRequestDto extends RequestDto
     #[MCPEmptyStringIsValue]
     public ?string $doneCriteria = null;
 
-    /** @var string|null New report channel: EMAIL (mail to the owner) or CHAT (only in the task list) — applies to future runs only */
+    /** @var string|null New report channel EMAIL or CHAT (future runs) */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $reportChannel = null;
 
-    /** @var string|null Optional IANA time zone (e.g. "Europe/Berlin") the times are meant in — ONLY when the user explicitly names a different zone */
+    /** @var string|null IANA zone, as for scheduleOneTimeTask */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $timezoneIdentifier = null;
 
-    /** @var string|null New purpose the FUTURE runs start with — ONLY when the owner or a loaded skill names one; "Schedule.Run" goes back to the default; omit to keep it */
+    /** @var string|null New purpose of the future runs, as for scheduleOneTimeTask; "Schedule.Run" = the default */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $purposeName = null;
 }

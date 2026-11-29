@@ -37,29 +37,33 @@ class DBAIConversations extends DBEntitySet
 
     /**
      * The SQL predicate that keeps a reaper read to the conversations of ONE environment (`$alias` = the conversations
-     * table alias, `:environment` bound by the caller) — the stamp a won run claim writes onto `agentWorkingState`.
-     * Rows without a stamp were never driven since the stamp exists; only production treats them as its own, so no
-     * conversation is orphaned. The alias and the column are written in backticks, so a statement that defines the
-     * alias writes it in backticks too.
+     * table alias, `:environment` bound by the caller). The environment is the column `environment` (written by the won
+     * run claim and by every write of the repository); a row whose column is still empty falls back to the stamp in
+     * `agentWorkingState` (rows written before the column existed, until `app:agent:backfill-conversation-environment`
+     * has copied every stamp). Rows without either were never driven since the stamp exists; only production treats
+     * them as its own, so no conversation is orphaned. The alias and the columns are written in backticks, so a
+     * statement that defines the alias writes it in backticks too.
      */
     public static function buildEnvironmentPredicate(string $alias, string $environment): string
     {
         $environmentStampSql = '(' . EntityManagerFactory::getDialect()->jsonFieldText('`' . $alias . '`.`agentWorkingState`', 'environment') . ')';
+        // COALESCE reads the JSON stamp only for a row whose column is empty
+        $environmentSql = '`' . $alias . '`.`environment`, ' . $environmentStampSql;
         return $environment === AgentEnvironmentNamesService::ENVIRONMENT_PRODUCTION
-            ? "({$environmentStampSql} = :environment OR {$environmentStampSql} IS NULL)"
-            : "{$environmentStampSql} = :environment";
+            ? "COALESCE({$environmentSql}, :environment) = :environment"
+            : "COALESCE({$environmentSql}) = :environment";
     }
 
     /**
-     * The SQL predicate that keeps an eval conversation (`runSettings.evalRun` = true, stamped by the eval runner) out of
-     * the owed-turn recovery (`$alias` = the conversations table alias): an eval drives its own turns; a lost re-fire is
-     * the case's failure, never a turn the cron resumes — on a workspace whose re-fire fails, the failure path re-stamps
+     * The SQL predicate that keeps evaluation runs out (`$alias` = the conversations table alias): the column
+     * `evalRun`, the copy of the conversation's own `runSettings.evalRun` (stamped by the eval runner) that every write
+     * of the repository keeps. Used e.g. by the owed-turn recovery: an eval drives its own turns; a lost re-fire is the
+     * case's failure, never a turn the cron resumes — on a workspace whose re-fire fails, the failure path re-stamps
      * `agentTurnOwedAt` every tick and the tree never ages out of the eval purge.
      */
     public static function buildNotAnEvalRunPredicate(string $alias): string
     {
-        $evalRunStampSql = '(' . EntityManagerFactory::getDialect()->jsonFieldText('`' . $alias . '`.`runSettings`', 'evalRun') . ')';
-        return "({$evalRunStampSql} IS NULL OR {$evalRunStampSql} <> 'true')";
+        return '`' . $alias . '`.`evalRun` = ' . EntityManagerFactory::getDialect()->boolLiteral(false);
     }
 
     /**

@@ -66,6 +66,9 @@ class AIConversationEvalPurgeReport extends ValueObject
     /** @var int The stored tool pictures of the purged messages deleted from the picture store's object store */
     public int $toolPicturesErased = 0;
 
+    /** @var int The stored file diffs of the purged conversations deleted from the diff store (not part of the printed summary) */
+    public int $fileDiffsErased = 0;
+
     public ?int $averageWriteMs = null;
 
     public ?int $slowestWriteMs = null;

@@ -8,7 +8,7 @@ namespace DDD\Domain\AI\Entities\Conversations\Widgets;
  * The file card: files of a drive store shown in the chat (name, type, size, date, open and download). The block
  * carries only the store and the file references (`drive/<id>`); the component hydrates them through the store's
  * reads under the viewer's rights ({@see \DDD\Domain\AI\Services\Drives\AgentDriveStoresService::findFileCards()}),
- * so a card never holds a URL and a viewer without the right sees no file. Written by `showDriveFiles`.
+ * so a card never holds a URL and a viewer without the right sees no file. Written by `showFiles`.
  */
 class DriveFilesConversationWidget extends ConversationWidget
 {
@@ -16,7 +16,7 @@ class DriveFilesConversationWidget extends ConversationWidget
 
     public const string SUMMARY = 'Files of the drive as cards in the chat (name, type, size, date; open and download for people with the right).';
 
-    public const string WHEN_TO_USE = 'The owner should open or download files you made or found: call showDriveFiles with their paths; never paste a link or the content instead.';
+    public const string WHEN_TO_USE = 'The owner should open or download files you made or found: call showFiles with their paths; never paste a link or the content instead.';
 
     public const string OWNER_CONTROL = 'open and download per file';
 

@@ -1,6 +1,6 @@
 /**
  * The file card widget `DriveFiles` (`DriveFilesConversationWidget` of the backend): the block the agent writes with
- * `showDriveFiles` names a drive store and file references only (`drive/812`, at most 20) plus an optional headline.
+ * `showFiles` names a drive store and file references only (`drive/812`, at most 20) plus an optional headline.
  * The renderer reads the cards through the host's `DriveFileCardsSource` under the viewer's rights, so the block never
  * carries a URL and a viewer without the right sees no file. Pure (no React), so the logic tests cover it.
  */

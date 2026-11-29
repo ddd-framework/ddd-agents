@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionAddress;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionApprovalRequest;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCredentials;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoot;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootRelease;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionInboundEvent;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
@@ -42,6 +43,7 @@ class AgentConnectionsFeatureTableConditionProviderService extends Service imple
         AgentConnectionApprovalRequest::class,
         AgentConnectionCredentials::class,
         AgentConnectionDriveRoot::class,
+        AgentConnectionDriveRootRelease::class,
         AgentConnectionInboundEvent::class,
         AgentConnectionPermission::class,
         AgentConnectionRelease::class,

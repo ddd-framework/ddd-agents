@@ -27,6 +27,16 @@ class AISkillCatalogToolComponents extends ValueObject
     /** @var array Per-`$def` token cost (definition name => tokens). */
     public array $defs = [];
 
+    /**
+     * @var AISkillCatalogTokenCount[] {@see self::$parameters} as a list of name and tokens. The keyed map is an
+     *      object on the wire when it holds entries and an empty list when it holds none; this list is a list in
+     *      both cases.
+     */
+    public array $parameterTokens = [];
+
+    /** @var AISkillCatalogTokenCount[] {@see self::$defs} as a list of name and tokens, a list on the wire also when empty. */
+    public array $defTokens = [];
+
     /** @var int Structural remainder (name, type, required, wrappers). */
     public int $envelope = 0;
 
@@ -41,6 +51,8 @@ class AISkillCatalogToolComponents extends ValueObject
         $components->description = $description;
         $components->parameters = $parameters;
         $components->defs = $defs;
+        $components->parameterTokens = AISkillCatalogTokenCount::listFromMap($parameters);
+        $components->defTokens = AISkillCatalogTokenCount::listFromMap($defs);
         $components->envelope = $envelope;
         return $components;
     }

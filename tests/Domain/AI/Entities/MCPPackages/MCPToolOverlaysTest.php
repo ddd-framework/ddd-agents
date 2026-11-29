@@ -11,7 +11,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolEntitlement;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolOverlays;
 use DDD\Domain\Base\Entities\LazyLoad\LazyLoadRepo;
 use DDD\Infrastructure\Libs\Config;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
 use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use ReflectionClass;
@@ -109,13 +109,13 @@ class MCPToolOverlaysTest extends UnitTestCase
     /** @return string[] */
     protected function findRequiredRightNamesOfTool(string $toolName): array
     {
-        $reflectionClass = new ReflectionClass(AgentTaskSchedulesMCPPackage::class);
+        $reflectionClass = new ReflectionClass(AgentTasksMCPPackage::class);
         return MCPToolEntitlement::createFromReflectionMethod($reflectionClass, $reflectionClass->getMethod($toolName))->requiredAccountRightNames;
     }
 
     protected function findToolDocumentation(string $toolName): object
     {
-        foreach (MCPPackageDocumentation::createFromClassName(AgentTaskSchedulesMCPPackage::class)->functions as $toolDocumentation) {
+        foreach (MCPPackageDocumentation::createFromClassName(AgentTasksMCPPackage::class)->functions as $toolDocumentation) {
             if ($toolDocumentation->name === $toolName) {
                 return $toolDocumentation;
             }

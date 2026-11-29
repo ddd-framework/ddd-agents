@@ -11,7 +11,7 @@ use DDD\Domain\Base\Entities\LazyLoad\LazyLoadRepo;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Libs\Config;
-use DDD\Presentation\Mcp\Client\Agents\AgentDriveMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveDocumentPagesViewRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveDocumentReadRequestDto;
 use DDD\Tests\Agents\Domain\AI\Services\Documents\AgentDocumentFixtures;
@@ -22,7 +22,7 @@ use DDD\Tests\Agents\Support\UnitTestCase;
 use Symfony\Component\Process\ExecutableFinder;
 
 /**
- * readDriveDocument and viewDriveDocumentPages: the bytes come only from a store's content reader under the
+ * readDocument and viewDocumentPages: the bytes come only from a store's content reader under the
  * document byte limit, the text is one untrusted passage with the next page named, a store without a reader and a
  * switched-off platform refuse, page images are PDF only and capped per call.
  */
@@ -54,7 +54,7 @@ class AgentDriveDocumentToolsTest extends UnitTestCase
         $readRequestDto = new AgentDriveDocumentReadRequestDto();
         $readRequestDto->path = 'drive/7';
 
-        $responseDto = (new AgentDriveMCPPackage())->readDriveDocument($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
+        $responseDto = (new AgentFilesMCPPackage())->readDocument($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
 
         $markdown = $responseDto->toLlmMarkdown();
         self::assertSame(['drivespaces/library/Deck.pptx'], $this->contentReadingAgentDriveStore->readPaths);
@@ -69,7 +69,7 @@ class AgentDriveDocumentToolsTest extends UnitTestCase
         self::assertSame(ToolResultUntrustedSegments::READING_RULE, $responseDto->buildPlatformNoteForModel());
 
         $readRequestDto->fromPage = $responseDto->nextPage;
-        $nextResponseDto = (new AgentDriveMCPPackage())->readDriveDocument($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
+        $nextResponseDto = (new AgentFilesMCPPackage())->readDocument($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
         self::assertSame($responseDto->nextPage, $nextResponseDto->fromPage);
     }
 
@@ -80,7 +80,7 @@ class AgentDriveDocumentToolsTest extends UnitTestCase
         $readRequestDto = new AgentDriveDocumentReadRequestDto();
         $readRequestDto->path = 'reports/Old.doc';
 
-        $responseDto = (new AgentDriveMCPPackage())->readDriveDocument($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
+        $responseDto = (new AgentFilesMCPPackage())->readDocument($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
 
         self::assertStringContainsString('legacy Office', (string)$responseDto->note);
         self::assertSame('', $responseDto->text);
@@ -89,7 +89,7 @@ class AgentDriveDocumentToolsTest extends UnitTestCase
         $readRequestDto->path = 'drivespaces/library/Deck.pptx';
         $readRequestDto->fromPage = 9;
         $this->expectException(BadRequestException::class);
-        (new AgentDriveMCPPackage())->readDriveDocument($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
+        (new AgentFilesMCPPackage())->readDocument($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
     }
 
     public function testAStoreWithoutAContentReaderRefuses(): void
@@ -100,7 +100,7 @@ class AgentDriveDocumentToolsTest extends UnitTestCase
 
         $this->expectException(ForbiddenException::class);
         $this->expectExceptionMessage('does not hand out file contents');
-        (new AgentDriveMCPPackage())->readDriveDocument($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
+        (new AgentFilesMCPPackage())->readDocument($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
     }
 
     public function testASwitchedOffPlatformRefusesBeforeAnyRead(): void
@@ -110,7 +110,7 @@ class AgentDriveDocumentToolsTest extends UnitTestCase
         $readRequestDto->path = 'drive/7';
 
         try {
-            (new AgentDriveMCPPackage())->readDriveDocument($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
+            (new AgentFilesMCPPackage())->readDocument($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
             self::fail('a switched-off platform reads nothing');
         } catch (ForbiddenException $forbiddenException) {
             self::assertStringContainsString('AI.documents', $forbiddenException->getMessage());
@@ -126,7 +126,7 @@ class AgentDriveDocumentToolsTest extends UnitTestCase
 
         $this->expectException(ForbiddenException::class);
         $this->expectExceptionMessage('virus scan');
-        (new AgentDriveMCPPackage())->readDriveDocument($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
+        (new AgentFilesMCPPackage())->readDocument($readRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
     }
 
     public function testPdfPagesAreShownAsImagesInTheAskedOrder(): void
@@ -141,7 +141,7 @@ class AgentDriveDocumentToolsTest extends UnitTestCase
         $viewRequestDto->path = 'drive/9';
         $viewRequestDto->pages = [2, 1, 2, 7];
 
-        $mcpToolResponse = (new AgentDriveMCPPackage())->viewDriveDocumentPages($viewRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
+        $mcpToolResponse = (new AgentFilesMCPPackage())->viewDocumentPages($viewRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
 
         self::assertSame('text', $mcpToolResponse->content[0]['type']);
         self::assertStringContainsString('pages 2, 1 as images', $mcpToolResponse->content[0]['text']);
@@ -157,7 +157,7 @@ class AgentDriveDocumentToolsTest extends UnitTestCase
         $viewRequestDto->path = 'drive/7';
         $viewRequestDto->pages = [1];
         try {
-            (new AgentDriveMCPPackage())->viewDriveDocumentPages($viewRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
+            (new AgentFilesMCPPackage())->viewDocumentPages($viewRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
             self::fail('a presentation has no page images');
         } catch (BadRequestException $badRequestException) {
             self::assertStringContainsString('no PDF', $badRequestException->getMessage());
@@ -166,6 +166,6 @@ class AgentDriveDocumentToolsTest extends UnitTestCase
         $viewRequestDto->pages = [1, 2, 3, 4, 5];
         $this->expectException(BadRequestException::class);
         $this->expectExceptionMessage('at most 4 pages');
-        (new AgentDriveMCPPackage())->viewDriveDocumentPages($viewRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
+        (new AgentFilesMCPPackage())->viewDocumentPages($viewRequestDto, $this->agentDriveStoresService, $this->extractionService, AgentToolCallProvenance::forEvalHarness(null));
     }
 }

@@ -25,7 +25,7 @@ use Attribute;
  *   public function searchTheWeb(...): ... {}
  *
  *   #[MCPToolAlwaysLoad('resident from turn 1'), MCPToolNoEviction('and never swept')]
- *   class WebSearchMCPPackage extends MCPPackage { ... }
+ *   class AgentWebSearchMCPPackage extends MCPPackage { ... }
  */
 #[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_METHOD)]
 readonly class MCPToolNoEviction

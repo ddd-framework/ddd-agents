@@ -202,8 +202,21 @@ entity registry: `findSubAgentRecordsOfConversation()` (the newest rows), `findS
 
 Run statuses (`DelegationSubAgentRun`): `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`, `TIMED_OUT`,
 `NOT_RUN`; the model sees `TIMED_OUT` as FAILED. Failure reasons: `DelegationSubAgentRun::FAILURE_REASONS`.
-`cancelledByOwner` has one writer: `AIConversationRunClaimsService::cancelLiveRun()`, which nothing in the package
-calls — the host's cancel endpoint does; it stops the whole tree and writes no notification.
+`cancelledByOwner` has two writers, both in `AIConversationRunClaimsService`: `cancelLiveRun()` (the conversation is
+closed) and `stopLiveTurn()` (the owner stopped the running turn, the conversation stays open). Both end every
+unfinished sub-agent run of the tree CANCELLED, stamp it reported and write no notification. The package's admin drive
+trait calls both, the chat's trace trait the stop; a host's own endpoint may call them as well.
+
+After a stop the parent is at rest and open, so three more things hold for its sub-agents:
+
+- every group of sub-agents that would still resume the parent counts as ended and read — no deadline sweep and no
+  settled group wakes the stopped parent;
+- a run-end notification that waited for the running turn is marked read where it stands; one that was written for the
+  owner's next turn keeps waiting and is read then;
+- the `delegate` call rows without an outcome end CANCELLED like every tool call of the stopped turn. A sub-agent
+  that had already ended keeps its record: the owner's next turn can still read its result with `check_delegations`.
+
+The conversation of a sub-agent is never stopped on its own: the stop of its parent ends it.
 
 ## The notification
 
@@ -317,7 +330,7 @@ Full class names of what a host extends or calls here: `DDD\Domain\AI\Services\C
 
 - Workers for the turn transport — a sub-agent runs as its own turn (entry skill).
 - The cron line of the package's reaper (`app:agent:reap`), which times out deadlines, re-sends lost notifications and re-fires parents of old-style groups.
-- Its cancel endpoint, if the owner may stop a running tree (`cancelLiveRun()`).
+- A stop or cancel endpoint, if the owner may stop a running tree: mount the package's traits or call `stopLiveTurn()` / `cancelLiveRun()` from its own route.
 - Optionally the background operations of its own (`AgentBackgroundOperationsService` subclass at the same path).
 - Optionally tools that request sub-agents through the structured-result keys above.
 

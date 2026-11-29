@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Connections;
 
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 
 /**
  * How one account reaches one connection in one space: as its owner (mode 1), or through a release to a space it
@@ -45,7 +47,8 @@ class AgentConnectionAccess
     /**
      * The allowed values of one boundary kind for this reach: the connection's own and the release's, both hold (an
      * empty list on one side is no limit there). Null = no limit at all. A side with a boundary that cannot be read
-     * allows nothing (fail closed).
+     * allows nothing (fail closed). Folders: a drive root restricted to other agent spaces is left out
+     * ({@see getWithheldDriveRootItemIds()}).
      *
      * @return string[]|null
      */
@@ -55,18 +58,81 @@ class AgentConnectionAccess
             || ($this->agentConnectionRelease?->scopeBoundaries ?? null)?->hasUnreadableBoundary()) {
             return [];
         }
-        $ofConnection = $agentConnection->getScopeBoundaryValues($kind);
-        $ofRelease = $this->agentConnectionRelease?->getScopeBoundaryValues($kind) ?? [];
-        if ($ofConnection === [] && $ofRelease === []) {
+        $rulesOfConnection = $this->getDriveRuleValues($kind, $agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER_RULE));
+        $rulesOfRelease = $this->getDriveRuleValues($kind, $this->agentConnectionRelease?->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER_RULE) ?? []);
+        $ofConnection = $this->withExpandedDriveRules($agentConnection, $agentConnection->getScopeBoundaryValues($kind), $rulesOfConnection);
+        $ofRelease = $this->withExpandedDriveRules($agentConnection, $this->agentConnectionRelease?->getScopeBoundaryValues($kind) ?? [], $rulesOfRelease);
+        // A side limits when it names item ids or a rule; a rule that resolves to nothing still limits (fail closed)
+        $isConnectionLimited = $ofConnection !== [] || $rulesOfConnection !== [];
+        $isReleaseLimited = $ofRelease !== [] || $rulesOfRelease !== [];
+        if (!$isConnectionLimited && !$isReleaseLimited) {
             return null;
         }
-        if ($ofConnection === []) {
-            return $ofRelease;
+        if (!$isConnectionLimited) {
+            return $this->withoutWithheldDriveRoots($agentConnection, $kind, $ofRelease);
         }
-        if ($ofRelease === []) {
-            return $ofConnection;
+        if (!$isReleaseLimited) {
+            return $this->withoutWithheldDriveRoots($agentConnection, $kind, $ofConnection);
         }
-        return array_values(array_intersect($ofConnection, $ofRelease));
+        return $this->withoutWithheldDriveRoots($agentConnection, $kind, array_values(array_intersect($ofConnection, $ofRelease)));
+    }
+
+    /**
+     * The drive roots this reach may not use: through a release to a space, every root of the connection that is
+     * restricted to other agent spaces ({@see AgentConnectionScopeBoundary::KIND_FOLDER_AGENT_SPACE}). The owner's own
+     * reach withholds none. A connection without restricted roots withholds none (its roots follow its releases).
+     *
+     * @return string[]
+     */
+    public function getWithheldDriveRootItemIds(AgentConnection $agentConnection): array
+    {
+        if ($this->agentConnectionRelease === null) {
+            return [];
+        }
+        return ($agentConnection->scopeBoundaries ?? null)?->getDriveRootIdsWithheldFromAgentSpace($this->agentConnectionRelease->agentSpaceId) ?? [];
+    }
+
+    /**
+     * The drive rule values that apply to a boundary kind: rules stand for folders only.
+     *
+     * @param string[] $ruleValues
+     * @return string[]
+     */
+    protected function getDriveRuleValues(string $kind, array $ruleValues): array
+    {
+        return $kind === AgentConnectionScopeBoundary::KIND_FOLDER ? $ruleValues : [];
+    }
+
+    /**
+     * The item ids plus what the drive rules stand for now (every shared drive the account sees, and for the whole
+     * account the id of My Drive), resolved by {@see AgentConnectionDriveRootRulesService::resolveRuleItemIds()}.
+     * Callers only ever see item ids, never a rule value. A rule that cannot be resolved adds nothing (fail closed).
+     *
+     * @param string[] $itemIds
+     * @param string[] $ruleValues
+     * @return string[]
+     */
+    protected function withExpandedDriveRules(AgentConnection $agentConnection, array $itemIds, array $ruleValues): array
+    {
+        if ($ruleValues === []) {
+            return $itemIds;
+        }
+        /** @var AgentConnectionDriveRootRulesService $rootRulesService */
+        $rootRulesService = DDDService::instance()->getService(AgentConnectionDriveRootRulesService::class);
+        return array_values(array_unique([...$itemIds, ...$rootRulesService->resolveRuleItemIds($agentConnection, $ruleValues)]));
+    }
+
+    /**
+     * @param string[] $allowedValues
+     * @return string[] the folder values without the withheld drive roots; any other kind unchanged
+     */
+    protected function withoutWithheldDriveRoots(AgentConnection $agentConnection, string $kind, array $allowedValues): array
+    {
+        if ($kind !== AgentConnectionScopeBoundary::KIND_FOLDER) {
+            return $allowedValues;
+        }
+        $withheldItemIds = $this->getWithheldDriveRootItemIds($agentConnection);
+        return $withheldItemIds === [] ? $allowedValues : array_values(array_diff($allowedValues, $withheldItemIds));
     }
 
     /** A fingerprint of what this reach may see, for cache keys (connection + boundaries + level) */

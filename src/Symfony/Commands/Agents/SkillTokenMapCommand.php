@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace DDD\Symfony\Commands\Agents;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\Wire\AgentCallToolDelivery;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalog;
+use DDD\Domain\AI\Services\AIPromptsService;
+use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogEntry;
+use DDD\Domain\AI\Services\Skills\AISkillsService;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogSharedBlocks;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogToolComponents;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillToolDocumentation;
@@ -33,6 +37,8 @@ use Symfony\Component\Console\Output\OutputInterface;
  *   php bin/console app:agent:skill-token-map --tool=getOrders --doc        # + the EXACT wire schema the model receives
  *   php bin/console app:agent:skill-token-map --shared-blocks         # the two once-per-turn shared system blocks
  *   php bin/console app:agent:skill-token-map --top=15                # how many entries in the ranking sections
+ *   php bin/console app:agent:skill-token-map --base-load             # what every call carries: base skills + catalog lines
+ *   php bin/console app:agent:skill-token-map --combination=A,B,C     # union cost of these skills (+ the base), each schema once
  */
 #[AsCommand(
     name: 'app:agent:skill-token-map',
@@ -50,7 +56,10 @@ class SkillTokenMapCommand extends AgentConsoleCommand
             ->addOption('skill', null, InputOption::VALUE_REQUIRED, 'Only this skill (dotted name, e.g. Orders.Overview) — scopes the tree (rankings still global)')
             ->addOption('tool', null, InputOption::VALUE_REQUIRED, 'Only this tool/function name — implies --detail, scopes the tree to it')
             ->addOption('doc', null, InputOption::VALUE_NONE, 'With --tool=<name>: dump that tool\'s FULL wire schema (the exact JSON-Schema the model receives) + its component breakdown — for inspecting where a tool\'s tokens actually sit')
-            ->addOption('shared-blocks', null, InputOption::VALUE_NONE, 'Dump the two once-per-turn shared system blocks (QueryOptions syntax + shared request parameters) with their token cost + rendered markdown');
+            ->addOption('shared-blocks', null, InputOption::VALUE_NONE, 'Dump the two once-per-turn shared system blocks (QueryOptions syntax + shared request parameters) with their token cost + rendered markdown')
+            ->addOption('base-load', null, InputOption::VALUE_NONE, 'The skill part every call carries: the base skills (config AI.baseSkills, tools counted once) and the catalog lines of the offered roots without them')
+            ->addOption('combination', null, InputOption::VALUE_REQUIRED, 'Comma-separated skill names: the union cost of loading them together with the base skills (instructions + every tool schema counted once), and which packages several of them bind')
+            ->addOption('signature-form', null, InputOption::VALUE_NONE, 'With --skill=<name>: each tool of the skill as the wire schema (toolDelivery native) and as the compact signature the callTool delivery sends, with both token counts');
     }
 
     /**
@@ -100,6 +109,34 @@ class SkillTokenMapCommand extends AgentConsoleCommand
         }
 
         $catalog = $aISkillCatalogDocService->buildSkillCatalog();
+
+        if ($input->getOption('signature-form')) {
+            if ($skillFilter === null) {
+                $output->writeln('<error>--signature-form requires --skill=<name> (e.g. --skill=Agent.Tasks --signature-form)</error>');
+                return Command::FAILURE;
+            }
+            $signatureCost = $this->buildSignatureCost($catalog, $skillFilter);
+            if ($json) {
+                $output->writeln((string)json_encode($signatureCost, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+                return Command::SUCCESS;
+            }
+            $this->renderSignatureCost($signatureCost, $output);
+            return $signatureCost['tools'] !== [] ? Command::SUCCESS : Command::FAILURE;
+        }
+
+        $combinationOption = $input->getOption('combination');
+        if ($input->getOption('base-load') || $combinationOption !== null) {
+            $combinationSkillNames = $combinationOption !== null
+                ? array_values(array_filter(array_map('trim', explode(',', (string)$combinationOption))))
+                : [];
+            $loadCost = $this->buildLoadCost($catalog, $combinationSkillNames);
+            if ($json) {
+                $output->writeln((string)json_encode($loadCost, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+                return Command::SUCCESS;
+            }
+            $this->renderLoadCost($loadCost, $output);
+            return $loadCost['unknownSkillNames'] === [] ? Command::SUCCESS : Command::FAILURE;
+        }
 
         if ($json) {
             $output->writeln((string)json_encode($catalog, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
@@ -198,6 +235,168 @@ class SkillTokenMapCommand extends AgentConsoleCommand
         $output->writeln('');
         $output->writeln('<info>── wire schema (the exact JSON-Schema the model receives) ──</info>');
         $output->writeln((string)json_encode($toolDocumentation->openAiToolSchema, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * The skill part of the prompt for the base skills plus `$combinationSkillNames`: each skill's instruction, every
+     * tool schema once (a tool two skills bring is paid once), the catalog lines of the offered roots that are no base
+     * skill, and the packages bound by more than one skill of the set.
+     *
+     * @param string[] $combinationSkillNames
+     * @return array<string, mixed>
+     */
+    public function buildLoadCost(AISkillCatalog $catalog, array $combinationSkillNames): array
+    {
+        /** @var AISkillsService $aISkillsService */
+        $aISkillsService = DDDService::instance()->getService(AISkillsService::class);
+        $baseSkillNames = $aISkillsService->getBaseSkillNames();
+        /** @var AISkillCatalogEntry[] $entriesByName */
+        $entriesByName = [];
+        foreach ($catalog->skills as $skillEntry) {
+            $entriesByName[$skillEntry->name] = $skillEntry;
+        }
+        $catalogLineTokens = 0;
+        $catalogLineCount = 0;
+        foreach ($catalog->skills as $skillEntry) {
+            if ($skillEntry->isSubSkill || $skillEntry->isPurposeBound || in_array($skillEntry->name, $baseSkillNames, true)) {
+                continue;
+            }
+            $catalogLineTokens += $skillEntry->catalogLineTokens;
+            $catalogLineCount++;
+        }
+        $unknownSkillNames = [];
+        $loadedSkillNames = [];
+        foreach (array_merge($baseSkillNames, $combinationSkillNames) as $skillName) {
+            if (!isset($entriesByName[$skillName])) {
+                $unknownSkillNames[] = $skillName;
+                continue;
+            }
+            $loadedSkillNames[$skillName] = true;
+        }
+        $instructionTokens = 0;
+        $toolTokensByName = [];
+        $skillNamesByPackageName = [];
+        $skillRows = [];
+        foreach (array_keys($loadedSkillNames) as $skillName) {
+            $skillEntry = $entriesByName[$skillName];
+            $instructionTokens += $skillEntry->instructionTokens;
+            $newToolTokens = 0;
+            foreach ($skillEntry->getToolTokensByName() as $toolName => $toolTokens) {
+                if (!isset($toolTokensByName[$toolName])) {
+                    $newToolTokens += (int)$toolTokens;
+                }
+                $toolTokensByName[$toolName] = (int)$toolTokens;
+            }
+            foreach ($skillEntry->packages as $packageEntry) {
+                $skillNamesByPackageName[$packageEntry->name][] = $skillName;
+            }
+            $skillRows[] = [
+                'skill' => $skillName,
+                'isBaseSkill' => in_array($skillName, $baseSkillNames, true),
+                'instructionTokens' => $skillEntry->instructionTokens,
+                'toolDefTokens' => $skillEntry->toolDefTokens,
+                'newToolDefTokens' => $newToolTokens,
+            ];
+        }
+        $sharedPackages = [];
+        foreach ($skillNamesByPackageName as $packageName => $skillNames) {
+            if (count($skillNames) > 1) {
+                $sharedPackages[$packageName] = $skillNames;
+            }
+        }
+        $toolDefTokens = array_sum($toolTokensByName);
+        return [
+            'baseSkillNames' => $baseSkillNames,
+            'combinationSkillNames' => $combinationSkillNames,
+            'unknownSkillNames' => $unknownSkillNames,
+            'catalogLineCount' => $catalogLineCount,
+            'catalogLineTokens' => $catalogLineTokens,
+            'skills' => $skillRows,
+            'instructionTokens' => $instructionTokens,
+            'toolCount' => count($toolTokensByName),
+            'toolDefTokens' => $toolDefTokens,
+            'total' => $catalogLineTokens + $instructionTokens + $toolDefTokens,
+            'packagesBoundBySeveralSkills' => $sharedPackages,
+        ];
+    }
+
+    /** @param array<string, mixed> $loadCost {@see buildLoadCost()} */
+    /**
+     * The tools of one skill in the two forms a model call can carry them: the wire schema of the native tool delivery
+     * and the compact signature of the callTool delivery ({@see AgentCallToolDelivery::renderToolAsSignature()}).
+     *
+     * @param AISkillCatalog $catalog
+     * @param string $skillName
+     * @return array{skill: string, tools: list<array{name: string, nativeTokens: int, signatureTokens: int}>, nativeTokens: int, signatureTokens: int}
+     */
+    public function buildSignatureCost(AISkillCatalog $catalog, string $skillName): array
+    {
+        $aISkillCatalogDocService = $this->getAISkillCatalogDocService();
+        $signatureCost = ['skill' => $skillName, 'tools' => [], 'nativeTokens' => 0, 'signatureTokens' => 0];
+        foreach ($catalog->skills as $skill) {
+            if (strcasecmp($skill->name, $skillName) !== 0) {
+                continue;
+            }
+            foreach ($skill->packages as $package) {
+                foreach ($package->tools as $tool) {
+                    $toolDocumentation = $aISkillCatalogDocService->buildToolDocumentation($tool->name);
+                    $signature = $toolDocumentation !== null ? AgentCallToolDelivery::renderToolAsSignature($toolDocumentation->openAiToolSchema) : '';
+                    $signatureTokens = $signature !== '' ? AIPromptsService::getTokenCountForString($signature) : 0;
+                    $signatureCost['tools'][] = ['name' => $tool->name, 'nativeTokens' => $tool->tokens, 'signatureTokens' => $signatureTokens];
+                    $signatureCost['nativeTokens'] += $tool->tokens;
+                    $signatureCost['signatureTokens'] += $signatureTokens;
+                }
+            }
+        }
+        return $signatureCost;
+    }
+
+    /**
+     * @param array{skill: string, tools: list<array{name: string, nativeTokens: int, signatureTokens: int}>, nativeTokens: int, signatureTokens: int} $signatureCost
+     * @param OutputInterface $output
+     * @return void
+     */
+    protected function renderSignatureCost(array $signatureCost, OutputInterface $output): void
+    {
+        $output->writeln(sprintf('<info>%s</info> — tool cost per form (GPT-3 BPE): native wire schema vs. callTool signature', $signatureCost['skill']));
+        if ($signatureCost['tools'] === []) {
+            $output->writeln('  no tools (unknown skill or a skill without tools)');
+            return;
+        }
+        foreach ($signatureCost['tools'] as $toolCost) {
+            $output->writeln(sprintf('  %-32s native %6s tok · signature %6s tok', $toolCost['name'], number_format($toolCost['nativeTokens']), number_format($toolCost['signatureTokens'])));
+        }
+        $output->writeln(sprintf('  Σ %d tools: native %s tok · signature %s tok', count($signatureCost['tools']), number_format($signatureCost['nativeTokens']), number_format($signatureCost['signatureTokens'])));
+    }
+
+    protected function renderLoadCost(array $loadCost, OutputInterface $output): void
+    {
+        $output->writeln('<info>Skill part of the prompt</info> — catalog lines, base skills' . ($loadCost['combinationSkillNames'] !== [] ? ' and the named combination' : '') . ' (wire schema, GPT-3 BPE; system text and meta tools not counted)');
+        $output->writeln(sprintf('  catalog: %d root lines, %s tok (base skills carry no line)', $loadCost['catalogLineCount'], number_format($loadCost['catalogLineTokens'])));
+        foreach ($loadCost['skills'] as $skillRow) {
+            $output->writeln(sprintf(
+                '  %-34s %s  instruction %6s · tools %6s (new in the set %6s)',
+                $skillRow['skill'],
+                $skillRow['isBaseSkill'] ? 'base' : '    ',
+                number_format($skillRow['instructionTokens']),
+                number_format($skillRow['toolDefTokens']),
+                number_format($skillRow['newToolDefTokens'])
+            ));
+        }
+        $output->writeln(sprintf(
+            '  Σ %s tok = catalog %s + instructions %s + %d tools %s (each schema once)',
+            number_format($loadCost['total']),
+            number_format($loadCost['catalogLineTokens']),
+            number_format($loadCost['instructionTokens']),
+            $loadCost['toolCount'],
+            number_format($loadCost['toolDefTokens'])
+        ));
+        foreach ($loadCost['packagesBoundBySeveralSkills'] as $packageName => $skillNames) {
+            $output->writeln(sprintf('  <fg=yellow>package %s bound by %s</>', $packageName, implode(', ', $skillNames)));
+        }
+        foreach ($loadCost['unknownSkillNames'] as $unknownSkillName) {
+            $output->writeln(sprintf('<error>unknown skill: %s</error>', $unknownSkillName));
+        }
     }
 
     /** @return AISkillCatalogDocService */

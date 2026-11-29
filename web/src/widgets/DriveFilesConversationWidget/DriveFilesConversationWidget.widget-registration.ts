@@ -7,7 +7,7 @@ import { registerDriveFilesHydrator } from "./shared/drive-file-cards-source";
 registerDriveFilesHydrator();
 
 /**
- * `DriveFiles`: the file cards of a drive store the agent names with `showDriveFiles`. Ungated: the cards are read
+ * `DriveFiles`: the file cards of a drive store the agent names with `showFiles`. Ungated: the cards are read
  * under the viewer's rights, a file the viewer may not read is left out by the store.
  */
 export const conversationWidgetRegistration: ConversationWidgetEntry = {

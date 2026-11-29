@@ -2,14 +2,14 @@
 name: DriveFiles
 emitter: tool
 summary: Files of a drive store as cards in the chat — name, type, size, date, a thumbnail; open, download and a link to the file's place in the drive screen for people with the right.
-description: The file cards the tool showDriveFiles writes. The block names a drive store and file references only (drive/812, at most 20) and an optional headline; the component reads the cards through the host's DriveFileCardsSource under the viewer's rights, so a block never carries a URL and a viewer without the right sees no file. Per file one row with a thumbnail or a type tile, the name, type · size · date (a folder shows its entries), a state chip when the store reports one, and the actions — open in a new tab (an office file opens its PDF twin of the same name, without one it only downloads), download, and "show in the drive" through the card's openLink or the host's href builder. Expired card URLs are read again. Without a registered source the card says the drive is not connected.
+description: The file cards the tool showFiles writes. The block names a drive store and file references only (drive/812, at most 20) and an optional headline; the component reads the cards through the host's DriveFileCardsSource under the viewer's rights, so a block never carries a URL and a viewer without the right sees no file. Per file one row with a thumbnail or a type tile, the name, type · size · date (a folder shows its entries), a state chip when the store reports one, and the actions — open in a new tab (an office file opens its PDF twin of the same name, without one it only downloads), download, and "show in the drive" through the card's openLink or the host's href builder. Expired card URLs are read again. Without a registered source the card says the drive is not connected.
 ---
 
 # DriveFilesConversationWidget
 
 ## Description
 Files the agent made or found, as cards the owner opens and downloads. The block is written by the tool
-`showDriveFiles` (backend `DriveFilesConversationWidget`); the component reads the cards through the
+`showFiles` (backend `DriveFilesConversationWidget`); the component reads the cards through the
 `DriveFileCardsSource` the host registers (`registerDriveFileCardsSource()`), under the viewer's rights. A reference the
 viewer may not read is left out by the store; none readable shows "No file to show" (render report `empty`).
 
@@ -42,7 +42,7 @@ interface DriveFilesPayload {
 ```
 
 ## When to use
-- Written by the tool `showDriveFiles` — the owner should open or download files you made or found. Call the tool with
+- Written by the tool `showFiles` — the owner should open or download files you made or found. Call the tool with
   their paths; never paste a link or the file's content instead.
 - Hand a deck over as pptx and pdf in one card: the pptx then opens as the PDF.
 

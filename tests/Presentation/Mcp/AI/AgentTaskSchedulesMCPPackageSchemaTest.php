@@ -8,7 +8,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPPackageDocumentation;
 use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\Base\Entities\LazyLoad\LazyLoadRepo;
 use DDD\Infrastructure\Libs\Config;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -42,7 +42,7 @@ class AgentTaskSchedulesMCPPackageSchemaTest extends UnitTestCase
 
     public function testTheSchemaBuildsAndExposesTheTenTools(): void
     {
-        $packageDocumentation = MCPPackageDocumentation::createFromClassName(AgentTaskSchedulesMCPPackage::class);
+        $packageDocumentation = MCPPackageDocumentation::createFromClassName(AgentTasksMCPPackage::class);
 
         $toolNames = [];
         foreach ($packageDocumentation->functions as $toolDocumentation) {
@@ -58,7 +58,7 @@ class AgentTaskSchedulesMCPPackageSchemaTest extends UnitTestCase
 
     public function testTheSchemaCarriesNoUnparsedGenericArrayType(): void
     {
-        $serializedDocumentation = json_encode(MCPPackageDocumentation::createFromClassName(AgentTaskSchedulesMCPPackage::class)->toObject(forPersistence: false));
+        $serializedDocumentation = json_encode(MCPPackageDocumentation::createFromClassName(AgentTasksMCPPackage::class)->toObject(forPersistence: false));
 
         self::assertIsString($serializedDocumentation);
         self::assertStringNotContainsString('array<', $serializedDocumentation);
@@ -68,7 +68,7 @@ class AgentTaskSchedulesMCPPackageSchemaTest extends UnitTestCase
     {
         $packageBinding = require dirname(__DIR__, 4) . '/config/app/AI/skillPackages.php';
 
-        self::assertSame([AgentTaskSchedulesMCPPackage::class], $packageBinding[AISkill::AGENT_TASKS] ?? null);
+        self::assertSame([AgentTasksMCPPackage::class], $packageBinding[AISkill::AGENT_TASKS] ?? null);
         self::assertFileExists(dirname(__DIR__, 4) . '/config/app/AI/Skills/Agent/Tasks.md');
     }
 }

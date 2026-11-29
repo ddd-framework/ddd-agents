@@ -19,7 +19,7 @@ use Ratchet\Client\Connector;
  * `ModuleNamespacesTestCase` and the package's contract test):
  * - `DDD\Domain\AI\Entities\AgentSpaces\`, `…\Entities\ClientTools\`, `…\Entities\Connections\`, `…\Entities\Conversations\`, `…\Entities\Discovery\`, `…\Entities\Documents\`,
  *   `…\Entities\Drives\`, `…\Entities\Environment\`,
- *   `…\Entities\Evals\`, `…\Entities\Installation\`, `…\Entities\MCPPackages\`, `…\Entities\Mandates\`, `…\Entities\Models\CustomerSelection\`,
+ *   `…\Entities\Evals\`, `…\Entities\Files\`, `…\Entities\Installation\`, `…\Entities\MCPPackages\`, `…\Entities\Mandates\`, `…\Entities\Models\CustomerSelection\`,
  *   `…\Entities\RecordedRuns\`, `…\Entities\Skills\`, `…\Entities\SystemHealth\`, `…\Entities\Texts\Embeddings\`, `…\Entities\Voice\`,
  *   `…\Entities\WebSearch\`;
  * - `DDD\Domain\AI\Exceptions\Connections\`, `…\Exceptions\Conversations\`, `…\Exceptions\Evals\`, `…\Exceptions\Texts\Embeddings\`, `…\Exceptions\Voice\`;
@@ -30,11 +30,15 @@ use Ratchet\Client\Connector;
  * - `DDD\Domain\AI\Repo\Argus\Conversations\`, `…\Repo\Argus\Guard\`, `…\Repo\Argus\Mandates\`, `…\Repo\Argus\WebSearch\`,
  *   `…\Repo\DB\AgentSpaces\`, `…\Repo\DB\Connections\`, `…\Repo\DB\Conversations\`, `…\Repo\DB\Evals\`, `…\Repo\DB\Mandates\`, `…\Repo\DB\Voice\`;
  * - `DDD\Domain\AI\Services\AgentSpaces\`, `…\Services\ClientTools\`, `…\Services\Connections\`, `…\Services\Conversations\`, `…\Services\Decisions\`, `…\Services\Documents\`,
- *   `…\Services\Drives\`, `…\Services\Eval\`, `…\Services\Installation\`, `…\Services\Mandates\`,
+ *   `…\Services\Drives\`, `…\Services\Eval\`, `…\Services\Files\`, `…\Services\Installation\`, `…\Services\Mandates\`,
  *   `…\Services\Skills\`, `…\Services\SystemHealth\`, `…\Services\SystemPrompts\`, `…\Services\Texts\Embeddings\`, `…\Services\Voice\`,
  *   `…\Services\WebSearch\`;
  * - `DDD\Modules\Agents\`, `DDD\Presentation\Api\Admin\Connections\` and `DDD\Presentation\Api\Public\Connections\`
- *   (the connection endpoints), `DDD\Presentation\Api\Admin\Voice\` (the admin list of calls), `DDD\Presentation\Api\Agents\`,
+ *   (the connection endpoints), `DDD\Presentation\Api\Admin\Voice\` (the admin list of calls),
+ *   `DDD\Presentation\Api\Admin\ControlPanel\`, `DDD\Presentation\Api\Admin\Quality\`, `DDD\Presentation\Api\Admin\Schedules\`
+ *   and `DDD\Presentation\Api\Admin\SkillCatalog\` (the admin control panel, quality view, schedule and skill catalog
+ *   endpoints), `DDD\Presentation\Api\Admin\Conversations\` (the admin inspection and drive endpoints of the
+ *   conversations), `DDD\Presentation\Api\Agents\`,
  *   `DDD\Presentation\Mcp\` (the MCP / JSON-RPC wire DTOs, the tool executor, the console printer and the JSON-RPC
  *   base controller);
  * - `DDD\Symfony\Commands\Agents\` (the console commands of the module, their shared base, the option traits and the
@@ -72,6 +76,7 @@ class AgentsModule extends DDDModule
         'DDD\\Domain\\AI\\Entities\\Drives\\',
         'DDD\\Domain\\AI\\Entities\\Environment\\',
         'DDD\\Domain\\AI\\Entities\\Evals\\',
+        'DDD\\Domain\\AI\\Entities\\Files\\',
         'DDD\\Domain\\AI\\Entities\\Installation\\',
         'DDD\\Domain\\AI\\Entities\\MCPPackages\\',
         'DDD\\Domain\\AI\\Entities\\Mandates\\',
@@ -112,6 +117,7 @@ class AgentsModule extends DDDModule
         'DDD\\Domain\\AI\\Services\\Documents\\',
         'DDD\\Domain\\AI\\Services\\Drives\\',
         'DDD\\Domain\\AI\\Services\\Eval\\',
+        'DDD\\Domain\\AI\\Services\\Files\\',
         'DDD\\Domain\\AI\\Services\\Installation\\',
         'DDD\\Domain\\AI\\Services\\Mandates\\',
         'DDD\\Domain\\AI\\Services\\Skills\\',
@@ -124,6 +130,11 @@ class AgentsModule extends DDDModule
         'DDD\\Domain\\AI\\Traits\\Conversations\\',
         'DDD\\Modules\\Agents\\',
         'DDD\\Presentation\\Api\\Admin\\Connections\\',
+        'DDD\\Presentation\\Api\\Admin\\ControlPanel\\',
+        'DDD\\Presentation\\Api\\Admin\\Conversations\\',
+        'DDD\\Presentation\\Api\\Admin\\Quality\\',
+        'DDD\\Presentation\\Api\\Admin\\Schedules\\',
+        'DDD\\Presentation\\Api\\Admin\\SkillCatalog\\',
         'DDD\\Presentation\\Api\\Admin\\Voice\\',
         'DDD\\Presentation\\Api\\Public\\Connections\\',
         'DDD\\Presentation\\Api\\Agents\\',
@@ -204,6 +215,8 @@ class AgentsModule extends DDDModule
             'DDD\\Domain\\AI\\Services\\SystemHealth\\',
             // the installation check (app:agent:check-installation) and its checks port
             'DDD\\Domain\\AI\\Services\\Installation\\',
+            // the text diff of the file changes (the record of a tool call's file changes fetches it)
+            'DDD\\Domain\\AI\\Services\\Files\\',
             // the voice channel: call life, admission, start and ring, the call store port, the briefing, the provider
             // adapters and the session worker (the routes, the tools, the handlers and the reaper fetch them)
             'DDD\\Domain\\AI\\Services\\Voice\\',

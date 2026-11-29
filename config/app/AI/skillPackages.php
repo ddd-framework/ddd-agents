@@ -8,21 +8,21 @@ use DDD\Presentation\Mcp\Client\Agents\AgentGoalBlueprintMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentGoalsMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentImagesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentMandatesMCPPackage;
-use DDD\Presentation\Mcp\Client\Agents\AgentMemoriesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentMemoryMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentTaskRunReportsMCPPackage;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentUIActionsMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentUIMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentUIWindowMCPPackage;
-use DDD\Presentation\Mcp\Client\Agents\WebSearchMCPPackage;
-use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentWebSearchMCPPackage;
+use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsOverviewMCPPackage;
 use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsMailMCPPackage;
 use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsCalendarMCPPackage;
 use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsContactsMCPPackage;
 use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsDocumentsMCPPackage;
 use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsFilesMCPPackage;
 use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsChatMCPPackage;
-use DDD\Presentation\Mcp\Client\Voice\AgentVoiceCallsMCPPackage;
+use DDD\Presentation\Mcp\Client\Voice\AgentVoiceMCPPackage;
 use DDD\Presentation\Mcp\Admin\System\SystemCronsMCPPackage;
 use DDD\Presentation\Mcp\Admin\System\SystemHealthMCPPackage;
 use DDD\Presentation\Mcp\Admin\System\SystemIssuesMCPPackage;
@@ -39,10 +39,10 @@ use DDD\Presentation\Mcp\Admin\System\SystemWorkersMCPPackage;
  */
 return [
     AISkill::AGENT_MANDATES => [AgentMandatesMCPPackage::class],
-    AISkill::AGENT_TASKS => [AgentTaskSchedulesMCPPackage::class],
+    AISkill::AGENT_TASKS => [AgentTasksMCPPackage::class],
     AISkill::AGENT_TASK_RUN_REPORTS => [AgentTaskRunReportsMCPPackage::class],
     // offered only while the memory store is switched on (AI.agentMemory.enabled): the package is unavailable otherwise
-    AISkill::AGENT_MEMORY => [AgentMemoriesMCPPackage::class],
+    AISkill::AGENT_MEMORY => [AgentMemoryMCPPackage::class],
     AISkill::AGENT_CONVERSATIONS => [AgentConversationsMCPPackage::class],
     // offered only while the goal register is switched on (AI.agentGoals.enabled); the standard goal tree's package only
     // while an application binds a blueprint provider (AgentGoalBlueprintMCPPackage::isAvailable())
@@ -50,9 +50,9 @@ return [
     // offered only while the picture store keeps pictures and their retention is on (AgentImagesMCPPackage::isAvailable())
     AISkill::AGENT_IMAGES => [AgentImagesMCPPackage::class],
     // offered only while the web research is switched on (AI.webSearch) and its capability has an endpoint
-    AISkill::AGENT_WEB_SEARCH => [WebSearchMCPPackage::class],
+    AISkill::AGENT_WEB_SEARCH => [AgentWebSearchMCPPackage::class],
     // AgentConnections (switched off unless AI.agentConnections.enabled; each package hides itself otherwise)
-    AISkill::AGENT_CONNECTIONS_OVERVIEW => [AgentConnectionsMCPPackage::class],
+    AISkill::AGENT_CONNECTIONS_OVERVIEW => [AgentConnectionsOverviewMCPPackage::class],
     AISkill::AGENT_CONNECTIONS_MAIL => [AgentConnectionsMailMCPPackage::class],
     AISkill::AGENT_CONNECTIONS_CALENDAR => [AgentConnectionsCalendarMCPPackage::class],
     AISkill::AGENT_CONNECTIONS_CONTACTS => [AgentConnectionsContactsMCPPackage::class],
@@ -63,8 +63,8 @@ return [
     // while AI.agentUI.windowModeRequests is on (AgentUIWindowMCPPackage::isAvailable())
     AISkill::AGENT_UI => [AgentUIMCPPackage::class, AgentUIWindowMCPPackage::class, AgentUIActionsMCPPackage::class],
     // offered only while the voice channel can run: AI.agentVoice.enabled, and the session worker's WebSocket library
-    // is installed (AgentVoiceCallsMCPPackage::isAvailable())
-    AISkill::AGENT_VOICE => [AgentVoiceCallsMCPPackage::class],
+    // is installed (AgentVoiceMCPPackage::isAvailable())
+    AISkill::AGENT_VOICE => [AgentVoiceMCPPackage::class],
     // Core's features for the platform operators: offered and callable only with the right operatePlatform
     // (AI.accountRights maps it to the superadmins) and an account with access to every resource
     AISkill::SYSTEM_HEALTH => [SystemHealthMCPPackage::class],

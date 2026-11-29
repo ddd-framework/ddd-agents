@@ -79,9 +79,12 @@ class ToolCallImageReference extends ValueObject
      * The line that stands in a tool result for a picture that left the context at a turn change: what it was and how
      * to see it again (the re-view tool of the skill `Agent.Images`).
      */
+    /** @var string The part of {@see toRetiredFromContextPlaceholder()} the platform recognises the placeholder by */
+    public const string PLACEHOLDER_MARKER = ' — no longer attached; to see it again call viewEarlierToolImage';
+
     public function toRetiredFromContextPlaceholder(): string
     {
         return '[image ' . $this->getShortImageId() . ', ' . $this->width . '×' . $this->height
-            . ' — no longer attached; to see it again call viewEarlierToolImage with imageId "' . $this->getShortImageId() . '" (skill Agent.Images)]';
+            . static::PLACEHOLDER_MARKER . ' with imageId "' . $this->getShortImageId() . '" (skill Agent.Images)]';
     }
 }

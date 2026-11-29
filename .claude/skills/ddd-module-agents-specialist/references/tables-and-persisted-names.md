@@ -7,7 +7,7 @@ leave the process.
 
 ## The database entities
 
-Seventeen entities of the package have a database repository; every other entity is a value object, a config file or
+Eighteen entities of the package have a database repository; every other entity is a value object, a config file or
 an Argus load.
 
 | Entity (set) | What a row is | Skill that explains it |
@@ -18,6 +18,7 @@ an Argus load.
 | `AIConversationMessageEmbedding` (`AIConversationMessageEmbeddings`) | the vector of one message (VECTOR column) | `ddd-module-agents-context-specialist` |
 | `AIConversationCompactionNode` (`AIConversationCompactionNodes`) | one node of the compaction tree | `ddd-module-agents-context-specialist` |
 | `AIConversationToolCallBatch` (`AIConversationToolCallBatches`) | the tool calls of one model response | `ddd-module-agents-tools-specialist` |
+| `AIConversationFileChange` (`AIConversationFileChanges`) | one file a tool call added, changed, deleted or renamed, with its diff preview (written while `AI.fileChanges.enabled` is on; the code works without the table) | `ddd-module-agents-observability-specialist` |
 | `AIConversationDelegationBatch` (`AIConversationDelegationBatches`) | one fan-out to sub-agents and its deadline | `ddd-module-agents-autonomy-specialist` |
 | `AIConversationSchedule` (`AIConversationSchedules`) | one schedule of unattended runs | `ddd-module-agents-autonomy-specialist` |
 | `AgentMandate` (`AgentMandates`) | one standing permission | `ddd-module-agents-autonomy-specialist` |

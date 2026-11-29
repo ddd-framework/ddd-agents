@@ -564,6 +564,15 @@ class AIConversationMessage extends Entity
     public const string SIGNAL_SOURCE_OWNER_REPORT = 'OWNER_REPORT';
 
     /**
+     * @var string Marks an ASSISTANT TEXT message as the final row of a turn the owner stopped while it ran: the text
+     * the platform writes in the agent's name ({@see \DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService::stopLiveTurn()}).
+     * Consumers: the worker that lost its claim to the stop (it ends without a release and without an error), a
+     * projection that must tell "stopped" from "answered", and the turn trace. On a TEXT message this is a MARKER, not
+     * a signal — every reader of "is a turn owed" takes the row for the assistant text it is.
+     */
+    public const string SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER = 'TURN_STOPPED_BY_OWNER';
+
+    /**
      * Supervisor: a STEERING signal injected by the orchestrator. Model-visible,
      * user-invisible. The admin FE badges it "↩ ORCHESTRATOR" and links through to the producing
      * supervisor turn via {@see $supervisorTurnMessageId}. Carries a staleness horizon: the loop
@@ -1009,7 +1018,7 @@ class AIConversationMessage extends Entity
      * message: a budget-failed turn persists its ERROR with
      * `signalSource = AiBudgetExceededException::ERROR_CODE` ('AI_BUDGET_REACHED') so the frontends key on the CODE,
      * never on the error text. Also a MARKER on assistant TEXT rows ({@see self::SIGNAL_SOURCE_OWNER_REPORT},
-     * {@see self::SIGNAL_SOURCE_OWNER_REPORT_WITH_QUESTION}) and the emitting tool's name on a {@see self::MESSAGE_TOOL_MESSAGE}
+     * {@see self::SIGNAL_SOURCE_OWNER_REPORT_WITH_QUESTION}, {@see self::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER}) and the emitting tool's name on a {@see self::MESSAGE_TOOL_MESSAGE}
      * row; null otherwise. Read a source through {@see getSignalSource()} (a tool name or an error code reads as null).
      */
     public ?string $signalSource;

@@ -204,6 +204,7 @@ The override points of every command and how a new command is added:
 | Delete old evaluation conversations; give each parallel case its own seed account and a clean start; add the application's tables to the purge | [building-evaluation-in-the-host](references/building-evaluation-in-the-host.md) § Seed accounts, clean start and the purge |
 | Build an admin control panel; drive, edit or branch a conversation as an admin | [control-panel-and-admin-drive](references/control-panel-and-admin-drive.md) |
 | Read the turn events and the trace events of a conversation | [trace-and-turn-events](references/trace-and-turn-events.md) |
+| Show what the agent did per turn in a chat or an admin screen: the turn trace, its two levels, read modes and paging facts, the texts of a turn, step kinds and step ids, the enricher port of a tool's package, the inspect service, the routes of the trace, inspect and drive traits | [turn-trace-and-inspect](references/turn-trace-and-inspect.md) |
 | Characterization tests: `AgentSurfaceSnapshotTestCase` — pin what the application's agent is offered (skills, packages, tools, parameters, wire schemas, purposes, bundles); subclass it, the accepted-differences file, the regenerate switch `REGENERATE_AGENT_SURFACE_SNAPSHOT`, reading a failure | [characterization-tests](references/characterization-tests.md) |
 
 **Package maintainer**
@@ -214,6 +215,7 @@ The override points of every command and how a new command is added:
 | Add a case key or an `expect` key; keep the fixture reference in step | [evaluation-fixtures](references/evaluation-fixtures.md) |
 | Add a symptom or a diagnosis field; keep the diagnosis in step with the resume | [a-turn-that-never-answers](references/a-turn-that-never-answers.md) |
 | Add a turn-event kind or a trace-event type; keep the writers fail-open | [trace-and-turn-events](references/trace-and-turn-events.md) |
+| Add a step kind, a field of the turn trace or a statement of the inspect list; keep step ids stable in every read mode | [turn-trace-and-inspect](references/turn-trace-and-inspect.md) |
 | Add a column the comparison must ignore, a timing key or an id family | [record-and-replay](references/record-and-replay.md) |
 | A new outbound channel or a new eval marker on `RunSettings` | [eval-safety](references/eval-safety.md) |
 | Change a metrics definition (bump `AIConversationMetrics::METRICS_VERSION`) | [metrics-and-cost](references/metrics-and-cost.md) |

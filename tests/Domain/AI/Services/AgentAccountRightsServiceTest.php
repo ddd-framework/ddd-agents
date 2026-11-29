@@ -194,8 +194,11 @@ class AgentAccountRightsServiceTest extends TestCase
 
     public function testOnlyProductionAdoptsUnstampedConversations(): void
     {
-        self::assertStringContainsString('IS NULL', DBAIConversations::buildEnvironmentPredicate('c', 'prod'));
-        self::assertStringNotContainsString('IS NULL', DBAIConversations::buildEnvironmentPredicate('c', 'workspace-a'));
+        // production: column, then JSON stamp, then the environment itself (an unstamped row counts)
+        self::assertStringEndsWith(', :environment) = :environment', DBAIConversations::buildEnvironmentPredicate('c', 'prod'));
+        // any other environment: column, then JSON stamp; an unstamped row never counts
+        self::assertStringNotContainsString(', :environment)', DBAIConversations::buildEnvironmentPredicate('c', 'workspace-a'));
+        self::assertStringStartsWith('COALESCE(`c`.`environment`, ', DBAIConversations::buildEnvironmentPredicate('c', 'workspace-a'));
     }
 
     /** Sets the authenticated account directly (an application's `setAccount()` may expect its own account class). */

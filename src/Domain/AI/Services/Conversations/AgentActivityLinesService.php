@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Services\Conversations;
 use DDD\Domain\AI\Entities\Conversations\Agent\Activity\AgentActivityLine;
 use DDD\Domain\AI\Entities\Conversations\Agent\Activity\AgentActivityLines;
 use DDD\Domain\AI\Entities\Conversations\Agent\Activity\AgentActivityTurnFeed;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaTools;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\DelegateTool;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
@@ -14,11 +15,13 @@ use DDD\Domain\AI\Entities\Conversations\AIConversations;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Purposes\BackgroundMechanicalOperationPurpose;
+use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolAttributeCatalog;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolShowsNoActivityLine;
 use DDD\Domain\AI\MessageHandlers\AgentActivityLinesNarrateMessage;
 use DDD\Domain\AI\Repo\Argus\Conversations\Agent\ArgusAgentActivityLines;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
+use DDD\Domain\AI\Services\Conversations\TurnEvents\AIConversationTurnEventsService;
 use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
@@ -211,6 +214,7 @@ class AgentActivityLinesService extends Service
                     $told++;
                 }
             }
+            $this->recordNarratedLineEvents($conversation, $batch, $turnIndex, $languageCode);
             $cache->set($callsKey, (int)$cache->get($callsKey) + 1, 3600);
             $cache->set($linesKey, (int)$cache->get($linesKey) + $told, 86400);
             $this->lastNarratedLineCount = $told;
@@ -542,6 +546,55 @@ class AgentActivityLinesService extends Service
         }
     }
 
+    /**
+     * Keeps the lines just narrated as turn events ({@see AIConversationTurnEvent::KIND_ACTIVITY_LINE}), so the trace of
+     * the turn shows them after the cache forgot them. One event per tool-call message and state (a repeat is a
+     * duplicate key and writes nothing); the turn-start line and the lines of helpers have no tool-call message and are
+     * not kept. Append-only and outside every claim: nothing is written while a claim-fenced write is open, and a
+     * failure is logged and never reaches the caller.
+     *
+     * @param AIConversation $conversation
+     * @param AgentActivityLines $narratedElements the batch the narrator just filled
+     * @param int|null $turnIndex the position of the message that started the turn
+     * @param string $languageCode the language the lines were narrated in
+     * @return void
+     */
+    protected function recordNarratedLineEvents(AIConversation $conversation, AgentActivityLines $narratedElements, ?int $turnIndex, string $languageCode): void
+    {
+        try {
+            if (!isset($conversation->id) || AIConversationMessagesService::isClaimFencedWriteOpen()) {
+                return;
+            }
+            /** @var AIConversationTurnEventsService $turnEventsService */
+            $turnEventsService = DDDService::instance()->getService(AIConversationTurnEventsService::class);
+            foreach ($narratedElements->getElements() as $element) {
+                if ($element->line === null || $element->line === '' || $element->toolCallMessageId <= 0
+                    || $element->helperIndex !== null || $element->kind === AgentActivityLine::KIND_TURN_START) {
+                    continue;
+                }
+                $turnEvent = AIConversationTurnEvent::newInstance();
+                $turnEvent->aiConversationId = $conversation->id;
+                $turnEvent->initiatorMessageIndex = $turnIndex;
+                $turnEvent->evaluationMessageIndex = $this->indexOfMessage($conversation, $element->toolCallMessageId);
+                $turnEvent->kind = AIConversationTurnEvent::KIND_ACTIVITY_LINE;
+                $turnEvent->subject = 'message:' . $element->toolCallMessageId . ':' . $element->state;
+                $turnEvent->setPayloadArray([
+                    'line' => $element->line,
+                    'state' => $element->state,
+                    'languageCode' => $languageCode,
+                    'toolCallMessageId' => $element->toolCallMessageId,
+                    'lineKind' => $element->kind,
+                ]);
+                $turnEventsService->recordEvent($turnEvent);
+            }
+        } catch (Throwable $failure) {
+            DDDService::instance()->getLogger()->warning('[AgentActivityLines] narrated line not kept as a turn event', [
+                'conversationId' => $conversation->id ?? null,
+                'reason' => $failure::class . ': ' . mb_substr($failure->getMessage(), 0, 200),
+            ]);
+        }
+    }
+
     protected function indexOfMessage(AIConversation $conversation, ?int $messageId): ?int
     {
         if ($messageId === null) {
@@ -728,10 +781,19 @@ class AgentActivityLinesService extends Service
         return $elements;
     }
 
+    /**
+     * The state of the element of a tool-call row. A call refused before it ran (an identical repeat, a gate) is
+     * skipped; so is a refused call of a control tool that changes nothing (`wait_for_sub_agents` on a turn that owes
+     * an answer): the tool answers FAILED to say that the turn goes on, nothing failed, and the owner is told no
+     * failure.
+     */
     protected function stateOf(AIConversationMessage $message): string
     {
         $toolCall = $message->toolCall;
         if ($toolCall->wasRefusedAsDuplicate || $toolCall->wasRefusedByGate) {
+            return AgentActivityLine::STATE_SKIPPED;
+        }
+        if (($toolCall->status ?? null) === AIConversationMessage::STATUS_FAILED && AgentMetaTools::isControlToolChangingNothing((string)($toolCall->name ?? ''))) {
             return AgentActivityLine::STATE_SKIPPED;
         }
         return match ($toolCall->status ?? null) {

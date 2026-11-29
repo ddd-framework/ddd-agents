@@ -37,6 +37,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ContactsAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\FilesAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\MailAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService;
@@ -113,6 +114,7 @@ class AgentConnectionOperationsService
         $this->requireStageGuard($agentConnectionOperation);
         $this->requireLimits($agentConnectionOperation);
         $target = $this->describeTargets($agentConnectionOperation->recipients);
+        $this->addFileTargetLine($agentConnectionOperation);
 
         if ($agentConnectionOperation->approvedRequestId !== null) {
             return $this->callProvider($agentConnectionOperation, AgentConnectionProviderCall::of($this, 'executeStep', $agentConnectionOperation), $target, $agentConnectionOperation->approvedRequestId);
@@ -164,6 +166,28 @@ class AgentConnectionOperationsService
     }
 
     /**
+     * Runs a write a person triggers in a management screen ({@see AgentConnectionOperation::createForPerson()}), never
+     * a tool call: an operation with a call provenance, or one that is no person operation, is refused. Checked are the
+     * connection, the level the person's reach has for the capability and the stage guard; the person's click is the
+     * yes, so there is no consent step and no approval request. The send limits are the agent's: a person's step
+     * neither counts against them ({@see AgentConnectionActionsService::countOutwardDoneSince()}) nor is stopped by
+     * them. The step runs through {@see executeStep()} and is audited with the acting account and its `person.*` name.
+     *
+     * @throws AgentConnectionRefusedException
+     * @throws AgentConnectionProviderException
+     */
+    public function runPersonStep(AgentConnectionOperation $agentConnectionOperation): AgentConnectionSendResult
+    {
+        if ($agentConnectionOperation->callProvenance !== null || !$agentConnectionOperation->isPersonStep()) {
+            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, 'Only a person\'s own step in a management screen runs without a confirmation; a tool call never does.');
+        }
+        $this->requireUsableConnection($agentConnectionOperation);
+        $this->requireLevel($agentConnectionOperation, AgentConnectionPermission::levelNeededFor($agentConnectionOperation->operation, $agentConnectionOperation->recipients !== []));
+        $this->requireStageGuard($agentConnectionOperation);
+        return $this->callProvider($agentConnectionOperation, AgentConnectionProviderCall::of($this, 'executeStep', $agentConnectionOperation), $this->describeTargets($agentConnectionOperation->recipients));
+    }
+
+    /**
      * Executes an outward step from its stored arguments: the one place a send, a create or a post reaches an
      * adapter, for a direct step and for an approved request alike.
      *
@@ -173,9 +197,7 @@ class AgentConnectionOperationsService
     {
         // drive and native-document writes (stepKind) run in their own service: roots, revision lock, range compare
         if (AgentConnectionDriveStepsService::isDriveStep($agentConnectionOperation)) {
-            /** @var AgentConnectionDriveStepsService $agentConnectionDriveStepsService */
-            $agentConnectionDriveStepsService = DDDService::instance()->getService(AgentConnectionDriveStepsService::class);
-            return $agentConnectionDriveStepsService->executeStep($agentConnectionOperation);
+            return $this->getDriveStepsService()->executeStep($agentConnectionOperation);
         }
         $adapter = $this->getAdaptersService()->getAdapterOfConnection($agentConnectionOperation->agentConnection);
         $stepArguments = $agentConnectionOperation->stepArguments;
@@ -502,6 +524,92 @@ class AgentConnectionOperationsService
         return $this->appendOwnerWidgetOnce($agentConnectionOperation, $continueWidget);
     }
 
+    /** @var int The parents a target line walks up at most */
+    public const int MAXIMUM_TARGET_PATH_DEPTH = 12;
+
+    /** @var string The drive a target lies in when it has no shared drive */
+    public const string MY_DRIVE_NAME = 'My Drive';
+
+    /**
+     * Where a file step writes, from the provider, not from the tool: `Where: account <address> · connection <label> ·
+     * drive <shared drive or My Drive> · target <folder path>/<name>`. The folder is the step's parent folder, else the
+     * parent of its item; a folder the token cannot read ends the path there.
+     */
+    public function buildFileTargetLine(AgentConnectionOperation $agentConnectionOperation): string
+    {
+        $agentConnection = $agentConnectionOperation->agentConnection;
+        $stepArguments = $agentConnectionOperation->stepArguments;
+        $driveName = static::MY_DRIVE_NAME;
+        $pathNames = [];
+        $adapter = $this->findDriveAdapterOfConnection($agentConnection);
+        if ($adapter instanceof DriveAgentConnectionAdapter) {
+            $folderId = $stepArguments->parentFolderId;
+            $itemName = $stepArguments->fileName;
+            try {
+                if (($folderId === null || $folderId === '') && $stepArguments->itemId !== null && $stepArguments->itemId !== '') {
+                    $driveItem = $adapter->getDriveItem($stepArguments->itemId);
+                    $itemName ??= $driveItem->name;
+                    $folderId = $driveItem->parentIds[0] ?? null;
+                }
+                $visitedIds = [];
+                for ($depth = 0; $folderId !== null && $folderId !== '' && $depth < static::MAXIMUM_TARGET_PATH_DEPTH && !in_array($folderId, $visitedIds, true); $depth++) {
+                    $visitedIds[] = $folderId;
+                    $folderItem = $adapter->getDriveItem($folderId);
+                    if ($folderItem->driveId !== null && $folderItem->driveId === $folderItem->itemId) {
+                        $driveName = $folderItem->name;
+                        break;
+                    }
+                    if (in_array($folderItem->itemId, ['root', 'my-drive'], true) || $folderItem->parentIds === []) {
+                        if (!in_array($folderItem->itemId, ['root', 'my-drive'], true)) {
+                            array_unshift($pathNames, $folderItem->name);
+                        }
+                        break;
+                    }
+                    array_unshift($pathNames, $folderItem->name);
+                    $folderId = $folderItem->parentIds[0] ?? null;
+                }
+            } catch (AgentConnectionRefusedException) {
+                // a parent the token cannot read: the path starts below it
+            }
+        } else {
+            $itemName = $stepArguments->fileName;
+        }
+        if ($itemName !== null && $itemName !== '') {
+            $pathNames[] = $itemName;
+        }
+        return sprintf(
+            'Where: account %s · connection %s · drive %s · target %s',
+            (string)($agentConnection->externalAddress ?? '?'),
+            $agentConnection->getLabel(),
+            $driveName,
+            $pathNames !== [] ? implode('/', $pathNames) : '(top of the drive)'
+        );
+    }
+
+    /**
+     * A file write names account, connection, drive and target path itself ({@see buildFileTargetLine()}): the yes
+     * and the approval request show it whatever the tool wrote (a folder id, nothing), so no tool text can leave it out.
+     * Not for an approved request (its summary was shown already) and not for a read.
+     */
+    public function addFileTargetLine(AgentConnectionOperation $agentConnectionOperation): void
+    {
+        if ($agentConnectionOperation->capability !== AgentConnectionPermission::CAPABILITY_FILES || $agentConnectionOperation->approvedRequestId !== null
+            || in_array($agentConnectionOperation->operation, static::READ_OPERATIONS, true)) {
+            return;
+        }
+        $fileTargetLine = $this->buildFileTargetLine($agentConnectionOperation);
+        if (!str_contains($agentConnectionOperation->approvalSummary, $fileTargetLine)) {
+            $agentConnectionOperation->approvalSummary = trim($agentConnectionOperation->approvalSummary . "\n" . $fileTargetLine);
+        }
+    }
+
+    /** The drive adapter of the connection for the target line; null when it has none */
+    protected function findDriveAdapterOfConnection(AgentConnection $agentConnection): ?DriveAgentConnectionAdapter
+    {
+        $adapter = $this->getAdaptersService()->getAdapterOfConnection($agentConnection);
+        return $adapter instanceof DriveAgentConnectionAdapter ? $adapter : null;
+    }
+
     /** Outside production an outward step reaches only allow-listed recipients; fails closed. Eval runs send only through FAKE. */
     protected function requireStageGuard(AgentConnectionOperation $agentConnectionOperation): void
     {
@@ -800,6 +908,13 @@ class AgentConnectionOperationsService
         /** @var AgentConnectionActionsService $agentConnectionActionsService */
         $agentConnectionActionsService = DDDService::instance()->getService(AgentConnectionActionsService::class);
         return $agentConnectionActionsService;
+    }
+
+    protected function getDriveStepsService(): AgentConnectionDriveStepsService
+    {
+        /** @var AgentConnectionDriveStepsService $agentConnectionDriveStepsService */
+        $agentConnectionDriveStepsService = DDDService::instance()->getService(AgentConnectionDriveStepsService::class);
+        return $agentConnectionDriveStepsService;
     }
 
     protected function getApprovalRequestsService(): AgentConnectionApprovalRequestsService

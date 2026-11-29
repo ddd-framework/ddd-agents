@@ -1,6 +1,6 @@
 ---
 name: ddd-module-agents-tools-specialist
-description: "Writes MCP tools of mgamadeus/ddd-agents for the agent and MCP clients. Covers MCPPackage, MCPBundle, the MCPController mount, binding by class and package ids, request and response DTOs and the generated schema, MCPToolExecutorService, markdown results, failure texts, images, result and schema size, AgentToolCallProvenance, time limits, parallel calls in child processes, loop-control fields, askOwner, every tool attribute (MCPToolEffect, MCPToolExecutionTimeout, MCPToolParallelSafe, MCPToolRequiresOwnerConfirmation, MCPRequiresAccountRights), the web research tools (AI.webSearch), drive documents (readDriveDocument, AI.documents), the Agent.UI tools (client channel, [SIGNAL:ui] note, screen catalog port), the System.* tools, tool overlays by name (AI.toolOverlays). Use when adding or changing an MCP tool or a package tool's right or texts, a tool times out, a result or schema is too large, a tool is not found, switching on web search, wiring Agent.UI or System tools, or testing a tool."
+description: "Writes MCP tools of mgamadeus/ddd-agents for the agent and MCP clients. Covers MCPPackage, MCPBundle, the MCPController mount, binding by class and package ids, request and response DTOs and the generated schema, MCPToolExecutorService, markdown results, failure texts, images, result and schema size, AgentToolCallProvenance, time limits, parallel calls in child processes, loop-control fields, askOwner, every tool attribute (MCPToolEffect, MCPToolExecutionTimeout, MCPToolParallelSafe, MCPToolRequiresOwnerConfirmation, MCPRequiresAccountRights), the web research tools (AI.webSearch), drive documents (readDocument, AI.documents), the Agent.UI tools (client channel, [SIGNAL:ui] note, screen catalog port), the System.* tools, tool overlays by name (AI.toolOverlays). Use when adding or changing an MCP tool or a package tool's right or texts, a tool times out, a result or schema is too large, a tool is not found, switching on web search, wiring Agent.UI or System tools, or testing a tool."
 metadata:
   author: mgamadeus
   version: "0.1.0"
@@ -23,7 +23,7 @@ host adds its first tool.
 | The executor | `MCPToolExecutorService`, `ToolResult`, `ToolResultImage`, `ToolCallImageStore`, `ToolResultUntrustedSegments` |
 | Dispatch and execution in the loop | `AgentToolCallDispatchService`, `AgentToolCallExecutionService`, `AgentToolCallProvenance`, `AgentRepeatedToolCallCheck`, `ToolCall`, `AIConversationToolCallHistory`, `AgentCompletedToolCallFollowUpsService`, `AgentToolResultFactsService` |
 | Parallel calls | `AgentToolCallForkJoinService`, `AgentToolCallFork`, `AIConversationToolCallBatch`, `agentToolCallChildProcess.php` |
-| The web research (search, page read, reading) | `WebSearchMCPPackage`, `ToolBatchAdoptionNote`, `AIWebSearchService`, `WebSearchHostService`, everything in `Entities/WebSearch/` and `Repo/Argus/WebSearch/` |
+| The web research (search, page read, reading) | `AgentWebSearchMCPPackage`, `ToolBatchAdoptionNote`, `AIWebSearchService`, `WebSearchHostService`, everything in `Entities/WebSearch/` and `Repo/Argus/WebSearch/` |
 | The meta-tool contract and the owner question | `AgentMetaTool`, `AgentMetaTools`, `AgentMetaToolCallAnswer`, `AgentAfterStepRequest`, `AskOwnerTool`, `AskOwnerQuestionCatalogue` |
 
 Not here, one sentence each: owner consent before an outward action is `ddd-module-agents-decisions-and-guards-specialist`
@@ -139,12 +139,12 @@ whole), e.g. `'Demo.Notes' => [DemoNotesMCPPackage::class]`, and write the skill
 ## Drive mounts
 
 A file store module (e.g. a cloud drive) implements `DDD\Domain\AI\Services\Drives\AgentDriveStore`; the package's
-`agent.drive` tools (`listDriveFiles`, `saveDriveFile`, `showDriveFiles`, `viewImages`) and the file card `DriveFiles` reach it
+`agent.files` tools (`listFiles`, `copyFiles`, `showFiles`, `viewImages`) and the file card `DriveFiles` reach it
 through `AgentDriveStoresService`, which also resolves file arguments (a path of the own drive, `drivespaces/<name>/…`,
 `drive/<id>`). The store answers under the caller's rights, hands out facts only (no content URL; at most `AgentDriveFile::$openLink`, the host screen showing the
 file, set through `setOpenLinkIfSafe()`) and copies on the server; the tool checks the mount's mode and asks the owner for a `WRITE_WITH_CONSENT` mount. A store may
 add `DDD\Domain\AI\Services\Drives\AgentDriveSavePrecheck` (tag `ai.agent_drive_save_precheck`, same store name): before
-the consent question `saveDriveFile` asks it for the sources the save would refuse anyway (not readable, kept out by
+the consent question `copyFiles` asks it for the sources the save would refuse anyway (not readable, kept out by
 the flow rule; `AgentDriveSaveRefusals`) — those are refused lines and never put to the owner, and the consent names
 only the rest.
 
@@ -152,13 +152,13 @@ File sources: every `DDD\Domain\Common\Services\Files\FileSource` of the applica
 `ddd.file_source`: a media library, the attachments of a ticket) is reachable by its reference `<source>/<id>`
 (`media/901`) in the same tools, through the adapter store `files` (`FileSourcesAgentDriveStoreService`; no mounts, no
 folders, read-only). `AgentDriveStoresService::findFileSourceReference()` takes only the exact form of a registered
-source other than `drive`; `/workspace/media/901` and `./media/901` stay paths. `saveDriveFile` with a reference as
+source other than `drive`; `/workspace/media/901` and `./media/901` stay paths. `copyFiles` with a reference as
 source copies across stores: the drive store of the target hands the reference to its own import (ddd-clouddrive:
 `DriveImportsService`), which asks the application's `FileFlowPolicyService` (same-path override of the Core class)
 before it reads a byte. `viewImages` shows up to four pictures (references or drive paths) to the model:
 `AgentFilePicturesService` asks the flow rule (target MODEL), renders through `FileSourcesService::renderImagePreview()`
 and keeps the picture in the tool picture store under the store `files` (id `<source>/<id>:<edge>:<fingerprint>`;
-durable only when the rule allows a durable copy). `agent.drive` is available as soon as a drive store OR a file source
+durable only when the rule allows a durable copy). `agent.files` is available as soon as a drive store OR a file source
 is installed. Config `config/app/AI/fileSources.php` (`AI.fileSources`): `findTools` (source name => the tool that
 finds its files, named when the model tries to list a source), `viewImages` (`maxPerCall` ≤ 4, `maxSourceBytes`,
 `maxSourcePixels`). A host tool that showed pictures of its own store through an own `ToolCallImageStore` drops it and
@@ -166,9 +166,9 @@ names the reference instead. Details (the find/view split, `findTools`, picture 
 [references/file-sources-in-the-drive-tools.md](references/file-sources-in-the-drive-tools.md).
 
 Documents: a store that also implements `DDD\Domain\AI\Services\Drives\AgentDriveFileContentReader` hands the bytes of
-a released version to `readDriveDocument` (the text page by page: PDF with OCR fallback, Word, Excel one page per sheet,
+a released version to `readDocument` (the text page by page: PDF with OCR fallback, Word, Excel one page per sheet,
 PowerPoint one per slide, OpenDocument, plain text; one untrusted passage, the next page named) and
-`viewDriveDocumentPages` (PDF pages as PNG, through the tool picture store). The store reads through its own backend
+`viewDocumentPages` (PDF pages as PNG, through the tool picture store). The store reads through its own backend
 or service layer under the call's rights and refuses what the caller may not read (scan, trash, right, size); never
 a presigned or client URL. A store without the reader keeps its files unread (the tools refuse with a reason).
 `AgentDocumentTextExtractionService` takes the kind from the bytes, runs poppler and tesseract as `IsolatedProcess`,

@@ -23,6 +23,12 @@ class AgentConnectionReach
 
     public bool $acrossMemberSpaces = false;
 
+    /**
+     * @var string|null A person's request for ONE released drive root (an external space): only a release whose roots
+     * hold it counts, so the level and the roots come from the same release
+     */
+    public ?string $driveRootItemId = null;
+
     /** The reach of a tool call: its conversation's space and the conversation itself */
     public static function ofCall(?AgentToolCallProvenance $callProvenance): static
     {
@@ -44,6 +50,25 @@ class AgentConnectionReach
     {
         $agentConnectionReach = new static();
         $agentConnectionReach->acrossMemberSpaces = true;
+        return $agentConnectionReach;
+    }
+
+    /**
+     * A person's request in a management screen (never a tool call): every space the account is a member of, and with
+     * `$driveRootItemId` only the releases whose roots hold that drive root
+     */
+    public static function ofPerson(?string $driveRootItemId = null): static
+    {
+        $agentConnectionReach = static::acrossMemberSpaces();
+        $agentConnectionReach->driveRootItemId = $driveRootItemId;
+        return $agentConnectionReach;
+    }
+
+    /** A copy of this reach for another drive root (null = no root named) */
+    public function withDriveRoot(?string $driveRootItemId): static
+    {
+        $agentConnectionReach = clone $this;
+        $agentConnectionReach->driveRootItemId = $driveRootItemId;
         return $agentConnectionReach;
     }
 

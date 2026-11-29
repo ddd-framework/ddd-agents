@@ -9,7 +9,7 @@ declare(strict_types=1);
  * own `config/app/AI/documents.php`; a missing key keeps its default.
  *
  * A document of a drive (PDF, Word, Excel, PowerPoint, OpenDocument, plain text) reaches the model as its extracted
- * text, page by page (`readDriveDocument`); page images only when asked for (`viewDriveDocumentPages`, PDF). The bytes
+ * text, page by page (`readDocument`); page images only when asked for (`viewDocumentPages`, PDF). The bytes
  * come from the drive store through the backend, never from a URL. Nothing of the document is executed: a PDF is read
  * by poppler (`pdftotext`, `pdftoppm`) as an isolated process, an Office or OpenDocument file is a ZIP whose XML is
  * read as text (macros are never run, never extracted).

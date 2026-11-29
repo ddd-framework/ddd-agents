@@ -25,6 +25,9 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Listeners\Connections\AgentConnectionDriveRootsChangedListener;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * The connections: which ones an account may use (its own, and every connection released to a space it works in,
@@ -45,6 +48,18 @@ use DDD\Infrastructure\Services\DDDService;
 class AgentConnectionsService extends EntitiesService
 {
     public const string DEFAULT_ENTITY_CLASS = AgentConnection::class;
+
+    /** @var iterable<AgentConnectionDriveRootsChangedListener> told after a disconnect (a revoked connection's drive spaces go) */
+    protected iterable $driveRootsChangedListeners = [];
+
+    /** @param iterable<AgentConnectionDriveRootsChangedListener> $driveRootsChangedListeners */
+    #[Required]
+    public function setDriveRootsChangedListeners(
+        #[AutowireIterator(AgentConnectionDriveRootsChangedListener::TAG)]
+        iterable $driveRootsChangedListeners
+    ): void {
+        $this->driveRootsChangedListeners = $driveRootsChangedListeners;
+    }
 
     /**
      * Every connection `$accountId` reaches ({@see AgentConnectionReach}: in a conversation only the releases to its
@@ -102,7 +117,8 @@ class AgentConnectionsService extends EntitiesService
      * through an active release. Membership is the application's answer ({@see isAccountMemberOfAgentSpace()}, fail
      * closed); the space of a conversation alone grants nothing, and in a conversation only a release to its own space
      * counts ({@see AgentConnectionReach}). Of several releases the one with the highest ceiling for `$capability` wins
-     * (without a capability: the first that reaches).
+     * (without a capability: the first that reaches). A reach that names a drive root
+     * ({@see AgentConnectionReach::$driveRootItemId}) counts only the releases whose roots hold it.
      */
     public function getAccessOfAccount(AgentConnection $agentConnection, int $accountId, AgentConnectionReach $agentConnectionReach, ?string $capability = null): ?AgentConnectionAccess
     {
@@ -121,6 +137,12 @@ class AgentConnectionsService extends EntitiesService
                 continue;
             }
             $candidateAccess = AgentConnectionAccess::throughRelease($agentConnectionRelease);
+            // a person's request for one drive root: only a release whose roots hold it is a candidate (no roots = it
+            // does not hold it), so a second release with other roots keeps its own level
+            if ($agentConnectionReach->driveRootItemId !== null
+                && !in_array($agentConnectionReach->driveRootItemId, $candidateAccess->getAllowedBoundaryValues($agentConnection, AgentConnectionDriveScopeService::BOUNDARY_KIND_FOLDER) ?? [], true)) {
+                continue;
+            }
             if ($bestAccess === null || ($capability !== null && AgentConnectionPermission::rankOfLevel($candidateAccess->getCeiling($capability)) > AgentConnectionPermission::rankOfLevel($bestAccess->getCeiling($capability)))) {
                 $bestAccess = $candidateAccess;
             }
@@ -705,6 +727,18 @@ class AgentConnectionsService extends EntitiesService
         /** @var AgentConnectionActionsService $agentConnectionActionsService */
         $agentConnectionActionsService = DDDService::instance()->getService(AgentConnectionActionsService::class);
         $agentConnectionActionsService->recordAdministration($agentConnection, AgentConnectionAction::OPERATION_DISCONNECT, $disconnectedByAccountId, $revokeNote);
+        foreach ($this->driveRootsChangedListeners as $driveRootsChangedListener) {
+            try {
+                $driveRootsChangedListener->afterDriveRootsChanged($agentConnection);
+            } catch (\Throwable $listenerFailure) {
+                // the disconnect stands; spaces left behind are unreachable (every access checks the connection)
+                DDDService::instance()->getLogger()->warning('[AgentConnections] drive listener failed after disconnect', [
+                    'listener' => $driveRootsChangedListener::class,
+                    'agentConnectionId' => $agentConnection->id ?? null,
+                    'reason' => $listenerFailure::class . ': ' . mb_substr($listenerFailure->getMessage(), 0, 500),
+                ]);
+            }
+        }
     }
 
     /** Every change of a connection makes earlier cached reads unreachable ({@see AgentConnectionReadCacheService}) */

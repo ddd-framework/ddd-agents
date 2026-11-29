@@ -10,11 +10,11 @@ use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\AI\Services\Documents\AgentDocumentTextExtractionService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
-use DDD\Presentation\Mcp\Client\Agents\AgentDriveMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
 use Symfony\Component\Process\ExecutableFinder;
 
 /**
- * Installation check `documentTools`: the drive's document tools ({@see AgentDriveMCPPackage}) are bound and the
+ * Installation check `documentTools`: the drive's document tools ({@see AgentFilesMCPPackage}) are bound and the
  * document reading is on (`AI.documents.enabled`), but a program they start is not on the PATH: poppler's `pdftotext`
  * and `pdfinfo` (every PDF), `pdftoppm` (page images, OCR) and `tesseract` (OCR, when `ocrEnabled`). A PDF read then
  * fails at runtime. WARNING per missing program.
@@ -77,7 +77,7 @@ class AgentDocumentToolsInstallationCheckService extends Service implements Agen
     {
         foreach (AISkill::getPackageClassesBySkillName() as $packageClasses) {
             foreach ($packageClasses as $packageClass) {
-                if (is_a($packageClass, AgentDriveMCPPackage::class, true)) {
+                if (is_a($packageClass, AgentFilesMCPPackage::class, true)) {
                     return true;
                 }
             }

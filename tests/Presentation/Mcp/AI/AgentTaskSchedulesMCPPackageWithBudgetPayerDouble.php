@@ -8,13 +8,13 @@ use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
 use DDD\Domain\Common\Entities\Accounts\Account;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
 
 /**
  * The task package with a fixed acting account, no space, and — when set — another account as the payer of the
  * call's budget pot; the budget line opened for the test.
  */
-class AgentTaskSchedulesMCPPackageWithBudgetPayerDouble extends AgentTaskSchedulesMCPPackage
+class AgentTaskSchedulesMCPPackageWithBudgetPayerDouble extends AgentTasksMCPPackage
 {
     public Account $fixtureActingAccount;
 

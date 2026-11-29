@@ -7,13 +7,13 @@ namespace DDD\Tests\Agents\Presentation\Mcp\AI;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\Common\Entities\Accounts\Account;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
 
 /**
  * The task package on a stage for its three creating tools: a fixed acting account, a space or none, and the zone the
  * call thinks in given instead of read from a conversation.
  */
-class AgentTaskSchedulesMCPPackageWithCreationStageDouble extends AgentTaskSchedulesMCPPackage
+class AgentTaskSchedulesMCPPackageWithCreationStageDouble extends AgentTasksMCPPackage
 {
     public Account $fixtureActingAccount;
 

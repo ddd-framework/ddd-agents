@@ -8,6 +8,11 @@
    "@mgamadeus/ddd-admin-ui",
    "@mgamadeus/ddd-web",
    "lucide-react"
+  ],
+  "./admin": [
+   "@mgamadeus/ddd-admin-ui",
+   "@mgamadeus/ddd-web",
+   "lucide-react"
   ]
  }
 }

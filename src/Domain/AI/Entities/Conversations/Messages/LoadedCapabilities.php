@@ -149,6 +149,11 @@ class LoadedCapabilities extends ObjectSet
                 // ObjectSet::add() takes its elements BY REFERENCE — pass a variable, never a method return directly
                 // ("Only variables should be passed by reference"). Mirrors the test helper's foreach-variable note.
                 $toolCapability = LoadedCapability::fromToolDefinition($toolDefinition, $skillName, $origin);
+                if ($skill->isBaseSkill) {
+                    // a base skill is loaded in every conversation: its tools are pinned with its body, so the
+                    // per-tool sweep never takes one of them away
+                    $toolCapability->nonEvictable = true;
+                }
                 $capabilities->add($toolCapability);
                 $existing[$toolDefinition->name] = true;
                 $existingByName[$toolDefinition->name] = $toolCapability;

@@ -71,6 +71,12 @@ class AISkillCatalogEntry extends ValueObject
     public array $offeredUnderPurposeNames = [];
 
     /**
+     * @var bool True = a base skill: pinned into every conversation from its start, so it has no catalog line (never
+     * offered through load_skills) and its instruction block and tools are part of the base load.
+     */
+    public bool $isBaseSkill = false;
+
+    /**
      * @param AISkillCatalogPackage[] $packages
      * @param string[] $subSkillNames
      * @param string[] $onlyUnderPurposeNames
@@ -88,6 +94,7 @@ class AISkillCatalogEntry extends ValueObject
         int $catalogLineTokens = 0,
         array $onlyUnderPurposeNames = [],
         array $notUnderPurposeNames = [],
+        bool $isBaseSkill = false,
     ): static {
         $entry = new static();
         $entry->name = $name;
@@ -101,6 +108,7 @@ class AISkillCatalogEntry extends ValueObject
         $entry->catalogLineTokens = $catalogLineTokens;
         $entry->onlyUnderPurposeNames = $onlyUnderPurposeNames;
         $entry->notUnderPurposeNames = $notUnderPurposeNames;
+        $entry->isBaseSkill = $isBaseSkill;
         return $entry;
     }
 

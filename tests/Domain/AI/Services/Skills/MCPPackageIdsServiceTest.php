@@ -10,7 +10,7 @@ use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsFilesMCPPackage;
 use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsContactsMCPPackage;
 use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsCalendarMCPPackage;
 use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsMailMCPPackage;
-use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsMCPPackage;
+use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsOverviewMCPPackage;
 use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\AI\Services\Skills\MCPPackageIdsService;
 use DDD\Presentation\Mcp\Client\Agents\AgentMandatesMCPPackage;
@@ -18,9 +18,9 @@ use DDD\Presentation\Mcp\Client\Agents\AgentGoalBlueprintMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentGoalsMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentImagesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentConversationsMCPPackage;
-use DDD\Presentation\Mcp\Client\Agents\AgentMemoriesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentMemoryMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentTaskRunReportsMCPPackage;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentUIActionsMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentUIMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentUIWindowMCPPackage;
@@ -28,8 +28,8 @@ use DDD\Presentation\Mcp\Admin\System\SystemCronsMCPPackage;
 use DDD\Presentation\Mcp\Admin\System\SystemHealthMCPPackage;
 use DDD\Presentation\Mcp\Admin\System\SystemIssuesMCPPackage;
 use DDD\Presentation\Mcp\Admin\System\SystemWorkersMCPPackage;
-use DDD\Presentation\Mcp\Client\Agents\WebSearchMCPPackage;
-use DDD\Presentation\Mcp\Client\Voice\AgentVoiceCallsMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentWebSearchMCPPackage;
+use DDD\Presentation\Mcp\Client\Voice\AgentVoiceMCPPackage;
 use LogicException;
 use PHPUnit\Framework\TestCase;
 
@@ -78,14 +78,14 @@ class MCPPackageIdsServiceTest extends TestCase
         self::assertSame(
             [
                 AISkill::AGENT_MANDATES => [AgentMandatesMCPPackage::class],
-                AISkill::AGENT_TASKS => [AgentTaskSchedulesMCPPackage::class],
+                AISkill::AGENT_TASKS => [AgentTasksMCPPackage::class],
                 AISkill::AGENT_TASK_RUN_REPORTS => [AgentTaskRunReportsMCPPackage::class],
-                AISkill::AGENT_MEMORY => [AgentMemoriesMCPPackage::class],
+                AISkill::AGENT_MEMORY => [AgentMemoryMCPPackage::class],
                 AISkill::AGENT_CONVERSATIONS => [AgentConversationsMCPPackage::class],
                 AISkill::AGENT_GOALS => [AgentGoalsMCPPackage::class, AgentGoalBlueprintMCPPackage::class],
                 AISkill::AGENT_IMAGES => [AgentImagesMCPPackage::class],
-                AISkill::AGENT_WEB_SEARCH => [WebSearchMCPPackage::class],
-                AISkill::AGENT_CONNECTIONS_OVERVIEW => [AgentConnectionsMCPPackage::class],
+                AISkill::AGENT_WEB_SEARCH => [AgentWebSearchMCPPackage::class],
+                AISkill::AGENT_CONNECTIONS_OVERVIEW => [AgentConnectionsOverviewMCPPackage::class],
                 AISkill::AGENT_CONNECTIONS_MAIL => [AgentConnectionsMailMCPPackage::class],
                 AISkill::AGENT_CONNECTIONS_CALENDAR => [AgentConnectionsCalendarMCPPackage::class],
                 AISkill::AGENT_CONNECTIONS_CONTACTS => [AgentConnectionsContactsMCPPackage::class],
@@ -93,7 +93,7 @@ class MCPPackageIdsServiceTest extends TestCase
                 AISkill::AGENT_CONNECTIONS_DOCUMENTS => [AgentConnectionsDocumentsMCPPackage::class],
                 AISkill::AGENT_CONNECTIONS_CHAT => [AgentConnectionsChatMCPPackage::class],
                 AISkill::AGENT_UI => [AgentUIMCPPackage::class, AgentUIWindowMCPPackage::class, AgentUIActionsMCPPackage::class],
-                AISkill::AGENT_VOICE => [AgentVoiceCallsMCPPackage::class],
+                AISkill::AGENT_VOICE => [AgentVoiceMCPPackage::class],
                 AISkill::SYSTEM_HEALTH => [SystemHealthMCPPackage::class],
                 AISkill::SYSTEM_ISSUES => [SystemIssuesMCPPackage::class],
                 AISkill::SYSTEM_WORKERS => [SystemWorkersMCPPackage::class],

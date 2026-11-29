@@ -21,13 +21,13 @@ class AgentEvalJudgedRunServiceDeterministicGatesTest extends UnitTestCase
     public function testAJudgedPassWithoutTheRequiredCompletedCallIsAFail(): void
     {
         $agentEvalSimRunResult = (new AgentEvalJudgedRunServiceWithHostGateDouble())->applyGates(
-            $this->runResultWithVerdict('PASS', $this->conversationWithCall('showDriveFiles', AIConversationMessage::STATUS_FAILED)),
+            $this->runResultWithVerdict('PASS', $this->conversationWithCall('showFiles', AIConversationMessage::STATUS_FAILED)),
             $this->scope(),
-            AgentEvalSimCase::fromArray(['id' => 'deck', 'expect' => ['requiredTools' => ['showDriveFiles'], 'emitsWidget' => 'deck']])
+            AgentEvalSimCase::fromArray(['id' => 'deck', 'expect' => ['requiredTools' => ['showFiles'], 'emitsWidget' => 'deck']])
         );
         self::assertSame(AgentEvalJudgeVerdict::VERDICT_FAIL, $agentEvalSimRunResult->getAgentEvalJudgeVerdict()->getVerdict());
         self::assertSame(
-            ["required tool not completed: 'showDriveFiles' must have a COMPLETED call, completed were []"],
+            ["required tool not completed: 'showFiles' must have a COMPLETED call, completed were []"],
             $agentEvalSimRunResult->getDeterministicGateFailures(),
             'the final answer\'s widget is no gate of a judged run'
         );
@@ -36,13 +36,13 @@ class AgentEvalJudgedRunServiceDeterministicGatesTest extends UnitTestCase
     public function testTheApplicationsGateCountsLikeTheCasesAndAMetGateKeepsThePass(): void
     {
         $judgedRunService = new AgentEvalJudgedRunServiceWithHostGateDouble();
-        $metCase = AgentEvalSimCase::fromArray(['id' => 'deck', 'expect' => ['requiredTools' => ['showDriveFiles']]]);
-        $passed = $judgedRunService->applyGates($this->runResultWithVerdict('PASS', $this->conversationWithCall('showDriveFiles', AIConversationMessage::STATUS_COMPLETED)), $this->scope(), $metCase);
+        $metCase = AgentEvalSimCase::fromArray(['id' => 'deck', 'expect' => ['requiredTools' => ['showFiles']]]);
+        $passed = $judgedRunService->applyGates($this->runResultWithVerdict('PASS', $this->conversationWithCall('showFiles', AIConversationMessage::STATUS_COMPLETED)), $this->scope(), $metCase);
         self::assertTrue($passed->getAgentEvalJudgeVerdict()->isPass());
         self::assertSame([], $passed->getDeterministicGateFailures());
 
         $judgedRunService->hostGateFailures = ['document check: no slide'];
-        $failed = $judgedRunService->applyGates($this->runResultWithVerdict('PASS', $this->conversationWithCall('showDriveFiles', AIConversationMessage::STATUS_COMPLETED)), $this->scope(), $metCase);
+        $failed = $judgedRunService->applyGates($this->runResultWithVerdict('PASS', $this->conversationWithCall('showFiles', AIConversationMessage::STATUS_COMPLETED)), $this->scope(), $metCase);
         self::assertSame(AgentEvalJudgeVerdict::VERDICT_FAIL, $failed->getAgentEvalJudgeVerdict()->getVerdict());
         self::assertSame(['document check: no slide'], $failed->getDeterministicGateFailures());
     }

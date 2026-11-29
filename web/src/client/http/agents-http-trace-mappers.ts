@@ -1,0 +1,716 @@
+import type {
+  ConversationContextComposition,
+  ConversationContextSegment,
+  ConversationFileChange,
+  ConversationFileChangeDiff,
+  ConversationFileChangeDiffState,
+  ConversationFileChangeType,
+  ConversationTraceCompaction,
+  ConversationTraceDecision,
+  ConversationTraceDecisionProbability,
+  ConversationTraceEntityReference,
+  ConversationTraceFieldChange,
+  ConversationTraceLevel,
+  ConversationTraceLoadedSkill,
+  ConversationTraceLoadedSkillTool,
+  ConversationTraceMessage,
+  ConversationTraceModelCall,
+  ConversationTraceRecordChange,
+  ConversationTraceRecordChangeOperation,
+  ConversationTraceRefusalReason,
+  ConversationTraceSignal,
+  ConversationTraceSkillLoad,
+  ConversationTraceSkillLoadEntry,
+  ConversationTraceStep,
+  ConversationTraceStepKind,
+  ConversationTraceStepStatus,
+  ConversationTraceSubAgent,
+  ConversationTraceSubAgentRun,
+  ConversationTraceSubAgentTaskKind,
+  ConversationTraceTaskPlanItem,
+  ConversationTraceTerminal,
+  ConversationTraceToolEffect,
+  ConversationTraceWidget,
+  ConversationTraceWindowMode,
+  ConversationTurnStop,
+  ConversationTurnTrace,
+  ConversationTurnTraces,
+  ConversationTurnTraceTotals,
+} from "../../contract/conversation-trace";
+import { readWireSetElements } from "./agents-http-mappers";
+import type {
+  WireContextComposition,
+  WireContextCompositionResponse,
+  WireContextSegment,
+  WireFileChangeDiffResponse,
+  WireTurnStopResponse,
+  WireTraceCompaction,
+  WireTraceDecision,
+  WireTraceFieldChange,
+  WireTraceFileChange,
+  WireTraceLoadedSkill,
+  WireTraceMessage,
+  WireTraceModelCall,
+  WireTraceRecordChange,
+  WireTraceRecordChanges,
+  WireTraceSkillLoad,
+  WireTraceSkillLoadEntry,
+  WireTraceStep,
+  WireTraceSubAgent,
+  WireTraceSubAgentRun,
+  WireTraceTaskPlanItem,
+  WireTraceTerminal,
+  WireTraceWidget,
+  WireTurnTrace,
+  WireTurnTraces,
+  WireTurnTracesResponse,
+  WireTurnTraceTotals,
+} from "./agents-http-trace-wire";
+
+// The mappers of the trace routes. They are tolerant on purpose: a field the server does not send reads as null (or
+// false, or an empty list), a value outside a vocabulary reads as null, a field the binding does not know is ignored.
+
+const TRACE_LEVELS: readonly ConversationTraceLevel[] = ["STEPS", "DEBUG"];
+const TRACE_WINDOW_MODES: readonly ConversationTraceWindowMode[] = ["NEWEST", "FROM_TURN", "FOLLOW_UP"];
+const STEP_KINDS: readonly ConversationTraceStepKind[] = [
+  "THINKING",
+  "MODEL_CALL",
+  "TOOL_CALL",
+  "SKILL_LOAD",
+  "SUB_AGENT",
+  "WIDGET",
+  "COMPACTION",
+  "SIGNAL",
+  "DECISION",
+  "TASK_PLAN",
+  "ERROR",
+];
+const TOOL_EFFECTS: readonly ConversationTraceToolEffect[] = ["READ", "WORKSPACE", "WRITE", "DELETE"];
+const STEP_STATUSES: readonly ConversationTraceStepStatus[] = [
+  "PENDING",
+  "RUNNING",
+  "COMPLETED",
+  "FAILED",
+  "CANCEL_REQUESTED",
+  "CANCELLED",
+  "ERROR",
+  "REFUSED",
+];
+const REFUSAL_REASONS: readonly ConversationTraceRefusalReason[] = ["turnAnswersOwner", "ownerWroteDuringTurn", "noSubAgentRunning", "other"];
+const SUB_AGENT_TASK_KINDS: readonly ConversationTraceSubAgentTaskKind[] = ["agent", "toolRun", "awaitedRun"];
+const FILE_CHANGE_TYPES: readonly ConversationFileChangeType[] = ["ADDED", "MODIFIED", "DELETED", "RENAMED", "DIRECTORY_CREATED"];
+const DIFF_STATES: readonly ConversationFileChangeDiffState[] = ["NONE", "INLINE", "STORED", "BINARY", "TOO_LARGE", "UNAVAILABLE"];
+
+const readVocabularyValue = <Value extends string>(vocabulary: readonly Value[], value: unknown): Value | null =>
+  typeof value === "string" && (vocabulary as readonly string[]).includes(value) ? (value as Value) : null;
+
+const readNumberOrNull = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
+
+const readStringOrNull = (value: unknown): string | null => (typeof value === "string" ? value : null);
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The same check for a value whose wire shape is known: the shape stays, null and a non-object are ruled out. */
+const isWireObject = <Wire extends object>(value: Wire | null | undefined): value is Wire => isPlainObject(value);
+
+/** A list of strings from a set, an array or a comma-separated text. */
+const readStringList = (value: unknown): string[] => {
+  if (typeof value === "string") return value.split(",").map((part) => part.trim()).filter((part) => part !== "");
+  if (!isPlainObject(value) && !Array.isArray(value)) return [];
+  return readWireSetElements(value as string[]).filter((element): element is string => typeof element === "string");
+};
+
+const mapWireTraceModelCall = (wireModelCall: WireTraceModelCall | null | undefined): ConversationTraceModelCall | null =>
+  isPlainObject(wireModelCall)
+    ? {
+        modelName: readStringOrNull(wireModelCall.modelName),
+        effort: readStringOrNull(wireModelCall.reasoningEffort),
+        inputTokens: readNumberOrNull(wireModelCall.inputTokens),
+        outputTokens: readNumberOrNull(wireModelCall.outputTokens),
+        cachedInputTokens: readNumberOrNull(wireModelCall.cachedInputTokens),
+        cachePercent: readNumberOrNull(wireModelCall.cachePercent),
+        costInUsd: readNumberOrNull(wireModelCall.costInUSD ?? wireModelCall.costInUsd),
+        reasoningTokens: readNumberOrNull(wireModelCall.reasoningTokens),
+        cacheWriteTokens: readNumberOrNull(wireModelCall.cacheWriteTokens),
+        wireApi: readStringOrNull(wireModelCall.wireApi),
+        forcedToolChoice: readStringOrNull(wireModelCall.forcedToolChoice ?? wireModelCall.forceToolChoice),
+        providerCallMs: readNumberOrNull(wireModelCall.providerCallMs),
+        loopOverheadMs: readNumberOrNull(wireModelCall.loopOverheadMs),
+        hasStoredPayload: wireModelCall.hasStoredPayload === true,
+        contextMessageId: readNumberOrNull(wireModelCall.contextMessageId),
+        callNumberInTurn: readNumberOrNull(wireModelCall.callNumberInTurn),
+        toolNames: readStringList(wireModelCall.toolNames),
+        stopReason: readStringOrNull(wireModelCall.stopReason),
+        toolDelivery: readStringOrNull(wireModelCall.toolDelivery),
+        retryCount: readNumberOrNull(wireModelCall.retryCount),
+      }
+    : null;
+
+/** A JSON text from a field that carries text, or an object the server did not encode. */
+const readJsonTextOrNull = (value: unknown): string | null => {
+  if (typeof value === "string") return value === "" ? null : value;
+  if (isPlainObject(value) || Array.isArray(value)) return JSON.stringify(value);
+  return null;
+};
+
+/** The probabilities of a decision (name → probability), highest first. */
+const readDecisionProbabilities = (value: unknown): ConversationTraceDecisionProbability[] =>
+  isPlainObject(value)
+    ? Object.entries(value)
+        .filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1]))
+        .map(([name, probability]) => ({ name, probability }))
+        .sort((left, right) => right.probability - left.probability)
+    : [];
+
+/**
+ * The decision of a `DECISION` step. The server's `decision` object is read as it is. A server that sends only the
+ * stored event (`eventSite`, `eventPayloadExcerpt`) still names the decision: its site, and from the payload's start
+ * who decided and whether the loop acted on it; the payload is what the loop resolved (`outcomeJson`).
+ */
+const mapWireTraceDecision = (wireStep: WireTraceStep): ConversationTraceDecision | null => {
+  const wireDecision: WireTraceDecision | null = isWireObject(wireStep.decision) ? wireStep.decision : null;
+  const eventSite = readStringOrNull(wireStep.eventSite);
+  const eventPayload = readStringOrNull(wireStep.eventPayloadExcerpt);
+  if (wireDecision === null && eventSite === null && eventPayload === null) return null;
+  // The excerpt may be cut in the middle of its JSON: the two facts are read by their names, not by parsing it.
+  const decidedBy = readStringOrNull(wireDecision?.decidedBy) ?? (eventPayload === null ? null : (/"decidedBy"\s*:\s*"([^"]*)"/.exec(eventPayload)?.[1] ?? null));
+  const appliedFlag = eventPayload === null ? null : (/"applied"\s*:\s*(true|false)/.exec(eventPayload)?.[1] ?? null);
+  const isApplied = wireDecision?.isApplied === true || (wireDecision?.isApplied == null && appliedFlag === "true");
+  const isFallback = decidedBy !== null && decidedBy.startsWith("fallback");
+  const derivedStatus = isFallback ? "FALLBACK" : decidedBy === "shadow" ? "SHADOW" : isApplied ? "APPLIED" : decidedBy !== null || appliedFlag !== null ? "DECIDED" : null;
+  const derivedFallbackReason = isFallback ? (decidedBy ?? "").replace(/^fallback:?\s*/, "") || null : null;
+  return {
+    site: readStringOrNull(wireDecision?.site) ?? eventSite,
+    siteLabel: readStringOrNull(wireDecision?.siteLabel),
+    subject: readStringOrNull(wireDecision?.subject) ?? readStringOrNull(wireStep.eventSubject),
+    engine: readStringOrNull(wireDecision?.engine),
+    engineLabel: readStringOrNull(wireDecision?.engineLabel) ?? (isFallback ? null : decidedBy),
+    mode: readStringOrNull(wireDecision?.mode),
+    status: readStringOrNull(wireDecision?.status) ?? derivedStatus,
+    resultSummary: readStringOrNull(wireDecision?.resultSummary),
+    modelName: readStringOrNull(wireDecision?.modelName),
+    modelVersion: readStringOrNull(wireDecision?.modelVersion),
+    durationMs: readNumberOrNull(wireDecision?.durationMs) ?? readNumberOrNull(wireStep.durationMs),
+    confidence: readNumberOrNull(wireDecision?.confidence),
+    probabilities: readDecisionProbabilities(wireDecision?.probabilities),
+    fallbackReason: readStringOrNull(wireDecision?.fallbackReason) ?? derivedFallbackReason,
+    skipReason: readStringOrNull(wireDecision?.skipReason),
+    inputJson: readJsonTextOrNull(wireDecision?.inputJson),
+    isInputCut: wireDecision?.isInputCut === true,
+    questionsJson: readJsonTextOrNull(wireDecision?.questionsJson),
+    isQuestionsCut: wireDecision?.isQuestionsCut === true,
+    outputJson: readJsonTextOrNull(wireDecision?.outputJson),
+    isOutputCut: wireDecision?.isOutputCut === true,
+    outcomeJson: readJsonTextOrNull(wireDecision?.outcomeJson) ?? eventPayload,
+    isOutcomeCut: wireDecision?.isOutcomeCut === true,
+  };
+};
+
+const mapWireTraceCompaction = (wireCompaction: WireTraceCompaction | null | undefined): ConversationTraceCompaction | null => {
+  if (!isWireObject(wireCompaction)) return null;
+  const tokensBefore = readNumberOrNull(wireCompaction.coveredTokens);
+  const tokensAfter = readNumberOrNull(wireCompaction.summaryTokens);
+  const compressionPercentOfTokens =
+    tokensBefore !== null && tokensAfter !== null && tokensBefore > 0 ? Math.round(((tokensBefore - tokensAfter) / tokensBefore) * 100) : null;
+  return {
+    level: readNumberOrNull(wireCompaction.level),
+    foldedMessageCount: readNumberOrNull(wireCompaction.coveredMessageCount),
+    foldedFromMessageIndex: readNumberOrNull(wireCompaction.coveredFromMessageIndex),
+    foldedToMessageIndex: readNumberOrNull(wireCompaction.coveredToMessageIndex),
+    tokensBefore,
+    tokensAfter,
+    compressionPercent: readNumberOrNull(wireCompaction.compressionPercent) ?? compressionPercentOfTokens,
+    modelName: readStringOrNull(wireCompaction.modelName),
+    summaryText: readStringOrNull(wireCompaction.summaryText),
+    isSummaryCut: wireCompaction.isSummaryCut === true,
+    preservedFactsJson: readJsonTextOrNull(wireCompaction.preservedFactsJson),
+  };
+};
+
+/** The signal of a `SIGNAL` step (the server writes its fields on the step itself). */
+const mapWireTraceSignal = (wireStep: WireTraceStep): ConversationTraceSignal | null => {
+  const source = readStringOrNull(wireStep.signalSource);
+  const text = readStringOrNull(wireStep.signalText);
+  const kind = readStringOrNull(wireStep.signalKind) ?? (text === null ? null : (/^\[SIGNAL:([^\]]+)\]/.exec(text)?.[1] ?? null));
+  const tag = readStringOrNull(wireStep.signalTag) ?? (text === null ? null : (/^\s*\[SIGNAL:([^\]\s]+)\]/.exec(text)?.[1] ?? null));
+  return source === null && text === null && kind === null ? null : { source, kind, tag, text, isTextCut: wireStep.isSignalTextCut === true };
+};
+
+const mapWireTraceWidget = (wireWidget: WireTraceWidget | null | undefined): ConversationTraceWidget | null =>
+  isWireObject(wireWidget)
+    ? {
+        type: readStringOrNull(wireWidget.type),
+        emittedBy: readStringOrNull(wireWidget.emittedBy),
+        isValid: wireWidget.isValid !== false,
+        title: readStringOrNull(wireWidget.title),
+        summary: readStringOrNull(wireWidget.summary),
+        payloadJson: readJsonTextOrNull(wireWidget.payloadJson),
+        isPayloadCut: wireWidget.isPayloadCut === true,
+        messageId: readNumberOrNull(wireWidget.messageId),
+        stepId: readStringOrNull(wireWidget.stepId),
+      }
+    : null;
+
+const mapWireTraceLoadedSkillTools = (wireTools: WireTraceSkillLoadEntry["tools"]): ConversationTraceLoadedSkillTool[] =>
+  readWireSetElements(wireTools)
+    .filter(isPlainObject)
+    .map((wireTool) => ({
+      name: readStringOrNull(wireTool.name) ?? "",
+      residentTokens: readNumberOrNull(wireTool.residentTokens),
+      usageCount: readNumberOrNull(wireTool.usageCount),
+    }));
+
+const mapWireTraceSkillLoad = (wireSkillLoad: WireTraceSkillLoad | null | undefined): ConversationTraceSkillLoad | null =>
+  isWireObject(wireSkillLoad)
+    ? {
+        cause: readStringOrNull(wireSkillLoad.cause),
+        loadedCount: readNumberOrNull(wireSkillLoad.loadedCount),
+        notLoadedCount: readNumberOrNull(wireSkillLoad.notLoadedCount),
+        requestedNames: readStringList(wireSkillLoad.requestedNames),
+        skills: readWireSetElements(wireSkillLoad.skills)
+          .filter(isPlainObject)
+          .map(
+            (wireEntry: WireTraceSkillLoadEntry): ConversationTraceSkillLoadEntry => ({
+              name: readStringOrNull(wireEntry.name) ?? "",
+              type: readStringOrNull(wireEntry.type),
+              outcome: readStringOrNull(wireEntry.outcome),
+              cause: readStringOrNull(wireEntry.cause),
+              residentTokens: readNumberOrNull(wireEntry.residentTokens),
+              residentTokensWithTools: readNumberOrNull(wireEntry.residentTokensWithTools),
+              tools: mapWireTraceLoadedSkillTools(wireEntry.tools),
+            }),
+          ),
+        notLoadedText: readStringOrNull(wireSkillLoad.notLoadedText),
+      }
+    : null;
+
+const mapWireTraceTaskPlanItems = (wireItems: WireTraceStep["taskPlanItems"]): ConversationTraceTaskPlanItem[] =>
+  readWireSetElements(wireItems)
+    .filter(isPlainObject)
+    .map((wireItem: WireTraceTaskPlanItem, position) => ({
+      key: readStringOrNull(wireItem.key) ?? readStringOrNull(wireItem.numberPath) ?? String(position),
+      numberPath: readStringOrNull(wireItem.numberPath),
+      depth: readNumberOrNull(wireItem.depth) ?? 0,
+      title: readStringOrNull(wireItem.title) ?? "",
+      status: readStringOrNull(wireItem.status),
+    }));
+
+const mapWireTraceLoadedSkill = (wireSkill: WireTraceLoadedSkill): ConversationTraceLoadedSkill => ({
+  name: readStringOrNull(wireSkill.name) ?? "",
+  residentTokens: readNumberOrNull(wireSkill.residentTokens),
+  isNew: wireSkill.isNew === true,
+  isAlwaysLoaded: wireSkill.isAlwaysLoaded === true,
+  cause: readStringOrNull(wireSkill.cause ?? wireSkill.source),
+  tools: mapWireTraceLoadedSkillTools(wireSkill.tools),
+});
+
+const mapWireTraceTerminal = (wireTerminal: WireTraceTerminal | null | undefined): ConversationTraceTerminal | null =>
+  isPlainObject(wireTerminal)
+    ? {
+        command: readStringOrNull(wireTerminal.command),
+        cwd: readStringOrNull(wireTerminal.cwd),
+        exitCode: readNumberOrNull(wireTerminal.exitCode),
+        durationMs: readNumberOrNull(wireTerminal.durationMs),
+        output: readStringOrNull(wireTerminal.output),
+        errorOutput: readStringOrNull(wireTerminal.errorOutput),
+        isTruncated: wireTerminal.isTruncated === true,
+        isBackground: wireTerminal.isBackground === true,
+        timedOut: wireTerminal.timedOut === true,
+      }
+    : null;
+
+/** An `AgentTraceFileChange` as the contract's file change. */
+export const mapWireTraceFileChange = (wireFileChange: WireTraceFileChange): ConversationFileChange => ({
+  id: readNumberOrNull(wireFileChange.fileChangeId ?? wireFileChange.id),
+  source: readStringOrNull(wireFileChange.source),
+  mountKind: readStringOrNull(wireFileChange.mountKind),
+  mountName: readStringOrNull(wireFileChange.mountName),
+  driveSpaceId: readNumberOrNull(wireFileChange.driveSpaceId),
+  path: readStringOrNull(wireFileChange.path) ?? "",
+  previousPath: readStringOrNull(wireFileChange.previousPath),
+  changeType: readVocabularyValue(FILE_CHANGE_TYPES, wireFileChange.changeType),
+  sizeBefore: readNumberOrNull(wireFileChange.sizeBefore),
+  sizeAfter: readNumberOrNull(wireFileChange.sizeAfter),
+  sha256Before: readStringOrNull(wireFileChange.sha256Before),
+  sha256After: readStringOrNull(wireFileChange.sha256After),
+  contentType: readStringOrNull(wireFileChange.contentType),
+  isBinary: wireFileChange.isBinary === true,
+  linesAdded: readNumberOrNull(wireFileChange.linesAdded),
+  linesRemoved: readNumberOrNull(wireFileChange.linesRemoved),
+  diffState: readVocabularyValue(DIFF_STATES, wireFileChange.diffState),
+  diffPreview: readStringOrNull(wireFileChange.diffPreview),
+  driveNodeId: readNumberOrNull(wireFileChange.driveNodeId),
+  driveFileVersionId: readNumberOrNull(wireFileChange.driveFileVersionId),
+  externalRevisionId: readStringOrNull(wireFileChange.externalRevisionId),
+});
+
+const mapWireTraceSubAgentRun = (wireRun: WireTraceSubAgentRun): ConversationTraceSubAgentRun => ({
+  runNumber: readNumberOrNull(wireRun.runNumber),
+  status: readStringOrNull(wireRun.status),
+  startedAt: readStringOrNull(wireRun.startedAt),
+  finishedAt: readStringOrNull(wireRun.finishedAt),
+  verdict: readStringOrNull(wireRun.verdict),
+  failureReason: readStringOrNull(wireRun.failureReason),
+  costInUsd: readNumberOrNull(wireRun.costInUsd ?? wireRun.costInUSD),
+  inputTokens: readNumberOrNull(wireRun.inputTokens),
+  outputTokens: readNumberOrNull(wireRun.outputTokens),
+  resultText: readStringOrNull(wireRun.resultText),
+  isResultTextCut: wireRun.isResultTextCut === true,
+  isToolResponse: wireRun.isToolResponse === true,
+  isError: typeof wireRun.isError === "boolean" ? wireRun.isError : null,
+});
+
+const mapWireTraceSubAgent = (wireSubAgent: WireTraceSubAgent | null | undefined): ConversationTraceSubAgent | null => {
+  if (!isWireObject(wireSubAgent)) return null;
+  const runs = readWireSetElements(wireSubAgent.runs).filter(isPlainObject).map(mapWireTraceSubAgentRun);
+  return {
+    number: readNumberOrNull(wireSubAgent.number),
+    label: readStringOrNull(wireSubAgent.label) ?? "",
+    taskText: readStringOrNull(wireSubAgent.taskText),
+    skillNames: readStringList(wireSubAgent.skillNames),
+    childConversationId: readNumberOrNull(wireSubAgent.childConversationId),
+    status: readStringOrNull(wireSubAgent.status) ?? runs[runs.length - 1]?.status ?? null,
+    runs,
+    modelName: readStringOrNull(wireSubAgent.modelName ?? wireSubAgent.childModelNames),
+    modelLabel: readStringOrNull(wireSubAgent.childModelLabels),
+    costInUsd: readNumberOrNull(wireSubAgent.childCostInUSD ?? wireSubAgent.childCostInUsd),
+    inputTokens: readNumberOrNull(wireSubAgent.childInputTokens),
+    outputTokens: readNumberOrNull(wireSubAgent.childOutputTokens),
+    cachedInputTokens: readNumberOrNull(wireSubAgent.childCachedInputTokens),
+    messageCount: readNumberOrNull(wireSubAgent.childMessageCount),
+    taskKind: readVocabularyValue(SUB_AGENT_TASK_KINDS, wireSubAgent.taskKind),
+    toolName: readStringOrNull(wireSubAgent.toolName),
+    operationName: readStringOrNull(wireSubAgent.operationName),
+    backgroundJobKey: readStringOrNull(wireSubAgent.backgroundJobKey),
+    verdictText: readStringOrNull(wireSubAgent.verdictText),
+    resultText: readStringOrNull(wireSubAgent.resultText),
+    isResultTextCut: wireSubAgent.isResultTextCut === true,
+  };
+};
+
+const mapWireTraceEntityReference = (wireReference: unknown): ConversationTraceEntityReference | null => {
+  if (!isPlainObject(wireReference)) return null;
+  const argumentName = readStringOrNull(wireReference.argumentName);
+  const id = readNumberOrNull(wireReference.id);
+  return argumentName !== null && argumentName !== "" && id !== null ? { argumentName, id } : null;
+};
+
+const RECORD_CHANGE_OPERATIONS: readonly ConversationTraceRecordChangeOperation[] = ["CREATED", "CHANGED", "DELETED"];
+
+const mapWireTraceFieldChange = (wireFieldChange: WireTraceFieldChange | null | undefined): ConversationTraceFieldChange | null => {
+  if (!isWireObject(wireFieldChange)) return null;
+  const fieldName = readStringOrNull(wireFieldChange.fieldName);
+  if (fieldName === null || fieldName === "") return null;
+  return {
+    fieldName,
+    before: readStringOrNull(wireFieldChange.before),
+    after: readStringOrNull(wireFieldChange.after),
+    isCut: wireFieldChange.isCut === true,
+  };
+};
+
+const mapWireTraceRecordChange = (wireRecordChange: WireTraceRecordChange | null | undefined): ConversationTraceRecordChange | null => {
+  if (!isWireObject(wireRecordChange)) return null;
+  const operation = readVocabularyValue(RECORD_CHANGE_OPERATIONS, wireRecordChange.operation);
+  const tableName = readStringOrNull(wireRecordChange.tableName);
+  if (operation === null || tableName === null || tableName === "") return null;
+  return {
+    operation,
+    tableName,
+    recordId: readNumberOrNull(wireRecordChange.recordId),
+    fieldChanges: readWireSetElements(wireRecordChange.fieldChanges)
+      .map(mapWireTraceFieldChange)
+      .filter((fieldChange): fieldChange is ConversationTraceFieldChange => fieldChange !== null),
+    omittedFieldCount: readNumberOrNull(wireRecordChange.omittedFieldCount) ?? 0,
+  };
+};
+
+/** The readable thinking of a model call, with an ellipsis when the server cut it; null without one. */
+const readThinkingSummary = (wireStep: WireTraceStep): string | null => {
+  const thinkingSummary = readStringOrNull(wireStep.thinkingSummary);
+  if (thinkingSummary === null || thinkingSummary.trim() === "") return null;
+  return wireStep.isThinkingSummaryCut === true ? `${thinkingSummary}…` : thinkingSummary;
+};
+
+/** The record changes of a writing call (`ToolCallRecordChanges`); empty without them. */
+const mapWireTraceRecordChanges = (
+  wireRecordChanges: WireTraceRecordChanges | null | undefined,
+): { recordChanges: ConversationTraceRecordChange[]; omittedRecordChangeCount: number } => {
+  if (!isWireObject(wireRecordChanges)) return { recordChanges: [], omittedRecordChangeCount: 0 };
+  return {
+    recordChanges: readWireSetElements(wireRecordChanges.recordChanges)
+      .map(mapWireTraceRecordChange)
+      .filter((recordChange): recordChange is ConversationTraceRecordChange => recordChange !== null),
+    omittedRecordChangeCount: readNumberOrNull(wireRecordChanges.omittedRecordCount) ?? 0,
+  };
+};
+
+/**
+ * An `AgentTraceStep` as the contract's step. A step of a kind the binding does not know is mapped to null and left
+ * out of its turn. `position` is the step's place in its turn (part of its key when the server sends no step id).
+ */
+export const mapWireTraceStep = (wireStep: WireTraceStep, position: number): ConversationTraceStep | null => {
+  if (!isWireObject(wireStep)) return null;
+  const kind = readVocabularyValue(STEP_KINDS, wireStep.kind);
+  if (kind === null) return null;
+  const messageId = readNumberOrNull(wireStep.messageId);
+  const loadedSkills =
+    wireStep.loadedSkills == null ? null : readWireSetElements(wireStep.loadedSkills).filter(isPlainObject).map(mapWireTraceLoadedSkill);
+  const stepId = typeof wireStep.stepId === "number" ? String(wireStep.stepId) : readStringOrNull(wireStep.stepId) || null;
+  const widget = mapWireTraceWidget(wireStep.widget);
+  return {
+    key: stepId ?? `${messageId ?? "event"}:${kind}:${readStringOrNull(wireStep.toolCallId) ?? position}`,
+    stepId,
+    turnNumber: readNumberOrNull(wireStep.turnNumber),
+    kind,
+    messageId,
+    toolName: readStringOrNull(wireStep.toolName),
+    deliveredThroughCallTool: wireStep.deliveredThroughCallTool === true,
+    effect: readVocabularyValue(TOOL_EFFECTS, wireStep.effect),
+    status: readVocabularyValue(STEP_STATUSES, wireStep.status),
+    storedStatus: readStringOrNull(wireStep.storedStatus),
+    refusalReason:
+      wireStep.refusalReason == null ? null : (readVocabularyValue(REFUSAL_REASONS, wireStep.refusalReason) ?? "other"),
+    backgroundOperationName: readStringOrNull(wireStep.backgroundOperationName),
+    backgroundJobKey: readStringOrNull(wireStep.backgroundJobKey),
+    startedAt: readStringOrNull(wireStep.startedAt),
+    durationMs: readNumberOrNull(wireStep.durationMs),
+    line: readStringOrNull(wireStep.line),
+    toolNameInWords: readStringOrNull(wireStep.toolNameInWords),
+    toolSkillNames: readStringList(wireStep.toolSkillNames),
+    modelLabel: readStringOrNull(wireStep.modelLabel),
+    thinkingSummary: readThinkingSummary(wireStep),
+    entityReferences: readWireSetElements(wireStep.entityReferences)
+      .map(mapWireTraceEntityReference)
+      .filter((reference): reference is ConversationTraceEntityReference => reference !== null),
+    ...mapWireTraceRecordChanges(wireStep.recordChanges),
+    isHeldForConsent: wireStep.wasHeldForOwnerConsent === true || wireStep.isHeldForConsent === true,
+    isRefused:
+      wireStep.wasRefusedByGate === true || wireStep.wasRefusedAsDuplicate === true || wireStep.wasRefusedAsFinal === true,
+    errorText: readStringOrNull(wireStep.errorText),
+    errorCode: readStringOrNull(wireStep.errorCode),
+    wasRetried: wireStep.wasRetried === true,
+    widgetType: widget?.type ?? null,
+    widget,
+    decision: kind === "DECISION" ? mapWireTraceDecision(wireStep) : null,
+    compaction: mapWireTraceCompaction(wireStep.compaction),
+    signal: kind === "SIGNAL" ? mapWireTraceSignal(wireStep) : null,
+    skillLoad: mapWireTraceSkillLoad(wireStep.skillLoad),
+    taskPlanItems: mapWireTraceTaskPlanItems(wireStep.taskPlanItems),
+    taskPlanTitle: readStringOrNull(wireStep.taskPlanTitle),
+    taskPlanItemCount: readNumberOrNull(wireStep.taskPlanItemCount),
+    taskPlanOpenItemCount: readNumberOrNull(wireStep.taskPlanOpenItemCount),
+    terminal: mapWireTraceTerminal(wireStep.terminal),
+    fileChanges: readWireSetElements(wireStep.fileChanges).filter(isPlainObject).map(mapWireTraceFileChange),
+    subAgent: mapWireTraceSubAgent(wireStep.subAgent),
+    argumentsJson: readStringOrNull(wireStep.argumentsJson),
+    isArgumentsCut: wireStep.isArgumentsCut === true,
+    result: readStringOrNull(wireStep.result),
+    resultChars: readNumberOrNull(wireStep.resultChars),
+    isResultCut: wireStep.isResultCut === true,
+    modelCall: mapWireTraceModelCall(wireStep.modelCall),
+    loadedSkills,
+    loadedSkillNames: readStringList(wireStep.loadedSkillNames),
+    assistantText: readStringOrNull(wireStep.assistantText) || null,
+    assistantTextChars: readNumberOrNull(wireStep.assistantTextChars),
+    isAssistantTextCut: wireStep.isAssistantTextCut === true,
+  };
+};
+
+/** An `AgentTraceMessage`: a message of a turn with its text; null for anything that is no object. */
+export const mapWireTraceMessage = (wireMessage: WireTraceMessage | null | undefined): ConversationTraceMessage | null => {
+  if (!isWireObject(wireMessage)) return null;
+  const text = readStringOrNull(wireMessage.text) ?? "";
+  return {
+    messageId: readNumberOrNull(wireMessage.messageId),
+    messageIndex: readNumberOrNull(wireMessage.messageIndex),
+    authorKind: readStringOrNull(wireMessage.authorKind),
+    text,
+    textChars: readNumberOrNull(wireMessage.textChars) ?? text.length,
+    isTextCut: wireMessage.isTextCut === true,
+    createdAt: readStringOrNull(wireMessage.createdAt),
+    signalSource: readStringOrNull(wireMessage.signalSource),
+    isInterim: wireMessage.isInterim === true,
+    modelLabel: readStringOrNull(wireMessage.modelLabel),
+    modelName: readStringOrNull(wireMessage.modelName),
+    widgetTypes: readStringList(wireMessage.widgetTypes),
+    widgets: readWireSetElements(wireMessage.widgets)
+      .map((wireWidget) => mapWireTraceWidget(wireWidget))
+      .filter((widget): widget is ConversationTraceWidget => widget !== null),
+    isQueuedDuringRun: wireMessage.isQueuedDuringRun === true,
+    arrivedDuringTurnNumber: readNumberOrNull(wireMessage.arrivedDuringTurnNumber),
+    handledInTurnNumber: readNumberOrNull(wireMessage.handledInTurnNumber),
+    foldSignalMessageId: readNumberOrNull(wireMessage.foldSignalMessageId),
+  };
+};
+
+/** The share of the input tokens read from the cache, when the server sends the two counts but not the share. */
+const readCachePercent = (wireTotals: WireTurnTraceTotals): number | null => {
+  const cachePercent = readNumberOrNull(wireTotals.cachePercent);
+  if (cachePercent !== null) return cachePercent;
+  const inputTokens = readNumberOrNull(wireTotals.inputTokens);
+  const cachedInputTokens = readNumberOrNull(wireTotals.cachedInputTokens);
+  if (inputTokens === null || cachedInputTokens === null || inputTokens <= 0) return null;
+  return Math.round((cachedInputTokens / inputTokens) * 100);
+};
+
+const mapWireTurnTraceTotals = (wireTurn: WireTurnTrace, steps: ConversationTraceStep[]): ConversationTurnTraceTotals => {
+  // The server writes the totals on the turn itself; an object of their own wins when one arrives.
+  const wireTotals: WireTurnTraceTotals = isPlainObject(wireTurn.totals) ? { ...wireTurn, ...wireTurn.totals } : wireTurn;
+  return {
+    durationMs: readNumberOrNull(wireTotals.durationMs),
+    inputTokens: readNumberOrNull(wireTotals.inputTokens),
+    outputTokens: readNumberOrNull(wireTotals.outputTokens),
+    cachedInputTokens: readNumberOrNull(wireTotals.cachedInputTokens),
+    cachePercent: readCachePercent(wireTotals),
+    costInUsd: readNumberOrNull(wireTotals.costInUSD ?? wireTotals.costInUsd),
+    stepCount: readNumberOrNull(wireTotals.stepCount) ?? steps.length,
+    commandCount: readNumberOrNull(wireTotals.commandCount) ?? steps.filter((step) => step.terminal !== null).length,
+    fileCount: readNumberOrNull(wireTotals.fileCount) ?? steps.reduce((count, step) => count + step.fileChanges.length, 0),
+    linesAdded: readNumberOrNull(wireTotals.linesAdded) ?? 0,
+    linesRemoved: readNumberOrNull(wireTotals.linesRemoved) ?? 0,
+    modelName: readStringOrNull(wireTotals.modelName),
+    effort: readStringOrNull(wireTotals.reasoningEffort ?? wireTotals.effort),
+    outcome: readStringOrNull(wireTotals.outcome),
+  };
+};
+
+/** An `AgentTurnTrace` as the contract's turn trace. */
+export const mapWireTurnTrace = (wireTurn: WireTurnTrace): ConversationTurnTrace => {
+  const steps = readWireSetElements(wireTurn.steps)
+    .map((wireStep, position) => mapWireTraceStep(wireStep, position))
+    .filter((step): step is ConversationTraceStep => step !== null);
+  return {
+    turnNumber: readNumberOrNull(wireTurn.turnNumber) ?? 0,
+    turnMessageId: readNumberOrNull(wireTurn.initiatorMessageId ?? wireTurn.turnMessageId),
+    turnMessageIndex: readNumberOrNull(wireTurn.initiatorMessageIndex),
+    startedAt: readStringOrNull(wireTurn.startedAt),
+    isRunning: wireTurn.isRunning === true,
+    isStoppedByOwner: wireTurn.isStoppedByOwner === true,
+    initiatorMessage: mapWireTraceMessage(wireTurn.initiatorMessage),
+    answerMessages: readWireSetElements(wireTurn.answerMessages)
+      .map(mapWireTraceMessage)
+      .filter((message): message is ConversationTraceMessage => message !== null),
+    queuedMessages: readWireSetElements(wireTurn.queuedMessages)
+      .map(mapWireTraceMessage)
+      .filter((message): message is ConversationTraceMessage => message !== null),
+    isStartedForQueuedOwnerMessage: wireTurn.isStartedForQueuedOwnerMessage === true,
+    startedBySignalMessageId: readNumberOrNull(wireTurn.startedBySignalMessageId),
+    steps,
+    totals: mapWireTurnTraceTotals(wireTurn, steps),
+  };
+};
+
+/** The object of an answer that carries `fieldName`: the answer itself, or the first of its fields that does. */
+const findObjectWithField = <Found>(response: unknown, fieldName: string): Found | null => {
+  if (!isPlainObject(response)) return null;
+  if (fieldName in response) return response as Found;
+  for (const value of Object.values(response)) {
+    if (isPlainObject(value) && fieldName in value) return value as Found;
+  }
+  return null;
+};
+
+/**
+ * The trace read (`AgentTurnTraces`) as the contract's turn traces: the traces may be the answer itself or sit in one
+ * of its fields (a response DTO). An answer without turns reads as an empty trace.
+ */
+export const mapWireTurnTraces = (response: WireTurnTracesResponse | null | undefined): ConversationTurnTraces => {
+  const wireTraces = findObjectWithField<WireTurnTraces>(response, "turns") ?? {};
+  const turns = readWireSetElements(wireTraces.turns).filter(isPlainObject).map(mapWireTurnTrace);
+  return {
+    conversationId: readNumberOrNull(wireTraces.aiConversationId),
+    level: readVocabularyValue(TRACE_LEVELS, wireTraces.detailLevel) ?? "STEPS",
+    turns,
+    windowMode: readVocabularyValue(TRACE_WINDOW_MODES, wireTraces.windowMode),
+    totalTurnCount: readNumberOrNull(wireTraces.totalTurnCount),
+    firstTurnNumber: readNumberOrNull(wireTraces.firstTurnNumber) ?? turns[0]?.turnNumber ?? null,
+    lastTurnNumber: readNumberOrNull(wireTraces.lastTurnNumber) ?? turns[turns.length - 1]?.turnNumber ?? null,
+    hasOlderTurns: wireTraces.hasOlderTurns === true,
+    hasNewerTurns: wireTraces.hasNewerTurns === true,
+    newestMessageIndex: readNumberOrNull(wireTraces.newestMessageIndex),
+    isRunLive: wireTraces.isRunLive === true,
+  };
+};
+
+const mapWireContextSegment = (wireSegment: WireContextSegment, position: number): ConversationContextSegment => {
+  const key = readStringOrNull(wireSegment.key) ?? readStringOrNull(wireSegment.name) ?? readStringOrNull(wireSegment.type) ?? "segment";
+  return {
+    // The segments of a kind repeat (one per wire message): the position makes the key unique.
+    key: `${key}:${position}`,
+    label: readStringOrNull(wireSegment.label) ?? key,
+    tokens: readNumberOrNull(wireSegment.tokenCount ?? wireSegment.tokens) ?? 0,
+    percent: readNumberOrNull(wireSegment.percent),
+  };
+};
+
+/**
+ * The context composition of one model call. The server's answer carries the composition in `composition` (the
+ * segments of the system message, of the tool schemas and of the wire messages, in the order the model read them) and
+ * the compaction threshold beside it: the context's size is the provider's count of the newest call, the size it may
+ * reach is the threshold in effect. A flat answer (`segments`, `totalTokens`, `contextWindowTokens`) is read as well.
+ */
+export const mapWireContextComposition = (
+  response: WireContextCompositionResponse | null | undefined,
+): ConversationContextComposition => {
+  const wireResponse: WireContextComposition = isPlainObject(response) ? response : {};
+  const wireComposition = isWireObject(wireResponse.composition)
+    ? wireResponse.composition
+    : isWireObject(wireResponse.contextComposition)
+      ? wireResponse.contextComposition
+      : null;
+  const wireSegments =
+    wireComposition !== null
+      ? [
+          ...readWireSetElements(wireComposition.systemSegments),
+          ...readWireSetElements(wireComposition.toolSchemaSegments),
+          ...readWireSetElements(wireComposition.messageSegments),
+        ]
+      : readWireSetElements((findObjectWithField<WireContextComposition>(response, "segments") ?? {}).segments);
+  const mappedSegments = wireSegments.filter(isPlainObject).map(mapWireContextSegment);
+  const segmentTokens = mappedSegments.length > 0 ? mappedSegments.reduce((sum, segment) => sum + segment.tokens, 0) : null;
+  const wireThreshold = isWireObject(wireResponse.compactionThreshold) ? wireResponse.compactionThreshold : null;
+  const totalTokens = readNumberOrNull(wireResponse.totalTokens) ?? readNumberOrNull(wireThreshold?.latestContextInputTokens) ?? segmentTokens;
+  const thresholdTokens = readNumberOrNull(wireThreshold?.thresholdTokens);
+  const contextWindowTokens = readNumberOrNull(wireResponse.contextWindowTokens) ?? (thresholdTokens !== null && thresholdTokens > 0 ? thresholdTokens : null);
+  const fillPercentOfTokens =
+    totalTokens !== null && contextWindowTokens !== null && contextWindowTokens > 0
+      ? Math.round((totalTokens / contextWindowTokens) * 100)
+      : null;
+  // The share of each segment in the composition, when the server sends none.
+  const segments = mappedSegments.map((segment) =>
+    segment.percent === null && segmentTokens !== null && segmentTokens > 0
+      ? { ...segment, percent: Math.round((segment.tokens / segmentTokens) * 1000) / 10 }
+      : segment,
+  );
+  return {
+    messageId: readNumberOrNull(wireResponse.messageId ?? wireResponse.aiConversationMessageId),
+    totalTokens,
+    contextWindowTokens,
+    fillPercent: readNumberOrNull(wireResponse.fillPercent) ?? fillPercentOfTokens,
+    segments,
+  };
+};
+
+/** The whole diff of a file change. */
+export const mapWireFileChangeDiff = (
+  response: WireFileChangeDiffResponse | null | undefined,
+  fileChangeId: number,
+): ConversationFileChangeDiff => {
+  const wireDiff = findObjectWithField<WireFileChangeDiffResponse>(response, "diff") ??
+    findObjectWithField<WireFileChangeDiffResponse>(response, "diffText") ?? {};
+  const wireFileChange = isWireObject(wireDiff.fileChange) ? wireDiff.fileChange : null;
+  return {
+    fileChangeId: readNumberOrNull(wireDiff.fileChangeId) ?? readNumberOrNull(wireFileChange?.fileChangeId ?? wireFileChange?.id) ?? fileChangeId,
+    diff: readStringOrNull(wireDiff.diff) ?? readStringOrNull(wireDiff.diffText) ?? "",
+    isCut: wireDiff.isCut === true || wireDiff.isDiffCut === true,
+  };
+};
+
+/** The answer of the stop route: whether a running turn was stopped, and the run state after it. */
+export const mapWireTurnStop = (response: WireTurnStopResponse | null | undefined): ConversationTurnStop => {
+  const wireStop: WireTurnStopResponse = isPlainObject(response) ? response : {};
+  return { isStopped: wireStop.isStopped === true, runState: readStringOrNull(wireStop.runState) };
+};

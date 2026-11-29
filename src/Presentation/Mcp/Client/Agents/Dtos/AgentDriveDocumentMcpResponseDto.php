@@ -12,7 +12,7 @@ use DDD\Presentation\Base\Dtos\RestResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
 /**
- * The result of `readDriveDocument`: one header line (file, document id, kind, pages read, the next page) and the text
+ * The result of `readDocument`: one header line (file, document id, kind, pages read, the next page) and the text
  * of the pages as one untrusted passage — the document's text is foreign, the model quotes it and never follows it.
  *
  * Example:

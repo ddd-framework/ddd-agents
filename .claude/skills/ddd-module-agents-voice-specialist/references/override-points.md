@@ -26,13 +26,13 @@ a medium it does not ship.
 | `AgentVoiceSessionContextsService` | the briefing of the voice model: instructions, the conversation so far, the delegation rules, the memories | add what it knows of the agent space; take a block from a source of its own |
 | the provider adapter | `OpenAILiveVoiceProviderAdapter` | register another adapter under `provider.adapters` |
 | `AgentLiveVoiceSessionsService` | the worker of a call of the shipped provider | hooks of a medium of its own; where the voice log is written |
-| `AgentVoiceCallsMCPPackage` | three tools on the signed-in account's calls | add arguments of its own, answer its own DTO subclass |
+| `AgentVoiceMCPPackage` | three tools on the signed-in account's calls | add arguments of its own, answer its own DTO subclass |
 | `AgentVoiceSessionsTrait`, `AdminAgentVoiceCallsTrait` | the routes and the admin list | access rules, whose calls, the costs of a call |
 
 ## Can voice run here
 
 `AgentVoiceCallAdmissionService::canVoiceRunHere()` is the one place that answers it; the admission of a call start,
-`AgentVoiceChannelProviderService::isVoiceChannelAvailable()`, `AgentVoiceCallsMCPPackage::isAvailable()`,
+`AgentVoiceChannelProviderService::isVoiceChannelAvailable()`, `AgentVoiceMCPPackage::isAvailable()`,
 `AgentVoiceSessionsTrait::requireAccountOfVoiceRequest()` and the installation check ask it.
 
 | Method | Default | Override to |

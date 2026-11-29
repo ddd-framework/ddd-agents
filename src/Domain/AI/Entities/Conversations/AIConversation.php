@@ -119,6 +119,7 @@ use DDD\Domain\AI\Entities\Conversations\Eligibility\AgentAutomationStateReason;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Validation\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\Length;
+use Symfony\Component\Validator\Constraints\NotNull;
 use DDD\Infrastructure\Traits\Serializer\Attributes\DontPersistProperty;
 use DDD\Infrastructure\Traits\Serializer\Attributes\HidePropertyOnSystemSerialization;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -160,6 +161,10 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\Catalog\ConversationWidgetCatal
 // `purposeName IN (:names) AND created BETWEEN :from AND :to ORDER BY created DESC`. Until it exists the reads run on
 // `idx_purposeName` and filter the window row by row.
 #[DatabaseIndex(DatabaseIndex::TYPE_INDEX, ['purposeName', 'created'])]
+// Population of the admin figures: the conversations of one environment without evaluation runs, by start
+// (`evalRun = FALSE AND environment … AND created BETWEEN …`) and by last activity (the inspect list, newest first).
+#[DatabaseIndex(DatabaseIndex::TYPE_INDEX, ['evalRun', 'environment', 'created'])]
+#[DatabaseIndex(DatabaseIndex::TYPE_INDEX, ['evalRun', 'environment', 'lastInboundMessageAt'])]
 #[LazyLoadRepo(LazyLoadRepo::DB, repoClass: DBAIConversation::class)]
 class AIConversation extends Entity
 {
@@ -274,6 +279,28 @@ class AIConversation extends Entity
      */
     #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_JSON, isMergableJSONColumn: true)]
     public ?AgentWorkingState $agentWorkingState;
+
+    /**
+     * @var string|null The environment that drove this conversation, as a plain column: the copy of
+     * {@see AgentWorkingState::$environment} that SQL reads without parsing the working state. Written by the run claim
+     * ({@see \DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService::claimRun()}) and, from the stamp of
+     * the working state, by every write of the repository ({@see DBAIConversation::mapToRepository()}). Null = never
+     * stamped; {@see \DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations::buildEnvironmentPredicate()} then falls
+     * back to the JSON stamp until `app:agent:backfill-conversation-environment` has copied every stamp.
+     */
+    #[Length(max: 64)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $environment;
+
+    /**
+     * @var bool The conversation is an evaluation run (its own `runSettings.evalRun`), as a plain column. Derived from
+     * the run settings on every write of the repository ({@see DBAIConversation::mapToRepository()}), never set by hand.
+     * Named like {@see RunSettings::$evalRun} and the turn events' column; the method {@see self::isEvalRun()} reads the
+     * loaded run settings and stays the in-memory question.
+     */
+    #[NotNull]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public bool $evalRun = false;
 
     /** The working state, or null while none was written (`isset` — never a lazy load). */
     public function getAgentWorkingState(): ?AgentWorkingState
@@ -914,7 +941,8 @@ class AIConversation extends Entity
                 || $parentConversation->runSettings->previousReasoningKeptTokensAtCut !== null
                 || $parentConversation->runSettings->previousReasoningKeptStepsAtCut !== null
                 || $parentConversation->runSettings->previousReasoningHeadroomTokensAfterCut !== null
-                || $parentConversation->runSettings->workspaceKey !== null)
+                || $parentConversation->runSettings->workspaceKey !== null
+                || $parentConversation->runSettings->runtimeSettingsStamp !== null)
         ) {
             $childRunSettings = RunSettings::newInstance();
             $childRunSettings->maxStepsPerTurn = $parentConversation->runSettings->maxStepsPerTurn;
@@ -927,6 +955,9 @@ class AIConversation extends Entity
             $childRunSettings->previousReasoningHeadroomTokensAfterCut = $parentConversation->runSettings->previousReasoningHeadroomTokensAfterCut;
             // one run tree works in one workspace (an evaluation's case workspace reaches the sub-agents)
             $childRunSettings->workspaceKey = $parentConversation->runSettings->workspaceKey;
+            // the runtime settings the tree was created under: a child takes its parent's stamp, the settings are
+            // not read again for it
+            $childRunSettings->runtimeSettingsStamp = $parentConversation->runSettings->runtimeSettingsStamp?->buildCopy();
             $this->runSettings = $childRunSettings;
         }
         // a child loads skills the way its parent does (its own prefix epoch, seeded with its skills) —

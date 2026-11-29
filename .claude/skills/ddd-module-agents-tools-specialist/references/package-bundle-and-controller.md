@@ -70,7 +70,7 @@ class DemoNotesMCPPackage extends MCPPackage
 - A package is no container service. The executor asks the container for the package class first and falls back to
   instantiating it; the reference kernel's `services.yaml` excludes its MCP folder from service registration. Put
   domain work into a host service the tool takes as a method parameter.
-- The package's own tool packages (`AgentMandatesMCPPackage`, `AgentTaskSchedulesMCPPackage`, `AgentTaskRunReportsMCPPackage`) are working examples of
+- The package's own tool packages (`AgentMandatesMCPPackage`, `AgentTasksMCPPackage`, `AgentTaskRunReportsMCPPackage`) are working examples of
   every pattern in this skill; their mechanism is explained by the autonomy skill
   (`ddd-module-agents-autonomy-specialist`).
 - A package that must reuse the work of a tool under another request class derives from a class that holds the work

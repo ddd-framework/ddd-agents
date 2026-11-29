@@ -7,7 +7,7 @@ namespace DDD\Presentation\Mcp\Client\Agents\Dtos;
 use DDD\Presentation\Base\Dtos\RequestDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
-/** Input of `viewDriveDocumentPages`: pages of a PDF of a drive as images. */
+/** Input of `viewDocumentPages`: pages of a PDF of a drive as images. */
 class AgentDriveDocumentPagesViewRequestDto extends RequestDto
 {
     /** @var string The PDF: a path of the own drive, `drivespaces/<space>/…` or a reference (`drive/<id>`, or `<source>/<id>` of another file source) (required) */

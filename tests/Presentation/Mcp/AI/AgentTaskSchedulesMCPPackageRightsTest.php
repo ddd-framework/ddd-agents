@@ -8,7 +8,7 @@ use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEntitlement;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolOverlays;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use ReflectionClass;
 
@@ -45,7 +45,7 @@ class AgentTaskSchedulesMCPPackageRightsTest extends UnitTestCase
 
     public function testThePackageClassCarriesNoRight(): void
     {
-        self::assertSame([], MCPPackage::findRequiredAccountRightNamesOfClass(AgentTaskSchedulesMCPPackage::class));
+        self::assertSame([], MCPPackage::findRequiredAccountRightNamesOfClass(AgentTasksMCPPackage::class));
     }
 
     public function testTheWritingToolsRequireTheScheduleRightAndTheReadsNone(): void
@@ -68,7 +68,7 @@ class AgentTaskSchedulesMCPPackageRightsTest extends UnitTestCase
     /** @return string[] */
     protected function findRequiredRightNamesOfTool(string $toolName): array
     {
-        $reflectionClass = new ReflectionClass(AgentTaskSchedulesMCPPackage::class);
+        $reflectionClass = new ReflectionClass(AgentTasksMCPPackage::class);
         return MCPToolEntitlement::createFromReflectionMethod($reflectionClass, $reflectionClass->getMethod($toolName))->requiredAccountRightNames;
     }
 }

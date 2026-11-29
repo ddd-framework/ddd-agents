@@ -30,6 +30,34 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
     /** How many unfinished sub-agents the answer names by number; the rest are counted. */
     public const int NAMED_SUB_AGENTS_LIMIT = 8;
 
+    /** A refused call: the owner wrote while the turn ran, so the turn answers them. */
+    public const string REFUSAL_REASON_OWNER_WROTE_DURING_TURN = 'ownerWroteDuringTurn';
+
+    /** A refused call: the owner (or another inbound) started the turn, so the turn owes an answer. */
+    public const string REFUSAL_REASON_TURN_ANSWERS_OWNER = 'turnAnswersOwner';
+
+    /** A refused call: no sub-agent runs any more, so no notification would resume the conversation. */
+    public const string REFUSAL_REASON_NO_SUB_AGENT_RUNNING = 'noSubAgentRunning';
+
+    /** A refused call whose answer names none of the reasons above (an answer of another package version). */
+    public const string REFUSAL_REASON_OTHER = 'other';
+
+    /** The start of the answer to a call refused because the owner wrote while the turn ran. */
+    public const string REFUSAL_TEXT_OWNER_WROTE_DURING_TURN = 'Not done: the owner wrote while you worked';
+
+    /** The start of the answer to a call refused on a turn the owner started. */
+    public const string REFUSAL_TEXT_TURN_ANSWERS_OWNER = 'Not done: wait_for_sub_agents ends only a turn that a sub-agent notification started.';
+
+    /** The start of the answer to a call refused because no sub-agent runs any more. */
+    public const string REFUSAL_TEXT_NO_SUB_AGENT_RUNNING = 'Not done: no sub-agent is running any more';
+
+    /** @var string[] The start of each refusal answer by its reason: what {@see findRefusalReasonOfResultText()} reads back */
+    public const array REFUSAL_TEXT_BY_REASON = [
+        self::REFUSAL_REASON_OWNER_WROTE_DURING_TURN => self::REFUSAL_TEXT_OWNER_WROTE_DURING_TURN,
+        self::REFUSAL_REASON_TURN_ANSWERS_OWNER => self::REFUSAL_TEXT_TURN_ANSWERS_OWNER,
+        self::REFUSAL_REASON_NO_SUB_AGENT_RUNNING => self::REFUSAL_TEXT_NO_SUB_AGENT_RUNNING,
+    ];
+
     public function __construct()
     {
         parent::__construct();
@@ -59,12 +87,12 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
         if ($freshOwnerInboundNoteText !== null) {
             // the owner wrote while this turn ran (their message's resume met the held claim): this turn answers them
             return AgentMetaToolCallAnswer::failed(
-                "Not done: the owner wrote while you worked — this turn answers them now.\n" . $freshOwnerInboundNoteText
+                self::REFUSAL_TEXT_OWNER_WROTE_DURING_TURN . " — this turn answers them now.\n" . $freshOwnerInboundNoteText
             )->withToolLessAnswerStep();
         }
         if (!$turnOpenedBySubAgentNotificationsOnly) {
             return AgentMetaToolCallAnswer::failed(
-                'Not done: wait_for_sub_agents ends only a turn that a sub-agent notification started. This turn answers '
+                self::REFUSAL_TEXT_TURN_ANSWERS_OWNER . ' This turn answers '
                 . 'the owner — answer them now (say in ONE sentence what is still running).'
             );
         }
@@ -72,14 +100,36 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
             // the requesting tool named what comes next (a research run's close, a build's rebuild): that step may need a
             // tool, so it is named and no tool-less answer is forced (a research root wrote its summary instead of closing
             // the research)
-            return AgentMetaToolCallAnswer::failed('Not done: no sub-agent is running any more — every result is in the notifications above. ' . $declaredNextStep);
+            return AgentMetaToolCallAnswer::failed(self::REFUSAL_TEXT_NO_SUB_AGENT_RUNNING . ' — every result is in the notifications above. ' . $declaredNextStep);
         }
         if (!$hasUnfinishedSubAgentRun) {
             return AgentMetaToolCallAnswer::failed(
-                'Not done: no sub-agent is running any more — every result is in the notifications above. Answer the owner now.'
+                self::REFUSAL_TEXT_NO_SUB_AGENT_RUNNING . ' — every result is in the notifications above. Answer the owner now.'
             )->withToolLessAnswerStep();
         }
         return AgentMetaToolCallAnswer::completed(self::buildWaitingText($unfinishedSubAgentRecords));
+    }
+
+    /**
+     * Why a call was refused, read from its stored answer: one of the REFUSAL_REASON_* constants. A refused call is no
+     * failure of the tool: the tool only ever answers FAILED to say that the turn must go on or answer
+     * ({@see answerCall()}). Null for an answer that is no refusal (a completed call, an empty answer). Pure.
+     *
+     * @param string|null $resultText the stored answer of a `wait_for_sub_agents` call
+     * @return string|null
+     */
+    public static function findRefusalReasonOfResultText(?string $resultText): ?string
+    {
+        $trimmedResultText = ltrim((string)($resultText ?? ''));
+        if ($trimmedResultText === '') {
+            return null;
+        }
+        foreach (self::REFUSAL_TEXT_BY_REASON as $refusalReason => $refusalText) {
+            if (str_starts_with($trimmedResultText, $refusalText)) {
+                return $refusalReason;
+            }
+        }
+        return str_starts_with($trimmedResultText, 'Not done:') ? self::REFUSAL_REASON_OTHER : null;
     }
 
     /**

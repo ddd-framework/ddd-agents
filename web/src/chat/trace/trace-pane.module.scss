@@ -1,0 +1,287 @@
+// The blocks of a pane beside the chat that stand for the whole conversation: its task plan as it stands, and the
+// tool calls that changed or deleted records.
+@use "./trace-mixins" as *;
+
+// ── Task plan ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: px(8);
+  min-width: 0;
+  color: var(--agents-fg);
+  font-size: px(13);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: px(2) px(8);
+  min-width: 0;
+}
+
+.title {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.titleClamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.quiet {
+  color: var(--agents-fg-light);
+  font-size: px(12);
+}
+
+.grow {
+  flex: 1 1 auto;
+}
+
+.meter {
+  overflow: hidden;
+  height: px(4);
+  border-radius: px(2);
+  background: var(--agents-bg-var);
+}
+
+.meterFill {
+  display: block;
+  height: 100%;
+  border-radius: px(2);
+  background: var(--agents-success-500);
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: px(8);
+  min-height: px(28);
+  padding: px(5) 0;
+  box-sizing: border-box;
+  line-height: px(18);
+}
+
+.itemDone {
+  color: var(--agents-fg-light);
+}
+
+.itemNext {
+  font-weight: 600;
+}
+
+.box {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: px(16);
+  height: px(16);
+  margin-top: px(1);
+  border-radius: px(5);
+  box-shadow: inset 0 0 0 1.5px var(--agents-brd-gl);
+  box-sizing: border-box;
+}
+
+.itemDone .box {
+  background: var(--agents-success-500);
+  box-shadow: none;
+  color: var(--agents-fg-on-accent);
+}
+
+.itemSkipped .box {
+  background: var(--agents-bg-var);
+  box-shadow: none;
+  color: var(--agents-fg-light);
+}
+
+.itemBlocked .box {
+  background: tint(--agents-warning-500, 16%);
+  box-shadow: inset 0 0 0 1.5px var(--agents-warning-500);
+  color: var(--agents-warning-900);
+}
+
+.itemNext .box {
+  box-shadow: inset 0 0 0 2px var(--agents-fg-cta);
+}
+
+.number {
+  flex: none;
+  color: var(--agents-fg-light);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.itemText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.itemSkipped .itemText {
+  text-decoration: line-through;
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: px(18);
+  padding: 0 px(7);
+  border-radius: px(9);
+  background: var(--agents-bg-var);
+  color: var(--agents-fg-light);
+  font-size: px(11);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.markWarning {
+  background: tint(--agents-warning-500, 16%);
+  color: var(--agents-warning-900);
+}
+
+.markDanger {
+  background: tint(--agents-danger-500, 14%);
+  color: var(--agents-danger-900);
+}
+
+.markDelete {
+  background: tint(--agents-danger-500, 10%);
+  color: var(--agents-danger-900);
+}
+
+// ── Changed records ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+.records {
+  display: flex;
+  flex-direction: column;
+  gap: px(8);
+  min-width: 0;
+  color: var(--agents-fg);
+  font-size: px(13);
+}
+
+.recordsList {
+  display: flex;
+  flex-direction: column;
+  gap: px(6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.record {
+  display: flex;
+  flex-direction: column;
+  gap: px(4);
+  min-width: 0;
+  padding: px(8) px(10);
+  border-radius: px(10);
+  box-sizing: border-box;
+  @include hairline;
+}
+
+// A call that changed nothing (it failed) or nothing yet (it waits for approval) stands back.
+.recordQuiet {
+  background: tint(--agents-fg, 2%);
+}
+
+.recordHead {
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  min-width: 0;
+}
+
+.recordIcon {
+  flex: none;
+  color: var(--agents-fg-light);
+}
+
+.recordTitle {
+  @include ellipsis;
+  flex: 0 1 auto;
+  font-weight: 600;
+
+  // The server words a tool in lower case ("create activity"): a title starts with a capital.
+  &::first-letter {
+    text-transform: uppercase;
+  }
+}
+
+.recordTime {
+  flex: none;
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.recordFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(4) px(6);
+  min-width: 0;
+}
+
+.recordLine {
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  line-height: px(16);
+  overflow-wrap: anywhere;
+}
+
+.markCreated {
+  background: tint(--agents-success-500, 14%);
+  color: var(--agents-success-900);
+}
+
+// The change sets of a call (`ChangeSetCard`, one per record it wrote), under its row.
+.recordChangeSets {
+  display: flex;
+  flex-direction: column;
+  gap: px(6);
+  min-width: 0;
+}
+
+.recordLink {
+  @include plain-button;
+  @include focus-ring;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: px(4);
+  margin-left: auto;
+  border-radius: px(4);
+  color: var(--agents-fg-cta);
+  font-size: px(12);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.note {
+  margin: 0;
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  line-height: px(16);
+}

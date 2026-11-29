@@ -12,8 +12,8 @@ use DDD\Domain\AI\Services\Conversations\Memories\AgentMemoryStoreService;
 use DDD\Domain\Base\Entities\LazyLoad\LazyLoadRepo;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Libs\Config;
-use DDD\Presentation\Mcp\Client\Agents\AgentMemoriesMCPPackage;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentMemoryMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentMemorySearchRequestDto;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
@@ -38,7 +38,7 @@ class AgentMemoryStoreSwitchTest extends UnitTestCase
 
         self::assertFalse($agentMemoryConfig['enabled']);
         self::assertFalse(AgentMemoriesService::isMemoryStoreEnabled());
-        self::assertFalse(AgentMemoriesMCPPackage::isAvailable());
+        self::assertFalse(AgentMemoryMCPPackage::isAvailable());
     }
 
     public function testSwitchedOffThePortAnswersNoMemory(): void
@@ -55,15 +55,15 @@ class AgentMemoryStoreSwitchTest extends UnitTestCase
     public function testSwitchedOffTheMemorySkillLeavesTheBindingAndOtherSkillsStay(): void
     {
         $filteredBinding = AISkill::withoutUnavailablePackages([
-            AISkill::AGENT_MEMORY => [AgentMemoriesMCPPackage::class],
-            AISkill::AGENT_TASKS => [AgentTaskSchedulesMCPPackage::class],
-            'Host.Mixed' => [AgentMemoriesMCPPackage::class, AgentTaskSchedulesMCPPackage::class],
+            AISkill::AGENT_MEMORY => [AgentMemoryMCPPackage::class],
+            AISkill::AGENT_TASKS => [AgentTasksMCPPackage::class],
+            'Host.Mixed' => [AgentMemoryMCPPackage::class, AgentTasksMCPPackage::class],
             'Host.WithoutPackages' => [],
         ]);
 
         self::assertArrayNotHasKey(AISkill::AGENT_MEMORY, $filteredBinding);
-        self::assertSame([AgentTaskSchedulesMCPPackage::class], $filteredBinding[AISkill::AGENT_TASKS]);
-        self::assertSame([AgentTaskSchedulesMCPPackage::class], $filteredBinding['Host.Mixed']);
+        self::assertSame([AgentTasksMCPPackage::class], $filteredBinding[AISkill::AGENT_TASKS]);
+        self::assertSame([AgentTasksMCPPackage::class], $filteredBinding['Host.Mixed']);
         self::assertSame([], $filteredBinding['Host.WithoutPackages']);
     }
 
@@ -73,8 +73,8 @@ class AgentMemoryStoreSwitchTest extends UnitTestCase
         $agentMemorySearchRequestDto->query = 'anything';
 
         $this->expectException(BadRequestException::class);
-        $this->expectExceptionMessage(AgentMemoriesMCPPackage::MEMORY_STORE_OFF_MESSAGE);
-        (new AgentMemoriesMCPPackage())->searchMemory($agentMemorySearchRequestDto, new AgentMemoryStoreService(), new AgentToolCallProvenance());
+        $this->expectExceptionMessage(AgentMemoryMCPPackage::MEMORY_STORE_OFF_MESSAGE);
+        (new AgentMemoryMCPPackage())->searchMemory($agentMemorySearchRequestDto, new AgentMemoryStoreService(), new AgentToolCallProvenance());
     }
 
     public function testSwitchedOnThePortAnswersTheDirectivesOfTheStore(): void

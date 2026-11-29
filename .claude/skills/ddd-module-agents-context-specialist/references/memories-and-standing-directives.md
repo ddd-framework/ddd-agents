@@ -172,7 +172,7 @@ always recorded; they hold the request bodies of one pass in memory until the re
 conflict excerpt (`ArgusAgentMemoryConflictExcerpt`, made while the conflict signal is written), and the calls of a
 pass that throws `AgentMemoryCurationUnavailableException` (no answer after the repetition).
 
-**Tools** (`AgentMemoriesMCPPackage`, id `agent.memory`, skill `Agent.Memory`, bound in the package's default
+**Tools** (`AgentMemoryMCPPackage`, id `agent.memory`, skill `Agent.Memory`, bound in the package's default
 `skillPackages.php`): `listMemories`, `searchMemory`, `remember`, `updateMemory`, `forget`. The account is the one the
 call acts for; the space defaults to the conversation's. The three writes declare `MCPToolWritesAgentMemoryOnly`, so a
 new directive reaches the running conversation. The package class carries `MCPToolAlwaysLoad`: the five tools load
@@ -189,7 +189,7 @@ memory of a space it is what `AgentSpacesService::buildAgentSpaceLabelForTheMode
 id its tools take). The directives block, the curation's neighbour lines and the memory hits of the search carry no
 space. While the store is off the package reports itself unavailable
 (`MCPPackage::isAvailable()`): the binding leaves it out, the skill disappears, and a direct call is refused. A host
-whose `skillPackages.php` replaces the package's file lists `AISkill::AGENT_MEMORY => [AgentMemoriesMCPPackage::class]` itself.
+whose `skillPackages.php` replaces the package's file lists `AISkill::AGENT_MEMORY => [AgentMemoryMCPPackage::class]` itself.
 
 **Adopting the store with an existing memory table.** A host that already keeps memories in its own table maps the
 store onto it through `tableNames` (its database config, `Base.Repo.database.tableNames`) only when the columns match the table above;

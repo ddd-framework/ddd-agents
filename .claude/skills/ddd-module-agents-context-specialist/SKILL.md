@@ -26,7 +26,7 @@ the tools and their results to the tools skill.
 | Skill and tool eviction | `LoadedCapabilities`, `LoadedCapability`, `AgentColdCapabilityUnloading` |
 | Volatile context delivered once per change | `AgentStateEpoch`, `AgentStateDelivery`, `AgentStateDelta`, `AgentSpaceContextFields` |
 | Recall, conversation search, embeddings | `SemanticSearchService`, `AIConversationMessageEmbeddingsService`, `AITextEmbeddingsService` |
-| Memories, standing directives, day context, local situation; the package's memory store and its curation | `AgentMemoriesService`, `AgentStandingDirectives`, `AgentSituationalContextService`, `AgentMemory`, `AgentMemoryStoreService`, `AgentMemoryCurationService`, `AgentMemoriesMCPPackage` |
+| Memories, standing directives, day context, local situation; the package's memory store and its curation | `AgentMemoriesService`, `AgentStandingDirectives`, `AgentSituationalContextService`, `AgentMemory`, `AgentMemoryStoreService`, `AgentMemoryCurationService`, `AgentMemoryMCPPackage` |
 | The goal register: the owner's goals and the agent's commitments, the goal store (host port), the standard goal tree port | `AgentGoal`, `AgentGoalsService`, `AgentGoalStoreService`, `AgentGoalBlueprintProviderService`, `AgentGoalsMCPPackage` |
 | Owner presence, device, time | `OwnerPresence`, `OwnerDevice`, `AgentClock` |
 | The knobs | `ContextRetentionSettings`, `CompactionSettings`, `config/app/AI/contextRetention.php` |

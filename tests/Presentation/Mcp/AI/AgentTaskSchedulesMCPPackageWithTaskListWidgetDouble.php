@@ -7,10 +7,10 @@ namespace DDD\Tests\Agents\Presentation\Mcp\AI;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\Common\Entities\Accounts\Account;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
 
 /** The task package of a host with a task list widget, its host points opened for the test */
-class AgentTaskSchedulesMCPPackageWithTaskListWidgetDouble extends AgentTaskSchedulesMCPPackage
+class AgentTaskSchedulesMCPPackageWithTaskListWidgetDouble extends AgentTasksMCPPackage
 {
     public const ?string TASK_LIST_WIDGET_TYPE = 'TaskList';
 

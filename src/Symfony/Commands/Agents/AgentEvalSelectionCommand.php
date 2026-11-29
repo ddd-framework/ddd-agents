@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Symfony\Commands\Agents;
 
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\Conversations\Messages\LoadedCapability;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCase;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRow;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRowHeader;
@@ -17,6 +19,7 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalStoredRunOptions;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteTask;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalPreconditionNotEstablishedException;
 use DDD\Domain\AI\Services\Eval\AgentEvalSuiteRunsService;
+use DDD\Domain\AI\Services\Skills\AISkillsService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
 use DDD\Symfony\Commands\Agents\Eval\AgentEvalCaseScopeAndFixtureTrait;
@@ -126,6 +129,7 @@ class AgentEvalSelectionCommand extends AgentEvalConsoleCommand
             return Command::SUCCESS;
         }
         $this->printAccuracy($output, $agentEvalCaseRows->countPassed(), $agentEvalRunSummary->total);
+        $this->printLoadFigures($output, $agentEvalCaseRows);
         return Command::SUCCESS;
     }
 
@@ -201,15 +205,73 @@ class AgentEvalSelectionCommand extends AgentEvalConsoleCommand
         }
         $agentEvalCaseRunMeasurement = AgentEvalCaseRunMeasurement::forConversation($conversation, AgentEvalCaseRunMeasurement::measureDurationMsSince($startedAtMicrotime));
         $agentEvalCaseRow = AgentEvalCaseRow::buildForSelectionRun($this->buildRowHeader($expectedSkills, $caseId), $expectedSkills, $agentEvalCaseRunMeasurement, $agentEvalCase->getForbiddenSkillNames());
+        foreach ($this->buildLoadFiguresOfRun($agentEvalCaseRunMeasurement->messagesOfTree, $expectedSkills, (array)$agentEvalCaseRow->getValue('calledTools')) as $loadFigureKey => $loadFigure) {
+            $agentEvalCaseRow->setValue($loadFigureKey, $loadFigure);
+        }
         $this->printCaseLine($output, sprintf(
-            '  [%d] %s expected=%s loaded=[%s] — %s',
+            '  [%d] %s expected=%s loaded=[%s] first=%s rounds=%d%s — %s',
             $casePosition,
             $agentEvalCaseRow->isPassed() ? '<info>HIT </info>' : '<comment>MISS</comment>',
             $expectedSkills,
             implode(', ', (array)$agentEvalCaseRow->getValue('loadedSkills')),
+            ($agentEvalCaseRow->getValue('firstLoadedSkill') ?? '—') . ($agentEvalCaseRow->getValue('expectedLoadedFirst') ? ' ✓' : ''),
+            (int)$agentEvalCaseRow->getValue('loadSkillsRounds'),
+            $agentEvalCaseRow->getValue('preloadRan') ? ' preload' : '',
             $prompt
         ));
         return $agentEvalCaseRow;
+    }
+
+    /**
+     * How the skills of a selection run came: the first loaded skill that is no base skill and who loaded it, whether
+     * it is an expected one, the number of `load_skills` calls, the skills loaded beyond the expected and the base
+     * ones, and whether the decision model preloaded anything (it runs only in a persisted conversation).
+     *
+     * @param string[] $calledToolNames
+     * @return array<string, mixed> firstLoadedSkill, firstLoadedSkillSource, expectedLoadedFirst, loadSkillsRounds, extraSkills, preloadRan
+     */
+    public function buildLoadFiguresOfRun(AIConversationMessages $messagesOfTree, string $expectedSkills, array $calledToolNames): array
+    {
+        /** @var AISkillsService $aISkillsService */
+        $aISkillsService = DDDService::instance()->getService(AISkillsService::class);
+        $baseSkillNames = $aISkillsService->getBaseSkillNames();
+        $expectedSkillNames = array_values(array_filter(array_map('trim', explode('|', $expectedSkills))));
+        $sourceBySkillName = [];
+        foreach ($messagesOfTree->getElements() as $message) {
+            if (!$message->hasLoadedCapabilities()) {
+                continue;
+            }
+            foreach ($message->getLoadedCapabilities()->getElements() as $loadedCapability) {
+                if ($loadedCapability->type === LoadedCapability::TYPE_SKILL && !array_key_exists($loadedCapability->name, $sourceBySkillName)) {
+                    $sourceBySkillName[$loadedCapability->name] = $loadedCapability->source ?? LoadedCapability::SOURCE_MODEL;
+                }
+            }
+        }
+        $firstLoadedSkillName = null;
+        foreach (array_keys($sourceBySkillName) as $skillName) {
+            if (!in_array($skillName, $baseSkillNames, true)) {
+                $firstLoadedSkillName = (string)$skillName;
+                break;
+            }
+        }
+        // the root of an expected sub-skill is no extra skill: the sub-skill is offered only under it
+        $rootSkillNamesOfExpected = [];
+        foreach (array_keys($sourceBySkillName) as $skillName) {
+            $loadedSkill = $aISkillsService->getAISkillByName((string)$skillName);
+            if ($loadedSkill !== null && array_intersect($loadedSkill->subSkillNames, $expectedSkillNames) !== []) {
+                $rootSkillNamesOfExpected[] = (string)$skillName;
+            }
+        }
+        return [
+            'firstLoadedSkill' => $firstLoadedSkillName,
+            'firstLoadedSkillSource' => $firstLoadedSkillName !== null ? $sourceBySkillName[$firstLoadedSkillName] : null,
+            'expectedLoadedFirst' => $firstLoadedSkillName !== null
+                ? in_array($firstLoadedSkillName, $expectedSkillNames, true)
+                : array_intersect($expectedSkillNames, $baseSkillNames) !== [] || $expectedSkillNames === [AgentEvalCase::EXPECTED_SKILL_NONE],
+            'loadSkillsRounds' => count(array_keys($calledToolNames, 'load_skills', true)),
+            'extraSkills' => array_values(array_diff(array_map('strval', array_keys($sourceBySkillName)), $expectedSkillNames, $baseSkillNames, $rootSkillNamesOfExpected)),
+            'preloadRan' => in_array(LoadedCapability::SOURCE_DECISION_MODEL, $sourceBySkillName, true),
+        ];
     }
 
     /** One options object per case: the run's arms, persistence and model, every write tool refused. */
@@ -258,6 +320,37 @@ class AgentEvalSelectionCommand extends AgentEvalConsoleCommand
             null,
             $agentEvalRunSummary->caseRows
         );
+    }
+
+    /** Prints the share of cases whose expected skill came first, with a second `load_skills` round, with a preload. */
+    protected function printLoadFigures(OutputInterface $output, AgentEvalCaseRows $agentEvalCaseRows): void
+    {
+        $measuredCount = 0;
+        $loadedFirstCount = 0;
+        $secondRoundCount = 0;
+        $preloadCount = 0;
+        $extraSkillCount = 0;
+        foreach ($agentEvalCaseRows->getElements() as $agentEvalCaseRow) {
+            if (!$agentEvalCaseRow->hasKey('loadSkillsRounds')) {
+                continue;
+            }
+            $measuredCount++;
+            $loadedFirstCount += $agentEvalCaseRow->getValue('expectedLoadedFirst') ? 1 : 0;
+            $secondRoundCount += (int)$agentEvalCaseRow->getValue('loadSkillsRounds') >= 2 ? 1 : 0;
+            $preloadCount += $agentEvalCaseRow->getValue('preloadRan') ? 1 : 0;
+            $extraSkillCount += (array)$agentEvalCaseRow->getValue('extraSkills') !== [] ? 1 : 0;
+        }
+        if ($measuredCount === 0) {
+            return;
+        }
+        $output->writeln(sprintf(
+            'Expected skill loaded first: %d/%d · second load_skills round: %d · extra skills: %d · preload ran: %d',
+            $loadedFirstCount,
+            $measuredCount,
+            $secondRoundCount,
+            $extraSkillCount,
+            $preloadCount
+        ));
     }
 
     /** Prints `Selection accuracy: h/t (x%)` after an empty line. */

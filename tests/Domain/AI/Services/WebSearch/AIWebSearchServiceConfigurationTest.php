@@ -13,7 +13,7 @@ use DDD\Domain\AI\Services\WebSearch\AIWebSearchService;
 use DDD\Domain\AI\Services\WebSearch\WebSearchHostService;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\WebSearch\WebPageMarkdowns;
-use DDD\Presentation\Mcp\Client\Agents\WebSearchMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentWebSearchMCPPackage;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use DDD\Tests\Agents\Support\WebSearchTestConfiguration;
 
@@ -35,7 +35,7 @@ class AIWebSearchServiceConfigurationTest extends UnitTestCase
             foreach (AIWebSearchService::CAPABILITIES as $capability) {
                 self::assertFalse($aiWebSearchService->isCapabilityAvailable($capability), $capability);
             }
-            self::assertFalse(WebSearchMCPPackage::isAvailable());
+            self::assertFalse(AgentWebSearchMCPPackage::isAvailable());
 
             $webSearchHitLists = $aiWebSearchService->findHitListsForQueries(['a', ' ', 'b'], new WebSearchHitListFilters(), WebSearchPayer::forAccount(null));
             self::assertSame(2, $webSearchHitLists->count());
@@ -63,7 +63,7 @@ class AIWebSearchServiceConfigurationTest extends UnitTestCase
             $aiWebSearchService = new AIWebSearchService();
             self::assertTrue($aiWebSearchService->isCapabilityAvailable(AIWebSearchService::CAPABILITY_SEARCH));
             self::assertFalse($aiWebSearchService->isCapabilityAvailable(AIWebSearchService::CAPABILITY_URL_TO_MARKDOWN), 'switched off although it has an endpoint');
-            self::assertTrue(WebSearchMCPPackage::isAvailable());
+            self::assertTrue(AgentWebSearchMCPPackage::isAvailable());
             self::assertSame(3, $aiWebSearchService->getConfiguredLimit('hits.maxQueriesPerCall', 5));
             self::assertSame(10, $aiWebSearchService->getConfiguredLimit('extraction.maxPagesPerCall', 99), 'the package default file');
             self::assertSame(7, $aiWebSearchService->getConfiguredLimit('no.such.limit', 7));

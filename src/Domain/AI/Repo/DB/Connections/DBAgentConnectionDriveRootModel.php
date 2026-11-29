@@ -31,6 +31,9 @@ class DBAgentConnectionDriveRootModel extends DoctrineModel
 	public ?string $itemName;
 
 	#[ORM\Column(type: 'string')]
+	public ?string $rootKind = 'UNKNOWN';
+
+	#[ORM\Column(type: 'string')]
 	public ?string $releaseWay = 'PERSON_ROOT';
 
 	#[ORM\Column(type: 'string')]
@@ -53,6 +56,9 @@ class DBAgentConnectionDriveRootModel extends DoctrineModel
 
 	#[ORM\Column(type: 'integer')]
 	public ?int $revokedByAccountId;
+
+	#[ORM\Column(type: 'boolean')]
+	public ?bool $restrictedToAgentSpaces = false;
 
 	#[ORM\Id]
 	#[ORM\GeneratedValue]

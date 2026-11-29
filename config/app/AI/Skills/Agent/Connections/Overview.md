@@ -1,5 +1,6 @@
 ---
 requiredAccountRights: ['useAgentConnections']
+subSkillNames: [Agent.Connections.Mail, Agent.Connections.Calendar, Agent.Connections.Contacts, Agent.Connections.Documents, Agent.Connections.Chat]
 decisionCriteria: "Which external accounts (mailboxes, calendars, contacts, drives, chat) are connected and usable here, under which name and at which level."
 shortDescription: 'connected mailboxes, calendars, contacts, drives and chat: what is connected, names, levels'
 description: >-

@@ -4,7 +4,7 @@
 
 Contents: 1. Run states · 2. The claim · 3. Heartbeats and steals · 4. AgentRun and the token registry · 5. The
 release · 6. Failed turns stay owed · 7. Retry · 8. Recovery: what the host's passes call · 9. Claims while sub-agents
-work · 10. Adding a release branch
+work, cancel and stop · 10. Adding a release branch
 
 For the symptom table "a turn that never answers" see `ddd-module-agents-observability-specialist`; the recovery
 commands the package ships and the cron lines a host adds are in `ddd-module-agents-specialist` (host duties). This file is the
@@ -221,7 +221,7 @@ pass owns it from then on.
 never started) dispatch one recovery resume and bump the heartbeat first (`markRecoveryDispatched()`), so a burst of
 reads dispatches once per window.
 
-## 9. Claims while sub-agents work
+## 9. Claims while sub-agents work, cancel and stop
 
 A parent never holds its claim while its async children run: the turn that started them releases IDLE
 (`afterDelegationsStarted()`, or `afterWaitingForSubAgents()` after a text-less end) with status `running`. Each child
@@ -244,6 +244,37 @@ transaction that locks the conversation row first:
 - CANCELLED is closed: no claim takes the row, a new owner message is refused, and a run-end notification that still
   reaches the parent neither ticks it running nor resumes it. The worker that still runs the turn loses at its next
   heartbeat and its release becomes a no-op.
+
+`AIConversationRunClaimsService::stopLiveTurn()` is the owner's stop button: it ends the running turn and leaves the
+conversation open. It takes the same row lock and asks the same guard as the cancel; a sub-agent's conversation is
+never stopped on its own (the conversation that started it is).
+
+| | `stopLiveTurn()` | `cancelLiveRun()` |
+|---|---|---|
+| Run state afterwards | IDLE: the next owner message starts a turn | CANCELLED: closed, a new owner message is refused |
+| The transcript | ends on ONE assistant text that says the turn was stopped, marked with `AIConversationMessage::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER`; tool calls without an outcome end CANCELLED with `STOPPED_TOOL_CALL_RESULT`; signals that waited for the running turn are marked read | unchanged |
+| Markers of owed work | `agentTurnOwedAt` cleared, `resumeAttempts` 0, the heartbeat set to now, an open report obligation closed — no recovery pass selects the row | `agentTurnOwedAt` cleared |
+| Sub-agents of the tree | cancelled as below, and every group that would still resume the conversation counts as ended and read | cancelled with `FAILURE_REASON_CANCELLED_BY_OWNER` |
+| Turn event | a turn end with `AIConversationTurnEvent::OUTCOME_STOPPED_BY_OWNER` (no error outcome) | none |
+| The run of a schedule | `AIConversationSchedulesService::recordRunStoppedByOwnerOfConversation()`: no failure, no success, a one-time schedule closes; the run history shows the stop as the run's outcome | none |
+| Change signal | one, `AIConversationRealtimeSignalService::STATUS_IDLE` | one, `STATUS_CANCELLED` |
+
+- **The stop text is the platform's.** `STOPPED_BY_OWNER_REPLY` is written in the language the stopped turn answers in:
+  the reply-language decision of that turn when one was applied, else the configured language of the conversation. The
+  application supplies the translation (`AgentOwnerFacingTextTranslationService`); without one the text is English.
+- **The stopped worker ends without a release and without an error.** Its claim is gone with the stop's commit, so its
+  next heartbeat or fenced write throws `AgentRunClaimLostException`. The resume asks
+  `wasTurnStoppedByOwnerBetweenMessageIndexes()` for the rows above the turn's start: the stop's final row there means
+  the owner stopped THIS turn, and the worker forgets its token, traces `turn.stoppedByOwner.workerEnded`, logs one
+  notice line and returns — it appends nothing, runs no follow-up and re-fires nothing. A claim another worker took
+  leaves no such row and keeps every existing path, including its error log.
+- **A tool call that already executes is not interrupted.** It runs to its end and what it did outside the
+  conversation stays done; only its result no longer reaches the transcript (the lease check refuses it).
+- **A reader that maps the conversation onto a task of its own** (a task projection for an external agent) asks
+  `wasTurnStoppedByOwnerBetweenMessageIndexes()` for the task's message window before it takes the final assistant
+  text for an answer, and reports a stopped turn as cancelled.
+- The stop is called by the chat's and the admin's stop route (`AgentConversationTraceTrait`,
+  `AdminAgentConversationsDriveTrait`); a second stop finds a conversation at rest and writes nothing.
 
 ## 10. Adding a release branch
 

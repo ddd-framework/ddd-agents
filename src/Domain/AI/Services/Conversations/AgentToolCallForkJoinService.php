@@ -506,6 +506,7 @@ class AgentToolCallForkJoinService extends Service
             // loop's next persist rewrites the whole toolCall column from this VO, so a field not copied is erased
             $toolCall->executionCosts = $outcome->executionCosts;
             $toolCall->argusEndpointTimings = $outcome->argusEndpointTimings;
+            $toolCall->recordChanges = $outcome->recordChanges;
         } else {
             $toolCall->markFailed();
             $toolCall->result = $outcome;

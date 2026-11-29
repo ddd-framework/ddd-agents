@@ -1,0 +1,879 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Presentation\Api\Admin\Conversations;
+
+use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectFilters;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabel;
+use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentAIUsagePerBucket;
+use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulation;
+use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentPeriodCost;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectMetric;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectMetrics;
+use DDD\Domain\AI\Services\Conversations\ControlPanel\AgentControlPanelStatisticsService;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectScope;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectSegmentCount;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceOptions;
+use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\ControlPanel\AgentAdminReadCacheService;
+use DDD\Domain\AI\Services\Conversations\Trace\AgentConversationInspectService;
+use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Exceptions\ForbiddenException;
+use DDD\Infrastructure\Exceptions\InternalErrorException;
+use DDD\Infrastructure\Exceptions\NotFoundException;
+use DDD\Infrastructure\Services\AuthService;
+use DDD\Infrastructure\Services\DDDService;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationCompactionNodesGetResponseDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationDelegationsGetResponseDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationFileChangeDiffGetRequestDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationFileChangesGetResponseDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationGetRequestDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationGetResponseDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationMessageGetRequestDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationMessageTextGetResponseDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationMetricsGetRequestDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationMetricsGetResponseDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationSandboxGetResponseDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationsGetRequestDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationsGetResponseDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationTraceGetRequestDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationTraceGetResponseDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationFileChangeDiffGetResponseDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationMessageContextCompositionGetResponseDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationMessageSentPayloadGetResponseDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationToolCallResultGetResponseDto;
+use DDD\Presentation\Base\OpenApi\Attributes\Summary;
+use DDD\Presentation\Base\Router\Routes\Get;
+use Doctrine\DBAL\Exception as DBALException;
+use Doctrine\ORM\Exception\ORMException;
+use Psr\Cache\InvalidArgumentException;
+use ReflectionException;
+
+/**
+ * The inspection endpoints of an admin API: the list of agent conversations with the figures of each conversation's
+ * tree, the metrics of a period, and for one conversation its header, its turn trace, its delegation view, its file
+ * changes, its sandbox chronicle, its compaction nodes, the context composition and sent payload of a message and the
+ * whole text of a message the trace cut. An application mounts them with one controller of its own, which sets the
+ * path prefix, the tag and the access:
+ *
+ *     #[Route('/ai/agentConversations')]
+ *     #[Tag(group: 'AI', name: 'AgentConversations', description: 'Inspection of the agent conversations')]
+ *     class AdminAgentConversationsController extends AdminController
+ *     {
+ *         use AdminAgentConversationsInspectTrait;
+ *
+ *         protected function throwForbiddenUnlessAgentInspectAllowed(): void { … the application's oversight right … }
+ *         protected function findInspectScope(?AdminAgentConversationsGetRequestDto $requestDto): AgentInspectScope { … }
+ *     }
+ *
+ * WHO reads is decided by {@see self::throwForbiddenUnlessAgentInspectAllowed()}, called first by every route; the
+ * default refuses everybody. WHICH conversations are read is decided by {@see self::findInspectScope()}: the list and
+ * the metrics are narrowed to it, and a single conversation outside it answers 404 like an unknown id. The default
+ * scope is the signed-in account's own conversations. After the gate the rows are read with the entity rights lifted
+ * (in the service, restored in a `finally`), so an inspector needs no read right on the accounts it inspects.
+ *
+ * The application's own filters (a client, a site, a campaign) are no part of the package: the scope hook reads them
+ * from the request and answers the agent spaces they stand for. The labels of the accounts and the agent spaces of an
+ * answer come from {@see self::findInspectAccountLabels()} and {@see self::findInspectAgentSpaceLabels()}.
+ *
+ * Every open of a conversation of another account is recorded ({@see self::recordInspectOpen()}; default: a log line).
+ *
+ * The trace is answered at the level of {@see self::findInspectTraceDetailLevel()} (default: DEBUG). The context
+ * composition, the sent payload and the whole result of a tool call exist at the DEBUG level only: an inspector who
+ * reads the STEPS level is refused there. The live events
+ * and the resource figures of a sandbox session are no part of the sandbox route: the sandbox package's own
+ * administration serves them while a session exists.
+ *
+ * Override points: {@see self::throwForbiddenUnlessAgentInspectAllowed()}, {@see self::findInspectScope()},
+ * {@see self::recordInspectOpen()}, {@see self::findInspectAccountLabels()},
+ * {@see self::findInspectAgentSpaceLabels()}, {@see self::findInspectTraceDetailLevel()}.
+ */
+trait AdminAgentConversationsInspectTrait
+{
+    /** @var int Days of the metrics period when the request names no first day */
+    protected const int INSPECT_METRICS_DEFAULT_PERIOD_DAYS = 30;
+
+    /**
+     * Who may use the inspection endpoints at all. The application checks a right of its own and throws to refuse; the
+     * default refuses everybody.
+     *
+     * @return void
+     * @throws ForbiddenException
+     */
+    protected function throwForbiddenUnlessAgentInspectAllowed(): void
+    {
+        throw new ForbiddenException('The inspection of agent conversations is not available.');
+    }
+
+    /**
+     * Which conversations the request may read: the agent spaces and the accounts. For the list and the metrics the
+     * request DTO is given, so an application maps its own filters (read from the request) to agent spaces here; for a
+     * single conversation it is null. The default: the conversations of the signed-in account.
+     *
+     * @param AdminAgentConversationsGetRequestDto|null $requestDto the list or metrics request; null for a single conversation
+     * @return AgentInspectScope
+     */
+    protected function findInspectScope(?AdminAgentConversationsGetRequestDto $requestDto): AgentInspectScope
+    {
+        $agentInspectScope = new AgentInspectScope();
+        $signedInAccountId = AuthService::instance()->getAccount()?->id ?? null;
+        $agentInspectScope->accountIds = $signedInAccountId !== null ? [$signedInAccountId] : [];
+        return $agentInspectScope;
+    }
+
+    /**
+     * Records that the caller opened a conversation. The default writes a log line when the conversation belongs to
+     * another account; an application with an audit trail writes there.
+     *
+     * @param AIConversation $conversation
+     * @return void
+     */
+    protected function recordInspectOpen(AIConversation $conversation): void
+    {
+        $signedInAccountId = AuthService::instance()->getAccount()?->id ?? null;
+        if (($conversation->accountId ?? null) === $signedInAccountId) {
+            return;
+        }
+        DDDService::instance()->getLogger()->notice('[AgentConversationInspect] conversation of another account opened', [
+            'conversationId' => $conversation->id ?? null,
+            'conversationAccountId' => $conversation->accountId ?? null,
+            'agentSpaceId' => $conversation->agentSpaceId ?? null,
+            'openedByAccountId' => $signedInAccountId,
+        ]);
+    }
+
+    /**
+     * The application's labels of accounts named in an answer. The default supplies none.
+     *
+     * @param int[] $accountIds
+     * @return AgentInspectLabel[]
+     */
+    protected function findInspectAccountLabels(array $accountIds): array
+    {
+        return [];
+    }
+
+    /**
+     * The application's labels of agent spaces named in an answer (the name of what the space belongs to). The
+     * default supplies none.
+     *
+     * @param int[] $agentSpaceIds
+     * @return AgentInspectLabel[]
+     */
+    protected function findInspectAgentSpaceLabels(array $agentSpaceIds): array
+    {
+        return [];
+    }
+
+    /**
+     * The level an inspector reads the trace, the delegation view and the sandbox chronicle at. The default: DEBUG.
+     *
+     * @return string one of {@see AgentTraceOptions::DETAIL_LEVELS}
+     */
+    protected function findInspectTraceDetailLevel(): string
+    {
+        return AgentTraceOptions::DETAIL_LEVEL_DEBUG;
+    }
+
+    /**
+     * One page of the agent conversations in the caller's scope, last activity first, with the figures of each
+     * conversation's tree.
+     *
+     * @param AdminAgentConversationsGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AdminAgentConversationsGetResponseDto
+     * @throws BadRequestException
+     * @throws DBALException
+     * @throws ForbiddenException
+     */
+    #[Get('/list')]
+    #[Summary('AgentConversations Inspect List')]
+    public function listInspectedAgentConversations(
+        AdminAgentConversationsGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AdminAgentConversationsGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $filters = $this->buildInspectFilters($requestDto, false);
+        $inspectedConversations = $agentConversationInspectService->findInspectedConversations($filters, $requestDto->limit, $requestDto->offset);
+        $responseDto = new AdminAgentConversationsGetResponseDto();
+        $responseDto->conversations = $inspectedConversations->conversations;
+        $responseDto->hasMore = $inspectedConversations->hasMore;
+        $responseDto->limit = $inspectedConversations->limit;
+        $responseDto->offset = $inspectedConversations->offset;
+        $responseDto->accountLabels = $this->findInspectAccountLabels($inspectedConversations->getAccountIds());
+        $responseDto->agentSpaceLabels = $this->findInspectAgentSpaceLabels($inspectedConversations->getAgentSpaceIds());
+        return $responseDto;
+    }
+
+    /**
+     * The metrics of a period of the agent conversations in the caller's scope, each with the figure of the period of
+     * equal length right before, and how many conversations each segment of the list holds under the list's filters.
+     *
+     * @param AdminAgentConversationMetricsGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AdminAgentConversationMetricsGetResponseDto
+     * @throws BadRequestException
+     * @throws DBALException
+     * @throws ForbiddenException
+     */
+    #[Get('/metrics')]
+    #[Summary('AgentConversations Inspect Metrics')]
+    public function getInspectedAgentConversationMetrics(
+        AdminAgentConversationMetricsGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AdminAgentConversationMetricsGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $responseDto = new AdminAgentConversationMetricsGetResponseDto();
+        $responseDto->segmentCounts = $this->findInspectSegmentCounts($requestDto, $agentConversationInspectService);
+        $filters = $this->buildInspectFilters($requestDto, true);
+        // the filters hold the caller's scope, so the key does: two callers with different scopes never share an answer
+        $cacheKey = $this->buildInspectMetricsCacheKey($filters);
+        /** @var AgentAdminReadCacheService $agentAdminReadCacheService */
+        $agentAdminReadCacheService = DDDService::instance()->getService(AgentAdminReadCacheService::class);
+        $cachedMetrics = $this->findInspectMetricsCacheSeconds() > 0 ? $agentAdminReadCacheService->read($cacheKey) : null;
+        if ($cachedMetrics instanceof AgentInspectMetrics) {
+            $responseDto->metrics = $cachedMetrics;
+            return $responseDto;
+        }
+        $responseDto->metrics = $agentConversationInspectService->buildInspectMetrics($filters);
+        $this->applyPeriodCostToInspectMetrics($responseDto->metrics, $filters);
+        $agentAdminReadCacheService->write($cacheKey, $responseDto->metrics, $this->findInspectMetricsCacheSeconds());
+        return $responseDto;
+    }
+
+    /**
+     * The header of one agent conversation: identity, model and settings, the cost and the tokens of its tree, the
+     * state of its run, its task plan and how full its context is.
+     *
+     * @param AdminAgentConversationGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AdminAgentConversationGetResponseDto
+     * @throws BadRequestException
+     * @throws DBALException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}', requirements: ['aiConversationId' => '\d+'])]
+    #[Summary('AgentConversation Inspect Header')]
+    public function getInspectedAgentConversation(
+        AdminAgentConversationGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AdminAgentConversationGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $this->recordInspectOpen($conversation);
+        $responseDto = new AdminAgentConversationGetResponseDto();
+        $responseDto->header = $agentConversationInspectService->buildConversationHeader($conversation, true);
+        if (isset($conversation->accountId)) {
+            $responseDto->accountLabel = $this->findInspectAccountLabels([$conversation->accountId])[0] ?? null;
+        }
+        if (isset($conversation->agentSpaceId)) {
+            $responseDto->agentSpaceLabel = $this->findInspectAgentSpaceLabels([$conversation->agentSpaceId])[0] ?? null;
+        }
+        return $responseDto;
+    }
+
+    /**
+     * The turn trace of one agent conversation: a window of its turns with their steps.
+     *
+     * @param AdminAgentConversationTraceGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AdminAgentConversationTraceGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ORMException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/trace', requirements: ['aiConversationId' => '\d+'])]
+    #[Summary('AgentConversation Inspect Turn Trace')]
+    public function getInspectedAgentConversationTrace(
+        AdminAgentConversationTraceGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AdminAgentConversationTraceGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $options = AgentTraceOptions::of(
+            AgentTraceOptions::resolveDetailLevel($requestDto->detailLevel, $this->findInspectTraceDetailLevel()),
+            $requestDto->fromTurnNumber,
+            $requestDto->limit,
+            $requestDto->afterMessageIndex,
+            $requestDto->includeTruncated
+        );
+        $responseDto = new AdminAgentConversationTraceGetResponseDto();
+        $responseDto->trace = $agentConversationInspectService->buildTurnTraces($conversation, $options, true);
+        return $responseDto;
+    }
+
+    /**
+     * The delegation view of one agent conversation: its sub-agents with their runs and totals, its batches and the
+     * windows in which it waited for them.
+     *
+     * @param AdminAgentConversationGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AdminAgentConversationDelegationsGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/delegations', requirements: ['aiConversationId' => '\d+'])]
+    #[Summary('AgentConversation Inspect Delegations')]
+    public function getInspectedAgentConversationDelegations(
+        AdminAgentConversationGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AdminAgentConversationDelegationsGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $responseDto = new AdminAgentConversationDelegationsGetResponseDto();
+        $responseDto->delegationTree = $agentConversationInspectService->buildDelegationTree($conversation, $this->buildInspectTraceOptions(), true);
+        return $responseDto;
+    }
+
+    /**
+     * The recorded file changes of one agent conversation, oldest first.
+     *
+     * @param AdminAgentConversationGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AdminAgentConversationFileChangesGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/fileChanges', requirements: ['aiConversationId' => '\d+'])]
+    #[Summary('AgentConversation Inspect File Changes')]
+    public function getInspectedAgentConversationFileChanges(
+        AdminAgentConversationGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AdminAgentConversationFileChangesGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $responseDto = new AdminAgentConversationFileChangesGetResponseDto();
+        $responseDto->fileChanges = $agentConversationInspectService->findFileChanges($conversation, $this->buildInspectTraceOptions()->isDebug(), true);
+        return $responseDto;
+    }
+
+    /**
+     * One recorded file change of an agent conversation with its whole diff.
+     *
+     * @param AdminAgentConversationFileChangeDiffGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AIConversationFileChangeDiffGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/fileChanges/{fileChangeId}/diff', requirements: ['aiConversationId' => '\d+', 'fileChangeId' => '\d+'])]
+    #[Summary('AgentConversation Inspect FileChange Diff')]
+    public function getInspectedAgentConversationFileChangeDiff(
+        AdminAgentConversationFileChangeDiffGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AIConversationFileChangeDiffGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $fileChange = $agentConversationInspectService->findFileChange($requestDto->fileChangeId, true);
+        if ($fileChange === null || ($fileChange->aiConversationId ?? null) !== ($conversation->id ?? null)) {
+            throw new NotFoundException('The conversation holds no file change with this id.');
+        }
+        $responseDto = new AIConversationFileChangeDiffGetResponseDto();
+        $responseDto->fileChange = $agentConversationInspectService->buildTraceFileChange($fileChange, true);
+        $responseDto->diff = $agentConversationInspectService->readFileChangeDiff($fileChange);
+        return $responseDto;
+    }
+
+    /**
+     * The sandbox view of one agent conversation from what is stored: its shell commands and file changes in time
+     * order and the touched files by mount.
+     *
+     * @param AdminAgentConversationGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AdminAgentConversationSandboxGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/sandbox', requirements: ['aiConversationId' => '\d+'])]
+    #[Summary('AgentConversation Inspect Sandbox Chronicle')]
+    public function getInspectedAgentConversationSandbox(
+        AdminAgentConversationGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AdminAgentConversationSandboxGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $responseDto = new AdminAgentConversationSandboxGetResponseDto();
+        $responseDto->sandboxChronicle = $agentConversationInspectService->buildSandboxChronicle($conversation, $this->buildInspectTraceOptions(), true);
+        return $responseDto;
+    }
+
+    /**
+     * The compaction nodes of one agent conversation, in order, each with its summary.
+     *
+     * @param AdminAgentConversationGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AdminAgentConversationCompactionNodesGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/compactionNodes', requirements: ['aiConversationId' => '\d+'])]
+    #[Summary('AgentConversation Inspect Compaction Nodes')]
+    public function getInspectedAgentConversationCompactionNodes(
+        AdminAgentConversationGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AdminAgentConversationCompactionNodesGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $responseDto = new AdminAgentConversationCompactionNodesGetResponseDto();
+        $responseDto->compactionNodes = $agentConversationInspectService->findCompactionNodes($conversation, true);
+        return $responseDto;
+    }
+
+    /**
+     * What the model call that produced one message of an agent conversation was made of, and the compaction
+     * threshold of the conversation. Any message can be asked for.
+     *
+     * @param AdminAgentConversationMessageGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AIConversationMessageContextCompositionGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/messages/{messageId}/contextComposition', requirements: ['aiConversationId' => '\d+', 'messageId' => '\d+'])]
+    #[Summary('AgentConversation Inspect Message Context Composition')]
+    public function getInspectedAgentConversationMessageContextComposition(
+        AdminAgentConversationMessageGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AIConversationMessageContextCompositionGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $this->throwForbiddenUnlessInspectDebugLevel();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $contextComposition = $agentConversationInspectService->buildContextComposition($conversation, $requestDto->messageId, true);
+        $responseDto = new AIConversationMessageContextCompositionGetResponseDto();
+        $responseDto->messageId = $requestDto->messageId;
+        $responseDto->messageIndex = $contextComposition->messageIndex;
+        $responseDto->composition = $contextComposition->composition;
+        $responseDto->compactionThreshold = $contextComposition->compactionThreshold;
+        $responseDto->isReconstructed = $contextComposition->isReconstructed;
+        return $responseDto;
+    }
+
+    /**
+     * The payload of the model call that produced one message of an agent conversation: the stored one, else a
+     * rebuilt one.
+     *
+     * @param AdminAgentConversationMessageGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AIConversationMessageSentPayloadGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/messages/{messageId}/sentPayload', requirements: ['aiConversationId' => '\d+', 'messageId' => '\d+'])]
+    #[Summary('AgentConversation Inspect Message Sent Payload')]
+    public function getInspectedAgentConversationMessageSentPayload(
+        AdminAgentConversationMessageGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AIConversationMessageSentPayloadGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $this->throwForbiddenUnlessInspectDebugLevel();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $sentPayload = $agentConversationInspectService->buildSentPayload($conversation, $requestDto->messageId, true);
+        $responseDto = new AIConversationMessageSentPayloadGetResponseDto();
+        $responseDto->payload = $sentPayload->payload;
+        $responseDto->isStoredPayload = $sentPayload->isStoredPayload;
+        return $responseDto;
+    }
+
+    /**
+     * The whole stored result of one tool call of an agent conversation: the read behind a result the trace cut.
+     *
+     * @param AdminAgentConversationMessageGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AIConversationToolCallResultGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/toolCalls/{messageId}/result', requirements: ['aiConversationId' => '\d+', 'messageId' => '\d+'])]
+    #[Summary('AgentConversation Inspect ToolCall Result')]
+    public function getInspectedAgentConversationToolCallResult(
+        AdminAgentConversationMessageGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AIConversationToolCallResultGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $this->throwForbiddenUnlessInspectDebugLevel();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $responseDto = new AIConversationToolCallResultGetResponseDto();
+        $responseDto->messageId = $requestDto->messageId;
+        $responseDto->result = $agentConversationInspectService->readToolCallResult($conversation, $requestDto->messageId, true);
+        $responseDto->resultChars = mb_strlen($responseDto->result);
+        return $responseDto;
+    }
+
+    /**
+     * One message of an agent conversation with its whole text (the owner's message, a text of the assistant, a
+     * signal): the read behind a text the trace cut. Open at both levels, like the texts of the trace.
+     *
+     * @param AdminAgentConversationMessageGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AdminAgentConversationMessageTextGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ORMException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/messages/{messageId}/text', requirements: ['aiConversationId' => '\d+', 'messageId' => '\d+'])]
+    #[Summary('AgentConversation Inspect Message Text')]
+    public function getInspectedAgentConversationMessageText(
+        AdminAgentConversationMessageGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AdminAgentConversationMessageTextGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $options = $this->buildInspectTraceOptions();
+        // a truncated row is part of an admin's trace at the debug level only, so only there its text is read
+        $options->includeTruncated = $options->isDebug();
+        $responseDto = new AdminAgentConversationMessageTextGetResponseDto();
+        $responseDto->message = $agentConversationInspectService->readMessageWithWholeText($conversation, $requestDto->messageId, $options, true);
+        return $responseDto;
+    }
+
+    /**
+     * The conversation of an id inside the caller's scope; an unknown id and one outside the scope answer alike. The
+     * conversation of a sub-agent is inside the scope when it lies in it by its own account and space.
+     *
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @param int $aiConversationId
+     * @return AIConversation
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    protected function findInspectableConversation(AgentConversationInspectService $agentConversationInspectService, int $aiConversationId): AIConversation
+    {
+        $conversation = $agentConversationInspectService->findConversation($aiConversationId, true);
+        if ($conversation === null
+            || !$this->findInspectScope(null)->containsConversationOf($conversation->accountId ?? null, $conversation->agentSpaceId ?? null)) {
+            throw new NotFoundException('The conversation does not exist.');
+        }
+        return $conversation;
+    }
+
+    /**
+     * The filters of a list or metrics request, narrowed to the caller's scope.
+     *
+     * @param AdminAgentConversationsGetRequestDto $requestDto
+     * @param bool $withDefaultPeriod whether a request without a first day gets the default period (the metrics)
+     * @return AgentInspectFilters
+     * @throws BadRequestException a day that is no `YYYY-MM-DD`, an unknown segment
+     */
+    protected function buildInspectFilters(AdminAgentConversationsGetRequestDto $requestDto, bool $withDefaultPeriod): AgentInspectFilters
+    {
+        $filters = new AgentInspectFilters();
+        $firstDay = $this->parseInspectDay($requestDto->from);
+        $lastDay = $this->parseInspectDay($requestDto->to);
+        if ($withDefaultPeriod && $firstDay === null) {
+            $lastDay ??= $this->parseInspectDay(gmdate('Y-m-d'));
+            $firstDay = DateTime::fromTimestamp($lastDay->getTimestamp() - (self::INSPECT_METRICS_DEFAULT_PERIOD_DAYS - 1) * 86400);
+        }
+        if ($withDefaultPeriod && $lastDay === null) {
+            $lastDay = $this->parseInspectDay(gmdate('Y-m-d'));
+        }
+        $filters->activeFrom = $firstDay;
+        // the last day is inclusive: the period ends at the start of the day after
+        $filters->activeUntil = $lastDay !== null ? DateTime::fromTimestamp($lastDay->getTimestamp() + 86400) : null;
+        if ($filters->activeFrom !== null && $filters->activeUntil !== null && $filters->activeUntil->getTimestamp() <= $filters->activeFrom->getTimestamp()) {
+            throw new BadRequestException('The last day of the period lies before its first day.');
+        }
+        $filters->accountIds = $this->parseInspectIdList($requestDto->accountIds);
+        $filters->agentSpaceIds = $this->parseInspectIdList($requestDto->agentSpaceIds);
+        $filters->purposeName = $this->parseInspectText($requestDto->purposeName);
+        $runStates = array_values(array_filter(array_map('trim', explode(',', (string)$requestDto->runStates)), static fn (string $runState): bool => $runState !== ''));
+        $filters->runStates = $runStates !== [] ? $runStates : null;
+        $filters->origin = $this->parseInspectText($requestDto->origin);
+        $filters->modelName = $this->parseInspectText($requestDto->modelName);
+        $filters->toolName = $this->parseInspectText($requestDto->toolName);
+        $filters->loadedSkillName = $this->parseInspectText($requestDto->loadedSkillName);
+        $filters->minimumCostInUSD = $requestDto->minimumCostInUSD;
+        $filters->searchTerm = $this->parseInspectText($requestDto->search);
+        $segment = $this->parseInspectText($requestDto->segment) ?? AgentInspectFilters::SEGMENT_ALL;
+        if (!in_array($segment, AgentInspectFilters::SEGMENTS, true)) {
+            throw new BadRequestException('Unknown segment: one of ' . implode(', ', AgentInspectFilters::SEGMENTS) . ' is expected.');
+        }
+        $filters->segment = $segment;
+        $sortOrder = $this->parseInspectText($requestDto->sortBy) ?? AgentInspectFilters::SORT_LAST_ACTIVITY;
+        if (!in_array($sortOrder, AgentInspectFilters::SORT_ORDERS, true)) {
+            throw new BadRequestException('Unknown order: one of ' . implode(', ', AgentInspectFilters::SORT_ORDERS) . ' is expected.');
+        }
+        $filters->sortOrder = $sortOrder;
+        // the population of every admin figure: this environment, evaluation runs only when asked for
+        $filters->includesEvalRuns = $requestDto->includeEvalRuns;
+        $filters->environment = AIConversationsService::currentEnvironment();
+        $this->findInspectScope($requestDto)->applyToFilters($filters);
+        return $filters;
+    }
+
+    /**
+     * The cost of the metrics strip: without a narrowing filter the one cost figure of the period, read by the same
+     * method as the control-panel statistics ({@see AgentControlPanelStatisticsService::findPeriodCost()}, with the
+     * application's usage log of {@see self::findAIUsagePerBucketOfInspectMetrics()}), so both screens answer the same
+     * number for the same window; the average follows. A narrowed list keeps the cost of the selected conversations'
+     * trees ({@see AgentInspectMetrics::COST_SOURCE_CONVERSATION_TREES}): the usage log knows no list filter.
+     *
+     * @param AgentInspectMetrics $agentInspectMetrics
+     * @param AgentInspectFilters $filters
+     * @return void
+     * @throws DBALException
+     */
+    protected function applyPeriodCostToInspectMetrics(AgentInspectMetrics $agentInspectMetrics, AgentInspectFilters $filters): void
+    {
+        if ($this->isInspectListNarrowedBeyondThePopulation($filters) || $filters->activeFrom === null || $filters->activeUntil === null) {
+            $agentInspectMetrics->costSource = AgentInspectMetrics::COST_SOURCE_CONVERSATION_TREES;
+            return;
+        }
+        /** @var AgentControlPanelStatisticsService $agentControlPanelStatisticsService */
+        $agentControlPanelStatisticsService = DDDService::instance()->getService(AgentControlPanelStatisticsService::class);
+        $population = AgentConversationPopulation::of($filters->environment, $filters->includesEvalRuns);
+        $periodCost = $this->findPeriodCostOfInspectWindow($agentControlPanelStatisticsService, $population, $filters->activeFrom, $filters->activeUntil);
+        $previousCostInUSD = null;
+        if ($agentInspectMetrics->previousActiveFrom !== null && $agentInspectMetrics->previousActiveUntil !== null) {
+            $previousCostInUSD = $this->findPeriodCostOfInspectWindow(
+                $agentControlPanelStatisticsService,
+                $population,
+                $agentInspectMetrics->previousActiveFrom,
+                $agentInspectMetrics->previousActiveUntil
+            )->costInUSD;
+        }
+        $agentInspectMetrics->costInUSD = AgentInspectMetric::of($periodCost->costInUSD, $previousCostInUSD);
+        $agentInspectMetrics->costSource = $periodCost->costSource;
+        $agentInspectMetrics->costDataAvailableFrom = $periodCost->costDataAvailableFrom;
+        $conversationCount = $agentInspectMetrics->conversationCount->value ?? null;
+        $previousConversationCount = $agentInspectMetrics->conversationCount->previousValue ?? null;
+        $agentInspectMetrics->averageCostInUSD = AgentInspectMetric::of(
+            $periodCost->costInUSD !== null && $conversationCount > 0 ? round($periodCost->costInUSD / $conversationCount, 6) : null,
+            $previousCostInUSD !== null && $previousConversationCount > 0 ? round($previousCostInUSD / $previousConversationCount, 6) : null
+        );
+    }
+
+    /**
+     * The period cost of a window of the strip (`$until` is exclusive, the statistics' end inclusive).
+     *
+     * @param AgentControlPanelStatisticsService $agentControlPanelStatisticsService
+     * @param AgentConversationPopulation $population
+     * @param DateTime $from
+     * @param DateTime $until
+     * @return AgentPeriodCost
+     * @throws DBALException
+     */
+    protected function findPeriodCostOfInspectWindow(
+        AgentControlPanelStatisticsService $agentControlPanelStatisticsService,
+        AgentConversationPopulation $population,
+        DateTime $from,
+        DateTime $until
+    ): AgentPeriodCost {
+        $to = (clone $until)->modify('-1 second');
+        return $agentControlPanelStatisticsService->findPeriodCost($from, $to, $population, $this->findAIUsagePerBucketOfInspectMetrics($from, $to));
+    }
+
+    /**
+     * Override point: the application's usage log of a window of the metrics strip — the same answer as the control
+     * panel's `findAIUsagePerBucket()` of that window (granularity `DAY`). Default: empty, the cost comes from the
+     * message rows, as the control panel's does without a usage log.
+     *
+     * @param DateTime $from
+     * @param DateTime $to the end of the window (inclusive)
+     * @return AgentAIUsagePerBucket
+     */
+    protected function findAIUsagePerBucketOfInspectMetrics(DateTime $from, DateTime $to): AgentAIUsagePerBucket
+    {
+        return new AgentAIUsagePerBucket();
+    }
+
+    /**
+     * Whether a list filter beyond the period and the population (environment, evaluation runs) and the segment ALL
+     * narrows the list: then the period cost of the population is not the cost of the list.
+     *
+     * @param AgentInspectFilters $filters
+     * @return bool
+     */
+    protected function isInspectListNarrowedBeyondThePopulation(AgentInspectFilters $filters): bool
+    {
+        return $filters->accountIds !== null
+            || $filters->agentSpaceIds !== null
+            || !$filters->includesAccountLevelConversations
+            || $filters->purposeName !== null
+            || $filters->runStates !== null
+            || $filters->origin !== null
+            || $filters->modelName !== null
+            || $filters->toolName !== null
+            || $filters->loadedSkillName !== null
+            || $filters->minimumCostInUSD !== null
+            || ($filters->searchTerm !== null && trim($filters->searchTerm) !== '')
+            || $filters->segment !== AgentInspectFilters::SEGMENT_ALL;
+    }
+
+    /**
+     * For how many seconds the metrics of a period and a set of filters are served from the cache. Default:
+     * {@see AgentAdminReadCacheService::FIGURES_TTL_SECONDS}; 0 = every request reads the tables.
+     *
+     * @return int
+     */
+    protected function findInspectMetricsCacheSeconds(): int
+    {
+        return AgentAdminReadCacheService::FIGURES_TTL_SECONDS;
+    }
+
+    /**
+     * The cache key of the metrics of a set of filters: every filter, the period to the second.
+     *
+     * @param AgentInspectFilters $filters
+     * @return string
+     */
+    protected function buildInspectMetricsCacheKey(AgentInspectFilters $filters, string $figuresName = 'inspect.metrics'): string
+    {
+        $filterValues = [];
+        foreach (get_object_vars($filters) as $filterName => $filterValue) {
+            $filterValues[$filterName] = $filterValue instanceof \DateTimeInterface ? $filterValue->format('Y-m-d H:i:s') : $filterValue;
+        }
+        return AgentAdminReadCacheService::buildCacheKey($figuresName, $filterValues);
+    }
+
+    /**
+     * How many conversations each segment of the list holds under the list's filters of the request (its period as the
+     * list reads it), cached like the metrics.
+     *
+     * @param AdminAgentConversationsGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AgentInspectSegmentCount[]
+     * @throws BadRequestException
+     * @throws DBALException
+     */
+    protected function findInspectSegmentCounts(
+        AdminAgentConversationsGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): array {
+        $listFilters = $this->buildInspectFilters($requestDto, false);
+        // the segment and the order do not change a count: one cache entry serves every segment and order
+        $listFilters->segment = AgentInspectFilters::SEGMENT_ALL;
+        $listFilters->sortOrder = AgentInspectFilters::SORT_LAST_ACTIVITY;
+        $cacheKey = $this->buildInspectMetricsCacheKey($listFilters, 'inspect.segmentCounts');
+        /** @var AgentAdminReadCacheService $agentAdminReadCacheService */
+        $agentAdminReadCacheService = DDDService::instance()->getService(AgentAdminReadCacheService::class);
+        $cachedSegmentCounts = $this->findInspectMetricsCacheSeconds() > 0 ? $agentAdminReadCacheService->read($cacheKey) : null;
+        if (is_array($cachedSegmentCounts) && array_filter($cachedSegmentCounts, static fn (mixed $segmentCount): bool => !$segmentCount instanceof AgentInspectSegmentCount) === []) {
+            return $cachedSegmentCounts;
+        }
+        $segmentCounts = $agentConversationInspectService->countInspectedConversationsBySegment($listFilters);
+        $agentAdminReadCacheService->write($cacheKey, $segmentCounts, $this->findInspectMetricsCacheSeconds());
+        return $segmentCounts;
+    }
+
+    /**
+     * Refuses the reads that exist at the DEBUG level only (the context composition, the sent payload, the whole
+     * result of a tool call) for an inspector who reads the STEPS level ({@see self::findInspectTraceDetailLevel()}).
+     *
+     * @return void
+     * @throws ForbiddenException
+     */
+    protected function throwForbiddenUnlessInspectDebugLevel(): void
+    {
+        if (!$this->buildInspectTraceOptions()->isDebug()) {
+            throw new ForbiddenException('This view needs the debug level of the inspection.');
+        }
+    }
+
+    /** @return AgentTraceOptions The options of the views beside the trace, at the inspector's level */
+    protected function buildInspectTraceOptions(): AgentTraceOptions
+    {
+        return AgentTraceOptions::of($this->findInspectTraceDetailLevel());
+    }
+
+    /**
+     * @param string|null $day `YYYY-MM-DD`
+     * @return DateTime|null the start of the day in UTC; null for no value
+     * @throws BadRequestException
+     */
+    protected function parseInspectDay(?string $day): ?DateTime
+    {
+        $day = $day !== null ? trim($day) : '';
+        if ($day === '') {
+            return null;
+        }
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $day, $dayParts) !== 1 || !checkdate((int)$dayParts[2], (int)$dayParts[3], (int)$dayParts[1])) {
+            throw new BadRequestException('A day is expected as YYYY-MM-DD.');
+        }
+        return DateTime::fromTimestamp((int)gmmktime(0, 0, 0, (int)$dayParts[2], (int)$dayParts[3], (int)$dayParts[1]));
+    }
+
+    /**
+     * @param string|null $idList ids separated by commas
+     * @return int[]|null null for no value
+     * @throws BadRequestException
+     */
+    protected function parseInspectIdList(?string $idList): ?array
+    {
+        $idList = $idList !== null ? trim($idList) : '';
+        if ($idList === '') {
+            return null;
+        }
+        $ids = [];
+        foreach (explode(',', $idList) as $idText) {
+            $idText = trim($idText);
+            if ($idText === '') {
+                continue;
+            }
+            if (!ctype_digit($idText) || strlen($idText) > 18) {
+                throw new BadRequestException('Ids are expected as whole numbers separated by commas.');
+            }
+            $ids[] = (int)$idText;
+        }
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * @param string|null $text
+     * @return string|null the trimmed text; null for no value
+     */
+    protected function parseInspectText(?string $text): ?string
+    {
+        $text = $text !== null ? trim($text) : '';
+        return $text !== '' ? $text : null;
+    }
+}

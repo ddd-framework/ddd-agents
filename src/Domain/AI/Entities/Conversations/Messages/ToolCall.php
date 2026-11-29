@@ -551,6 +551,14 @@ class ToolCall extends ValueObject
      */
     public ?AIUsageBookedCosts $executionCosts = null;
 
+    /**
+     * The records this call created, changed or deleted, each field with its value before and after the call —
+     * captured from the call's own write statements while a WRITE or DELETE tool ran
+     * ({@see \DDD\Domain\AI\Repo\DB\Conversations\RecordChanges\AgentToolCallRecordChangeCapture}). Null for a read, a
+     * call held for the owner's approval and a call that wrote nothing the capture could read.
+     */
+    public ?ToolCallRecordChanges $recordChanges = null;
+
     /** The decoded result of {@see getDecodedResult()}, for the `$result` string it was decoded from. */
     #[HidePropertyOnSystemSerialization]
     protected ?ToolCallDecodedResult $decodedResultMemo = null;

@@ -16,4 +16,8 @@ class AIConversationMessageSentPayloadGetResponseDto extends RestResponseDto
     /** @var array<string, mixed> The fully-reconstructed outgoing request payload (redacted secrets), as sent. */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public array $payload = [];
+
+    /** @var bool Whether the payload is the stored one (false: rebuilt from the stored rows, it may differ from what was sent) */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public bool $isStoredPayload = false;
 }

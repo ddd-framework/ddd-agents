@@ -1,4 +1,5 @@
 ---
+preloadedOnImagePlaceholder: true
 decisionCriteria: "A placeholder line `[image <id>, … — no longer attached …]` stands where a picture of an earlier tool result was, and you must look at that picture again."
 shortDescription: "see again a picture of an earlier tool result that is no longer attached"
 description: >-

@@ -31,6 +31,7 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetRowChangeSign
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\Bindings\ComposedViewToolCallResult;
 use DDD\Domain\AI\Exceptions\Conversations\MessageIndexLockUnavailableException;
 use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
+use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulationScope;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentToolResponseSamples;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentToolResponseStats;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -67,6 +68,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\DelegationResults;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecord;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecords;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRun;
+use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRunTokens;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessages;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use DDD\Domain\AI\MessageHandlers\AIConversationMessageEmbeddingMessage;
@@ -118,11 +120,34 @@ class AIConversationMessagesService extends EntitiesService
      * set. Throws while those generated columns are not applied on the database yet — the
      * controller maps that to `toolResponseDataAvailable = false`.
      *
+     * @param AgentConversationPopulationScope|null $populationScope Only the calls of the conversations of this scope;
+     * null = every call of the table.
      * @throws \Doctrine\DBAL\Exception
      */
-    public function findToolResponseStats(DateTime $from, DateTime $to): AgentToolResponseStats
+    public function findToolResponseStats(DateTime $from, DateTime $to, ?AgentConversationPopulationScope $populationScope = null): AgentToolResponseStats
     {
-        return $this->getEntityRepoClassInstance()->findToolResponseStats($from, $to);
+        return $this->getEntityRepoClassInstance()->findToolResponseStats($from, $to, $populationScope);
+    }
+
+    /**
+     * The nearest-rank percentile of the result length per tool over a range of days
+     * ({@see \DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage::findToolResultCharsPercentileByToolName()}).
+     *
+     * @param DateTime $from
+     * @param DateTime $to
+     * @param int $percentile 1–100
+     * @param AgentConversationPopulationScope|null $populationScope Only the calls of the conversations of this scope;
+     * null = every call of the table.
+     * @return array<string, int> tool name => result length in characters
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function findToolResultCharsPercentileByToolName(
+        DateTime $from,
+        DateTime $to,
+        int $percentile = 95,
+        ?AgentConversationPopulationScope $populationScope = null
+    ): array {
+        return $this->getEntityRepoClassInstance()->findToolResultCharsPercentileByToolName($from, $to, $percentile, $populationScope);
     }
 
     /**
@@ -680,6 +705,33 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
+     * The tokens of a conversation as stored — the sums of every row's `inputTokens`, `outputTokens` and
+     * `cachedInputTokens`, compacted or truncated rows included. Read where {@see findTotalCostInUsdOfConversation()}
+     * is read, for the same reason: a sub-agent's run end stamps its own tokens beside its cost. A conversation never
+     * stored reads its loaded rows.
+     *
+     * @param AIConversation $conversation
+     * @return DelegationSubAgentRunTokens
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function findTotalTokensOfConversation(AIConversation $conversation): DelegationSubAgentRunTokens
+    {
+        if (!isset($conversation->id)) {
+            return DelegationSubAgentRunTokens::ofLoadedMessages($conversation->messages ?? null);
+        }
+        $tokenSums = EntityManagerFactory::getInstance()->getConnection()->fetchAssociative(
+            'SELECT COALESCE(SUM(`message`.`inputTokens`), 0) AS `inputTokens`, COALESCE(SUM(`message`.`outputTokens`), 0) AS `outputTokens`,'
+            . ' COALESCE(SUM(`message`.`cachedInputTokens`), 0) AS `cachedInputTokens`'
+            . ' FROM `' . DBAIConversationMessageModel::getTableName() . '` `message` WHERE `message`.`aiConversationId` = :conversationId',
+            ['conversationId' => (int)$conversation->id]
+        );
+        if ($tokenSums === false) {
+            return DelegationSubAgentRunTokens::of(0, 0, 0);
+        }
+        return DelegationSubAgentRunTokens::of((int)$tokenSums['inputTokens'], (int)$tokenSums['outputTokens'], (int)$tokenSums['cachedInputTokens']);
+    }
+
+    /**
      * The orchestrator's message into its sub-agent's child: ONE `ORCHESTRATOR_MESSAGE` signal row,
      * appended above the child's persisted newest row and written WAITING ({@see persistSignalWaitingForRunningTurn()}),
      * never merged into another waiting row — two messages are two rows. A running child takes it at its next model call;
@@ -843,7 +895,9 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /** @var string[] the fields of a run its end writes ({@see writeSubAgentRunEnded()}) */
-    protected const array SUB_AGENT_RUN_END_FIELD_NAMES = ['status', 'finishedAt', 'verdict', 'failureReason', 'failureDetail', 'costInUsd'];
+    protected const array SUB_AGENT_RUN_END_FIELD_NAMES = [
+        'status', 'finishedAt', 'verdict', 'failureReason', 'failureDetail', 'costInUsd', 'inputTokens', 'outputTokens', 'cachedInputTokens',
+    ];
 
     /** The guard every run writer shares: the row's sub-agent record is on run `:runNumber` (bound as text). */
     protected static function buildSubAgentCurrentRunCondition(): string
@@ -3977,6 +4031,136 @@ class AIConversationMessagesService extends EntitiesService
         }
         $this->aiTrace('turn.terminal.runEndNotificationsMarkedRead', ['conversationId' => $conversation->id, 'messageIds' => $waitingNotificationIds, 'marked' => $markedCount]);
         return $markedCount;
+    }
+
+    /**
+     * The tool calls a turn the owner stopped left without an outcome
+     * ({@see AIConversationRunClaimsService::stopLiveTurn()}), ended inside the caller's open transaction: every call row
+     * of the conversation whose `toolCall.status` is still PENDING or RUNNING moves to CANCELLED, and a call other than
+     * `delegate` takes `$resultText` as its result — the answer the model reads for that call from then on (a `delegate`
+     * call's answer is rendered from its sub-agent record, which the stop ends on its own). Two guarded statements that
+     * touch nothing else of the JSON. A call row is written before its call executes, so the next model call would
+     * otherwise read an empty answer for it, and a row still PENDING or RUNNING without a run reads as a defect of the
+     * conversation. Every row of the conversation is covered, not only the newest turn's: the caller holds the
+     * conversation row and has ended its run, so no call of it can still be awaited.
+     *
+     * The outcome a call writes after this is refused: a fork-join child's outcome write is guarded on RUNNING and its
+     * lease ({@see writeToolCallOutcomeIfLeaseHeld()}), the row write of the worker that drove the turn on its run claim
+     * ({@see openClaimFencedWrite()}). The call itself is not interrupted: what it already did outside the conversation
+     * stays done. Returns how many call rows were ended.
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function cancelUnresolvedToolCalls(AIConversation $conversation, string $resultText): int
+    {
+        if (!isset($conversation->id)) {
+            return 0;
+        }
+        $sqlDialect = EntityManagerFactory::getDialect();
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $messageTableName = DBAIConversationMessageModel::getTableName();
+        $unresolvedCallCondition = ' WHERE `aiConversationId` = :conversationId AND `truncatedAt` IS NULL AND `toolCall` IS NOT NULL'
+            . ' AND ' . $sqlDialect->jsonFieldText('`toolCall`', 'status') . ' IN (:pending, :running)';
+        $parameters = [
+            'cancelled' => AIConversationMessage::STATUS_CANCELLED,
+            'conversationId' => $conversation->id,
+            'pending' => AIConversationMessage::STATUS_PENDING,
+            'running' => AIConversationMessage::STATUS_RUNNING,
+        ];
+        $statusAndResultWriteSql = $sqlDialect->jsonUpdate('`toolCall`')
+            ->set(JsonPath::fromKeys('status'), ':cancelled', JsonValueKind::TEXT)
+            ->set(JsonPath::fromKeys('result'), ':resultText', JsonValueKind::TEXT)
+            ->toSql();
+        $endedCallCount = (int)$connection->executeStatement(
+            "UPDATE `{$messageTableName}` SET `toolCall` = {$statusAndResultWriteSql}" . $unresolvedCallCondition
+            . ' AND ' . $sqlDialect->jsonFieldText('`toolCall`', 'name') . ' <> :delegateName',
+            $parameters + ['resultText' => $resultText, 'delegateName' => DelegateTool::NAME]
+        );
+        // what is still unresolved now is a `delegate` call (or a call without a name): the status alone
+        $statusWriteSql = $sqlDialect->jsonUpdate('`toolCall`')->set(JsonPath::fromKeys('status'), ':cancelled', JsonValueKind::TEXT)->toSql();
+        $endedCallCount += (int)$connection->executeStatement(
+            "UPDATE `{$messageTableName}` SET `toolCall` = {$statusWriteSql}" . $unresolvedCallCondition,
+            $parameters
+        );
+        return $endedCallCount;
+    }
+
+    /**
+     * The signals still WAITING for the running turn when the owner stopped it
+     * ({@see AIConversationRunClaimsService::stopLiveTurn()}) are marked read where they stand, inside the caller's open
+     * transaction: a click or a confirmation of the owner the turn never read, a run end of a sub-agent, every other
+     * source a running turn takes over ({@see ConversationSignalSources::getValuesPickedUpByRunningTurn()}). What a turn
+     * that ends on its terminal report does with its run-end notifications
+     * ({@see markWaitingSubAgentRunEndNotificationsReadAtTerminalTurnEnd()}), for every such source: the rows stay
+     * model-visible at their own index, below the final row of the stop, and none of them is handed to a later turn as
+     * new input — a confirmation given before the stop must not start the stopped work in the owner's next turn — or
+     * counts as a turn still underway. The run end that does not resume the conversation
+     * ({@see AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME}) keeps waiting: it was written for
+     * the next turn the owner starts. One guarded statement; the loaded copies of the caller are not touched. Returns how
+     * many rows were marked.
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function markSignalsWaitingForRunningTurnReadOfStoppedTurn(AIConversation $conversation): int
+    {
+        if (!isset($conversation->id)) {
+            return 0;
+        }
+        return (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
+            'UPDATE `' . DBAIConversationMessageModel::getTableName() . '` SET `status` = :completed'
+            . ' WHERE `aiConversationId` = :conversationId AND `messageType` = :signalType AND `signalSource` IN (:signalSources)'
+            . ' AND `signalSource` <> :withoutResume AND `status` = :pending AND `truncatedAt` IS NULL',
+            [
+                'completed' => AIConversationMessage::STATUS_COMPLETED,
+                'conversationId' => $conversation->id,
+                'signalType' => AIConversationMessage::MESSAGE_SIGNAL,
+                'signalSources' => ConversationSignalSources::getValuesPickedUpByRunningTurn(),
+                'withoutResume' => AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME,
+                'pending' => AIConversationMessage::STATUS_PENDING,
+            ],
+            ['signalSources' => ArrayParameterType::STRING]
+        );
+    }
+
+    /**
+     * The final row of a turn the owner stopped ({@see AIConversationRunClaimsService::stopLiveTurn()}): ONE assistant
+     * text the platform writes in the agent's name, stored above the newest stored row. An assistant text at the tail is
+     * what every reader of "is a turn owed" takes for an ended turn (the tail walks of
+     * {@see AIConversationMessages}, the lost-resume selector, the cancel guard, a client's activity display), so the
+     * stopped turn is never driven again and the model reads at its next call that the turn before was stopped. The row
+     * carries the marker {@see AIConversationMessage::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER}: the durable fact "this turn
+     * was stopped" ({@see AIConversationRunClaimsService::wasTurnStoppedByOwnerBetweenMessageIndexes()}).
+     *
+     * Written by a process that does not drive the turn ({@see persistInboundRowIndexSafe()}), inside the caller's open
+     * transaction when it has one, without the rights of the signed-in account (the caller decided who may stop). The row
+     * carries no capability set and is not added to the caller's loaded message set — a caller that goes on with the
+     * conversation loads its rows again. Null for a conversation that is not stored.
+     *
+     * @throws MessageIndexLockUnavailableException
+     * @throws UniqueConstraintViolationException the index stayed taken on every attempt
+     */
+    public function persistTurnStoppedByOwnerText(AIConversation $conversation, string $stoppedText): ?AIConversationMessage
+    {
+        if (!isset($conversation->id)) {
+            return null;
+        }
+        $stoppedTextMessage = AIConversationMessage::newInstance();
+        $stoppedTextMessage->aiConversationId = $conversation->id;
+        $stoppedTextMessage->role = AIConversationMessage::ROLE_ASSISTANT;
+        $stoppedTextMessage->authorType = AIConversationMessage::AUTHOR_ASSISTANT;
+        $stoppedTextMessage->messageType = AIConversationMessage::MESSAGE_TEXT;
+        $stoppedTextMessage->signalSource = AIConversationMessage::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER;
+        $stoppedTextMessage->message = $stoppedText;
+        if (!isset($stoppedTextMessage->getChangeHistory()->createdTime)) {
+            $stoppedTextMessage->getChangeHistory()->createdTime = new DateTime();
+        }
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $this->persistInboundRowIndexSafe($conversation, $stoppedTextMessage);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $stoppedTextMessage;
     }
 
     /**

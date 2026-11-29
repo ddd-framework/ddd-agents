@@ -28,6 +28,13 @@ import {
   type StartedConversation,
   type StartedPurposeConversation,
 } from "../../contract/conversation";
+import type {
+  ConversationContextComposition,
+  ConversationFileChangeDiff,
+  ConversationTurnStop,
+  ConversationTurnTraces,
+  ConversationTurnTracesOptions,
+} from "../../contract/conversation-trace";
 import { type AgentUIState, createAgentUIClientId } from "../../ui/agent-ui-state";
 import type { AgentUIClientBinding } from "../../ui/AgentUIClient";
 import type { ClientToolAnswer } from "../../ui/client-tools";
@@ -52,6 +59,13 @@ import {
   mapWireSelectableModel,
   readWireSetElements,
 } from "./agents-http-mappers";
+import { mapWireContextComposition, mapWireFileChangeDiff, mapWireTurnStop, mapWireTurnTraces } from "./agents-http-trace-mappers";
+import type {
+  WireContextCompositionResponse,
+  WireFileChangeDiffResponse,
+  WireTurnStopResponse,
+  WireTurnTracesResponse,
+} from "./agents-http-trace-wire";
 import type { AccountRealtimeRead } from "../../ui/account-realtime";
 import type {
   WireAccountRealtimeMessagesResponse,
@@ -378,6 +392,41 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
   composeSentMessageText = (text: string, attachments: ConversationAttachmentReference[] | undefined): string =>
     composeAttachmentMessageText(text, attachments);
 
+  /** The turn traces (`AgentConversationTraceTrait`): the window or the changed turns the options name. */
+  getTurnTraces = async (conversationId: number, options: ConversationTurnTracesOptions = {}): Promise<ConversationTurnTraces> => {
+    const response = await this.request<WireTurnTracesResponse>({
+      operation: "getTurnTraces",
+      method: "GET",
+      path: `/${conversationId}/trace`,
+      query: {
+        detailLevel: options.level,
+        fromTurnNumber: options.fromTurnNumber,
+        limit: options.limit,
+        afterMessageIndex: options.afterMessageIndex,
+      },
+    });
+    return mapWireTurnTraces(response);
+  };
+
+  getMessageContextComposition = async (conversationId: number, messageId: number): Promise<ConversationContextComposition> => {
+    const response = await this.request<WireContextCompositionResponse>({
+      operation: "getMessageContextComposition",
+      method: "GET",
+      path: `/${conversationId}/messages/${messageId}/contextComposition`,
+    });
+    const composition = mapWireContextComposition(response);
+    return composition.messageId === null ? { ...composition, messageId } : composition;
+  };
+
+  getFileChangeDiff = async (fileChangeId: number): Promise<ConversationFileChangeDiff> => {
+    const response = await this.request<WireFileChangeDiffResponse>({
+      operation: "getFileChangeDiff",
+      method: "GET",
+      path: `/fileChanges/${fileChangeId}/diff`,
+    });
+    return mapWireFileChangeDiff(response, fileChangeId);
+  };
+
   // ── Writes ────────────────────────────────────────────────────────────────────────────────────────────────────
 
   startConversation = async (request: Parameters<AgentsConversationClient["startConversation"]>[0]): Promise<StartedConversation> => {
@@ -467,6 +516,12 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       method: "POST",
       path: `/${conversationId}/retry`,
     });
+  };
+
+  /** Stops the running turn (the conversation stays open); the run status follows through the live updates. */
+  stopTurn = async (conversationId: number): Promise<ConversationTurnStop> => {
+    const response = await this.request<WireTurnStopResponse>({ operation: "stopTurn", method: "POST", path: `/${conversationId}/stop` });
+    return mapWireTurnStop(response);
   };
 
   renameConversation = async (conversationId: number, title: string): Promise<AgentsConversation> => {

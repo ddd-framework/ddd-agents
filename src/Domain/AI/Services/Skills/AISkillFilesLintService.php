@@ -184,7 +184,9 @@ class AISkillFilesLintService extends Service
     /**
      * The naming problems of the effective binding: the binding names an id instead of a class, a package id of the
      * wrong form or provider, a package one skill binds without that skill's words, a right of a skill that a bound
-     * package does not require. Allow-list entries without a problem are reported too.
+     * package does not require although every skill binding the package carries it (a package that a skill without
+     * the right binds too is reachable without it anyway: {@see isPackageOfferedWithoutRight()}). Allow-list entries
+     * without a problem are reported too.
      *
      * @return string[]
      */
@@ -239,12 +241,22 @@ class AISkillFilesLintService extends Service
                 $problems[] = "skill binding: $packageIdProblem ($packageClass)";
             }
             $requiredRightNamesOfPackage = MCPPackage::findRequiredAccountRightNamesOfClass($packageClass);
+            $requiredRightNamesBySkillName = [];
             foreach ($skillNames as $skillName) {
                 $aISkill = $aISkillsService->getAISkillByName($skillName);
-                foreach ($aISkill !== null ? $aISkill->requiredAccountRights : [] as $requiredRightName) {
-                    if (!in_array($requiredRightName, $requiredRightNamesOfPackage, true)) {
-                        $problems[] = "skill binding: '$skillName' requires the right '$requiredRightName', which its package $packageClass does not require (#[MCPRequiresAccountRights]): the tools would run without it";
+                $requiredRightNamesBySkillName[$skillName] = $aISkill !== null ? $aISkill->requiredAccountRights : [];
+            }
+            foreach ($skillNames as $skillName) {
+                foreach ($requiredRightNamesBySkillName[$skillName] as $requiredRightName) {
+                    if (in_array($requiredRightName, $requiredRightNamesOfPackage, true)) {
+                        continue;
                     }
+                    if (static::isPackageOfferedWithoutRight($requiredRightName, $requiredRightNamesBySkillName)) {
+                        // another skill offers the same tools without this right: the right never guarded them, on
+                        // this skill it only filters the offer
+                        continue;
+                    }
+                    $problems[] = "skill binding: '$skillName' requires the right '$requiredRightName', which its package $packageClass does not require (#[MCPRequiresAccountRights]) and which every skill binding it carries: the tools would run without it";
                 }
             }
         }
@@ -254,6 +266,23 @@ class AISkillFilesLintService extends Service
             }
         }
         return $problems;
+    }
+
+    /**
+     * True when one of the skills binding a package does not require `$requiredRightName`: the package's tools are
+     * then reachable without the right, so the right on the other skills is an offer filter and the package need not
+     * require it. A package bound only by skills that carry the right must require it itself.
+     *
+     * @param array<string, string[]> $requiredRightNamesBySkillName the rights of every skill binding the package
+     */
+    public static function isPackageOfferedWithoutRight(string $requiredRightName, array $requiredRightNamesBySkillName): bool
+    {
+        foreach ($requiredRightNamesBySkillName as $requiredRightNamesOfSkill) {
+            if (!in_array($requiredRightName, $requiredRightNamesOfSkill, true)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -410,6 +439,49 @@ class AISkillFilesLintService extends Service
         foreach ($packageClassesByToolName as $toolName => $packageClassSet) {
             if (count($packageClassSet) > 1) {
                 $problems[] = "tool name '$toolName' is provided by more than one package: " . implode(', ', array_keys($packageClassSet));
+            }
+        }
+        return array_merge($problems, $this->findBaseSkillProblems($packageClassesBySkillName));
+    }
+
+    /**
+     * The problems of the base skills (`AI.baseSkills`): a configured name that is no registered skill or is a
+     * sub-skill (it would never be loaded), and a package of a base skill that another skill binds as well (its tools
+     * are loaded in every conversation already).
+     *
+     * @param array<string, string[]> $packageClassesBySkillName the effective binding
+     * @param AISkillsService|null $aISkillsService the skills service to read (default: the container's)
+     * @return string[]
+     */
+    public function findBaseSkillProblems(array $packageClassesBySkillName, ?AISkillsService $aISkillsService = null): array
+    {
+        /** @var AISkillsService $aISkillsService */
+        $aISkillsService ??= DDDService::instance()->getService(AISkillsService::class);
+        $problems = [];
+        $baseSkillNamesByPackageClass = [];
+        foreach ($aISkillsService->getConfiguredBaseSkillNames() as $configuredBaseSkillName) {
+            if (!isset($packageClassesBySkillName[$configuredBaseSkillName])) {
+                $problems[] = "base skill '$configuredBaseSkillName' (" . AISkillsService::CONFIG_BASE_SKILLS . ') is not in the skill binding';
+                continue;
+            }
+            $aISkill = $aISkillsService->getAISkillByName($configuredBaseSkillName);
+            if ($aISkill === null) {
+                continue; // reported as a binding without a skill file
+            }
+            if ($aISkill->isSubSkill) {
+                $problems[] = "base skill '$configuredBaseSkillName' is a sub-skill: a base skill is a root";
+                continue;
+            }
+            foreach ($packageClassesBySkillName[$configuredBaseSkillName] as $packageClass) {
+                $baseSkillNamesByPackageClass[$packageClass] = $configuredBaseSkillName;
+            }
+        }
+        foreach ($packageClassesBySkillName as $skillName => $packageClasses) {
+            foreach ($packageClasses as $packageClass) {
+                $baseSkillName = $baseSkillNamesByPackageClass[$packageClass] ?? null;
+                if ($baseSkillName !== null && $baseSkillName !== (string)$skillName) {
+                    $problems[] = "skill binding: '$skillName' binds $packageClass, which the base skill '$baseSkillName' loads in every conversation already; remove it from '$skillName'";
+                }
             }
         }
         return $problems;

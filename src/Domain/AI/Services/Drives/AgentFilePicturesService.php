@@ -58,7 +58,7 @@ class AgentFilePicturesService extends Service
         $fileFlowDecision = $this->requireFlowToModel($fileFacts);
         if (!$fileFacts->isImage()) {
             throw new BadRequestException(sprintf(
-                '%s is no picture (%s). Read a document with readDriveDocument.',
+                '%s is no picture (%s). Read a document with readDocument.',
                 $fileReference->toString(),
                 $fileFacts->contentType ?? strtolower($fileFacts->family)
             ));

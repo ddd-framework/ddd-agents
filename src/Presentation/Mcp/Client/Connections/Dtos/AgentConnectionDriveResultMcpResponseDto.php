@@ -46,6 +46,13 @@ class AgentConnectionDriveResultMcpResponseDto extends RestResponseDto
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?AgentConnectionSendResult $sendResult = null;
 
+    /**
+     * @var string|null The revision an edit left the document at. The anchors of an earlier read no longer hold:
+     * read the document again before the next edit
+     */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?string $newRevisionId = null;
+
     /** @var string|null What happened, for the model */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?string $note = null;

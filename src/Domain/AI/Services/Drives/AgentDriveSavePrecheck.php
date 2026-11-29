@@ -13,7 +13,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 /**
  * Optional companion of an {@see AgentDriveStore}: the sources of a save that store would refuse anyway, found
  * without writing or reading any bytes (the source is not readable for the caller, the application's flow rule keeps
- * it out of the target). `saveDriveFile` asks it BEFORE it asks the owner for consent: a step that is refused
+ * it out of the target). `copyFiles` asks it BEFORE it asks the owner for consent: a step that is refused
  * regardless is never put to the owner, and the consent request names only the files that can be copied. A store
  * without a precheck is asked the owner for every source, as before.
  */

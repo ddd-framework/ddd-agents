@@ -1065,7 +1065,57 @@ class AgentSkillPreloadDecisionsService extends Service
     }
 
     /**
-     * The shared promotion tail of the structural preloads (widget-triggered, initiator-bound): roots only,
+     * The base skills of the application (config `AI.baseSkills`, {@see AISkill::$isBaseSkill}) become loaded
+     * capabilities for the coming turn, in every conversation and every turn: on the first turn they are part of the
+     * first loaded set (so of the prompt's stable prefix), in a conversation that started before the skill became a
+     * base skill, or after a cold drop, they come back as one load. Same promotion and same gates as the other
+     * structural preloads (entitlement, vision, the purpose rail); a delegation child gets them too. Idempotent.
+     */
+    public function preloadBaseSkills(AIConversation $conversation): void
+    {
+        $anchorMessage = ($conversation->messages ?? null)?->last();
+        if ($anchorMessage === null) {
+            return;
+        }
+        $offerableSkills = AISkill::getService()->getCatalog()
+            ->filterByPurposeName($conversation->purposeName ?? null)
+            ->filterByInitiatorType($conversation->initiatorType ?? null);
+        $baseSkills = $offerableSkills->filterBaseSkills();
+        // a placeholder skill comes with the base once a picture of an earlier turn's tool result left the wire
+        $placeholderSkills = $offerableSkills->filterSkillsPreloadedOnImagePlaceholder();
+        if ($placeholderSkills->count() > 0 && $this->hasToolPictureOfAnEarlierTurn($conversation)) {
+            foreach ($placeholderSkills->getElements() as $placeholderSkill) {
+                $baseSkills->add($placeholderSkill);
+            }
+        }
+        if ($baseSkills->count() === 0) {
+            return;
+        }
+        $this->promoteStructurallyTriggeredSkills($conversation, $baseSkills, $anchorMessage);
+    }
+
+    /**
+     * Whether a tool result BEFORE the current turn carried pictures: from the next turn on they leave the wire and the
+     * model reads their placeholder ({@see \DDD\Domain\AI\Entities\MCPPackages\ToolCallImageReference::toRetiredFromContextPlaceholder()}).
+     */
+    public function hasToolPictureOfAnEarlierTurn(AIConversation $conversation): bool
+    {
+        $messages = $conversation->messages ?? null;
+        $initiatorIndex = $messages?->buildCurrentTurn()->getInitiatorMessage()?->indexInConversation ?? null;
+        if ($messages === null || $initiatorIndex === null) {
+            return false;
+        }
+        foreach ($messages->getElements() as $message) {
+            $toolCall = isset($message->toolCall) ? $message->toolCall : null;
+            if ($toolCall !== null && ($toolCall->imageReferences ?? []) !== [] && ($message->indexInConversation ?? PHP_INT_MAX) < $initiatorIndex) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The shared promotion tail of the structural preloads (widget-triggered, initiator-bound, base skills): roots only,
      * entitlement, vision, the purpose rail, then the newest message's cumulative set extended and persisted.
      */
     protected function promoteStructurallyTriggeredSkills(

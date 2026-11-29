@@ -57,15 +57,15 @@ describe("DefaultSplitView", () => {
   const renderSplitView = (
     isSideOpen: boolean,
     onToggle = vi.fn(),
-    toggleOptions: { withToggle?: boolean; mainPaneShowsReopen?: boolean } = {},
+    toggleOptions: { withToggle?: boolean; mainPaneShowsReopen?: boolean; sidePaneShowsClose?: boolean } = {},
   ) => {
     const { SplitView } = DEFAULT_AGENTS_COMPONENTS;
-    const { withToggle = true, mainPaneShowsReopen } = toggleOptions;
+    const { withToggle = true, mainPaneShowsReopen, sidePaneShowsClose } = toggleOptions;
     return render(
       <SplitView
         isSideOpen={isSideOpen}
         coversBelowWidth={850}
-        sideToggle={withToggle ? { onToggle, verticalPositionPercent: 50, mainPaneShowsReopen } : undefined}
+        sideToggle={withToggle ? { onToggle, verticalPositionPercent: 50, mainPaneShowsReopen, sidePaneShowsClose } : undefined}
         main={{
           width: "100%",
           narrowedWidth: "60%",
@@ -217,6 +217,21 @@ describe("DefaultSplitView", () => {
     renderSplitView(true, vi.fn(), { mainPaneShowsReopen: true });
     act(() => reportWidth(480));
     expect(screen.getByRole("button", { name: "Close canvas" }).style.position).toBe("absolute");
+  });
+
+  test("narrow and open while the side pane shows its own close control: no floating toggle over it", () => {
+    const reportWidth = installManualResizeObserver();
+    renderSplitView(true, vi.fn(), { sidePaneShowsClose: true });
+    act(() => reportWidth(480));
+    expect(screen.queryByRole("button", { name: "Close canvas" })).toBeNull();
+    expect(document.querySelector(".agents-split-view__toggle")).toBeNull();
+  });
+
+  test("wide with the side pane's own close control: the divider toggle stays", () => {
+    const reportWidth = installManualResizeObserver();
+    renderSplitView(true, vi.fn(), { sidePaneShowsClose: true });
+    act(() => reportWidth(1200));
+    expect(screen.getByRole("button", { name: "Close canvas" }).style.position).toBe("");
   });
 
   test("wide: the divider toggle is unchanged, open or closed, with or without the chat's own re-open control", () => {

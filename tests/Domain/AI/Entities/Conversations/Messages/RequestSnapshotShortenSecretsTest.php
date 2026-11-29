@@ -49,4 +49,44 @@ class RequestSnapshotShortenSecretsTest extends UnitTestCase
         $payloadWithoutAuth = ['body' => ['model' => 'x', 'messages' => []]];
         self::assertSame($payloadWithoutAuth, RequestSnapshot::shortenSecretsInPayload($payloadWithoutAuth));
     }
+
+    public function testCredentialsInAPlainTextAreShortenedInEveryWrittenForm(): void
+    {
+        $key = 'sk-or-v1-' . str_repeat('a', 30) . 'z9y8';
+        $text = implode("\n", [
+            'Authorization: Bearer ' . $key,
+            'x-api-key: ' . $key,
+            'OPENAI_API_KEY=' . $key,
+            'export SERVICE_API_KEY="' . $key . '"',
+            '  "api_key": "' . $key . '",',
+            'curl -H "Accept: text/plain" -H "Bearer ' . $key . '"',
+        ]);
+
+        $shortenedText = RequestSnapshot::shortenSecretsInText($text);
+
+        self::assertStringNotContainsString(str_repeat('a', 20), $shortenedText);
+        self::assertSame(implode("\n", [
+            'Authorization: Bearer sk-or-v1-…z9y8',
+            'x-api-key: sk-or-v1-…z9y8',
+            'OPENAI_API_KEY=sk-or-v1-…z9y8',
+            'export SERVICE_API_KEY="sk-or-v1-…z9y8"',
+            '  "api_key": "sk-or-v1-…z9y8",',
+            'curl -H "Accept: text/plain" -H "Bearer sk-or-v1-…z9y8"',
+        ]), $shortenedText);
+    }
+
+    public function testATextThatOnlyNamesACredentialStaysReadable(): void
+    {
+        $text = implode("\n", [
+            '$apiKey = $this->readConfiguredApiKey();',
+            'api_key=configurationValueOfTheHost',
+            'Authorization: Bearer $OPENAI_API_KEY',
+            'api_key=short1',
+            'the bearer of good news arrives tomorrow',
+            'monkey=abcdefghijklmnop1234',
+        ]);
+
+        self::assertSame($text, RequestSnapshot::shortenSecretsInText($text), 'no digit, too short, or no credential name: nothing changes');
+        self::assertSame('', RequestSnapshot::shortenSecretsInText(''));
+    }
 }

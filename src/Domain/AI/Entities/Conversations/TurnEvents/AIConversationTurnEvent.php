@@ -60,9 +60,17 @@ class AIConversationTurnEvent extends Entity
     /** The re-check of the open done criteria after a completed tool: the verdict per key. */
     public const string KIND_DONE_CRITERION_RECHECK = 'doneCriterionRecheck';
 
+    /**
+     * The narrated activity line of a tool call, as the owner read it: subject = `message:<tool-call message id>:<state>`,
+     * the evaluation index = the position of that message, payload = `line`, `state`, `languageCode`, `toolCallMessageId`,
+     * `lineKind`. Written by the narrator where it caches a line; append-only, outside every claim.
+     */
+    public const string KIND_ACTIVITY_LINE = 'activityLine';
+
     public const array KINDS = [
         self::KIND_DECISION, self::KIND_PRELOAD_OUTCOME, self::KIND_EVICTION, self::KIND_FORCED_RE_DRIVE,
         self::KIND_TURN_END, self::KIND_CHUNK, self::KIND_REQUEST, self::KIND_DELEGATION_ADMISSION, self::KIND_DONE_CRITERION_RECHECK,
+        self::KIND_ACTIVITY_LINE,
     ];
 
     /** The always-on telemetry kinds — written with every decision site off, exempt from the byte-identical gate. */
@@ -76,6 +84,11 @@ class AIConversationTurnEvent extends Entity
     public const string OUTCOME_GAVE_UP = 'gaveUp';
     public const string OUTCOME_EXPIRED = 'expired';
     public const string OUTCOME_CANCELLED = 'cancelled';
+    /**
+     * The owner stopped the turn while it ran ({@see \DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService::stopLiveTurn()}):
+     * the conversation stays open and at rest, the turn has no answer of the model.
+     */
+    public const string OUTCOME_STOPPED_BY_OWNER = 'stoppedByOwner';
     public const string OUTCOME_SUPERSEDED = 'superseded';
     /** A turn sub-agent notifications started ended with `wait_for_sub_agents` — no text, sub-agents still run. */
     public const string OUTCOME_WAITING_FOR_SUB_AGENTS = 'waitingForSubAgents';

@@ -60,12 +60,13 @@ class AgentEvalSelectionCommandTest extends IntegrationTestCase
 
         self::assertSame(Command::SUCCESS, $commandTester->getStatusCode());
         self::assertSame(
-            "  [0] HIT  expected=Other.Skill|Catalog.Items loaded=[Catalog.Items] — Show my items\n"
+            "  [0] HIT  expected=Other.Skill|Catalog.Items loaded=[Catalog.Items] first=— rounds=0 — Show my items\n"
             . "  [1] N/A  the seed of the case failed\n"
             . "  [2] SKIP no agentSpaceId (case or --agentSpaceId fallback) — What can you do?\n"
             . "  [3] ERROR the model did not answer\n"
             . "\n"
-            . "Selection accuracy: 1/2 (50%)\n",
+            . "Selection accuracy: 1/2 (50%)\n"
+            . "Expected skill loaded first: 0/1 · second load_skills round: 0 · extra skills: 0 · preload ran: 0\n",
             $commandTester->getDisplay()
         );
         self::assertSame(['Show my items', 'Break'], $probeCommand->runnerServiceDouble->ranPrompts, 'the not-applicable and the skipped case do not run');
@@ -81,7 +82,8 @@ class AgentEvalSelectionCommandTest extends IntegrationTestCase
         $commandTester = $this->runProbeCommand($probeCommand, ['--fixture' => $this->fixturePath, '--agentSpaceId' => '7', '--case' => 'catalog.2', '--transient' => true]);
 
         self::assertSame(
-            "  [2] HIT  expected=Catalog.Items loaded=[Catalog.Items] — What can you do?\n\nSelection accuracy: 1/1 (100%)\n",
+            "  [2] HIT  expected=Catalog.Items loaded=[Catalog.Items] first=— rounds=0 — What can you do?\n\nSelection accuracy: 1/1 (100%)\n"
+                . "Expected skill loaded first: 0/1 · second load_skills round: 0 · extra skills: 0 · preload ran: 0\n",
             $commandTester->getDisplay(),
             'a case without an id is named after the fixture and its position'
         );
@@ -107,7 +109,7 @@ class AgentEvalSelectionCommandTest extends IntegrationTestCase
         self::assertSame([2, 1, 1, 1, 'VENDOR.MODEL', 'call', []], array_slice(array_values($resultDocument), 0, 7));
         [$hitRow, $notApplicableRow, $errorRow] = $resultDocument['cases'];
         self::assertSame(
-            ['skill', 'case', 'passed', 'conversationId', 'failures', 'loadedSkills', 'calledTools', 'toolCallCount', 'workToolCallCount', 'totalTokens', 'costUsd', 'durationMs', 'performance'],
+            ['skill', 'case', 'passed', 'conversationId', 'failures', 'loadedSkills', 'calledTools', 'toolCallCount', 'workToolCallCount', 'totalTokens', 'costUsd', 'durationMs', 'performance', 'firstLoadedSkill', 'firstLoadedSkillSource', 'expectedLoadedFirst', 'loadSkillsRounds', 'extraSkills', 'preloadRan'],
             array_keys($hitRow)
         );
         self::assertSame(['Other.Skill|Catalog.Items', 'selection.hit', true, null, [], ['Catalog.Items'], ['listItems'], 1], array_slice(array_values($hitRow), 0, 8));

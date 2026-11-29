@@ -1,0 +1,153 @@
+import {
+  describeTraceBackgroundJob,
+  describeTraceContextSegment,
+  describeTraceDecisionSite,
+  describeTraceDecisionSummary,
+  describeTraceSignal,
+  describeTraceSignalText,
+  describeTraceWakeCondition,
+  isTraceBackgroundJobLabel,
+  type TraceLabelTranslate,
+} from "./trace-labels";
+
+/** A translate function that marks what went through it, with its replacements filled in. */
+const translate: TraceLabelTranslate = (text, replacements) =>
+  `«${Object.entries(replacements ?? {}).reduce((filled, [name, value]) => filled.replace(`%${name}%`, String(value)), text)}»`;
+
+describe("the name of a decision site", () => {
+  it("is the text key of a known site, whatever the server's label says", () => {
+    expect(describeTraceDecisionSite("skillPreload", "Skill preload", translate)).toBe("«Skill preload»");
+    expect(describeTraceDecisionSite("planDynamics", "Plan", translate)).toBe("«Working plan»");
+    expect(describeTraceDecisionSite("delegationAdmission", null, translate)).toBe("«Sub-agent admission»");
+  });
+
+  it("is the server's label for a site it does not know, else the id in words", () => {
+    expect(describeTraceDecisionSite("newSite", "New site of the server", translate)).toBe("New site of the server");
+    expect(describeTraceDecisionSite("newSiteOfTheLoop", "", translate)).toBe("New site of the loop");
+    expect(describeTraceDecisionSite(null, null, translate)).toBeNull();
+  });
+
+  it("translates with the chat's texts by default", () => {
+    expect(describeTraceDecisionSite("replyLanguage")).toBe("Reply language");
+  });
+});
+
+describe("the name of a signal", () => {
+  it("is named by the tag of a platform note first, then by its source", () => {
+    expect(describeTraceSignal("plan", "LOOP_NUDGE", null, translate)).toBe("«Task plan»");
+    expect(describeTraceSignal("sub agent run ended", "SUB_AGENT_RUN_ENDED", null, translate)).toBe("«Sub-agent finished»");
+    expect(describeTraceSignal(null, "PHONE_CALL_ENDED", null, translate)).toBe("«Call ended»");
+  });
+
+  it("finds the source in the words the server wrote for it", () => {
+    expect(describeTraceSignal("delegations settled", null, null, translate)).toBe("«Sub-agents finished»");
+  });
+
+  it("is the server's label, the kind or the source in words for a signal it does not know", () => {
+    expect(describeTraceSignal("new-tag", "HOST_SOURCE", "Host signal", translate)).toBe("Host signal");
+    expect(describeTraceSignal("new-tag", "HOST_SOURCE", null, translate)).toBe("new-tag");
+    expect(describeTraceSignal(null, "HOST_SOURCE", null, translate)).toBe("Host source");
+    expect(describeTraceSignal(null, null, null, translate)).toBeNull();
+  });
+});
+
+describe("the wake condition of a delegation", () => {
+  it("is a whole sentence for every stored condition", () => {
+    expect(describeTraceWakeCondition("ALL", translate)).toBe("«Continues when all sub-agents are done»");
+    expect(describeTraceWakeCondition("any", translate)).toBe("«Continues as soon as one sub-agent is done»");
+    expect(describeTraceWakeCondition("QUORUM", translate)).toBe("«Continues when enough sub-agents are done»");
+    expect(describeTraceWakeCondition("BACKGROUND", translate)).toBe("«Runs in the background, the conversation does not wait»");
+  });
+
+  it("names a condition it does not know inside a sentence, and is none without a condition", () => {
+    expect(describeTraceWakeCondition("FIRST_FAILURE", translate)).toBe("«Continues on the condition FIRST_FAILURE»");
+    expect(describeTraceWakeCondition(" ", translate)).toBeNull();
+    expect(describeTraceWakeCondition(null, translate)).toBeNull();
+  });
+});
+
+describe("the name of a context segment type", () => {
+  it("is the text key of a known type, else the server's label, else the type", () => {
+    expect(describeTraceContextSegment("BASE_PROMPT", "System prompt", translate)).toBe("«System prompt»");
+    expect(describeTraceContextSegment("PURPOSE_DIRECTIVE", "Conversation purpose directive: Support", translate)).toBe("«Directive of the conversation purpose»");
+    expect(describeTraceContextSegment("HOST_SEGMENT", "Segment of the host", translate)).toBe("Segment of the host");
+    expect(describeTraceContextSegment("HOST_SEGMENT", null, translate)).toBe("HOST_SEGMENT");
+    expect(describeTraceContextSegment(null, null, translate)).toBeNull();
+  });
+});
+
+describe("the label of a background job", () => {
+  it("names the tool, given the tool's name or the label the server wrote", () => {
+    expect(describeTraceBackgroundJob("Common.Worlds.list", translate)).toBe("«Background job: runs the tool Common.Worlds.list»");
+    expect(describeTraceBackgroundJob("Background job: run tool Common.Worlds.list", translate)).toBe("«Background job: runs the tool Common.Worlds.list»");
+  });
+
+  it("names another operation after the translated words, and is the plain word without a name", () => {
+    expect(describeTraceBackgroundJob("Background job: rebuildIndex", translate)).toBe("«Background job: rebuildIndex»");
+    expect(describeTraceBackgroundJob("Background job: run tool ", translate)).toBe("«Background job»");
+    expect(describeTraceBackgroundJob(null, translate)).toBe("«Background job»");
+  });
+
+  it("recognises a label the server wrote for a background job", () => {
+    expect(isTraceBackgroundJobLabel("Background job: run tool Common.Worlds.list")).toBe(true);
+    expect(isTraceBackgroundJobLabel("Collect the campaigns of the world")).toBe(false);
+    expect(isTraceBackgroundJobLabel(null)).toBe(false);
+  });
+});
+
+describe("the note of a signal", () => {
+  it("quotes the owner's own words of a message sent during the run, without the instruction to the model", () => {
+    expect(
+      describeTraceSignalText(
+        'While you were working, the owner sent: (message 12) "Add today\'s date." · (message 13) "And the "big" one." — take it into account now: answer it.',
+        translate,
+      ),
+    ).toBe(`«Sent during the run: Add today's date. · And the "big" one.»`);
+    expect(describeTraceSignalText('The owner typed before your opener was delivered: (message 2) "Hi" — compose ONE message …', translate)).toBe(
+      "«Sent before the opening line was delivered: Hi»",
+    );
+  });
+
+  it("tells a sub-agent's run end in words and leaves its result to the detail", () => {
+    expect(describeTraceSignalText("Sub-agent #4 «Count the campaigns» COMPLETED (run 1, 0 s). Result:\n10 campaigns run.", translate)).toBe(
+      "«Sub-agent #4 «Count the campaigns» is done (run 1).»",
+    );
+    expect(describeTraceSignalText("Sub-agent #2 «Prices» FAILED (timedOut — no step for 5 min). No result.", translate)).toBe(
+      "«Sub-agent #2 «Prices» failed.»",
+    );
+    expect(describeTraceSignalText("Sub-agent «Prices» ended. No result.", translate)).toBe("«Sub-agent «Prices» ended.»");
+  });
+
+  it("is none for a note in another form", () => {
+    expect(describeTraceSignalText("[SIGNAL:plan] Two items are open.", translate)).toBeNull();
+    expect(describeTraceSignalText(null, translate)).toBeNull();
+  });
+});
+
+describe("the summary of a decision", () => {
+  it("counts the admitted sub-agents and keeps what follows a fixed phrase", () => {
+    expect(describeTraceDecisionSummary("admitted 2 of 2 sub-agents (lock acquired)", translate)).toBe("«Sub-agents admitted: 2 of 2»");
+    expect(describeTraceDecisionSummary("admitted 1 of 1 sub-agent", translate)).toBe("«Sub-agents admitted: 1 of 1»");
+    expect(describeTraceDecisionSummary("answer accepted · P(announces) 0.12", translate)).toBe("«Answer accepted» · P(announces) 0.12");
+    expect(describeTraceDecisionSummary("message passed", translate)).toBe("«Message passed»");
+  });
+
+  it("reads the preload, plan, opening-line and language summaries, keeping names and probabilities", () => {
+    expect(describeTraceDecisionSummary("preloaded Agent.Sandbox.Shell", translate)).toBe("«Preloaded: Agent.Sandbox.Shell»");
+    expect(describeTraceDecisionSummary("no preload (abstained) · pass 2 under Agent.Sandbox.Shell", translate)).toBe(
+      "«No preload» (abstained) · «round 2 under Agent.Sandbox.Shell»",
+    );
+    expect(describeTraceDecisionSummary("plan first · P 0.95 (not told to the model)", translate)).toBe("«Plan first» · P 0.95 («not told to the model»)");
+    expect(describeTraceDecisionSummary("opening line shown · P 0.91", translate)).toBe("«Opening line shown» · P 0.91");
+    expect(describeTraceDecisionSummary("de (written by the owner)", translate)).toBe("«de («written by the owner»)»");
+    expect(describeTraceDecisionSummary("finished plan with 3 items retired", translate)).toBe("«Finished plan with 3 items retired»");
+    expect(describeTraceDecisionSummary("preloaded A, B, C +2 more for the next plan item", translate)).toBe(
+      "«Preloaded for the next plan item: A, B, C «+2 more»»",
+    );
+  });
+
+  it("is none for a summary in another form", () => {
+    expect(describeTraceDecisionSummary("result yes", translate)).toBeNull();
+    expect(describeTraceDecisionSummary("answer accepted by rule", translate)).toBeNull();
+  });
+});

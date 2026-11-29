@@ -31,6 +31,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentRepeatedToolCallCheck;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecord;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRefusal;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRun;
+use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRunTokens;
 use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\AI\Exceptions\AIModelCallFailedException;
 use DDD\Domain\AI\Exceptions\Conversations\MessageIndexLockUnavailableException;
@@ -844,13 +845,17 @@ class AIConversationDelegationSpawnService extends Service
         // rows when the child is stored (a compacted child's loaded window misses the earlier runs)
         $childTotalCostInUsd = $rowIsPersisted ? $this->messagesService()->findTotalCostInUsdOfConversation($childConversation) : (float)$resultSlice->costInUSD;
         $runCostInUsd = $delegationSubAgentRecord->buildCostOfCurrentRun($childTotalCostInUsd);
+        // the run's tokens from the same rows, beside its cost
+        $runTokens = $delegationSubAgentRecord->buildTokensOfCurrentRun(
+            $rowIsPersisted ? $this->messagesService()->findTotalTokensOfConversation($childConversation) : DelegationSubAgentRunTokens::ofLoadedMessages($childConversation->messages ?? null)
+        );
         if ($rowIsPersisted) {
             $this->messagesService()->writeSubAgentRunEnded(
                 (int)$delegateCallMessage->id,
-                DelegationSubAgentRun::ended($runNumber, $endedStatus, $finishedAt, $verdict, $failureReason, $failureDetail, $runCostInUsd)
+                DelegationSubAgentRun::ended($runNumber, $endedStatus, $finishedAt, $verdict, $failureReason, $failureDetail, $runCostInUsd, $runTokens)
             );
         }
-        $delegateCallMessage->delegationResults->subAgent = $delegationSubAgentRecord->withRunEnded($endedStatus, $verdict, $failureReason, $failureDetail, $runCostInUsd, $finishedAt);
+        $delegateCallMessage->delegationResults->subAgent = $delegationSubAgentRecord->withRunEnded($endedStatus, $verdict, $failureReason, $failureDetail, $runCostInUsd, $finishedAt, $runTokens);
         $this->aiTrace('turn.subAgent.inlineRunEnded', [
             'childId' => $childConversation->id ?? null,
             'subAgentNumber' => $delegationSubAgentRecord->number,

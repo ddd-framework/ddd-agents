@@ -134,7 +134,7 @@ as the run's account, the run settings of the schedule (the per-run cost cap fol
   `config/app/AI/Purposes/Schedule/Run.md` names four schedule tools the run must not call
   (scheduleOneTimeTask, createRecurringTaskSchedule, updateTaskSchedule, deleteTaskSchedule); it also tells the model
   to call `send_owner_report` and `getPreviousTaskRunReports`, which the package ships. The four schedule tools ship
-  with the package (`AgentTaskSchedulesMCPPackage`, section "The package's schedule tools"). A host whose own schedule
+  with the package (`AgentTasksMCPPackage`, section "The package's schedule tools"). A host whose own schedule
   tools carry other names replaces the purpose file with its own at the same config path.
 - **The time zone** of the schedule is frozen on the run; its sub-agents inherit it.
 - **The run closes** once its report reached its channel: `ScheduleRunPurpose::shouldCloseConversationAfterSettledTurn()`
@@ -210,7 +210,7 @@ names no next firing either: the anchor a pause leaves in the row is none; the n
   the spend.
 - The pot is enforced only at the fire step. `buildScheduleBudgetPotStatusForAccount()` is a read for tools and screens
   that answers null on an error.
-  The task tools read it for `AgentTaskSchedulesMCPPackage::findBudgetPayerOfCall()` (default: the acting account);
+  The task tools read it for `AgentTasksMCPPackage::findBudgetPayerOfCall()` (default: the acting account);
   `startBackgroundTask` refuses on that pot when it is used up.
   The fire step and the cost estimate read the pot of `findBudgetPayerOfSchedule()` (default: the schedule's account);
   a host that changes one payer changes both with the same rule.
@@ -253,11 +253,11 @@ model belongs to the context skill `ddd-module-agents-context-specialist`.
 
 ## The package's schedule tools
 
-`DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage` (id `agent.tasks`, skill `Agent.Tasks`,
+`DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage` (id `agent.tasks`, skill `Agent.Tasks`,
 skill file `config/app/AI/Skills/Agent/Tasks.md`) is the agent's surface over the schedules: `startBackgroundTask`,
 `scheduleOneTimeTask`, `createRecurringTaskSchedule`, `getTaskSchedules`, `getTaskRuns`, `getTaskRunReport`,
 `pauseTaskSchedule`, `resumeTaskSchedule`, `deleteTaskSchedule`, `updateTaskSchedule`. A host lists
-`AISkill::AGENT_TASKS => [AgentTaskSchedulesMCPPackage::class]` in its `skillPackages.php` to offer them.
+`AISkill::AGENT_TASKS => [AgentTasksMCPPackage::class]` in its `skillPackages.php` to offer them.
 
 | Point | What the package does |
 |---|---|

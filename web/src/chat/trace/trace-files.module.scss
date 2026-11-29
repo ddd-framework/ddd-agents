@@ -1,0 +1,744 @@
+// The blocks of a turn's work on files and in a shell: the terminal block, the file edit block with its diff, the
+// summary of a turn's changes and the pane of changed files.
+@use "./trace-mixins" as *;
+
+// ── Terminal ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.terminal {
+  overflow: hidden;
+  min-width: 0;
+  border-radius: px(10);
+  background: var(--agents-terminal-bg);
+  color: var(--agents-terminal-fg);
+  font-family: $trace-mono;
+  font-size: px(12);
+  line-height: px(18);
+}
+
+.terminalHead {
+  display: flex;
+  align-items: flex-start;
+  gap: px(8);
+  padding: px(7) px(12);
+  background: tint(--agents-terminal-fg, 8%);
+  color: var(--agents-fg-on-dark);
+}
+
+.prompt {
+  flex: none;
+  color: var(--agents-terminal-prompt);
+  user-select: none;
+}
+
+.command {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.terminalMeta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: px(8);
+  max-width: 42%;
+  margin-left: auto;
+  color: tint(--agents-terminal-fg, 70%);
+  font-family: inherit;
+  font-size: px(11.5);
+  white-space: nowrap;
+}
+
+.cwd {
+  @include ellipsis;
+}
+
+.terminalSans {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.exit {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: px(18);
+  padding: 0 px(7);
+  border-radius: px(9);
+  font-size: px(11);
+  font-weight: 700;
+}
+
+.exitOk {
+  background: tint(--agents-terminal-success, 20%);
+  color: var(--agents-terminal-success);
+}
+
+.exitBad {
+  background: tint(--agents-terminal-error, 22%);
+  color: var(--agents-terminal-error);
+}
+
+.exitRunning {
+  background: tint(--agents-terminal-fg, 14%);
+  color: var(--agents-terminal-fg);
+}
+
+.output {
+  overflow-x: auto;
+  margin: 0;
+  padding: px(8) px(12);
+  font: inherit;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  tab-size: 4;
+}
+
+// The error output right below the output: no gap of its own.
+.outputError {
+  padding-top: 0;
+}
+
+.outputErrorColour {
+  color: var(--agents-terminal-error);
+}
+
+.terminalNote {
+  padding: 0 px(12) px(8);
+  color: tint(--agents-terminal-fg, 60%);
+  font-size: px(11.5);
+}
+
+.terminalMore {
+  @include plain-button;
+  display: block;
+  margin: 0 px(12) px(8);
+  border-radius: px(4);
+  color: var(--agents-terminal-prompt);
+  font-size: px(12);
+  font-weight: 600;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--agents-terminal-prompt);
+    outline-offset: 2px;
+  }
+}
+
+// ── File edit block ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+.fileBlock {
+  overflow: hidden;
+  min-width: 0;
+  border-radius: px(10);
+  background: var(--agents-bg-surface);
+  color: var(--agents-fg);
+  font-size: px(12);
+  @include hairline;
+}
+
+.fileHead {
+  display: flex;
+  align-items: center;
+  gap: px(4) px(8);
+  min-height: px(34);
+  padding: px(5) px(10);
+  box-sizing: border-box;
+  background: var(--agents-bg-var);
+  line-height: px(20);
+}
+
+.fileHeadWithBody {
+  border-bottom: 1px solid var(--agents-divider-gl);
+}
+
+// The head's facts wrap; the controls keep the top right corner.
+.fileHeadMain {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(4) px(8);
+  min-width: 0;
+}
+
+.fileHeadActions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  align-self: flex-start;
+  gap: px(8);
+  min-height: px(24);
+}
+
+.fileHeadActions .previewLink {
+  align-self: center;
+}
+
+// Icon and path stay on one line; the path gives way inside it.
+.fileTitle {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: px(8);
+  min-width: 0;
+  max-width: 100%;
+}
+
+// The figures of a change stay together when the head wraps.
+.fileStats {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: px(8);
+  white-space: nowrap;
+}
+
+.fileIcon {
+  flex: none;
+  color: var(--agents-fg-light);
+}
+
+// A path keeps its file name: the folders before it give way first.
+.path {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pathFolders {
+  flex: 0 1 auto;
+  @include ellipsis;
+  color: var(--agents-fg-light);
+  font-weight: 400;
+}
+
+.pathName {
+  flex: 0 1 auto;
+  @include ellipsis;
+}
+
+.pathMono {
+  font-family: $trace-mono;
+  font-size: px(12);
+  font-weight: 400;
+
+  .pathName {
+    color: var(--agents-fg);
+  }
+}
+
+.pathArrow {
+  flex: none;
+  color: var(--agents-fg-lightest);
+}
+
+.pathRemoved {
+  text-decoration: line-through;
+}
+
+.mount {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+  max-width: px(220);
+  height: px(20);
+  padding: 0 px(7);
+  border-radius: px(10);
+  box-sizing: border-box;
+  background: tint(--agents-fg, 7%);
+  color: var(--agents-fg-light);
+  font-size: px(11);
+  font-style: normal;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mountLabel {
+  @include ellipsis;
+}
+
+.mountOwn {
+  background: var(--agents-bg-hover-primary);
+  color: var(--agents-fg-cta);
+}
+
+.mountShared {
+  background: tint(--agents-accent1-500, 12%);
+  color: var(--agents-accent1-500);
+}
+
+.mountExternal {
+  background: tint(--agents-warning-500, 16%);
+  color: var(--agents-warning-900);
+}
+
+.added {
+  flex: none;
+  color: var(--agents-success-900);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.removed {
+  flex: none;
+  color: var(--agents-danger-900);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fileFact {
+  flex: none;
+  color: var(--agents-fg-light);
+  white-space: nowrap;
+}
+
+.sha {
+  flex: none;
+  color: var(--agents-fg-lightest);
+  font-family: $trace-mono;
+  font-size: px(11);
+}
+
+.grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.operation {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: px(20);
+  height: px(20);
+  padding: 0 px(7);
+  border-radius: px(6);
+  box-sizing: border-box;
+  background: tint(--agents-fg, 7%);
+  color: var(--agents-fg-light);
+  font-size: px(11);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.operationLetter {
+  padding: 0;
+}
+
+.operationAdded {
+  background: tint(--agents-success-500, 16%);
+  color: var(--agents-success-900);
+}
+
+.operationModified {
+  background: var(--agents-bg-hover-primary);
+  color: var(--agents-fg-cta);
+}
+
+.operationDeleted {
+  background: tint(--agents-danger-500, 14%);
+  color: var(--agents-danger-900);
+}
+
+.operationRenamed {
+  background: tint(--agents-warning-500, 16%);
+  color: var(--agents-warning-900);
+}
+
+.diffModesRow {
+  display: flex;
+  padding: 0 px(10) px(8);
+}
+
+.diffModes {
+  display: inline-flex;
+  flex: none;
+  gap: px(1);
+  height: px(24);
+  padding: px(1);
+  border-radius: px(12);
+  box-sizing: border-box;
+  background: tint(--agents-fg, 7%);
+}
+
+.diffMode {
+  @include plain-button;
+  height: px(22);
+  padding: 0 px(9);
+  border-radius: px(11);
+  color: var(--agents-fg-light);
+  font-size: px(11.5);
+  white-space: nowrap;
+
+  &:focus-visible {
+    outline: 2px solid var(--agents-fg-cta);
+    outline-offset: 1px;
+  }
+}
+
+.diffModeOn {
+  background: var(--agents-bg-surface);
+  box-shadow: 0 1px 2px tint(--agents-shadow, 10%);
+  color: var(--agents-fg);
+  font-weight: 600;
+}
+
+.diffScroll {
+  overflow-x: auto;
+  font-family: $trace-mono;
+  font-size: px(12);
+  line-height: px(19);
+}
+
+// The lines are as wide as the longest one, so a line's tint reaches the end of the scrolled width.
+.diffTable {
+  width: max-content;
+  min-width: 100%;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: px(38) px(38) px(16) minmax(0, 1fr);
+  white-space: pre;
+  tab-size: 4;
+}
+
+.lineNumber {
+  padding-right: px(6);
+  color: var(--agents-fg-lightest);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  user-select: none;
+}
+
+.sign {
+  text-align: center;
+  user-select: none;
+}
+
+.lineText {
+  padding-right: px(12);
+}
+
+.lineAdded {
+  background: tint(--agents-success-500, 14%);
+
+  .sign {
+    color: var(--agents-success-900);
+  }
+}
+
+.lineRemoved {
+  background: tint(--agents-danger-500, 12%);
+
+  .sign {
+    color: var(--agents-danger-900);
+  }
+}
+
+.noNewline {
+  color: var(--agents-fg-lightest);
+  font-style: italic;
+}
+
+.hunk {
+  padding: 0 px(12);
+  background: tint(--agents-info-500, 9%);
+  color: var(--agents-fg-light);
+  white-space: pre;
+}
+
+.sideBySide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  font-family: $trace-mono;
+  font-size: px(12);
+  line-height: px(19);
+
+  .line {
+    grid-template-columns: px(38) px(16) minmax(0, 1fr);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .hunk {
+    grid-column: 1 / -1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.sideLeft {
+  border-right: 1px solid var(--agents-divider-gl);
+}
+
+.lineEmpty {
+  background: tint(--agents-fg, 3%);
+}
+
+.moreLines {
+  @include plain-button;
+  display: block;
+  width: 100%;
+  padding: px(3) px(12);
+  border-top: 1px solid var(--agents-divider-gl);
+  box-sizing: border-box;
+  background: tint(--agents-info-500, 9%);
+  color: var(--agents-fg-cta);
+  font-size: px(12);
+  font-weight: 600;
+  line-height: px(19);
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--agents-fg-cta);
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    color: var(--agents-fg-light);
+    cursor: default;
+    text-decoration: none;
+  }
+}
+
+.note {
+  padding: px(8) px(12);
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  line-height: px(18);
+}
+
+.noteDanger {
+  color: var(--agents-danger-900);
+}
+
+.preview {
+  display: flex;
+  align-items: center;
+  gap: px(12);
+  min-width: 0;
+  padding: px(10) px(12);
+  font-size: px(12.5);
+}
+
+.thumbnail {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: px(5);
+  overflow: hidden;
+  width: px(56);
+  height: px(72);
+  padding: px(10) px(8);
+  border-radius: px(6);
+  box-sizing: border-box;
+  background: var(--agents-bg-surface);
+  box-shadow:
+    0 0 0 1px var(--agents-divider-gl),
+    0 px(4) px(10) tint(--agents-shadow, 8%);
+}
+
+.thumbnailHost {
+  padding: 0;
+
+  > * {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.thumbnailLine {
+  height: px(3);
+  border-radius: px(2);
+  background: var(--agents-divider-gl);
+}
+
+.thumbnailLineShort {
+  width: 60%;
+}
+
+.thumbnailBand {
+  height: px(6);
+  border-radius: px(2);
+  background: var(--agents-bg-hover-primary);
+}
+
+.previewFacts {
+  display: flex;
+  flex-direction: column;
+  gap: px(3);
+  min-width: 0;
+}
+
+.previewName {
+  @include ellipsis;
+  font-weight: 600;
+}
+
+.previewMeta {
+  color: var(--agents-fg-light);
+}
+
+.previewLink {
+  @include plain-button;
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: px(5);
+  border-radius: px(4);
+  color: var(--agents-fg-cta);
+  font-weight: 600;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--agents-fg-cta);
+    outline-offset: 1px;
+  }
+}
+
+// ── Summary of a turn's changes ─────────────────────────────────────────────────────────────────────────────────────
+
+.summary {
+  display: inline-flex;
+  align-items: center;
+  gap: px(6);
+  min-width: 0;
+  color: var(--agents-fg-light);
+  font-size: px(12.5);
+  white-space: nowrap;
+}
+
+.summaryPart {
+  @include ellipsis;
+}
+
+// ── Changed files pane ──────────────────────────────────────────────────────────────────────────────────────────────
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--agents-fg);
+  font-size: px(13);
+}
+
+.paneHead {
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  min-height: px(32);
+  padding: 0 px(4) px(6);
+  font-weight: 600;
+}
+
+.paneTitle {
+  color: var(--agents-fg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.paneList {
+  display: flex;
+  flex-direction: column;
+  gap: px(2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paneFile {
+  @include plain-button;
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  width: 100%;
+  min-height: px(32);
+  padding: px(4) px(8);
+  border-radius: px(8);
+  box-sizing: border-box;
+
+  &:hover {
+    background: tint(--agents-fg, 4%);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--agents-fg-cta);
+    outline-offset: -2px;
+  }
+}
+
+// A row with a link beside its button (the file in the sandbox).
+.paneFileRow {
+  display: flex;
+  align-items: center;
+  gap: px(2);
+
+  .paneFile {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+}
+
+.paneFileLink {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: px(28);
+  height: px(28);
+  border-radius: px(6);
+  color: var(--agents-fg-light);
+  text-decoration: none;
+
+  &:hover {
+    background: tint(--agents-fg, 6%);
+    color: var(--agents-fg-cta);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--agents-fg-cta);
+    outline-offset: -2px;
+  }
+}
+
+.paneFileOn,
+.paneFileOn:hover {
+  background: var(--agents-bg-hover-primary);
+}
+
+.paneFileExtra {
+  flex: none;
+  color: var(--agents-fg-light);
+  font-size: px(11.5);
+  white-space: nowrap;
+}
+
+.paneDetail {
+  margin-top: px(10);
+}
+
+.paneEmpty {
+  padding: px(8) px(4);
+  color: var(--agents-fg-light);
+  font-size: px(12.5);
+}

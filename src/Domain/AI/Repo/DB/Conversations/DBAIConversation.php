@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Repo\DB\Conversations;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentControlPanelStatistics;
+use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulationScope;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationStat;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationStats;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -88,6 +89,75 @@ class DBAIConversation extends DBEntity
     }
 
     /** The overhead costs of the loaded row, read from the column in either stored form; a NULL column stays null. */
+    /**
+     * Before the mapping, the two indexed columns are derived from the documents they copy
+     * ({@see self::deriveIndexedMarksFromDocuments()}), so no writer can store a run setting or a stamp without its
+     * column.
+     *
+     * @param DefaultObject $entity
+     * @param string[]|null $restrictToPropertyNames
+     * @return bool
+     */
+    public function mapToRepository(DefaultObject &$entity, ?array $restrictToPropertyNames = null): bool
+    {
+        if ($entity instanceof AIConversation) {
+            $this->deriveIndexedMarksFromDocuments($entity);
+            if ($restrictToPropertyNames !== null) {
+                $restrictToPropertyNames = static::addIndexedMarkPropertyNames($restrictToPropertyNames);
+            }
+        }
+        return parent::mapToRepository($entity, $restrictToPropertyNames);
+    }
+
+    /**
+     * A partial write of `runSettings` also writes `evalRun`, one of `agentWorkingState` also `environment`: the
+     * columns follow the documents in the same statement.
+     *
+     * @param DefaultObject $entity
+     * @param string ...$propertyNames
+     * @return int|null
+     */
+    public function updatePartialIgnoringRights(DefaultObject &$entity, string ...$propertyNames): ?int
+    {
+        if ($entity instanceof AIConversation) {
+            $propertyNames = static::addIndexedMarkPropertyNames($propertyNames);
+        }
+        return parent::updatePartialIgnoringRights($entity, ...$propertyNames);
+    }
+
+    /**
+     * The property names of a partial write plus the indexed marks of the documents it names.
+     *
+     * @param string[] $propertyNames
+     * @return string[]
+     */
+    public static function addIndexedMarkPropertyNames(array $propertyNames): array
+    {
+        if (in_array('runSettings', $propertyNames, true) && !in_array('evalRun', $propertyNames, true)) {
+            $propertyNames[] = 'evalRun';
+        }
+        if (in_array('agentWorkingState', $propertyNames, true) && !in_array('environment', $propertyNames, true)) {
+            $propertyNames[] = 'environment';
+        }
+        return $propertyNames;
+    }
+
+    /**
+     * `evalRun` = the run settings' eval mark whenever the run settings are loaded; `environment` = the working state's
+     * stamp when the entity carries one and no column value yet (the column is never cleared by a working-state slice
+     * without a stamp).
+     */
+    protected function deriveIndexedMarksFromDocuments(AIConversation $aIConversation): void
+    {
+        if (isset($aIConversation->runSettings)) {
+            $aIConversation->evalRun = $aIConversation->isEvalRun();
+        }
+        $environmentStamp = $aIConversation->getAgentWorkingState()?->environment;
+        if ($environmentStamp !== null && $environmentStamp !== '' && ($aIConversation->environment ?? null) === null) {
+            $aIConversation->environment = $environmentStamp;
+        }
+    }
+
     protected function mapOverheadBookedCostsColumnToEntity(AIConversation $aIConversation): void
     {
         if (!isset($this->ormInstance->overheadBookedCosts)) {
@@ -142,11 +212,14 @@ class DBAIConversation extends DBEntity
      * @param bool $filterByExcludedAccount Add the `:excludedAccountId` predicate.
      * @param bool $excludeTestUsers Add the application's test account filter
      * ({@see buildTestAccountsExclusionSqlFilter()}; empty in the package) — what makes this an aggregate CUSTOMER figure.
+     * @param AgentConversationPopulationScope|null $populationScope Only the conversations of this scope; null = every
+     * conversation.
      */
     protected function buildConversationCountsPerBucketSql(
         bool $byWeek,
         bool $filterByExcludedAccount,
-        bool $excludeTestUsers
+        bool $excludeTestUsers,
+        ?AgentConversationPopulationScope $populationScope = null
     ): string {
         $tableName = DBAIConversationModel::getTableName();
         $bucketExpression = EntityManagerFactory::getDialect()->dateBucket('`conversation`.`created`', $byWeek ? 'week' : 'day');
@@ -156,6 +229,7 @@ class DBAIConversation extends DBEntity
         $testAccountsFilter = $excludeTestUsers ? $this->buildTestAccountsExclusionSqlFilter() : AgentApplicationSqlFilter::none();
         $testUserJoin = $testAccountsFilter->joinSql;
         $testUserFilter = $testAccountsFilter->getConditionSqlConnectedByAnd();
+        $populationFilter = $populationScope !== null ? 'AND ' . $populationScope->buildMembershipConditionSql('`conversation`.`id`') : '';
 
         // Grouped by the bucket expression itself, not by its alias: a column named like the alias in a table the
         // application joins would otherwise take its place.
@@ -170,6 +244,7 @@ class DBAIConversation extends DBEntity
             AND `conversation`.`delegatedFromMessageId` IS NULL
             $excludedAccountFilter
             $testUserFilter
+            $populationFilter
             GROUP BY $bucketExpression
             ORDER BY `bucket` ASC
         SQL;
@@ -263,6 +338,9 @@ class DBAIConversation extends DBEntity
      * @param bool $excludeTestUsers Leave test accounts out — what turns this fleet-wide figure into a CUSTOMER
      * figure, matching every aggregate reader on the host's AI usage log. Off by
      * default so the control panel's fleet view is unchanged.
+     * @param AgentConversationPopulationScope|null $populationScope Only the conversations of this scope (the
+     * environment of the process without evaluation runs, for the control panel); null = every conversation of the
+     * table, as before.
      * @throws DBALException
      */
     public function findConversationCountsPerBucket(
@@ -270,17 +348,21 @@ class DBAIConversation extends DBEntity
         DateTime $to,
         bool $byWeek = false,
         ?int $excludedAccountId = null,
-        bool $excludeTestUsers = false
+        bool $excludeTestUsers = false,
+        ?AgentConversationPopulationScope $populationScope = null
     ): DateValueSequence {
         $connection = EntityManagerFactory::getInstance()->getConnection();
 
         $statement = $connection->prepare(
-            $this->buildConversationCountsPerBucketSql($byWeek, $excludedAccountId !== null, $excludeTestUsers)
+            $this->buildConversationCountsPerBucketSql($byWeek, $excludedAccountId !== null, $excludeTestUsers, $populationScope)
         );
         $statement->bindValue('from', $from->format('Y-m-d H:i:s'));
         $statement->bindValue('to', $to->format('Y-m-d H:i:s'));
         if ($excludedAccountId !== null) {
             $statement->bindValue('excludedAccountId', $excludedAccountId, ParameterType::INTEGER);
+        }
+        foreach ($populationScope?->getSqlParameters() ?? [] as $parameterName => $parameterValue) {
+            $statement->bindValue($parameterName, $parameterValue);
         }
 
         $conversationsPerBucket = new DateValueSequence(AgentControlPanelStatistics::METRIC_CONVERSATIONS);
@@ -303,11 +385,14 @@ class DBAIConversation extends DBEntity
      * @param bool $byWeek Bucket by the ISO week's Monday instead of the calendar day.
      * @param bool $filterByExcludedAccount Add the `:excludedAccountId` predicate.
      * @param bool $excludeTestUsers Add the application's test account filter ({@see buildTestAccountsExclusionSqlFilter()}).
+     * @param AgentConversationPopulationScope|null $populationScope Only the messages of the conversations of this
+     * scope; null = every conversation.
      */
     protected function buildActiveAccountCountsPerBucketSql(
         bool $byWeek,
         bool $filterByExcludedAccount,
-        bool $excludeTestUsers
+        bool $excludeTestUsers,
+        ?AgentConversationPopulationScope $populationScope = null
     ): string {
         $conversationsTableName = DBAIConversationModel::getTableName();
         $messagesTableName = DBAIConversationMessageModel::getTableName();
@@ -318,6 +403,7 @@ class DBAIConversation extends DBEntity
         $testAccountsFilter = $excludeTestUsers ? $this->buildTestAccountsExclusionSqlFilter() : AgentApplicationSqlFilter::none();
         $testUserJoin = $testAccountsFilter->joinSql;
         $testUserFilter = $testAccountsFilter->getConditionSqlConnectedByAnd();
+        $populationFilter = $populationScope !== null ? 'AND ' . $populationScope->buildMembershipConditionSql('`message`.`aiConversationId`') : '';
 
         return <<<SQL
             SELECT
@@ -331,6 +417,7 @@ class DBAIConversation extends DBEntity
             AND `message`.`authorType` = :authorType
             $excludedAccountFilter
             $testUserFilter
+            $populationFilter
             GROUP BY $bucketExpression
             ORDER BY `bucket` ASC
         SQL;
@@ -345,6 +432,8 @@ class DBAIConversation extends DBEntity
      *
      * @param int|null $excludedAccountId Account id to leave out — see {@see findConversationCountsPerBucket()}.
      * @param bool $excludeTestUsers Leave test accounts out — see {@see findConversationCountsPerBucket()}.
+     * @param AgentConversationPopulationScope|null $populationScope Only the conversations of this scope — see
+     * {@see findConversationCountsPerBucket()}.
      * @throws DBALException
      */
     public function findActiveAccountCountsPerBucket(
@@ -352,18 +441,22 @@ class DBAIConversation extends DBEntity
         DateTime $to,
         bool $byWeek = false,
         ?int $excludedAccountId = null,
-        bool $excludeTestUsers = false
+        bool $excludeTestUsers = false,
+        ?AgentConversationPopulationScope $populationScope = null
     ): DateValueSequence {
         $connection = EntityManagerFactory::getInstance()->getConnection();
 
         $statement = $connection->prepare(
-            $this->buildActiveAccountCountsPerBucketSql($byWeek, $excludedAccountId !== null, $excludeTestUsers)
+            $this->buildActiveAccountCountsPerBucketSql($byWeek, $excludedAccountId !== null, $excludeTestUsers, $populationScope)
         );
         $statement->bindValue('from', $from->format('Y-m-d H:i:s'));
         $statement->bindValue('to', $to->format('Y-m-d H:i:s'));
         $statement->bindValue('authorType', AIConversationMessage::AUTHOR_USER);
         if ($excludedAccountId !== null) {
             $statement->bindValue('excludedAccountId', $excludedAccountId, ParameterType::INTEGER);
+        }
+        foreach ($populationScope?->getSqlParameters() ?? [] as $parameterName => $parameterValue) {
+            $statement->bindValue($parameterName, $parameterValue);
         }
 
         $activeAccountsPerBucket = new DateValueSequence(AgentControlPanelStatistics::METRIC_ACTIVE_ACCOUNTS);
@@ -386,10 +479,17 @@ class DBAIConversation extends DBEntity
      * edit or a rewind is no longer part of the conversation, as in the conversation's own totals.
      *
      * @param string $orderBy 'totalCostInUSD' | 'totalTokens' | 'messageCount' (whitelisted; anything else falls back to cost)
+     * @param AgentConversationPopulationScope|null $populationScope Only the conversations of this scope — see
+     * {@see findConversationCountsPerBucket()}.
      * @throws DBALException
      */
-    public function findTopConversationStats(DateTime $from, DateTime $to, string $orderBy = 'totalCostInUSD', int $limit = 50): AgentConversationStats
-    {
+    public function findTopConversationStats(
+        DateTime $from,
+        DateTime $to,
+        string $orderBy = 'totalCostInUSD',
+        int $limit = 50,
+        ?AgentConversationPopulationScope $populationScope = null
+    ): AgentConversationStats {
         $connection = EntityManagerFactory::getInstance()->getConnection();
         $conversationsTableName = DBAIConversationModel::getTableName();
         $messagesTableName = DBAIConversationMessageModel::getTableName();
@@ -407,6 +507,7 @@ class DBAIConversation extends DBEntity
         // for the ranked rows: the inner query ranks and limits by the message cost (overhead is ~5 % of it), so the
         // per-tree overhead lookup runs at most $limit times instead of once per tree of the range.
         $innerOrderByColumn = $orderByColumn === 'totalCostInUSD' ? 'messageCostInUSD' : $orderByColumn;
+        $populationFilter = $populationScope !== null ? 'AND ' . $populationScope->buildMembershipConditionSql('`message`.`aiConversationId`') : '';
         // The overhead of a tree is read with three lookups, each over one index: one OR over the three columns is
         // about five times slower per row. The inner query groups by the root row itself — the join condition makes
         // its id the tree's id — because the name `rootConversationId` is also a column of both joined tables.
@@ -432,6 +533,7 @@ class DBAIConversation extends DBEntity
                 WHERE `message`.`created` >= :from
                 AND `message`.`created` <= :to
                 AND `message`.`truncatedAt` IS NULL
+                $populationFilter
                 GROUP BY `root`.`id`, `root`.`accountId`, `root`.`agentSpaceId`, `root`.`created`
                 ORDER BY `$innerOrderByColumn` DESC
                 LIMIT $limit
@@ -442,6 +544,9 @@ class DBAIConversation extends DBEntity
         $statement = $connection->prepare($sql);
         $statement->bindValue('from', $from->format('Y-m-d H:i:s'));
         $statement->bindValue('to', $to->format('Y-m-d H:i:s'));
+        foreach ($populationScope?->getSqlParameters() ?? [] as $parameterName => $parameterValue) {
+            $statement->bindValue($parameterName, $parameterValue);
+        }
 
         $agentConversationStats = AgentConversationStats::newInstance();
         foreach ($statement->executeQuery()->fetchAllAssociative() as $conversationStatRow) {
@@ -465,13 +570,16 @@ class DBAIConversation extends DBEntity
      * sent at least one user message between `$from` and `$to` (same active-user definition as
      * {@see self::findActiveAccountCountsPerDay()}).
      *
+     * @param AgentConversationPopulationScope|null $populationScope Only the conversations of this scope — see
+     * {@see findConversationCountsPerBucket()}.
      * @throws DBALException
      */
-    public function countDistinctActiveAccounts(DateTime $from, DateTime $to): int
+    public function countDistinctActiveAccounts(DateTime $from, DateTime $to, ?AgentConversationPopulationScope $populationScope = null): int
     {
         $connection = EntityManagerFactory::getInstance()->getConnection();
         $conversationsTableName = DBAIConversationModel::getTableName();
         $messagesTableName = DBAIConversationMessageModel::getTableName();
+        $populationFilter = $populationScope !== null ? 'AND ' . $populationScope->buildMembershipConditionSql('`message`.`aiConversationId`') : '';
 
         $sql = <<<SQL
             SELECT COUNT(DISTINCT `conversation`.`accountId`)
@@ -480,12 +588,16 @@ class DBAIConversation extends DBEntity
             WHERE `message`.`created` >= :from
             AND `message`.`created` <= :to
             AND `message`.`authorType` = :authorType
+            $populationFilter
         SQL;
 
         $statement = $connection->prepare($sql);
         $statement->bindValue('from', $from->format('Y-m-d H:i:s'));
         $statement->bindValue('to', $to->format('Y-m-d H:i:s'));
         $statement->bindValue('authorType', AIConversationMessage::AUTHOR_USER);
+        foreach ($populationScope?->getSqlParameters() ?? [] as $parameterName => $parameterValue) {
+            $statement->bindValue($parameterName, $parameterValue);
+        }
 
         return (int)$statement->executeQuery()->fetchOne();
     }

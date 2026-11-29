@@ -844,7 +844,7 @@ header is an override point.** No web change; npm `@mgamadeus/ddd-agents` 0.6.15
   `toDirectivesBlock()` keeps its signature and the constant header. Only the header line changes, the leading
   separator and the `- <directive>` lines stay. The chat's model input and the voice
   briefing read the same block. The line is part of the cached prefix: answer the same line for every conversation.
-- **Changed, cost: the memory tools load with their skill** (`#[MCPToolAlwaysLoad]` on `AgentMemoriesMCPPackage`).
+- **Changed, cost: the memory tools load with their skill** (`#[MCPToolAlwaysLoad]` on `AgentMemoryMCPPackage`).
   Under lazy tool loading (`loadToolsOnSkillLoad: false`, which acts only under `skillLoadingStrategy:
   systemPromptSwap`) loading `Agent.Memory` now puts all five tool schemas into the model input at once instead of
   one `load_tool` call per tool: 1,155 tokens (4,626 characters / 4, the package's estimate
@@ -1296,7 +1296,7 @@ application that does not switch it on gets no tool, no skill, no required table
   with `OpenAILiveVoiceProviderAdapter`; the briefing (`AgentVoiceSessionContextsService`, the prompt files under
   `config/app/AI/Prompts/AI/Voice/`); the session worker (`AgentLiveVoiceSessionsService`,
   `VoiceLiveSessionAttachMessage`); the routes (`AgentVoiceSessionsTrait`) and the admin list of calls
-  (`AdminAgentVoiceCallsTrait`) as controller traits; three tools (`AgentVoiceCallsMCPPackage`, package id
+  (`AdminAgentVoiceCallsTrait`) as controller traits; three tools (`AgentVoiceMCPPackage`, package id
   `agent.voice`: `startVoiceCall`, `endVoiceCall`, `getVoiceCalls`).
 - **The agent skill `Agent.Voice`** (`AISkill::AGENT_VOICE`) is bound to the tool package in the shipped
   `skillPackages.php` and offered only while voice can run; an application that replaced that file adds the line when it
@@ -1475,7 +1475,7 @@ differs:
   own that closed them goes with its cron line (the sweep prints lines and has no JSON output), and an override of
   `closeStaleChannelSessions()` calls the parent.
 - **The skill** is `AISkill::AGENT_VOICE`: an enum of the application's own for `Agent.Voice` goes, and a
-  `skillPackages.php` of its own binds `AISkill::AGENT_VOICE => [AgentVoiceCallsMCPPackage::class]`.
+  `skillPackages.php` of its own binds `AISkill::AGENT_VOICE => [AgentVoiceMCPPackage::class]`.
 - **Typed answers and override points.** `AgentCallTasksService::startAgentTaskOnTranscript()` answers
   `AgentCallTaskStart` (`started`, where an array held `ok`), `findAgentTaskOutcome()` answers `AgentCallTaskOutcome`,
   `AgentVoiceTaskProgressSchedule::decideUpdateAt()` answers `AgentVoiceTaskProgressUpdate`. An override of
@@ -1940,7 +1940,7 @@ tool hook. npm `@mgamadeus/ddd-agents` 0.5.3 in lockstep; no web change.
 - Read at the pot check of a firing run (`spawnRunConversationForClaimedSchedule()`) and for the budget and display
   policy of the monthly cost estimate (new protected `applyBudgetOfPayerToMonthlyCostEstimate()`). The run still runs
   as the schedule's account; only the pot moves.
-- A host that overrides `AgentTaskSchedulesMCPPackage::findBudgetPayerOfCall()` overrides this one with the same rule
+- A host that overrides `AgentTasksMCPPackage::findBudgetPayerOfCall()` overrides this one with the same rule
   (the schedule's space through `findAgentSpaceOfSchedule()`, read only when the rule needs it), so the tools and the
   fire step read the same pot. The spend still counts by the run conversations' account; pool it into the payer's pot
   with `ScheduleBudgetPotsService::findAccountIdsPoolingBudgetWithAccount()`.
@@ -1948,7 +1948,7 @@ tool hook. npm `@mgamadeus/ddd-agents` 0.5.3 in lockstep; no web change.
 ## 0.5.2
 
 **A host hook for the payer of the schedule budget pot in the task tools** (`agent.tasks`,
-`AgentTaskSchedulesMCPPackage`). npm `@mgamadeus/ddd-agents` 0.5.2 in lockstep; no web change.
+`AgentTasksMCPPackage`). npm `@mgamadeus/ddd-agents` 0.5.2 in lockstep; no web change.
 
 - New protected `findBudgetPayerOfCall(?AgentSpace $agentSpace, Account $actingAccount, AgentToolCallProvenance
   $callProvenance): Account` — the account whose schedule budget pot the tools read. Default: the acting account
@@ -2115,7 +2115,7 @@ changing tables. Requires `mgamadeus/ddd` ^3.44.3.
   `AI.accountRights` decides (roles, `'*'`, or the new delegation `['right' => '<host right>']`). Before, every right
   the host object did not hold was missing. A host object that implements the new
   `AgentAccountRightsAnsweringInterface` decides the names it answers alone (also "not held").
-- **Task tools gated per tool.** `AgentTaskSchedulesMCPPackage` carries no class-wide right any more. The tools that
+- **Task tools gated per tool.** `AgentTasksMCPPackage` carries no class-wide right any more. The tools that
   create or change a schedule — `startBackgroundTask` (spends budget at once), `scheduleOneTimeTask`,
   `createRecurringTaskSchedule`, `updateTaskSchedule`, `pauseTaskSchedule`, `resumeTaskSchedule`,
   `deleteTaskSchedule` — require `scheduleAgentTasks`; `getTaskSchedules`, `getTaskRuns`, `getTaskRunReport` require
@@ -3153,7 +3153,7 @@ Every application with web research should adopt this release.
   endpoints): while it is off nothing is offered and no request is made. Switched on, with an endpoint per capability
   (`endpoints.search`, `endpoints.urlToMarkdown`, `endpoints.screenshot`; relative = through the Argus gateway, absolute
   = direct; a capability can be switched off with `capabilities.*`):
-  - `WebSearchMCPPackage` (id `agent.webSearch`, skill `Web.Search`): `searchTheWeb` (up to 5 queries in parallel,
+  - `AgentWebSearchMCPPackage` (id `agent.webSearch`, skill `Web.Search`): `searchTheWeb` (up to 5 queries in parallel,
     one merged page list round robin over the queries, the engine's excerpts, a render budget),
     `extractInformationFromWebPagesWithFastLLM` (a fast model reads up to 10 pages for one task; every quote checked
     against the page and the excerpts, an unverified quote marked, never dropped; an uncrawlable page read from its
@@ -3191,7 +3191,7 @@ Every application with web research should adopt this release.
     `AI.Memory.ReconcileResolution`, `AI.Memory.ConflictExcerpt`; usage scopes `AI.MEMORY.EXTRACT.CANDIDATES`,
     `AI.MEMORY.RECONCILE.DECIDE`), a `MEMORY_CONFLICT` signal for a contradiction the owner has to settle;
     `AI.agentMemory.structuredHomes` names the host's data that is never copied into a memory;
-  - the tools `AgentMemoriesMCPPackage` (id `agent.memories`, skill `Memory.Management`, bound in the package's default
+  - the tools `AgentMemoryMCPPackage` (id `agent.memories`, skill `Memory.Management`, bound in the package's default
     `skillPackages.php`): `listMemories`, `searchMemory`, `remember`, `updateMemory`, `forget`.
 - Added: `MCPPackage::isAvailable()` (default true). The skill binding leaves an unavailable package out, and a skill
   bound to unavailable packages only disappears (`AISkill::withoutUnavailablePackages()`). The memory tools are
@@ -3202,7 +3202,7 @@ Every application with web research should adopt this release.
 
 ## 0.1.8
 
-- Added: the schedule tools `AgentTaskSchedulesMCPPackage` (id `agent.taskSchedules`) with the skill `Assistant.Tasks`
+- Added: the schedule tools `AgentTasksMCPPackage` (id `agent.taskSchedules`) with the skill `Assistant.Tasks`
   (`config/app/AI/Skills/Assistant/Tasks.md`): `startBackgroundTask`, `scheduleOneTimeTask`,
   `createRecurringTaskSchedule`, `getTaskSchedules`, `getTaskRuns`, `getTaskRunReport`, `pauseTaskSchedule`,
   `resumeTaskSchedule`, `deleteTaskSchedule`, `updateTaskSchedule` over the package's schedules. Scope: the space the

@@ -16,7 +16,7 @@ use DDD\Domain\AI\Entities\Skills\RequestedAISkills;
 use DDD\Domain\Base\Entities\LazyLoad\LazyLoadRepo;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Presentation\Mcp\Client\Agents\AgentMandatesMCPPackage;
-use DDD\Presentation\Mcp\Client\Agents\AgentMemoriesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentMemoryMCPPackage;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use ReflectionClass;
 
@@ -28,7 +28,7 @@ use ReflectionClass;
  */
 class MemoryToolsLoadWithTheirSkillTest extends UnitTestCase
 {
-    /** @var string[] The tools of {@see AgentMemoriesMCPPackage} */
+    /** @var string[] The tools of {@see AgentMemoryMCPPackage} */
     public const array MEMORY_TOOL_NAMES = ['searchMemory', 'listMemories', 'remember', 'updateMemory', 'forget'];
 
     protected function setUp(): void
@@ -42,11 +42,11 @@ class MemoryToolsLoadWithTheirSkillTest extends UnitTestCase
     public function testEveryMemoryToolReportsAlwaysLoad(): void
     {
         $alwaysLoadByToolName = [];
-        foreach (MCPPackageDocumentation::createFromClassName(AgentMemoriesMCPPackage::class)->functions as $mcpTool) {
+        foreach (MCPPackageDocumentation::createFromClassName(AgentMemoryMCPPackage::class)->functions as $mcpTool) {
             $alwaysLoadByToolName[$mcpTool->name] = $mcpTool->isAlwaysLoad;
         }
         $toolDefinitionAlwaysLoadByToolName = [];
-        foreach (ToolDefinitions::forPackages([AgentMemoriesMCPPackage::class])->getElements() as $toolDefinition) {
+        foreach (ToolDefinitions::forPackages([AgentMemoryMCPPackage::class])->getElements() as $toolDefinition) {
             $toolDefinitionAlwaysLoadByToolName[$toolDefinition->name] = $toolDefinition->isAlwaysLoad;
         }
 
@@ -94,14 +94,14 @@ class MemoryToolsLoadWithTheirSkillTest extends UnitTestCase
             }
         }
 
-        self::assertSame([AgentMemoriesMCPPackage::class], array_keys($packageClassesWithTheAttribute));
+        self::assertSame([AgentMemoryMCPPackage::class], array_keys($packageClassesWithTheAttribute));
     }
 
     protected function buildRequestOfMemoryAndMandatesSkills(): RequestedAISkills
     {
         $memorySkill = new AISkillOfPackagesDouble();
         $memorySkill->name = 'Agent.Memory';
-        $memorySkill->packageClasses = [AgentMemoriesMCPPackage::class];
+        $memorySkill->packageClasses = [AgentMemoryMCPPackage::class];
         $mandatesSkill = new AISkillOfPackagesDouble();
         $mandatesSkill->name = 'Agent.Mandates';
         $mandatesSkill->packageClasses = [AgentMandatesMCPPackage::class];

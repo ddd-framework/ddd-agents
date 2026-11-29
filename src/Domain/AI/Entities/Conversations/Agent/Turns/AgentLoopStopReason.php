@@ -135,6 +135,12 @@ class AgentLoopStopReason extends ValueObject
         return $this->reason === self::ANSWERED;
     }
 
+    /** Whether the invocation ended because this worker no longer held the run claim. */
+    public function isClaimLost(): bool
+    {
+        return $this->reason === self::CLAIM_LOST;
+    }
+
     public function isWaitingForSubAgents(): bool
     {
         return $this->reason === self::WAITING_FOR_SUB_AGENTS;

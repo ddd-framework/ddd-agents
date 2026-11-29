@@ -1,0 +1,157 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Tests\Agents\Domain\AI\Services\Drives;
+
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFile;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFindRequest;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFindResult;
+use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
+use DDD\Domain\AI\Services\Drives\AgentDriveFileFinder;
+use DDD\Domain\AI\Services\Drives\AgentDriveFindService;
+use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
+use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Exceptions\ForbiddenException;
+use DDD\Tests\Agents\Support\UnitTestCase;
+
+/**
+ * `findFiles` over several drives: hits merged under the identity line of their place, cut at the limit with one
+ * continuation that resumes every place where it stood (a place not asked yet from its first page), places without a
+ * search and refusals named.
+ */
+class AgentDriveFindServiceTest extends UnitTestCase
+{
+    public function testHitsOfTwoStoresAreMergedUnderTheirPlaces(): void
+    {
+        [$agentDriveStoresService, $mounts] = $this->buildStores(['own' => 2, 'vertrieb' => 3]);
+
+        $agentDriveFindAnswer = (new AgentDriveFindService())->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $mounts, $this->buildRequest(20), null);
+
+        self::assertSame(5, $agentDriveFindAnswer->hitCount);
+        self::assertSame('## place own', $agentDriveFindAnswer->lines[0]);
+        self::assertSame('## place vertrieb', $agentDriveFindAnswer->lines[3]);
+        self::assertNull($agentDriveFindAnswer->continuation);
+        self::assertSame([], $agentDriveFindAnswer->notes);
+    }
+
+    public function testTheCutCarriesAContinuationThatResumesEveryPlace(): void
+    {
+        [$agentDriveStoresService, $mounts] = $this->buildStores(['own' => 3, 'vertrieb' => 3]);
+        $agentDriveFindService = new AgentDriveFindService();
+
+        $firstPage = $agentDriveFindService->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $mounts, $this->buildRequest(2), null);
+        self::assertSame(2, $firstPage->hitCount);
+        self::assertNotNull($firstPage->continuation);
+        self::assertContains('Cut at 2 hits; more exist.', $firstPage->notes);
+
+        $hitLines = [];
+        $continuation = $firstPage->continuation;
+        $collect = static function (array $lines) use (&$hitLines): void {
+            foreach ($lines as $line) {
+                if (str_starts_with($line, '- ')) {
+                    $hitLines[] = $line;
+                }
+            }
+        };
+        $collect($firstPage->lines);
+        for ($page = 0; $continuation !== null && $page < 5; $page++) {
+            $nextPage = $agentDriveFindService->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $mounts, $this->buildRequest(2), $continuation);
+            $collect($nextPage->lines);
+            $continuation = $nextPage->continuation;
+        }
+        self::assertNull($continuation, 'the pages end');
+        self::assertCount(6, array_unique($hitLines), 'every hit once over the pages, none twice, none lost');
+    }
+
+    public function testAPlaceWithoutASearchAndARefusalAreNamed(): void
+    {
+        [$agentDriveStoresService, $mounts] = $this->buildStores(['own' => 1, 'refusing' => 0]);
+        $silentMount = $this->buildMount('silent');
+        $silentMount->storeName = 'nosearch';
+        $mounts[] = $silentMount;
+
+        $agentDriveFindAnswer = (new AgentDriveFindService())->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $mounts, $this->buildRequest(20), null);
+
+        self::assertSame(1, $agentDriveFindAnswer->hitCount);
+        self::assertContains('drivespaces/refusing (refusing): The connection is paused.', $agentDriveFindAnswer->notes);
+        self::assertContains('Not searchable here (list them with listFiles): drivespaces/silent.', $agentDriveFindAnswer->notes);
+    }
+
+    public function testAForeignContinuationIsRefused(): void
+    {
+        $this->expectException(BadRequestException::class);
+        AgentDriveFindService::decodeContinuation('not-a-continuation');
+    }
+
+    protected function buildRequest(int $limit): AgentDriveFindRequest
+    {
+        $agentDriveFindRequest = new AgentDriveFindRequest();
+        $agentDriveFindRequest->query = 'plan';
+        $agentDriveFindRequest->limit = $limit;
+        return $agentDriveFindRequest;
+    }
+
+    protected function buildMount(string $mountName): AgentDriveMount
+    {
+        $agentDriveMount = new AgentDriveMount();
+        $agentDriveMount->storeName = 'memory';
+        $agentDriveMount->mountName = $mountName;
+        $agentDriveMount->spaceKey = $mountName;
+        $agentDriveMount->title = $mountName;
+        $agentDriveMount->isOwnDrive = $mountName === 'own';
+        return $agentDriveMount;
+    }
+
+    /**
+     * Stores whose finder answers `$hitCountsByMount` hits per mount, `limit` at a time with an offset continuation;
+     * the mount `refusing` refuses.
+     *
+     * @param array<string, int> $hitCountsByMount
+     * @return array{0: AgentDriveStoresService, 1: AgentDriveMount[]}
+     */
+    protected function buildStores(array $hitCountsByMount): array
+    {
+        $agentDriveStoresService = new AgentDriveStoresService();
+        $agentDriveStoresService->setAgentDriveFileFinders([new class ($hitCountsByMount) implements AgentDriveFileFinder {
+            /** @param array<string, int> $hitCountsByMount */
+            public function __construct(protected array $hitCountsByMount)
+            {
+            }
+
+            public function getStoreName(): string
+            {
+                return 'memory';
+            }
+
+            public function searchesMount(AgentDriveMount $agentDriveMount): bool
+            {
+                return true;
+            }
+
+            public function findFiles(AgentToolCallProvenance $callProvenance, AgentDriveMount $agentDriveMount, AgentDriveFindRequest $agentDriveFindRequest): AgentDriveFindResult
+            {
+                if ($agentDriveMount->mountName === 'refusing') {
+                    throw new ForbiddenException('The connection is paused.');
+                }
+                $agentDriveFindResult = new AgentDriveFindResult();
+                $agentDriveFindResult->placeLine = 'place ' . $agentDriveMount->mountName;
+                $offset = (int)($agentDriveFindRequest->continuation ?? 0);
+                $hitCount = $this->hitCountsByMount[$agentDriveMount->mountName] ?? 0;
+                for ($hitIndex = $offset; $hitIndex < min($hitCount, $offset + $agentDriveFindRequest->limit); $hitIndex++) {
+                    $agentDriveFile = new AgentDriveFile();
+                    $agentDriveFile->path = $agentDriveMount->mountName . '/plan-' . $hitIndex . '.md';
+                    $agentDriveFile->reference = 'drive/' . $hitIndex;
+                    $agentDriveFindResult->agentDriveFiles->add($agentDriveFile);
+                }
+                if ($offset + $agentDriveFindRequest->limit < $hitCount) {
+                    $agentDriveFindResult->continuation = (string)($offset + $agentDriveFindRequest->limit);
+                }
+                return $agentDriveFindResult;
+            }
+        }]);
+        $mounts = array_map(fn (string $mountName): AgentDriveMount => $this->buildMount($mountName), array_keys($hitCountsByMount));
+        return [$agentDriveStoresService, $mounts];
+    }
+}

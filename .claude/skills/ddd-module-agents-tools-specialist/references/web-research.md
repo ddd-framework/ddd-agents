@@ -15,7 +15,7 @@ no request is made until the host's `config/app/AI/webSearch.php` switches it on
 
 | Piece | Where |
 |---|---|
-| `agent.web.search` (`WebSearchMCPPackage`): `searchTheWeb`, `extractInformationFromWebPagesWithFastLLM`, `getWebPageAsMarkdown` | `src/Presentation/Mcp/Client/Agents/` |
+| `agent.web.search` (`AgentWebSearchMCPPackage`): `searchTheWeb`, `extractInformationFromWebPagesWithFastLLM`, `getWebPageAsMarkdown` | `src/Presentation/Mcp/Client/Agents/` |
 | The service `AIWebSearchService` and the host hooks `WebSearchHostService` | `src/Domain/AI/Services/WebSearch/` |
 | Hit lists, merged hits (round robin over the queries) and their renderer, page markdown, readings with checked quotes, excerpts, payer | `src/Domain/AI/Entities/WebSearch/` |
 | The Argus repositories (endpoint, cache lifetime, timeout from the configuration) | `src/Domain/AI/Repo/Argus/WebSearch/` |
@@ -33,7 +33,7 @@ What the tools fix themselves instead of trusting the wording:
 | Rule | Where it is enforced |
 |---|---|
 | Queries are plain words: `site:`, `-site:`, `OR`, `AND`, `\|`, quotes and `intitle:`-style prefixes are removed; the `site:` domains become the call's `domains` when the call has none and every query named a site, otherwise they are dropped; a note in the platform note says what changed, also for a query of more than 10 words | `WebSearchQueryNormalization`, `WebSearchCallQueries` |
-| At most `hits.maxSearchCallsPerTurn` (3) `searchTheWeb` calls per turn; a further call is refused with the next move (answer from the found pages, or read one). Failed and duplicate calls do not count; outside the agent loop there is no limit; 0 switches it off | `WebSearchMCPPackage::throwIfSearchCallsOfTheTurnAreUsedUp()`, `ToolCallsOfTheCurrentTurn` |
+| At most `hits.maxSearchCallsPerTurn` (3) `searchTheWeb` calls per turn; a further call is refused with the next move (answer from the found pages, or read one). Failed and duplicate calls do not count; outside the agent loop there is no limit; 0 switches it off | `AgentWebSearchMCPPackage::throwIfSearchCallsOfTheTurnAreUsedUp()`, `ToolCallsOfTheCurrentTurn` |
 | A page URL copied inexactly from a search result (percent escapes decoded, `ß` or an umlaut transliterated, another case) is read as the listed URL when exactly one listed hit matches; the platform note names it. A URL no search listed is read as given | `WebPageUrlCorrection` |
 
 ## Switching it on
@@ -50,7 +50,7 @@ What the tools fix themselves instead of trusting the wording:
    the two endpoints are in the file's docblock; they are the request and answer shapes of a Perplexity-style search
    API and a url-to-markdown crawler.
 2. Bind the skills in the host's `config/app/AI/skillPackages.php` (it replaces the package's):
-   `AISkill::AGENT_WEB_SEARCH => [WebSearchMCPPackage::class]`. A package
+   `AISkill::AGENT_WEB_SEARCH => [AgentWebSearchMCPPackage::class]`. A package
    whose capabilities are unavailable is left out of the binding (`MCPPackage::isAvailable()`).
 3. Gate the skill as any other (`AI.skillRequirements`: rights, flags), e.g. only for administrators.
 4. Restart the workers (the binding and the configuration are read once per process).
@@ -125,7 +125,7 @@ Without one, or when it throws (logged), the endpoint reads as before.
 
 ## Testing in a host
 
-- The schema and attributes: `MCPPackageDocumentation::createFromClassName(WebSearchMCPPackage::class)`.
+- The schema and attributes: `MCPPackageDocumentation::createFromClassName(AgentWebSearchMCPPackage::class)`.
 - The tools call the live internet and bill: run the evaluation template with `--ignore-budget`, translated into the
   host's language and with the host's space key on every case.
 - Changed wording of the skill or a tool description is model-facing: rerun the evaluation before release.

@@ -9,7 +9,14 @@ export {
   type AgentChatComposerHandle,
   type AgentChatControllerProps,
   type AgentChatSendModelSource,
+  type AgentChatTurnTraceProps,
 } from "../chat/controller/AgentChatController";
+// The turns of a conversation as the chat delimits them: which message can start a turn, which turn is in flight and
+// which owner messages wait behind it.
+export { findTurnsInFlight, isTurnInitiatorMessage, type TurnsInFlight } from "../chat/controller/turn-initiators";
+// The trace of a turn: `ConversationTurnTrace` (the ready-made `TurnTrace` slot over the client's `getTurnTraces`) and
+// the blocks it is made of: step rows, terminal and file blocks, sub-agent groups, the status line of a running turn.
+export * from "../chat/trace";
 // The conversation client of the chat around (the `client` of `AgentChat` or the one `AgentsProvider` mounted).
 export {
   useAgentsConversationClient,

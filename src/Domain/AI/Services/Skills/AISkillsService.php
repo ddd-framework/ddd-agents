@@ -40,6 +40,13 @@ class AISkillsService extends Service
      */
     public const string CONFIG_SKILL_REQUIREMENTS = 'AI.skillRequirements';
 
+    /**
+     * @var string Config path of the base skills (`config/app/AI/baseSkills.php`, replaced whole by the application's
+     * file): a list of skill names the platform loads in every conversation ({@see AISkill::$isBaseSkill}). Missing
+     * or empty = no base skill.
+     */
+    public const string CONFIG_BASE_SKILLS = 'AI.baseSkills';
+
     /** @var string Config path of the persona the skill and purpose texts name (`config/app/AI/agentPersona.php`). */
     public const string CONFIG_AGENT_PERSONA = 'AI.agentPersona';
 
@@ -60,7 +67,7 @@ class AISkillsService extends Service
      *      skill-file lint rejects any other key (a misspelt gate is silently no gate).
      */
     public const array SKILL_FRONTMATTER_KEYS = [
-        'description', 'shortDescription', 'decisionCriteria', 'salesTriggers', 'nonEvictable', 'requiredFeatureFlags',
+        'description', 'shortDescription', 'decisionCriteria', 'salesTriggers', 'nonEvictable', 'preloadedOnImagePlaceholder', 'requiredFeatureFlags',
         'anyOfRequiredFeatureFlags', 'requiresVisionCapabilities', 'requiredAccountRights', 'requiresAccountBillingAccess',
         'isSubSkill', 'subSkillNames', 'onlyUnderPurposeNames', 'notUnderPurposeNames', 'preloadOnWidgetTypes',
         'providesWidgetTypes', 'onlyOnInitiatorTypes', 'turnMinimumSteps', 'subSkillOf',
@@ -236,6 +243,13 @@ class AISkillsService extends Service
         // that is registered — the root's own `subSkillNames` and the sub-skills naming it are united.
         $skill->subSkillOf = AISkill::readSubSkillOfFrontmatter($frontmatter['subSkillOf'] ?? null);
         $skill->isSubSkill = $skill->subSkillOf !== [] || (bool)($frontmatter['isSubSkill'] ?? false);
+        // A base skill (config `AI.baseSkills`) is loaded by the platform and pinned; a sub-skill is never one
+        $skill->isBaseSkill = !$skill->isSubSkill && in_array($skillName, $this->getConfiguredBaseSkillNames(), true);
+        if ($skill->isBaseSkill) {
+            $skill->nonEvictable = true;
+        }
+        // A placeholder skill (frontmatter): no catalog line, loaded when an earlier tool picture's placeholder is in view
+        $skill->isPreloadedOnImagePlaceholder = !$skill->isSubSkill && (bool)($frontmatter['preloadedOnImagePlaceholder'] ?? false);
         $skill->subSkillNames = array_values(array_unique([
             ...array_map('strval', (array)($frontmatter['subSkillNames'] ?? [])),
             ...$this->findSubSkillNamesNamingRoot($skillName),
@@ -273,6 +287,45 @@ class AISkillsService extends Service
         }
         ksort($lines);
         return substr(sha1((string) json_encode($lines)), 0, 12);
+    }
+
+    /**
+     * The skill names of `AI.baseSkills` as configured (a list of strings; anything else reads as no base skill).
+     * Not checked against the binding here: {@see getBaseSkillNames()} answers the registered ones.
+     *
+     * @return string[]
+     */
+    public function getConfiguredBaseSkillNames(): array
+    {
+        $configuredBaseSkillNames = Config::get(self::CONFIG_BASE_SKILLS);
+        if (!is_array($configuredBaseSkillNames)) {
+            return [];
+        }
+        $baseSkillNames = [];
+        foreach ($configuredBaseSkillNames as $configuredBaseSkillName) {
+            if (is_string($configuredBaseSkillName) && trim($configuredBaseSkillName) !== '') {
+                $baseSkillNames[] = trim($configuredBaseSkillName);
+            }
+        }
+        return array_values(array_unique($baseSkillNames));
+    }
+
+    /**
+     * The base skills in effect: the configured names that are registered skills and no sub-skills, in the order of
+     * the configuration.
+     *
+     * @return string[]
+     */
+    public function getBaseSkillNames(): array
+    {
+        $baseSkillNames = [];
+        foreach ($this->getConfiguredBaseSkillNames() as $configuredBaseSkillName) {
+            $aISkill = $this->getAISkillByName($configuredBaseSkillName);
+            if ($aISkill !== null && $aISkill->isBaseSkill && in_array($configuredBaseSkillName, AISkill::getAllSkillNames(), true)) {
+                $baseSkillNames[] = (string)$aISkill->name;
+            }
+        }
+        return $baseSkillNames;
     }
 
     public function getCatalog(): AISkills

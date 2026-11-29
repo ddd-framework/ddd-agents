@@ -11,8 +11,8 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolContentTrust;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultUntrustedSegments;
 use DDD\Presentation\Mcp\Agents\ConversationHtmlTranscript;
 use DDD\Presentation\Mcp\Client\Agents\AgentMandatesMCPPackage;
-use DDD\Presentation\Mcp\Client\Agents\AgentMemoriesMCPPackage;
-use DDD\Presentation\Mcp\Client\Agents\WebSearchMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentMemoryMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentWebSearchMCPPackage;
 use DDD\Tests\Agents\Presentation\Services\Probes\ProbeUntrustedReadGateMCPPackage;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use ReflectionClass;
@@ -31,9 +31,9 @@ class UntrustedContentDefaultsTest extends UnitTestCase
         self::assertFalse(MCPToolContentTrust::isUntrustedToolMethod($probePackage, $probePackage->getMethod('probeReadPlatformRecord')));
         self::assertFalse(MCPToolContentTrust::isUntrustedToolMethod($probePackage, $probePackage->getMethod('probeWriteRecord')));
 
-        $webSearchPackage = new ReflectionClass(WebSearchMCPPackage::class);
+        $webSearchPackage = new ReflectionClass(AgentWebSearchMCPPackage::class);
         self::assertTrue(MCPToolContentTrust::isUntrustedToolMethod($webSearchPackage, $webSearchPackage->getMethod('getWebPageAsMarkdown')));
-        $memoriesPackage = new ReflectionClass(AgentMemoriesMCPPackage::class);
+        $memoriesPackage = new ReflectionClass(AgentMemoryMCPPackage::class);
         foreach ($memoriesPackage->getMethods() as $toolMethod) {
             if ($toolMethod->getAttributes(\DDD\Domain\AI\Entities\MCPPackages\MCPTool::class) !== []) {
                 self::assertFalse(MCPToolContentTrust::isUntrustedToolMethod($memoriesPackage, $toolMethod), $toolMethod->getName());

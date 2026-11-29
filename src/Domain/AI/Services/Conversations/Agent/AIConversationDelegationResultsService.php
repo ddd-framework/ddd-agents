@@ -127,6 +127,9 @@ class AIConversationDelegationResultsService extends Service
             // rows (a compacted child's loaded window misses the earlier runs)
             $childTotalCostInUsd = $this->messagesService()->findTotalCostInUsdOfConversation($childConversation);
             $runCostInUsd = $lockedRecord !== null ? $lockedRecord->buildCostOfCurrentRun($childTotalCostInUsd) : $childTotalCostInUsd;
+            // the run's tokens from the same stored rows, beside its cost
+            $childTotalTokens = $this->messagesService()->findTotalTokensOfConversation($childConversation);
+            $runTokens = $lockedRecord !== null ? $lockedRecord->buildTokensOfCurrentRun($childTotalTokens) : $childTotalTokens;
             // an end that was not fenced on it names the orchestrator's message the child never read: a
             // FAILED end in its detail, a COMPLETED end of a capped turn after its result
             $messageWasNotRead = !$fencesOnWaitingOrchestratorMessage && $this->messagesService()->hasOrchestratorMessageWaitingForAModelCall($childConversation);
@@ -141,7 +144,8 @@ class AIConversationDelegationResultsService extends Service
                 $verdict,
                 $terminalRunState === AIConversationRunState::COMPLETED ? null : DelegationSubAgentRun::FAILURE_REASON_CHILD_FAILED,
                 $messageWasNotRead && $terminalRunState !== AIConversationRunState::COMPLETED ? self::UNREAD_MESSAGE_NOTE : null,
-                $runCostInUsd
+                $runCostInUsd,
+                $runTokens
             );
             $runEndWritten = $this->messagesService()->writeSubAgentRunEnded((int)$delegateCallMessageId, $endedRun);
             $deadlineId = $childConversation->delegationBatchId ?? null;

@@ -29,12 +29,19 @@ class AIConversationScheduleNewestRun extends ValueObject
 
     /**
      * @var string|null The first {@see OUTCOME_EXCERPT_CHARACTERS} characters of the outcome of the run's stored
-     *      summary; null while the run has none
+     *      summary; null while the run has none. For a run the owner stopped ({@see $stoppedByOwnerAt}) the line that
+     *      says so ({@see AIConversationScheduleRunSummary::STOPPED_RUN_OUTCOME}, translated).
      */
     public ?string $outcomeExcerpt = null;
 
     /**
-     * @param array $newestRunRow One row of the read (`scheduleId`, `conversationId`, `runState`, `outcome`)
+     * @var string|null When the owner stopped the run, as the database returns it: the run's conversation ends with
+     *      the final row of a stop and no text was written after it. Null for every other run.
+     */
+    public ?string $stoppedByOwnerAt = null;
+
+    /**
+     * @param array $newestRunRow One row of the read (`scheduleId`, `conversationId`, `runState`, `outcome`, `stoppedByOwnerAt`)
      * @return static
      */
     public static function fromNewestRunRow(array $newestRunRow): static
@@ -44,6 +51,7 @@ class AIConversationScheduleNewestRun extends ValueObject
         $scheduleNewestRun->conversationId = (int)$newestRunRow['conversationId'];
         $scheduleNewestRun->runState = $newestRunRow['runState'] !== null ? (string)$newestRunRow['runState'] : null;
         $scheduleNewestRun->outcomeExcerpt = $newestRunRow['outcome'] !== null ? (string)$newestRunRow['outcome'] : null;
+        $scheduleNewestRun->stoppedByOwnerAt = isset($newestRunRow['stoppedByOwnerAt']) ? (string)$newestRunRow['stoppedByOwnerAt'] : null;
         return $scheduleNewestRun;
     }
 }

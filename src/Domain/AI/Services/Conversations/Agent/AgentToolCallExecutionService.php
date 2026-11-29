@@ -8,7 +8,9 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResult;
+use DDD\Domain\AI\Repo\DB\Conversations\RecordChanges\AgentToolCallRecordChangeCapture;
 use DDD\Domain\AI\Services\Eval\EvalOutboundRecipientsService;
 use DDD\Domain\AI\Services\AIUsageEnvelopesService;
 use DDD\Domain\Base\Repo\Argus\Utils\ArgusApiOperations;
@@ -75,6 +77,12 @@ class AgentToolCallExecutionService extends Service
         // An eval run's tool call runs in eval context: every outbound send it makes (mail, SMS, call, push) reaches
         // only the test sinks, whatever space it runs for ({@see EvalOutboundRecipientsService}).
         $evalRunOutboundScope = $this->findEvalOutboundRecipientsService()->openEvalRunScopeForConversation($conversation);
+        // The records a writing call changes, each field before and after, read at the call's own write statements
+        // (the trace's changes pane shows them); a read runs without the capture.
+        $toolEffect = $toolCall->getEffect()?->effect;
+        $recordChangeCapture = $toolEffect === MCPToolEffect::WRITE || $toolEffect === MCPToolEffect::DELETE
+            ? AgentToolCallRecordChangeCapture::start()
+            : null;
         try {
             $toolResult = $this->findToolExecutor()->execute($toolCall->name ?? '', $toolCall->buildExecutionArguments($conversation), $loadedPackages, [
                 'conversationId' => $conversation->id ?? null,
@@ -82,6 +90,7 @@ class AgentToolCallExecutionService extends Service
                 'model' => $parentMessageModelName,
             ], $provenance);
         } finally {
+            $toolCall->recordChanges = $recordChangeCapture?->stop();
             $evalRunOutboundScope->close();
             // a throw or the tool ceiling's timeout must not leave the journal on for the rest of the process
             $toolCall->durationSeconds = round(microtime(true) - $startedAt, 3);

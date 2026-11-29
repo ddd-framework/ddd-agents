@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Connections;
 
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItem;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionDriveRoot;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootsService;
 use DDD\Domain\Base\Entities\ChangeHistory\ChangeHistoryTrait;
@@ -24,7 +25,12 @@ use Symfony\Component\Validator\Constraints\Length;
  * agent by a person with their own connection (the person's share), a root a person picked on their own connection, a
  * Picker selection. ACTIVE roots are the connection's FOLDER boundary lines; UNASSIGNED items were shared with the
  * agent's identity and are visible to no one until a holder of the system right assigns them; REVOKED roots stay for
- * the audit.
+ * the audit, and so do LOST roots (the item is gone at the provider, or its share was taken back there). Only ACTIVE
+ * roots are ever used by the agent.
+ *
+ * A root follows the releases of its connection (every agent space the connection is released to uses it) until it is
+ * restricted to agent spaces ({@see $restrictedToAgentSpaces}): then only the spaces of its active
+ * {@see AgentConnectionDriveRootRelease} rows use it, each still through the connection's own release to that space.
  *
  * @property AgentConnectionDriveRoots $parent
  * @method AgentConnectionDriveRoots getParent()
@@ -45,8 +51,27 @@ class AgentConnectionDriveRoot extends Entity
 
     public const string STATUS_ACTIVE = 'ACTIVE';
     public const string STATUS_UNASSIGNED = 'UNASSIGNED';
+    /** @var string taken away by a person ({@see $revokedByAccountId}, {@see $revokedAt}) */
     public const string STATUS_REVOKED = 'REVOKED';
-    public const array STATUSES = [self::STATUS_ACTIVE, self::STATUS_UNASSIGNED, self::STATUS_REVOKED];
+    /** @var string gone at the provider (deleted, trashed, or the share taken back there); {@see $revokedAt} is when it was noticed */
+    public const string STATUS_LOST = 'LOST';
+    public const array STATUSES = [self::STATUS_ACTIVE, self::STATUS_UNASSIGNED, self::STATUS_REVOKED, self::STATUS_LOST];
+
+    /** @var string[] the statuses of a root that is kept for the audit only */
+    public const array ENDED_STATUSES = [self::STATUS_REVOKED, self::STATUS_LOST];
+
+    public const string KIND_SHARED_DRIVE = 'SHARED_DRIVE';
+    public const string KIND_FOLDER = 'FOLDER';
+    public const string KIND_FILE = 'FILE';
+    /** @var string a root stored before the kind was kept; resolved at the provider when a person lists the roots */
+    public const string KIND_UNKNOWN = 'UNKNOWN';
+    /** @var string a rule without an item: every shared drive the account sees, new ones included */
+    public const string KIND_ALL_SHARED_DRIVES = 'ALL_SHARED_DRIVES';
+    /** @var string a rule without an item: My Drive and every shared drive (only on a connection its owner alone sees) */
+    public const string KIND_WHOLE_ACCOUNT = 'WHOLE_ACCOUNT';
+    /** @var string[] the kinds that are rules: such a root has no `itemId` */
+    public const array RULE_KINDS = [self::KIND_ALL_SHARED_DRIVES, self::KIND_WHOLE_ACCOUNT];
+    public const array KINDS = [self::KIND_SHARED_DRIVE, self::KIND_FOLDER, self::KIND_FILE, self::KIND_UNKNOWN, self::KIND_ALL_SHARED_DRIVES, self::KIND_WHOLE_ACCOUNT];
 
     public ?int $agentConnectionId = null;
 
@@ -60,6 +85,11 @@ class AgentConnectionDriveRoot extends Entity
 
     #[Length(max: 255)]
     public ?string $itemName = null;
+
+    /** @var string|null What the root is at the provider: a shared drive, a folder or a single file; or a rule without an item */
+    #[Length(max: 24)]
+    #[Choice(choices: self::KINDS)]
+    public ?string $rootKind = self::KIND_UNKNOWN;
 
     #[Length(max: 24)]
     #[Choice(choices: self::WAYS)]
@@ -82,9 +112,42 @@ class AgentConnectionDriveRoot extends Entity
     #[Length(max: 128)]
     public ?string $providerPermissionId = null;
 
+    /** @var DateTime|null When the root was revoked by a person, or noticed as lost at the provider */
     public ?DateTime $revokedAt = null;
 
+    /** @var int|null The person who revoked it; null for a root lost at the provider */
     public ?int $revokedByAccountId = null;
+
+    /**
+     * @var bool|null False: every agent space the connection is released to uses the root. True: only the spaces of
+     * its active {@see AgentConnectionDriveRootRelease} rows (none = no space; the owner's own reach is not affected).
+     */
+    public ?bool $restrictedToAgentSpaces = false;
+
+    /** The kind of a root from the provider's facts of its item (a shared drive's root item carries its own drive id) */
+    public static function kindOfDriveItem(AgentConnectionDriveItem $driveItem): string
+    {
+        if ($driveItem->driveId !== null && $driveItem->driveId !== '' && $driveItem->driveId === $driveItem->itemId) {
+            return self::KIND_SHARED_DRIVE;
+        }
+        return $driveItem->isFolder() ? self::KIND_FOLDER : self::KIND_FILE;
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status === self::STATUS_ACTIVE;
+    }
+
+    /** Revoked by a person or lost at the provider: kept for the audit, never used */
+    public function hasEnded(): bool
+    {
+        return in_array($this->status, self::ENDED_STATUSES, true);
+    }
+
+    public function isRestrictedToAgentSpaces(): bool
+    {
+        return ($this->restrictedToAgentSpaces ?? false) === true;
+    }
 
     public function uniqueKey(): string
     {

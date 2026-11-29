@@ -9,4 +9,7 @@ export * from "../client/polling/withPollingChangeSubscription";
 export * from "../client/http/createAgentsHttpConversationClient";
 export * from "../client/http/agents-http-wire";
 export * from "../client/http/agents-http-mappers";
+// The wire shapes and the tolerant mappers of the trace routes (turn traces, context composition, file diffs).
+export * from "../client/http/agents-http-trace-wire";
+export * from "../client/http/agents-http-trace-mappers";
 export { composeAttachmentMessageText } from "../client/compose-attachment-message-text";

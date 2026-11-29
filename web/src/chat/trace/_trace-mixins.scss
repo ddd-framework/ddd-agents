@@ -1,0 +1,45 @@
+// What the stylesheets of the trace blocks share: sizes in rem from the design's pixel values, the monospaced stack,
+// tints mixed from the package's colour variables, and the resets of a button or a link that is a row.
+@use "sass:math";
+
+@function px($pixels) {
+  @return math.div($pixels, 16) * 1rem;
+}
+
+$trace-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+// A colour variable at a share of its strength over transparent: the tints of chips, badges and diff lines.
+@function tint($variable, $percent) {
+  @return color-mix(in srgb, var(#{$variable}) #{$percent}, transparent);
+}
+
+@mixin plain-button {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+@mixin focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--agents-fg-cta);
+    outline-offset: 1px;
+  }
+}
+
+@mixin ellipsis {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// The quiet line around a block, drawn inside its box.
+@mixin hairline {
+  box-shadow: inset 0 0 0 1px var(--agents-divider-gl);
+}

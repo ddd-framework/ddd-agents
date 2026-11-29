@@ -7,7 +7,7 @@ namespace DDD\Presentation\Mcp\Client\Agents\Dtos;
 use DDD\Presentation\Base\Dtos\RequestDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
-/** Input of `showDriveFiles`: files shown to the owner as cards in the chat. */
+/** Input of `showFiles`: files shown to the owner as cards in the chat. */
 class AgentDriveFilesShowRequestDto extends RequestDto
 {
     /** @var string[] The files: workspace paths or references (`drive/<id>`, or `<source>/<id>` of another file source); at most 20, committed files only */

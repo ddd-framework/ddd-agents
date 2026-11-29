@@ -1,4 +1,5 @@
 ---
+isSubSkill: true
 requiredAccountRights: ['useAgentConnections']
 decisionCriteria: "Read, search, draft or send e-mail in a connected mailbox."
 shortDescription: 'mail of connected mailboxes: search, read threads, drafts, send with approval'

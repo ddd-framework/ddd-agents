@@ -11,7 +11,7 @@ use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\Base\Entities\LazyLoad\LazyLoadRepo;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -75,7 +75,7 @@ class AgentSpaceToolArgumentTest extends UnitTestCase
     /** @return array<string, object> */
     protected function findInputPropertiesOfTool(string $toolName): array
     {
-        foreach (MCPPackageDocumentation::createFromClassName(AgentTaskSchedulesMCPPackage::class)->functions as $toolDocumentation) {
+        foreach (MCPPackageDocumentation::createFromClassName(AgentTasksMCPPackage::class)->functions as $toolDocumentation) {
             if ($toolDocumentation->name === $toolName) {
                 return $toolDocumentation->inputSchema->properties;
             }

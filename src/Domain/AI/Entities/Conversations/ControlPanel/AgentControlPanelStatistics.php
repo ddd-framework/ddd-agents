@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Entities\Conversations\ControlPanel;
 use DDD\Domain\Common\Entities\Charts\DateValueSequence;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Base\DateTime\Date;
+use DDD\Infrastructure\Validation\Constraints\Choice;
 
 /**
  * The whole agent admin control panel payload — fleet-wide, read-only aggregations over the data the
@@ -30,6 +31,18 @@ class AgentControlPanelStatistics extends ValueObject
 
     /** @var string Metric name: AI cost in USD summed per bucket (fleet-wide, individual calls only). */
     public const string METRIC_COST_IN_USD = 'COST_IN_USD';
+
+    /** @var string Metric name: input tokens read from the provider's prompt cache, summed per bucket. */
+    public const string METRIC_CACHED_INPUT_TOKENS = 'CACHED_INPUT_TOKENS';
+
+    /** @var string Metric name: input tokens written into the provider's prompt cache, summed per bucket. */
+    public const string METRIC_CACHE_WRITE_TOKENS = 'CACHE_WRITE_TOKENS';
+
+    /** @var string The cost figures are the application's, from its usage log */
+    public const string COST_SOURCE_USAGE_LOG = 'USAGE_LOG';
+
+    /** @var string The cost figures are the sums of the conversations' message rows (model steps and tool executions) */
+    public const string COST_SOURCE_MESSAGE_ROWS = 'MESSAGE_ROWS';
 
     /** @var string Metric name: customer conversations STARTED per bucket (delegation children excluded). */
     public const string METRIC_CONVERSATIONS = 'CONVERSATIONS';
@@ -91,4 +104,74 @@ class AgentControlPanelStatistics extends ValueObject
         $this->topConversations = new AgentConversationStats();
         parent::__construct();
     }
+
+    /**
+     * @var int|null Runs of schedules started in the range (root conversations with a schedule; delegation children
+     * excluded). Null when the assembler did not read it.
+     */
+    public ?int $scheduledRunCount = null;
+
+    /**
+     * @var int|null Turns that ended in the range, counted by the newest terminal record of each turn (an attempt
+     * that failed before a later one answered is no turn of its own). Null when the event table holds none for the
+     * range (the events of the range were purged, or the read failed): there is no error rate then.
+     */
+    public ?int $turnCount = null;
+
+    /**
+     * @var int|null Of {@see self::$turnCount}, the turns that ended in an error: failed, given up or expired
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityPeriodFigures::ERRORED_TURN_OUTCOMES}). Null
+     * without a turn count.
+     */
+    public ?int $erroredTurnCount = null;
+
+    /**
+     * @var int|null Message rows of the range that failed (status FAILED, or an error row), in the same conversations
+     * as every other figure. One turn can hold several such rows and still end answered, so this is no numerator of
+     * {@see self::$errorRate}. Null when the assembler did not read it.
+     */
+    public ?int $failedMessageCount = null;
+
+    /**
+     * @var float|null {@see self::$erroredTurnCount} per {@see self::$turnCount}, 0–1: the share of the turns that
+     * ended in an error. The same definition and the same conversations as the error rate of the quality figures
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityPeriodFigures::$errorRate}), so both
+     * answer the same for one period. Null without a turn count.
+     */
+    public ?float $errorRate = null;
+
+    /**
+     * @var AgentControlPanelPeriodTotals|null The totals of the range behind the key figures. Null when the
+     * assembler did not build them.
+     */
+    public ?AgentControlPanelPeriodTotals $totals = null;
+
+    /**
+     * @var AgentControlPanelPeriodTotals|null The same totals of the range of equal length right before, for a
+     * comparison. Null when the assembler did not build them.
+     */
+    public ?AgentControlPanelPeriodTotals $previousTotals = null;
+
+    /** @var string|null Where the cost figures come from: {@see self::COST_SOURCE_USAGE_LOG} or {@see self::COST_SOURCE_MESSAGE_ROWS}; null without cost figures */
+    #[Choice(choices: [self::COST_SOURCE_USAGE_LOG, self::COST_SOURCE_MESSAGE_ROWS])]
+    public ?string $costSource = null;
+
+    /**
+     * @var Date|null The first day the source of the cost figures holds data for: the first booking of the
+     * application's usage log, or the first conversation when the cost comes from the message rows. A bucket before
+     * it shows no cost because none was recorded, not because none arose. Null when unknown.
+     */
+    public ?Date $costDataAvailableFrom = null;
+
+    /** @var string|null The environment whose conversations are counted; null = every environment */
+    public ?string $environment = null;
+
+    /** @var bool Whether evaluation runs are counted */
+    public bool $includesEvalRuns = false;
+
+    /**
+     * @var AgentCostPerBucketByOrigin|null The cost per bucket apart for chat, scheduled runs and voice. Null when the
+     * assembler did not read it.
+     */
+    public ?AgentCostPerBucketByOrigin $costInUSDPerBucketByOrigin = null;
 }

@@ -164,7 +164,7 @@ to the override points below.
    bound transport the ring arrives through the account-level realtime read, within its poll interval; that read
    states the polling client's presence, so a client that only polls is rung.
 7. The right `useVoice` in `AI.accountRights`; nobody holds it by default. The skill `Agent.Voice` is bound to
-   `AgentVoiceCallsMCPPackage` by the shipped `skillPackages.php` (an application that replaced the file adds the
+   `AgentVoiceMCPPackage` by the shipped `skillPackages.php` (an application that replaced the file adds the
    line).
 8. A price per session second for the provider's model in the model catalog of `mgamadeus/ddd-ai`
    (`costsPerSessionSecondInUSD`); without one the seconds land on the call and no cost is booked.
@@ -218,7 +218,7 @@ with the read that finds it gone (`createAgentVoiceRingSource()` over the accoun
 | `AgentVoiceRingService` | one ring message per call to the account's open clients; its caller context is empty | say who calls: `buildCallerContext()` answers the application's same-path subclass of the value object `AgentVoiceRingCallerContext`, which names its fields in `toPayloadArray()`; name the caller label key |
 | `AgentVoiceSessionContextsService` | the briefing of the voice model: instructions, the conversation so far, the delegation rules, the memories | add what it knows of the agent space; further seed rows are the set `AgentVoiceSeedInputMessages` that `buildApplicationSeedInputMessages()` of its subclass of `AgentVoiceSessionContext` returns; the standing directives come through the chat's memory port (`AgentMemoriesService`), so memories of its own are bound there once for chat and call |
 | the provider adapter | `OpenAILiveVoiceProviderAdapter` | register another adapter (a subclass of `RealtimeVoiceProviderAdapter`) under `provider.adapters`; one class answers to one name; `buildSessionCreationPayload()` takes the seed rows as the set `AgentVoiceSeedInputMessages` |
-| `AgentVoiceCallsMCPPackage` | three tools on the signed-in account's calls (`startVoiceCall`, `endVoiceCall`, `getVoiceCalls`) | add arguments of its own |
+| `AgentVoiceMCPPackage` | three tools on the signed-in account's calls (`startVoiceCall`, `endVoiceCall`, `getVoiceCalls`) | add arguments of its own |
 | `AgentVoiceSessionsTrait`, `AdminAgentVoiceCallsTrait` | the routes; the admin list of the signed-in account's own calls (it answers `agentVoiceCalls` and `agentVoiceCallDerivedValues`, both object sets: `elements` on the wire) | a stricter access rule for voice (`authorizeVoiceSessionAccess()`); the account a ring of "call me" is started for and that owns the call, whose calls the routes that name a call then accept too (`findRingAccountOfCallRequest()`); whose calls an admin lists (`findAccountIdsOfListableVoiceCalls()`); the costs of a call (`findBookedCostsOfVoiceCall()`) |
 | `stampUIClientOfAccount()`, `getAgentClientPresenceService()` (hooks of the chat controller traits) | the account-level read states the presence of a client that sends `clientId`, voice switched on or not | state none (an empty `stampUIClientOfAccount()`); keep the presences in a service of its own |
 

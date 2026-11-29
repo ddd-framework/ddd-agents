@@ -35,6 +35,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
 use DDD\Domain\AI\Traits\Connections\GoogleDriveAgentConnectionAdapterTrait;
 use DDD\Domain\AI\Services\Connections\Adapters\GoogleDocumentsAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\CopyingDriveAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ContactsAgentConnectionAdapter;
@@ -66,7 +67,7 @@ use Throwable;
  * expires. A refused refresh (`invalid_grant`) marks the connection EXPIRED.
  */
 #[Exclude]
-class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAuthAgentConnectionAdapter, MailAgentConnectionAdapter, CalendarAgentConnectionAdapter, ContactsAgentConnectionAdapter, FilesAgentConnectionAdapter, DriveAgentConnectionAdapter, GoogleDocumentsAgentConnectionAdapter
+class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAuthAgentConnectionAdapter, MailAgentConnectionAdapter, CalendarAgentConnectionAdapter, ContactsAgentConnectionAdapter, FilesAgentConnectionAdapter, DriveAgentConnectionAdapter, CopyingDriveAgentConnectionAdapter, GoogleDocumentsAgentConnectionAdapter
 {
     use GoogleDriveAgentConnectionAdapterTrait;
 

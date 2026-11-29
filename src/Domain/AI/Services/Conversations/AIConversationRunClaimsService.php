@@ -7,6 +7,8 @@ namespace DDD\Domain\AI\Services\Conversations;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatch;
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
+use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AIConversationTurnOptions;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationAdmission;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationResumeCondition;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -16,6 +18,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\AgentSubAgentLiveSt
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecords;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRun;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
+use DDD\Domain\AI\Exceptions\Conversations\MessageIndexLockUnavailableException;
 use DDD\Domain\AI\Repo\DB\Conversations\Agent\DBAIConversationDelegationBatchModel;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
@@ -27,6 +30,7 @@ use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\Service;
 use Doctrine\DBAL\Exception;
+use DDD\Domain\AI\Services\Conversations\TurnEvents\AIConversationTurnEventsService;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use Throwable;
 
@@ -88,7 +92,9 @@ class AIConversationRunClaimsService extends Service
             . ' SET `runState` = :running, `runToken` = :runToken, `runHeartbeatAt` = :now, `agentTurnOwedAt` = NULL,'
             // The environment that drives this turn, as a JSON slice of the working state — the reaper of another
             // environment (production shares the database with every dev workspace) leaves this conversation alone.
-            . ' `agentWorkingState` = ' . $environmentWriteSql
+            . ' `agentWorkingState` = ' . $environmentWriteSql . ','
+            // the same environment as the plain column the population and recovery predicates read
+            . ' `environment` = :environment'
             . ' WHERE `id` = :id AND (`runState` <> :running OR `runHeartbeatAt` IS NULL OR `runHeartbeatAt` < :hungBefore)'
             // a DELEGATION child that already finished is never re-claimed — a duplicate or late
             // resume of a COMPLETED / FAILED / CANCELLED child used to win the claim, find no work and release the
@@ -526,6 +532,365 @@ class AIConversationRunClaimsService extends Service
         $this->aiTrace('run.cancelled', ['conversationId' => $conversation->id, 'cancelledSubAgentChildIds' => $cancelledSubAgentChildIds]);
         $this->realtimeSignalService()->publishChangeSignal($conversation, AIConversationRealtimeSignalService::STATUS_CANCELLED);
         return true;
+    }
+
+    /**
+     * The text the conversation shows after the owner stopped a turn ({@see stopLiveTurn()}), in the agent's name —
+     * the English source and the translation key ({@see AgentOwnerFacingTextTranslationService}). It is also what the
+     * model reads about the stopped turn at its next call.
+     */
+    public const string STOPPED_BY_OWNER_REPLY = 'I stopped here at your request. A step that was already running may still have taken effect. Tell me if I should continue or do something else.';
+
+    /** The result a tool call of a stopped turn takes when it had none yet ({@see stopLiveTurn()}) — read by the model only. */
+    public const string STOPPED_TOOL_CALL_RESULT = '[stopped by the owner before this call returned a result: it may or may not have taken effect — check before you repeat it]';
+
+    /**
+     * Stop the conversation's live turn and leave the conversation OPEN — the owner's "stop" while the agent works: the
+     * agent stops, the owner keeps the conversation and writes the next message. {@see cancelLiveRun()} is the other
+     * end: it closes the conversation.
+     *
+     * One guarded operation under the conversation's message-index lock (taken first, the order every message writer
+     * keeps) and inside one READ COMMITTED transaction that holds the conversation row (`SELECT … FOR UPDATE`, so a
+     * claim, a release or a resume of this row waits for the decision). The guard is the one of {@see cancelLiveRun()}
+     * ({@see isRunCancellableUnderRowLock()}), asked under the lock ({@see isTurnStoppableUnderRowLock()}):
+     *  - QUEUED / RUNNING / AWAITING_DELEGATES are stopped;
+     *  - IDLE is stopped only while its latest turn is not over (an owed or not yet claimed turn, a sub-agent whose end
+     *    would resume it, a run-end notification waiting for its turn, an owner text without an answer);
+     *  - a terminal row, an answered IDLE row, an IDLE row without any message, a row that is gone and the conversation
+     *    of a sub-agent are left as they are: no write, no publish, false. A sub-agent's run must end with a recorded
+     *    run end for its parent — the conversation that started it is the one to stop.
+     *
+     * The writes, all in that transaction:
+     *  - the row: `runState = IDLE, runToken = NULL, agentTurnOwedAt = NULL, resumeAttempts = 0, runHeartbeatAt = now`,
+     *    and an open report obligation is closed (`reportDeliveredAt = now` where a report is owed and not delivered).
+     *    The cleared token is what stops the worker; the cleared marker, the reset counter and the heartbeat (not older
+     *    than the newest inbound message) keep the row out of {@see AIConversationsService::findConversationIdsOwingContinuations()}
+     *    and both shapes of {@see AIConversationsService::findConversationIdsWithInboundLeftIdle()}; an IDLE row is never
+     *    one of {@see AIConversationsService::findStuckConversationIds()}; the closed obligation keeps
+     *    {@see AIConversationsService::findConversationIdsOwingReports()} from reporting a turn nobody finished;
+     *  - the unfinished sub-agent runs of the tree are cancelled as the cancel does it
+     *    ({@see cancelUnfinishedSubAgentRunsOfParent()}), and every group of sub-agents of this conversation that would
+     *    still resume it counts as ended and read ({@see markSubAgentGroupsOfStoppedParentEndedAndRead()});
+     *  - the signals still waiting for the running turn (a click of the owner it never read, a run end of a sub-agent)
+     *    are marked read where they stand, so none of them is handed to a later turn as new input
+     *    ({@see AIConversationMessagesService::markSignalsWaitingForRunningTurnReadOfStoppedTurn()});
+     *  - the tool calls left without an outcome end CANCELLED with a result that says so
+     *    ({@see AIConversationMessagesService::cancelUnresolvedToolCalls()}), so the next model call reads a complete
+     *    transcript;
+     *  - the final row: one assistant text ({@see STOPPED_BY_OWNER_REPLY} in the language the turn answers in —
+     *    {@see resolveLanguageCodeOfStoppedTurn()} —, written by
+     *    {@see AIConversationMessagesService::persistTurnStoppedByOwnerText()} with the marker
+     *    {@see AIConversationMessage::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER}). With an assistant text at the tail no
+     *    reader of "is a turn owed" finds work: the resume derive, {@see AIConversationsService::retryUnansweredTurn()},
+     *    the resume diagnosis and this method's own guard — a second stop is a no-op.
+     * After the commit the `turnEnd` event of the stopped turn is recorded with the outcome
+     * {@see AIConversationTurnEvent::OUTCOME_STOPPED_BY_OWNER} (best-effort, like every turn event), the run of a
+     * schedule gets its bookkeeping ({@see AIConversationSchedulesService::recordRunStoppedByOwnerOfConversation()}: no
+     * failure, no success, a one-time schedule closes; the run history shows the stop as the run's outcome) and ONE
+     * change signal goes out with {@see AIConversationRealtimeSignalService::STATUS_IDLE} — the status a client reads
+     * as "the turn ended". The next owner message starts a turn like any other: an IDLE row is claimable.
+     *
+     * A reader that maps the conversation onto a task of its own (a task projection for an external agent, which the
+     * package does not ship) must not take the final row of a stop for an answer: the row is an assistant text, and
+     * "the latest turn has an answer" holds for it ({@see hasAssistantTextAfterNewestOwnerText()}). Such a reader asks
+     * {@see wasTurnStoppedByOwnerBetweenMessageIndexes()} for the task's message window first and reports a stopped
+     * turn as cancelled.
+     *
+     * The race with the worker: the row lock decides. A worker that answered and released first leaves an answered
+     * IDLE row — false, nothing written. A worker still inside the turn has lost its claim with this commit: its next
+     * heartbeat fails, every row it writes for the turn ({@see AIConversationMessagesService::openClaimFencedWrite()}
+     * compares the token under the row lock), its token-fenced turn events and working-state slices, the outcome of a
+     * tool call it ran in a child process and its release ({@see releaseRun()}) are refused. What cannot be stopped is a
+     * tool call that is already executing: the call runs to its end and what it does outside the conversation (a sent
+     * message, a changed record) stays done; only its result no longer reaches the transcript.
+     *
+     * The loaded message set of `$conversation` is not changed (the final row is stored, not appended to it); the run
+     * columns of the entity are.
+     *
+     * @param AIConversation $conversation The conversation whose live turn the owner stops
+     * @return bool Whether THIS call stopped a turn
+     * @throws MessageIndexLockUnavailableException the conversation's index lock stayed taken — nothing was written
+     * @throws Exception
+     * @throws Throwable
+     */
+    public function stopLiveTurn(AIConversation $conversation): bool
+    {
+        if (!isset($conversation->id)) {
+            return false;
+        }
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $conversationTableName = DBAIConversationModel::getTableName();
+        $messagesService = $this->messagesService();
+        $stoppedAt = new DateTime();
+        $cancelledSubAgentChildIds = [];
+        $endedToolCallCount = 0;
+        $closesReportObligation = false;
+        $stoppedTextMessage = null;
+        // translated before any lock is held: the lookup may read the application's translations
+        $stoppedText = $this->buildStoppedByOwnerText($conversation);
+        $messageIndexLock = $messagesService->lockMessageIndex($conversation);
+        try {
+            // READ COMMITTED like the cancel; on an engine whose index lock lives in a transaction that one is open already
+            $this->transactionsService()->beginReadCommittedTransactionOrNestInOpenTransaction($connection);
+            try {
+                $lockedRow = $connection->fetchAssociative(
+                    "SELECT `runState`, `delegatedFromMessageId`, `reportOwedAt`, `reportDeliveredAt` FROM `{$conversationTableName}` WHERE `id` = :id FOR UPDATE",
+                    ['id' => $conversation->id]
+                );
+                $lockedRunState = is_array($lockedRow) && is_string($lockedRow['runState'] ?? null) ? $lockedRow['runState'] : null;
+                if (!is_array($lockedRow) || $lockedRow['delegatedFromMessageId'] !== null
+                    || !$this->isTurnStoppableUnderRowLock($conversation, $lockedRunState)
+                ) {
+                    $connection->commit();
+                    return false;
+                }
+                $closesReportObligation = $lockedRow['reportOwedAt'] !== null && $lockedRow['reportDeliveredAt'] === null;
+                $connection->executeStatement(
+                    "UPDATE `{$conversationTableName}` SET `runState` = :idle, `runToken` = NULL, `agentTurnOwedAt` = NULL,"
+                    . ' `resumeAttempts` = 0, `runHeartbeatAt` = :stoppedAt'
+                    . ($closesReportObligation ? ', `reportDeliveredAt` = :stoppedAt' : '')
+                    . ' WHERE `id` = :id',
+                    ['idle' => AIConversationRunState::IDLE, 'stoppedAt' => $stoppedAt->format('Y-m-d H:i:s'), 'id' => $conversation->id]
+                );
+                $cancelledSubAgentChildIds = $this->cancelUnfinishedSubAgentRunsOfParent($conversation);
+                $this->markSubAgentGroupsOfStoppedParentEndedAndRead($conversation, $stoppedAt);
+                $messagesService->markSignalsWaitingForRunningTurnReadOfStoppedTurn($conversation);
+                $endedToolCallCount = $messagesService->cancelUnresolvedToolCalls($conversation, self::STOPPED_TOOL_CALL_RESULT);
+                $stoppedTextMessage = $messagesService->persistTurnStoppedByOwnerText($conversation, $stoppedText);
+                $connection->commit();
+            } catch (Throwable $stopError) {
+                if ($connection->isTransactionActive()) {
+                    $connection->rollBack();
+                } else {
+                    $connection->close();
+                }
+                throw $stopError;
+            }
+        } finally {
+            $messagesService->unlockMessageIndex($messageIndexLock);
+        }
+        $conversation->runState = AIConversationRunState::IDLE;
+        $conversation->runToken = null;
+        $conversation->agentTurnOwedAt = null;
+        $conversation->resumeAttempts = 0;
+        $conversation->runHeartbeatAt = $stoppedAt;
+        if ($closesReportObligation) {
+            $conversation->reportDeliveredAt = $stoppedAt;
+        }
+        $this->forgetRunTokenClaimedInThisProcess($conversation);
+        $this->aiTrace('run.stoppedByOwner', [
+            'conversationId' => $conversation->id,
+            'runStateBefore' => $lockedRunState,
+            'stoppedTextMessageId' => $stoppedTextMessage?->id ?? null,
+            'endedToolCalls' => $endedToolCallCount,
+            'cancelledSubAgentChildIds' => $cancelledSubAgentChildIds,
+        ]);
+        $storedConversation = $this->findConversationWithoutLoadedMessages($conversation);
+        $this->recordTurnEndOfStoppedTurn($storedConversation);
+        // the run of a schedule has ended with the stop: its bookkeeping (best-effort, never breaks the stop)
+        /** @var AIConversationSchedulesService $aIConversationSchedulesService */
+        $aIConversationSchedulesService = DDDService::instance()->getService(AIConversationSchedulesService::class);
+        $aIConversationSchedulesService->recordRunStoppedByOwnerOfConversation($storedConversation);
+        $this->realtimeSignalService()->publishChangeSignal($storedConversation, AIConversationRealtimeSignalService::STATUS_IDLE);
+        return true;
+    }
+
+    /**
+     * The guard of {@see stopLiveTurn()}, asked while the conversation row is locked: what {@see cancelLiveRun()} would
+     * cancel ({@see isRunCancellableUnderRowLock()}), except an IDLE conversation that holds no message yet — nothing
+     * was asked of the agent there, so there is no turn to stop and no place for a final row.
+     *
+     * @throws Exception
+     */
+    protected function isTurnStoppableUnderRowLock(AIConversation $conversation, ?string $lockedRunState): bool
+    {
+        if (!$this->isRunCancellableUnderRowLock($conversation, $lockedRunState)) {
+            return false;
+        }
+        return $lockedRunState !== AIConversationRunState::IDLE || $this->messagesService()->findNewestMessageIndex($conversation) !== null;
+    }
+
+    /**
+     * {@see STOPPED_BY_OWNER_REPLY} in the language the stopped turn answers in
+     * ({@see resolveLanguageCodeOfStoppedTurn()}). The translation never throws; a language that cannot be resolved (a
+     * space or an account that does not load) answers the current language.
+     */
+    protected function buildStoppedByOwnerText(AIConversation $conversation): string
+    {
+        $languageCode = null;
+        try {
+            $languageCode = $this->resolveLanguageCodeOfStoppedTurn($conversation);
+        } catch (Throwable $languageError) {
+            $this->aiTrace('run.stoppedByOwner.languageNotResolved', ['conversationId' => $conversation->id ?? null, 'error' => $languageError->getMessage()]);
+        }
+        /** @var AgentOwnerFacingTextTranslationService $agentOwnerFacingTextTranslationService */
+        $agentOwnerFacingTextTranslationService = DDDService::instance()->getService(AgentOwnerFacingTextTranslationService::class);
+        return $agentOwnerFacingTextTranslationService->translateOwnerFacingText(self::STOPPED_BY_OWNER_REPLY, $languageCode);
+    }
+
+    /**
+     * The language the text of a stopped turn is written in — the language the turn itself would have answered in, as
+     * every platform-written text of a turn reads it: the reply-language decision stamped for the turn that is stopped
+     * (an applied decision whose owner message is the conversation's newest row of the owner), else the configured
+     * chain ({@see AIConversation::resolveUserLanguageCode()}). The owner's newest row is read from the stored rows
+     * ({@see findNewestOwnerAuthoredMessageIndex()}), because the conversation of a stop request has no message set
+     * loaded — the loaded-set form of the same rule is {@see AIConversation::resolveReplyLanguageCode()}.
+     *
+     * @param AIConversation $conversation The conversation whose turn is stopped
+     * @return string
+     * @throws Throwable when the configured chain cannot be resolved
+     */
+    protected function resolveLanguageCodeOfStoppedTurn(AIConversation $conversation): string
+    {
+        $replyLanguageDecision = $conversation->getAgentWorkingState()?->replyLanguageDecision;
+        if ($replyLanguageDecision !== null && $replyLanguageDecision->isApplied()
+            && $replyLanguageDecision->ownerMessageIndex !== null
+            && $replyLanguageDecision->ownerMessageIndex === $this->findNewestOwnerAuthoredMessageIndex($conversation)
+        ) {
+            return (string)$replyLanguageDecision->languageCode;
+        }
+        return $conversation->resolveUserLanguageCode();
+    }
+
+    /**
+     * The message index of the newest stored row the owner authored (a text, a click), truncated rows left out — the
+     * row a reply-language decision is stamped for ({@see \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages::getNewestUserAuthoredRow()}
+     * over a loaded set). One MAX over the conversation's rows; null while the owner wrote nothing.
+     *
+     * @param AIConversation $conversation
+     * @return int|null
+     * @throws Exception
+     */
+    protected function findNewestOwnerAuthoredMessageIndex(AIConversation $conversation): ?int
+    {
+        if (!isset($conversation->id)) {
+            return null;
+        }
+        $newestOwnerAuthoredMessageIndex = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            'SELECT MAX(`indexInConversation`) FROM `' . DBAIConversationMessageModel::getTableName() . '`'
+            . ' WHERE `aiConversationId` = :conversationId AND `authorType` = :ownerAuthor AND `truncatedAt` IS NULL',
+            ['conversationId' => $conversation->id, 'ownerAuthor' => AIConversationMessage::AUTHOR_USER]
+        );
+        return is_numeric($newestOwnerAuthoredMessageIndex) ? (int)$newestOwnerAuthoredMessageIndex : null;
+    }
+
+    /**
+     * Whether the owner stopped a turn whose final row lies inside the message-index window
+     * `[$fromMessageIndex, $beforeMessageIndex)`: {@see stopLiveTurn()} stores that row with the marker
+     * {@see AIConversationMessage::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER} in the transaction that clears the claim, so
+     * the fact is there for every reader the moment the claim is gone (the `turnEnd` event of the stop is written after
+     * the commit, best-effort, and only for a turn an owner text started). One indexed read. Readers:
+     *  - the worker that drove the stopped turn: it lost its claim to the stop, not to another worker
+     *    ({@see AIConversationAgentService::resumeConversationIfReady()} ends without a release and without an error);
+     *  - a task projection of an application: a task whose window (from its own message up to, excluding, the next
+     *    owner text) holds such a row was stopped — its newest assistant text is the platform's stop text, not an
+     *    answer of the model, so the task is reported as cancelled, never as completed with that text.
+     * `$beforeMessageIndex` null = open end. A truncated row does not count.
+     *
+     * @param AIConversation $conversation
+     * @param int $fromMessageIndex The first message index of the window
+     * @param int|null $beforeMessageIndex The first message index after the window; null = open end
+     * @return bool
+     * @throws Exception
+     */
+    public function wasTurnStoppedByOwnerBetweenMessageIndexes(AIConversation $conversation, int $fromMessageIndex, ?int $beforeMessageIndex = null): bool
+    {
+        if (!isset($conversation->id)) {
+            return false;
+        }
+        $parameters = [
+            'conversationId' => $conversation->id,
+            'fromMessageIndex' => $fromMessageIndex,
+            'textType' => AIConversationMessage::MESSAGE_TEXT,
+            'stoppedByOwner' => AIConversationMessage::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER,
+        ];
+        $beforeClause = '';
+        if ($beforeMessageIndex !== null) {
+            $beforeClause = ' AND `indexInConversation` < :beforeMessageIndex';
+            $parameters['beforeMessageIndex'] = $beforeMessageIndex;
+        }
+        $stoppedTextMessageId = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            'SELECT `id` FROM `' . DBAIConversationMessageModel::getTableName() . '`'
+            . ' WHERE `aiConversationId` = :conversationId AND `indexInConversation` >= :fromMessageIndex' . $beforeClause
+            . ' AND `messageType` = :textType AND `signalSource` = :stoppedByOwner AND `truncatedAt` IS NULL'
+            . ' LIMIT 1',
+            $parameters
+        );
+        return $stoppedTextMessageId !== false && $stoppedTextMessageId !== null;
+    }
+
+    /**
+     * Inside the transaction of {@see stopLiveTurn()}: every group of sub-agents this conversation started that would
+     * still resume it — not ended yet, or ended and not read — counts as ended and read from now on (`settledAt` kept
+     * where it is set, `foldedAt` stamped). The deadline row of a sub-agent run is closed with its run end already
+     * ({@see endSubAgentRunCancelledWithItsParent()}); this covers the rows written before sub-agent records existed,
+     * whose results nobody would read otherwise: without it the timeout of such a group or its unread results would
+     * resume the stopped conversation. A BACKGROUND group never resumes its parent and keeps its note for the next turn.
+     *
+     * @throws Exception
+     */
+    protected function markSubAgentGroupsOfStoppedParentEndedAndRead(AIConversation $parentConversation, DateTime $stoppedAt): int
+    {
+        return (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
+            'UPDATE `' . DBAIConversationDelegationBatchModel::getTableName() . '`'
+            . ' SET `settledAt` = COALESCE(`settledAt`, :stoppedAt), `foldedAt` = :stoppedAt'
+            . ' WHERE `parentConversationId` = :parentConversationId AND `foldedAt` IS NULL AND `delegateWakeCondition` <> :background',
+            [
+                'stoppedAt' => $stoppedAt->format(DateTime::SIMPLE),
+                'parentConversationId' => $parentConversation->id,
+                'background' => AIConversationDelegationResumeCondition::BACKGROUND,
+            ]
+        );
+    }
+
+    /**
+     * The conversation as the publications after {@see stopLiveTurn()} read it: without a loaded message set, so the
+     * change signal names the newest STORED row (the final row of the stop) and not the newest row of a set loaded
+     * before it. The caller's object when it carries no set; else the stored row, read again — and the caller's object
+     * after all when that read answers nothing.
+     */
+    protected function findConversationWithoutLoadedMessages(AIConversation $conversation): AIConversation
+    {
+        if (!isset($conversation->messages)) {
+            return $conversation;
+        }
+        try {
+            /** @var AIConversationsService $aIConversationsService */
+            $aIConversationsService = AIConversation::getService();
+            $storedConversation = $aIConversationsService->find($conversation->id, false);
+            if ($storedConversation instanceof AIConversation) {
+                return $storedConversation;
+            }
+        } catch (Throwable $readError) {
+            $this->aiTrace('run.stoppedByOwner.storedRowNotRead', ['conversationId' => $conversation->id ?? null, 'error' => $readError->getMessage()]);
+        }
+        return $conversation;
+    }
+
+    /**
+     * The `turnEnd` event of a turn the owner stopped, recorded after the stop committed: outcome
+     * {@see AIConversationTurnEvent::OUTCOME_STOPPED_BY_OWNER}, without a run token (the stop cleared it; the worker's own
+     * token-fenced `turnEnd` of the same turn is refused from then on). The event is built from the rows of the newest
+     * turn, read for it and set on a copy of the conversation — the loaded set of the caller stays as it is. Only a turn
+     * an owner text started has such an event ({@see AIConversationTurnEventsService::recordTurnEndEventOfRun()}).
+     * Best-effort: a failure is traced and never undoes the stop.
+     */
+    protected function recordTurnEndOfStoppedTurn(AIConversation $conversation): void
+    {
+        try {
+            $conversationOfStoppedTurn = clone $conversation;
+            $conversationOfStoppedTurn->messages = $this->messagesService()->findTurnMessages($conversationOfStoppedTurn, null);
+            /** @var AIConversationTurnEventsService $aIConversationTurnEventsService */
+            $aIConversationTurnEventsService = DDDService::instance()->getService(AIConversationTurnEventsService::class);
+            $aIConversationTurnEventsService->recordTurnEndEventOfRun(
+                AgentRun::outsideARun(new AIConversationTurnOptions()),
+                $conversationOfStoppedTurn,
+                null,
+                AIConversationTurnEvent::OUTCOME_STOPPED_BY_OWNER
+            );
+        } catch (Throwable $turnEndError) {
+            $this->aiTrace('run.stoppedByOwner.turnEndNotRecorded', ['conversationId' => $conversation->id ?? null, 'error' => $turnEndError->getMessage()]);
+        }
     }
 
     /**

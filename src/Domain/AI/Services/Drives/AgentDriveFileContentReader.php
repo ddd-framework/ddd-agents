@@ -12,8 +12,8 @@ use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
 
 /**
- * Implemented by an {@see AgentDriveStore} whose files the agent may read (`readDriveDocument`,
- * `viewDriveDocumentPages` of the package `agent.drive`). The store reads the bytes of the file's released version
+ * Implemented by an {@see AgentDriveStore} whose files the agent may read (`readDocument`,
+ * `viewDocumentPages` of the package `agent.files`). The store reads the bytes of the file's released version
  * through its own backend or service layer — never through a URL handed to anyone — under the rights of the call, and
  * refuses what the caller may not read (a version waiting for or refused by a scan, a trashed file, a missing right).
  * A store that does not implement it keeps its files unread; the tools say so.

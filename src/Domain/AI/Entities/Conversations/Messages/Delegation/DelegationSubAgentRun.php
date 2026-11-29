@@ -112,6 +112,18 @@ class DelegationSubAgentRun extends ValueObject
     /** The child's whole-subtree spend of THIS run in USD. */
     public ?float $costInUsd = null;
 
+    /**
+     * The input tokens of THIS run's model calls, stamped with the cost at the run's end; null for a run that ended
+     * without the stamp (an older run, a run that ended without a cost).
+     */
+    public ?int $inputTokens = null;
+
+    /** The output tokens of THIS run's model calls; null without the stamp. */
+    public ?int $outputTokens = null;
+
+    /** The input tokens of THIS run a provider read from its cache; null without the stamp. */
+    public ?int $cachedInputTokens = null;
+
     /** The one notification of this run's end was written into the parent. */
     public ?DateTime $reportedToParentAt = null;
 
@@ -144,9 +156,9 @@ class DelegationSubAgentRun extends ValueObject
 
     /**
      * The end of run `$runNumber` as its writer stores it (the child's end, the timeout, the supersede):
-     * the terminal status, when it ended, the verdict or the failure reason, the cost. Only the end fields are set — the
-     * writer keeps the fields the earlier transitions wrote. The free-text detail is cut to
-     * {@see FAILURE_DETAIL_MAX_LENGTH}.
+     * the terminal status, when it ended, the verdict or the failure reason, the cost and, where the writer read
+     * them with the cost, the tokens. Only the end fields are set — the writer keeps the fields the earlier
+     * transitions wrote. The free-text detail is cut to {@see FAILURE_DETAIL_MAX_LENGTH}.
      */
     public static function ended(
         int $runNumber,
@@ -155,7 +167,8 @@ class DelegationSubAgentRun extends ValueObject
         ?string $verdict,
         ?string $failureReason,
         ?string $failureDetail,
-        ?float $costInUsd
+        ?float $costInUsd,
+        ?DelegationSubAgentRunTokens $tokens = null
     ): static {
         $delegationSubAgentRun = new static();
         $delegationSubAgentRun->runNumber = $runNumber;
@@ -165,7 +178,30 @@ class DelegationSubAgentRun extends ValueObject
         $delegationSubAgentRun->failureReason = $failureReason;
         $delegationSubAgentRun->failureDetail = self::cutFailureDetail($failureDetail);
         $delegationSubAgentRun->costInUsd = $costInUsd;
+        $delegationSubAgentRun->stampTokens($tokens);
         return $delegationSubAgentRun;
+    }
+
+    /**
+     * Stamps the tokens of this run; null leaves the run without the stamp.
+     *
+     * @param DelegationSubAgentRunTokens|null $tokens
+     * @return void
+     */
+    public function stampTokens(?DelegationSubAgentRunTokens $tokens): void
+    {
+        if ($tokens === null) {
+            return;
+        }
+        $this->inputTokens = $tokens->inputTokens;
+        $this->outputTokens = $tokens->outputTokens;
+        $this->cachedInputTokens = $tokens->cachedInputTokens;
+    }
+
+    /** Whether the run carries the token stamp of its end. */
+    public function hasTokens(): bool
+    {
+        return $this->inputTokens !== null;
     }
 
     /**
@@ -202,6 +238,9 @@ class DelegationSubAgentRun extends ValueObject
         $delegationSubAgentRun->failureReason = is_string($storedRun['failureReason'] ?? null) ? $storedRun['failureReason'] : null;
         $delegationSubAgentRun->failureDetail = is_string($storedRun['failureDetail'] ?? null) ? $storedRun['failureDetail'] : null;
         $delegationSubAgentRun->costInUsd = is_numeric($storedRun['costInUsd'] ?? null) ? (float)$storedRun['costInUsd'] : null;
+        $delegationSubAgentRun->inputTokens = is_numeric($storedRun['inputTokens'] ?? null) ? (int)$storedRun['inputTokens'] : null;
+        $delegationSubAgentRun->outputTokens = is_numeric($storedRun['outputTokens'] ?? null) ? (int)$storedRun['outputTokens'] : null;
+        $delegationSubAgentRun->cachedInputTokens = is_numeric($storedRun['cachedInputTokens'] ?? null) ? (int)$storedRun['cachedInputTokens'] : null;
         $delegationSubAgentRun->reportedToParentAt = self::readStoredMoment($storedRun['reportedToParentAt'] ?? null);
         $delegationSubAgentRun->continuedBy = is_string($storedRun['continuedBy'] ?? null) ? $storedRun['continuedBy'] : null;
         $delegationSubAgentRun->openingMessage = is_string($storedRun['openingMessage'] ?? null) ? $storedRun['openingMessage'] : null;
@@ -220,6 +259,9 @@ class DelegationSubAgentRun extends ValueObject
             'failureReason' => $this->failureReason,
             'failureDetail' => $this->failureDetail,
             'costInUsd' => $this->costInUsd,
+            'inputTokens' => $this->inputTokens,
+            'outputTokens' => $this->outputTokens,
+            'cachedInputTokens' => $this->cachedInputTokens,
             'reportedToParentAt' => $this->reportedToParentAt?->format(DateTime::SIMPLE),
             'continuedBy' => $this->continuedBy,
             'openingMessage' => $this->openingMessage,

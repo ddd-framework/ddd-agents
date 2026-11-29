@@ -64,7 +64,91 @@ class AgentConnectionScopeBoundaries extends ObjectSet
         return $changedBoundaries;
     }
 
-    /** Only known kinds and non-empty values, each once */
+    /**
+     * The drive roots a release to `$agentSpaceId` may not use: every root restricted to agent spaces
+     * ({@see AgentConnectionScopeBoundary::KIND_FOLDER_AGENT_SPACE}) without a line for that space. Null = no space
+     * (every restricted root is withheld).
+     *
+     * @return string[]
+     */
+    public function getDriveRootIdsWithheldFromAgentSpace(?int $agentSpaceId): array
+    {
+        $isReleasedByItemId = [];
+        foreach ($this->getElements() as $scopeBoundary) {
+            if (!$scopeBoundary->isDriveRootAgentSpaceLine()) {
+                continue;
+            }
+            $isReleasedHere = $agentSpaceId !== null && $scopeBoundary->agentSpaceId === $agentSpaceId;
+            $isReleasedByItemId[$scopeBoundary->value] = ($isReleasedByItemId[$scopeBoundary->value] ?? false) || $isReleasedHere;
+        }
+        return array_map('strval', array_keys(array_filter($isReleasedByItemId, static fn(bool $isReleased): bool => !$isReleased)));
+    }
+
+    /** Whether the drive root is restricted to agent spaces (its restriction line stands) */
+    public function isDriveRootRestrictedToAgentSpaces(string $itemId): bool
+    {
+        foreach ($this->getElements() as $scopeBoundary) {
+            if ($scopeBoundary->isDriveRootAgentSpaceLine() && $scopeBoundary->value === $itemId) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A copy with one line of a restricted drive root added (once) or removed: with `$agentSpaceId` the space that
+     * may use the root, without one the restriction itself
+     */
+    public function withDriveRootAgentSpace(string $itemId, ?int $agentSpaceId, bool $isPresent): static
+    {
+        $changedBoundaries = new static();
+        foreach ($this->getElements() as $scopeBoundary) {
+            if ($scopeBoundary->isDriveRootAgentSpaceLine() && $scopeBoundary->value === $itemId && $scopeBoundary->agentSpaceId === $agentSpaceId) {
+                continue;
+            }
+            $changedBoundaries->add($scopeBoundary);
+        }
+        if ($isPresent) {
+            $addedBoundary = AgentConnectionScopeBoundary::ofDriveRootInAgentSpace($itemId, $agentSpaceId);
+            $changedBoundaries->add($addedBoundary);
+        }
+        return $changedBoundaries;
+    }
+
+    /** A copy without any agent-space line of one drive root (it follows the releases of its connection again) */
+    public function withoutAgentSpacesOfDriveRoot(string $itemId): static
+    {
+        $changedBoundaries = new static();
+        foreach ($this->getElements() as $scopeBoundary) {
+            if ($scopeBoundary->isDriveRootAgentSpaceLine() && $scopeBoundary->value === $itemId) {
+                continue;
+            }
+            $changedBoundaries->add($scopeBoundary);
+        }
+        return $changedBoundaries;
+    }
+
+    /**
+     * A copy that carries the system lines ({@see AgentConnectionScopeBoundary::SYSTEM_KINDS}) of `$storedBoundaries`
+     * instead of its own: boundaries taken from a request never add or drop a line the package writes itself.
+     */
+    public function withSystemBoundariesOf(?AgentConnectionScopeBoundaries $storedBoundaries): static
+    {
+        $mergedBoundaries = new static();
+        foreach ($this->getElements() as $scopeBoundary) {
+            if (!in_array($scopeBoundary->kind, AgentConnectionScopeBoundary::SYSTEM_KINDS, true)) {
+                $mergedBoundaries->add($scopeBoundary);
+            }
+        }
+        foreach ($storedBoundaries?->getElements() ?? [] as $storedBoundary) {
+            if (in_array($storedBoundary->kind, AgentConnectionScopeBoundary::SYSTEM_KINDS, true) && !$mergedBoundaries->contains($storedBoundary)) {
+                $mergedBoundaries->add($storedBoundary);
+            }
+        }
+        return $mergedBoundaries;
+    }
+
+    /** Only the kinds a request may set ({@see AgentConnectionScopeBoundary::KINDS}) and non-empty values, each once */
     public function normalized(): static
     {
         $normalizedBoundaries = new static();
@@ -83,7 +167,7 @@ class AgentConnectionScopeBoundaries extends ObjectSet
     {
         $lines = [];
         foreach ($this->getElements() as $scopeBoundary) {
-            $lines[] = $scopeBoundary->kind . ':' . $scopeBoundary->value;
+            $lines[] = $scopeBoundary->kind . ':' . $scopeBoundary->value . ($scopeBoundary->agentSpaceId !== null ? '@' . $scopeBoundary->agentSpaceId : '');
         }
         sort($lines);
         return implode("\n", $lines);

@@ -102,11 +102,13 @@ Sources, recorded on the loaded capability (`LoadedCapability::SOURCE_STRUCTURAL
 |---|---|---|
 | purpose preload | the purpose's `preloadSkillNames` | on the kickoff signal, flag- and right-filtered (`AIConversation::findPermittedSkillNames()`), pinned when `pinPreloadedSkills` is true |
 | initiator binding | the skill's `onlyOnInitiatorTypes` | a call conversation gets its call skill from turn one |
+| base skill | config `AI.baseSkills` (`config/app/AI/baseSkills.php`, replaced whole, package default `[]`) | every turn of every conversation, delegation children included (`preloadBaseSkills()`): on turn one in the first loaded set, later as one load when missing; pinned body AND tools, no catalog line, never a pick of the decision model; gates and the purpose rail hold, so a rail with `allowedLoadSkillNames` must name the base skills it wants |
 | a widget in the owner's message | the skill's `preloadOnWidgetTypes` | for that turn; the fence `type` is the routing signal |
 | the next plan item | a seed item's `skillNames` | preloaded when the item is the plan's next; may name sub-skills |
 | the decision model | — | root first, then a sub-skill of a loaded root; the decision layer belongs to `ddd-module-agents-decisions-and-guards-specialist` |
 
-Only a plan item and the decision model may preload a sub-skill. The preload decisions are made in
+Only a plan item and the decision model may preload a sub-skill; a base skill is always a root. The lint reports a
+configured base skill that is unbound or a sub-skill, and a package of a base skill that another skill binds too. The preload decisions are made in
 `AgentSkillPreloadDecisionsService`.
 
 ## Delegation children

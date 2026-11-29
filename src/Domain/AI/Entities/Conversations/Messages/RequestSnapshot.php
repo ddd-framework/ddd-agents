@@ -791,6 +791,65 @@ class RequestSnapshot extends ValueObject
         return $requestPayload;
     }
 
+    /** @var int A value shorter than this is no credential for {@see shortenSecretsInText()}. */
+    public const int SECRET_IN_TEXT_MIN_LENGTH = 16;
+
+    /**
+     * A text with every credential it shows shortened to the stub of {@see shortenSecret()} — the text-level twin of
+     * {@see shortenSecretsInPayload()} for what is shown or stored as plain text (a diff, a terminal output, a tool
+     * result). It knows the same names ({@see SECRET_HEADER_NAMES}, {@see SECRET_BODY_KEYS}), also as the end of a
+     * longer name (`OPENAI_API_KEY`), written as a header line (`Authorization: Bearer …`), an assignment
+     * (`api_key=…`) or a quoted field (`"api_key": "…"`), and a bearer token outside a named field. A value counts as a
+     * credential when it has at least {@see SECRET_IN_TEXT_MIN_LENGTH} characters of the token alphabet and a digit
+     * among them, so code that only names a variable stays readable. Pure; every other character is unchanged.
+     *
+     * @param string $text
+     * @return string
+     */
+    public static function shortenSecretsInText(string $text): string
+    {
+        if ($text === '') {
+            return $text;
+        }
+        $secretNames = implode('|', array_map(
+            static fn (string $secretName): string => preg_quote($secretName, '/'),
+            array_values(array_unique([...self::SECRET_HEADER_NAMES, ...self::SECRET_BODY_KEYS]))
+        ));
+        $tokenPattern = '[A-Za-z0-9._~+\/=-]{' . self::SECRET_IN_TEXT_MIN_LENGTH . ',}';
+        $shortenedText = preg_replace_callback(
+            '/((?<![A-Za-z0-9])(?:[A-Za-z0-9_-]*[_-])?(?:' . $secretNames . ')["\']?[ \t]*[:=][ \t]*["\']?)((?:(?:Bearer|Basic|Token)[ \t]+)?' . $tokenPattern . ')/i',
+            [self::class, 'shortenSecretOfTextMatch'],
+            $text
+        );
+        if (!is_string($shortenedText)) {
+            return $text;
+        }
+        $shortenedBearerText = preg_replace_callback(
+            '/((?<![A-Za-z0-9])Bearer[ \t]+)(' . $tokenPattern . ')/',
+            [self::class, 'shortenSecretOfTextMatch'],
+            $shortenedText
+        );
+        return is_string($shortenedBearerText) ? $shortenedBearerText : $shortenedText;
+    }
+
+    /**
+     * The replacement of one match of {@see shortenSecretsInText()}: group 1 is what stands before the value (the
+     * name, the separator, the scheme of a bare bearer token), group 2 the value. A value without a digit is a name,
+     * not a credential, and stays as it is.
+     *
+     * @param string[] $match
+     * @return string
+     */
+    public static function shortenSecretOfTextMatch(array $match): string
+    {
+        $secretValue = $match[2];
+        $tokenOfValue = (string)preg_replace('/^(?:Bearer|Basic|Token)\s+/i', '', $secretValue);
+        if (preg_match('/\d/', $tokenOfValue) !== 1) {
+            return $match[0];
+        }
+        return $match[1] . self::shortenSecret($secretValue);
+    }
+
     /** `Bearer sk-or-v1-abcdef…xyz9` → `Bearer sk-or-v1-…xyz9`; a short value becomes `…`. The auth scheme stays readable. */
     public static function shortenSecret(string $secretValue): string
     {

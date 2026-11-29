@@ -9,7 +9,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolWritesAgentMemoryOnly;
 use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\Base\Entities\LazyLoad\LazyLoadRepo;
 use DDD\Infrastructure\Libs\Config;
-use DDD\Presentation\Mcp\Client\Agents\AgentMemoriesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentMemoryMCPPackage;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use ReflectionMethod;
 
@@ -34,7 +34,7 @@ class AgentMemoriesMCPPackageSchemaTest extends UnitTestCase
 
     public function testTheSchemaBuildsAndExposesTheFiveTools(): void
     {
-        $packageDocumentation = MCPPackageDocumentation::createFromClassName(AgentMemoriesMCPPackage::class);
+        $packageDocumentation = MCPPackageDocumentation::createFromClassName(AgentMemoryMCPPackage::class);
 
         $toolNames = [];
         foreach ($packageDocumentation->functions as $toolDocumentation) {
@@ -50,7 +50,7 @@ class AgentMemoriesMCPPackageSchemaTest extends UnitTestCase
 
     public function testTheSchemaCarriesNoUnparsedGenericArrayType(): void
     {
-        $serializedDocumentation = json_encode(MCPPackageDocumentation::createFromClassName(AgentMemoriesMCPPackage::class)->toObject(forPersistence: false));
+        $serializedDocumentation = json_encode(MCPPackageDocumentation::createFromClassName(AgentMemoryMCPPackage::class)->toObject(forPersistence: false));
 
         self::assertIsString($serializedDocumentation);
         self::assertStringNotContainsString('array<', $serializedDocumentation);
@@ -59,7 +59,7 @@ class AgentMemoriesMCPPackageSchemaTest extends UnitTestCase
     public function testEveryWriteDeclaresThatItWritesMemoryOnly(): void
     {
         foreach (self::WRITE_TOOL_NAMES as $writeToolName) {
-            $attributes = (new ReflectionMethod(AgentMemoriesMCPPackage::class, $writeToolName))->getAttributes(MCPToolWritesAgentMemoryOnly::class);
+            $attributes = (new ReflectionMethod(AgentMemoryMCPPackage::class, $writeToolName))->getAttributes(MCPToolWritesAgentMemoryOnly::class);
             self::assertCount(1, $attributes, $writeToolName);
         }
     }
@@ -68,7 +68,7 @@ class AgentMemoriesMCPPackageSchemaTest extends UnitTestCase
     {
         $packageBinding = require dirname(__DIR__, 4) . '/config/app/AI/skillPackages.php';
 
-        self::assertSame([AgentMemoriesMCPPackage::class], $packageBinding[AISkill::AGENT_MEMORY] ?? null);
+        self::assertSame([AgentMemoryMCPPackage::class], $packageBinding[AISkill::AGENT_MEMORY] ?? null);
         self::assertFileExists(dirname(__DIR__, 4) . '/config/app/AI/Skills/Agent/Memory.md');
     }
 }

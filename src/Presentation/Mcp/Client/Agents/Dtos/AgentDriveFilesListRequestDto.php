@@ -7,7 +7,7 @@ namespace DDD\Presentation\Mcp\Client\Agents\Dtos;
 use DDD\Presentation\Base\Dtos\RequestDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
-/** Input of `listDriveFiles`: one folder of the own drive or of a mounted space, without a download. */
+/** Input of `listFiles`: one folder of the own drive or of a mounted space, without a download. */
 class AgentDriveFilesListRequestDto extends RequestDto
 {
     /** @var string|null A folder or file: a workspace path (`reports`, `drivespaces/library/Brand`) or a reference `drive/<id>`; omit it for the own drive's root, `drivespaces` lists the mounted spaces */

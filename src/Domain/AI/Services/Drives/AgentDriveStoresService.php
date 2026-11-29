@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFiles;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMounts;
+use DDD\Domain\AI\Entities\Drives\AgentConnectionItemReference;
 use DDD\Domain\AI\Entities\Drives\AgentDrivePath;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSaveRefusals;
 use DDD\Domain\Common\Entities\Files\Sources\FileReference;
@@ -24,7 +25,8 @@ use Throwable;
  * The registry of the drive stores ({@see AgentDriveStore}, every service carrying the tag) and the resolution of a
  * file argument against the mounts of a call: `drivespaces/<name>/…` is that mount, `drive/<id>` a reference of the
  * own drive's store, `<source>/<id>` a file of a registered file source of the application (`media/901`; read
- * through {@see FileSourcesAgentDriveStoreService}), any other path a path in the own drive.
+ * through {@see FileSourcesAgentDriveStoreService}), `<prefix><id>` an item of a reference resolver
+ * ({@see AgentDriveReferenceResolver}, e.g. `external/<id>`), any other path a path in the own drive.
  */
 class AgentDriveStoresService extends Service
 {
@@ -41,6 +43,41 @@ class AgentDriveStoresService extends Service
         iterable $agentDriveStores
     ): void {
         $this->agentDriveStores = $agentDriveStores;
+    }
+
+    /** @var iterable<AgentDriveReferenceResolver> */
+    protected iterable $agentDriveReferenceResolvers = [];
+
+    /** @param iterable<AgentDriveReferenceResolver> $agentDriveReferenceResolvers */
+    #[Required]
+    public function setAgentDriveReferenceResolvers(
+        #[AutowireIterator(AgentDriveReferenceResolver::TAG)]
+        iterable $agentDriveReferenceResolvers
+    ): void {
+        $this->agentDriveReferenceResolvers = $agentDriveReferenceResolvers;
+    }
+
+    /** @var iterable<AgentDriveFileFinder> */
+    protected iterable $agentDriveFileFinders = [];
+
+    /** @param iterable<AgentDriveFileFinder> $agentDriveFileFinders */
+    #[Required]
+    public function setAgentDriveFileFinders(
+        #[AutowireIterator(AgentDriveFileFinder::TAG)]
+        iterable $agentDriveFileFinders
+    ): void {
+        $this->agentDriveFileFinders = $agentDriveFileFinders;
+    }
+
+    /** The finder that searches the mount ({@see AgentDriveFileFinder}); null when its store has none */
+    public function findFileFinderOfMount(AgentDriveMount $agentDriveMount): ?AgentDriveFileFinder
+    {
+        foreach ($this->agentDriveFileFinders as $agentDriveFileFinder) {
+            if ($agentDriveFileFinder->getStoreName() === $agentDriveMount->storeName && $agentDriveFileFinder->searchesMount($agentDriveMount)) {
+                return $agentDriveFileFinder;
+            }
+        }
+        return null;
     }
 
     /** @var iterable<AgentDriveSavePrecheck> */
@@ -170,6 +207,10 @@ class AgentDriveStoresService extends Service
         if (in_array('..', explode('/', $normalizedArgument), true)) {
             throw new BadRequestException(sprintf('"%s" leaves its folder (..): name the file by its path in the workspace or by its reference drive/<id>.', $argument));
         }
+        $resolvedReferencePath = $this->resolveReferenceOfResolver($agentDriveMounts, $argument, $normalizedArgument);
+        if ($resolvedReferencePath !== null) {
+            return $resolvedReferencePath;
+        }
         if (preg_match('#^' . preg_quote(AgentDrivePath::REFERENCE_PREFIX, '#') . '[A-Za-z0-9_-]+$#', $normalizedArgument) === 1) {
             $agentDrivePath->reference = $normalizedArgument;
             $agentDrivePath->agentDriveMount = $agentDriveMounts->findOwnDrive() ?? $agentDriveMounts->first();
@@ -183,6 +224,14 @@ class AgentDriveStoresService extends Service
             $pathParts = explode('/', substr($normalizedArgument, strlen($mountedSpacesPrefix)), 2);
             $mountName = $pathParts[0] ?? '';
             $agentDriveMount = $mountName !== '' ? $agentDriveMounts->findByMountName($mountName) : null;
+            if ($agentDriveMount === null && $mountName !== '') {
+                // a mount named as the owner says it ("vertrieb" for drivespaces/Vertrieb): one match regardless of case
+                $caseInsensitiveMatches = array_values(array_filter(
+                    $agentDriveMounts->getElements(),
+                    static fn (AgentDriveMount $candidateMount): bool => strcasecmp($candidateMount->mountName, $mountName) === 0
+                ));
+                $agentDriveMount = count($caseInsensitiveMatches) === 1 ? $caseInsensitiveMatches[0] : null;
+            }
             if ($agentDriveMount === null) {
                 throw new BadRequestException(sprintf(
                     '"%s" names no mounted space. Mounted: %s.',
@@ -204,6 +253,55 @@ class AgentDriveStoresService extends Service
         }
         $agentDrivePath->pathInMount = $normalizedArgument;
         return $agentDrivePath;
+    }
+
+    /**
+     * A reference of a registered resolver (`external/<id>`): the call's mount that holds the item and the reference
+     * itself; null when the argument starts with no resolver's prefix. The prefix is reserved, so `external/notes.md`
+     * is refused instead of falling through to a folder of the own drive.
+     *
+     * @throws BadRequestException
+     */
+    /**
+     * A reference of a connected drive (`external/<id>`) as its connection and provider item, for the connection
+     * tools; null when no resolver knows it.
+     */
+    public function resolveConnectionItemReference(string $reference, AgentToolCallProvenance $callProvenance): ?AgentConnectionItemReference
+    {
+        foreach ($this->agentDriveReferenceResolvers as $agentDriveReferenceResolver) {
+            if (!$agentDriveReferenceResolver instanceof AgentConnectionItemReferenceResolver) {
+                continue;
+            }
+            $agentConnectionItemReference = $agentDriveReferenceResolver->resolveConnectionItemReference($reference, $callProvenance);
+            if ($agentConnectionItemReference !== null) {
+                return $agentConnectionItemReference;
+            }
+        }
+        return null;
+    }
+
+    protected function resolveReferenceOfResolver(AgentDriveMounts $agentDriveMounts, string $argument, string $normalizedArgument): ?AgentDrivePath
+    {
+        foreach ($this->agentDriveReferenceResolvers as $agentDriveReferenceResolver) {
+            $referencePrefix = $agentDriveReferenceResolver->getReferencePrefix();
+            if ($referencePrefix === '' || !str_starts_with($normalizedArgument . '/', $referencePrefix)) {
+                continue;
+            }
+            $itemIdText = substr($normalizedArgument, strlen($referencePrefix));
+            if ($itemIdText === false || !ctype_digit($itemIdText)) {
+                throw new BadRequestException(sprintf('"%s": %s<id> is a reference (a number, as listings and searches print it); a path of a mounted drive is drivespaces/<name>/….', $argument, $referencePrefix));
+            }
+            $agentDriveMount = $agentDriveReferenceResolver->findMountOfReference($agentDriveMounts, (int)$itemIdText);
+            if ($agentDriveMount === null) {
+                throw new BadRequestException(sprintf('"%s" lies in no drive of this conversation. Mounted: %s.', $argument, $this->buildMountNameList($agentDriveMounts)));
+            }
+            $agentDrivePath = new AgentDrivePath();
+            $agentDrivePath->argument = $argument;
+            $agentDrivePath->reference = $referencePrefix . $itemIdText;
+            $agentDrivePath->agentDriveMount = $agentDriveMount;
+            return $agentDrivePath;
+        }
+        return null;
     }
 
     /**

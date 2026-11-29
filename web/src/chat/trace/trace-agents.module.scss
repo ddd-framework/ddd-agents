@@ -1,0 +1,408 @@
+// The blocks around a turn's helpers and effects: the detail of a sub-agent, the loaded skills with their tools, the
+// list of background tasks and the card of a changed record.
+@use "./trace-mixins" as *;
+
+// ── Sub-agent detail ────────────────────────────────────────────────────────────────────────────────────────────────
+
+.subAgentCard {
+  display: flex;
+  flex-direction: column;
+  gap: px(8);
+  min-width: 0;
+  padding: px(10) px(14);
+  border-radius: px(12);
+  background: var(--agents-bg-surface);
+  color: var(--agents-fg);
+  font-size: px(12.5);
+  line-height: px(19);
+  @include hairline;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: px(84) minmax(0, 1fr);
+  gap: px(3) px(10);
+  margin: 0;
+}
+
+.factName {
+  color: var(--agents-fg-light);
+}
+
+.factValue {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.factStrong {
+  font-weight: 600;
+}
+
+.factDanger {
+  color: var(--agents-danger-900);
+}
+
+.cardFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(4) px(12);
+}
+
+.quiet {
+  color: var(--agents-fg-light);
+  font-size: px(12);
+}
+
+.childTrace {
+  display: flex;
+  flex-direction: column;
+  gap: px(2);
+  min-width: 0;
+  padding-top: px(6);
+  border-top: 1px solid var(--agents-divider-gl);
+}
+
+// ── Loaded skills ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+.skills {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: px(10);
+  background: var(--agents-bg-surface);
+  color: var(--agents-fg);
+  font-size: px(12.5);
+  @include hairline;
+}
+
+.skillsHead {
+  @include plain-button;
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  width: 100%;
+  min-height: px(32);
+  padding: 0 px(10);
+  border-radius: px(10);
+  box-sizing: border-box;
+
+  &:focus-visible {
+    outline: 2px solid var(--agents-fg-cta);
+    outline-offset: -2px;
+  }
+}
+
+.skillsTitle {
+  font-weight: 600;
+}
+
+.skillsList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 px(4) px(4);
+  list-style: none;
+}
+
+.skillRow {
+  @include plain-button;
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  width: 100%;
+  min-height: px(28);
+  padding: 0 px(6);
+  border-radius: px(6);
+  box-sizing: border-box;
+  cursor: default;
+
+  &:focus-visible {
+    outline: 2px solid var(--agents-fg-cta);
+    outline-offset: -2px;
+  }
+}
+
+.skillRowInteractive {
+  cursor: pointer;
+
+  &:hover {
+    background: tint(--agents-fg, 4%);
+  }
+}
+
+.skillName {
+  @include ellipsis;
+  font-family: $trace-mono;
+  font-size: px(12);
+}
+
+.skillMark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: px(18);
+  padding: 0 px(6);
+  border-radius: px(9);
+  background: tint(--agents-fg, 7%);
+  color: var(--agents-fg-light);
+  font-size: px(10.5);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.skillMarkNew {
+  background: tint(--agents-success-500, 16%);
+  color: var(--agents-success-900);
+}
+
+.weight {
+  flex: none;
+  margin-left: auto;
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  color: var(--agents-fg-light);
+}
+
+.chevronSpace {
+  flex: none;
+  width: px(13);
+}
+
+.tools {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 px(4) px(27);
+  padding: 0 0 0 px(8);
+  border-left: 1px solid var(--agents-divider-gl);
+  list-style: none;
+}
+
+.toolRow {
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  min-height: px(24);
+  padding: 0 px(6) 0 0;
+}
+
+.toolName {
+  @include ellipsis;
+  color: var(--agents-fg-light);
+  font-family: $trace-mono;
+  font-size: px(12);
+}
+
+.toolUsage {
+  flex: none;
+  color: var(--agents-fg);
+  font-size: px(11.5);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+// ── Background tasks ────────────────────────────────────────────────────────────────────────────────────────────────
+
+.tasks {
+  display: flex;
+  flex-direction: column;
+  gap: px(8);
+  min-width: 0;
+  color: var(--agents-fg);
+  font-size: px(13);
+}
+
+.tasksHead {
+  display: flex;
+  align-items: center;
+  gap: px(8);
+}
+
+.tasksTitle {
+  flex: 1;
+  @include ellipsis;
+  font-weight: 600;
+}
+
+.tasksList {
+  display: flex;
+  flex-direction: column;
+  gap: px(8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task {
+  @include plain-button;
+  display: flex;
+  align-items: center;
+  gap: px(10);
+  width: 100%;
+  min-height: px(46);
+  padding: px(6) px(10);
+  border-radius: px(10);
+  box-sizing: border-box;
+  cursor: default;
+  @include hairline;
+
+  &:focus-visible {
+    outline: 2px solid var(--agents-fg-cta);
+    outline-offset: 1px;
+  }
+}
+
+.taskInteractive {
+  cursor: pointer;
+
+  &:hover {
+    background: tint(--agents-fg, 3%);
+  }
+}
+
+.taskState {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: px(16);
+}
+
+.taskTexts {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.taskTitle {
+  @include ellipsis;
+  font-weight: 600;
+  line-height: px(18);
+}
+
+.taskDetail {
+  @include ellipsis;
+  color: var(--agents-fg-light);
+  font-size: px(11.5);
+  line-height: px(16);
+}
+
+.taskType {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: px(20);
+  padding: 0 px(7);
+  border-radius: px(6);
+  background: var(--agents-bg-var);
+  color: var(--agents-fg-light);
+  font-size: px(11);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tasksEmpty {
+  color: var(--agents-fg-light);
+  font-size: px(12.5);
+}
+
+// ── Change set ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.changeSet {
+  display: flex;
+  flex-direction: column;
+  gap: px(6);
+  min-width: 0;
+  padding: px(10) px(12);
+  border-radius: px(12);
+  color: var(--agents-fg);
+  font-size: px(12.5);
+  line-height: px(20);
+  @include hairline;
+}
+
+.changeSetPending {
+  opacity: 0.75;
+}
+
+.changeSetHead {
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  min-width: 0;
+  font-size: px(13.5);
+  font-weight: 600;
+}
+
+.changeSetTitle {
+  @include ellipsis;
+}
+
+.changeSetGrow {
+  flex: 1;
+}
+
+.changes {
+  display: grid;
+  // The two value columns are as wide as their values and share what is left when both are long.
+  grid-template-columns: minmax(px(64), max-content) minmax(0, auto) px(14) minmax(0, auto);
+  align-items: center;
+  justify-content: start;
+  gap: px(4) px(8);
+  margin: 0;
+}
+
+.changeName {
+  color: var(--agents-fg-light);
+}
+
+.changeValue {
+  justify-self: start;
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.changeOld {
+  padding: 0 px(4);
+  border-radius: px(4);
+  background: tint(--agents-danger-500, 12%);
+  color: var(--agents-danger-900);
+  text-decoration: line-through;
+}
+
+.changeNew {
+  padding: 0 px(4);
+  border-radius: px(4);
+  background: tint(--agents-success-500, 14%);
+  color: var(--agents-success-900);
+  font-weight: 600;
+}
+
+.changeArrow {
+  color: var(--agents-fg-lightest);
+  text-align: center;
+}
+
+.changeUnchanged {
+  color: var(--agents-fg-light);
+}
+
+.changeSetNote {
+  color: var(--agents-fg-light);
+}
+
+.changeSetFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(4) px(10);
+}

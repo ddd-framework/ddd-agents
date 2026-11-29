@@ -304,6 +304,30 @@ class AISkills extends EntitySet
         return $offerableSkills;
     }
 
+    /** A NEW set with the placeholder skills of this set ({@see AISkill::$isPreloadedOnImagePlaceholder}), in the set's order. */
+    public function filterSkillsPreloadedOnImagePlaceholder(): AISkills
+    {
+        $placeholderSkills = new AISkills();
+        foreach ($this->getElements() as $aiSkill) {
+            if ($aiSkill->isPreloadedOnImagePlaceholder) {
+                $placeholderSkills->add($aiSkill);
+            }
+        }
+        return $placeholderSkills;
+    }
+
+    /** A NEW set with the base skills of this set ({@see AISkill::$isBaseSkill}), in the set's order. */
+    public function filterBaseSkills(): AISkills
+    {
+        $baseSkills = new AISkills();
+        foreach ($this->getElements() as $aiSkill) {
+            if ($aiSkill->isBaseSkill) {
+                $baseSkills->add($aiSkill);
+            }
+        }
+        return $baseSkills;
+    }
+
     /**
      * A NEW set with the skills BOUND to `$initiatorType` (a non-empty `onlyOnInitiatorTypes` naming it) — the skills a
      * call conversation preloads from its first turn (see {@see AISkill::$onlyOnInitiatorTypes}).

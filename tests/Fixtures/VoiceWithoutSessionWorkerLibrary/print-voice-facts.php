@@ -22,7 +22,7 @@ use DDD\Domain\AI\Services\Voice\SessionWorker\AgentLiveVoiceSessionsService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Modules\Agents\AgentsModule;
-use DDD\Presentation\Mcp\Client\Voice\AgentVoiceCallsMCPPackage;
+use DDD\Presentation\Mcp\Client\Voice\AgentVoiceMCPPackage;
 
 $kernel = require __DIR__ . '/kernel-without-session-worker-library.php';
 $kernel->boot();
@@ -34,7 +34,7 @@ $agentVoiceCallAdmissionService = DDDService::instance()->getService(AgentVoiceC
 $agentVoiceChannelProviderService = DDDService::instance()->getService(AgentVoiceChannelProviderService::class);
 /** @var AgentVoiceChannelService $agentVoiceChannelService */
 $agentVoiceChannelService = DDDService::instance()->getService(AgentVoiceChannelService::class);
-$voiceSkillBinding = [AISkill::AGENT_VOICE => [AgentVoiceCallsMCPPackage::class]];
+$voiceSkillBinding = [AISkill::AGENT_VOICE => [AgentVoiceMCPPackage::class]];
 
 echo json_encode([
     'libraryClassExists' => class_exists(AgentsModule::VOICE_SESSION_WORKER_LIBRARY_CLASS),
@@ -47,7 +47,7 @@ echo json_encode([
     'refusalCodeOfACallStart' => $agentVoiceCallAdmissionService->findRefusalOfCallStart(Account::newInstance(), null, null)?->code,
     'voiceChannelProviderIsAvailable' => $agentVoiceChannelProviderService->isVoiceChannelAvailable(),
     'activeVoiceChannelProviderClassName' => ($activeVoiceChannelProvider = $agentVoiceChannelService->findActiveVoiceChannelProvider()) !== null ? $activeVoiceChannelProvider::class : null,
-    'toolPackageIsAvailable' => AgentVoiceCallsMCPPackage::isAvailable(),
+    'toolPackageIsAvailable' => AgentVoiceMCPPackage::isAvailable(),
     'voiceSkillBindingWithoutUnavailablePackages' => AISkill::withoutUnavailablePackages($voiceSkillBinding),
     'providerAdapterClassNameOfTheDefaultProvider' => RealtimeVoiceProviderAdapter::forProviderName(null)::class,
     'providerAdapterIsTheShippedOne' => RealtimeVoiceProviderAdapter::forProviderName(null) instanceof OpenAILiveVoiceProviderAdapter,

@@ -10,7 +10,7 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\Syntax\WidgetBlockFieldNames;
 use DDD\Domain\Base\Entities\LazyLoad\LazyLoadRepo;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Libs\Config;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use ReflectionMethod;
 
@@ -47,7 +47,7 @@ class AgentTaskSchedulesMCPPackageHostPointsTest extends UnitTestCase
         $delegationChildProvenance->rootConversationId = 4;
 
         self::assertSame('', (new AgentTaskSchedulesMCPPackageWithTaskListWidgetDouble())->composeTaskListWidgetNoteForTest(null, $delegationChildProvenance));
-        self::assertNull(AgentTaskSchedulesMCPPackage::TASK_LIST_WIDGET_TYPE);
+        self::assertNull(AgentTasksMCPPackage::TASK_LIST_WIDGET_TYPE);
         self::assertNull((require dirname(__DIR__, 4) . '/config/app/AI/agentTasks.php')['taskListWidgetType']);
     }
 
@@ -55,7 +55,7 @@ class AgentTaskSchedulesMCPPackageHostPointsTest extends UnitTestCase
     {
         $phoneNote = (new AgentTaskSchedulesMCPPackageWithTaskListWidgetDouble())->composeTaskListPhoneNoteForTest(new AgentToolCallProvenance());
 
-        self::assertStringContainsString('at most ' . AgentTaskSchedulesMCPPackage::PHONE_LINE_TASKS_READ_ALOUD . ' tasks', $phoneNote);
+        self::assertStringContainsString('at most ' . AgentTasksMCPPackage::PHONE_LINE_TASKS_READ_ALOUD . ' tasks', $phoneNote);
         self::assertStringContainsString('Never read ids', $phoneNote);
     }
 
@@ -66,7 +66,7 @@ class AgentTaskSchedulesMCPPackageHostPointsTest extends UnitTestCase
 
     public function testTheAlreadyProducedNoteIsAnOverridePoint(): void
     {
-        $noteMethod = new ReflectionMethod(AgentTaskSchedulesMCPPackage::class, 'composeScheduleAlreadyProducedNote');
+        $noteMethod = new ReflectionMethod(AgentTasksMCPPackage::class, 'composeScheduleAlreadyProducedNote');
 
         self::assertTrue($noteMethod->isProtected());
         self::assertSame('string', (string)$noteMethod->getReturnType());
@@ -74,7 +74,7 @@ class AgentTaskSchedulesMCPPackageHostPointsTest extends UnitTestCase
 
     public function testTheRetriedCallHookAnswersNullByDefault(): void
     {
-        $hookMethod = new ReflectionMethod(AgentTaskSchedulesMCPPackage::class, 'findScheduleAlreadyProducedByCall');
+        $hookMethod = new ReflectionMethod(AgentTasksMCPPackage::class, 'findScheduleAlreadyProducedByCall');
 
         self::assertTrue($hookMethod->isProtected());
         self::assertSame('?' . \DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule::class, (string)$hookMethod->getReturnType());

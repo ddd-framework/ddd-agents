@@ -78,6 +78,11 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
     case OWNER_REPORT_FORCED_CALL = 'OWNER_REPORT_FORCED_CALL';
     /** A MARKER on a TEXT row: the closing text that hands the turn to the owner. */
     case OWNER_REPORT_WITH_QUESTION = 'OWNER_REPORT_WITH_QUESTION';
+    /**
+     * A MARKER on an assistant TEXT row, not a signal: the final row of a turn the owner stopped while it ran. The
+     * platform wrote the text in the agent's name; it is no report of the agent and owes no work.
+     */
+    case TURN_STOPPED_BY_OWNER = 'TURN_STOPPED_BY_OWNER';
     case REPEATED_TEXT_SUPPRESSED = 'REPEATED_TEXT_SUPPRESSED';
     /**
      * The loop held a final text whose `ComposedView` reading dropped parts of the tree: the
@@ -134,7 +139,7 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
             self::INJECTION_REMOVED, self::MEMORY_CONFLICT, self::MEMORY_CLARIFY,
             self::PURPOSE_CONSEQUENCE, self::FRONTEND_WIDGET_INVALID, self::FRONTEND_WIDGET_RENDER_REPORT, self::DASHBOARD_WIDGET_CONTEXT,
             self::PURPOSE_KICKOFF, self::OWNER_WIDGET_EDIT_APPLIED, self::LEGACY_OWNER_CARD_EDIT_APPLIED,
-            self::PLATFORM_WIDGET_EMITTED, self::CONNECTION_APPROVAL => ConversationSignalSpeaker::PLATFORM,
+            self::PLATFORM_WIDGET_EMITTED, self::CONNECTION_APPROVAL, self::TURN_STOPPED_BY_OWNER => ConversationSignalSpeaker::PLATFORM,
         };
     }
 
@@ -162,12 +167,16 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
         ], true);
     }
 
-    /** Pure markers: the report markers on TEXT rows, the suppressed repeat, the platform's widget notice and the frontend's render report (the call chips are the phone enum's). */
+    /**
+     * Pure markers: the report markers and the stop marker on TEXT rows, the suppressed repeat, the platform's widget
+     * notice and the frontend's render report (the call chips are the phone enum's).
+     */
     public function owesWork(): bool
     {
         return !in_array($this, [
             self::OWNER_REPORT,
             self::OWNER_REPORT_WITH_QUESTION,
+            self::TURN_STOPPED_BY_OWNER,
             self::REPEATED_TEXT_SUPPRESSED,
             self::PLATFORM_WIDGET_EMITTED,
             self::FRONTEND_WIDGET_RENDER_REPORT,

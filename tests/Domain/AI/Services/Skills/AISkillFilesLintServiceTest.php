@@ -120,6 +120,25 @@ class AISkillFilesLintServiceTest extends TestCase
         self::assertStringContainsString('Purpose.md: no valid purposeClass', $problems[0]);
     }
 
+    public function testARightOfASkillIsAnOfferFilterWhenAnotherSkillBindsThePackageWithoutIt(): void
+    {
+        // every binding skill carries the right: the package must require it itself
+        self::assertFalse(AISkillFilesLintService::isPackageOfferedWithoutRight('workAcrossAllWorlds', [
+            'Support.Replies' => ['workAcrossAllWorlds'],
+            'Support.RideAnswers' => ['workAcrossAllWorlds', 'useDrive'],
+        ]));
+        // an open skill binds the same package: the tools are reachable without the right anyway
+        self::assertTrue(AISkillFilesLintService::isPackageOfferedWithoutRight('workAcrossAllWorlds', [
+            'Activities.Rides' => [],
+            'Support.RideAnswers' => ['workAcrossAllWorlds'],
+        ]));
+        // another right on the open skill does not close it for this right
+        self::assertTrue(AISkillFilesLintService::isPackageOfferedWithoutRight('workAcrossAllWorlds', [
+            'CloudDrive.Management' => ['useDrive'],
+            'Support.RideAnswers' => ['workAcrossAllWorlds'],
+        ]));
+    }
+
     public function testOnlyAListOfStringsIsAList(): void
     {
         $aISkillFilesLintService = new AISkillFilesLintService();

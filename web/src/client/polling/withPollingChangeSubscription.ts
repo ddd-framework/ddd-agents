@@ -25,6 +25,13 @@ import type {
   StartedConversation,
   StartedPurposeConversation,
 } from "../../contract/conversation";
+import type {
+  ConversationContextComposition,
+  ConversationFileChangeDiff,
+  ConversationTurnStop,
+  ConversationTurnTraces,
+  ConversationTurnTracesOptions,
+} from "../../contract/conversation-trace";
 import {
   createPollingConversationChangeSubscription,
   type PollingConversationChangeSubscription,
@@ -51,6 +58,10 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
   readonly listConversationsOfSubject?: (subject: ConversationSubject, options?: ConversationListQueryOptions) => Promise<ConversationsOfSubject>;
   readonly getConversationSubject?: (conversationId: number) => Promise<BoundConversationSubject | null>;
   readonly listSubjectsOfConversations?: (agentSpaceKey: number, options?: ConversationListQueryOptions) => Promise<BoundConversationSubject[]>;
+  readonly stopTurn?: (conversationId: number) => Promise<ConversationTurnStop>;
+  readonly getTurnTraces?: (conversationId: number, options?: ConversationTurnTracesOptions) => Promise<ConversationTurnTraces>;
+  readonly getMessageContextComposition?: (conversationId: number, messageId: number) => Promise<ConversationContextComposition>;
+  readonly getFileChangeDiff?: (fileChangeId: number) => Promise<ConversationFileChangeDiff>;
 
   constructor(
     protected readonly binding: AgentsConversationClient,
@@ -66,6 +77,18 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
     this.listConversationsOfSubject = binding.listConversationsOfSubject?.bind(binding);
     this.getConversationSubject = binding.getConversationSubject?.bind(binding);
     this.listSubjectsOfConversations = binding.listSubjectsOfConversations?.bind(binding);
+    this.getTurnTraces = binding.getTurnTraces?.bind(binding);
+    this.getMessageContextComposition = binding.getMessageContextComposition?.bind(binding);
+    this.getFileChangeDiff = binding.getFileChangeDiff?.bind(binding);
+    // A stop the server accepted ends the turn: the poller reads at once instead of waiting for its interval.
+    const stopTurn = binding.stopTurn?.bind(binding);
+    if (stopTurn) {
+      this.stopTurn = async (conversationId: number): Promise<ConversationTurnStop> => {
+        const turnStop = await stopTurn(conversationId);
+        this.polling.notifyLocalActivity(conversationId);
+        return turnStop;
+      };
+    }
   }
 
   getConversationMetadata = (conversationId: number): Promise<AgentsConversation> =>

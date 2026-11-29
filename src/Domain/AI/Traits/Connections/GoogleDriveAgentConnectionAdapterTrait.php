@@ -13,6 +13,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItem;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItems;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSheetRange;
+use DDD\Domain\AI\Libs\Connections\AgentConnectionStepContent;
 use DDD\Domain\AI\Libs\Connections\Google\GoogleDriveWorkspaceClient;
 
 /**
@@ -90,6 +91,51 @@ trait GoogleDriveAgentConnectionAdapterTrait
         return $this->getDriveWorkspaceClient()->uploadNewRevision($itemId, $content, $contentType, $expectedHeadRevisionId);
     }
 
+    public function createDriveFolder(string $parentFolderId, string $name): AgentConnectionDriveItem
+    {
+        return $this->getDriveWorkspaceClient()->createDriveFolder($parentFolderId, $name);
+    }
+
+    public function uploadNewDriveFile(string $parentFolderId, string $name, AgentConnectionStepContent $stepContent): AgentConnectionDriveItem
+    {
+        return $this->getDriveWorkspaceClient()->uploadNewDriveFile($parentFolderId, $name, $stepContent);
+    }
+
+    public function replaceDriveFileContent(string $itemId, AgentConnectionStepContent $stepContent, string $expectedHeadRevisionId): AgentConnectionDriveItem
+    {
+        return $this->getDriveWorkspaceClient()->replaceDriveFileContent($itemId, $stepContent, $expectedHeadRevisionId);
+    }
+
+    public function createNativeDocument(string $parentFolderId, string $name, string $kind): AgentConnectionDriveItem
+    {
+        return $this->getDriveWorkspaceClient()->createNativeDocument($parentFolderId, $name, $kind);
+    }
+
+    public function moveDriveItem(string $itemId, string $newParentFolderId): AgentConnectionDriveItem
+    {
+        return $this->getDriveWorkspaceClient()->moveDriveItem($itemId, $newParentFolderId);
+    }
+
+    public function copyDriveItem(string $itemId, string $parentFolderId, string $name): AgentConnectionDriveItem
+    {
+        return $this->getDriveWorkspaceClient()->copyDriveItem($itemId, $parentFolderId, $name);
+    }
+
+    public function renameDriveItem(string $itemId, string $newName): AgentConnectionDriveItem
+    {
+        return $this->getDriveWorkspaceClient()->renameDriveItem($itemId, $newName);
+    }
+
+    public function searchDriveItemsInSharedDrive(string $sharedDriveId, string $query, ?string $pageToken, int $pageSize): AgentConnectionDriveItems
+    {
+        return $this->getDriveWorkspaceClient()->searchDriveItemsInSharedDrive($sharedDriveId, $query, $pageToken, $pageSize);
+    }
+
+    public function searchDriveFolders(string $query, ?string $pageToken, int $pageSize): AgentConnectionDriveItems
+    {
+        return $this->getDriveWorkspaceClient()->searchDriveFolders($query, $pageToken, $pageSize);
+    }
+
     public function readGoogleDoc(string $documentId, int $maximumCharacters): AgentConnectionDocumentRead
     {
         return $this->getDriveWorkspaceClient()->readGoogleDoc($documentId, $maximumCharacters);
@@ -148,5 +194,37 @@ trait GoogleDriveAgentConnectionAdapterTrait
     public function resolveComment(string $itemId, string $commentId): AgentConnectionSendResult
     {
         return $this->getDriveWorkspaceClient()->resolveComment($itemId, $commentId);
+    }
+
+    public function listSharedDrives(?string $pageToken, int $pageSize): AgentConnectionDriveItems
+    {
+        return $this->getDriveWorkspaceClient()->listSharedDrives($pageToken, $pageSize);
+    }
+
+    public function searchDriveFoldersWithFilters(string $query, ?string $pageToken, int $pageSize, \DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters $searchFilters): AgentConnectionDriveItems
+    {
+        $searchFilters->requireSupported($this->getSupportedDriveFolderSearchFilters());
+        if ($searchFilters->isEmpty()) {
+            return $this->searchDriveFolders($query, $pageToken, $pageSize);
+        }
+        return $this->getDriveWorkspaceClient()->searchDriveFoldersWithFilters($query, $pageToken, $pageSize, $searchFilters);
+    }
+
+    /** @return string[] */
+    public function getSupportedDriveFolderSearchFilters(): array
+    {
+        return \DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters::FOLDER_SEARCH_FILTERS;
+    }
+
+    public function searchDriveItemsWithFilters(string $query, ?string $pageToken, int $pageSize, \DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters $searchFilters, ?string $sharedDriveId = null): AgentConnectionDriveItems
+    {
+        $searchFilters->requireSupported($this->getSupportedDriveItemSearchFilters());
+        return $this->getDriveWorkspaceClient()->searchDriveItemsWithFilters($query, $pageToken, $pageSize, $searchFilters, $sharedDriveId);
+    }
+
+    /** @return string[] */
+    public function getSupportedDriveItemSearchFilters(): array
+    {
+        return \DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters::ITEM_SEARCH_FILTERS;
     }
 }

@@ -86,12 +86,29 @@ trait FakeDriveAgentConnectionAdapterTrait
         return $driveItems;
     }
 
+    /**
+     * Whether an item of the FAKE world matches the words of a search like the provider's full text: every word in the
+     * name or the text (`fullText` when the item carries one, e.g. the text of a PDF; else its `content`), each at the
+     * start of a word ("6" does not find "Offer 16").
+     *
+     * @param array<string, mixed> $itemJson
+     */
+    protected static function matchesFakeSearch(array $itemJson, string $query): bool
+    {
+        $haystack = mb_strtolower((string)($itemJson['name'] ?? '') . ' ' . (string)($itemJson['fullText'] ?? $itemJson['content'] ?? ''));
+        foreach (preg_split('/\s+/u', mb_strtolower(trim($query))) ?: [] as $word) {
+            if ($word !== '' && preg_match('/(^|[^\p{L}\p{N}])' . preg_quote($word, '/') . '/u', $haystack) !== 1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public function searchDriveItems(string $query, ?string $pageToken, int $pageSize): AgentConnectionDriveItems
     {
         $driveItems = AgentConnectionDriveItems::newInstance();
         foreach ((array)(static::driveWorld()['items'] ?? []) as $itemJson) {
-            $haystack = mb_strtolower((string)($itemJson['name'] ?? '') . ' ' . (string)($itemJson['content'] ?? ''));
-            if (empty($itemJson['trashed']) && ($query === '' || str_contains($haystack, mb_strtolower($query)))) {
+            if (empty($itemJson['trashed']) && static::matchesFakeSearch((array)$itemJson, $query)) {
                 $driveItem = GoogleDriveWorkspaceClient::toDriveItem((array)$itemJson);
                 $driveItems->add($driveItem);
             }
@@ -143,6 +160,10 @@ trait FakeDriveAgentConnectionAdapterTrait
         $driveDownload->fileName = $driveItem->name;
         $driveDownload->contentType = $driveItem->isNativeDocument() ? (string)($exportMimeType ?? 'application/pdf') : $driveItem->mimeType;
         $driveDownload->content = $content;
+        // an item marked `revisionMovesOnDownload` is changed by someone else right after each read (eval: a blind write is refused)
+        if (!empty($itemJson['revisionMovesOnDownload'])) {
+            $this->bumpDriveRevision($itemId);
+        }
         return $driveDownload;
     }
 
@@ -198,7 +219,9 @@ trait FakeDriveAgentConnectionAdapterTrait
     {
         $this->requireCurrentRevision($documentEditRequests->documentId, $documentEditRequests->requiredRevisionId);
         $this->bumpDriveRevision($documentEditRequests->documentId);
-        return $this->recordStep('FILES:EDIT_DOC', ['documentId' => $documentEditRequests->documentId, 'requests' => (array)json_decode($documentEditRequests->providerRequestsJson, true)], 'edit-');
+        $sendResult = $this->recordStep('FILES:EDIT_DOC', ['documentId' => $documentEditRequests->documentId, 'requests' => (array)json_decode($documentEditRequests->providerRequestsJson, true)], 'edit-');
+        $sendResult->revisionId = $this->getDriveItem($documentEditRequests->documentId)->getRevisionKey();
+        return $sendResult;
     }
 
     public function describeSpreadsheet(string $spreadsheetId): AgentConnectionDocumentRead
@@ -253,7 +276,9 @@ trait FakeDriveAgentConnectionAdapterTrait
     {
         $this->requireCurrentRevision($documentEditRequests->documentId, $documentEditRequests->requiredRevisionId);
         $this->bumpDriveRevision($documentEditRequests->documentId);
-        return $this->recordStep('FILES:EDIT_SLIDES', ['presentationId' => $documentEditRequests->documentId, 'requests' => (array)json_decode($documentEditRequests->providerRequestsJson, true)], 'edit-');
+        $sendResult = $this->recordStep('FILES:EDIT_SLIDES', ['presentationId' => $documentEditRequests->documentId, 'requests' => (array)json_decode($documentEditRequests->providerRequestsJson, true)], 'edit-');
+        $sendResult->revisionId = $this->getDriveItem($documentEditRequests->documentId)->getRevisionKey();
+        return $sendResult;
     }
 
     public function listComments(string $itemId, bool $includeResolved): AgentConnectionDriveComments
@@ -294,5 +319,329 @@ trait FakeDriveAgentConnectionAdapterTrait
             }
         }
         return $this->recordStep('FILES:RESOLVE', ['itemId' => $itemId, 'commentId' => $commentId], 'resolve-');
+    }
+
+    public function createDriveFolder(string $parentFolderId, string $name): AgentConnectionDriveItem
+    {
+        return $this->addFakeDriveItem('FILES:CREATE_FOLDER', $parentFolderId, ['name' => $name, 'mimeType' => 'application/vnd.google-apps.folder', 'version' => '1']);
+    }
+
+    public function uploadNewDriveFile(string $parentFolderId, string $name, \DDD\Domain\AI\Libs\Connections\AgentConnectionStepContent $stepContent): AgentConnectionDriveItem
+    {
+        $content = $this->readFakeStepContent($stepContent);
+        return $this->addFakeDriveItem('FILES:UPLOAD_FILE', $parentFolderId, [
+            'name' => $name, 'mimeType' => $stepContent->contentType, 'headRevisionId' => '1', 'size' => (string)strlen($content), 'content' => $content,
+        ]);
+    }
+
+    public function replaceDriveFileContent(string $itemId, \DDD\Domain\AI\Libs\Connections\AgentConnectionStepContent $stepContent, string $expectedHeadRevisionId): AgentConnectionDriveItem
+    {
+        $driveItem = $this->getDriveItem($itemId);
+        if ($driveItem->kind !== AgentConnectionDriveItem::KIND_FILE) {
+            throw new AgentConnectionRefusedException(sprintf('"%s" is no binary file: only the content of a binary file is replaced (a native document is edited, a folder has no content).', $driveItem->name));
+        }
+        $this->requireCurrentRevision($itemId, $expectedHeadRevisionId);
+        $content = $this->readFakeStepContent($stepContent);
+        foreach ((array)(static::$world['drive']['items'] ?? []) as $itemIndex => $itemJson) {
+            if ((string)($itemJson['id'] ?? '') === $itemId) {
+                static::$world['drive']['items'][$itemIndex]['content'] = $content;
+                static::$world['drive']['items'][$itemIndex]['size'] = (string)strlen($content);
+            }
+        }
+        $this->bumpDriveRevision($itemId);
+        $this->recordStep('FILES:REPLACE_CONTENT', ['itemId' => $itemId, 'sizeBytes' => strlen($content)], 'revision-');
+        return $this->getDriveItem($itemId);
+    }
+
+    public function createNativeDocument(string $parentFolderId, string $name, string $kind): AgentConnectionDriveItem
+    {
+        $mimeType = array_search($kind, AgentConnectionDriveItem::KIND_BY_MIME_TYPE, true);
+        if (!is_string($mimeType) || !in_array($kind, [AgentConnectionDriveItem::KIND_GOOGLE_DOC, AgentConnectionDriveItem::KIND_GOOGLE_SHEET, AgentConnectionDriveItem::KIND_GOOGLE_SLIDES], true)) {
+            throw new AgentConnectionRefusedException("No native document of the kind $kind is created here (a Google Doc, Sheet or Slides).");
+        }
+        $driveItem = $this->addFakeDriveItem('FILES:CREATE_DOCUMENT', $parentFolderId, ['name' => $name, 'mimeType' => $mimeType, 'version' => '1']);
+        // an empty document a later read and edit find
+        if ($kind === AgentConnectionDriveItem::KIND_GOOGLE_SHEET) {
+            static::$world['drive']['sheets'][$driveItem->itemId] = ['ranges' => []];
+        } elseif ($kind === AgentConnectionDriveItem::KIND_GOOGLE_DOC) {
+            static::$world['drive']['documents'][$driveItem->itemId] = ['documentId' => $driveItem->itemId, 'title' => $name, 'revisionId' => '1', 'body' => ['content' => []]];
+        } else {
+            static::$world['drive']['documents'][$driveItem->itemId] = ['presentationId' => $driveItem->itemId, 'title' => $name, 'revisionId' => '1', 'slides' => []];
+        }
+        return $driveItem;
+    }
+
+    /** Like the provider's `files.copy`: a new file with the source's content and type, revision 1 */
+    public function copyDriveItem(string $itemId, string $parentFolderId, string $name): AgentConnectionDriveItem
+    {
+        $sourceJson = $this->requireDriveItemJson($itemId);
+        if ((string)($sourceJson['mimeType'] ?? '') === 'application/vnd.google-apps.folder') {
+            throw new AgentConnectionRefusedException('The drive provider refused (403): a folder cannot be copied, only files.');
+        }
+        $copyJson = array_intersect_key($sourceJson, array_flip(['mimeType', 'size', 'content', 'fullText']));
+        return $this->addFakeDriveItem('FILES:COPY_FILE', $parentFolderId, ['name' => $name, 'headRevisionId' => '1', 'version' => '1'] + $copyJson);
+    }
+
+    public function moveDriveItem(string $itemId, string $newParentFolderId): AgentConnectionDriveItem
+    {
+        $this->requireDriveItemJson($itemId);
+        $this->requireFakeDriveFolderJson($newParentFolderId);
+        // like the provider: a folder never moves into itself or below itself
+        $ancestorId = $newParentFolderId;
+        for ($depth = 0; $depth < 40 && $ancestorId !== null; $depth++) {
+            if ($ancestorId === $itemId) {
+                throw new AgentConnectionRefusedException('The drive provider refused (403): a folder cannot be moved into itself.');
+            }
+            $parentOfAncestorId = null;
+            foreach ((array)(static::driveWorld()['items'] ?? []) as $itemJson) {
+                if ((string)($itemJson['id'] ?? '') === $ancestorId) {
+                    $parentOfAncestorId = isset($itemJson['parents'][0]) ? (string)$itemJson['parents'][0] : null;
+                }
+            }
+            $ancestorId = $parentOfAncestorId;
+        }
+        foreach ((array)(static::$world['drive']['items'] ?? []) as $itemIndex => $itemJson) {
+            if ((string)($itemJson['id'] ?? '') === $itemId) {
+                static::$world['drive']['items'][$itemIndex]['parents'] = [$newParentFolderId];
+            }
+        }
+        $this->recordStep('FILES:MOVE', ['itemId' => $itemId, 'newParentFolderId' => $newParentFolderId], 'move-');
+        return $this->getDriveItem($itemId);
+    }
+
+    public function renameDriveItem(string $itemId, string $newName): AgentConnectionDriveItem
+    {
+        $this->requireDriveItemJson($itemId);
+        foreach ((array)(static::$world['drive']['items'] ?? []) as $itemIndex => $itemJson) {
+            if ((string)($itemJson['id'] ?? '') === $itemId) {
+                static::$world['drive']['items'][$itemIndex]['name'] = $newName;
+            }
+        }
+        $this->recordStep('FILES:RENAME', ['itemId' => $itemId, 'newName' => $newName], 'rename-');
+        return $this->getDriveItem($itemId);
+    }
+
+    /** The items of one shared drive (fixture key `driveId`); `$pageToken` is the offset of the page */
+    public function searchDriveItemsInSharedDrive(string $sharedDriveId, string $query, ?string $pageToken, int $pageSize): AgentConnectionDriveItems
+    {
+        $matchingItems = [];
+        foreach ((array)(static::driveWorld()['items'] ?? []) as $itemJson) {
+            if ((string)($itemJson['driveId'] ?? '') === $sharedDriveId && empty($itemJson['trashed']) && static::matchesFakeSearch((array)$itemJson, $query)) {
+                $matchingItems[] = (array)$itemJson;
+            }
+        }
+        $pageOffset = max(0, (int)$pageToken);
+        $driveItems = AgentConnectionDriveItems::newInstance();
+        foreach (array_slice($matchingItems, $pageOffset, max(1, $pageSize)) as $itemJson) {
+            $driveItem = GoogleDriveWorkspaceClient::toDriveItem($itemJson);
+            $driveItems->add($driveItem);
+        }
+        $driveItems->nextPageToken = $pageOffset + max(1, $pageSize) < count($matchingItems) ? (string)($pageOffset + max(1, $pageSize)) : null;
+        return $driveItems;
+    }
+
+    /** @return array<string, mixed> */
+    protected function requireFakeDriveFolderJson(string $folderId): array
+    {
+        $folderJson = $this->requireDriveItemJson($folderId);
+        if ((string)($folderJson['mimeType'] ?? '') !== 'application/vnd.google-apps.folder') {
+            throw new AgentConnectionRefusedException("The drive provider refused (400): $folderId is no folder.");
+        }
+        return $folderJson;
+    }
+
+    /**
+     * Adds an item to the world below `$parentFolderId` with the next deterministic id (`fake-new-<n>`), records the
+     * step (never bytes) and answers the item.
+     *
+     * @param array<string, mixed> $itemJson provider file JSON without `id` and `parents`
+     */
+    protected function addFakeDriveItem(string $recordedOperation, string $parentFolderId, array $itemJson): AgentConnectionDriveItem
+    {
+        $parentFolderJson = $this->requireFakeDriveFolderJson($parentFolderId);
+        $newItemNumber = 1;
+        foreach ((array)(static::$world['drive']['items'] ?? []) as $existingItemJson) {
+            if (str_starts_with((string)($existingItemJson['id'] ?? ''), 'fake-new-')) {
+                $newItemNumber++;
+            }
+        }
+        $itemJson = ['id' => 'fake-new-' . $newItemNumber] + $itemJson + [
+            'parents' => [$parentFolderId],
+            'capabilities' => ['canEdit' => true, 'canComment' => true, 'canShare' => true, 'canTrash' => true],
+        ];
+        if (isset($parentFolderJson['driveId'])) {
+            $itemJson['driveId'] = (string)$parentFolderJson['driveId'];
+        }
+        static::$world['drive']['items'][] = $itemJson;
+        $this->recordStep($recordedOperation, ['itemId' => $itemJson['id'], 'parentFolderId' => $parentFolderId, 'name' => (string)($itemJson['name'] ?? '')], 'item-');
+        return GoogleDriveWorkspaceClient::toDriveItem($itemJson);
+    }
+
+    /** The whole content of a step's stream (a fixture is small); refused when it is not the size it names */
+    protected function readFakeStepContent(\DDD\Domain\AI\Libs\Connections\AgentConnectionStepContent $stepContent): string
+    {
+        if ($stepContent->stream->isSeekable()) {
+            $stepContent->stream->rewind();
+        }
+        $content = $stepContent->stream->getContents();
+        if (strlen($content) !== $stepContent->sizeBytes) {
+            throw new AgentConnectionRefusedException(sprintf('The content to upload has %d bytes, not the %d it names; the upload was not finished.', strlen($content), $stepContent->sizeBytes));
+        }
+        return $content;
+    }
+
+    /**
+     * The folders whose name contains `$query`, shared drives first (fixture: a folder item whose `driveId` is its own
+     * id); `$pageToken` is the offset of the page.
+     */
+    public function searchDriveFolders(string $query, ?string $pageToken, int $pageSize): AgentConnectionDriveItems
+    {
+        $sharedDrivesJson = [];
+        $foldersJson = [];
+        foreach ((array)(static::driveWorld()['items'] ?? []) as $itemJson) {
+            if ((string)($itemJson['mimeType'] ?? '') !== 'application/vnd.google-apps.folder' || !empty($itemJson['trashed'])
+                || ($query !== '' && mb_stripos((string)($itemJson['name'] ?? ''), $query) === false)
+            ) {
+                continue;
+            }
+            if (isset($itemJson['driveId']) && (string)$itemJson['driveId'] === (string)($itemJson['id'] ?? '')) {
+                $sharedDrivesJson[] = (array)$itemJson;
+                continue;
+            }
+            $foldersJson[] = (array)$itemJson;
+        }
+        $matchingItemsJson = [...$sharedDrivesJson, ...$foldersJson];
+        $pageOffset = max(0, (int)$pageToken);
+        $driveItems = AgentConnectionDriveItems::newInstance();
+        foreach (array_slice($matchingItemsJson, $pageOffset, max(1, $pageSize)) as $itemJson) {
+            $driveItem = GoogleDriveWorkspaceClient::toDriveItem($itemJson);
+            $driveItems->add($driveItem);
+        }
+        $driveItems->nextPageToken = $pageOffset + max(1, $pageSize) < count($matchingItemsJson) ? (string)($pageOffset + max(1, $pageSize)) : null;
+        return $driveItems;
+    }
+
+    /**
+     * The shared drives of the fixture (a folder item whose `driveId` is its own id), by name; the drive's own
+     * capabilities come from the fixture key `capabilities` (`canManageMembers`, `canShare`). `$pageToken` is the offset.
+     */
+    public function listSharedDrives(?string $pageToken, int $pageSize): AgentConnectionDriveItems
+    {
+        $sharedDrives = [];
+        foreach ((array)(static::driveWorld()['items'] ?? []) as $itemJson) {
+            if (!isset($itemJson['driveId']) || (string)$itemJson['driveId'] !== (string)($itemJson['id'] ?? '') || !empty($itemJson['trashed'])) {
+                continue;
+            }
+            $sharedDrive = GoogleDriveWorkspaceClient::toDriveItem((array)$itemJson);
+            $sharedDrive->canManageMembers = !empty($itemJson['capabilities']['canManageMembers']);
+            $sharedDrives[] = $sharedDrive;
+        }
+        return GoogleDriveWorkspaceClient::pageOfSharedDrives($sharedDrives, $pageToken, $pageSize);
+    }
+
+    /** {@see DriveAgentConnectionAdapter::searchDriveFoldersWithFilters()} over the fixture (drive lane, appended) */
+    public function searchDriveFoldersWithFilters(string $query, ?string $pageToken, int $pageSize, \DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters $searchFilters): AgentConnectionDriveItems
+    {
+        $searchFilters->requireSupported($this->getSupportedDriveFolderSearchFilters());
+        $belowFolderIds = $searchFilters->inFolderId !== null ? $this->findFakeFolderTreeIds($searchFilters->inFolderId) : null;
+        $sharedDrivesJson = [];
+        $foldersJson = [];
+        foreach ((array)(static::driveWorld()['items'] ?? []) as $itemJson) {
+            $itemJson = (array)$itemJson;
+            if ((string)($itemJson['mimeType'] ?? '') !== 'application/vnd.google-apps.folder' || !empty($itemJson['trashed'])
+                || ($query !== '' && mb_stripos((string)($itemJson['name'] ?? ''), $query) === false)
+            ) {
+                continue;
+            }
+            $isSharedDrive = isset($itemJson['driveId']) && (string)$itemJson['driveId'] === (string)($itemJson['id'] ?? '');
+            if ($isSharedDrive) {
+                if ($searchFilters->allowsSharedDrives()) {
+                    $sharedDrivesJson[] = $itemJson;
+                }
+                continue;
+            }
+            if (!$searchFilters->matchesType((string)$itemJson['mimeType'], false)
+                || !\DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters::matchesDayRange(isset($itemJson['modifiedTime']) ? (string)$itemJson['modifiedTime'] : null, $searchFilters->modifiedFrom, $searchFilters->modifiedTo)
+                || !\DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters::matchesDayRange(isset($itemJson['createdTime']) ? (string)$itemJson['createdTime'] : null, $searchFilters->createdFrom, $searchFilters->createdTo)
+                || ($belowFolderIds !== null && array_intersect((array)($itemJson['parents'] ?? []), $belowFolderIds) === [])
+            ) {
+                continue;
+            }
+            $foldersJson[] = $itemJson;
+        }
+        $matchingItemsJson = [...$sharedDrivesJson, ...$foldersJson];
+        $pageOffset = max(0, (int)$pageToken);
+        $driveItems = AgentConnectionDriveItems::newInstance();
+        foreach (array_slice($matchingItemsJson, $pageOffset, max(1, $pageSize)) as $itemJson) {
+            $driveItem = GoogleDriveWorkspaceClient::toDriveItem($itemJson);
+            $driveItems->add($driveItem);
+        }
+        $driveItems->nextPageToken = $pageOffset + max(1, $pageSize) < count($matchingItemsJson) ? (string)($pageOffset + max(1, $pageSize)) : null;
+        return $driveItems;
+    }
+
+    /** @return string[] */
+    public function getSupportedDriveFolderSearchFilters(): array
+    {
+        return \DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters::FOLDER_SEARCH_FILTERS;
+    }
+
+    /** @return string[] a folder of the fixture and every folder below it */
+    protected function findFakeFolderTreeIds(string $folderId): array
+    {
+        $folderIds = [$folderId];
+        $pendingFolderIds = [$folderId];
+        while ($pendingFolderIds !== []) {
+            $parentId = array_shift($pendingFolderIds);
+            foreach ((array)(static::driveWorld()['items'] ?? []) as $itemJson) {
+                $itemJson = (array)$itemJson;
+                $childId = (string)($itemJson['id'] ?? '');
+                if ((string)($itemJson['mimeType'] ?? '') === 'application/vnd.google-apps.folder' && in_array($parentId, (array)($itemJson['parents'] ?? []), true) && !in_array($childId, $folderIds, true)) {
+                    $folderIds[] = $childId;
+                    $pendingFolderIds[] = $childId;
+                }
+            }
+        }
+        return $folderIds;
+    }
+
+    /** {@see DriveAgentConnectionAdapter::searchDriveItemsWithFilters()} over the fixture (drive lane, appended) */
+    public function searchDriveItemsWithFilters(string $query, ?string $pageToken, int $pageSize, \DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters $searchFilters, ?string $sharedDriveId = null): AgentConnectionDriveItems
+    {
+        $searchFilters->requireSupported($this->getSupportedDriveItemSearchFilters());
+        $belowFolderIds = $searchFilters->inFolderId !== null ? $this->findFakeFolderTreeIds($searchFilters->inFolderId) : null;
+        $matchingItemsJson = [];
+        foreach ((array)(static::driveWorld()['items'] ?? []) as $itemJson) {
+            $itemJson = (array)$itemJson;
+            $isSharedDrive = isset($itemJson['driveId']) && (string)$itemJson['driveId'] === (string)($itemJson['id'] ?? '');
+            $mimeType = (string)($itemJson['mimeType'] ?? '');
+            $sizeBytes = isset($itemJson['size']) ? (int)$itemJson['size'] : null;
+            if (!empty($itemJson['trashed']) || $isSharedDrive
+                || ($sharedDriveId !== null && (string)($itemJson['driveId'] ?? '') !== $sharedDriveId)
+                || !static::matchesFakeSearch($itemJson, $query)
+                || !$searchFilters->matchesType($mimeType, false)
+                || !\DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters::matchesDayRange(isset($itemJson['modifiedTime']) ? (string)$itemJson['modifiedTime'] : null, $searchFilters->modifiedFrom, $searchFilters->modifiedTo)
+                || !\DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters::matchesDayRange(isset($itemJson['createdTime']) ? (string)$itemJson['createdTime'] : null, $searchFilters->createdFrom, $searchFilters->createdTo)
+                || !$searchFilters->matchesSize($mimeType === 'application/vnd.google-apps.folder' ? null : $sizeBytes)
+                || ($belowFolderIds !== null && array_intersect((array)($itemJson['parents'] ?? []), $belowFolderIds) === [])
+            ) {
+                continue;
+            }
+            $matchingItemsJson[] = $itemJson;
+        }
+        $pageOffset = max(0, (int)$pageToken);
+        $driveItems = AgentConnectionDriveItems::newInstance();
+        foreach (array_slice($matchingItemsJson, $pageOffset, max(1, $pageSize)) as $itemJson) {
+            $driveItem = GoogleDriveWorkspaceClient::toDriveItem($itemJson);
+            $driveItems->add($driveItem);
+        }
+        $driveItems->nextPageToken = $pageOffset + max(1, $pageSize) < count($matchingItemsJson) ? (string)($pageOffset + max(1, $pageSize)) : null;
+        return $driveItems;
+    }
+
+    /** @return string[] */
+    public function getSupportedDriveItemSearchFilters(): array
+    {
+        return \DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters::ITEM_SEARCH_FILTERS;
     }
 }

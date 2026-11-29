@@ -1,0 +1,2670 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Domain\AI\Services\Conversations\Trace;
+
+use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationAgentTask;
+use DDD\Domain\AI\Entities\Conversations\Agent\Activity\AgentActivityLine;
+use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationTask;
+use DDD\Domain\AI\Entities\Conversations\Purposes\BackgroundMechanicalOperationPurpose;
+use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationAwaitedRunTask;
+use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationToolRunTask;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionRecord;
+use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaTools;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\CheckDelegationsTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\FindWidgetsTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\GetTaskPlansTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\LoadSkillsTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\LoadToolTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SendOwnerReportTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WaitForSubAgentsTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Wire\AgentCallToolDelivery;
+use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
+use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNode;
+use DDD\Domain\AI\Entities\Conversations\CostSummaries\AIConversationCostRow;
+use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChange;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecord;
+use DDD\Domain\AI\Entities\Conversations\Messages\LoadedCapabilities;
+use DDD\Domain\AI\Entities\Conversations\Messages\LoadedCapability;
+use DDD\Domain\AI\Entities\Conversations\Messages\RequestSnapshot;
+use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceCompaction;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceDecision;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceEntityReference;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceFileChange;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceLoadedSkill;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceLoadedSkillTool;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceMessage;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceModelCall;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceOptions;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceSkillLoad;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceSkillLoadEntry;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceStep;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceSubAgent;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceSubAgentRun;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceTaskPlanItem;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceWidget;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTurnTrace;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTurnTraces;
+use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
+use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvents;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetOrigin;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolAttributeCatalog;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolShowsNoActivityLine;
+use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
+use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\RunReports\AIConversationRunReportService;
+use DDD\Domain\AI\Entities\Skills\AISkill;
+use DDD\Domain\AI\Services\Conversations\FileChanges\AIConversationFileChangesService;
+use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Exceptions\InternalErrorException;
+use DDD\Infrastructure\Libs\Config;
+use DDD\Infrastructure\Services\DDDService;
+use DDD\Infrastructure\Services\Service;
+use Doctrine\ORM\Exception\ORMException;
+use Psr\Cache\InvalidArgumentException;
+use ReflectionException;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
+use Symfony\Contracts\Service\Attribute\Required;
+use Throwable;
+
+/**
+ * Builds the turn trace of a conversation ({@see AgentTurnTraces}): its turns with their steps, from what is stored.
+ * One ordered read of the messages, then one read each of the turn events, the file changes and (DEBUG) the
+ * compaction nodes and the sub-agent conversations of the window; never a query per step. The details of a decision
+ * come from its turn event and from the decision log the conversation row itself holds.
+ *
+ * Two levels ({@see AgentTraceOptions}): at STEPS the DEBUG fields are never built; at DEBUG arguments, results and
+ * excerpts pass the secret shortener ({@see RequestSnapshot::shortenSecretsInText()}). Who may read which level is the
+ * caller's decision; this service applies the level it is given and reads under the rights in effect.
+ *
+ * A package that owns a tool adds its own facts to the step of a call ({@see AgentTraceStepEnricher}).
+ */
+class AgentConversationTraceService extends Service
+{
+    /** @var int Turn events read for one window at most */
+    public const int MAX_TURN_EVENTS_PER_READ = 5000;
+
+    /** @var string How the answer of a background job that failed starts ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationDelegationToolRunService}) */
+    public const string BACKGROUND_JOB_FAILURE_PREFIX = 'Background job failed:';
+
+    /** @var int Entity references of one step at most */
+    public const int MAX_ENTITY_REFERENCES_PER_STEP = 40;
+
+    /** @var int How deep the arguments of a call are searched for entity references */
+    public const int ENTITY_REFERENCE_MAX_DEPTH = 3;
+
+    /** @var string[] The turn-event kinds read at the STEPS level */
+    public const array STEPS_TURN_EVENT_KINDS = [AIConversationTurnEvent::KIND_ACTIVITY_LINE, AIConversationTurnEvent::KIND_TURN_END];
+
+    /** @var string[] The turn-event kinds that become a DECISION step at the DEBUG level */
+    public const array DECISION_STEP_TURN_EVENT_KINDS = [
+        AIConversationTurnEvent::KIND_DECISION, AIConversationTurnEvent::KIND_PRELOAD_OUTCOME, AIConversationTurnEvent::KIND_EVICTION,
+        AIConversationTurnEvent::KIND_FORCED_RE_DRIVE, AIConversationTurnEvent::KIND_DELEGATION_ADMISSION,
+        AIConversationTurnEvent::KIND_DONE_CRITERION_RECHECK,
+    ];
+
+    /**
+     * @var string[] The turn-event kinds read at the DEBUG level for the decisions they tell about, without a step of
+     *     their own: the request several sites were asked in (its id, the version that answered)
+     */
+    public const array DECISION_DETAIL_TURN_EVENT_KINDS = [AIConversationTurnEvent::KIND_REQUEST];
+
+    /** @var string[] The tools whose call loads skills or tools into the context */
+    public const array LOAD_TOOL_NAMES = [LoadSkillsTool::NAME, LoadToolTool::NAME];
+
+    /** @var string[] The argument of each load tool that lists the requested names */
+    public const array LOAD_TOOL_NAME_ARGUMENTS = [LoadSkillsTool::NAME => 'skill_names', LoadToolTool::NAME => 'tool_names'];
+
+    /** @var string[] Tools of the loop itself that show no activity line (beside the tools that declare it) */
+    public const array SILENT_TOOL_NAMES = [
+        LoadSkillsTool::NAME, LoadToolTool::NAME, GetTaskPlansTool::NAME, CheckDelegationsTool::NAME, SendOwnerReportTool::NAME,
+        FindWidgetsTool::NAME, WaitForSubAgentsTool::NAME,
+    ];
+
+    /** @var iterable<AgentTraceStepEnricher> The registered enrichers */
+    protected iterable $agentTraceStepEnrichers = [];
+
+    /** @var string[][]|null The skills that bring each MCP package, by package class; built on first use */
+    protected ?array $skillNamesByPackageClass = null;
+
+    /**
+     * @param iterable<AgentTraceStepEnricher> $agentTraceStepEnrichers
+     * @return void
+     */
+    #[Required]
+    public function setAgentTraceStepEnrichers(
+        #[AutowireIterator(AgentTraceStepEnricher::TAG)]
+        iterable $agentTraceStepEnrichers
+    ): void {
+        $this->agentTraceStepEnrichers = $agentTraceStepEnrichers;
+    }
+
+    /**
+     * The turn trace of a conversation: the window of turns the options ask for, each with its steps.
+     *
+     * @param AIConversation $conversation a conversation the caller may read
+     * @param AgentTraceOptions $options the level and the window
+     * @return AgentTurnTraces
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ORMException
+     * @throws ReflectionException
+     */
+    public function buildTurnTraces(AIConversation $conversation, AgentTraceOptions $options): AgentTurnTraces
+    {
+        $agentTurnTraces = new AgentTurnTraces();
+        $agentTurnTraces->aiConversationId = $conversation->id ?? null;
+        $agentTurnTraces->detailLevel = $options->detailLevel;
+        $agentTurnTraces->runState = $conversation->runState ?? null;
+        $agentTurnTraces->isRunLive = in_array($conversation->runState ?? null, [...AIConversationRunState::LIVE_TURN, AIConversationRunState::QUEUED], true);
+
+        $messages = $this->findMessagesInOrder($conversation, $options->includeTruncated);
+        $this->fillTaskPlanSnapshots($conversation, $messages);
+        $turnMessageGroups = $this->sliceMessagesIntoTurns($messages, $agentTurnTraces->isRunLive);
+        $queuedOwnerMessageFacts = $this->describeQueuedOwnerMessages($turnMessageGroups);
+        $agentTurnTraces->totalTurnCount = count($turnMessageGroups);
+        $agentTurnTraces->windowMode = $options->getWindowMode();
+        if ($messages !== []) {
+            $agentTurnTraces->newestMessageIndex = $messages[array_key_last($messages)]->indexInConversation ?? null;
+        }
+        if ($turnMessageGroups === []) {
+            return $agentTurnTraces;
+        }
+        [$firstTurnPosition, $lastTurnPosition] = $this->resolveTurnWindow($turnMessageGroups, $options);
+        $this->applyPagingFacts($agentTurnTraces, $firstTurnPosition, $lastTurnPosition);
+        if ($firstTurnPosition === null || $lastTurnPosition === null) {
+            return $agentTurnTraces;
+        }
+
+        // the set-based reads of the window
+        $windowMessages = [];
+        for ($turnPosition = $firstTurnPosition; $turnPosition <= $lastTurnPosition; $turnPosition++) {
+            foreach ($turnMessageGroups[$turnPosition] as $message) {
+                $windowMessages[] = $message;
+            }
+        }
+        $toolCallMessageIds = [];
+        $delegateCallMessageIds = [];
+        foreach ($windowMessages as $message) {
+            if (($message->messageType ?? null) !== AIConversationMessage::MESSAGE_TOOL_CALL || !isset($message->id)) {
+                continue;
+            }
+            $toolCallMessageIds[] = $message->id;
+            if ($message->isDelegationCall()) {
+                $delegateCallMessageIds[] = $message->id;
+            }
+        }
+        $fromMessageIndex = (int)($windowMessages[0]->indexInConversation ?? 0);
+        $toMessageIndex = (int)($windowMessages[array_key_last($windowMessages)]->indexInConversation ?? 0);
+        $turnEvents = $this->findTurnEventsOfIndexRange($conversation, $fromMessageIndex, $toMessageIndex, $options);
+        $fileChangesByMessageId = $this->groupFileChangesByMessageId($this->findFileChangesOfToolCallMessageIds($toolCallMessageIds));
+        $compactionNodes = $options->isDebug() ? $this->findCompactionNodes($conversation) : [];
+        $childRunStateByConversationId = $delegateCallMessageIds !== [] ? $this->findChildRunStatesOfDelegateCalls($delegateCallMessageIds) : [];
+        $costRowByConversationId = $options->isDebug() && $delegateCallMessageIds !== [] ? $this->findCostRowsOfTree($conversation) : [];
+
+        // the loaded set of the newest model call before the window: the first model call of the window is compared with it
+        $previousLoadedCapabilities = null;
+        if ($options->isDebug()) {
+            for ($turnPosition = $firstTurnPosition - 1; $turnPosition >= 0 && $previousLoadedCapabilities === null; $turnPosition--) {
+                foreach (array_reverse($turnMessageGroups[$turnPosition]) as $message) {
+                    if ($this->isModelCallRow($message) && $message->hasLoadedCapabilities()) {
+                        $previousLoadedCapabilities = $message->getLoadedCapabilities();
+                        break;
+                    }
+                }
+            }
+        }
+        // the loaded set of the newest row before the window: what a row of the window loaded is told against the row
+        // before it. Followed at the DEBUG level, and at the STEPS level only for a window that holds a load call.
+        $followsLoadedCapabilities = $options->isDebug() || $this->holdsLoadCall($windowMessages);
+        $runningLoadedCapabilities = null;
+        if ($followsLoadedCapabilities) {
+            for ($turnPosition = $firstTurnPosition - 1; $turnPosition >= 0 && $runningLoadedCapabilities === null; $turnPosition--) {
+                foreach (array_reverse($turnMessageGroups[$turnPosition]) as $message) {
+                    if ($message->hasLoadedCapabilities()) {
+                        $runningLoadedCapabilities = $message->getLoadedCapabilities();
+                        break;
+                    }
+                }
+            }
+            // no row before the window holds a loaded set: nothing was loaded before it, whichever turn the window
+            // starts at — the first set is told against an empty one, so a step of the window (and its id) is the
+            // same in a read from the first turn, in a later page and in a follow-up read
+            if ($runningLoadedCapabilities === null) {
+                $runningLoadedCapabilities = LoadedCapabilities::fromCanonicalEntries([]);
+            }
+        }
+        $decisionRecords = $options->isDebug() ? $this->findDecisionRecords($conversation) : [];
+
+        $turnEventsByTurnPosition = $this->groupTurnEventsByTurnPosition($turnEvents, $turnMessageGroups, $firstTurnPosition, $lastTurnPosition);
+        $messageByIndex = [];
+        if ($queuedOwnerMessageFacts !== []) {
+            foreach ($messages as $message) {
+                $messageByIndex[(int)($message->indexInConversation ?? -1)] = $message;
+            }
+        }
+        for ($turnPosition = $firstTurnPosition; $turnPosition <= $lastTurnPosition; $turnPosition++) {
+            $agentTurnTrace = $this->buildTurnTrace(
+                $conversation,
+                $turnPosition + 1,
+                $turnMessageGroups[$turnPosition],
+                $turnEventsByTurnPosition[$turnPosition] ?? [],
+                $fileChangesByMessageId,
+                $compactionNodes,
+                $turnMessageGroups[$turnPosition + 1][0] ?? null,
+                $childRunStateByConversationId,
+                $costRowByConversationId,
+                $previousLoadedCapabilities,
+                $options,
+                $runningLoadedCapabilities,
+                $followsLoadedCapabilities,
+                $decisionRecords
+            );
+            $this->applyQueuedOwnerMessages($agentTurnTrace, $conversation, $turnPosition, $turnMessageGroups[$turnPosition], $queuedOwnerMessageFacts, $messageByIndex);
+            $agentTurnTrace->isRunning = $agentTurnTraces->isRunLive && $turnPosition === count($turnMessageGroups) - 1;
+            $agentTurnTraces->turns[] = $agentTurnTrace;
+        }
+        return $agentTurnTraces;
+    }
+
+    /**
+     * Sets the paging facts of a read ({@see AgentTurnTraces}): the numbers of the first and the last turn of the
+     * answer, and — for the two page reads only — whether turns exist before and after them. A follow-up read is no
+     * page: both say false there. A page asked beyond the last turn holds no turn; turns then exist before it.
+     *
+     * @param AgentTurnTraces $agentTurnTraces updated; its total turn count and window mode are set
+     * @param int|null $firstTurnPosition the position of the first turn of the window, from 0; null = an empty window
+     * @param int|null $lastTurnPosition the position of the last turn of the window, from 0; null = an empty window
+     * @return void
+     */
+    public function applyPagingFacts(AgentTurnTraces $agentTurnTraces, ?int $firstTurnPosition, ?int $lastTurnPosition): void
+    {
+        $isWindowEmpty = $firstTurnPosition === null || $lastTurnPosition === null;
+        $agentTurnTraces->firstTurnNumber = $isWindowEmpty ? null : $firstTurnPosition + 1;
+        $agentTurnTraces->lastTurnNumber = $isWindowEmpty ? null : $lastTurnPosition + 1;
+        if ($agentTurnTraces->windowMode === AgentTraceOptions::WINDOW_MODE_FOLLOW_UP) {
+            $agentTurnTraces->hasOlderTurns = false;
+            $agentTurnTraces->hasNewerTurns = false;
+            return;
+        }
+        $agentTurnTraces->hasOlderTurns = $isWindowEmpty ? $agentTurnTraces->totalTurnCount > 0 : $firstTurnPosition > 0;
+        $agentTurnTraces->hasNewerTurns = !$isWindowEmpty && $lastTurnPosition < $agentTurnTraces->totalTurnCount - 1;
+    }
+
+    /**
+     * The messages of the conversation cut into turns, as the loop ran them. A new turn starts at every message that
+     * starts one ({@see AIConversationMessages::isTurnInitiatorMessage()}) — except an owner message that arrived
+     * while a turn ran: the worker of that turn held the conversation, so the message started none. It stays a row of
+     * the turn it arrived in ({@see describeQueuedOwnerMessages()}):
+     *  - when the turn had written no row of its own yet (the owner wrote twice before the first step);
+     *  - when the turn had not ended and a later note of the platform quotes the message (the loop handed it to the
+     *    model, {@see AIConversationMessages::findOwnerInboundIndexesQuotedByMidTurnNotes()});
+     *  - when the turn had not ended and the conversation still runs it (`$isRunLive`, the message stands after the
+     *    newest row that ended a turn).
+     * A turn has ended at an answer of the assistant, at a completed `wait_for_sub_agents` call and at an error row;
+     * a later row of the agent reopens it (an interim text is followed by its tool calls). A note that quotes owner
+     * messages and stands after the end of a turn starts the next turn: the loop was started again for those messages.
+     * The rows before the first starting message form a turn of their own. Pure.
+     *
+     * @param AIConversationMessage[] $messages in conversation order
+     * @param bool $isRunLive whether the conversation holds a live turn at the read
+     * @return AIConversationMessage[][] the turns, oldest first
+     */
+    public function sliceMessagesIntoTurns(array $messages, bool $isRunLive = false): array
+    {
+        $messages = array_values($messages);
+        // the newest note that quotes each owner message, and the newest row that ended a turn
+        $quotedOwnerMessageIndexes = [];
+        $newestTurnEndingPosition = -1;
+        foreach ($messages as $messagePosition => $message) {
+            foreach ($this->readOwnerMessageIndexesQuotedByNote($message) as $quotedOwnerMessageIndex) {
+                $quotedOwnerMessageIndexes[$quotedOwnerMessageIndex] = true;
+            }
+            if ($this->isRowThatEndsATurn($message)) {
+                $newestTurnEndingPosition = $messagePosition;
+            }
+        }
+        $turnMessageGroups = [];
+        $currentTurnPosition = -1;
+        $turnHoldsRowOfTheAgent = false;
+        $turnHasEnded = false;
+        foreach ($messages as $messagePosition => $message) {
+            $startsTurn = $currentTurnPosition < 0;
+            if (!$startsTurn && AIConversationMessages::isTurnInitiatorMessage($message)) {
+                $arrivedWhileTheTurnRan = $message->isOwnerOrLegacyUserRoleRow() && AIConversationMessages::isTurnInitiatorMessage($turnMessageGroups[$currentTurnPosition][0])
+                    && (
+                        !$turnHoldsRowOfTheAgent
+                        || (!$turnHasEnded && isset($quotedOwnerMessageIndexes[(int)($message->indexInConversation ?? -1)]))
+                        || (!$turnHasEnded && $isRunLive && $messagePosition > $newestTurnEndingPosition)
+                    );
+                $startsTurn = !$arrivedWhileTheTurnRan;
+            } elseif (!$startsTurn && $turnHasEnded && $this->readOwnerMessageIndexesQuotedByNote($message) !== []) {
+                // the note written after a turn had ended: the loop is started again for the quoted messages
+                $startsTurn = true;
+            }
+            if ($startsTurn) {
+                $currentTurnPosition++;
+                $turnMessageGroups[$currentTurnPosition] = [];
+                $turnHoldsRowOfTheAgent = false;
+                $turnHasEnded = false;
+            }
+            $turnMessageGroups[$currentTurnPosition][] = $message;
+            if ($this->isRowOfTheAgentsWork($message)) {
+                $turnHoldsRowOfTheAgent = true;
+                $turnHasEnded = $this->isRowThatEndsATurn($message);
+            }
+        }
+        return $turnMessageGroups;
+    }
+
+    /**
+     * Whether a row is work of the agent in a turn: a tool call, a text of the assistant, an error, a widget row, or a
+     * signal that carries a model call. A message of the owner and a plain signal are none.
+     *
+     * @param AIConversationMessage $message
+     * @return bool
+     */
+    protected function isRowOfTheAgentsWork(AIConversationMessage $message): bool
+    {
+        if (AIConversationMessages::isTurnInitiatorMessage($message)) {
+            return false;
+        }
+        if (($message->messageType ?? null) === AIConversationMessage::MESSAGE_SIGNAL) {
+            return $this->isModelCallRow($message);
+        }
+        return true;
+    }
+
+    /**
+     * Whether a turn has ended at a row: an answer of the assistant (a text the platform wrote in its name included),
+     * a completed `wait_for_sub_agents` call (the turn ended without a text) or an error row. An interim text is told
+     * apart by the rows after it: its tool calls reopen the turn.
+     *
+     * @param AIConversationMessage $message
+     * @return bool
+     */
+    protected function isRowThatEndsATurn(AIConversationMessage $message): bool
+    {
+        $messageType = $message->messageType ?? null;
+        if ($messageType === AIConversationMessage::MESSAGE_ERROR || $message->isAssistantText()) {
+            return true;
+        }
+        return $messageType === AIConversationMessage::MESSAGE_TOOL_CALL && isset($message->toolCall)
+            && AgentMetaTools::isControlToolChangingNothing((string)($message->toolCall->name ?? ''))
+            && ($message->toolCall->status ?? null) === AIConversationMessage::STATUS_COMPLETED;
+    }
+
+    /**
+     * The positions of the owner messages a note of the platform quotes (`(message N)`,
+     * {@see AIConversationMessage::buildMidTurnOwnerInboundNoteText()}); empty for every other row. Pure.
+     *
+     * @param AIConversationMessage $message
+     * @return int[]
+     */
+    public function readOwnerMessageIndexesQuotedByNote(AIConversationMessage $message): array
+    {
+        if (($message->messageType ?? null) !== AIConversationMessage::MESSAGE_SIGNAL || $message->getSignalSource()?->quotesOwnerRows() !== true) {
+            return [];
+        }
+        if (preg_match_all('/\(message (\d+)\)/', (string)($message->message ?? ''), $indexMatches) < 1) {
+            return [];
+        }
+        return array_values(array_unique(array_map('intval', $indexMatches[1])));
+    }
+
+    /**
+     * The owner messages that arrived while a turn ran, by their position (`indexInConversation`): the turn each one
+     * arrived in, the turn that took it up and the note that handed it to the model. A message is taken up by the turn
+     * it arrived in when a note inside that turn quotes it, or — without a note — when that turn called the model
+     * after it; by a later turn when the note that quotes it starts that turn ({@see sliceMessagesIntoTurns()}). Pure.
+     *
+     * @param AIConversationMessage[][] $turnMessageGroups the turns of the conversation, oldest first
+     * @return array<int, array{arrivedTurnPosition: int, handledTurnPosition: int|null, foldSignalMessageId: int|null}>
+     */
+    public function describeQueuedOwnerMessages(array $turnMessageGroups): array
+    {
+        $queuedOwnerMessageFacts = [];
+        foreach ($turnMessageGroups as $turnPosition => $turnMessages) {
+            $queuedIndexesOfTurn = [];
+            foreach ($turnMessages as $messagePosition => $message) {
+                $messageIndex = (int)($message->indexInConversation ?? -1);
+                if ($messagePosition > 0 && AIConversationMessages::isTurnInitiatorMessage($message)) {
+                    $queuedOwnerMessageFacts[$messageIndex] = ['arrivedTurnPosition' => $turnPosition, 'handledTurnPosition' => null, 'foldSignalMessageId' => null];
+                    $queuedIndexesOfTurn[] = $messageIndex;
+                    continue;
+                }
+                foreach ($queuedIndexesOfTurn as $queuedIndex) {
+                    // without a note: the turn called the model after the message, so the call read it
+                    if ($queuedOwnerMessageFacts[$queuedIndex]['handledTurnPosition'] === null && $this->isModelCallRow($message)) {
+                        $queuedOwnerMessageFacts[$queuedIndex]['handledTurnPosition'] = $turnPosition;
+                    }
+                }
+                foreach ($this->readOwnerMessageIndexesQuotedByNote($message) as $quotedOwnerMessageIndex) {
+                    if (!isset($queuedOwnerMessageFacts[$quotedOwnerMessageIndex])) {
+                        continue;
+                    }
+                    $queuedOwnerMessageFacts[$quotedOwnerMessageIndex]['handledTurnPosition'] = $turnPosition;
+                    $queuedOwnerMessageFacts[$quotedOwnerMessageIndex]['foldSignalMessageId'] = $message->id ?? null;
+                }
+            }
+        }
+        return $queuedOwnerMessageFacts;
+    }
+
+    /**
+     * Sets what a turn trace tells about owner messages that arrived while a turn ran: the messages that arrived in
+     * this turn ({@see AgentTurnTrace::$queuedMessages}), and — for a turn the loop started for such a message after
+     * the turn before had ended — that message as the one that started it.
+     *
+     * @param AgentTurnTrace $agentTurnTrace updated
+     * @param AIConversation $conversation
+     * @param int $turnPosition the position of the turn, from 0
+     * @param AIConversationMessage[] $turnMessages the rows of the turn, in order
+     * @param array<int, array{arrivedTurnPosition: int, handledTurnPosition: int|null, foldSignalMessageId: int|null}> $queuedOwnerMessageFacts by message position ({@see describeQueuedOwnerMessages()})
+     * @param AIConversationMessage[] $messageByIndex the rows of the conversation by their position
+     * @return void
+     */
+    protected function applyQueuedOwnerMessages(
+        AgentTurnTrace $agentTurnTrace,
+        AIConversation $conversation,
+        int $turnPosition,
+        array $turnMessages,
+        array $queuedOwnerMessageFacts,
+        array $messageByIndex
+    ): void {
+        if ($queuedOwnerMessageFacts === []) {
+            return;
+        }
+        foreach ($turnMessages as $messagePosition => $message) {
+            $messageIndex = (int)($message->indexInConversation ?? -1);
+            if ($messagePosition > 0 && isset($queuedOwnerMessageFacts[$messageIndex])) {
+                $agentTurnTrace->queuedMessages[] = $this->buildQueuedOwnerMessage($conversation, $message, $queuedOwnerMessageFacts[$messageIndex]);
+            }
+        }
+        if ($agentTurnTrace->initiatorMessage !== null) {
+            return;
+        }
+        // a turn whose first row is the note about owner messages that arrived while the turn before ran: the newest
+        // of them started it
+        $startingOwnerMessage = null;
+        foreach ($this->readOwnerMessageIndexesQuotedByNote($turnMessages[0]) as $quotedOwnerMessageIndex) {
+            $facts = $queuedOwnerMessageFacts[$quotedOwnerMessageIndex] ?? null;
+            if ($facts !== null && $facts['handledTurnPosition'] === $turnPosition && $facts['arrivedTurnPosition'] !== $turnPosition && isset($messageByIndex[$quotedOwnerMessageIndex])) {
+                $startingOwnerMessage = $messageByIndex[$quotedOwnerMessageIndex];
+            }
+        }
+        if ($startingOwnerMessage === null) {
+            return;
+        }
+        $startingMessageIndex = (int)($startingOwnerMessage->indexInConversation ?? -1);
+        $agentTurnTrace->isStartedForQueuedOwnerMessage = true;
+        $agentTurnTrace->startedBySignalMessageId = $turnMessages[0]->id ?? null;
+        $agentTurnTrace->initiatorMessageId = $startingOwnerMessage->id ?? null;
+        $agentTurnTrace->initiatorMessageIndex = $startingOwnerMessage->indexInConversation ?? null;
+        $agentTurnTrace->initiatorTextExcerpt = $this->buildInitiatorTextExcerpt($startingOwnerMessage);
+        $agentTurnTrace->initiatorAuthor = $this->resolveInitiatorAuthor($conversation, $startingOwnerMessage);
+        $agentTurnTrace->initiatorMessage = $this->buildQueuedOwnerMessage($conversation, $startingOwnerMessage, $queuedOwnerMessageFacts[$startingMessageIndex]);
+    }
+
+    /**
+     * An owner message that arrived while a turn ran, as the trace carries it.
+     *
+     * @param AIConversation $conversation
+     * @param AIConversationMessage $message
+     * @param array{arrivedTurnPosition: int, handledTurnPosition: int|null, foldSignalMessageId: int|null} $facts
+     * @return AgentTraceMessage
+     */
+    protected function buildQueuedOwnerMessage(AIConversation $conversation, AIConversationMessage $message, array $facts): AgentTraceMessage
+    {
+        $agentTraceMessage = AgentTraceMessage::fromMessage($message);
+        $agentTraceMessage->authorKind = $this->resolveInitiatorAuthor($conversation, $message);
+        $agentTraceMessage->isQueuedDuringRun = true;
+        $agentTraceMessage->arrivedDuringTurnNumber = $facts['arrivedTurnPosition'] + 1;
+        $agentTraceMessage->handledInTurnNumber = $facts['handledTurnPosition'] !== null ? $facts['handledTurnPosition'] + 1 : null;
+        $agentTraceMessage->foldSignalMessageId = $facts['foldSignalMessageId'];
+        return $agentTraceMessage;
+    }
+
+    /**
+     * The first and the last position of the window in the list of turns; nulls when the window is empty.
+     *
+     * @param AIConversationMessage[][] $turnMessageGroups
+     * @param AgentTraceOptions $options
+     * @return array{0: int|null, 1: int|null}
+     */
+    protected function resolveTurnWindow(array $turnMessageGroups, AgentTraceOptions $options): array
+    {
+        $turnCount = count($turnMessageGroups);
+        if ($options->afterMessageIndex !== null) {
+            // every turn that holds a row after the position, whole
+            foreach ($turnMessageGroups as $turnPosition => $turnMessages) {
+                $newestMessageOfTurn = $turnMessages[array_key_last($turnMessages)];
+                if (($newestMessageOfTurn->indexInConversation ?? -1) > $options->afterMessageIndex) {
+                    return [$turnPosition, $turnCount - 1];
+                }
+            }
+            return [null, null];
+        }
+        $limit = $options->getTurnLimit();
+        if ($options->fromTurnNumber !== null) {
+            $firstTurnPosition = $options->fromTurnNumber - 1;
+            if ($firstTurnPosition >= $turnCount) {
+                return [null, null];
+            }
+            return [$firstTurnPosition, min($turnCount - 1, $firstTurnPosition + $limit - 1)];
+        }
+        return [max(0, $turnCount - $limit), $turnCount - 1];
+    }
+
+    /**
+     * One turn as a trace.
+     *
+     * @param AIConversation $conversation
+     * @param int $turnNumber
+     * @param AIConversationMessage[] $turnMessages the rows of the turn, in order
+     * @param AIConversationTurnEvent[] $turnEvents the events of the turn, oldest first
+     * @param AIConversationFileChange[][] $fileChangesByMessageId
+     * @param AIConversationCompactionNode[] $compactionNodes every node of the conversation (DEBUG)
+     * @param AIConversationMessage|null $firstMessageOfNextTurn
+     * @param string[] $childRunStateByConversationId
+     * @param AIConversationCostRow[] $costRowByConversationId
+     * @param LoadedCapabilities|null $previousLoadedCapabilities the loaded set of the model call before; updated
+     * @param AgentTraceOptions $options
+     * @param LoadedCapabilities|null $runningLoadedCapabilities the loaded set of the row before; updated. Null = unknown
+     * @param bool $followsLoadedCapabilities whether the loaded set is followed from row to row (what each row loaded)
+     * @param AgentDecisionRecord[] $decisionRecords the decision log of the conversation (DEBUG)
+     * @return AgentTurnTrace
+     */
+    protected function buildTurnTrace(
+        AIConversation $conversation,
+        int $turnNumber,
+        array $turnMessages,
+        array $turnEvents,
+        array $fileChangesByMessageId,
+        array $compactionNodes,
+        ?AIConversationMessage $firstMessageOfNextTurn,
+        array $childRunStateByConversationId,
+        array $costRowByConversationId,
+        ?LoadedCapabilities &$previousLoadedCapabilities,
+        AgentTraceOptions $options,
+        ?LoadedCapabilities &$runningLoadedCapabilities = null,
+        bool $followsLoadedCapabilities = false,
+        array $decisionRecords = []
+    ): AgentTurnTrace {
+        $isDebug = $options->isDebug();
+        $agentTurnTrace = new AgentTurnTrace();
+        $agentTurnTrace->turnNumber = $turnNumber;
+        $firstMessage = $turnMessages[0];
+        $newestMessage = $turnMessages[array_key_last($turnMessages)];
+        $initiatorMessage = AIConversationMessages::isTurnInitiatorMessage($firstMessage) ? $firstMessage : null;
+        if ($initiatorMessage !== null) {
+            $agentTurnTrace->initiatorMessageId = $initiatorMessage->id ?? null;
+            $agentTurnTrace->initiatorMessageIndex = $initiatorMessage->indexInConversation ?? null;
+            $agentTurnTrace->initiatorTextExcerpt = $this->buildInitiatorTextExcerpt($initiatorMessage);
+            $agentTurnTrace->initiatorAuthor = $this->resolveInitiatorAuthor($conversation, $initiatorMessage);
+            if (($initiatorMessage->messageType ?? null) === AIConversationMessage::MESSAGE_SIGNAL) {
+                $agentTurnTrace->initiatorSignalSource = $initiatorMessage->signalSource ?? null;
+            }
+            $agentTurnTrace->initiatorMessage = AgentTraceMessage::fromMessage($initiatorMessage);
+            $agentTurnTrace->initiatorMessage->authorKind = $agentTurnTrace->initiatorAuthor;
+        }
+        $agentTurnTrace->startedAt = $firstMessage->getCreatedTime();
+        $agentTurnTrace->endedAt = $newestMessage->getCreatedTime();
+        $agentTurnTrace->isTruncated = ($firstMessage->truncatedAt ?? null) !== null;
+
+        // the events of the turn: the newest end, the narrated lines by tool-call message, the rest as steps (DEBUG)
+        $activityLineByMessageId = [];
+        $decisionEvents = [];
+        $requestEvents = [];
+        $newestTurnEndEvent = null;
+        foreach ($turnEvents as $turnEvent) {
+            $eventKind = $turnEvent->kind ?? null;
+            if ($eventKind === AIConversationTurnEvent::KIND_TURN_END) {
+                $newestTurnEndEvent = $turnEvent;
+            } elseif ($eventKind === AIConversationTurnEvent::KIND_ACTIVITY_LINE) {
+                $this->collectActivityLine($turnEvent, $activityLineByMessageId);
+            } elseif ($isDebug && in_array($eventKind, self::DECISION_STEP_TURN_EVENT_KINDS, true)) {
+                $decisionEvents[] = $turnEvent;
+            } elseif ($isDebug && in_array($eventKind, self::DECISION_DETAIL_TURN_EVENT_KINDS, true)) {
+                $requestEvents[] = $turnEvent;
+            }
+        }
+        if ($newestTurnEndEvent !== null) {
+            $agentTurnTrace->outcome = isset($newestTurnEndEvent->getPayloadArray()['outcome']) ? (string)$newestTurnEndEvent->getPayloadArray()['outcome'] : null;
+            if (($newestTurnEndEvent->elapsedMs ?? 0) > 0) {
+                $agentTurnTrace->durationMs = $newestTurnEndEvent->elapsedMs;
+            }
+        }
+        if ($agentTurnTrace->durationMs === null && $agentTurnTrace->startedAt !== null && $agentTurnTrace->endedAt !== null) {
+            $agentTurnTrace->durationMs = max(0, ($agentTurnTrace->endedAt->getTimestamp() - $agentTurnTrace->startedAt->getTimestamp()) * 1000);
+        }
+
+        // the steps of the rows, each with the position it is sorted by
+        $steps = [];
+        $stepSortKeys = [];
+        $sequence = 0;
+        $inputTokens = 0;
+        $outputTokens = 0;
+        $cachedInputTokens = 0;
+        $costInUSD = 0.0;
+        $changedFilePaths = [];
+        $isFirstModelCallOfTurn = true;
+        $toolNamesByModelCallPosition = $this->collectToolNamesOfModelCalls($turnMessages);
+        $newestModelCallMessageIndex = null;
+        foreach ($turnMessages as $messagePosition => $message) {
+            $messageIndex = (int)($message->indexInConversation ?? 0);
+            $stepsOfMessage = [];
+            $skillLoadOfCall = null;
+            if ($followsLoadedCapabilities && $message->hasLoadedCapabilities()) {
+                $loadedCapabilitiesOfRow = $message->getLoadedCapabilities();
+                if ($loadedCapabilitiesOfRow !== null) {
+                    $skillLoadOfCall = $this->buildSkillLoadOfCall($message, $loadedCapabilitiesOfRow, $runningLoadedCapabilities, $options);
+                    $preloadStep = $isDebug ? $this->buildPreloadStep($message, $loadedCapabilitiesOfRow, $runningLoadedCapabilities) : null;
+                    if ($preloadStep !== null && $message === $initiatorMessage) {
+                        // what the turn start loaded onto the row that started the turn stands after the decisions of that row
+                        $preloadStep->isTruncated = ($message->truncatedAt ?? null) !== null;
+                        $steps[] = $preloadStep;
+                        $stepSortKeys[] = [$messageIndex, 2, 0, $sequence++];
+                    } elseif ($preloadStep !== null) {
+                        $stepsOfMessage[] = $preloadStep;
+                    }
+                    $runningLoadedCapabilities = $loadedCapabilitiesOfRow;
+                }
+            }
+            if ($this->isModelCallRow($message)) {
+                $agentTurnTrace->modelCallCount++;
+                $newestModelCallMessageIndex = $messageIndex;
+                $inputTokens += (int)($message->inputTokens ?? 0);
+                $outputTokens += (int)($message->outputTokens ?? 0);
+                $cachedInputTokens += (int)($message->cachedInputTokens ?? 0);
+                $modelCallStep = $this->buildModelCallStep($message, $previousLoadedCapabilities, $isFirstModelCallOfTurn, $options);
+                if ($modelCallStep->modelCall !== null) {
+                    $modelCallStep->modelCall->callNumberInTurn = $agentTurnTrace->modelCallCount;
+                    $toolNamesOfModelCall = $toolNamesByModelCallPosition[$messagePosition] ?? [];
+                    $modelCallStep->modelCall->toolCallCount = count($toolNamesOfModelCall);
+                    $modelCallStep->modelCall->toolNames = array_slice($toolNamesOfModelCall, 0, AgentTraceModelCall::MAX_TOOL_NAMES);
+                    $modelCallStep->modelCall->stopReason = match (true) {
+                        $toolNamesOfModelCall !== [] => AgentTraceModelCall::STOP_REASON_TOOL_CALLS,
+                        $modelCallStep->modelCall->producedAnswerText => AgentTraceModelCall::STOP_REASON_ANSWER,
+                        default => AgentTraceModelCall::STOP_REASON_EMPTY,
+                    };
+                }
+                if ($message->isAssistantText() && ($toolNamesByModelCallPosition[$messagePosition] ?? []) !== []) {
+                    // the text a model call wrote next to its tool calls
+                    [$interimText, $interimTextChars, $isInterimTextCut] = AgentTraceMessage::buildShownText((string)($message->message ?? ''));
+                    if ($interimText !== '') {
+                        $modelCallStep->assistantText = $interimText;
+                        $modelCallStep->assistantTextChars = $interimTextChars;
+                        $modelCallStep->isAssistantTextCut = $isInterimTextCut;
+                    }
+                }
+                $stepsOfMessage[] = $modelCallStep;
+                $isFirstModelCallOfTurn = false;
+                if ($isDebug) {
+                    $agentTurnTrace->modelName = $message->aiModelName ?? ($message->requestSnapshot ?? null)?->modelName ?? $agentTurnTrace->modelName;
+                    $agentTurnTrace->reasoningEffort = ($message->requestSnapshot ?? null)?->reasoningEffort ?? $agentTurnTrace->reasoningEffort;
+                }
+            }
+            $costInUSD += $message->getCostInUSDIncludingToolCallExecution();
+            $messageType = $message->messageType ?? null;
+            if ($messageType === AIConversationMessage::MESSAGE_TOOL_CALL && isset($message->toolCall)) {
+                $agentTurnTrace->toolCallCount++;
+                $fileChangesOfMessage = isset($message->id) ? ($fileChangesByMessageId[$message->id] ?? []) : [];
+                foreach ($this->buildToolCallSteps($message, $fileChangesOfMessage, $activityLineByMessageId, $childRunStateByConversationId, $costRowByConversationId, $options) as $toolCallStep) {
+                    if ($skillLoadOfCall !== null && in_array($toolCallStep->kind, [AgentTraceStep::KIND_SKILL_LOAD, AgentTraceStep::KIND_TOOL_CALL], true)) {
+                        // told against the loaded set of the row before: what the call really loaded
+                        $toolCallStep->skillLoad = $skillLoadOfCall;
+                    }
+                    $stepsOfMessage[] = $toolCallStep;
+                    if ($toolCallStep->kind === AgentTraceStep::KIND_SUB_AGENT) {
+                        $agentTurnTrace->subAgentCount++;
+                    }
+                    if ($toolCallStep->detailKind === AgentTraceStep::DETAIL_TERMINAL) {
+                        $agentTurnTrace->commandCount++;
+                    }
+                }
+                foreach ($fileChangesOfMessage as $fileChange) {
+                    $changedFilePaths[($fileChange->mountKind ?? '') . '|' . ($fileChange->mountName ?? '') . '|' . ($fileChange->path ?? '')] = true;
+                    $agentTurnTrace->linesAdded += (int)($fileChange->linesAdded ?? 0);
+                    $agentTurnTrace->linesRemoved += (int)($fileChange->linesRemoved ?? 0);
+                }
+            } elseif ($messageType === AIConversationMessage::MESSAGE_ERROR) {
+                $stepsOfMessage[] = $this->buildErrorStep($message);
+            } elseif ($messageType === AIConversationMessage::MESSAGE_SIGNAL) {
+                if ($isDebug && $message !== $initiatorMessage) {
+                    $stepsOfMessage[] = $this->buildSignalStep($message);
+                }
+            } elseif ($messageType === AIConversationMessage::MESSAGE_TEXT || $messageType === AIConversationMessage::MESSAGE_TOOL_MESSAGE) {
+                if ($message->isAssistantText() && isset($message->id)) {
+                    $agentTurnTrace->answerMessageIds[] = $message->id;
+                    $agentTurnTrace->answerMessages[] = $this->buildAnswerMessage(
+                        $message,
+                        $this->isModelCallRow($message) && ($toolNamesByModelCallPosition[$messagePosition] ?? []) !== [],
+                        $options
+                    );
+                }
+                if ($message->isAssistantText() && ($message->signalSource ?? null) === AIConversationMessage::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER) {
+                    $agentTurnTrace->isStoppedByOwner = true;
+                }
+                // the message that started the turn and an owner message that arrived while it ran are no steps
+                if ($message !== $initiatorMessage && !($messagePosition > 0 && AIConversationMessages::isTurnInitiatorMessage($message))) {
+                    foreach ($this->buildWidgetSteps($message, $options) as $widgetStep) {
+                        $stepsOfMessage[] = $widgetStep;
+                    }
+                }
+            }
+            foreach ($stepsOfMessage as $stepOfMessage) {
+                $stepOfMessage->isTruncated = ($message->truncatedAt ?? null) !== null;
+                $steps[] = $stepOfMessage;
+                $stepSortKeys[] = [$messageIndex, 0, 0, $sequence++];
+            }
+        }
+        if ($initiatorMessage !== null && $conversation->isToolRunDelegationChild()) {
+            // a background job runs its operation without a model call and without a tool-call row: its seed is the call
+            $backgroundJobStep = $this->buildBackgroundJobStep($initiatorMessage, $turnMessages, $options);
+            if ($backgroundJobStep !== null) {
+                $agentTurnTrace->toolCallCount++;
+                array_unshift($steps, $backgroundJobStep);
+                array_unshift($stepSortKeys, [(int)($initiatorMessage->indexInConversation ?? 0), 0, 0, -1]);
+            }
+        }
+        if ($agentTurnTrace->isStoppedByOwner && $agentTurnTrace->outcome === null) {
+            // the final row of the stop is stored with the stop; its `turnEnd` event is written afterwards, best-effort
+            $agentTurnTrace->outcome = AIConversationTurnEvent::OUTCOME_STOPPED_BY_OWNER;
+        }
+        if ($agentTurnTrace->outcome === AIConversationTurnEvent::OUTCOME_STOPPED_BY_OWNER) {
+            // a stop whose final row carries no marker (a row written before the marker existed) is told by its event
+            $agentTurnTrace->isStoppedByOwner = true;
+        }
+        $agentTurnTrace->fileCount = count($changedFilePaths);
+        foreach ($steps as $step) {
+            if ($step->kind === AgentTraceStep::KIND_ERROR) {
+                $step->wasRetried = $newestModelCallMessageIndex !== null && $newestModelCallMessageIndex > (int)($step->messageIndex ?? 0);
+            }
+        }
+
+        if ($isDebug) {
+            $agentTurnTrace->inputTokens = $inputTokens;
+            $agentTurnTrace->outputTokens = $outputTokens;
+            $agentTurnTrace->cachedInputTokens = $cachedInputTokens;
+            $agentTurnTrace->costInUSD = round($costInUSD, 6);
+            $firstMessageIndex = (int)($firstMessage->indexInConversation ?? 0);
+            $decisionRecordsOfTurn = $this->selectDecisionRecordsOfTurn($decisionRecords, $firstMessageIndex, (int)($newestMessage->indexInConversation ?? $firstMessageIndex));
+            [$decisionRecordByEventPosition, $decisionRecordsWithoutEvent] = $this->matchDecisionRecordsToEvents($decisionEvents, $decisionRecordsOfTurn);
+            foreach ($decisionEvents as $eventPosition => $decisionEvent) {
+                $decisionStep = $this->buildDecisionStep($decisionEvent, $decisionRecordByEventPosition[$eventPosition] ?? null, $this->findRequestEventOfDecision($decisionEvent, $requestEvents));
+                $steps[] = $decisionStep;
+                // the decisions of one position stand in time order
+                $stepSortKeys[] = [
+                    (int)($decisionEvent->evaluationMessageIndex ?? $decisionEvent->initiatorMessageIndex ?? $firstMessageIndex),
+                    1,
+                    (int)($decisionStep->startedAt?->getTimestamp() ?? 0),
+                    $sequence++,
+                ];
+            }
+            foreach ($this->buildDecisionStepsOfRecords($decisionRecordsWithoutEvent, $requestEvents) as $decisionStep) {
+                $steps[] = $decisionStep;
+                // a record names the owner message it belongs to, not the row it was decided at: it stands after the
+                // newest row of the turn written before it
+                $stepSortKeys[] = [
+                    $this->findNewestMessageIndexAtOrBefore($turnMessages, $decisionStep->startedAt, (int)($decisionStep->messageIndex ?? $firstMessageIndex)),
+                    1,
+                    (int)($decisionStep->startedAt?->getTimestamp() ?? 0),
+                    $sequence++,
+                ];
+            }
+            foreach ($this->selectCompactionNodesOfTurn($compactionNodes, $firstMessage, $firstMessageOfNextTurn) as $compactionNode) {
+                $compactionStep = AgentTraceStep::ofKind(AgentTraceStep::KIND_COMPACTION);
+                $compactionStep->stepId = AgentTraceStep::buildStepIdOfCompactionNode($compactionNode->id ?? null, $compactionNode->buildLevelAndRangeKey());
+                $compactionStep->compaction = AgentTraceCompaction::fromNode($compactionNode, true);
+                $compactionStep->compaction->summaryText = $compactionStep->compaction->summaryText !== null
+                    ? RequestSnapshot::shortenSecretsInText($compactionStep->compaction->summaryText)
+                    : null;
+                [$compactionStep->compaction->preservedFactsJson, $compactionStep->compaction->isPreservedFactsCut] = AgentTraceDecision::encodeCapped(
+                    ($compactionNode->preservedFacts ?? null)?->toObject()
+                );
+                $compactionStep->line = $compactionStep->compaction->buildLine();
+                $compactionStep->startedAt = $compactionNode->getCreatedTime();
+                $steps[] = $compactionStep;
+                $stepSortKeys[] = [$this->findNewestMessageIndexAtOrBefore($turnMessages, $compactionNode->getCreatedTime(), $firstMessageIndex), 3, 0, $sequence++];
+            }
+            $stepPositions = array_keys($steps);
+            usort($stepPositions, static fn (int $leftPosition, int $rightPosition): int => $stepSortKeys[$leftPosition] <=> $stepSortKeys[$rightPosition]);
+            $sortedSteps = [];
+            foreach ($stepPositions as $stepPosition) {
+                $sortedSteps[] = $steps[$stepPosition];
+            }
+            $steps = $sortedSteps;
+        }
+        foreach ($steps as $step) {
+            $step->turnNumber = $turnNumber;
+        }
+        $agentTurnTrace->steps = $steps;
+        return $agentTurnTrace;
+    }
+
+    /**
+     * The TOOL_CALL step of a background job in the trace of its own conversation ({@see AIConversation::isToolRunDelegationChild()}):
+     * the operation and the tool its seed names, the result its answer reports (the text of a tool response, never
+     * its JSON); the arguments and the result at the DEBUG level. Step id `m<seed id>.call`. Null for a seed that
+     * names no operation. Pure.
+     *
+     * @param AIConversationMessage $seedMessage the row that started the job
+     * @param AIConversationMessage[] $turnMessages the rows of the turn
+     * @param AgentTraceOptions $options
+     * @return AgentTraceStep|null
+     */
+    protected function buildBackgroundJobStep(AIConversationMessage $seedMessage, array $turnMessages, AgentTraceOptions $options): ?AgentTraceStep
+    {
+        $backgroundMechanicalOperation = BackgroundMechanicalOperationPurpose::parseOperationSeedText($seedMessage->message ?? null);
+        if ($backgroundMechanicalOperation === null) {
+            return null;
+        }
+        $answerMessage = null;
+        foreach ($turnMessages as $turnMessage) {
+            if ($turnMessage !== $seedMessage && $turnMessage->isAssistantText()) {
+                $answerMessage = $turnMessage;
+            }
+        }
+        $toolName = $backgroundMechanicalOperation->isToolExecution() ? ($backgroundMechanicalOperation->toolName ?? null) : null;
+        $backgroundJobStep = AgentTraceStep::ofKind(AgentTraceStep::KIND_TOOL_CALL);
+        $backgroundJobStep->messageId = $seedMessage->id ?? null;
+        $backgroundJobStep->messageIndex = $seedMessage->indexInConversation ?? null;
+        $backgroundJobStep->stepId = AgentTraceStep::buildStepIdOfMessage($backgroundJobStep->messageId, $backgroundJobStep->messageIndex, AgentTraceStep::STEP_PART_CALL);
+        $backgroundJobStep->toolName = $toolName !== '' ? $toolName : null;
+        $backgroundJobStep->toolNameInWords = $this->describeToolNameInWords((string)($toolName ?? $backgroundMechanicalOperation->operation));
+        $backgroundJobStep->backgroundOperationName = $backgroundMechanicalOperation->operation;
+        $backgroundJobStep->backgroundJobKey = AgentTraceSubAgent::buildBackgroundJobKey($backgroundMechanicalOperation->operation, $backgroundJobStep->toolName);
+        $backgroundJobStep->startedAt = $seedMessage->getCreatedTime();
+        $backgroundJobStep->isTruncated = ($seedMessage->truncatedAt ?? null) !== null;
+        $resultText = null;
+        if ($answerMessage === null) {
+            $backgroundJobStep->status = AIConversationMessage::STATUS_RUNNING;
+        } else {
+            [$resultText, , $isErrorResponse] = AgentTraceSubAgentRun::readResultOfStoredText((string)($answerMessage->message ?? ''));
+            $isFailed = $isErrorResponse || str_starts_with($resultText, self::BACKGROUND_JOB_FAILURE_PREFIX);
+            $backgroundJobStep->status = $isFailed ? AIConversationMessage::STATUS_FAILED : AIConversationMessage::STATUS_COMPLETED;
+            $finishedAt = $answerMessage->getCreatedTime();
+            if ($backgroundJobStep->startedAt !== null && $finishedAt !== null) {
+                $backgroundJobStep->durationMs = max(0, ($finishedAt->getTimestamp() - $backgroundJobStep->startedAt->getTimestamp()) * 1000);
+            }
+        }
+        if (!$options->isDebug()) {
+            return $backgroundJobStep;
+        }
+        $argumentsJson = RequestSnapshot::shortenSecretsInText((string)json_encode($backgroundMechanicalOperation->toolArguments, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $backgroundJobStep->isArgumentsCut = mb_strlen($argumentsJson) > AgentTraceStep::ARGUMENTS_MAX_CHARS;
+        $backgroundJobStep->argumentsJson = $backgroundJobStep->isArgumentsCut ? mb_substr($argumentsJson, 0, AgentTraceStep::ARGUMENTS_MAX_CHARS) : $argumentsJson;
+        if ($resultText !== null) {
+            $shownResultText = RequestSnapshot::shortenSecretsInText($resultText);
+            $backgroundJobStep->resultChars = mb_strlen($shownResultText);
+            $backgroundJobStep->isResultCut = $backgroundJobStep->resultChars > AgentTraceStep::RESULT_MAX_CHARS;
+            $backgroundJobStep->result = $backgroundJobStep->isResultCut ? mb_substr($shownResultText, 0, AgentTraceStep::RESULT_MAX_CHARS) : $shownResultText;
+        }
+        if ($backgroundJobStep->toolName !== null) {
+            [$backgroundJobStep->toolPackageName, $backgroundJobStep->toolSkillNames] = $this->findPackageAndSkillsOfTool($backgroundJobStep->toolName);
+        }
+        return $backgroundJobStep;
+    }
+
+    /**
+     * A text of the assistant as the trace carries it ({@see AgentTurnTrace::$answerMessages}): the stored text, the
+     * model that wrote it (in words; its name at the DEBUG level) and whether it is an interim text.
+     *
+     * @param AIConversationMessage $message an assistant text row
+     * @param bool $isInterim whether the model call that wrote the text also issued tool calls
+     * @param AgentTraceOptions $options
+     * @return AgentTraceMessage
+     */
+    protected function buildAnswerMessage(AIConversationMessage $message, bool $isInterim, AgentTraceOptions $options): AgentTraceMessage
+    {
+        $answerMessage = AgentTraceMessage::fromMessage($message);
+        $answerMessage->authorKind = AgentTraceMessage::AUTHOR_KIND_ASSISTANT;
+        $answerMessage->isInterim = $isInterim;
+        $modelName = (string)($message->aiModelName ?? ($message->requestSnapshot ?? null)?->modelName ?? '');
+        if ($modelName !== '') {
+            $answerMessage->modelLabel = $this->describeModelNameInWords($modelName);
+            $answerMessage->modelName = $options->isDebug() ? $modelName : null;
+        }
+        $answerWidgets = [];
+        foreach ($this->buildWidgetSteps($message, $options) as $widgetStep) {
+            if ($widgetStep->widget !== null) {
+                $answerWidgets[] = $widgetStep->widget;
+            }
+        }
+        $answerMessage->widgets = $answerWidgets !== [] ? $answerWidgets : null;
+        return $answerMessage;
+    }
+
+    /**
+     * One stored message of a conversation with its WHOLE text ({@see AgentTraceMessage}, never cut): the read behind
+     * a text the trace cut ({@see AgentTraceMessage::$isTextCut}). Only an owner's or an assistant's text and a signal
+     * are read — the result of a tool call has its own read. Null when the conversation holds no such message. The
+     * caller checks who may read the conversation.
+     *
+     * @param AIConversation $conversation a conversation the caller may read
+     * @param int $messageId
+     * @param AgentTraceOptions $options the level (the model name is DEBUG) and whether truncated rows are read
+     * @return AgentTraceMessage|null
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ORMException
+     * @throws ReflectionException
+     */
+    public function findMessageWithWholeText(AIConversation $conversation, int $messageId, AgentTraceOptions $options): ?AgentTraceMessage
+    {
+        $message = $this->findTextOrSignalMessage($conversation, $messageId);
+        if ($message === null || (!$options->includeTruncated && ($message->truncatedAt ?? null) !== null)) {
+            return null;
+        }
+        $agentTraceMessage = AgentTraceMessage::fromMessage($message, null);
+        if ($message->isAssistantText()) {
+            $agentTraceMessage->authorKind = AgentTraceMessage::AUTHOR_KIND_ASSISTANT;
+            $modelName = (string)($message->aiModelName ?? ($message->requestSnapshot ?? null)?->modelName ?? '');
+            if ($modelName !== '') {
+                $agentTraceMessage->modelLabel = $this->describeModelNameInWords($modelName);
+                $agentTraceMessage->modelName = $options->isDebug() ? $modelName : null;
+            }
+        } else {
+            $agentTraceMessage->authorKind = $this->resolveInitiatorAuthor($conversation, $message);
+        }
+        return $agentTraceMessage;
+    }
+
+    /**
+     * @param AIConversationMessage[] $messages
+     * @return bool Whether one of the rows is a call that loads skills or tools
+     */
+    protected function holdsLoadCall(array $messages): bool
+    {
+        foreach ($messages as $message) {
+            if (($message->messageType ?? null) !== AIConversationMessage::MESSAGE_TOOL_CALL || !isset($message->toolCall)) {
+                continue;
+            }
+            if (in_array($message->toolCall->name ?? null, self::LOAD_TOOL_NAMES, true) || ($message->toolCall->skillNamesLoadedByTheCall ?? []) !== []) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The tools each model call of a turn issued: the tool-call rows from the row that carries the call up to the row
+     * of the next model call. Pure.
+     *
+     * @param AIConversationMessage[] $turnMessages the rows of the turn, in order
+     * @return string[][] the tool names by the position of the model-call row in the turn
+     */
+    public function collectToolNamesOfModelCalls(array $turnMessages): array
+    {
+        $toolNamesByModelCallPosition = [];
+        $modelCallPosition = null;
+        foreach ($turnMessages as $messagePosition => $message) {
+            if ($this->isModelCallRow($message)) {
+                $modelCallPosition = $messagePosition;
+                $toolNamesByModelCallPosition[$modelCallPosition] = [];
+            }
+            if ($modelCallPosition === null || ($message->messageType ?? null) !== AIConversationMessage::MESSAGE_TOOL_CALL || !isset($message->toolCall)) {
+                continue;
+            }
+            $toolNamesByModelCallPosition[$modelCallPosition][] = (string)($message->toolCall->name ?? '');
+        }
+        return $toolNamesByModelCallPosition;
+    }
+
+    /**
+     * Whether a row carries a model call: the usage of a call is stamped on the row it produced (an answer, the
+     * tool-call row that heads a step, a signal the loop answered at).
+     *
+     * @param AIConversationMessage $message
+     * @return bool
+     */
+    public function isModelCallRow(AIConversationMessage $message): bool
+    {
+        return (int)($message->inputTokens ?? 0) > 0;
+    }
+
+    /**
+     * The step of the model call a row carries: a THINKING step with its duration at the STEPS level, a MODEL_CALL
+     * step with the facts of the call and the loaded skills at the DEBUG level.
+     *
+     * @param AIConversationMessage $message
+     * @param LoadedCapabilities|null $previousLoadedCapabilities the loaded set of the model call before; updated
+     * @param bool $isFirstModelCallOfTurn
+     * @param AgentTraceOptions $options
+     * @return AgentTraceStep
+     */
+    protected function buildModelCallStep(
+        AIConversationMessage $message,
+        ?LoadedCapabilities &$previousLoadedCapabilities,
+        bool $isFirstModelCallOfTurn,
+        AgentTraceOptions $options
+    ): AgentTraceStep {
+        $requestSnapshot = $message->requestSnapshot ?? null;
+        $agentTraceStep = AgentTraceStep::ofKind($options->isDebug() ? AgentTraceStep::KIND_MODEL_CALL : AgentTraceStep::KIND_THINKING);
+        $agentTraceStep->messageId = $message->id ?? null;
+        $agentTraceStep->messageIndex = $message->indexInConversation ?? null;
+        $agentTraceStep->stepId = AgentTraceStep::buildStepIdOfMessage($agentTraceStep->messageId, $agentTraceStep->messageIndex, AgentTraceStep::STEP_PART_MODEL);
+        $agentTraceStep->modelLabel = $this->describeModelNameInWords((string)($message->aiModelName ?? $requestSnapshot?->modelName ?? ''));
+        $agentTraceStep->reasoningTokens = $requestSnapshot?->wireReasoningTokens;
+        $agentTraceStep->applyThinkingSummaryOfReasoningItems($requestSnapshot?->wireReasoningApi, $requestSnapshot?->wireReasoningItemsJson);
+        $agentTraceStep->status = $message->status ?? null;
+        $agentTraceStep->startedAt = $requestSnapshot?->sentAt ?? $message->getCreatedTime();
+        $providerCallMs = isset($requestSnapshot->loopStepOverheadMs['egress']) ? (int)$requestSnapshot->loopStepOverheadMs['egress'] : null;
+        $generationSeconds = $message->generationDurationInSeconds ?? null;
+        $agentTraceStep->durationMs = $providerCallMs ?? ($generationSeconds !== null ? (int)round((float)$generationSeconds * 1000) : null);
+        if (!$options->isDebug()) {
+            return $agentTraceStep;
+        }
+
+        $agentTraceModelCall = new AgentTraceModelCall();
+        $agentTraceModelCall->modelName = $message->aiModelName ?? $requestSnapshot?->modelName;
+        $agentTraceModelCall->reasoningEffort = $requestSnapshot?->reasoningEffort;
+        $agentTraceModelCall->wireApi = $requestSnapshot?->wireApi;
+        $agentTraceModelCall->inputTokens = (int)($message->inputTokens ?? 0);
+        $agentTraceModelCall->outputTokens = (int)($message->outputTokens ?? 0);
+        $agentTraceModelCall->cachedInputTokens = (int)($message->cachedInputTokens ?? 0);
+        $agentTraceModelCall->cacheWriteTokens = isset($message->cacheWriteTokens) ? (int)$message->cacheWriteTokens : null;
+        $agentTraceModelCall->cachePercent = $agentTraceModelCall->inputTokens > 0
+            ? round(100 * $agentTraceModelCall->cachedInputTokens / $agentTraceModelCall->inputTokens, 1)
+            : null;
+        $agentTraceModelCall->costInUSD = isset($message->costInUSD) ? (float)$message->costInUSD : null;
+        $agentTraceModelCall->reasoningTokens = $requestSnapshot?->wireReasoningTokens;
+        $agentTraceModelCall->forceToolChoice = $requestSnapshot?->forceToolChoice;
+        $agentTraceModelCall->providerCallMs = $providerCallMs;
+        if (is_array($requestSnapshot?->loopStepOverheadMs)) {
+            $loopOverheadMs = 0;
+            foreach ($requestSnapshot->loopStepOverheadMs as $overheadPart => $overheadMs) {
+                // `wire` lies inside `egress`, which is the provider call itself
+                if ($overheadPart !== 'egress' && $overheadPart !== 'wire' && is_numeric($overheadMs)) {
+                    $loopOverheadMs += (int)$overheadMs;
+                }
+            }
+            $agentTraceModelCall->loopOverheadMs = $loopOverheadMs;
+        }
+        $agentTraceModelCall->hasStoredPayload = ($requestSnapshot?->sentPayloadJson ?? '') !== '';
+        $agentTraceModelCall->hasStoredRawResponse = ($requestSnapshot?->rawResponseJson ?? '') !== '';
+        // the row that carries the usage of the call is the row the composition and the sent payload are asked with
+        $agentTraceModelCall->contextMessageId = $message->id ?? null;
+        $agentTraceModelCall->durationMs = $agentTraceStep->durationMs;
+        $agentTraceModelCall->contextTokens = $agentTraceModelCall->inputTokens;
+        $agentTraceModelCall->producedAnswerText = $message->isAssistantText() && trim((string)($message->message ?? '')) !== '';
+        $agentTraceModelCall->toolDelivery = $requestSnapshot?->toolDelivery;
+        $agentTraceModelCall->skillLoadingStrategy = $requestSnapshot?->skillLoadingStrategy;
+        if (is_array($requestSnapshot?->loopStepOverheadMs)) {
+            $loopOverheadPartsMs = [];
+            foreach ($requestSnapshot->loopStepOverheadMs as $overheadPart => $overheadMs) {
+                if (is_string($overheadPart) && is_numeric($overheadMs)) {
+                    $loopOverheadPartsMs[$overheadPart] = (int)$overheadMs;
+                }
+            }
+            $agentTraceModelCall->loopOverheadPartsMs = $loopOverheadPartsMs !== [] ? $loopOverheadPartsMs : null;
+        }
+        if (($requestSnapshot?->modelCallRetriesJson ?? '') !== '') {
+            $modelCallRetries = json_decode((string)$requestSnapshot->modelCallRetriesJson, true);
+            $agentTraceModelCall->retryCount = is_array($modelCallRetries) ? count($modelCallRetries) : null;
+        }
+        $agentTraceStep->modelCall = $agentTraceModelCall;
+
+        if ($message->hasLoadedCapabilities()) {
+            $loadedCapabilities = $message->getLoadedCapabilities();
+            if ($loadedCapabilities !== null) {
+                $isSameAsPrevious = $previousLoadedCapabilities !== null
+                    && $this->buildLoadedNamesSignature($loadedCapabilities) === $this->buildLoadedNamesSignature($previousLoadedCapabilities);
+                $agentTraceStep->loadedSkillsSameAsPreviousModelCall = $isSameAsPrevious;
+                if ($isFirstModelCallOfTurn || !$isSameAsPrevious) {
+                    $agentTraceStep->loadedSkills = $this->buildLoadedSkills($loadedCapabilities, $previousLoadedCapabilities);
+                }
+                $previousLoadedCapabilities = $loadedCapabilities;
+            }
+        }
+        return $agentTraceStep;
+    }
+
+    /**
+     * The names of a loaded set as one string: equal for two sets that hold the same skills and tools.
+     *
+     * @param LoadedCapabilities $loadedCapabilities
+     * @return string
+     */
+    protected function buildLoadedNamesSignature(LoadedCapabilities $loadedCapabilities): string
+    {
+        $names = [];
+        foreach ($loadedCapabilities->getElements() as $loadedCapability) {
+            $names[] = $loadedCapability->type . ':' . $loadedCapability->name;
+        }
+        sort($names);
+        return implode("\n", $names);
+    }
+
+    /**
+     * The skills of a loaded set with their tools below them (a tool appears below each skill that brought it; tools
+     * loaded without a skill are listed below an entry with an empty name), each marked new when the set of the model
+     * call before did not hold it.
+     *
+     * @param LoadedCapabilities $loadedCapabilities
+     * @param LoadedCapabilities|null $previousLoadedCapabilities null = nothing is marked new (no call to compare with)
+     * @return AgentTraceLoadedSkill[]
+     */
+    public function buildLoadedSkills(LoadedCapabilities $loadedCapabilities, ?LoadedCapabilities $previousLoadedCapabilities): array
+    {
+        $previousNames = null;
+        if ($previousLoadedCapabilities !== null) {
+            $previousNames = [];
+            foreach ($previousLoadedCapabilities->getElements() as $previousCapability) {
+                $previousNames[$previousCapability->type . ':' . $previousCapability->name] = true;
+            }
+        }
+        /** @var AgentTraceLoadedSkill[] $loadedSkillByName */
+        $loadedSkillByName = [];
+        foreach ($loadedCapabilities->getElements() as $loadedCapability) {
+            if ($loadedCapability->type !== LoadedCapability::TYPE_SKILL) {
+                continue;
+            }
+            $agentTraceLoadedSkill = new AgentTraceLoadedSkill();
+            $agentTraceLoadedSkill->name = $loadedCapability->name;
+            $agentTraceLoadedSkill->residentTokens = $loadedCapability->residentTokens;
+            $agentTraceLoadedSkill->residentTokensWithTools = $loadedCapability->residentTokens;
+            $agentTraceLoadedSkill->isAlwaysLoaded = $loadedCapability->isAlwaysLoaded;
+            $agentTraceLoadedSkill->source = $loadedCapability->source;
+            $agentTraceLoadedSkill->cause = AgentTraceSkillLoadEntry::resolveCause($loadedCapability->source, $loadedCapability->isAlwaysLoaded);
+            $agentTraceLoadedSkill->isNew = $previousNames !== null && !isset($previousNames[LoadedCapability::TYPE_SKILL . ':' . $loadedCapability->name]);
+            $loadedSkillByName[$loadedCapability->name] = $agentTraceLoadedSkill;
+        }
+        foreach ($loadedCapabilities->getElements() as $loadedCapability) {
+            if ($loadedCapability->type !== LoadedCapability::TYPE_TOOL) {
+                continue;
+            }
+            $parentSkillNames = array_values(array_filter(
+                $loadedCapability->parentSkillNames,
+                static fn (mixed $parentSkillName): bool => is_string($parentSkillName) && isset($loadedSkillByName[$parentSkillName])
+            ));
+            if ($parentSkillNames === []) {
+                if (!isset($loadedSkillByName[''])) {
+                    $loadedSkillByName[''] = new AgentTraceLoadedSkill();
+                }
+                $parentSkillNames = [''];
+            }
+            foreach ($parentSkillNames as $parentSkillName) {
+                $agentTraceLoadedSkillTool = new AgentTraceLoadedSkillTool();
+                $agentTraceLoadedSkillTool->name = $loadedCapability->name;
+                $agentTraceLoadedSkillTool->residentTokens = $loadedCapability->residentTokens;
+                $agentTraceLoadedSkillTool->usageCount = $loadedCapability->usageCountSinceLoad;
+                $agentTraceLoadedSkillTool->isNew = $previousNames !== null && !isset($previousNames[LoadedCapability::TYPE_TOOL . ':' . $loadedCapability->name]);
+                $loadedSkillByName[$parentSkillName]->tools[] = $agentTraceLoadedSkillTool;
+                $loadedSkillByName[$parentSkillName]->residentTokensWithTools += $loadedCapability->residentTokens;
+            }
+        }
+        return array_values($loadedSkillByName);
+    }
+
+    /**
+     * The steps of one tool-call row: a SUB_AGENT step per sub-agent of a `delegate` call, else one step of the kind
+     * the tool has (a load, a plan change, a call).
+     *
+     * @param AIConversationMessage $message
+     * @param AIConversationFileChange[] $fileChangesOfMessage
+     * @param array<int, array{line: string, state: string}> $activityLineByMessageId
+     * @param string[] $childRunStateByConversationId
+     * @param AIConversationCostRow[] $costRowByConversationId
+     * @param AgentTraceOptions $options
+     * @return AgentTraceStep[]
+     */
+    protected function buildToolCallSteps(
+        AIConversationMessage $message,
+        array $fileChangesOfMessage,
+        array $activityLineByMessageId,
+        array $childRunStateByConversationId,
+        array $costRowByConversationId,
+        AgentTraceOptions $options
+    ): array {
+        $toolCall = $message->toolCall;
+        $toolName = (string)($toolCall->name ?? '');
+        $isDebug = $options->isDebug();
+        if ($message->isDelegationCall() && isset($message->delegationResults)) {
+            $subAgentSteps = [];
+            foreach ($message->delegationResults->buildSubAgentRecords($message)->getElements() as $subAgentRecord) {
+                $subAgentStep = $this->buildToolCallBaseStep(AgentTraceStep::KIND_SUB_AGENT, $message, $toolCall, $activityLineByMessageId, $options);
+                $subAgentStep->subAgent = $this->buildSubAgent($subAgentRecord, $message, $childRunStateByConversationId, $costRowByConversationId, $isDebug);
+                $subAgentStep->stepId = AgentTraceStep::buildStepIdOfMessage(
+                    $subAgentStep->messageId,
+                    $subAgentStep->messageIndex,
+                    AgentTraceStep::STEP_PART_AGENT . ($subAgentRecord->number ?? count($subAgentSteps) + 1)
+                );
+                $subAgentStep->status = $subAgentStep->subAgent->status ?? $subAgentStep->status;
+                $subAgentSteps[] = $subAgentStep;
+            }
+            if ($subAgentSteps !== []) {
+                return $subAgentSteps;
+            }
+        }
+        $kind = match (true) {
+            $toolName === LoadSkillsTool::NAME, $toolName === LoadToolTool::NAME => AgentTraceStep::KIND_SKILL_LOAD,
+            in_array($toolName, TaskPlan::PLAN_TOOL_NAMES, true) => AgentTraceStep::KIND_TASK_PLAN,
+            default => AgentTraceStep::KIND_TOOL_CALL,
+        };
+        $agentTraceStep = $this->buildToolCallBaseStep($kind, $message, $toolCall, $activityLineByMessageId, $options);
+        if ($toolName === AgentCallToolDelivery::NAME) {
+            // a `call_tool` row that kept its own name named no tool: the call was refused before any tool ran
+            $agentTraceStep->isCallToolWithoutToolName = true;
+            $agentTraceStep->status = AgentTraceStep::STATUS_ERROR;
+        }
+        if ($kind === AgentTraceStep::KIND_TASK_PLAN) {
+            $taskPlanSnapshot = $message->taskPlanSnapshot ?? null;
+            if ($taskPlanSnapshot !== null) {
+                $agentTraceStep->taskPlanTitle = $taskPlanSnapshot->title;
+                $agentTraceStep->taskPlanItemCount = count($taskPlanSnapshot->getTopLevelItemKeys());
+                $agentTraceStep->taskPlanOpenItemCount = count($taskPlanSnapshot->getOpenItemPathTexts());
+                $agentTraceStep->taskPlanItems = $this->buildTaskPlanItems($taskPlanSnapshot);
+            }
+            $agentTraceStep->taskPlanCallOutcome = $toolCall->readTaskPlanCallOutcome();
+        }
+        if ($kind === AgentTraceStep::KIND_SKILL_LOAD || ($toolCall->skillNamesLoadedByTheCall ?? []) !== []) {
+            // what the call itself says; the turn trace replaces it with what the loaded sets of the rows tell
+            $agentTraceStep->skillLoad = $this->buildSkillLoadOfCallAlone($message, $options);
+        }
+        foreach ($fileChangesOfMessage as $fileChange) {
+            $diffPreview = $isDebug && ($fileChange->diffPreview ?? '') !== '' ? RequestSnapshot::shortenSecretsInText((string)$fileChange->diffPreview) : null;
+            $agentTraceStep->fileChanges[] = AgentTraceFileChange::fromFileChange($fileChange, $diffPreview);
+        }
+        if ($kind === AgentTraceStep::KIND_TOOL_CALL) {
+            foreach ($this->agentTraceStepEnrichers as $agentTraceStepEnricher) {
+                try {
+                    $agentTraceStepEnricher->enrichTraceStep($agentTraceStep, $message, $options);
+                } catch (Throwable $enricherFailure) {
+                    // one enricher never takes the trace down: the step stays as the package built it
+                    DDDService::instance()->getLogger()->warning('[AgentConversationTrace] a step enricher failed', [
+                        'enricher' => $agentTraceStepEnricher::class,
+                        'messageId' => $message->id ?? null,
+                        'reason' => $enricherFailure::class . ': ' . mb_substr($enricherFailure->getMessage(), 0, 200),
+                    ]);
+                }
+            }
+        }
+        return [$agentTraceStep];
+    }
+
+    /**
+     * The steps of one tool-call message outside a turn trace (a chronicle of commands, a single read): built as in the
+     * trace, the registered enrichers included, without a narrated line and without sub-agent totals.
+     *
+     * @param AIConversationMessage $toolCallMessage
+     * @param AIConversationFileChange[] $fileChangesOfMessage
+     * @param AgentTraceOptions $options
+     * @return AgentTraceStep[] empty for a row that is no tool call
+     */
+    public function buildToolCallStepsOfMessage(AIConversationMessage $toolCallMessage, array $fileChangesOfMessage, AgentTraceOptions $options): array
+    {
+        if (($toolCallMessage->messageType ?? null) !== AIConversationMessage::MESSAGE_TOOL_CALL || !isset($toolCallMessage->toolCall)) {
+            return [];
+        }
+        return $this->buildToolCallSteps($toolCallMessage, $fileChangesOfMessage, [], [], [], $options);
+    }
+
+    /**
+     * What every step of a tool-call row carries: the tool, the status, the times, the line, the references and the
+     * refusal flags; at the DEBUG level the arguments, the result and the execution cost.
+     *
+     * @param string $kind
+     * @param AIConversationMessage $message
+     * @param ToolCall $toolCall
+     * @param array<int, array{line: string, state: string}> $activityLineByMessageId
+     * @param AgentTraceOptions $options
+     * @return AgentTraceStep
+     */
+    protected function buildToolCallBaseStep(string $kind, AIConversationMessage $message, ToolCall $toolCall, array $activityLineByMessageId, AgentTraceOptions $options): AgentTraceStep
+    {
+        $toolName = (string)($toolCall->name ?? '');
+        $agentTraceStep = AgentTraceStep::ofKind($kind);
+        $agentTraceStep->messageId = $message->id ?? null;
+        $agentTraceStep->messageIndex = $message->indexInConversation ?? null;
+        $agentTraceStep->stepId = AgentTraceStep::buildStepIdOfMessage($agentTraceStep->messageId, $agentTraceStep->messageIndex, AgentTraceStep::STEP_PART_CALL);
+        $agentTraceStep->toolCallId = $toolCall->toolCallId ?? null;
+        $agentTraceStep->toolName = $toolName !== '' ? $toolName : null;
+        $agentTraceStep->deliveredThroughCallTool = (bool)($toolCall->deliveredThroughCallTool ?? false);
+        $storedEffect = $toolCall->effect?->effect ?? null;
+        $agentTraceStep->effect = $storedEffect ?? $toolCall->getEffect()?->effect;
+        $agentTraceStep->status = $toolCall->status ?? ($message->status ?? null);
+        $isRefusedControlCall = false;
+        if ($agentTraceStep->status === AIConversationMessage::STATUS_FAILED && $toolName === WaitForSubAgentsTool::NAME) {
+            // the tool answers FAILED to tell the model that the turn must go on or answer: a refusal by design, no failure
+            $refusalReason = WaitForSubAgentsTool::findRefusalReasonOfResultText($toolCall->getDecodedResult()->contentText !== '' ? $toolCall->getDecodedResult()->contentText : (string)($toolCall->result ?? ''));
+            if ($refusalReason !== null) {
+                $isRefusedControlCall = true;
+                $agentTraceStep->storedStatus = $agentTraceStep->status;
+                $agentTraceStep->status = AgentTraceStep::STATUS_REFUSED;
+                $agentTraceStep->refusalReason = $refusalReason;
+            }
+        }
+        $agentTraceStep->startedAt = $this->parseExecutionStart($toolCall->executionStartedAt ?? null) ?? $message->getCreatedTime();
+        $agentTraceStep->durationMs = ($toolCall->durationSeconds ?? null) !== null ? (int)round((float)$toolCall->durationSeconds * 1000) : null;
+        $agentTraceStep->toolNameInWords = $this->describeToolNameInWords($toolName);
+        $agentTraceStep->isSilent = $kind !== AgentTraceStep::KIND_TOOL_CALL && $kind !== AgentTraceStep::KIND_SUB_AGENT
+            || in_array($toolName, self::SILENT_TOOL_NAMES, true)
+            || ($toolName !== '' && MCPToolAttributeCatalog::hasAttributeOnToolName($toolName, MCPToolShowsNoActivityLine::class));
+        if (isset($message->id, $activityLineByMessageId[$message->id])
+            && !($isRefusedControlCall && $activityLineByMessageId[$message->id]['state'] === AgentActivityLine::STATE_FAILED)) {
+            // a line that narrated a refused control call as a failure (written before the narrator skipped it) is not shown
+            $agentTraceStep->line = $activityLineByMessageId[$message->id]['line'];
+        }
+        $agentTraceStep->entityReferences = $this->buildEntityReferences(is_array($toolCall->arguments ?? null) ? $toolCall->arguments : []);
+        $agentTraceStep->recordChanges = $toolCall->recordChanges ?? null;
+        $agentTraceStep->wasHeldForOwnerConsent = (bool)($toolCall->wasHeldForOwnerConsent ?? false);
+        $agentTraceStep->wasRefusedByGate = (bool)($toolCall->wasRefusedByGate ?? false);
+        $agentTraceStep->wasRefusedAsDuplicate = (bool)($toolCall->wasRefusedAsDuplicate ?? false);
+        $agentTraceStep->wasRefusedAsFinal = $toolCall->isRefusedAsFinal();
+        $agentTraceStep->wasRemovedForSecurity = ($toolCall->injectionScreening ?? null) === ToolCall::INJECTION_SCREENING_REMOVED;
+        $agentTraceStep->emittedBatchId = $toolCall->emittedBatchId ?? null;
+        if (!$options->isDebug()) {
+            return $agentTraceStep;
+        }
+
+        $argumentsJson = RequestSnapshot::shortenSecretsInText($toolCall->argumentsAsJson());
+        $agentTraceStep->isArgumentsCut = mb_strlen($argumentsJson) > AgentTraceStep::ARGUMENTS_MAX_CHARS;
+        $agentTraceStep->argumentsJson = $agentTraceStep->isArgumentsCut ? mb_substr($argumentsJson, 0, AgentTraceStep::ARGUMENTS_MAX_CHARS) : $argumentsJson;
+        $resultText = $this->buildShownResultText($message);
+        $agentTraceStep->resultChars = mb_strlen($resultText);
+        $agentTraceStep->isResultCut = $agentTraceStep->resultChars > AgentTraceStep::RESULT_MAX_CHARS;
+        $agentTraceStep->result = $agentTraceStep->isResultCut ? mb_substr($resultText, 0, AgentTraceStep::RESULT_MAX_CHARS) : $resultText;
+        $executionCostInUSD = $toolCall->getExecutionCostInUSD();
+        $agentTraceStep->executionCostInUSD = $executionCostInUSD > 0 ? $executionCostInUSD : null;
+        $agentTraceStep->loadedSkillNames = ($toolCall->skillNamesLoadedByTheCall ?? []) !== [] ? array_values($toolCall->skillNamesLoadedByTheCall) : null;
+        if ($toolName !== '') {
+            [$agentTraceStep->toolPackageName, $agentTraceStep->toolSkillNames] = $this->findPackageAndSkillsOfTool($toolName);
+        }
+        return $agentTraceStep;
+    }
+
+    /**
+     * The MCP package of a tool and the skills that bring that package, by the tool catalog (code metadata, built once
+     * per process; no query). Nulls for a name the catalog does not know (a tool of the loop, a tool removed since).
+     *
+     * @param string $toolName
+     * @return array{0: string|null, 1: string[]|null} the short class name of the package and the skill names
+     */
+    public function findPackageAndSkillsOfTool(string $toolName): array
+    {
+        try {
+            $toolMethod = MCPToolAttributeCatalog::getToolMethodsByToolName()[$toolName] ?? null;
+            if ($toolMethod === null) {
+                return [null, null];
+            }
+            if ($this->skillNamesByPackageClass === null) {
+                $skillNamesByPackageClass = [];
+                foreach (AISkill::getPackageClassesBySkillName() as $skillName => $packageClasses) {
+                    foreach ($packageClasses as $packageClass) {
+                        $skillNamesByPackageClass[$packageClass][] = (string)$skillName;
+                    }
+                }
+                $this->skillNamesByPackageClass = $skillNamesByPackageClass;
+            }
+            $packageReflectionClass = $toolMethod->getDeclaringClass();
+            $skillNames = $this->skillNamesByPackageClass[$packageReflectionClass->getName()] ?? [];
+            return [$packageReflectionClass->getShortName(), $skillNames !== [] ? array_slice($skillNames, 0, AgentTraceStep::MAX_TOOL_SKILL_NAMES) : null];
+        } catch (Throwable $catalogFailure) {
+            // the catalog is an addition to the step, never a reason to lose the trace
+            DDDService::instance()->getLogger()->warning('[AgentConversationTrace] the tool catalog could not be read', [
+                'toolName' => $toolName,
+                'reason' => $catalogFailure::class . ': ' . mb_substr($catalogFailure->getMessage(), 0, 200),
+            ]);
+            $this->skillNamesByPackageClass ??= [];
+            return [null, null];
+        }
+    }
+
+    /**
+     * The items of a task plan as the trace shows them: each with its position, its title and its state, at most
+     * {@see AgentTraceTaskPlanItem::MAX_ITEMS}.
+     *
+     * @param TaskPlan $taskPlan
+     * @return AgentTraceTaskPlanItem[]|null null for a plan without items
+     */
+    public function buildTaskPlanItems(TaskPlan $taskPlan): ?array
+    {
+        $taskPlanItemAddresses = $taskPlan->items?->buildItemAddresses()->getElements() ?? [];
+        $agentTraceTaskPlanItems = [];
+        foreach (array_slice(array_values($taskPlanItemAddresses), 0, AgentTraceTaskPlanItem::MAX_ITEMS) as $taskPlanItemAddress) {
+            $title = (string)($taskPlanItemAddress->item->ownerFacingTitle ?? '') !== '' ? (string)$taskPlanItemAddress->item->ownerFacingTitle : $taskPlanItemAddress->item->text;
+            $agentTraceTaskPlanItems[] = AgentTraceTaskPlanItem::fromItemAddress($taskPlanItemAddress, RequestSnapshot::shortenSecretsInText($title));
+        }
+        return $agentTraceTaskPlanItems !== [] ? $agentTraceTaskPlanItems : null;
+    }
+
+    /**
+     * The names a load call asked for, as the model wrote them.
+     *
+     * @param ToolCall $toolCall a `load_skills` or `load_tool` call
+     * @return string[]
+     */
+    protected function readRequestedNamesOfLoadCall(ToolCall $toolCall): array
+    {
+        $argumentName = self::LOAD_TOOL_NAME_ARGUMENTS[(string)($toolCall->name ?? '')] ?? null;
+        $requestedValue = $argumentName !== null && is_array($toolCall->arguments ?? null) ? ($toolCall->arguments[$argumentName] ?? null) : null;
+        if (is_string($requestedValue)) {
+            $requestedValue = [$requestedValue];
+        }
+        $requestedNames = [];
+        foreach (is_array($requestedValue) ? $requestedValue : [] as $requestedName) {
+            if (is_string($requestedName) && trim($requestedName) !== '') {
+                $requestedNames[] = trim($requestedName);
+            }
+        }
+        return array_values(array_unique($requestedNames));
+    }
+
+    /**
+     * What a call that loads says by itself, without the loaded sets of the rows: the stored flags, the names it asked
+     * for and the refusal sentence of its result. Null for a call that loads nothing by its kind.
+     *
+     * @param AIConversationMessage $message a tool-call row
+     * @param AgentTraceOptions $options
+     * @return AgentTraceSkillLoad|null
+     */
+    protected function buildSkillLoadOfCallAlone(AIConversationMessage $message, AgentTraceOptions $options): ?AgentTraceSkillLoad
+    {
+        $toolCall = $message->toolCall ?? null;
+        if ($toolCall === null) {
+            return null;
+        }
+        $isLoadCall = in_array($toolCall->name ?? null, self::LOAD_TOOL_NAMES, true);
+        $skillNamesLoadedByTheCall = array_values($toolCall->skillNamesLoadedByTheCall ?? []);
+        if (!$isLoadCall && $skillNamesLoadedByTheCall === []) {
+            return null;
+        }
+        $agentTraceSkillLoad = new AgentTraceSkillLoad();
+        $agentTraceSkillLoad->cause = $isLoadCall ? AgentTraceSkillLoad::CAUSE_MODEL : AgentTraceSkillLoad::CAUSE_TOOL_CALL;
+        $agentTraceSkillLoad->loadedNothing = (bool)($toolCall->loadSkillsCallLoadedNothing ?? false);
+        $agentTraceSkillLoad->namedNoSkill = (bool)($toolCall->loadSkillsCallNamedNoSkill ?? false);
+        $agentTraceSkillLoad->loadedCount = count($skillNamesLoadedByTheCall);
+        if (!$options->isDebug()) {
+            return $agentTraceSkillLoad;
+        }
+        if ($isLoadCall) {
+            $agentTraceSkillLoad->requestedNames = $this->readRequestedNamesOfLoadCall($toolCall);
+            $agentTraceSkillLoad->notLoadedText = AgentTraceSkillLoad::extractNotLoadedText($this->buildShownResultText($message));
+        }
+        $skillLoadEntries = [];
+        foreach ($skillNamesLoadedByTheCall as $skillName) {
+            $skillLoadEntry = new AgentTraceSkillLoadEntry();
+            $skillLoadEntry->name = (string)$skillName;
+            $skillLoadEntry->cause = AgentTraceSkillLoadEntry::CAUSE_TOOL_CALL;
+            $skillLoadEntries[] = $skillLoadEntry;
+        }
+        $agentTraceSkillLoad->skills = $skillLoadEntries !== [] ? $skillLoadEntries : null;
+        return $agentTraceSkillLoad;
+    }
+
+    /**
+     * What the call of a row loaded, told against the loaded set of the row before: each requested name with its
+     * outcome (loaded, loaded already, not loaded), its weight and its tools. Null for a row whose call loads nothing
+     * by its kind.
+     *
+     * @param AIConversationMessage $message
+     * @param LoadedCapabilities $loadedCapabilitiesOfRow the loaded set of the row (after its call)
+     * @param LoadedCapabilities|null $loadedCapabilitiesBefore the loaded set of the row before; null = unknown
+     * @param AgentTraceOptions $options
+     * @return AgentTraceSkillLoad|null
+     */
+    protected function buildSkillLoadOfCall(
+        AIConversationMessage $message,
+        LoadedCapabilities $loadedCapabilitiesOfRow,
+        ?LoadedCapabilities $loadedCapabilitiesBefore,
+        AgentTraceOptions $options
+    ): ?AgentTraceSkillLoad {
+        if (($message->messageType ?? null) !== AIConversationMessage::MESSAGE_TOOL_CALL) {
+            return null;
+        }
+        $agentTraceSkillLoad = $this->buildSkillLoadOfCallAlone($message, $options);
+        if ($agentTraceSkillLoad === null) {
+            return null;
+        }
+        $isLoadCall = $agentTraceSkillLoad->cause === AgentTraceSkillLoad::CAUSE_MODEL;
+        $requestedNames = $isLoadCall ? $this->readRequestedNamesOfLoadCall($message->toolCall) : array_values($message->toolCall->skillNamesLoadedByTheCall ?? []);
+        $capabilityOfRowByKey = $this->indexLoadedCapabilitiesByName($loadedCapabilitiesOfRow);
+        $capabilityBeforeByKey = $loadedCapabilitiesBefore !== null ? $this->indexLoadedCapabilitiesByName($loadedCapabilitiesBefore) : null;
+        $skillLoadEntries = [];
+        $loadedCount = 0;
+        $notLoadedCount = 0;
+        foreach ($requestedNames as $requestedName) {
+            $nameKey = $this->buildLoadedNameKey($requestedName);
+            $loadedCapability = $capabilityOfRowByKey[$nameKey] ?? null;
+            $skillLoadEntry = new AgentTraceSkillLoadEntry();
+            $skillLoadEntry->name = $loadedCapability?->name ?? $requestedName;
+            $skillLoadEntry->type = $loadedCapability?->type ?? (($message->toolCall->name ?? null) === LoadToolTool::NAME ? LoadedCapability::TYPE_TOOL : LoadedCapability::TYPE_SKILL);
+            if ($loadedCapability === null) {
+                $skillLoadEntry->outcome = AgentTraceSkillLoadEntry::OUTCOME_NOT_LOADED;
+                $notLoadedCount++;
+            } elseif ($capabilityBeforeByKey !== null && isset($capabilityBeforeByKey[$nameKey])) {
+                $skillLoadEntry->outcome = AgentTraceSkillLoadEntry::OUTCOME_ALREADY_LOADED;
+                $skillLoadEntry->cause = AgentTraceSkillLoadEntry::resolveCause($loadedCapability->source, $loadedCapability->isAlwaysLoaded);
+            } else {
+                $skillLoadEntry->outcome = AgentTraceSkillLoadEntry::OUTCOME_LOADED;
+                $skillLoadEntry->cause = $isLoadCall ? AgentTraceSkillLoadEntry::CAUSE_MODEL : AgentTraceSkillLoadEntry::CAUSE_TOOL_CALL;
+                $loadedCount++;
+            }
+            if ($loadedCapability !== null) {
+                $this->fillWeightAndToolsOfSkillLoadEntry($skillLoadEntry, $loadedCapability, $loadedCapabilitiesOfRow);
+            }
+            $skillLoadEntries[] = $skillLoadEntry;
+        }
+        $agentTraceSkillLoad->loadedCount = $loadedCount;
+        $agentTraceSkillLoad->notLoadedCount = $notLoadedCount;
+        if ($options->isDebug()) {
+            $agentTraceSkillLoad->skills = $skillLoadEntries !== [] ? $skillLoadEntries : null;
+        }
+        return $agentTraceSkillLoad;
+    }
+
+    /**
+     * DEBUG: the step of the skills a row holds that the row before did not hold and no call of the row asked for:
+     * loaded by the decision model, by a plan item, by the structure of the conversation, or always loaded. Null when
+     * the row holds no such skill, or when the set of the row before is unknown.
+     *
+     * @param AIConversationMessage $message
+     * @param LoadedCapabilities $loadedCapabilitiesOfRow
+     * @param LoadedCapabilities|null $loadedCapabilitiesBefore null = unknown
+     * @return AgentTraceStep|null
+     */
+    protected function buildPreloadStep(AIConversationMessage $message, LoadedCapabilities $loadedCapabilitiesOfRow, ?LoadedCapabilities $loadedCapabilitiesBefore): ?AgentTraceStep
+    {
+        if ($loadedCapabilitiesBefore === null) {
+            return null;
+        }
+        $capabilityBeforeByKey = $this->indexLoadedCapabilitiesByName($loadedCapabilitiesBefore);
+        $nameKeysOfOwnCall = [];
+        $toolCall = ($message->messageType ?? null) === AIConversationMessage::MESSAGE_TOOL_CALL ? ($message->toolCall ?? null) : null;
+        if ($toolCall !== null) {
+            foreach ([...$this->readRequestedNamesOfLoadCall($toolCall), ...array_values($toolCall->skillNamesLoadedByTheCall ?? [])] as $nameOfOwnCall) {
+                $nameKeysOfOwnCall[$this->buildLoadedNameKey((string)$nameOfOwnCall)] = true;
+            }
+        }
+        $skillLoadEntries = [];
+        foreach ($loadedCapabilitiesOfRow->getElements() as $loadedCapability) {
+            $nameKey = $this->buildLoadedNameKey($loadedCapability->name);
+            if ($loadedCapability->type !== LoadedCapability::TYPE_SKILL || isset($capabilityBeforeByKey[$nameKey]) || isset($nameKeysOfOwnCall[$nameKey])) {
+                continue;
+            }
+            // a skill the model loaded with a call is told on the step of that call, never here
+            if ($toolCall !== null && in_array($toolCall->name ?? null, self::LOAD_TOOL_NAMES, true) && ($loadedCapability->source ?? LoadedCapability::SOURCE_MODEL) === LoadedCapability::SOURCE_MODEL && !$loadedCapability->isAlwaysLoaded) {
+                continue;
+            }
+            $skillLoadEntry = new AgentTraceSkillLoadEntry();
+            $skillLoadEntry->name = $loadedCapability->name;
+            $skillLoadEntry->outcome = AgentTraceSkillLoadEntry::OUTCOME_LOADED;
+            $skillLoadEntry->cause = AgentTraceSkillLoadEntry::resolveCause($loadedCapability->source, $loadedCapability->isAlwaysLoaded);
+            $this->fillWeightAndToolsOfSkillLoadEntry($skillLoadEntry, $loadedCapability, $loadedCapabilitiesOfRow);
+            $skillLoadEntries[] = $skillLoadEntry;
+        }
+        if ($skillLoadEntries === []) {
+            return null;
+        }
+        $agentTraceSkillLoad = new AgentTraceSkillLoad();
+        $agentTraceSkillLoad->cause = AgentTraceSkillLoad::CAUSE_PRELOAD;
+        $agentTraceSkillLoad->loadedCount = count($skillLoadEntries);
+        $agentTraceSkillLoad->skills = $skillLoadEntries;
+        $preloadStep = AgentTraceStep::ofKind(AgentTraceStep::KIND_SKILL_LOAD);
+        $preloadStep->messageId = $message->id ?? null;
+        $preloadStep->messageIndex = $message->indexInConversation ?? null;
+        $preloadStep->stepId = AgentTraceStep::buildStepIdOfMessage($preloadStep->messageId, $preloadStep->messageIndex, AgentTraceStep::STEP_PART_PRELOAD);
+        $preloadStep->startedAt = $message->getCreatedTime();
+        $preloadStep->status = AIConversationMessage::STATUS_COMPLETED;
+        $preloadStep->isSilent = true;
+        $preloadStep->skillLoad = $agentTraceSkillLoad;
+        $preloadStep->line = AgentTraceSkillLoad::buildPreloadLine($skillLoadEntries);
+        return $preloadStep;
+    }
+
+    /**
+     * The weight of a loaded skill and its loaded tools on an entry of a skill load.
+     *
+     * @param AgentTraceSkillLoadEntry $skillLoadEntry updated
+     * @param LoadedCapability $loadedCapability the skill or the tool of the entry
+     * @param LoadedCapabilities $loadedCapabilities the set that holds it
+     * @return void
+     */
+    protected function fillWeightAndToolsOfSkillLoadEntry(AgentTraceSkillLoadEntry $skillLoadEntry, LoadedCapability $loadedCapability, LoadedCapabilities $loadedCapabilities): void
+    {
+        $skillLoadEntry->type = $loadedCapability->type;
+        $skillLoadEntry->residentTokens = $loadedCapability->residentTokens;
+        if ($loadedCapability->type !== LoadedCapability::TYPE_SKILL) {
+            return;
+        }
+        $skillLoadEntry->residentTokensWithTools = $loadedCapability->residentTokens;
+        foreach ($loadedCapabilities->getElements() as $toolCapability) {
+            if ($toolCapability->type !== LoadedCapability::TYPE_TOOL || !in_array($loadedCapability->name, $toolCapability->parentSkillNames, true)) {
+                continue;
+            }
+            $agentTraceLoadedSkillTool = new AgentTraceLoadedSkillTool();
+            $agentTraceLoadedSkillTool->name = $toolCapability->name;
+            $agentTraceLoadedSkillTool->residentTokens = $toolCapability->residentTokens;
+            $agentTraceLoadedSkillTool->usageCount = $toolCapability->usageCountSinceLoad;
+            $skillLoadEntry->tools[] = $agentTraceLoadedSkillTool;
+            $skillLoadEntry->residentTokensWithTools += $toolCapability->residentTokens;
+        }
+    }
+
+    /**
+     * @param LoadedCapabilities $loadedCapabilities
+     * @return LoadedCapability[] the capabilities of a set by the key of their name ({@see self::buildLoadedNameKey()}); a skill wins over a tool of the same name
+     */
+    protected function indexLoadedCapabilitiesByName(LoadedCapabilities $loadedCapabilities): array
+    {
+        $loadedCapabilityByKey = [];
+        foreach ($loadedCapabilities->getElements() as $loadedCapability) {
+            $nameKey = $this->buildLoadedNameKey($loadedCapability->name);
+            if (!isset($loadedCapabilityByKey[$nameKey]) || $loadedCapability->type === LoadedCapability::TYPE_SKILL) {
+                $loadedCapabilityByKey[$nameKey] = $loadedCapability;
+            }
+        }
+        return $loadedCapabilityByKey;
+    }
+
+    /**
+     * @param string $name the name of a skill or a tool, as stored or as a model wrote it
+     * @return string the name without regard to case and surrounding space: what two spellings of one name share
+     */
+    protected function buildLoadedNameKey(string $name): string
+    {
+        return mb_strtolower(trim($name));
+    }
+
+    /**
+     * A comma-separated list of model names in words ({@see describeModelNameInWords()}), each name once, joined by
+     * ", "; null for none.
+     *
+     * @param string|null $modelNames
+     * @return string|null
+     */
+    public function describeModelNamesInWords(?string $modelNames): ?string
+    {
+        $labels = [];
+        foreach (explode(',', (string)$modelNames) as $modelName) {
+            $label = $this->describeModelNameInWords(trim($modelName));
+            if ($label !== null && $label !== '') {
+                $labels[$label] = $label;
+            }
+        }
+        return $labels === [] ? null : implode(', ', $labels);
+    }
+
+    /**
+     * A model name in words: the display name of its customer selection in the model catalog
+     * (`AI.models.<name>.agentCustomerSelection.displayName`) when the application gives one, otherwise its catalog
+     * name without the provider, `_` as a space.
+     *
+     * @param string $modelName
+     * @return string|null
+     */
+    public function describeModelNameInWords(string $modelName): ?string
+    {
+        if ($modelName === '') {
+            return null;
+        }
+        $displayName = $this->findModelDisplayName($modelName);
+        if ($displayName !== null) {
+            return $displayName;
+        }
+        $dotPosition = strpos($modelName, '.');
+        $nameWithoutProvider = $dotPosition !== false && $dotPosition < strlen($modelName) - 1 ? substr($modelName, $dotPosition + 1) : $modelName;
+        return trim(str_replace('_', ' ', $nameWithoutProvider));
+    }
+
+    /**
+     * The display name the model catalog gives a model for the customer selection; null when it gives none.
+     *
+     * @param string $modelName
+     * @return string|null
+     */
+    protected function findModelDisplayName(string $modelName): ?string
+    {
+        $displayName = $this->readModelsConfig()[$modelName]['agentCustomerSelection']['displayName'] ?? null;
+        return is_string($displayName) && trim($displayName) !== '' ? trim($displayName) : null;
+    }
+
+    /**
+     * The model catalog (`AI.models`); an empty list when the application configures none.
+     *
+     * @return array
+     */
+    protected function readModelsConfig(): array
+    {
+        $modelsConfig = Config::get('AI.models');
+        return is_array($modelsConfig) ? $modelsConfig : [];
+    }
+
+    /**
+     * The whole result of a tool call as the trace shows it: the text of the stored result (the text content of the
+     * envelope when it is one), credentials shortened. The trace cuts it; the read of one result does not.
+     *
+     * @param AIConversationMessage $toolCallMessage
+     * @return string
+     */
+    public function buildShownResultText(AIConversationMessage $toolCallMessage): string
+    {
+        if (!isset($toolCallMessage->toolCall)) {
+            return '';
+        }
+        if ($toolCallMessage->isDelegationCall()) {
+            return RequestSnapshot::shortenSecretsInText($toolCallMessage->getToolResultText());
+        }
+        $contentText = $toolCallMessage->toolCall->getDecodedResult()->contentText;
+        $resultText = $contentText !== '' ? $contentText : (string)($toolCallMessage->toolCall->result ?? '');
+        return RequestSnapshot::shortenSecretsInText($resultText);
+    }
+
+    /**
+     * The records a call names by id: every integer argument whose name ends in `Id`, and the first
+     * {@see AgentTraceStep::MAX_ENTITY_REFERENCES_PER_LIST} integers of a list whose name ends in `Ids`; nested
+     * arguments are searched {@see self::ENTITY_REFERENCE_MAX_DEPTH} levels deep. Pure.
+     *
+     * @param array $arguments the arguments of the call
+     * @param int $depth
+     * @return AgentTraceEntityReference[]
+     */
+    public function buildEntityReferences(array $arguments, int $depth = 1): array
+    {
+        $entityReferences = [];
+        foreach ($arguments as $argumentName => $argumentValue) {
+            if (count($entityReferences) >= self::MAX_ENTITY_REFERENCES_PER_STEP) {
+                break;
+            }
+            if (is_string($argumentName) && preg_match('/[a-z0-9]Id$/', $argumentName) === 1 && $this->isPositiveInteger($argumentValue)) {
+                $entityReferences[] = AgentTraceEntityReference::of($argumentName, (int)$argumentValue);
+                continue;
+            }
+            if (is_string($argumentName) && preg_match('/[a-z0-9]Ids$/', $argumentName) === 1 && is_array($argumentValue) && array_is_list($argumentValue)) {
+                $idsOfList = 0;
+                foreach ($argumentValue as $listValue) {
+                    if ($idsOfList >= AgentTraceStep::MAX_ENTITY_REFERENCES_PER_LIST) {
+                        break;
+                    }
+                    if ($this->isPositiveInteger($listValue)) {
+                        $entityReferences[] = AgentTraceEntityReference::of($argumentName, (int)$listValue);
+                        $idsOfList++;
+                    }
+                }
+                continue;
+            }
+            if (is_array($argumentValue) && $depth < self::ENTITY_REFERENCE_MAX_DEPTH) {
+                foreach ($this->buildEntityReferences($argumentValue, $depth + 1) as $nestedEntityReference) {
+                    $entityReferences[] = $nestedEntityReference;
+                }
+            }
+        }
+        return array_slice($entityReferences, 0, self::MAX_ENTITY_REFERENCES_PER_STEP);
+    }
+
+    /**
+     * @param mixed $value
+     * @return bool Whether the value is a whole number above zero (an integer, or a string of digits as some models send ids)
+     */
+    protected function isPositiveInteger(mixed $value): bool
+    {
+        if (is_int($value)) {
+            return $value > 0;
+        }
+        return is_string($value) && $value !== '' && strlen($value) <= 18 && ctype_digit($value) && (int)$value > 0;
+    }
+
+    /**
+     * A tool name in words: `searchServiceAreas` and `search_service_areas` read "search service areas".
+     *
+     * @param string $toolName
+     * @return string|null
+     */
+    public function describeToolNameInWords(string $toolName): ?string
+    {
+        if ($toolName === '') {
+            return null;
+        }
+        $words = (string)preg_replace('/(?<!^)(?<![A-Z_ ])[A-Z]/', ' $0', str_replace(['_', '.'], ' ', $toolName));
+        return mb_strtolower(trim((string)preg_replace('/\s+/', ' ', $words)));
+    }
+
+    /**
+     * @param string|null $executionStartedAt the stored start of a call (`Y-m-d H:i:s.v`, or without milliseconds)
+     * @return DateTime|null
+     */
+    protected function parseExecutionStart(?string $executionStartedAt): ?DateTime
+    {
+        if ($executionStartedAt === null || $executionStartedAt === '') {
+            return null;
+        }
+        foreach (['Y-m-d H:i:s.v', 'Y-m-d H:i:s.u', 'Y-m-d H:i:s'] as $format) {
+            $parsed = DateTime::createFromFormat($format, $executionStartedAt);
+            if ($parsed instanceof DateTime) {
+                return $parsed;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A sub-agent of a `delegate` call as the trace shows it.
+     *
+     * @param DelegationSubAgentRecord $subAgentRecord
+     * @param AIConversationMessage $delegateCallMessage
+     * @param string[] $childRunStateByConversationId
+     * @param AIConversationCostRow[] $costRowByConversationId the cost rows of the tree, by conversation (DEBUG)
+     * @param bool $isDebug
+     * @return AgentTraceSubAgent
+     */
+    public function buildSubAgent(
+        DelegationSubAgentRecord $subAgentRecord,
+        AIConversationMessage $delegateCallMessage,
+        array $childRunStateByConversationId,
+        array $costRowByConversationId,
+        bool $isDebug
+    ): AgentTraceSubAgent {
+        $agentTraceSubAgent = new AgentTraceSubAgent();
+        $agentTraceSubAgent->number = $subAgentRecord->number;
+        $agentTraceSubAgent->label = $subAgentRecord->label !== '' ? $subAgentRecord->label : $subAgentRecord->buildName();
+        $task = $subAgentRecord->task;
+        if ($task instanceof AgentDelegationAgentTask) {
+            $agentTraceSubAgent->taskKind = AgentDelegationTask::KIND_AGENT;
+            $agentTraceSubAgent->taskText = $task->taskText;
+            $agentTraceSubAgent->skillNames = array_values($task->skillNames);
+        } elseif ($task instanceof AgentDelegationToolRunTask) {
+            $agentTraceSubAgent->taskKind = AgentDelegationTask::KIND_TOOL_RUN;
+            $agentTraceSubAgent->toolName = $task->toolName !== '' ? $task->toolName : null;
+            $agentTraceSubAgent->operationName = $task->legacyBackgroundOperationName ?? BackgroundMechanicalOperationPurpose::OPERATION_EXECUTE_TOOL;
+            $agentTraceSubAgent->backgroundJobKey = AgentTraceSubAgent::buildBackgroundJobKey($agentTraceSubAgent->operationName, $agentTraceSubAgent->toolName);
+            $agentTraceSubAgent->taskText = $task->buildLabelLine();
+            $agentTraceSubAgent->skillNames = array_values($task->requestedSeedSkillNames);
+        } elseif ($task instanceof AgentDelegationAwaitedRunTask) {
+            $agentTraceSubAgent->taskKind = AgentDelegationAwaitedRunTask::KIND_AWAITED_RUN;
+            $agentTraceSubAgent->taskText = $task->buildDefaultLabel();
+        }
+        if ($agentTraceSubAgent->taskText !== null) {
+            $taskText = RequestSnapshot::shortenSecretsInText($agentTraceSubAgent->taskText);
+            $agentTraceSubAgent->taskText = mb_strlen($taskText) > AgentTraceSubAgent::TASK_TEXT_MAX_CHARS
+                ? mb_substr($taskText, 0, AgentTraceSubAgent::TASK_TEXT_MAX_CHARS)
+                : $taskText;
+        }
+        $agentTraceSubAgent->childConversationId = $subAgentRecord->childConversationId;
+        $agentTraceSubAgent->delegateCallMessageId = $delegateCallMessage->id ?? null;
+        $agentTraceSubAgent->requestedByToolName = $subAgentRecord->requestedByToolName;
+        $agentTraceSubAgent->notifiesParentWithoutResuming = $subAgentRecord->notifiesParentWithoutResuming;
+        $agentTraceSubAgent->currentRunNumber = $subAgentRecord->currentRunNumber;
+        $agentTraceSubAgent->status = $subAgentRecord->getCurrentRun()?->status;
+        $everyRunCarriesTokens = true;
+        foreach ($subAgentRecord->runs->getRunsInOrder() as $delegationSubAgentRun) {
+            $agentTraceSubAgentRun = AgentTraceSubAgentRun::fromRun($delegationSubAgentRun, $isDebug);
+            $everyRunCarriesTokens = $everyRunCarriesTokens && $agentTraceSubAgentRun->hasTokenStamp();
+            $agentTraceSubAgent->runs[] = $agentTraceSubAgentRun;
+            if ($agentTraceSubAgentRun->runNumber === $subAgentRecord->currentRunNumber) {
+                // a run that answered with the serialized response of a tool reads as the text of that response
+                $agentTraceSubAgent->verdictText = $agentTraceSubAgentRun->isToolResponse ? $agentTraceSubAgentRun->resultText : $agentTraceSubAgentRun->verdict;
+                $agentTraceSubAgent->resultText = $agentTraceSubAgentRun->resultText;
+                $agentTraceSubAgent->isResultTextCut = $agentTraceSubAgentRun->isResultTextCut;
+                $agentTraceSubAgent->durationMs = $agentTraceSubAgentRun->startedAt !== null && $agentTraceSubAgentRun->finishedAt !== null
+                    ? max(0, ($agentTraceSubAgentRun->finishedAt->getTimestamp() - $agentTraceSubAgentRun->startedAt->getTimestamp()) * 1000)
+                    : null;
+            }
+        }
+        $childConversationId = $subAgentRecord->childConversationId;
+        if ($childConversationId !== null) {
+            $agentTraceSubAgent->childRunState = $childRunStateByConversationId[$childConversationId] ?? null;
+        }
+        if ($isDebug && $childConversationId !== null && isset($costRowByConversationId[$childConversationId])) {
+            $costRow = $costRowByConversationId[$childConversationId];
+            $agentTraceSubAgent->childModelNames = $costRow->modelNames;
+            $agentTraceSubAgent->childModelLabels = $this->describeModelNamesInWords($costRow->modelNames);
+            // the cost row already holds the child's overhead
+            $agentTraceSubAgent->childCostInUSD = round($costRow->costInUSD, 6);
+            $agentTraceSubAgent->childInputTokens = $costRow->inputTokens;
+            $agentTraceSubAgent->childOutputTokens = $costRow->outputTokens;
+            $agentTraceSubAgent->childCachedInputTokens = $costRow->cachedInputTokens;
+            $agentTraceSubAgent->childMessageCount = $costRow->messageCount;
+            $agentTraceSubAgent->tokensAreChildConversationTotal = !($everyRunCarriesTokens && $agentTraceSubAgent->runs !== []);
+        }
+        return $agentTraceSubAgent;
+    }
+
+    /**
+     * The widgets of a row as steps: who wrote each one and its type; the payload at the DEBUG level.
+     *
+     * @param AIConversationMessage $message
+     * @param AgentTraceOptions $options
+     * @return AgentTraceStep[]
+     */
+    protected function buildWidgetSteps(AIConversationMessage $message, AgentTraceOptions $options): array
+    {
+        if (($message->message ?? '') === '') {
+            return [];
+        }
+        $widgetBlocks = $message->buildWidgetBlocks()->getElements();
+        if ($widgetBlocks === []) {
+            return [];
+        }
+        $widgetBlockOrigins = array_values($message->buildWidgetBlockOrigins());
+        $widgetSteps = [];
+        foreach (array_values($widgetBlocks) as $blockPosition => $widgetBlock) {
+            $widgetOrigin = $widgetBlockOrigins[$blockPosition] ?? ConversationWidgetOrigin::model();
+            $agentTraceWidget = new AgentTraceWidget();
+            $agentTraceWidget->type = $widgetBlock->getWrittenWidgetType();
+            $agentTraceWidget->ordinal = $widgetBlock->ordinal;
+            $agentTraceWidget->isValid = $widgetBlock->outcome === $widgetBlock::OUTCOME_VALID;
+            $agentTraceWidget->emittedBy = match ($widgetOrigin->type) {
+                ConversationWidgetOrigin::TYPE_TOOL => $widgetOrigin->toolName ?? ($message->signalSource ?? ConversationWidgetOrigin::TYPE_TOOL),
+                ConversationWidgetOrigin::TYPE_PLATFORM => ConversationWidgetOrigin::PLATFORM_PREFIX . ($widgetOrigin->platformReason ?? ''),
+                default => AgentTraceWidget::EMITTED_BY_MODEL,
+            };
+            $widgetFields = $widgetBlock->getFieldsAsArray() ?? [];
+            $agentTraceWidget->title = $this->findFirstTextField($widgetFields, AgentTraceWidget::TITLE_FIELD_NAMES, AgentTraceWidget::TITLE_MAX_CHARS);
+            $agentTraceWidget->summary = $this->findFirstTextField($widgetFields, AgentTraceWidget::SUMMARY_FIELD_NAMES, AgentTraceWidget::SUMMARY_MAX_CHARS);
+            $fieldNames = array_values(array_filter(array_keys($widgetFields), 'is_string'));
+            $agentTraceWidget->fieldNames = $fieldNames !== [] ? array_slice($fieldNames, 0, AgentTraceWidget::MAX_FIELD_NAMES) : null;
+            if ($options->isDebug()) {
+                $payloadJson = RequestSnapshot::shortenSecretsInText($widgetBlock->widgetJson);
+                $agentTraceWidget->isPayloadCut = mb_strlen($payloadJson) > AgentTraceWidget::PAYLOAD_MAX_CHARS;
+                $agentTraceWidget->payloadJson = $agentTraceWidget->isPayloadCut ? mb_substr($payloadJson, 0, AgentTraceWidget::PAYLOAD_MAX_CHARS) : $payloadJson;
+            }
+            $widgetStep = AgentTraceStep::ofKind(AgentTraceStep::KIND_WIDGET);
+            $widgetStep->messageId = $message->id ?? null;
+            $widgetStep->messageIndex = $message->indexInConversation ?? null;
+            $widgetStep->stepId = AgentTraceStep::buildStepIdOfMessage($widgetStep->messageId, $widgetStep->messageIndex, AgentTraceStep::STEP_PART_WIDGET . $widgetBlock->ordinal);
+            $widgetStep->startedAt = $message->getCreatedTime();
+            $widgetStep->status = $message->status ?? null;
+            $widgetStep->toolName = $widgetOrigin->type === ConversationWidgetOrigin::TYPE_TOOL ? $agentTraceWidget->emittedBy : null;
+            $agentTraceWidget->messageId = $widgetStep->messageId;
+            $agentTraceWidget->stepId = $widgetStep->stepId;
+            $widgetStep->widget = $agentTraceWidget;
+            $widgetSteps[] = $widgetStep;
+        }
+        return $widgetSteps;
+    }
+
+    /**
+     * The first of the named fields of a widget that holds a text, credentials shortened and cut.
+     *
+     * @param array $fields the fields of the widget block
+     * @param string[] $fieldNames the names to read, in order
+     * @param int $maxChars
+     * @return string|null
+     */
+    protected function findFirstTextField(array $fields, array $fieldNames, int $maxChars): ?string
+    {
+        foreach ($fieldNames as $fieldName) {
+            $fieldValue = $fields[$fieldName] ?? null;
+            if (!is_string($fieldValue) || trim($fieldValue) === '') {
+                continue;
+            }
+            $text = RequestSnapshot::shortenSecretsInText(trim((string)preg_replace('/\s+/u', ' ', $fieldValue)));
+            return mb_strlen($text) > $maxChars ? mb_substr($text, 0, $maxChars - 1) . '…' : $text;
+        }
+        return null;
+    }
+
+    /**
+     * @param AIConversationMessage $message an error row
+     * @return AgentTraceStep
+     */
+    protected function buildErrorStep(AIConversationMessage $message): AgentTraceStep
+    {
+        $errorStep = AgentTraceStep::ofKind(AgentTraceStep::KIND_ERROR);
+        $errorStep->messageId = $message->id ?? null;
+        $errorStep->messageIndex = $message->indexInConversation ?? null;
+        $errorStep->stepId = AgentTraceStep::buildStepIdOfMessage($errorStep->messageId, $errorStep->messageIndex, AgentTraceStep::STEP_PART_ERROR);
+        $errorStep->status = AgentTraceStep::STATUS_ERROR;
+        $errorStep->startedAt = $message->getCreatedTime();
+        $errorStep->errorText = $this->buildExcerpt((string)($message->message ?? ''));
+        $errorStep->errorCode = $message->signalSource ?? null;
+        $errorStep->errorKind = ($errorStep->errorCode ?? '') !== '' ? $this->describeToolNameInWords((string)$errorStep->errorCode) : 'error';
+        return $errorStep;
+    }
+
+    /**
+     * @param AIConversationMessage $message a signal row that started no turn
+     * @return AgentTraceStep
+     */
+    protected function buildSignalStep(AIConversationMessage $message): AgentTraceStep
+    {
+        $signalStep = AgentTraceStep::ofKind(AgentTraceStep::KIND_SIGNAL);
+        $signalStep->messageId = $message->id ?? null;
+        $signalStep->messageIndex = $message->indexInConversation ?? null;
+        $signalStep->stepId = AgentTraceStep::buildStepIdOfMessage($signalStep->messageId, $signalStep->messageIndex, AgentTraceStep::STEP_PART_SIGNAL);
+        $signalStep->status = $message->status ?? null;
+        $signalStep->startedAt = $message->getCreatedTime();
+        $signalStep->signalSource = $message->signalSource ?? null;
+        $signalText = RequestSnapshot::shortenSecretsInText((string)($message->message ?? ''));
+        $signalStep->signalTextChars = mb_strlen($signalText);
+        $signalStep->isSignalTextCut = $signalStep->signalTextChars > AgentTraceStep::EXCERPT_MAX_CHARS;
+        $signalStep->signalText = $signalStep->isSignalTextCut ? mb_substr($signalText, 0, AgentTraceStep::EXCERPT_MAX_CHARS) : $signalText;
+        $signalStep->signalTag = preg_match('/^\s*\[SIGNAL:([^\]\s]{1,60})\]/', $signalText, $signalTagMatch) === 1 ? $signalTagMatch[1] : null;
+        $signalStep->signalKind = $signalStep->signalTag ?? $this->describeToolNameInWords((string)($signalStep->signalSource ?? ''));
+        $firstLine = trim((string)strtok(trim($signalText), "\n"));
+        if ($firstLine !== '') {
+            $signalStep->line = mb_strlen($firstLine) > AgentTraceStep::SIGNAL_LINE_MAX_CHARS ? mb_substr($firstLine, 0, AgentTraceStep::SIGNAL_LINE_MAX_CHARS - 1) . '…' : $firstLine;
+        }
+        return $signalStep;
+    }
+
+    /**
+     * The step of a decision, an eviction or another recorded event of a turn, with what the decision log and the
+     * event of its request add.
+     *
+     * @param AIConversationTurnEvent $turnEvent a decision, an eviction or another recorded event of the turn
+     * @param AgentDecisionRecord|null $decisionRecord the record of the same call in the decision log
+     * @param AIConversationTurnEvent|null $requestEvent the event of the request the site was asked in
+     * @return AgentTraceStep
+     */
+    protected function buildDecisionStep(AIConversationTurnEvent $turnEvent, ?AgentDecisionRecord $decisionRecord = null, ?AIConversationTurnEvent $requestEvent = null): AgentTraceStep
+    {
+        $decisionStep = AgentTraceStep::ofKind(AgentTraceStep::KIND_DECISION);
+        $decisionStep->stepId = AgentTraceStep::buildStepIdOfTurnEvent(
+            $turnEvent->id ?? null,
+            (string)($turnEvent->eventKey ?? (($turnEvent->initiatorMessageIndex ?? '') . ':' . ($turnEvent->evaluationMessageIndex ?? '') . ':' . ($turnEvent->kind ?? '') . ':' . ($turnEvent->site ?? '') . ':' . ($turnEvent->subject ?? '')))
+        );
+        $decisionStep->messageIndex = $turnEvent->evaluationMessageIndex ?? null;
+        $decisionStep->startedAt = $turnEvent->getCreatedTime();
+        $decisionStep->durationMs = $turnEvent->elapsedMs ?? null;
+        $decisionStep->eventKind = $turnEvent->kind ?? null;
+        $decisionStep->eventSite = $turnEvent->site ?? null;
+        $decisionStep->eventSubject = $turnEvent->subject ?? null;
+        $decisionStep->eventPayloadExcerpt = ($turnEvent->payload ?? '') !== '' ? $this->buildExcerpt((string)$turnEvent->payload) : null;
+        $decisionStep->decision = AgentTraceDecision::fromTurnEvent($turnEvent, $decisionRecord, $requestEvent);
+        $decisionStep->status = $decisionStep->decision->status;
+        $decisionStep->line = $decisionStep->decision->buildLine();
+        return $decisionStep;
+    }
+
+    /**
+     * The steps of the records of the decision log that no turn event tells (a site that writes none), in the order of
+     * the log.
+     *
+     * @param AgentDecisionRecord[] $decisionRecords
+     * @param AIConversationTurnEvent[] $requestEvents the request events of the turn
+     * @return AgentTraceStep[]
+     */
+    protected function buildDecisionStepsOfRecords(array $decisionRecords, array $requestEvents = []): array
+    {
+        $decisionSteps = [];
+        $ordinalBySiteAndIndex = [];
+        foreach ($decisionRecords as $decisionRecord) {
+            $site = (string)($decisionRecord->site ?? '');
+            $siteAndIndexKey = $site . ':' . ($decisionRecord->ownerMessageIndex ?? '');
+            $ordinalBySiteAndIndex[$siteAndIndexKey] = ($ordinalBySiteAndIndex[$siteAndIndexKey] ?? 0) + 1;
+            $decisionStep = AgentTraceStep::ofKind(AgentTraceStep::KIND_DECISION);
+            $decisionStep->stepId = AgentTraceStep::buildStepIdOfDecisionRecord($decisionRecord->ownerMessageIndex, $site, $ordinalBySiteAndIndex[$siteAndIndexKey]);
+            $decisionStep->messageIndex = $decisionRecord->ownerMessageIndex;
+            $decisionStep->startedAt = $this->parseExecutionStart($decisionRecord->decidedAt);
+            $decisionStep->durationMs = $decisionRecord->elapsedMs;
+            $decisionStep->eventKind = AIConversationTurnEvent::KIND_DECISION;
+            $decisionStep->eventSite = $site !== '' ? $site : null;
+            $decisionStep->decision = AgentTraceDecision::fromDecisionRecord($decisionRecord, $this->findRequestEventOfSite($site, $requestEvents));
+            $decisionStep->eventSubject = $decisionStep->decision->subject;
+            $decisionStep->eventPayloadExcerpt = $decisionStep->decision->outcomeJson !== null ? $this->buildExcerpt($decisionStep->decision->outcomeJson) : null;
+            $decisionStep->status = $decisionStep->decision->status;
+            $decisionStep->line = $decisionStep->decision->buildLine();
+            $decisionSteps[] = $decisionStep;
+        }
+        return $decisionSteps;
+    }
+
+    /**
+     * The records of the decision log that belong to a turn: those of an owner message within the rows of the turn.
+     *
+     * @param AgentDecisionRecord[] $decisionRecords the decision log, oldest first
+     * @param int $firstMessageIndex the position of the first row of the turn
+     * @param int $newestMessageIndex the position of its newest row
+     * @return AgentDecisionRecord[]
+     */
+    protected function selectDecisionRecordsOfTurn(array $decisionRecords, int $firstMessageIndex, int $newestMessageIndex): array
+    {
+        $decisionRecordsOfTurn = [];
+        foreach ($decisionRecords as $decisionRecord) {
+            $ownerMessageIndex = $decisionRecord->ownerMessageIndex;
+            if ($ownerMessageIndex !== null && $ownerMessageIndex >= $firstMessageIndex && $ownerMessageIndex <= $newestMessageIndex) {
+                $decisionRecordsOfTurn[] = $decisionRecord;
+            }
+        }
+        return $decisionRecordsOfTurn;
+    }
+
+    /**
+     * Pairs the decision events of a turn with the records of the same calls in the decision log. An event and a record
+     * of one site pair in order; when the log holds fewer records of a site than the turn has events (the log is
+     * bounded, its oldest records leave first), the newest pair. Only an event that names who decided can have a
+     * record. Pure.
+     *
+     * @param AIConversationTurnEvent[] $decisionEvents the events of the turn that become DECISION steps, oldest first
+     * @param AgentDecisionRecord[] $decisionRecordsOfTurn the records of the turn, oldest first
+     * @return array{0: AgentDecisionRecord[], 1: AgentDecisionRecord[]} the record by the position of its event, and the records without an event
+     */
+    public function matchDecisionRecordsToEvents(array $decisionEvents, array $decisionRecordsOfTurn): array
+    {
+        $eventPositionsBySite = [];
+        foreach ($decisionEvents as $eventPosition => $decisionEvent) {
+            $site = (string)($decisionEvent->site ?? '');
+            if (($decisionEvent->kind ?? null) !== AIConversationTurnEvent::KIND_DECISION || $site === '' || !array_key_exists('decidedBy', $decisionEvent->getPayloadArray())) {
+                continue;
+            }
+            $eventPositionsBySite[$site][] = $eventPosition;
+        }
+        $recordPositionsBySite = [];
+        foreach ($decisionRecordsOfTurn as $recordPosition => $decisionRecord) {
+            $recordPositionsBySite[(string)($decisionRecord->site ?? '')][] = $recordPosition;
+        }
+        $decisionRecordByEventPosition = [];
+        $matchedRecordPositions = [];
+        foreach ($eventPositionsBySite as $site => $eventPositions) {
+            $recordPositions = $recordPositionsBySite[$site] ?? [];
+            $offset = count($eventPositions) - count($recordPositions);
+            foreach ($eventPositions as $eventOrdinal => $eventPosition) {
+                $recordPosition = $recordPositions[$eventOrdinal - $offset] ?? null;
+                if ($recordPosition !== null) {
+                    $decisionRecordByEventPosition[$eventPosition] = $decisionRecordsOfTurn[$recordPosition];
+                    $matchedRecordPositions[$recordPosition] = true;
+                }
+            }
+        }
+        $decisionRecordsWithoutEvent = [];
+        foreach ($decisionRecordsOfTurn as $recordPosition => $decisionRecord) {
+            if (!isset($matchedRecordPositions[$recordPosition])) {
+                $decisionRecordsWithoutEvent[] = $decisionRecord;
+            }
+        }
+        return [$decisionRecordByEventPosition, $decisionRecordsWithoutEvent];
+    }
+
+    /**
+     * The event of the request a decision was asked in: the one with the id the decision names, else the first request
+     * of the turn that lists the site of the decision.
+     *
+     * @param AIConversationTurnEvent $decisionEvent
+     * @param AIConversationTurnEvent[] $requestEvents the request events of the turn
+     * @return AIConversationTurnEvent|null
+     */
+    protected function findRequestEventOfDecision(AIConversationTurnEvent $decisionEvent, array $requestEvents): ?AIConversationTurnEvent
+    {
+        if (($decisionEvent->kind ?? null) !== AIConversationTurnEvent::KIND_DECISION || $requestEvents === []) {
+            return null;
+        }
+        $requestId = (string)($decisionEvent->requestId ?? '');
+        foreach ($requestEvents as $requestEvent) {
+            if ($requestId !== '' && ($requestEvent->requestId ?? null) === $requestId) {
+                return $requestEvent;
+            }
+        }
+        if ($requestId !== '') {
+            return null;
+        }
+        return $this->findRequestEventOfSite((string)($decisionEvent->site ?? ''), $requestEvents);
+    }
+
+    /**
+     * @param string $site
+     * @param AIConversationTurnEvent[] $requestEvents the request events of a turn
+     * @return AIConversationTurnEvent|null The first request of the turn that lists the site among the sites it asked
+     */
+    protected function findRequestEventOfSite(string $site, array $requestEvents): ?AIConversationTurnEvent
+    {
+        if ($site === '') {
+            return null;
+        }
+        foreach ($requestEvents as $requestEvent) {
+            $requestedSites = $requestEvent->getPayloadArray()['sites'] ?? null;
+            if (is_array($requestedSites) && in_array($site, $requestedSites, true)) {
+                return $requestEvent;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The start of a text, credentials shortened.
+     *
+     * @param string $text
+     * @return string
+     */
+    protected function buildExcerpt(string $text): string
+    {
+        $shortenedText = RequestSnapshot::shortenSecretsInText($text);
+        return mb_strlen($shortenedText) > AgentTraceStep::EXCERPT_MAX_CHARS ? mb_substr($shortenedText, 0, AgentTraceStep::EXCERPT_MAX_CHARS) : $shortenedText;
+    }
+
+    /**
+     * The start of the text of the message that started a turn, its widget blocks left out.
+     *
+     * @param AIConversationMessage $initiatorMessage
+     * @return string
+     */
+    protected function buildInitiatorTextExcerpt(AIConversationMessage $initiatorMessage): string
+    {
+        $text = (string)($initiatorMessage->message ?? '');
+        if ($text === '') {
+            return '';
+        }
+        // widget blocks are cut out from the end, so the offsets of the earlier ones stay valid
+        $widgetBlocks = array_values($initiatorMessage->buildWidgetBlocks()->getElements());
+        usort($widgetBlocks, static fn ($leftBlock, $rightBlock): int => $rightBlock->start <=> $leftBlock->start);
+        foreach ($widgetBlocks as $widgetBlock) {
+            if ($widgetBlock->length > 0 && $widgetBlock->start >= 0 && $widgetBlock->start + $widgetBlock->length <= strlen($text)) {
+                $text = substr($text, 0, $widgetBlock->start) . substr($text, $widgetBlock->start + $widgetBlock->length);
+            }
+        }
+        $text = RequestSnapshot::shortenSecretsInText(trim((string)preg_replace('/\s+/u', ' ', $text)));
+        return mb_strlen($text) > AgentTurnTrace::INITIATOR_TEXT_EXCERPT_CHARS ? mb_substr($text, 0, AgentTurnTrace::INITIATOR_TEXT_EXCERPT_CHARS) . '…' : $text;
+    }
+
+    /**
+     * Who wrote the message that started a turn.
+     *
+     * @param AIConversation $conversation
+     * @param AIConversationMessage $initiatorMessage
+     * @return string one of the AgentTurnTrace::INITIATOR_AUTHOR_* constants
+     */
+    protected function resolveInitiatorAuthor(AIConversation $conversation, AIConversationMessage $initiatorMessage): string
+    {
+        if (($initiatorMessage->messageType ?? null) === AIConversationMessage::MESSAGE_SIGNAL) {
+            return AgentTurnTrace::INITIATOR_AUTHOR_SIGNAL;
+        }
+        if ($conversation->isDelegationChild()) {
+            return AgentTurnTrace::INITIATOR_AUTHOR_ORCHESTRATOR;
+        }
+        if (($conversation->initiatorType ?? null) === AIConversation::INITIATOR_TYPE_ADMIN_TASK) {
+            return AgentTurnTrace::INITIATOR_AUTHOR_PLATFORM;
+        }
+        return AgentTurnTrace::INITIATOR_AUTHOR_OWNER;
+    }
+
+    /**
+     * Keeps the narrated line of a tool-call message from an `activityLine` event: the line of an ended state wins
+     * over the line of a running one, a newer event over an older one of the same rank.
+     *
+     * @param AIConversationTurnEvent $turnEvent
+     * @param array<int, array{line: string, state: string}> $activityLineByMessageId updated
+     * @return void
+     */
+    protected function collectActivityLine(AIConversationTurnEvent $turnEvent, array &$activityLineByMessageId): void
+    {
+        $payload = $turnEvent->getPayloadArray();
+        $toolCallMessageId = (int)($payload['toolCallMessageId'] ?? 0);
+        $line = is_string($payload['line'] ?? null) ? $payload['line'] : '';
+        if ($toolCallMessageId <= 0 || $line === '') {
+            return;
+        }
+        $state = (string)($payload['state'] ?? '');
+        $isEndedState = in_array($state, ['finished', 'failed', 'skipped'], true);
+        $keptLine = $activityLineByMessageId[$toolCallMessageId] ?? null;
+        if ($keptLine !== null && in_array($keptLine['state'], ['finished', 'failed', 'skipped'], true) && !$isEndedState) {
+            return;
+        }
+        $activityLineByMessageId[$toolCallMessageId] = ['line' => $line, 'state' => $state];
+    }
+
+    /**
+     * The events of the window by the position of their turn: an event belongs to the turn whose initiator it names,
+     * else to the turn whose rows hold its evaluation position (an event that names an owner message which arrived
+     * while a turn ran belongs to the turn that was running at its position).
+     *
+     * @param AIConversationTurnEvent[] $turnEvents oldest first
+     * @param AIConversationMessage[][] $turnMessageGroups
+     * @param int $firstTurnPosition
+     * @param int $lastTurnPosition
+     * @return AIConversationTurnEvent[][]
+     */
+    protected function groupTurnEventsByTurnPosition(array $turnEvents, array $turnMessageGroups, int $firstTurnPosition, int $lastTurnPosition): array
+    {
+        $turnPositionByInitiatorIndex = [];
+        $restartedTurnByQuotedOwnerIndex = [];
+        $turnRanges = [];
+        for ($turnPosition = $firstTurnPosition; $turnPosition <= $lastTurnPosition; $turnPosition++) {
+            $turnMessages = $turnMessageGroups[$turnPosition];
+            $firstIndex = (int)($turnMessages[0]->indexInConversation ?? 0);
+            $lastIndex = (int)($turnMessages[array_key_last($turnMessages)]->indexInConversation ?? 0);
+            $turnRanges[$turnPosition] = [$firstIndex, $lastIndex];
+            if (AIConversationMessages::isTurnInitiatorMessage($turnMessages[0])) {
+                $turnPositionByInitiatorIndex[$firstIndex] = $turnPosition;
+                continue;
+            }
+            // a turn the loop started with its note about owner messages that arrived while the turn before ran
+            foreach ($this->readOwnerMessageIndexesQuotedByNote($turnMessages[0]) as $quotedOwnerMessageIndex) {
+                if ($quotedOwnerMessageIndex < $firstIndex) {
+                    $restartedTurnByQuotedOwnerIndex[$quotedOwnerMessageIndex] = ['turnPosition' => $turnPosition, 'startedAt' => $turnMessages[0]->getCreatedTime()?->getTimestamp()];
+                }
+            }
+        }
+        $turnEventsByTurnPosition = [];
+        foreach ($turnEvents as $turnEvent) {
+            $initiatorIndex = $turnEvent->initiatorMessageIndex ?? null;
+            $turnPositionOfEvent = $initiatorIndex !== null ? ($turnPositionByInitiatorIndex[$initiatorIndex] ?? null) : null;
+            if ($turnPositionOfEvent === null) {
+                $evaluationIndex = $turnEvent->evaluationMessageIndex ?? null;
+                $restartedTurn = $evaluationIndex === null && $initiatorIndex !== null ? ($restartedTurnByQuotedOwnerIndex[$initiatorIndex] ?? null) : null;
+                $eventTimestamp = $restartedTurn !== null ? $turnEvent->getCreatedTime()?->getTimestamp() : null;
+                if ($restartedTurn !== null && $eventTimestamp !== null && $restartedTurn['startedAt'] !== null && $eventTimestamp >= $restartedTurn['startedAt']) {
+                    // an event without a position that names an owner message the loop started a later turn for:
+                    // written once that turn had started, it belongs to it
+                    $turnPositionOfEvent = $restartedTurn['turnPosition'];
+                }
+                $position = $evaluationIndex ?? $initiatorIndex;
+                foreach ($turnRanges as $turnPosition => [$firstIndex, $lastIndex]) {
+                    if ($turnPositionOfEvent === null && $position !== null && $position >= $firstIndex && $position <= $lastIndex) {
+                        $turnPositionOfEvent = $turnPosition;
+                        break;
+                    }
+                }
+            }
+            if ($turnPositionOfEvent !== null) {
+                $turnEventsByTurnPosition[$turnPositionOfEvent][] = $turnEvent;
+            }
+        }
+        return $turnEventsByTurnPosition;
+    }
+
+    /**
+     * The compaction nodes written during a turn: from the creation of its first row up to the first row of the next.
+     *
+     * @param AIConversationCompactionNode[] $compactionNodes
+     * @param AIConversationMessage $firstMessageOfTurn
+     * @param AIConversationMessage|null $firstMessageOfNextTurn
+     * @return AIConversationCompactionNode[]
+     */
+    protected function selectCompactionNodesOfTurn(array $compactionNodes, AIConversationMessage $firstMessageOfTurn, ?AIConversationMessage $firstMessageOfNextTurn): array
+    {
+        $turnStart = $firstMessageOfTurn->getCreatedTime()?->getTimestamp();
+        $nextTurnStart = $firstMessageOfNextTurn?->getCreatedTime()?->getTimestamp();
+        if ($turnStart === null) {
+            return [];
+        }
+        $compactionNodesOfTurn = [];
+        foreach ($compactionNodes as $compactionNode) {
+            $createdAt = $compactionNode->getCreatedTime()?->getTimestamp();
+            if ($createdAt !== null && $createdAt >= $turnStart && ($nextTurnStart === null || $createdAt < $nextTurnStart)) {
+                $compactionNodesOfTurn[] = $compactionNode;
+            }
+        }
+        return $compactionNodesOfTurn;
+    }
+
+    /**
+     * The position of the newest row of a turn written at or before a moment.
+     *
+     * @param AIConversationMessage[] $turnMessages
+     * @param DateTime|null $moment
+     * @param int $fallbackMessageIndex
+     * @return int
+     */
+    protected function findNewestMessageIndexAtOrBefore(array $turnMessages, ?DateTime $moment, int $fallbackMessageIndex): int
+    {
+        $messageIndex = $fallbackMessageIndex;
+        if ($moment === null) {
+            return $messageIndex;
+        }
+        foreach ($turnMessages as $message) {
+            $createdAt = $message->getCreatedTime();
+            if ($createdAt !== null && $createdAt->getTimestamp() <= $moment->getTimestamp()) {
+                $messageIndex = (int)($message->indexInConversation ?? $messageIndex);
+            }
+        }
+        return $messageIndex;
+    }
+
+    /**
+     * @param AIConversationFileChange[] $fileChanges oldest first
+     * @return AIConversationFileChange[][] by tool-call message id
+     */
+    public function groupFileChangesByMessageId(array $fileChanges): array
+    {
+        $fileChangesByMessageId = [];
+        foreach ($fileChanges as $fileChange) {
+            $messageId = $fileChange->aiConversationMessageId ?? null;
+            if ($messageId !== null) {
+                $fileChangesByMessageId[$messageId][] = $fileChange;
+            }
+        }
+        return $fileChangesByMessageId;
+    }
+
+    /**
+     * Sets the plan each plan-tool row stamped on the loaded rows that do not hold it: the message read leaves the
+     * column out, and a TASK_PLAN step lists the items of that plan. Read only when a row called a plan tool.
+     *
+     * @param AIConversation $conversation
+     * @param AIConversationMessage[] $messages
+     * @return void
+     */
+    protected function fillTaskPlanSnapshots(AIConversation $conversation, array $messages): void
+    {
+        $planCallMessages = array_filter(
+            $messages,
+            static fn (AIConversationMessage $message): bool => !isset($message->taskPlanSnapshot)
+                && in_array($message->toolCall->name ?? null, TaskPlan::PLAN_TOOL_NAMES, true)
+        );
+        if ($planCallMessages === []) {
+            return;
+        }
+        $taskPlansByMessageIndex = $this->findTaskPlanSnapshotsByMessageIndex($conversation);
+        foreach ($planCallMessages as $planCallMessage) {
+            $taskPlan = $taskPlansByMessageIndex[$planCallMessage->indexInConversation ?? -1] ?? null;
+            if ($taskPlan !== null) {
+                $planCallMessage->taskPlanSnapshot = $taskPlan;
+            }
+        }
+    }
+
+    // ---- the reads (each one query; a test replaces them) ----
+
+    /**
+     * Every message of the conversation in order, with the loaded-skills chain of each row resolved. Truncated rows
+     * are part of the read only when asked for.
+     *
+     * @param AIConversation $conversation
+     * @param bool $includeTruncated
+     * @return AIConversationMessage[]
+     */
+    protected function findMessagesInOrder(AIConversation $conversation, bool $includeTruncated): array
+    {
+        if (!isset($conversation->id)) {
+            return [];
+        }
+        $includeTruncatedBefore = DBAIConversationMessage::$includeTruncated;
+        DBAIConversationMessage::$includeTruncated = $includeTruncated || $includeTruncatedBefore;
+        try {
+            $messages = $conversation->findMessagesInOrder();
+        } finally {
+            DBAIConversationMessage::$includeTruncated = $includeTruncatedBefore;
+        }
+        $sortedMessages = $messages?->getRowsSortedByIndex() ?? [];
+        if ($includeTruncated) {
+            return $sortedMessages;
+        }
+        // the truncated rows are left out by the read rights of the rows; a read with the rights lifted still holds them
+        return array_values(array_filter(
+            $sortedMessages,
+            static fn (AIConversationMessage $message): bool => ($message->truncatedAt ?? null) === null
+        ));
+    }
+
+    /**
+     * One text, widget or signal row of a conversation by its message id (a tool-call row is never read here), truncated
+     * rows included, or null. One query.
+     *
+     * @param AIConversation $conversation
+     * @param int $messageId
+     * @return AIConversationMessage|null
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    protected function findTextOrSignalMessage(AIConversation $conversation, int $messageId): ?AIConversationMessage
+    {
+        if (!isset($conversation->id)) {
+            return null;
+        }
+        $repoClass = AIConversationMessages::getRepoClassInstance();
+        $alias = $repoClass::getBaseModelAlias();
+        $queryBuilder = $repoClass::createQueryBuilder();
+        $queryBuilder
+            ->andWhere("$alias.aiConversationId = :aiConversationId")
+            ->andWhere("$alias.id = :messageId")
+            ->andWhere("$alias.messageType IN (:messageTypes)")
+            ->setParameter('aiConversationId', $conversation->id)
+            ->setParameter('messageId', $messageId)
+            ->setParameter('messageTypes', [AIConversationMessage::MESSAGE_TEXT, AIConversationMessage::MESSAGE_TOOL_MESSAGE, AIConversationMessage::MESSAGE_SIGNAL])
+            ->setMaxResults(1);
+        $includeTruncatedBefore = DBAIConversationMessage::$includeTruncated;
+        DBAIConversationMessage::$includeTruncated = true;
+        try {
+            $messages = $repoClass->find($queryBuilder)?->getElements() ?? [];
+        } finally {
+            DBAIConversationMessage::$includeTruncated = $includeTruncatedBefore;
+        }
+        return $messages !== [] ? $messages[array_key_first($messages)] : null;
+    }
+
+    /**
+     * The turn events of a range of positions: the narrated lines and the turn ends, at the DEBUG level also the
+     * decisions, the other recorded events and the decision requests. One query.
+     *
+     * @param AIConversation $conversation
+     * @param int $fromMessageIndex
+     * @param int $toMessageIndex
+     * @param AgentTraceOptions $options
+     * @return AIConversationTurnEvent[] oldest first
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    protected function findTurnEventsOfIndexRange(AIConversation $conversation, int $fromMessageIndex, int $toMessageIndex, AgentTraceOptions $options): array
+    {
+        if (!isset($conversation->id)) {
+            return [];
+        }
+        $kinds = $options->isDebug()
+            ? [...self::STEPS_TURN_EVENT_KINDS, ...self::DECISION_STEP_TURN_EVENT_KINDS, ...self::DECISION_DETAIL_TURN_EVENT_KINDS]
+            : self::STEPS_TURN_EVENT_KINDS;
+        $repoClass = AIConversationTurnEvents::getRepoClassInstance();
+        $alias = $repoClass::getBaseModelAlias();
+        $queryBuilder = $repoClass::createQueryBuilder();
+        $queryBuilder
+            ->andWhere("$alias.aiConversationId = :aiConversationId")
+            ->andWhere("$alias.kind IN (:kinds)")
+            ->andWhere("COALESCE($alias.initiatorMessageIndex, $alias.evaluationMessageIndex, 0) <= :toMessageIndex")
+            ->andWhere("COALESCE($alias.evaluationMessageIndex, $alias.initiatorMessageIndex, 0) >= :fromMessageIndex")
+            ->setParameter('aiConversationId', $conversation->id)
+            ->setParameter('kinds', $kinds)
+            ->setParameter('fromMessageIndex', $fromMessageIndex)
+            ->setParameter('toMessageIndex', $toMessageIndex)
+            ->addOrderBy("$alias.id", 'ASC')
+            ->setMaxResults(self::MAX_TURN_EVENTS_PER_READ);
+        return $repoClass->find($queryBuilder)?->getElements() ?? [];
+    }
+
+    /**
+     * The decision log of the conversation, oldest first: the records the conversation row itself holds (bounded; the
+     * oldest leave first). No query.
+     *
+     * @param AIConversation $conversation
+     * @return AgentDecisionRecord[]
+     */
+    protected function findDecisionRecords(AIConversation $conversation): array
+    {
+        return array_values($conversation->getAgentWorkingState()?->decisions ?? []);
+    }
+
+    /**
+     * The recorded file changes of a set of tool-call messages. One query.
+     *
+     * @param int[] $toolCallMessageIds
+     * @return AIConversationFileChange[] oldest first
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    protected function findFileChangesOfToolCallMessageIds(array $toolCallMessageIds): array
+    {
+        if ($toolCallMessageIds === []) {
+            return [];
+        }
+        /** @var AIConversationFileChangesService $fileChangesService */
+        $fileChangesService = DDDService::instance()->getService(AIConversationFileChangesService::class);
+        return $fileChangesService->findOfToolCallMessageIds($toolCallMessageIds)->getElements();
+    }
+
+    /**
+     * The plan each message stamped (its `taskPlanSnapshot` column), by message index. The message read leaves the
+     * column out (it is no context of a model call), so the trace reads it apart. One query.
+     *
+     * @param AIConversation $conversation
+     * @return TaskPlan[] by message index
+     */
+    protected function findTaskPlanSnapshotsByMessageIndex(AIConversation $conversation): array
+    {
+        if (!isset($conversation->id)) {
+            return [];
+        }
+        /** @var AIConversationRunReportService $runReportService */
+        $runReportService = DDDService::instance()->getService(AIConversationRunReportService::class);
+        $taskPlansByMessageIndex = [];
+        foreach ($runReportService->findTaskPlanSnapshotsOfConversation($conversation)->getElements() as $taskPlanSnapshot) {
+            $taskPlansByMessageIndex[$taskPlanSnapshot->messageIndex] = $taskPlanSnapshot->buildTaskPlan();
+        }
+        return $taskPlansByMessageIndex;
+    }
+
+    /**
+     * Every compaction node of the conversation, in order. One query.
+     *
+     * @param AIConversation $conversation
+     * @return AIConversationCompactionNode[]
+     */
+    protected function findCompactionNodes(AIConversation $conversation): array
+    {
+        return $conversation->findCompactionNodesInOrder()?->getElements() ?? [];
+    }
+
+    /**
+     * The run state of the sub-agent conversations a set of `delegate` calls started, by conversation. One query.
+     *
+     * @param int[] $delegateCallMessageIds
+     * @return string[] run state by conversation id
+     */
+    public function findChildRunStatesOfDelegateCalls(array $delegateCallMessageIds): array
+    {
+        /** @var AIConversationsService $conversationsService */
+        $conversationsService = DDDService::instance()->getService(AIConversationsService::class);
+        $childRunStateByConversationId = [];
+        foreach ($conversationsService->findDelegationChildrenOfMessages($delegateCallMessageIds)->getElements() as $childConversation) {
+            if (isset($childConversation->id)) {
+                $childRunStateByConversationId[$childConversation->id] = (string)($childConversation->runState ?? '');
+            }
+        }
+        return $childRunStateByConversationId;
+    }
+
+    /**
+     * The cost rows of the tree of a conversation, by conversation: what each sub-agent conversation cost, its tokens,
+     * its models. One query.
+     *
+     * @param AIConversation $conversation
+     * @return AIConversationCostRow[] by conversation id
+     */
+    public function findCostRowsOfTree(AIConversation $conversation): array
+    {
+        if (!isset($conversation->id)) {
+            return [];
+        }
+        /** @var AIConversationsService $conversationsService */
+        $conversationsService = DDDService::instance()->getService(AIConversationsService::class);
+        $costRowByConversationId = [];
+        foreach ($conversationsService->findConversationTreeCostRows($conversation->getTreeRootConversationId())->getElements() as $costRow) {
+            $costRowByConversationId[$costRow->conversationId] = $costRow;
+        }
+        return $costRowByConversationId;
+    }
+}

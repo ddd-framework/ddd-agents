@@ -221,7 +221,20 @@ class OfferedSkillCatalog extends ValueObject
     /** @return string[] The decision model's answer set: offered roots not yet loaded and not vision-locked. */
     public function getPreloadableRootSkillNames(): array
     {
-        return array_values(array_diff($this->getRootSkillNames(), $this->alreadyLoadedSkillNames, $this->visionLockedSkillNames));
+        return array_values(array_diff($this->getRootSkillNames(), $this->alreadyLoadedSkillNames, $this->visionLockedSkillNames, $this->getBaseSkillNames()));
+    }
+
+    /** @return string[] The offered base skills ({@see AISkill::$isBaseSkill}): loaded by the platform, never a pick. */
+    public function getBaseSkillNames(): array
+    {
+        $baseSkillNames = [];
+        foreach ($this->skills->getElements() as $aiSkill) {
+            // a placeholder skill is loaded by the platform like a base skill: never a pick either
+            if ($aiSkill->isBaseSkill || $aiSkill->isPreloadedOnImagePlaceholder) {
+                $baseSkillNames[] = (string) $aiSkill->name;
+            }
+        }
+        return $baseSkillNames;
     }
 
     /**

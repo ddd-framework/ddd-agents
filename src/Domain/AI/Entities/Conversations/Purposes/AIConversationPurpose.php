@@ -171,6 +171,19 @@ class AIConversationPurpose extends Entity
     }
 
     /**
+     * The skills the kickoff of `$conversation` preloads: by default the frontmatter `preloadSkillNames`. A purpose
+     * whose record decides the skill (a support ticket's use case → its playbook) extends the list here; the conversation
+     * is stamped and bound to its subject at that moment. The names pass the same permission filter as the frontmatter
+     * list; a sub-skill is offered only with its loaded root, so the list names the root too.
+     *
+     * @return string[]
+     */
+    public function findPreloadSkillNamesForConversation(AIConversation $conversation): array
+    {
+        return $this->preloadSkillNames;
+    }
+
+    /**
      * What THIS purpose does when a purposed conversation of `$agentSpace` (null: a conversation without a space,
      * account level) is started or resumed — called by the purposed-conversation start path on BOTH branches (fresh start AND resume) and by an
      * application's own launch paths. The base purpose does nothing; an application's purpose stamps its own records

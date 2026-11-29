@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * The web research of the package (`WebSearchMCPPackage`, skill `Agent.Web.Search`), read as `Config::get('AI.webSearch')` by {@see \DDD\Domain\AI\Services\WebSearch\AIWebSearchService}.
+ * The web research of the package (`AgentWebSearchMCPPackage`, skill `Agent.Web.Search`), read as `Config::get('AI.webSearch')` by {@see \DDD\Domain\AI\Services\WebSearch\AIWebSearchService}.
  * An application ships its own file at this path, which REPLACES this one whole: copy it, then change it.
  *
  * - `enabled`: the whole research; off by default. While it is off (or a capability has no endpoint) the packages are

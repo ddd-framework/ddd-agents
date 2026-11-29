@@ -4,8 +4,8 @@
 
 Contents: what a host does not build · the table · the shared shape of a host command · 1 fire due schedules · 2 sweep schedule state · 3 deliver
 owed reports and resume owed turns · 4 reap runs whose worker died · 5 mark and reduce finalized conversations ·
-6 workers · 7 base system prompt cache · 8 purge the event tables · 9 cancel a live run · the optional duties · the
-cron list.
+6 workers · 7 base system prompt cache · 8 purge the event tables · 9 stop a running turn, cancel a live run ·
+10 mount the trace, inspect and drive traits · the optional duties · the cron list.
 
 ## What a host does not build
 
@@ -43,7 +43,8 @@ registers its cron line. Every row that names no package command is a duty of th
 | The Redis cache group | the base system prompt cache reads and writes only the Redis group | mandatory for the cache to be shared: without it the group falls back to each process's APCu, so a bump or warm-up in the web process never reaches the turn workers and a worker reads a stale prompt for up to an hour | [installation.md](installation.md) |
 | Base system prompt cache: renew its inputs versions where the host writes what the prompt renders; build the queued prompts after the response | cache, version bumps and warm queue exist; the package calls neither the bumps nor the warm-up | bumps mandatory once the host's space or account answers feed the prompt; warm-up optional (latency) | section 7 |
 | Purge trace and turn events past their retention (180 days), then the unreferenced turn-event snapshots | two package commands (`AgentTraceEventsPurgeCommand`, `app:agent:trace-events-purge`; `AgentTurnEventsPurgeCommand`, `app:agent:turn-events-purge`); the host adds their cron lines | mandatory for a host that runs for months (the three tables grow without bound) | section 8 + cron lines |
-| Cancel a live run (a stop button, an external agent's cancel) | `cancelLiveRun()` exists, no route and no caller | optional | section 9 |
+| Stop a running turn (the stop button of a chat) or cancel a live run (close the conversation, an external agent's cancel) | `stopLiveTurn()` and `cancelLiveRun()` exist; the chat's trace trait has a stop route, the admin drive trait a stop and a cancel route; nothing calls them until the host mounts a trait or writes its own route | optional | sections 9 and 10 |
+| Show what the agent did per turn (a chat's activity view, an admin screen for all conversations) | the trace and inspect services and three controller traits exist; every gate refuses by default | optional | section 10 |
 | Inspect or diagnose one conversation | package commands: `app:agent:inspect` (header, summary, transcript, request snapshots) and one per part (`app:agent:diagnose`, `app:agent:validate-conversation`, `app:agent:cache-diff`) | needed to debug | `ddd-module-agents-observability-specialist` (the inspect template) |
 | Run one tool call in a child process | a package command (`AgentExecuteToolCallCommand`, `app:agent:execute-tool-call`, hidden); off until the host names its console script in `agentToolCallChildProcess.php` (calls run inline) | optional | `ddd-module-agents-tools-specialist` |
 | Strip the debug payloads of old request snapshots (`removeDebugPayloadsFromRequestSnapshots()`); rewrite legacy loaded-capability rows (`compactLoadedCapabilities()`); repair and complete embeddings | package commands (`app:agent:request-snapshot-debug-payloads-strip`, `app:agent:loaded-capabilities-compact`, `app:agent:repair-zero-embeddings`, `app:agent:backfill-message-embeddings`); the host adds a cron line for each it wants on a schedule | optional maintenance (the message table keeps the debug payloads otherwise) | the optional duties; `ddd-module-agents-observability-specialist` (snapshots), `ddd-module-agents-context-specialist` (capability rows, embeddings) |
@@ -245,18 +246,57 @@ renews no inputs version and runs no warm-up itself; its chat traits only queue 
 | Returns | the number of rows deleted; each purge deletes in batches on the `created` index and stops after its batch cap, so a large backlog takes several runs |
 | Without it | the trace event, turn event and turn-event snapshot tables grow without bound |
 
-## 9. Cancel a live run
+## 9. Stop a running turn, cancel a live run
+
+Two different ends. A **stop** ends the turn that runs and leaves the conversation open: the transcript ends on one
+assistant text that says so, and the owner's next message starts a turn. A **cancel** closes the conversation.
+
+| | |
+|---|---|
+| Calls | `AIConversationRunClaimsService::stopLiveTurn()` with the conversation |
+| When | the stop route of `AgentConversationTraceTrait` (the chat) and of `AdminAgentConversationsDriveTrait` (an admin) call it; a host's own route or tool may as well |
+| Account | the account that may act on the conversation (load it under the read rights) |
+| Envelope | none, no model call |
+| Returns | true when this call stopped a turn. A conversation at rest, a closed one and the conversation of a sub-agent are left as they are |
+| The host supplies | a translation of `AIConversationRunClaimsService::STOPPED_BY_OWNER_REPLY` (the text the conversation shows after a stop) and of `AIConversationScheduleRunSummary::STOPPED_RUN_OUTCOME` (the outcome line of a stopped run of a schedule) in its languages, through `AgentOwnerFacingTextTranslationService`; without one both are English |
+| Without it | the owner waits for a turn to end on its own |
 
 | | |
 |---|---|
 | Calls | `AIConversationRunClaimsService::cancelLiveRun()` with the conversation |
-| When | from the host's own route or tool that lets the owner (or an external agent) stop a running conversation; the chat traits have no cancel route |
+| When | the cancel route of `AdminAgentConversationsDriveTrait` calls it; a host's own route or tool for the owner or an external agent may as well. The chat traits have no cancel route |
 | Account | the account that may act on the conversation (load it under the read rights) |
 | Envelope | none, no model call |
 | Returns | true when this call cancelled the run. It cancels a queued, running or delegating run, and an idle one whose latest turn is not over; it leaves a finished run alone. The sub-agent runs of the tree are cancelled with it, one change signal is published, and the conversation is closed for further input |
 | Without it | nothing stops a run before it ends on its own |
 
-The run states and the claim the cancel takes away: `ddd-module-agents-loop-specialist`.
+The run states, the claim both take away and what each writes: `ddd-module-agents-loop-specialist` ›
+references/run-claims-release-and-recovery.md, section 9.
+
+## 10. Mount the trace, inspect and drive traits
+
+The package ships the routes as traits; the host mounts them on controllers of its own, which set the path prefix, the
+tag and the firewall. Every gate refuses by default, so a mounted trait answers 403 until the host overrides its hook.
+
+| Trait | Mount on | Hook | Default | The host overrides it to |
+|---|---|---|---|---|
+| `AgentConversationTraceTrait` | the chat's conversation controller | `isAgentDebugAllowed()` | false | let an account read the DEBUG level of its own conversations (arguments, results, model calls, the sent payload) |
+| `AdminAgentConversationsInspectTrait` | an admin controller | `throwForbiddenUnlessAgentInspectAllowed()` | refuses everybody | check its oversight right |
+| | | `findInspectScope()` | the signed-in account's own conversations | answer the agent spaces and accounts the caller may read; its own filters (a client, a site) are mapped to agent spaces here |
+| | | `findInspectTraceDetailLevel()` | DEBUG | answer STEPS for an inspector who must not read arguments, results and payloads |
+| | | `findInspectAccountLabels()`, `findInspectAgentSpaceLabels()` | no labels | name the accounts and what a space belongs to |
+| | | `recordInspectOpen()` | a log line when the conversation belongs to another account | write its audit trail |
+| `AdminAgentConversationsDriveTrait` | the same admin controller | `throwForbiddenUnlessAgentDriveAllowed()` | refuses everybody | check its platform right (the routes change conversations of other accounts) |
+| | | `recordAgentDriveAction()` | a log line per action | write its audit trail |
+
+- The chat trait reads under the owner's read rights and adds no gate of its own: who may read a conversation may read
+  its trace at the STEPS level and stop its running turn.
+- The admin traits read with the entity rights lifted after their gate. A conversation outside the scope answers 404
+  like an unknown id.
+- The drive trait's routes write: a host that separates reading from writing admins checks the write right in
+  `throwForbiddenUnlessAgentDriveAllowed()`.
+- The routes, the value objects they answer and the two levels: `ddd-module-agents-observability-specialist` ›
+  references/turn-trace-and-inspect.md.
 
 ## The optional duties
 

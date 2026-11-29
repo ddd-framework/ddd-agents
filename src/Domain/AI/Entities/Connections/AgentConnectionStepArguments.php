@@ -82,6 +82,23 @@ class AgentConnectionStepArguments extends ValueObject
 
     public ?string $commentId = null;
 
+    /**
+     * @var string|null An upload or a content replacement: where its bytes come from (e.g. `driveBlob/123`), resolved
+     * right before the write by an {@see \DDD\Domain\AI\Listeners\Connections\AgentConnectionStepContentSource}. Never
+     * the bytes themselves: these arguments are hashed and stored
+     */
+    public ?string $contentReference = null;
+
+    /** @var string|null A new native document: AgentConnectionDriveItem::KIND_GOOGLE_DOC, KIND_GOOGLE_SHEET or KIND_GOOGLE_SLIDES */
+    public ?string $documentKind = null;
+
+    /**
+     * @var string|null A batch copy (STEP_COPY_BATCH): the parts as JSON, each `{name, folderPath, sourceItemId?,
+     * sourceRevisionId?, contentReference?}`; `folderPath` is below `parentFolderId` (created when missing). Hashed and
+     * stored like every argument: an approval covers exactly these parts
+     */
+    public ?string $copyPartsJson = null;
+
     /** A drive or native-document step (the item is set by the writer) */
     public static function forDriveStep(
         string $stepKind,

@@ -8,7 +8,7 @@ use DDD\Domain\AI\Services\Installation\AgentDocumentToolsInstallationCheckServi
 use DDD\Domain\AI\Services\Installation\AgentInstallationCheckService;
 use DDD\Domain\AI\Services\Installation\AgentToolImageStoreInstallationCheckService;
 use DDD\Infrastructure\Libs\Config;
-use DDD\Presentation\Mcp\Client\Agents\AgentTaskSchedulesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
 use DDD\Symfony\Commands\Agents\AgentCheckInstallationCommand;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use ReflectionClass;
@@ -77,7 +77,7 @@ class AgentCheckInstallationCommandTest extends UnitTestCase
 
     public function testNoBlockingFindingExitsZeroAndAnUnknownFormatIsInvalid(): void
     {
-        $this->configureOnlyTheBindingCheck(['Agent.Tasks' => [AgentTaskSchedulesMCPPackage::class]]);
+        $this->configureOnlyTheBindingCheck(['Agent.Tasks' => [AgentTasksMCPPackage::class]]);
         $commandTester = new CommandTester(new AgentCheckInstallationProbeCommand());
 
         $commandTester->execute([]);

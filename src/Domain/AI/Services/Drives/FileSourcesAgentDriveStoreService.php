@@ -76,7 +76,7 @@ class FileSourcesAgentDriveStoreService extends Service implements AgentDriveSto
         $sourceName = $fileReference?->sourceName ?? '';
         $findToolName = $this->getSettings()->findToolsBySourceName[$sourceName] ?? null;
         throw new BadRequestException(sprintf(
-            '%s is one file of the source "%s", which has no folders to list. %s Its facts: showDriveFiles; its content: readDriveDocument or viewImages.',
+            '%s is one file of the source "%s", which has no folders to list. %s Its facts: showFiles; its content: readDocument or viewImages.',
             $agentDrivePath->argument,
             $sourceName,
             $findToolName !== null

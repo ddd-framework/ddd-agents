@@ -101,7 +101,7 @@ written messages to the owner. An application that has them keeps them and binds
 | Core's call questions | `AgentVoiceChannelProviderService` (the tagged `AgentVoiceChannelProvider`; available while voice can run) |
 | Routes | `AgentVoiceSessionsTrait` with its DTOs; builders `buildVoiceSessionOpenedResponse()`, `buildVoiceCallRingingResponse()` |
 | Admin | `AdminAgentVoiceCallsTrait` (hooks `findAccountIdsOfListableVoiceCalls()`, `throwForbiddenUnlessVoiceCallsAccessAllowed()`, `findBookedCostsOfVoiceCall()`) |
-| Tools | `AgentVoiceCallsMCPPackage`, agent skill `config/app/AI/Skills/Agent/Voice.md` (`AISkill::AGENT_VOICE`, bound in the shipped `skillPackages.php`), right `AgentVoiceAccountRights::USE_VOICE` |
+| Tools | `AgentVoiceMCPPackage`, agent skill `config/app/AI/Skills/Agent/Voice.md` (`AISkill::AGENT_VOICE`, bound in the shipped `skillPackages.php`), right `AgentVoiceAccountRights::USE_VOICE` |
 | Stale calls | the sweep of `app:agent:reap` (`AgentReapStuckConversationsCommand::closeStaleVoiceCalls()`) |
 | Web | the entries `@mgamadeus/ddd-agents/voice` (the api `createAgentVoiceApi`, the call store, `AgentVoiceCallProvider` and the components, the ring source `createAgentVoiceRingSource`) and `@mgamadeus/ddd-agents/voice/admin` (`createAgentVoiceAdminApi`, the admin screens, three optional peers); texts are keys of `i18n-keys.json`, styles part of the package's stylesheet with custom properties `--agents-voice-*` |
 

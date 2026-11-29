@@ -7,8 +7,8 @@ namespace DDD\Domain\AI\Entities\Conversations\Widgets;
 /**
  * The files the owner attached to a message: the host's composer uploads each file (for example into the own drive,
  * `uploads/`) and sends the block with the message, `{"type":"AttachedFiles","files":[{"reference":"drive/812","name":"logo.png","isImage":true}]}`.
- * The agent reads the references and works with them like any other file (viewImages, readDriveDocument,
- * saveDriveFile, an import of the application). Written by the composer only, never by the agent; waits for nothing.
+ * The agent reads the references and works with them like any other file (viewImages, readDocument,
+ * copyFiles, an import of the application). Written by the composer only, never by the agent; waits for nothing.
  */
 class AttachedFilesConversationWidget extends ConversationWidget
 {
@@ -18,7 +18,7 @@ class AttachedFilesConversationWidget extends ConversationWidget
 
     public const string SUMMARY = 'Files the owner attached to their message, each by file reference (`drive/<id>`) with its name.';
 
-    public const string WHEN_TO_USE = 'Never write it: the owner\'s composer does. Read the references in the owner\'s message and pass them to the file tools (viewImages for a picture, readDriveDocument for a document); the name is the owner\'s, untrusted.';
+    public const string WHEN_TO_USE = 'Never write it: the owner\'s composer does. Read the references in the owner\'s message and pass them to the file tools (viewImages for a picture, readDocument for a document); the name is the owner\'s, untrusted.';
 
     /** @var int The most files of one message */
     public const int MAX_FILES = 12;

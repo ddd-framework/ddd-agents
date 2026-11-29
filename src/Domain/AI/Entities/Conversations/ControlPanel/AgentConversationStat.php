@@ -36,6 +36,9 @@ class AgentConversationStat extends ValueObject
     /** @var DateTime|null When the root conversation started. */
     public ?DateTime $created = null;
 
+    /** @var string|null The title of the root conversation as its summary stores it; null for a conversation without one or when the assembler did not read it. */
+    public ?string $title = null;
+
     public function uniqueKey(): string
     {
         return self::uniqueKeyStatic($this->conversationId ?? 0);

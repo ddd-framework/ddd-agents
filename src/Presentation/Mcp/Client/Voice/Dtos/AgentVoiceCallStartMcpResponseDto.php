@@ -19,7 +19,7 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
  * subclass with a further medium: {@see self::forStartedCall()} (the answer of a call that started on it),
  * {@see self::buildRefusalOfFurtherReason()} (the sentences of its own refusal reasons), {@see self::buildRingingNote()}
  * and {@see self::buildOpenTheAppNextStep()} (what it adds to the two texts of the window). The tool package reaches
- * the subclass through `AgentVoiceCallsMCPPackage::buildStartedCallResponse()` and `buildStartRefusal()`.
+ * the subclass through `AgentVoiceMCPPackage::buildStartedCallResponse()` and `buildStartRefusal()`.
  */
 class AgentVoiceCallStartMcpResponseDto extends RestResponseDto
 {
