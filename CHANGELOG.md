@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.12.0
+
+Breaking: package classes and package ids renamed, tools renamed, admin response DTOs carry object sets. An application
+must change the points under "What an application changes".
+
+- **Agent admin and extended views.** Admin endpoints for conversations (list, metrics, compaction nodes, file
+  changes, trace and inspection), quality (eval runs, failure groups), the control panel (spaces, budget meters,
+  statistics, population), schedules and their runs, the skill catalog (purposes, usage) and connection drive roots;
+  runtime settings with their change history (`AgentRuntimeSettingsService`, `AgentRuntimeSettingChangesService`);
+  tool-call replay (`AgentToolCallReplayService`). The npm side exports the views as `./admin`. The work plan shows in
+  the trace pane (blocked counts as not done, closed plans from the newest snapshot, each step can be jumped to).
+- **Base skills.** A skill can be pinned as base (body and tools always there, `preloadBaseSkills()`, base totals in the
+  catalog); frontmatter `preloadedOnImagePlaceholder` loads a skill once a tool result carried pictures.
+- **Preload.** A sub-skill preload pass; `AgentPreloadOutcomeRecorderService` records the outcome as a turn event
+  (`AgentSkillPreloadOutcome`, decision stats "Preload outcomes"); a support playbook preloads by purpose.
+- **Agent.Files (base skill).** `findFiles` over every place (own drive, mounted spaces, external drives): kinds, `in`,
+  changedSince/Until, min/maxSizeBytes, tags, place words, one-round answers with the first page or folder level and
+  the next calls, place lines naming drive, connection and account; several named files get one `findFiles` each in
+  one parallel round. `listFiles`, `readDocument`, `viewDocumentPages`, `showFiles`, `copyFiles` (one owner consent for
+  the whole copy, a provider copy through `CopyingDriveAgentConnectionAdapter`, revision check, waits up to 20 s for the
+  malware release). A reference resolver port for `external/<id>`.
+- **Google Drive roots.** Rule roots (`AgentConnectionDriveRootRulesService`, releases in
+  `AgentConnectionDriveRootReleasesService`), shared-drive fan-out, root kinds (all shared drives, whole account, rule
+  kinds), search filters (`AgentConnectionDriveSearchFilters`), the gate line "Where: account · connection · drive ·
+  target", mount names without numbers, `STEP_COPY_BATCH`.
+- **File changes of a conversation.** `AIConversationFileChangesService` records the drafts of a tool call
+  (`AIConversationFileChangeDrafts`) as `AIConversationFileChanges`; `AgentTextDiffService` builds the line diff.
+- **Smaller.** Token map `--signature-form`; Agent.Tasks schedule parameter texts written once; dev/test command
+  `app:agent:connections:answer-approval`.
+
+### What an application changes
+
+- **Package classes and ids** (machine-readable in `renames.json`, `ddd-renames`): `AgentTaskSchedulesMCPPackage` →
+  `AgentTasksMCPPackage`, `AgentMemoriesMCPPackage` → `AgentMemoryMCPPackage`, `AgentVoiceCallsMCPPackage` →
+  `AgentVoiceMCPPackage`, `WebSearchMCPPackage` → `AgentWebSearchMCPPackage`, `AgentConnectionsMCPPackage` →
+  `AgentConnectionsOverviewMCPPackage`, `AgentDriveMCPPackage` → `AgentFilesMCPPackage` (`agent.drive` →
+  `agent.files`), `AgentConnectionsDriveMCPPackage` → `AgentConnectionsFilesMCPPackage` (`agent.connections.drive` →
+  `agent.connections.files`; its `searchFiles` / `readFile` are gone, the Agent.Files tools cover them;
+  `trashDriveItem` and `createFile` stay). Update `skillPackages.php`, overrides and subclasses.
+- **Skills.** The connections are one root, `Agent.Connections.Overview`, with the sub-skills Mail, Calendar,
+  Contacts, Documents, Chat and Files.
+- **Tool renames** (not in `renames.json`; eval fixtures, skill texts and host prompts that name a tool):
+  listDriveFiles → listFiles, readDriveDocument → readDocument, viewDriveDocumentPages → viewDocumentPages,
+  showDriveFiles → showFiles, saveDriveFile → copyFiles, findDriveFiles → findFiles, readFile → readWorkspaceFile,
+  writeFile → writeWorkspaceFile, editFile → editWorkspaceFile, searchFiles → searchWorkspaceFiles. Removed:
+  searchDrive, browseDriveFolder. Stored traces with the old names stay readable.
+- **Admin wire shape.** Lists on the new admin response DTOs are object sets: `{"elements": [...]}`. The `./admin`
+  types follow; `./admin` needs `@mgamadeus/ddd-admin-ui` 0.9.2 and `@mgamadeus/ddd-web` 0.18.0 or newer.
+- **Schema.** New tables `AgentConnectionDriveRootReleases`, `AIConversationFileChanges`, `AgentRuntimeSettings`,
+  `AgentRuntimeSettingChanges`; new columns `AgentConnectionDriveRoots.rootKind`, `.restrictedToAgentSpaces`,
+  `AIConversations.environment`, `.evalRun`. Regenerate the models and apply the schema diff.
+- **Modules.** ddd-clouddrive 0.7.0, ddd-agent-sandbox 0.3.0 and ddd-agent-browser 0.6.0 go with this release.
+
 ## 0.11.13
 
 - **Recall seeds of another account.** The eval harness writes and deletes the `seedConversations` of a recall case
