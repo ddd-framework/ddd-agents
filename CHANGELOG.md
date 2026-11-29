@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.13.0
+
+- **Skill catalog "Loads by source".** Per skill the preloads (first pass, follow-up pass), the model's own loads and
+  whether a preload was used: `GET /skillLoadSources` (`AdminAgentSkillCatalogTrait`), `useSkillLoadSourcesQuery`,
+  `SkillLoadSourcesPanel` (`AISkillCatalogSkillLoadSources`, built from `AISkillCatalogTurnEventRows`).
+- **Base skills preload sub-skills of other roots.** A base skill names them in `baseSubSkillCandidateNames`; the turn
+  start asks one preload pass per loaded base skill over them, a pick loads root and sub-skill.
+- **The open screen is a fact of the skill preload decision** (`openScreen`, from the UI state note) while `Agent.UI` is
+  bound and a fresh visible client reported one.
+- `app:agent:skill-token-map --purposes`: the skill part at each purpose's start (base skills, preloads, catalog lines).
+- Eval expectation `anyOfSkills` fails a case when none of the named skills was loaded.
+- **`readDocuments`** reads several drive documents in one call (`AI.documents maxDocumentsPerRead`, default 20); a
+  failing document gets its own line. findFiles and listFiles send many files of a connected drive there instead of the
+  sandbox; findFiles ends a fruitless search with one retry and a stop.
+- **`renameFile` and `moveItem`** rename an item of a connected drive or move it within the same drive, each with the
+  owner's yes; listeners tagged `ai.connections.drive_item_written_listener`
+  (`AgentConnectionDriveItemWrittenListener`) are told after a rename, move or trash.
+- A bare provider item id resolves to its connection through `AgentConnectionProviderItemResolver`; several matching
+  connections are refused with their references.
+- Sheet ranges compare by sheet name without quotes and `$` (`AgentConnectionSheetRange::buildA1ComparisonKey()`).
+- **Connections for a list:** `AgentConnectionsService::findListedConnectionsOfAccount()` includes connections in ERROR
+  (shown with their state, never read); readers keep `findUsableConnectionsOfAccount()`.
+- `AgentConnectionDriveItem::$modifiedByName`: who changed a drive item last.
+- Reconnect deep link `?connection=<id>&reconnect=1` (`AGENT_CONNECTION_RECONNECT_LINK_PARAMETERS`,
+  `readAgentConnectionReconnectRequest`; `AgentConnectionsPanel` `reconnectRequest` / `onReconnectRequestHandled`).
+- **Eval outbound guard for accounts, in-app messages and connections.** New channels `CHANNEL_IN_APP_MESSAGE` and
+  `CHANNEL_CHAT_POST`, `EvalOutboundRecipientsService::checkAccountRecipients()` (the host's eval accounts are the test
+  sink, an unlisted audience is blocked) and `checkRecipientWithoutTestSink()`. Connection stages on a real provider go
+  through the guard; real-chat thread replies and approval posts are skipped in eval context. Outside eval context and
+  on the FAKE provider nothing changes.
+- `OwnerConsentReservations`: an object set of `OwnerConsentReservation`.
+- Fixes: `addRoot` refuses a single file (a drive root is a folder or a shared drive, `ATTACHABLE_ROOT_KINDS`); the
+  reply-language cue names a standing directive the owner's newer words overruled
+  (`AgentModelInput::$overruledDirectiveLanguageCode`); an owner's message text keeps angle-bracket placeholders (no
+  HTML purifier on the text, every output escapes it); eval result folder names are capped at 160 characters.
+- Skill texts: `Agent.Connections.Overview`, `Agent.Connections.Documents`, `Agent.Connections.Files`, `Agent.Files`.
+
+What an application changes: an application that sends to its own accounts in eval runs (mail, push, in-app messages,
+chat posts) calls `EvalOutboundRecipientsService::checkAccountRecipients()` before the send and lists its eval accounts
+through the eval accounts hook; nothing else is required.
+
 ## 0.12.0
 
 Breaking: package classes and package ids renamed, tools renamed, admin response DTOs carry object sets. An application
