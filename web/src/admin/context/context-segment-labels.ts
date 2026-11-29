@@ -3,8 +3,8 @@ import { AGENT_CONTEXT_SEGMENT_TYPES, type AgentContextCompactionNode, type Agen
 /**
  * The label of every segment type for a backend that does not send `label` yet: the fixed part of what the backend's
  * `AgentContextSegment::getLabel()` writes. The types whose label carries provenance (purpose, skills, compaction
- * nodes) get it added in `agentContextSegmentLabelOf`. Technical names, shown as they are (not translated), like the
- * backend's own label.
+ * nodes) get it added in `agentContextSegmentLabelOf`. Technical names, like the backend's own label (the copied text
+ * carries them); the screens show the translated names of `translateAgentContextSegmentLabel`.
  */
 export const AGENT_CONTEXT_SEGMENT_TYPE_LABELS: Readonly<Record<AgentContextSegmentType, string>> = {
   BASE_PROMPT: "System prompt",

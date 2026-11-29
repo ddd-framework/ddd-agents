@@ -11,6 +11,7 @@ import { formatShare } from "../control-panel/control-panel-statistics";
 import { resolveAdminPeriod } from "../period/admin-period";
 import { AdminPeriodControl } from "../period/AdminPeriodControl";
 import { AdminHrefLink } from "../shared/AdminHrefLink";
+import { wireElementsOf } from "../wire/admin-wire";
 import type { AgentQualityApi } from "./agent-quality-api";
 import {
   abortedAndExpiredTurnCountOf,
@@ -313,7 +314,7 @@ export const AgentQualityScreen = ({ api, urlStateAdapter, title, description, h
   // one run more than a page shows: whether there is a next page
   const runsQuery = api.useQualityEvalRunsQuery({ limit: pageSize + 1, offset: runsOffset });
   const summary = summaryQuery.data?.summary ?? null;
-  const runs = runsQuery.data?.evalRuns ?? null;
+  const runs = runsQuery.data?.evalRuns == null ? null : wireElementsOf(runsQuery.data.evalRuns);
   const shownRuns = (runs ?? []).slice(0, pageSize);
   const hasMoreRuns = (runs ?? []).length > pageSize;
   const stuckRunCount = summary?.stuckRunCount ?? 0;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Admin\Quality\Dtos;
 
-use DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityFailureGroup;
+use DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityFailureGroups;
 use DDD\Infrastructure\Base\DateTime\Date;
 use DDD\Presentation\Base\Dtos\RestResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
@@ -20,9 +20,9 @@ class AdminAgentQualityFailuresGetResponseDto extends RestResponseDto
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public Date $rangeTo;
 
-    /** @var AgentQualityFailureGroup[] The groups, the most frequent first; each names its newest conversation */
+    /** @var AgentQualityFailureGroups The groups, the most frequent first; each names its newest conversation */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
-    public array $failures = [];
+    public AgentQualityFailureGroups $failures;
 
     /** @var bool True when a read reached its row limit: the counts are a lower bound */
     #[Parameter(in: Parameter::RESPONSE, required: true)]

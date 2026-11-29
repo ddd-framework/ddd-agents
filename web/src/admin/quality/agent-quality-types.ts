@@ -101,7 +101,8 @@ export interface AgentQualityFailureGroup {
 export interface AgentQualityFailuresResponse {
   rangeFrom?: string;
   rangeTo?: string;
-  failures?: AgentQualityFailureGroup[] | null;
+  /** The groups (`AgentQualityFailureGroups`, an object set; read through `wireElementsOf`). */
+  failures?: AdminWireSet<AgentQualityFailureGroup> | null;
   /** True: a read reached its row limit, the counts are a lower bound. */
   isTruncated?: boolean;
   /** The parts that could not be read (`toolCalls`, `errorRows`, `turnEnds`, `stuckRuns`). */
@@ -115,7 +116,8 @@ export interface AgentQualityEvalRunsArg {
 
 /** `GET {prefix}/evalRuns`. */
 export interface AgentQualityEvalRunsResponse {
-  evalRuns?: AgentQualityEvalRunSummary[] | null;
+  /** The runs (`AgentQualityEvalRunSummaries`, an object set; read through `wireElementsOf`). */
+  evalRuns?: AdminWireSet<AgentQualityEvalRunSummary> | null;
 }
 
 export type AgentQualityEvalVerdict = "PASS" | "FAIL" | "ERROR" | "NOT_APPLICABLE" | "EXPECTED_FAIL";

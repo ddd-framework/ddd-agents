@@ -12,7 +12,7 @@ use DDD\Domain\Base\Entities\ValueObject;
  */
 class AgentDriveSaveRefusal extends ValueObject
 {
-    /** @var string The source argument as the model passed it (`media/901`, `reports/Plan.md`) */
+    /** @var string The source argument as the model passed it (`images/901`, `reports/Plan.md`) */
     public string $sourceArgument = '';
 
     /** @var string Why it is refused, a sentence for the model and the owner */

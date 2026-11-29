@@ -8,6 +8,9 @@ import type {
   ConversationTraceWindowMode,
   ConversationTurnTrace,
 } from "../../contract/conversation-trace";
+import type { WireTraceTaskPlanItem } from "../../client/http/agents-http-trace-wire";
+import type { WireSet } from "../../client/http/agents-http-wire";
+import type { AdminWireSet } from "../wire/admin-wire";
 
 /**
  * The shapes of the conversation inspection routes (`AdminAgentConversationsInspectTrait`,
@@ -101,14 +104,14 @@ export interface AgentInspectListArg {
   offset?: number;
 }
 
-/** `GET /list`. */
+/** `GET /list`: the page (`AgentInspectedConversations`, an object set: its conversations under `elements`) and the labels. */
 export interface AgentInspectConversationsResponse {
-  conversations?: AgentInspectedConversation[] | null;
+  conversations?: AdminWireSet<AgentInspectedConversation> | null;
   hasMore?: boolean | null;
   limit?: number | null;
   offset?: number | null;
-  accountLabels?: AgentInspectLabel[] | null;
-  agentSpaceLabels?: AgentInspectLabel[] | null;
+  accountLabels?: AdminWireSet<AgentInspectLabel> | null;
+  agentSpaceLabels?: AdminWireSet<AgentInspectLabel> | null;
 }
 
 /** `AgentInspectMetric`: a figure of the period and of the period of equal length before. */
@@ -145,7 +148,7 @@ export interface AgentInspectSegmentCount {
 export interface AgentInspectMetricsResponse {
   metrics?: AgentInspectMetrics | null;
   /** Per segment, under the list's filters (its period as the list reads it); a server before the counts sends none. */
-  segmentCounts?: AgentInspectSegmentCount[] | null;
+  segmentCounts?: AdminWireSet<AgentInspectSegmentCount> | null;
 }
 
 // ── One conversation ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -198,6 +201,12 @@ export interface AgentInspectConversationHeader {
   taskPlanTitle?: string | null;
   taskPlanItemCount?: number | null;
   taskPlanOpenItemCount?: number | null;
+  taskPlanDoneItemCount?: number | null;
+  taskPlanBlockedItemCount?: number | null;
+  /** The plan's items with their state: the open plan, or the newest snapshot once the plan is closed (a set on the wire). */
+  taskPlanItems?: WireSet<WireTraceTaskPlanItem> | null;
+  /** True when the plan figures come from the newest snapshot of a closed plan. */
+  isTaskPlanClosed?: boolean | null;
   contextTokens?: number | null;
   contextThresholdTokens?: number | null;
   contextFillPercent?: number | null;
@@ -486,7 +495,7 @@ export interface AgentInspectSandboxChronicle {
 
 /** `GET /{id}/compactionNodes`. */
 export interface AgentInspectCompactionNodesResponse {
-  compactionNodes?: AgentInspectCompactionNode[] | null;
+  compactionNodes?: AdminWireSet<AgentInspectCompactionNode> | null;
 }
 
 export interface AgentInspectMessageRouteArg extends AgentInspectConversationArg {

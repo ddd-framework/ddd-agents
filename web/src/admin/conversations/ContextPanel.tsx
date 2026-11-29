@@ -4,6 +4,7 @@ import { StatusCallout } from "@mgamadeus/ddd-admin-ui/page";
 import { Card, CardContent, Skeleton } from "@mgamadeus/ddd-admin-ui/primitives";
 import { useMemo } from "react";
 import { readTraceMoment } from "../../chat/trace/trace-format";
+import { wireElementsOf } from "../wire/admin-wire";
 import { ContextCompositionPanel } from "../context/ContextCompositionPanel";
 import { mapAgentInspectTrace } from "./agent-inspect-mappers";
 import { CompactionNodeLine } from "./ConversationTurns";
@@ -27,7 +28,7 @@ export const ContextPanel = ({ turnPageSize = AGENT_INSPECT_TURN_PAGE_SIZE }: Co
   const newestMessageId = useMemo(() => (traceQuery.data ? newestAgentInspectModelCallMessageId(mapAgentInspectTrace(traceQuery.data).turns) : null), [traceQuery.data]);
   const nodes = useMemo(
     () =>
-      [...(nodesQuery.data?.compactionNodes ?? [])].sort(
+      wireElementsOf(nodesQuery.data?.compactionNodes).sort(
         (first, second) => (readTraceMoment(second.createdAt) ?? 0) - (readTraceMoment(first.createdAt) ?? 0) || (second.compactionNodeId ?? 0) - (first.compactionNodeId ?? 0),
       ),
     [nodesQuery.data],

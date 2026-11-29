@@ -59,7 +59,7 @@ class AgentConversationTraceQueuedOwnerMessagesTest extends UnitTestCase
         $agentTurnTraces = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG));
 
         self::assertSame(1, $agentTurnTraces->totalTurnCount, 'the second owner message started no turn');
-        $turn = $agentTurnTraces->turns[0];
+        $turn = $agentTurnTraces->getElements()[0];
         self::assertSame(11, $turn->initiatorMessageId);
         self::assertFalse($turn->isStartedForQueuedOwnerMessage);
         self::assertSame([15], $turn->answerMessageIds, 'the answer belongs to the turn that produced it');
@@ -75,9 +75,9 @@ class AgentConversationTraceQueuedOwnerMessagesTest extends UnitTestCase
         self::assertSame(1, $queuedMessage->arrivedDuringTurnNumber);
         self::assertSame(1, $queuedMessage->handledInTurnNumber, 'the running turn took the message up');
         self::assertSame(14, $queuedMessage->foldSignalMessageId);
-        $toolCallSteps = array_values(array_filter($turn->steps, static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_TOOL_CALL));
+        $toolCallSteps = array_values(array_filter($turn->steps->getElements(), static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_TOOL_CALL));
         self::assertSame('Counting.', $toolCallSteps[0]->line);
-        self::assertContains(AgentTraceStep::KIND_SIGNAL, array_map(static fn (AgentTraceStep $step): string => $step->kind, $turn->steps), 'the note is a step of the turn');
+        self::assertContains(AgentTraceStep::KIND_SIGNAL, array_map(static fn (AgentTraceStep $step): string => $step->kind, $turn->steps->getElements()), 'the note is a step of the turn');
     }
 
     public function testAnOwnerMessageWrittenWhileTheTurnWorksStaysInThatTurnWhenTheLoopHandsItOver(): void
@@ -97,13 +97,13 @@ class AgentConversationTraceQueuedOwnerMessagesTest extends UnitTestCase
         $agentTurnTraces = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of());
 
         self::assertSame(2, $agentTurnTraces->totalTurnCount);
-        self::assertSame(2, $agentTurnTraces->turns[0]->toolCallCount);
-        self::assertSame([16], $agentTurnTraces->turns[0]->answerMessageIds);
-        self::assertSame(13, $agentTurnTraces->turns[0]->queuedMessages[0]->messageId);
-        self::assertSame(1, $agentTurnTraces->turns[0]->queuedMessages[0]->handledInTurnNumber);
-        self::assertSame(17, $agentTurnTraces->turns[1]->initiatorMessageId, 'a message written after the answer starts a turn');
-        self::assertSame([], $agentTurnTraces->turns[1]->queuedMessages);
-        self::assertNull($agentTurnTraces->turns[1]->initiatorMessage->isQueuedDuringRun);
+        self::assertSame(2, $agentTurnTraces->getElements()[0]->toolCallCount);
+        self::assertSame([16], $agentTurnTraces->getElements()[0]->answerMessageIds);
+        self::assertSame(13, $agentTurnTraces->getElements()[0]->queuedMessages[0]->messageId);
+        self::assertSame(1, $agentTurnTraces->getElements()[0]->queuedMessages[0]->handledInTurnNumber);
+        self::assertSame(17, $agentTurnTraces->getElements()[1]->initiatorMessageId, 'a message written after the answer starts a turn');
+        self::assertSame([], $agentTurnTraces->getElements()[1]->queuedMessages->getElements());
+        self::assertNull($agentTurnTraces->getElements()[1]->initiatorMessage->isQueuedDuringRun);
     }
 
     public function testTheLoopStartsTheNextTurnForAQueuedMessageOnceTheRunningTurnHasEnded(): void
@@ -128,7 +128,7 @@ class AgentConversationTraceQueuedOwnerMessagesTest extends UnitTestCase
         $agentTurnTraces = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of());
 
         self::assertSame(2, $agentTurnTraces->totalTurnCount);
-        [$firstTurn, $secondTurn] = $agentTurnTraces->turns;
+        [$firstTurn, $secondTurn] = $agentTurnTraces->getElements();
         self::assertSame(11, $firstTurn->initiatorMessageId);
         self::assertSame([], $firstTurn->answerMessageIds);
         self::assertSame(2, $firstTurn->toolCallCount);
@@ -148,7 +148,7 @@ class AgentConversationTraceQueuedOwnerMessagesTest extends UnitTestCase
         self::assertSame(2, $secondTurn->initiatorMessage->handledInTurnNumber);
         self::assertSame([16], $secondTurn->answerMessageIds);
         self::assertSame('answered', $secondTurn->outcome);
-        self::assertSame([], $secondTurn->queuedMessages);
+        self::assertSame([], $secondTurn->queuedMessages->getElements());
     }
 
     public function testAnOwnerMessageNoNoteQuotesStartsATurnUnlessTheConversationStillRunsTheTurn(): void
@@ -167,8 +167,8 @@ class AgentConversationTraceQueuedOwnerMessagesTest extends UnitTestCase
         $runningConversation->runState = AIConversationRunState::RUNNING;
         $running = $traceService->buildTurnTraces($runningConversation, AgentTraceOptions::of());
         self::assertSame(1, $running->totalTurnCount);
-        self::assertSame(13, $running->turns[0]->queuedMessages[0]->messageId);
-        self::assertNull($running->turns[0]->queuedMessages[0]->handledInTurnNumber, 'no turn has taken the message up yet');
+        self::assertSame(13, $running->getElements()[0]->queuedMessages[0]->messageId);
+        self::assertNull($running->getElements()[0]->queuedMessages[0]->handledInTurnNumber, 'no turn has taken the message up yet');
     }
 
     public function testAWaitRefusedOnATurnThatOwesAnAnswerIsRefusedNotFailed(): void
@@ -182,7 +182,7 @@ class AgentConversationTraceQueuedOwnerMessagesTest extends UnitTestCase
             $this->buildTurnEvent(AIConversationTurnEvent::KIND_ACTIVITY_LINE, 0, 2, 3, ['line' => 'Counting did not work.', 'state' => 'failed', 'toolCallMessageId' => 13]),
         ];
 
-        $steps = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of())->turns[0]->steps;
+        $steps = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of())->getElements()[0]->steps;
         $stepsByMessageId = [];
         foreach ($steps as $step) {
             $stepsByMessageId[$step->messageId] = $step;
@@ -251,7 +251,7 @@ class AgentConversationTraceQueuedOwnerMessagesTest extends UnitTestCase
         $traceService->fixtureMessages = [$this->buildOwnerMessage(11, 0, 'Count'), $delegateCall];
         $conversation = $this->buildConversation();
 
-        $stepsSubAgent = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of())->turns[0]->steps[0]->subAgent;
+        $stepsSubAgent = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of())->getElements()[0]->steps[0]->subAgent;
         self::assertSame(AgentDelegationTask::KIND_TOOL_RUN, $stepsSubAgent->taskKind);
         self::assertSame('countRows', $stepsSubAgent->toolName);
         self::assertSame('executeTool', $stepsSubAgent->operationName);
@@ -262,7 +262,7 @@ class AgentConversationTraceQueuedOwnerMessagesTest extends UnitTestCase
         self::assertSame("Rows 1–1 of 1\ncount: 12", $stepsSubAgent->runs[0]->resultText);
         self::assertNull($stepsSubAgent->runs[0]->verdict, 'the serialized response is a DEBUG field');
 
-        $debugSubAgent = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->turns[0]->steps[0]->subAgent;
+        $debugSubAgent = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->getElements()[0]->steps[0]->subAgent;
         self::assertSame($toolResponse, $debugSubAgent->runs[0]->verdict);
         self::assertSame("Rows 1–1 of 1\ncount: 12", $debugSubAgent->runs[0]->resultText);
         self::assertSame("Rows 1–1 of 1\ncount: 12", $debugSubAgent->verdictText);
@@ -272,13 +272,16 @@ class AgentConversationTraceQueuedOwnerMessagesTest extends UnitTestCase
     {
         $toolResponse = (string)json_encode(['content' => [['type' => 'text', 'text' => 'Rows 1–10 of 463: "alpha", "beta" and more']], 'isError' => false]);
 
-        self::assertSame(['All numbers match', false, false], AgentTraceSubAgentRun::readResultOfStoredText('All numbers match'));
-        [$cutText, $isToolResponse] = AgentTraceSubAgentRun::readResultOfStoredText(substr($toolResponse, 0, 60));
-        self::assertTrue($isToolResponse);
+        $plainReading = AgentTraceSubAgentRun::readResultOfStoredText('All numbers match');
+        self::assertSame(['All numbers match', false, false], [$plainReading->text, $plainReading->isToolResponse, $plainReading->isError]);
+        $cutReading = AgentTraceSubAgentRun::readResultOfStoredText(substr($toolResponse, 0, 60));
+        $cutText = $cutReading->text;
+        self::assertTrue($cutReading->isToolResponse);
         self::assertStringStartsWith('Rows 1–10 of 463', $cutText);
         self::assertStringNotContainsString('{"content"', $cutText);
         $failedResponse = (string)json_encode(['content' => [['type' => 'text', 'text' => 'The table is locked.']], 'isError' => true]);
-        self::assertSame(['The table is locked.', true, true], AgentTraceSubAgentRun::readResultOfStoredText($failedResponse));
+        $failedReading = AgentTraceSubAgentRun::readResultOfStoredText($failedResponse);
+        self::assertSame(['The table is locked.', true, true], [$failedReading->text, $failedReading->isToolResponse, $failedReading->isError]);
     }
 
     protected function buildConversation(): AIConversation

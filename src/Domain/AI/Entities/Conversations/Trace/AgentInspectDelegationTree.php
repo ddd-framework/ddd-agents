@@ -19,14 +19,14 @@ class AgentInspectDelegationTree extends ValueObject
     /** @var string|null The run state of the conversation at the read */
     public ?string $runState = null;
 
-    /** @var AgentTraceSubAgent[] The sub-agents the conversation started, in the order of their `delegate` calls */
-    public array $subAgents = [];
+    /** @var AgentTraceSubAgents The sub-agents the conversation started, in the order of their `delegate` calls */
+    public AgentTraceSubAgents $subAgents;
 
-    /** @var AgentInspectDelegationBatch[] The delegation batches of the conversation, oldest first */
-    public array $batches = [];
+    /** @var AgentInspectDelegationBatches The delegation batches of the conversation, oldest first */
+    public AgentInspectDelegationBatches $batches;
 
-    /** @var AgentInspectWaitingWindow[] The windows in which the conversation waited for sub-agents, oldest first */
-    public array $waitingWindows = [];
+    /** @var AgentInspectWaitingWindows The windows in which the conversation waited for sub-agents, oldest first */
+    public AgentInspectWaitingWindows $waitingWindows;
 
     /**
      * @var string|null What {@see $waitingWindows} were derived from: one of the {@see AgentInspectWaitingWindow}
@@ -34,4 +34,12 @@ class AgentInspectDelegationTree extends ValueObject
      *     window. A conversation whose sub-agents ran inline has no batch ({@see $batches} is empty) and still waited.
      */
     public ?string $waitingWindowSource = null;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->subAgents = new AgentTraceSubAgents();
+        $this->batches = new AgentInspectDelegationBatches();
+        $this->waitingWindows = new AgentInspectWaitingWindows();
+    }
 }

@@ -1,7 +1,7 @@
 import { m } from "@mgamadeus/ddd-admin-ui/i18n";
 import { defineStatusMap } from "@mgamadeus/ddd-admin-ui/logic";
 import { Ban, CircleCheck, CircleDashed, CircleMinus, CircleX, Clock, Flag, Hand, Hourglass, type LucideIcon, Repeat, ServerCrash, ShieldX, TextCursorInput, TriangleAlert, Wrench } from "lucide-react";
-import { wireNumberOf } from "../wire/admin-wire";
+import { type AdminWireSet, wireElementsOf, wireNumberOf } from "../wire/admin-wire";
 import { AGENT_QUALITY_FAILURE_KINDS, type AgentQualityEvalRunSummary, type AgentQualityEvalVerdict, type AgentQualityFailureGroup, type AgentQualityFailureKind, type AgentQualityPeriodFigures } from "./agent-quality-types";
 
 /** How a failure kind shows: its name, what it means, its icon. */
@@ -41,9 +41,9 @@ export interface AgentQualityFailureKindSection {
  * `AGENT_QUALITY_FAILURE_KINDS`, unknown kinds last by name); inside a kind the lines keep the order they came in
  * (the most frequent first).
  */
-export const groupAgentQualityFailuresByKind = (failures: readonly AgentQualityFailureGroup[] | null | undefined): AgentQualityFailureKindSection[] => {
+export const groupAgentQualityFailuresByKind = (failures: AdminWireSet<AgentQualityFailureGroup> | null | undefined): AgentQualityFailureKindSection[] => {
   const sections = new Map<string, AgentQualityFailureKindSection>();
-  for (const group of failures ?? []) {
+  for (const group of wireElementsOf(failures)) {
     const kind = String(group.kind ?? "");
     const section = sections.get(kind) ?? { kind, count: 0, groups: [] };
     section.count += Math.max(0, wireNumberOf(group.count) ?? 0);

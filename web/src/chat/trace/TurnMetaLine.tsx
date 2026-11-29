@@ -87,14 +87,17 @@ export const TurnMetaLine = (props: TurnMetaLineProps) => {
       ) : null}
       {children}
       <span className={styles.metaGrow} />
-      <TraceLink href={contextHref} onClick={onOpenContext} linkComponent={linkComponent}>
-        <Icon name="code" pixelSize={13} />
-        {translateText("What the model saw")}
-      </TraceLink>
-      <TraceLink href={analysisHref} onClick={onOpenAnalysis} linkComponent={linkComponent}>
-        <Icon name="external" pixelSize={13} />
-        {translateText("Open in analysis")}
-      </TraceLink>
+      {/* the two links wrap as one unit, right-aligned: never one of them alone on a line */}
+      <span className={styles.metaLinks} data-testid="trace-turn-meta-links">
+        <TraceLink href={contextHref} onClick={onOpenContext} linkComponent={linkComponent}>
+          <Icon name="code" pixelSize={13} />
+          {translateText("What the model saw")}
+        </TraceLink>
+        <TraceLink href={analysisHref} onClick={onOpenAnalysis} linkComponent={linkComponent}>
+          <Icon name="external" pixelSize={13} />
+          {translateText("Open in analysis")}
+        </TraceLink>
+      </span>
     </div>
   );
 };

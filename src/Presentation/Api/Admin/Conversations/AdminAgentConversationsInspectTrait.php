@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Admin\Conversations;
 
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceFileChanges;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectFilters;
-use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabel;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabels;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectSegmentCounts;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentAIUsagePerBucket;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulation;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentPeriodCost;
@@ -14,7 +16,6 @@ use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectMetric;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectMetrics;
 use DDD\Domain\AI\Services\Conversations\ControlPanel\AgentControlPanelStatisticsService;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectScope;
-use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectSegmentCount;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceOptions;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\ControlPanel\AgentAdminReadCacheService;
@@ -149,11 +150,11 @@ trait AdminAgentConversationsInspectTrait
      * The application's labels of accounts named in an answer. The default supplies none.
      *
      * @param int[] $accountIds
-     * @return AgentInspectLabel[]
+     * @return AgentInspectLabels
      */
-    protected function findInspectAccountLabels(array $accountIds): array
+    protected function findInspectAccountLabels(array $accountIds): AgentInspectLabels
     {
-        return [];
+        return new AgentInspectLabels();
     }
 
     /**
@@ -161,11 +162,11 @@ trait AdminAgentConversationsInspectTrait
      * default supplies none.
      *
      * @param int[] $agentSpaceIds
-     * @return AgentInspectLabel[]
+     * @return AgentInspectLabels
      */
-    protected function findInspectAgentSpaceLabels(array $agentSpaceIds): array
+    protected function findInspectAgentSpaceLabels(array $agentSpaceIds): AgentInspectLabels
     {
-        return [];
+        return new AgentInspectLabels();
     }
 
     /**
@@ -199,7 +200,7 @@ trait AdminAgentConversationsInspectTrait
         $filters = $this->buildInspectFilters($requestDto, false);
         $inspectedConversations = $agentConversationInspectService->findInspectedConversations($filters, $requestDto->limit, $requestDto->offset);
         $responseDto = new AdminAgentConversationsGetResponseDto();
-        $responseDto->conversations = $inspectedConversations->conversations;
+        $responseDto->conversations = $inspectedConversations;
         $responseDto->hasMore = $inspectedConversations->hasMore;
         $responseDto->limit = $inspectedConversations->limit;
         $responseDto->offset = $inspectedConversations->offset;
@@ -271,10 +272,10 @@ trait AdminAgentConversationsInspectTrait
         $responseDto = new AdminAgentConversationGetResponseDto();
         $responseDto->header = $agentConversationInspectService->buildConversationHeader($conversation, true);
         if (isset($conversation->accountId)) {
-            $responseDto->accountLabel = $this->findInspectAccountLabels([$conversation->accountId])[0] ?? null;
+            $responseDto->accountLabel = $this->findInspectAccountLabels([$conversation->accountId])->first();
         }
         if (isset($conversation->agentSpaceId)) {
-            $responseDto->agentSpaceLabel = $this->findInspectAgentSpaceLabels([$conversation->agentSpaceId])[0] ?? null;
+            $responseDto->agentSpaceLabel = $this->findInspectAgentSpaceLabels([$conversation->agentSpaceId])->first();
         }
         return $responseDto;
     }
@@ -362,7 +363,11 @@ trait AdminAgentConversationsInspectTrait
         $this->throwForbiddenUnlessAgentInspectAllowed();
         $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
         $responseDto = new AdminAgentConversationFileChangesGetResponseDto();
-        $responseDto->fileChanges = $agentConversationInspectService->findFileChanges($conversation, $this->buildInspectTraceOptions()->isDebug(), true);
+        $agentTraceFileChanges = $agentConversationInspectService->findFileChanges($conversation, $this->buildInspectTraceOptions()->isDebug(), true);
+        $responseDto->fileChanges = new AgentTraceFileChanges();
+        foreach ($agentTraceFileChanges as $agentTraceFileChange) {
+            $responseDto->fileChanges->add($agentTraceFileChange);
+        }
         return $responseDto;
     }
 
@@ -781,14 +786,14 @@ trait AdminAgentConversationsInspectTrait
      *
      * @param AdminAgentConversationsGetRequestDto $requestDto
      * @param AgentConversationInspectService $agentConversationInspectService
-     * @return AgentInspectSegmentCount[]
+     * @return AgentInspectSegmentCounts
      * @throws BadRequestException
      * @throws DBALException
      */
     protected function findInspectSegmentCounts(
         AdminAgentConversationsGetRequestDto $requestDto,
         AgentConversationInspectService $agentConversationInspectService
-    ): array {
+    ): AgentInspectSegmentCounts {
         $listFilters = $this->buildInspectFilters($requestDto, false);
         // the segment and the order do not change a count: one cache entry serves every segment and order
         $listFilters->segment = AgentInspectFilters::SEGMENT_ALL;
@@ -797,7 +802,7 @@ trait AdminAgentConversationsInspectTrait
         /** @var AgentAdminReadCacheService $agentAdminReadCacheService */
         $agentAdminReadCacheService = DDDService::instance()->getService(AgentAdminReadCacheService::class);
         $cachedSegmentCounts = $this->findInspectMetricsCacheSeconds() > 0 ? $agentAdminReadCacheService->read($cacheKey) : null;
-        if (is_array($cachedSegmentCounts) && array_filter($cachedSegmentCounts, static fn (mixed $segmentCount): bool => !$segmentCount instanceof AgentInspectSegmentCount) === []) {
+        if ($cachedSegmentCounts instanceof AgentInspectSegmentCounts) {
             return $cachedSegmentCounts;
         }
         $segmentCounts = $agentConversationInspectService->countInspectedConversationsBySegment($listFilters);

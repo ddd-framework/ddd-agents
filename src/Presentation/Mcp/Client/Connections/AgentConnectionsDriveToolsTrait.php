@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
+use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
@@ -39,14 +40,14 @@ trait AgentConnectionsDriveToolsTrait
             // the number of a reference without its prefix (a provider id is never digits only)
             $itemId = 'external/' . $itemId;
         }
-        if (!preg_match('#^[a-z][a-z0-9_-]*/\d+$#i', $itemId)) {
+        if (!preg_match('#^[a-z][a-z0-9_-]*/\d+$#i', $itemId) && !str_starts_with($itemId, AgentDriveMount::MOUNTED_SPACES_FOLDER . '/')) {
             return;
         }
         /** @var AgentDriveStoresService $agentDriveStoresService */
         $agentDriveStoresService = DDDService::instance()->getService(AgentDriveStoresService::class);
         $agentConnectionItemReference = $agentDriveStoresService->resolveConnectionItemReference($itemId, $callProvenance);
         if ($agentConnectionItemReference === null) {
-            throw new AgentConnectionRefusedException(sprintf('"%s" names no item of a connected drive: pass the reference findFiles answered (external/<id>).', $itemId));
+            throw new AgentConnectionRefusedException(sprintf('"%s" names no item of a connected drive: pass the reference findFiles answered (external/<id>) or the path of a connected drive (drivespaces/<name>/…).', $itemId));
         }
         $requestDto->itemId = $agentConnectionItemReference->providerItemId;
         $requestDto->connection = (string)$agentConnectionItemReference->agentConnectionId;

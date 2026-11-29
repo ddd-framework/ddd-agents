@@ -137,8 +137,8 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         self::assertSame(self::OWNER_ACCOUNT_ID, $responseDto->driveRootReleases->first()->grantedByAccountId);
         self::assertSame([self::SPACE_A, self::SPACE_B], $responseDto->releasableAgentSpaceIds);
         self::assertSame([self::SPACE_A], $responseDto->connectionAgentSpaceIds, 'the space the connection itself is released to');
-        self::assertSame(['Space 13', 'Space 14'], $this->labelsOf($responseDto->agentSpaceLabels));
-        self::assertSame(['Person 4'], $this->labelsOf($responseDto->accountLabels));
+        self::assertSame(['Space 13', 'Space 14'], $this->labelsOf($responseDto->agentSpaceLabels->getElements()));
+        self::assertSame(['Person 4'], $this->labelsOf($responseDto->accountLabels->getElements()));
 
         $withoutEnded = $this->rootsRequest();
         $withoutEnded->includeRevoked = false;
@@ -164,7 +164,7 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         self::assertSame('1 roots lost at the provider.', $responseDto->note);
         self::assertSame(AgentConnectionDriveRoot::STATUS_LOST, $this->rootsByItemId($responseDto)['root-a']->status);
         self::assertNull($this->rootsByItemId($responseDto)['root-a']->revokedByAccountId, 'nobody revoked it');
-        self::assertSame(['Person 4'], $this->labelsOf($responseDto->accountLabels), 'the person who attached it is still named');
+        self::assertSame(['Person 4'], $this->labelsOf($responseDto->accountLabels->getElements()), 'the person who attached it is still named');
     }
 
     public function testTheSearchRouteAnswersFoldersAndSharedDrivesByNameAndRefusesAShortQuery(): void
@@ -188,7 +188,7 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         $responseDto = $this->controller->listAgentConnectionDriveRoots($this->rootsRequest());
         self::assertSame(AgentConnectionDriveRoot::RULE_KINDS, $responseDto->supportedRootKinds, 'a drive connection supports both rules');
         self::assertSame([], $responseDto->supportedSearchFilters);
-        self::assertSame([], $responseDto->driveRootRuleResolutions);
+        self::assertSame([], $responseDto->driveRootRuleResolutions->getElements());
 
         $this->controller->isDrive = false;
         $this->controller->supportedSearchFilters = [AdminAgentConnectionDriveItemsSearchGetRequestDto::FILTER_MODIFIED_FROM];
@@ -251,8 +251,8 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         self::assertSame(['ALL_SHARED_DRIVES'], $this->agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER_RULE));
         self::assertSame([], $this->agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER), 'no item line');
 
-        self::assertCount(1, $responseDto->driveRootRuleResolutions);
-        $ruleResolution = $responseDto->driveRootRuleResolutions[0];
+        self::assertCount(1, $responseDto->driveRootRuleResolutions->getElements());
+        $ruleResolution = $responseDto->driveRootRuleResolutions->getElements()[0];
         self::assertSame($ruleRoot->id, $ruleResolution->agentConnectionDriveRootId);
         self::assertSame(2, $ruleResolution->resolvedDriveCount, 'the two shared drives of the fake');
         self::assertSame(['drive-1', 'drive-2'], $this->itemIdsOf($ruleResolution->resolvedItems), 'by name');
@@ -273,7 +273,7 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         $responseDto = $this->controller->removeAgentConnectionDriveRoot($removeRequest);
         self::assertSame(AgentConnectionDriveRoot::STATUS_REVOKED, $this->driveReleasesService->findRuleRoot($this->agentConnection, AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES)?->status);
         self::assertSame([], $this->agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER_RULE));
-        self::assertSame([], $responseDto->driveRootRuleResolutions, 'an ended rule stands for nothing');
+        self::assertSame([], $responseDto->driveRootRuleResolutions->getElements(), 'an ended rule stands for nothing');
 
         $this->controller->addAgentConnectionDriveRoot($this->ruleRootPostRequest(AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES));
         self::assertSame($ruleRootId, $this->driveReleasesService->findRuleRoot($this->agentConnection, AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES)?->id, 'the same row again');
@@ -287,8 +287,8 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
 
         $this->driveReleasesService->inMemoryConnectionsService->releases = new AgentConnectionReleases();
         $responseDto = $this->controller->addAgentConnectionDriveRoot($wholeAccount);
-        self::assertSame(['root', 'drive-1', 'drive-2'], $this->itemIdsOf($responseDto->driveRootRuleResolutions[0]->resolvedItems), 'My Drive first');
-        self::assertSame(2, $responseDto->driveRootRuleResolutions[0]->resolvedDriveCount, 'shared drives only');
+        self::assertSame(['root', 'drive-1', 'drive-2'], $this->itemIdsOf($responseDto->driveRootRuleResolutions->getElements()[0]->resolvedItems), 'My Drive first');
+        self::assertSame(2, $responseDto->driveRootRuleResolutions->getElements()[0]->resolvedDriveCount, 'shared drives only');
 
         $settingsRequest = new AdminAgentConnectionSettingsPostRequestDto();
         $settingsRequest->connectionId = self::CONNECTION_ID;

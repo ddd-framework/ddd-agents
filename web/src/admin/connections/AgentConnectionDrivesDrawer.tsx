@@ -593,11 +593,11 @@ export const AgentConnectionDrivesDrawer = ({
       releases: wireElementsOf(query.currentData?.driveRootReleases),
       releasableAgentSpaceIds: query.currentData?.releasableAgentSpaceIds ?? [],
       connectionAgentSpaceIds: query.currentData?.connectionAgentSpaceIds ?? [],
-      agentSpaceLabels: query.currentData?.agentSpaceLabels ?? [],
+      agentSpaceLabels: wireElementsOf(query.currentData?.agentSpaceLabels),
     }),
     [query.currentData],
   );
-  const accountLabels = query.currentData?.accountLabels ?? null;
+  const accountLabels = query.currentData?.accountLabels == null ? null : wireElementsOf(query.currentData.accountLabels);
   const canManage = connection !== null && canManageAgentConnection(connection, viewer);
   const isAgentOwned = connection?.ownership === "AGENT_OWNED";
   const releaseTargets = useMemo(() => (connection === null ? [] : agentConnectionDriveReleaseTargetsOf(connection, connections, viewer)), [connection, connections, viewer]);

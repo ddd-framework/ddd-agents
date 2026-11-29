@@ -10,6 +10,7 @@ use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaces;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentControlPanelRange;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentControlPanelSpace;
+use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentControlPanelSpaces;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -39,14 +40,14 @@ class AgentControlPanelSpacesService extends Service
      * @param AgentConversationPopulation|null $agentConversationPopulation whose conversations count; null = the
      *                                                                      environment of the process without
      *                                                                      evaluation runs
-     * @return AgentControlPanelSpace[]
+     * @return AgentControlPanelSpaces
      * @throws \Doctrine\DBAL\Exception
      */
     public function findSpacesWithConversationCounts(
         AgentControlPanelRange $agentControlPanelRange,
         int $limit = 100,
         ?AgentConversationPopulation $agentConversationPopulation = null
-    ): array {
+    ): AgentControlPanelSpaces {
         $tableName = DBAIConversationModel::getTableName();
         /** @var AgentConversationPopulationService $agentConversationPopulationService */
         $agentConversationPopulationService = DDDService::instance()->getService(AgentConversationPopulationService::class);
@@ -65,7 +66,7 @@ class AgentControlPanelSpacesService extends Service
                 'to' => $agentControlPanelRange->to->format('Y-m-d H:i:s'),
             ] + $populationScope->getSqlParameters()
         );
-        $agentControlPanelSpaces = [];
+        $agentControlPanelSpaces = new AgentControlPanelSpaces();
         foreach ($countRows as $countRow) {
             $agentControlPanelSpace = new AgentControlPanelSpace();
             $agentControlPanelSpace->agentSpaceId = $countRow['agentSpaceId'] === null ? null : (int)$countRow['agentSpaceId'];
@@ -74,7 +75,7 @@ class AgentControlPanelSpacesService extends Service
             $agentControlPanelSpace->conversationCount = (int)$countRow['conversationCount'];
             $newestConversationAt = $countRow['newestConversationAt'] ?? null;
             $agentControlPanelSpace->newestConversationAt = $newestConversationAt === null ? null : new DateTime(substr((string)$newestConversationAt, 0, 19));
-            $agentControlPanelSpaces[] = $agentControlPanelSpace;
+            $agentControlPanelSpaces->add($agentControlPanelSpace);
         }
         return $agentControlPanelSpaces;
     }
@@ -82,23 +83,19 @@ class AgentControlPanelSpacesService extends Service
     /**
      * The spaces of the given rows, read under the caller's rights in one read.
      *
-     * @param AgentControlPanelSpace[] $agentControlPanelSpaces
-     * @return array<int, AgentSpace> space id => space; a space the caller may not read is missing
+     * @param AgentControlPanelSpaces $agentControlPanelSpaces
+     * @return AgentSpaces the spaces, found by id with {@see self::findAgentSpaceOfId()}; a space the caller may not
+     *                     read is missing
      * @throws BadRequestException
      * @throws InternalErrorException
      * @throws InvalidArgumentException
      * @throws ReflectionException
      */
-    public function findAgentSpacesOfRows(array $agentControlPanelSpaces): array
+    public function findAgentSpacesOfRows(AgentControlPanelSpaces $agentControlPanelSpaces): AgentSpaces
     {
-        $agentSpaceIds = [];
-        foreach ($agentControlPanelSpaces as $agentControlPanelSpace) {
-            if ($agentControlPanelSpace->agentSpaceId !== null) {
-                $agentSpaceIds[] = $agentControlPanelSpace->agentSpaceId;
-            }
-        }
+        $agentSpaceIds = $agentControlPanelSpaces->getAgentSpaceIds();
         if ($agentSpaceIds === []) {
-            return [];
+            return AgentSpaces::newInstance();
         }
         $repoClass = AgentSpaces::getRepoClassInstance();
         $queryBuilder = $repoClass::createQueryBuilder();
@@ -107,10 +104,25 @@ class AgentControlPanelSpacesService extends Service
         $queryBuilder->andWhere("{$baseModelAlias}.id IN (:agentSpaceIds)")
             ->setParameter('agentSpaceIds', $agentSpaceIds)
             ->setMaxResults(count($agentSpaceIds));
-        $agentSpacesById = [];
-        foreach ($repoClass->find($queryBuilder, false)?->getElements() ?? [] as $agentSpace) {
-            $agentSpacesById[$agentSpace->id] = $agentSpace;
+        $agentSpaces = $repoClass->find($queryBuilder, false);
+        return $agentSpaces instanceof AgentSpaces ? $agentSpaces : AgentSpaces::newInstance();
+    }
+
+    /**
+     * The space of the given id among the read spaces. Matched by id, not by unique key: an application subclasses
+     * AgentSpace, and a key built through the package class never finds an element of the application's class.
+     *
+     * @param AgentSpaces $agentSpaces
+     * @param int $agentSpaceId
+     * @return AgentSpace|null null when the caller may not read the space
+     */
+    public function findAgentSpaceOfId(AgentSpaces $agentSpaces, int $agentSpaceId): ?AgentSpace
+    {
+        foreach ($agentSpaces->getElements() as $agentSpace) {
+            if (($agentSpace->id ?? null) === $agentSpaceId) {
+                return $agentSpace;
+            }
         }
-        return $agentSpacesById;
+        return null;
     }
 }

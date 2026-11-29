@@ -4,20 +4,21 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Skills\Catalog;
 
-use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Domain\Base\Entities\ObjectSet;
 
 /**
  * How often each skill was asked for in a period, counted from the stored calls of the skill-loading tool: the loads
  * the MODEL asked for. A skill a purpose preloads, a skill preloaded by a decision and a skill loaded through a
- * widget search write no such call and are not counted.
+ * widget search write no such call and are not counted. The elements are the skills, the most loaded first.
  *
  * @phpstan-consistent-constructor
+ * @property AISkillCatalogSkillLoadCount[] $elements
+ * @method AISkillCatalogSkillLoadCount[] getElements()
+ * @method AISkillCatalogSkillLoadCount|null first()
+ * @method AISkillCatalogSkillLoadCount|null getByUniqueKey(string $uniqueKey)
  */
-class AISkillCatalogSkillLoadCounts extends ValueObject
+class AISkillCatalogSkillLoadCounts extends ObjectSet
 {
-    /** @var AISkillCatalogSkillLoadCount[] The skills, the most loaded first */
-    public array $skillLoadCounts = [];
-
     /** @var int The calls of the skill-loading tool that were counted */
     public int $countedCallCount = 0;
 
@@ -61,7 +62,7 @@ class AISkillCatalogSkillLoadCounts extends ValueObject
             $skillLoadCount = new AISkillCatalogSkillLoadCount();
             $skillLoadCount->skillName = (string)$skillName;
             $skillLoadCount->loadCount = $loadCount;
-            $skillLoadCounts->skillLoadCounts[] = $skillLoadCount;
+            $skillLoadCounts->add($skillLoadCount);
         }
         return $skillLoadCounts;
     }

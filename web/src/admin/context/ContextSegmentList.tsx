@@ -9,6 +9,7 @@ import { parseJsonContainer } from "../blocks/json-tree";
 import { JsonTree } from "../blocks/JsonTree";
 import { TokenFigure } from "../blocks/TokenFigure";
 import type { AgentContextSegmentView } from "./context-composition-grouping";
+import { translateAgentContextSegmentLabel } from "./context-segment-label-texts";
 import { agentContextSegmentVariantsOf } from "./context-segment-labels";
 
 /** How many segments the list draws before "Show more" (a whole context can hold hundreds of messages). */
@@ -68,7 +69,7 @@ export const ContextSegmentList = ({ segments, view, renderMarkdown, className }
             <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-2">
               <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium">
                 <span aria-hidden className={cn("size-2.5 shrink-0 rounded-[3px]", segmentView.colorClassName)} />
-                <span className="min-w-0 break-words">{segmentView.label}</span>
+                <span className="min-w-0 break-words">{translateAgentContextSegmentLabel(segmentView.segment, t)}</span>
               </span>
               <TokenFigure value={segmentView.tokenCount} isEstimate={segmentView.isEstimate} suffix={t("tokens")} className="text-xs" />
               {typeof segmentView.segment.sourceMessageIndex === "number" && (

@@ -26,6 +26,12 @@ class AgentInspectTouchedFile extends ValueObject
     /** @var int Lines removed over all changes */
     public int $linesRemoved = 0;
 
-    /** @var AgentTraceFileChange[] The changes of the file, oldest first */
-    public array $history = [];
+    /** @var AgentTraceFileChanges The changes of the file, oldest first */
+    public AgentTraceFileChanges $history;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->history = new AgentTraceFileChanges();
+    }
 }

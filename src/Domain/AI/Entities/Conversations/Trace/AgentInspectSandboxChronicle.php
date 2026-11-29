@@ -16,11 +16,11 @@ class AgentInspectSandboxChronicle extends ValueObject
     /** @var int|null The conversation */
     public ?int $aiConversationId = null;
 
-    /** @var AgentInspectSandboxChronicleEntry[] Commands and file changes, oldest first */
-    public array $entries = [];
+    /** @var AgentInspectSandboxChronicleEntries Commands and file changes, oldest first */
+    public AgentInspectSandboxChronicleEntries $entries;
 
-    /** @var AgentInspectTouchedMount[] The touched files by mount */
-    public array $mounts = [];
+    /** @var AgentInspectTouchedMounts The touched files by mount */
+    public AgentInspectTouchedMounts $mounts;
 
     /** @var int Shell commands */
     public int $commandCount = 0;
@@ -33,4 +33,11 @@ class AgentInspectSandboxChronicle extends ValueObject
 
     /** @var int Lines removed over all file changes */
     public int $linesRemoved = 0;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->entries = new AgentInspectSandboxChronicleEntries();
+        $this->mounts = new AgentInspectTouchedMounts();
+    }
 }

@@ -25,22 +25,4 @@ class AIConversationFileChanges extends EntitySet
     // The flat getService() resolver would look under the domain's `Services` namespace; the service lives under
     // Services\Conversations\FileChanges\, so it is pinned explicitly.
     public const string SERVICE_NAME = AIConversationFileChangesService::class;
-
-    /**
-     * The changes grouped by the tool-call row that made them (rows without one are left out).
-     *
-     * @return array<int, AIConversationFileChange[]>
-     */
-    public function groupByToolCallMessageId(): array
-    {
-        $fileChangesByMessageId = [];
-        foreach ($this->getElements() as $fileChange) {
-            $aiConversationMessageId = $fileChange->aiConversationMessageId ?? null;
-            if ($aiConversationMessageId === null) {
-                continue;
-            }
-            $fileChangesByMessageId[$aiConversationMessageId][] = $fileChange;
-        }
-        return $fileChangesByMessageId;
-    }
 }

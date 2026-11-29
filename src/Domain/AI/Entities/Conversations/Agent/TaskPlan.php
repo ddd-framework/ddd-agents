@@ -494,6 +494,30 @@ class TaskPlan extends ValueObject
         return $topLevelItemKeys;
     }
 
+    /**
+     * The top-level items (those {@see getTopLevelItemKeys()} counts) per state as the plan line shows them: blocked
+     * when the item renders blocked (its own status or its blocker's), open while it is open, else done (done, does not
+     * apply, or a container whose subtasks are all closed). The three counts add up to the top-level item count, so a
+     * progress "4 of 5 done · 1 blocked" never counts a blocked item as done. Pure.
+     */
+    public function countTopLevelItemsByStatus(): TaskPlanItemStatusCounts
+    {
+        $taskPlanItemStatusCounts = new TaskPlanItemStatusCounts();
+        foreach ($this->items?->getElements() ?? [] as $taskPlanItem) {
+            if ($taskPlanItem->key === null || $taskPlanItem->key === '') {
+                continue;
+            }
+            if ($taskPlanItem->rendersAsBlockedOnPlanLine()) {
+                $taskPlanItemStatusCounts->blocked++;
+            } elseif ($taskPlanItem->isOpen()) {
+                $taskPlanItemStatusCounts->open++;
+            } else {
+                $taskPlanItemStatusCounts->done++;
+            }
+        }
+        return $taskPlanItemStatusCounts;
+    }
+
     /** The first top-level item's text as a fallback title. */
     protected function deriveTitleFromItems(): ?string
     {

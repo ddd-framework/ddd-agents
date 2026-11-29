@@ -384,11 +384,13 @@ export interface AgentConnectionDriveRootsResponse {
   releasableAgentSpaceIds?: number[] | null;
   /** The agent spaces the connection itself is shared with (what a root follows while it is not restricted). */
   connectionAgentSpaceIds?: number[] | null;
-  agentSpaceLabels?: AgentConnectionDriveLabel[] | null;
-  accountLabels?: AgentConnectionDriveLabel[] | null;
+  /** `AgentInspectLabels`, an object set; read through `wireElementsOf`. */
+  agentSpaceLabels?: AdminWireSet<AgentConnectionDriveLabel> | null;
+  /** `AgentInspectLabels`, an object set; read through `wireElementsOf`. */
+  accountLabels?: AdminWireSet<AgentConnectionDriveLabel> | null;
   driveItems?: AgentConnectionDriveItemsPage | null;
   /** Per active rule root what it covers now. */
-  driveRootRuleResolutions?: AgentConnectionDriveRootRuleResolution[] | null;
+  driveRootRuleResolutions?: AdminWireSet<AgentConnectionDriveRootRuleResolution> | null;
   /** The rule kinds a root of this connection may be added as; absent or empty = single folders and shared drives only. */
   supportedRootKinds?: string[] | null;
   /** The filters the item search of this connection applies (`AgentConnectionDriveSearchFilterName`); a filter not listed is refused. */

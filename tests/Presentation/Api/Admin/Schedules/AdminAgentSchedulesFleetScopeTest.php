@@ -83,10 +83,10 @@ class AdminAgentSchedulesFleetScopeTest extends IntegrationTestCase
         $responseDto = $this->controller->listAgentSchedules($this->buildListRequest($scope));
 
         self::assertSame('own', $responseDto->scope);
-        self::assertSame([self::OWN_SCHEDULE_ID], $this->readScheduleIds($responseDto->items));
+        self::assertSame([self::OWN_SCHEDULE_ID], $this->readScheduleIds($responseDto->items->getElements()));
         self::assertSame(self::SIGNED_IN_ACCOUNT_ID, $this->administrationService->scriptedSchedulesService->listReadArguments['accountId'] ?? null);
-        self::assertSame(self::SIGNED_IN_ACCOUNT_ID, $responseDto->items[0]->ownerAccountId);
-        self::assertNull($responseDto->items[0]->ownerAccountLabel, 'the own list names no owner');
+        self::assertSame(self::SIGNED_IN_ACCOUNT_ID, $responseDto->items->getElements()[0]->ownerAccountId);
+        self::assertNull($responseDto->items->getElements()[0]->ownerAccountLabel, 'the own list names no owner');
         self::assertSame(0, $this->controller->ownerLabelReads);
     }
 
@@ -97,7 +97,7 @@ class AdminAgentSchedulesFleetScopeTest extends IntegrationTestCase
         $responseDto = $this->controller->listAgentSchedules($this->buildListRequest(null));
 
         self::assertSame('own', $responseDto->scope);
-        self::assertSame([self::OWN_SCHEDULE_ID], $this->readScheduleIds($responseDto->items));
+        self::assertSame([self::OWN_SCHEDULE_ID], $this->readScheduleIds($responseDto->items->getElements()));
     }
 
     public function testAScopeThatIsNoScopeIsABadRequest(): void
@@ -116,13 +116,13 @@ class AdminAgentSchedulesFleetScopeTest extends IntegrationTestCase
         $responseDto = $this->controller->listAgentSchedules($this->buildListRequest('all'));
 
         self::assertSame('all', $responseDto->scope);
-        self::assertSame([self::OWN_SCHEDULE_ID, self::FOREIGN_SCHEDULE_ID], $this->readScheduleIds($responseDto->items));
+        self::assertSame([self::OWN_SCHEDULE_ID, self::FOREIGN_SCHEDULE_ID], $this->readScheduleIds($responseDto->items->getElements()));
         self::assertNull($this->administrationService->scriptedSchedulesService->listReadArguments['accountId'] ?? null);
         self::assertSame([self::SIGNED_IN_ACCOUNT_ID, self::OTHER_ACCOUNT_ID], $this->controller->ownerAccountIdsAsked, 'the owners are named in one call');
         self::assertSame(1, $this->controller->ownerLabelReads);
         self::assertSame(
             [[self::SIGNED_IN_ACCOUNT_ID, null], [self::OTHER_ACCOUNT_ID, 'Ada Example']],
-            [[$responseDto->items[0]->ownerAccountId, $responseDto->items[0]->ownerAccountLabel], [$responseDto->items[1]->ownerAccountId, $responseDto->items[1]->ownerAccountLabel]],
+            [[$responseDto->items->getElements()[0]->ownerAccountId, $responseDto->items->getElements()[0]->ownerAccountLabel], [$responseDto->items->getElements()[1]->ownerAccountId, $responseDto->items->getElements()[1]->ownerAccountLabel]],
             'an owner the application does not name keeps its id only'
         );
     }

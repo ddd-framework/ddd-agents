@@ -72,10 +72,10 @@ class AgentFileTransfersService extends Service
                 $this->addPart($agentFileTransferPlan, $sourcePath, $targetPath->pathInMount);
             }
         }
-        if (count($agentFileTransferPlan->parts) > static::MAXIMUM_INLINE_PARTS) {
+        if ($agentFileTransferPlan->parts->count() > static::MAXIMUM_INLINE_PARTS) {
             throw new BadRequestException(sprintf(
                 'These are %d files; one copy takes at most %d. Copy fewer items or a smaller folder per call.',
-                count($agentFileTransferPlan->parts),
+                $agentFileTransferPlan->parts->count(),
                 static::MAXIMUM_INLINE_PARTS
             ));
         }
@@ -96,8 +96,8 @@ class AgentFileTransfersService extends Service
         $agentDriveSaveResult = new AgentDriveSaveResult();
         $agentDriveSaveResult->savedFiles = new AgentDriveFiles();
         $agentDriveSaveResult->refusedLines = $agentFileTransferPlan->refusedLines;
-        foreach ($agentFileTransferPlan->groupSourcePathsByTargetFolder() as $targetFolderPath => $sourcePaths) {
-            $folderResult = $agentDriveStore->saveDriveFiles($callProvenance, $sourcePaths, $targetPath->agentDriveMount, (string)$targetFolderPath);
+        foreach ($agentFileTransferPlan->groupSourcePathsByTargetFolder()->getElements() as $agentFileTransferFolder) {
+            $folderResult = $agentDriveStore->saveDriveFiles($callProvenance, $agentFileTransferFolder->sourcePaths->getElements(), $targetPath->agentDriveMount, $agentFileTransferFolder->targetFolderPath);
             foreach (($folderResult->savedFiles ?? new AgentDriveFiles())->getElements() as $savedFile) {
                 $agentDriveSaveResult->savedFiles->add($savedFile);
             }
@@ -170,7 +170,7 @@ class AgentFileTransfersService extends Service
                     continue;
                 }
                 $this->addPart($agentFileTransferPlan, $childPath, $targetFolderPath);
-                if (count($agentFileTransferPlan->parts) > static::MAXIMUM_INLINE_PARTS) {
+                if ($agentFileTransferPlan->parts->count() > static::MAXIMUM_INLINE_PARTS) {
                     // the cap is passed: the plan is refused as a whole, no need to list further
                     return;
                 }
@@ -184,6 +184,6 @@ class AgentFileTransfersService extends Service
         $agentFileTransferPart = new AgentFileTransferPart();
         $agentFileTransferPart->sourcePath = $sourcePath;
         $agentFileTransferPart->targetFolderPath = trim($targetFolderPath, '/');
-        $agentFileTransferPlan->parts[] = $agentFileTransferPart;
+        $agentFileTransferPlan->parts->add($agentFileTransferPart);
     }
 }

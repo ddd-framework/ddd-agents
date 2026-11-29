@@ -25,10 +25,12 @@ import {
   countFilteredSkills,
   type FilteredSkillTreeRow,
   filterSkillTreeRows,
+  groupSkillTreeRowsByArea,
   findSkillToolLocations,
   skillLoadCountsByNameOf,
 } from "./skill-catalog-tree";
 import { SKILL_ROW_GRID_CLASS_NAME, SKILL_ROW_WITH_LOADS_GRID_CLASS_NAME, SkillTreeRowView } from "./SkillTreeRowView";
+import { describeSkillPurposeText } from "./skill-purpose-texts";
 import { SkillPurposesPanel } from "./SkillPurposesPanel";
 import { ToolSchemaDrawer } from "./ToolSchemaDrawer";
 
@@ -57,6 +59,12 @@ export interface AgentSkillCatalogScreenProps {
    * a field the host leaves out shows as the server sent it. Already translated.
    */
   describeSkillGroup?: (group: AgentSkillCatalogNamespaceGroup) => { name?: string; shortDescription?: string; description?: string } | null;
+  /**
+   * The host's description of a purpose it registered (its purpose files are English, written for the model), for the
+   * purpose-bound skills and the purposes section; null or empty: the package's words for its own purposes, else the
+   * server's. Already translated.
+   */
+  describeSkillPurpose?: (purposeName: string) => string | null | undefined;
 }
 
 /** The kinds of namespace group (`AISkillCatalogNamespaceGroup::kind`), as a badge. */
@@ -269,10 +277,25 @@ interface SkillGroupCardProps {
   selectedToolName: string | null;
   /** The loads of the period by skill name; `null` = no loads column. */
   loadCountBySkillName: ReadonlyMap<string, number> | null;
+  /** Set: the rows are listed by area under a subheading each, the areas taken after this group name as a prefix. */
+  areaGroupName?: string;
 }
 
-const SkillGroupCard = ({ sectionKey, heading, summary, details, group, rows, isOpen, onToggle, openSkillKeys, onToggleSkill, onSelectTool, selectedToolName, loadCountBySkillName }: SkillGroupCardProps) => {
+const SkillGroupCard = ({ sectionKey, heading, summary, details, group, rows, isOpen, onToggle, openSkillKeys, onToggleSkill, onSelectTool, selectedToolName, loadCountBySkillName, areaGroupName }: SkillGroupCardProps) => {
   const { t } = useTranslate();
+  const areaSections = useMemo(() => (areaGroupName === undefined ? null : groupSkillTreeRowsByArea(rows, areaGroupName)), [rows, areaGroupName]);
+  const renderRow = (row: FilteredSkillTreeRow) => (
+    <SkillTreeRowView
+      key={row.skill.skill.name}
+      row={row}
+      sectionKey={sectionKey}
+      openSkillKeys={openSkillKeys}
+      onToggleSkill={onToggleSkill}
+      onSelectTool={onSelectTool}
+      selectedToolName={selectedToolName}
+      loadCountBySkillName={loadCountBySkillName}
+    />
+  );
   const contentId = `skill-group-${sectionKey.replace(/[^A-Za-z0-9_-]/g, "-")}`;
   return (
     <Card data-slot="skill-group" data-group={sectionKey} className="gap-0 py-0">
@@ -310,20 +333,16 @@ const SkillGroupCard = ({ sectionKey, heading, summary, details, group, rows, is
                 <span className="text-right">{t("Tools", { context: "skill-catalog" })}</span>
                 {loadCountBySkillName !== null && <span className="hidden text-right md:block">{t("Loads", { context: "skill-catalog" })}</span>}
               </div>
-              <ul className="divide-y divide-border">
-                {rows.map((row) => (
-                  <SkillTreeRowView
-                    key={row.skill.skill.name}
-                    row={row}
-                    sectionKey={sectionKey}
-                    openSkillKeys={openSkillKeys}
-                    onToggleSkill={onToggleSkill}
-                    onSelectTool={onSelectTool}
-                    selectedToolName={selectedToolName}
-                    loadCountBySkillName={loadCountBySkillName}
-                  />
-                ))}
-              </ul>
+              {areaSections === null ? (
+                <ul className="divide-y divide-border">{rows.map(renderRow)}</ul>
+              ) : (
+                areaSections.map((areaSection) => (
+                  <div key={areaSection.area} data-slot="skill-area" data-area={areaSection.area} className="pt-2 first:pt-0">
+                    <h3 className="border-b border-border px-2 pb-1 text-xs font-semibold text-muted-foreground">{areaSection.area}</h3>
+                    <ul className="divide-y divide-border">{areaSection.rows.map(renderRow)}</ul>
+                  </div>
+                ))
+              )}
             </>
           )}
         </div>
@@ -365,6 +384,7 @@ export const AgentSkillCatalogScreen = ({
   renderMarkdown,
   urlStateAdapter,
   describeSkillGroup,
+  describeSkillPurpose,
 }: AgentSkillCatalogScreenProps) => {
   const { t } = useTranslate();
   const memory = useMemoryUrlState();
@@ -453,7 +473,7 @@ export const AgentSkillCatalogScreen = ({
       <div data-slot="agent-skill-catalog-screen" data-section="purposes" className="space-y-4">
         {header}
         {sectionBar}
-        <SkillPurposesPanel api={api} period={period} />
+        <SkillPurposesPanel api={api} period={period} describeSkillPurpose={describeSkillPurpose} />
       </div>
     );
   }
@@ -581,6 +601,7 @@ export const AgentSkillCatalogScreen = ({
                 rows={section.filteredRows}
                 isOpen={isSearching || openSectionKeys.has(section.key)}
                 onToggle={() => setOpenSectionKeys((keys) => toggleKey(keys, section.key))}
+                areaGroupName={section.group.name}
                 {...groupCardProps}
               />
             );
@@ -611,7 +632,7 @@ export const AgentSkillCatalogScreen = ({
                     {section.group.isDefined === false && <Badge variant="destructive">{t("no purpose definition")}</Badge>}
                   </>
                 }
-                summary={section.group.description}
+                summary={describeSkillPurposeText(section.group.purposeName, section.group.description, t, describeSkillPurpose)}
                 details={
                   <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5">
                     <dt>{t("Preloads")}</dt>

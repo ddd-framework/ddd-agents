@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Drives\AgentDriveFindAnswer;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFindRequest;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMounts;
+use DDD\Domain\AI\Entities\Drives\AgentDrivePlaceLine;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
@@ -32,13 +33,13 @@ class AgentDriveFindService extends Service
     public const string CONTINUATION_START = '';
 
     /**
-     * @param AgentDriveMount[] $searchedMounts the mounts to search, in order (every mount, or the one `in` names)
+     * @param AgentDriveMounts $searchedMounts the mounts to search, in order (every mount, or the one `in` names)
      * @throws BadRequestException a continuation that is not one of findFiles
      */
     public function findAcrossMounts(
         AgentDriveStoresService $agentDriveStoresService,
         AgentToolCallProvenance $callProvenance,
-        array $searchedMounts,
+        AgentDriveMounts $searchedMounts,
         AgentDriveFindRequest $agentDriveFindRequest,
         ?string $continuation
     ): AgentDriveFindAnswer {
@@ -47,7 +48,7 @@ class AgentDriveFindService extends Service
         $continuationByMountKey = $continuation !== null && $continuation !== '' ? static::decodeContinuation($continuation) : null;
         $nextContinuationByMountKey = [];
         $placesWithoutSearch = [];
-        foreach ($searchedMounts as $agentDriveMount) {
+        foreach ($searchedMounts->getElements() as $agentDriveMount) {
             $mountKey = $agentDriveMount->uniqueKey();
             $placeContinuation = $continuationByMountKey !== null ? ($continuationByMountKey[$mountKey] ?? static::CONTINUATION_DONE) : static::CONTINUATION_START;
             if ($placeContinuation === static::CONTINUATION_DONE) {
@@ -73,12 +74,16 @@ class AgentDriveFindService extends Service
                 $agentDriveFindAnswer->notes[] = sprintf('%s: %s', $this->describePlace($agentDriveMount), $refused->getMessage());
                 continue;
             }
+            if ($agentDriveFindResult->placeLine !== '' && !$agentDriveMount->isOwnDrive) {
+                $agentDrivePlaceLine = AgentDrivePlaceLine::of(rtrim($agentDriveMount->getPathPrefix(), '/'), $agentDriveFindResult->placeLine);
+                $agentDriveFindAnswer->placeLines->add($agentDrivePlaceLine);
+            }
             $hits = $agentDriveFindResult->agentDriveFiles->getElements();
             if ($hits !== []) {
                 $agentDriveFindAnswer->lines[] = '## ' . ($agentDriveFindResult->placeLine !== '' ? $agentDriveFindResult->placeLine : $this->describePlace($agentDriveMount));
                 foreach (array_slice($hits, 0, $remaining) as $agentDriveFile) {
                     $agentDriveFindAnswer->lines[] = '- ' . $agentDriveFile->buildLlmLine();
-                    $agentDriveFindAnswer->hits[] = $agentDriveFile;
+                    $agentDriveFindAnswer->hits->add($agentDriveFile);
                     $agentDriveFindAnswer->hitCount++;
                 }
             }
@@ -101,15 +106,15 @@ class AgentDriveFindService extends Service
 
     /**
      * The mounts a search covers: every mount, or the mount of `in` alone.
-     *
-     * @return AgentDriveMount[]
      */
-    public function findSearchedMounts(AgentDriveMounts $agentDriveMounts, ?AgentDriveMount $inMount): array
+    public function findSearchedMounts(AgentDriveMounts $agentDriveMounts, ?AgentDriveMount $inMount): AgentDriveMounts
     {
-        if ($inMount !== null) {
-            return [$inMount];
+        if ($inMount === null) {
+            return $agentDriveMounts;
         }
-        return array_values($agentDriveMounts->getElements());
+        $searchedMounts = new AgentDriveMounts();
+        $searchedMounts->add($inMount);
+        return $searchedMounts;
     }
 
     protected function describePlace(AgentDriveMount $agentDriveMount): string

@@ -4,19 +4,29 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Trace;
 
-use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatch;
+use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatches;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationResumeCondition;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\DelegateTool;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
+use DDD\Domain\AI\Services\Conversations\RunReports\AIConversationRunReportService;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChange;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRun;
 use DDD\Domain\AI\Entities\Conversations\Messages\RequestSnapshot;
-use DDD\Domain\AI\Entities\Conversations\CostSummaries\AIConversationCostRow;
+use DDD\Domain\AI\Entities\Conversations\CostSummaries\AIConversationCostRows;
+use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChanges;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectConversationHeader;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectDelegationBatch;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectWaitingWindows;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectSegmentCounts;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectSandboxChronicleEntries;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectTouchedMounts;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceCompactions;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceFileChanges;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceSubAgents;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectDelegationTree;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectedConversation;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulation;
@@ -37,7 +47,6 @@ use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceCompaction;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceFileChange;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceMessage;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceOptions;
-use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceSubAgent;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTurnTraces;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlocks;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
@@ -139,7 +148,7 @@ class AgentConversationInspectService extends Service
             $agentInspectedConversation->lastActivityAt = $this->parseDatabaseDateTime($conversationRow['lastActivityAt']);
             $agentInspectedConversation->runHeartbeatAt = $this->parseDatabaseDateTime($conversationRow['runHeartbeatAt']);
             $agentInspectedConversationById[$agentInspectedConversation->aiConversationId] = $agentInspectedConversation;
-            $agentInspectedConversations->conversations[] = $agentInspectedConversation;
+            $agentInspectedConversations->add($agentInspectedConversation);
         }
 
         $aggregateStatement = $this->buildInspectedConversationsAggregateStatement(array_keys($agentInspectedConversationById), $filters->listsSubAgentConversations(), $sqlDialect);
@@ -315,18 +324,19 @@ class AgentConversationInspectService extends Service
      * order are ignored). One COUNT per segment; a segment's count is what its list would page through.
      *
      * @param AgentInspectFilters $filters the filters, already narrowed to what the caller may read
-     * @return AgentInspectSegmentCount[] in the order of {@see AgentInspectFilters::SEGMENTS}
+     * @return AgentInspectSegmentCounts in the order of {@see AgentInspectFilters::SEGMENTS}
      * @throws DBALException
      */
-    public function countInspectedConversationsBySegment(AgentInspectFilters $filters): array
+    public function countInspectedConversationsBySegment(AgentInspectFilters $filters): AgentInspectSegmentCounts
     {
         $connection = EntityManagerFactory::getInstance()->getConnection();
         $sqlDialect = EntityManagerFactory::getDialect();
-        $segmentCounts = [];
+        $segmentCounts = new AgentInspectSegmentCounts();
         foreach (AgentInspectFilters::SEGMENTS as $segment) {
             $countStatement = $this->buildSegmentCountStatement($filters, $segment, $sqlDialect);
             $conversationCount = (int)$connection->fetchOne($countStatement->sql, $countStatement->parameters, $countStatement->parameterTypes);
-            $segmentCounts[] = AgentInspectSegmentCount::of($segment, $conversationCount);
+            $agentInspectSegmentCount = AgentInspectSegmentCount::of($segment, $conversationCount);
+            $segmentCounts->add($agentInspectSegmentCount);
         }
         return $segmentCounts;
     }
@@ -833,7 +843,7 @@ class AgentConversationInspectService extends Service
             $this->loadMessagesAndCompactionNodes($conversation);
             /** @var AIConversationsService $conversationsService */
             $conversationsService = DDDService::instance()->getService(AIConversationsService::class);
-            $treeCostRows = isset($conversation->id) ? $conversationsService->findConversationTreeCostRows($conversation->getTreeRootConversationId())->getElements() : [];
+            $treeCostRows = isset($conversation->id) ? $conversationsService->findConversationTreeCostRows($conversation->getTreeRootConversationId()) : new AIConversationCostRows();
             $compactionThreshold = $conversation->buildCompactionThresholdBreakdown();
         } finally {
             $this->endRead($liftRights);
@@ -863,8 +873,12 @@ class AgentConversationInspectService extends Service
         // the tree: when the conversation is a sub-agent's, the figures are those of its own row
         $isRoot = !isset($conversation->rootConversationId);
         $ownConversationId = (int)($conversation->id ?? 0);
-        $rowsOfConversation = ($conversation->messages ?? null)?->getRowsSortedByIndex() ?? [];
-        foreach ($treeCostRows as $treeCostRow) {
+        $rowsOfConversation = AIConversationMessages::newInstance();
+        $rowsOfConversation->setAddAsChild(false);
+        foreach (($conversation->messages ?? null)?->getRowsSortedByIndex() ?? [] as $rowOfConversation) {
+            $rowsOfConversation->add($rowOfConversation);
+        }
+        foreach ($treeCostRows->getElements() as $treeCostRow) {
             if (!$isRoot && $treeCostRow->conversationId !== $ownConversationId) {
                 continue;
             }
@@ -884,12 +898,12 @@ class AgentConversationInspectService extends Service
             $rowsOfConversation,
             in_array($conversation->runState ?? null, [...AIConversationRunState::LIVE_TURN, AIConversationRunState::QUEUED], true)
         );
-        foreach ($turnMessageGroups as $turnMessages) {
-            if (AIConversationMessages::isTurnInitiatorMessage($turnMessages[0]) || $this->getTraceService()->readOwnerMessageIndexesQuotedByNote($turnMessages[0]) !== []) {
+        foreach ($turnMessageGroups->getElements() as $turnMessages) {
+            if (AIConversationMessages::isTurnInitiatorMessage($turnMessages->first()) || $this->getTraceService()->readOwnerMessageIndexesQuotedByNote($turnMessages->first()) !== []) {
                 $agentInspectConversationHeader->turnCount++;
             }
         }
-        foreach ($rowsOfConversation as $message) {
+        foreach ($rowsOfConversation->getElements() as $message) {
             $agentInspectConversationHeader->messageCount++;
             if ((int)($message->inputTokens ?? 0) > 0) {
                 $agentInspectConversationHeader->modelCallCount++;
@@ -924,13 +938,56 @@ class AgentConversationInspectService extends Service
         if ($agentInspectConversationHeader->contextTokens !== null && $compactionThreshold->thresholdTokens > 0) {
             $agentInspectConversationHeader->contextFillPercent = round(100 * $agentInspectConversationHeader->contextTokens / $compactionThreshold->thresholdTokens, 1);
         }
+        $this->applyTaskPlanToHeader($agentInspectConversationHeader, $conversation);
+        return $agentInspectConversationHeader;
+    }
+
+    /**
+     * The task plan figures of the header: the open plan of the working state, or, once the plan is closed and left
+     * the working state, the newest plan snapshot the messages stamped ({@see self::findNewestTaskPlanSnapshot()}).
+     * Total, open, done and blocked count the top-level items; the items carry their state.
+     *
+     * @param AgentInspectConversationHeader $agentInspectConversationHeader
+     * @param AIConversation $conversation
+     * @return void
+     */
+    protected function applyTaskPlanToHeader(AgentInspectConversationHeader $agentInspectConversationHeader, AIConversation $conversation): void
+    {
         $taskPlan = $conversation->getAgentWorkingState()?->taskPlan ?? null;
+        if ($taskPlan === null || !$taskPlan->hasItems()) {
+            // a closed plan leaves the working state: its figures come from the newest snapshot the messages stamped
+            $taskPlan = $this->findNewestTaskPlanSnapshot($conversation);
+            $agentInspectConversationHeader->isTaskPlanClosed = $taskPlan !== null && $taskPlan->hasItems();
+        }
         if ($taskPlan !== null && $taskPlan->hasItems()) {
+            $agentInspectConversationHeader->taskPlanItems = $this->getTraceService()->buildTaskPlanItems($taskPlan);
             $agentInspectConversationHeader->taskPlanTitle = $taskPlan->title;
             $agentInspectConversationHeader->taskPlanItemCount = count($taskPlan->getTopLevelItemKeys());
-            $agentInspectConversationHeader->taskPlanOpenItemCount = count($taskPlan->getOpenItemPathTexts());
+            $taskPlanItemStatusCounts = $taskPlan->countTopLevelItemsByStatus();
+            $agentInspectConversationHeader->taskPlanOpenItemCount = $taskPlanItemStatusCounts->open;
+            $agentInspectConversationHeader->taskPlanDoneItemCount = $taskPlanItemStatusCounts->done;
+            $agentInspectConversationHeader->taskPlanBlockedItemCount = $taskPlanItemStatusCounts->blocked;
         }
-        return $agentInspectConversationHeader;
+    }
+
+    /**
+     * The newest task plan the conversation's messages stamped (truncated messages excluded): the plan as it stood
+     * when it was last touched, also after it was closed and left the working state.
+     *
+     * @param AIConversation $conversation
+     * @return TaskPlan|null null when no message carries a plan snapshot
+     */
+    protected function findNewestTaskPlanSnapshot(AIConversation $conversation): ?TaskPlan
+    {
+        /** @var AIConversationRunReportService $aIConversationRunReportService */
+        $aIConversationRunReportService = DDDService::instance()->getService(AIConversationRunReportService::class);
+        $newestTaskPlanSnapshot = null;
+        foreach ($aIConversationRunReportService->findTaskPlanSnapshotsOfConversation($conversation)->getElements() as $taskPlanSnapshot) {
+            if ($newestTaskPlanSnapshot === null || $taskPlanSnapshot->messageIndex > $newestTaskPlanSnapshot->messageIndex) {
+                $newestTaskPlanSnapshot = $taskPlanSnapshot;
+            }
+        }
+        return $newestTaskPlanSnapshot?->buildTaskPlan();
     }
 
     /**
@@ -941,23 +998,23 @@ class AgentConversationInspectService extends Service
      * counted once. Pure.
      *
      * @param AgentInspectConversationHeader $agentInspectConversationHeader
-     * @param AIConversationCostRow[] $treeCostRows
-     * @param AIConversationMessage[] $rowsOfConversation
+     * @param AIConversationCostRows $treeCostRows
+     * @param AIConversationMessages $rowsOfConversation
      * @param int $ownConversationId
      * @param bool $isRoot
      * @return void
      */
     public function applyCostSplit(
         AgentInspectConversationHeader $agentInspectConversationHeader,
-        array $treeCostRows,
-        array $rowsOfConversation,
+        AIConversationCostRows $treeCostRows,
+        AIConversationMessages $rowsOfConversation,
         int $ownConversationId,
         bool $isRoot
     ): void {
         $ownCostInUSD = 0.0;
         $ownOverheadCostInUSD = 0.0;
         $subAgentsCostInUSD = 0.0;
-        foreach ($treeCostRows as $treeCostRow) {
+        foreach ($treeCostRows->getElements() as $treeCostRow) {
             if ($treeCostRow->conversationId === $ownConversationId) {
                 $ownCostInUSD += $treeCostRow->costInUSD;
                 $ownOverheadCostInUSD += $treeCostRow->overheadCostsInUSD;
@@ -966,7 +1023,7 @@ class AgentConversationInspectService extends Service
             }
         }
         $toolExecutionCostInUSD = 0.0;
-        foreach ($rowsOfConversation as $message) {
+        foreach ($rowsOfConversation->getElements() as $message) {
             if (isset($message->toolCall)) {
                 $toolExecutionCostInUSD += $message->toolCall->getExecutionCostInUSD();
             }
@@ -1034,38 +1091,40 @@ class AgentConversationInspectService extends Service
         try {
             $delegateCallMessages = $this->findToolCallMessages($conversation, DelegateTool::NAME);
             $delegateCallMessageIds = [];
-            foreach ($delegateCallMessages as $delegateCallMessage) {
+            foreach ($delegateCallMessages->getElements() as $delegateCallMessage) {
                 if (isset($delegateCallMessage->id)) {
                     $delegateCallMessageIds[] = $delegateCallMessage->id;
                 }
             }
             $childRunStateByConversationId = $delegateCallMessageIds !== [] ? $traceService->findChildRunStatesOfDelegateCalls($delegateCallMessageIds) : [];
-            $costRowByConversationId = $options->isDebug() && $delegateCallMessageIds !== [] ? $traceService->findCostRowsOfTree($conversation) : [];
+            $costRows = $options->isDebug() && $delegateCallMessageIds !== [] ? $traceService->findCostRowsOfTree($conversation) : new AIConversationCostRows();
             /** @var AIConversationDelegationBatchesService $delegationBatchesService */
             $delegationBatchesService = DDDService::instance()->getService(AIConversationDelegationBatchesService::class);
-            $delegationBatches = $delegationBatchesService->findBatchesForParent($conversation->id)?->getElements() ?? [];
+            $delegationBatches = $delegationBatchesService->findBatchesForParent($conversation->id) ?? AIConversationDelegationBatches::newInstance();
         } finally {
             $this->endRead($liftRights);
         }
-        foreach ($delegateCallMessages as $delegateCallMessage) {
+        foreach ($delegateCallMessages->getElements() as $delegateCallMessage) {
             if (!isset($delegateCallMessage->delegationResults)) {
                 continue;
             }
             foreach ($delegateCallMessage->delegationResults->buildSubAgentRecords($delegateCallMessage)->getElements() as $subAgentRecord) {
-                $agentInspectDelegationTree->subAgents[] = $traceService->buildSubAgent(
+                $agentTraceSubAgent = $traceService->buildSubAgent(
                     $subAgentRecord,
                     $delegateCallMessage,
                     $childRunStateByConversationId,
-                    $costRowByConversationId,
+                    $costRows,
                     $options->isDebug()
                 );
+                $agentInspectDelegationTree->subAgents->add($agentTraceSubAgent);
             }
         }
-        foreach ($delegationBatches as $delegationBatch) {
-            $agentInspectDelegationTree->batches[] = AgentInspectDelegationBatch::fromBatch($delegationBatch);
+        foreach ($delegationBatches->getElements() as $delegationBatch) {
+            $agentInspectDelegationBatch = AgentInspectDelegationBatch::fromBatch($delegationBatch);
+            $agentInspectDelegationTree->batches->add($agentInspectDelegationBatch);
         }
         $agentInspectDelegationTree->waitingWindows = $this->buildWaitingWindows($delegationBatches, $agentInspectDelegationTree->subAgents);
-        foreach ($agentInspectDelegationTree->waitingWindows as $waitingWindow) {
+        foreach ($agentInspectDelegationTree->waitingWindows->getElements() as $waitingWindow) {
             $agentInspectDelegationTree->waitingWindowSource = in_array($agentInspectDelegationTree->waitingWindowSource, [null, $waitingWindow->source], true)
                 ? $waitingWindow->source
                 : AgentInspectWaitingWindow::SOURCE_BOTH;
@@ -1082,16 +1141,17 @@ class AgentConversationInspectService extends Service
      *    started and an ended run without an end time are no wait.
      * Each window says what it was derived from ({@see AgentInspectWaitingWindow::$source}). Pure.
      *
-     * @param AIConversationDelegationBatch[] $delegationBatches
-     * @param AgentTraceSubAgent[] $subAgents the sub-agents of the conversation with their runs
-     * @return AgentInspectWaitingWindow[] oldest first
+     * @param AIConversationDelegationBatches $delegationBatches
+     * @param AgentTraceSubAgents|null $subAgents the sub-agents of the conversation with their runs; null = none
+     * @return AgentInspectWaitingWindows oldest first
      */
-    public function buildWaitingWindows(array $delegationBatches, array $subAgents = []): array
+    public function buildWaitingWindows(AIConversationDelegationBatches $delegationBatches, ?AgentTraceSubAgents $subAgents = null): AgentInspectWaitingWindows
     {
+        $subAgents ??= new AgentTraceSubAgents();
         // the waits: [start timestamp, startedAt, endedAt, batch id, delegate call message id]
         $waits = [];
         $delegateCallMessageIdsWithBatch = [];
-        foreach ($delegationBatches as $delegationBatch) {
+        foreach ($delegationBatches->getElements() as $delegationBatch) {
             if (($delegationBatch->spawnedByMessageId ?? null) !== null) {
                 $delegateCallMessageIdsWithBatch[$delegationBatch->spawnedByMessageId] = true;
             }
@@ -1101,12 +1161,12 @@ class AgentConversationInspectService extends Service
             }
             $waits[] = [$startedAt->getTimestamp(), $startedAt, $delegationBatch->settledAt ?? null, $delegationBatch->id ?? null, null];
         }
-        foreach ($subAgents as $subAgent) {
+        foreach ($subAgents->getElements() as $subAgent) {
             $delegateCallMessageId = $subAgent->delegateCallMessageId;
             if ($delegateCallMessageId === null || $subAgent->notifiesParentWithoutResuming || isset($delegateCallMessageIdsWithBatch[$delegateCallMessageId])) {
                 continue;
             }
-            foreach ($subAgent->runs as $subAgentRun) {
+            foreach ($subAgent->runs->getElements() as $subAgentRun) {
                 $startedAt = $subAgentRun->startedAt ?? $subAgentRun->queuedAt;
                 $isRunUnderway = in_array($subAgentRun->status, DelegationSubAgentRun::UNFINISHED_STATUSES, true);
                 if ($startedAt === null || ($subAgentRun->finishedAt === null && !$isRunUnderway)) {
@@ -1116,7 +1176,7 @@ class AgentConversationInspectService extends Service
             }
         }
         usort($waits, static fn (array $leftWait, array $rightWait): int => $leftWait[0] <=> $rightWait[0]);
-        $waitingWindows = [];
+        $waitingWindows = new AgentInspectWaitingWindows();
         $currentWindow = null;
         foreach ($waits as [, $startedAt, $endedAt, $delegationBatchId, $delegateCallMessageId]) {
             $isInsideCurrentWindow = $currentWindow !== null
@@ -1125,7 +1185,7 @@ class AgentConversationInspectService extends Service
                 $currentWindow = new AgentInspectWaitingWindow();
                 $currentWindow->startedAt = $startedAt;
                 $currentWindow->endedAt = $endedAt;
-                $waitingWindows[] = $currentWindow;
+                $waitingWindows->add($currentWindow);
             } elseif ($currentWindow->endedAt !== null && ($endedAt === null || $endedAt->getTimestamp() > $currentWindow->endedAt->getTimestamp())) {
                 $currentWindow->endedAt = $endedAt;
             }
@@ -1167,11 +1227,11 @@ class AgentConversationInspectService extends Service
         $traceService = $this->getTraceService();
         $entries = [];
         $toolCallMessageById = [];
-        foreach ($toolCallMessages as $toolCallMessage) {
+        foreach ($toolCallMessages->getElements() as $toolCallMessage) {
             if (isset($toolCallMessage->id)) {
                 $toolCallMessageById[$toolCallMessage->id] = $toolCallMessage;
             }
-            foreach ($traceService->buildToolCallStepsOfMessage($toolCallMessage, [], $options) as $toolCallStep) {
+            foreach ($traceService->buildToolCallStepsOfMessage($toolCallMessage, AIConversationFileChanges::newInstance(), $options)->getElements() as $toolCallStep) {
                 if ($toolCallStep->terminal === null) {
                     continue;
                 }
@@ -1229,23 +1289,25 @@ class AgentConversationInspectService extends Service
                 $touchedFile = new AgentInspectTouchedFile();
                 $touchedFile->path = (string)($fileChange->path ?? '');
                 $fileByKey[$fileKey] = $touchedFile;
-                $mountByKey[$mountKey]->files[] = $touchedFile;
+                $mountByKey[$mountKey]->files->add($touchedFile);
             }
             $fileByKey[$fileKey]->changeCount++;
             $fileByKey[$fileKey]->lastChangeType = $fileChange->changeType ?? null;
             $fileByKey[$fileKey]->linesAdded += (int)($fileChange->linesAdded ?? 0);
             $fileByKey[$fileKey]->linesRemoved += (int)($fileChange->linesRemoved ?? 0);
-            $fileByKey[$fileKey]->history[] = $agentTraceFileChange;
+            $fileByKey[$fileKey]->history->add($agentTraceFileChange);
         }
         usort($entries, static function (AgentInspectSandboxChronicleEntry $leftEntry, AgentInspectSandboxChronicleEntry $rightEntry): int {
             return [$leftEntry->at?->getTimestamp() ?? 0, $leftEntry->messageIndex ?? 0, $leftEntry->kind]
                 <=> [$rightEntry->at?->getTimestamp() ?? 0, $rightEntry->messageIndex ?? 0, $rightEntry->kind];
         });
         foreach ($mountByKey as $touchedMount) {
-            usort($touchedMount->files, static fn (AgentInspectTouchedFile $leftFile, AgentInspectTouchedFile $rightFile): int => strcmp($leftFile->path, $rightFile->path));
+            $touchedMount->files->sort(static fn (AgentInspectTouchedFile $leftFile, AgentInspectTouchedFile $rightFile): int => strcmp($leftFile->path, $rightFile->path));
         }
-        $agentInspectSandboxChronicle->entries = $entries;
-        $agentInspectSandboxChronicle->mounts = array_values($mountByKey);
+        $agentInspectSandboxChronicle->entries = new AgentInspectSandboxChronicleEntries();
+        $agentInspectSandboxChronicle->entries->add(...$entries);
+        $agentInspectSandboxChronicle->mounts = new AgentInspectTouchedMounts();
+        $agentInspectSandboxChronicle->mounts->add(...array_values($mountByKey));
         return $agentInspectSandboxChronicle;
     }
 
@@ -1257,13 +1319,13 @@ class AgentConversationInspectService extends Service
      * @param AIConversation $conversation
      * @param bool $withDiffPreview the DEBUG field
      * @param bool $liftRights
-     * @return AgentTraceFileChange[]
+     * @return AgentTraceFileChanges
      * @throws BadRequestException
      * @throws InternalErrorException
      * @throws InvalidArgumentException
      * @throws ReflectionException
      */
-    public function findFileChanges(AIConversation $conversation, bool $withDiffPreview, bool $liftRights): array
+    public function findFileChanges(AIConversation $conversation, bool $withDiffPreview, bool $liftRights): AgentTraceFileChanges
     {
         /** @var AIConversationFileChangesService $fileChangesService */
         $fileChangesService = DDDService::instance()->getService(AIConversationFileChangesService::class);
@@ -1273,9 +1335,10 @@ class AgentConversationInspectService extends Service
         } finally {
             $this->endRead($liftRights);
         }
-        $agentTraceFileChanges = [];
+        $agentTraceFileChanges = new AgentTraceFileChanges();
         foreach ($fileChanges as $fileChange) {
-            $agentTraceFileChanges[] = $this->buildTraceFileChange($fileChange, $withDiffPreview);
+            $agentTraceFileChange = $this->buildTraceFileChange($fileChange, $withDiffPreview);
+            $agentTraceFileChanges->add($agentTraceFileChange);
         }
         return $agentTraceFileChanges;
     }
@@ -1337,9 +1400,9 @@ class AgentConversationInspectService extends Service
      *
      * @param AIConversation $conversation
      * @param bool $liftRights
-     * @return AgentTraceCompaction[]
+     * @return AgentTraceCompactions
      */
-    public function findCompactionNodes(AIConversation $conversation, bool $liftRights): array
+    public function findCompactionNodes(AIConversation $conversation, bool $liftRights): AgentTraceCompactions
     {
         $this->beginRead($liftRights);
         try {
@@ -1347,11 +1410,11 @@ class AgentConversationInspectService extends Service
         } finally {
             $this->endRead($liftRights);
         }
-        $agentTraceCompactions = [];
+        $agentTraceCompactions = new AgentTraceCompactions();
         foreach ($compactionNodes as $compactionNode) {
             $agentTraceCompaction = AgentTraceCompaction::fromNode($compactionNode, true);
             $agentTraceCompaction->summaryText = $agentTraceCompaction->summaryText !== null ? RequestSnapshot::shortenSecretsInText($agentTraceCompaction->summaryText) : null;
-            $agentTraceCompactions[] = $agentTraceCompaction;
+            $agentTraceCompactions->add($agentTraceCompaction);
         }
         return $agentTraceCompactions;
     }
@@ -1541,13 +1604,13 @@ class AgentConversationInspectService extends Service
      *
      * @param AIConversation $conversation
      * @param string|null $toolName
-     * @return AIConversationMessage[]
+     * @return AIConversationMessages in order
      * @throws BadRequestException
      * @throws InternalErrorException
      * @throws InvalidArgumentException
      * @throws ReflectionException
      */
-    protected function findToolCallMessages(AIConversation $conversation, ?string $toolName): array
+    protected function findToolCallMessages(AIConversation $conversation, ?string $toolName): AIConversationMessages
     {
         $repoClass = AIConversationMessages::getRepoClassInstance();
         $alias = $repoClass::getBaseModelAlias();
@@ -1563,7 +1626,8 @@ class AgentConversationInspectService extends Service
         if ($toolName !== null) {
             $queryBuilder->andWhere("$alias.virtualToolName = :toolName")->setParameter('toolName', $toolName);
         }
-        return $repoClass->find($queryBuilder)?->getElements() ?? [];
+        $toolCallMessages = $repoClass->find($queryBuilder);
+        return $toolCallMessages instanceof AIConversationMessages ? $toolCallMessages : AIConversationMessages::newInstance();
     }
 
     /**

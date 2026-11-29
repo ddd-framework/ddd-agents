@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Agents\Conversations\Dtos;
 
-use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceFileChange;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceFileChanges;
 use DDD\Presentation\Base\Dtos\RestResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
@@ -13,7 +13,7 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
  */
 class AIConversationFileChangesGetResponseDto extends RestResponseDto
 {
-    /** @var AgentTraceFileChange[] The file changes, oldest first */
+    /** The file changes, oldest first */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
-    public array $fileChanges = [];
+    public AgentTraceFileChanges $fileChanges;
 }

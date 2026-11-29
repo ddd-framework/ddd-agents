@@ -13,7 +13,6 @@ import { TokenFigure } from "../blocks/TokenFigure";
 import type { AgentInspectContextApi } from "./agent-inspect-context-api";
 import { CompactionThresholdBanner } from "./CompactionThresholdBanner";
 import {
-  AGENT_CONTEXT_TEXT_CONTEXT,
   type AgentContextCompositionEntry,
   type AgentContextSegmentView,
   agentContextCompositionOf,
@@ -23,6 +22,7 @@ import {
   buildAgentContextSegmentViews,
   summarizeAgentContextComposition,
 } from "./context-composition-grouping";
+import { translateAgentContextEntryLabel } from "./context-segment-label-texts";
 import { ContextSegmentList } from "./ContextSegmentList";
 
 export interface ContextCompositionPanelProps {
@@ -66,7 +66,7 @@ export const ContextCompositionPanel = ({ api, conversationId, messageId, showCo
   const entries = useMemo(() => buildAgentContextCompositionEntries(composition), [composition]);
   const summary = useMemo(() => summarizeAgentContextComposition(composition), [composition]);
 
-  const entryLabelOf = (entry: AgentContextCompositionEntry): string => (entry.isTextKey ? t(entry.label, { context: AGENT_CONTEXT_TEXT_CONTEXT }) : entry.label);
+  const entryLabelOf = (entry: AgentContextCompositionEntry): string => translateAgentContextEntryLabel(entry, t);
   const barSegments: ProportionBarSegment[] = entries.map((entry) => ({
     key: entry.key,
     value: entry.tokenCount,

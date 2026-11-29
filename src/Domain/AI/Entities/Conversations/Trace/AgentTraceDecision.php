@@ -163,6 +163,13 @@ class AgentTraceDecision extends ValueObject
     /** @var string|null The id of the request the decision shared with other sites */
     public ?string $requestId = null;
 
+    /**
+     * @var int|null How many decisions of the turn one request answered together, all with the same duration (the
+     *     request's): set on each of them. Only the first of them carries the duration on its step
+     *     ({@see AgentTraceStep::$durationMs}); null when the decision had a request of its own.
+     */
+    public ?int $sharedRequestDecisionCount = null;
+
     /** @var float|null The leading probability of the answer, 0–1 */
     public ?float $confidence = null;
 
@@ -422,34 +429,42 @@ class AgentTraceDecision extends ValueObject
      */
     protected function fillJsonTexts(?AgentDecisionRecord $decisionRecord, array $outcome): void
     {
-        [$this->outcomeJson, $this->isOutcomeCut] = self::encodeCapped($outcome);
+        $cappedOutcome = self::encodeCapped($outcome);
+        $this->outcomeJson = $cappedOutcome->json;
+        $this->isOutcomeCut = $cappedOutcome->isCut;
         if ($decisionRecord === null) {
             return;
         }
         $this->hasStoredInput = $decisionRecord->state !== null || $decisionRecord->answers !== null;
-        [$this->inputJson, $this->isInputCut] = self::encodeCapped($decisionRecord->state);
-        [$this->questionsJson, $this->isQuestionsCut] = self::encodeCapped($decisionRecord->questions);
-        [$this->outputJson, $this->isOutputCut] = self::encodeCapped($decisionRecord->answers);
+        $cappedInput = self::encodeCapped($decisionRecord->state);
+        $this->inputJson = $cappedInput->json;
+        $this->isInputCut = $cappedInput->isCut;
+        $cappedQuestions = self::encodeCapped($decisionRecord->questions);
+        $this->questionsJson = $cappedQuestions->json;
+        $this->isQuestionsCut = $cappedQuestions->isCut;
+        $cappedOutput = self::encodeCapped($decisionRecord->answers);
+        $this->outputJson = $cappedOutput->json;
+        $this->isOutputCut = $cappedOutput->isCut;
     }
 
     /**
      * A stored value as JSON, credentials shortened, cut at {@see self::JSON_MAX_CHARS}.
      *
      * @param mixed $value
-     * @return array{0: string|null, 1: bool|null} the text and whether it was cut; nulls for no value
+     * @return AgentTraceCappedJson the text and whether it was cut; nulls for no value
      */
-    public static function encodeCapped(mixed $value): array
+    public static function encodeCapped(mixed $value): AgentTraceCappedJson
     {
         if ($value === null || $value === []) {
-            return [null, null];
+            return AgentTraceCappedJson::of(null, null);
         }
         $json = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
         if (!is_string($json) || $json === '') {
-            return [null, null];
+            return AgentTraceCappedJson::of(null, null);
         }
         $json = RequestSnapshot::shortenSecretsInText($json);
         $isCut = mb_strlen($json) > self::JSON_MAX_CHARS;
-        return [$isCut ? mb_substr($json, 0, self::JSON_MAX_CHARS) : $json, $isCut];
+        return AgentTraceCappedJson::of($isCut ? mb_substr($json, 0, self::JSON_MAX_CHARS) : $json, $isCut);
     }
 
     /**

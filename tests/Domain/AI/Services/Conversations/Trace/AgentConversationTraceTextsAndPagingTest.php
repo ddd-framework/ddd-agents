@@ -71,7 +71,7 @@ class AgentConversationTraceTextsAndPagingTest extends UnitTestCase
         self::assertFalse($throughTheEnd->hasNewerTurns);
 
         $beyondTheEnd = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(fromTurnNumber: 9, limit: 5));
-        self::assertSame([], $beyondTheEnd->turns);
+        self::assertSame([], $beyondTheEnd->getElements());
         self::assertSame(3, $beyondTheEnd->totalTurnCount, 'the total is that of the conversation, also for an empty page');
         self::assertNull($beyondTheEnd->firstTurnNumber);
         self::assertNull($beyondTheEnd->lastTurnNumber);
@@ -98,7 +98,7 @@ class AgentConversationTraceTextsAndPagingTest extends UnitTestCase
         self::assertFalse($fromTheMiddle->hasOlderTurns);
 
         $nothingNew = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(afterMessageIndex: 5));
-        self::assertSame([], $nothingNew->turns);
+        self::assertSame([], $nothingNew->getElements());
         self::assertSame(3, $nothingNew->totalTurnCount);
         self::assertSame(5, $nothingNew->newestMessageIndex);
         self::assertNull($nothingNew->firstTurnNumber);
@@ -118,7 +118,7 @@ class AgentConversationTraceTextsAndPagingTest extends UnitTestCase
         foreach ([AgentTraceOptions::of(), AgentTraceOptions::of(fromTurnNumber: 2), AgentTraceOptions::of(afterMessageIndex: 0)] as $options) {
             $agentTurnTraces = $traceService->buildTurnTraces($this->buildConversation(), $options);
             self::assertSame(0, $agentTurnTraces->totalTurnCount);
-            self::assertSame([], $agentTurnTraces->turns);
+            self::assertSame([], $agentTurnTraces->getElements());
             self::assertNull($agentTurnTraces->firstTurnNumber);
             self::assertFalse($agentTurnTraces->hasOlderTurns);
             self::assertFalse($agentTurnTraces->hasNewerTurns);
@@ -142,7 +142,7 @@ class AgentConversationTraceTextsAndPagingTest extends UnitTestCase
         ];
 
         foreach ([AgentTraceOptions::DETAIL_LEVEL_STEPS, AgentTraceOptions::DETAIL_LEVEL_DEBUG] as $detailLevel) {
-            $turn = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of($detailLevel))->turns[0];
+            $turn = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of($detailLevel))->getElements()[0];
             $isDebug = $detailLevel === AgentTraceOptions::DETAIL_LEVEL_DEBUG;
 
             self::assertNotNull($turn->initiatorMessage, $detailLevel);
@@ -170,7 +170,7 @@ class AgentConversationTraceTextsAndPagingTest extends UnitTestCase
             self::assertSame($isDebug ? 'provider.model_large' : null, $answerMessage->modelName, 'the name of the model is a DEBUG field');
 
             $modelCallSteps = array_values(array_filter(
-                $turn->steps,
+                $turn->steps->getElements(),
                 static fn (AgentTraceStep $step): bool => in_array($step->kind, [AgentTraceStep::KIND_THINKING, AgentTraceStep::KIND_MODEL_CALL], true)
             ));
             self::assertCount(2, $modelCallSteps);
@@ -199,7 +199,7 @@ class AgentConversationTraceTextsAndPagingTest extends UnitTestCase
         $traceService->fixtureMessages = [$this->buildOwnerMessage(1, 0, $longText), $this->buildAssistantText(2, 1, $longText)];
         $conversation = $this->buildConversation();
 
-        $turn = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of())->turns[0];
+        $turn = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of())->getElements()[0];
 
         self::assertTrue($turn->initiatorMessage->isTextCut);
         self::assertSame(AgentTraceMessage::TEXT_MAX_CHARS, mb_strlen($turn->initiatorMessage->text));
@@ -221,7 +221,7 @@ class AgentConversationTraceTextsAndPagingTest extends UnitTestCase
         $traceService = new AgentConversationTraceServiceWithFixtureReads();
         $traceService->fixtureMessages = [$this->buildOwnerMessage(1, 0, 'Show the form'), $this->buildAssistantText(2, 1, $widgetText)];
 
-        $turn = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of())->turns[0];
+        $turn = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of())->getElements()[0];
 
         self::assertNull($turn->initiatorMessage->widgetTypes);
         self::assertSame(['OwnerForm'], $turn->answerMessages[0]->widgetTypes);
@@ -245,7 +245,7 @@ class AgentConversationTraceTextsAndPagingTest extends UnitTestCase
 
         $agentTurnTraces = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of());
 
-        [$stoppedTurn, $answeredTurn] = $agentTurnTraces->turns;
+        [$stoppedTurn, $answeredTurn] = $agentTurnTraces->getElements();
         self::assertTrue($stoppedTurn->isStoppedByOwner);
         self::assertSame(AIConversationTurnEvent::OUTCOME_STOPPED_BY_OWNER, $stoppedTurn->outcome, 'the final row of the stop is stored with the stop; its event may be missing');
         self::assertSame(AIConversationMessage::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER, $stoppedTurn->answerMessages[0]->signalSource, 'the platform wrote this text in the agent\'s name');
@@ -273,7 +273,7 @@ class AgentConversationTraceTextsAndPagingTest extends UnitTestCase
         ];
         $traceService->fixtureTurnEvents = [$turnEndEvent];
 
-        $turn = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of())->turns[0];
+        $turn = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of())->getElements()[0];
 
         self::assertSame(AIConversationTurnEvent::OUTCOME_STOPPED_BY_OWNER, $turn->outcome);
         self::assertTrue($turn->isStoppedByOwner);
@@ -322,7 +322,7 @@ class AgentConversationTraceTextsAndPagingTest extends UnitTestCase
      */
     protected function turnNumbersOf(AgentTurnTraces $agentTurnTraces): array
     {
-        return array_map(static fn (AgentTurnTrace $turn): int => $turn->turnNumber, $agentTurnTraces->turns);
+        return array_map(static fn (AgentTurnTrace $turn): int => $turn->turnNumber, $agentTurnTraces->getElements());
     }
 
     /**
@@ -334,7 +334,7 @@ class AgentConversationTraceTextsAndPagingTest extends UnitTestCase
     {
         $turn = $agentTurnTraces->findTurnByNumber($turnNumber);
         self::assertNotNull($turn);
-        return array_map(static fn (AgentTraceStep $step): string => (string)$step->stepId, $turn->steps);
+        return array_map(static fn (AgentTraceStep $step): string => (string)$step->stepId, $turn->steps->getElements());
     }
 
     protected function buildTraceServiceWithThreeTurns(): AgentConversationTraceServiceWithFixtureReads

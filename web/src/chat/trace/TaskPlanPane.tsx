@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import { classNames } from "../../provider/class-names";
 import { Icon } from "../../provider/components";
 import { translateText } from "../../provider/environment";
+import { describeTaskPlanProgress, readTaskPlanCounts } from "./task-plan-counts";
 import { useTraceFormat } from "./trace-format";
+import type { TraceTaskPlanItemSource } from "./trace-collect";
 import type { TraceTaskPlanStepItem } from "./trace-types";
 import styles from "./trace-pane.module.scss";
 
@@ -11,11 +13,21 @@ export interface TaskPlanPaneProps {
   title?: string | null;
   /** The items in the plan's order; without them the pane shows the counts alone. */
   items: TraceTaskPlanStepItem[];
-  /** Items of the plan, and how many of them are done or do not apply. Default: counted from `items`. */
+  /**
+   * Top-level items of the plan, how many of them are done or do not apply, and how many are blocked (never counted
+   * done). Default: counted from the top-level `items`.
+   */
   itemCount?: number | null;
   doneCount?: number | null;
+  blockedCount?: number | null;
   /** A quiet line under the head (the turn that last updated the plan). */
   note?: ReactNode;
+  /**
+   * Per item key, the plan update that last changed the item (`TraceTaskPlanSnapshot.itemSources`). With
+   * `onSelectItem` an item that has one is a button: it leads to that step in the trace (`focusTraceStep`).
+   */
+  itemSources?: Readonly<Record<string, TraceTaskPlanItemSource>>;
+  onSelectItem?: (item: TraceTaskPlanStepItem, source: TraceTaskPlanItemSource) => void;
   className?: string;
 }
 
@@ -47,17 +59,16 @@ const ITEM_CLASS_NAMES: Readonly<Record<PlanItemState, string | undefined>> = {
 
 /**
  * The task plan of a conversation as it stands, for a pane beside the chat: "Plan · title", how many items are done
- * with a meter, and every item with its number, its text and its state (done, does not apply, blocked, up next —
+ * and blocked ("4 of 5 done · 1 blocked") with a meter of the done ones, and every item with its number, its text and its state (done, does not apply, blocked, up next —
  * the first open item — or not started). Nested items are indented by their depth.
  */
 export const TaskPlanPane = (props: TaskPlanPaneProps) => {
-  const { title, items, note, className } = props;
+  const { title, items, note, itemSources, onSelectItem, className } = props;
   const format = useTraceFormat();
-  const itemCount = props.itemCount ?? items.length;
-  const doneCount = Math.min(
-    props.doneCount ?? items.filter((item) => item.status === "done" || item.status === "not_applicable").length,
-    itemCount,
-  );
+  const counts = readTaskPlanCounts({ itemCount: props.itemCount, doneItemCount: props.doneCount, blockedItemCount: props.blockedCount, items });
+  const itemCount = counts.total;
+  const doneCount = counts.done;
+  const progressText = describeTaskPlanProgress(counts, format);
   const firstOpenIndex = items.findIndex((item) => item.status !== "done" && item.status !== "not_applicable" && item.status !== "blocked");
   return (
     <div className={classNames(styles.plan, className)} data-testid="trace-task-plan-pane">
@@ -69,7 +80,7 @@ export const TaskPlanPane = (props: TaskPlanPaneProps) => {
         <span className={styles.grow} />
         {itemCount > 0 ? (
           <span className={styles.quiet}>
-            {translateText("%done% of %total% done", { done: format.number(doneCount), total: format.number(itemCount) })}
+            {progressText}
           </span>
         ) : null}
       </div>
@@ -80,7 +91,7 @@ export const TaskPlanPane = (props: TaskPlanPaneProps) => {
           aria-valuemin={0}
           aria-valuemax={itemCount}
           aria-valuenow={doneCount}
-          aria-label={translateText("%done% of %total% done", { done: format.number(doneCount), total: format.number(itemCount) })}
+          aria-label={progressText}
         >
           <span className={styles.meterFill} style={{ width: `${(doneCount / itemCount) * 100}%` }} />
         </div>
@@ -90,6 +101,7 @@ export const TaskPlanPane = (props: TaskPlanPaneProps) => {
         <ol className={styles.items}>
           {items.map((item, index) => {
             const state = readItemState(item.status, index === firstOpenIndex);
+            const source = item.key ? itemSources?.[item.key] : undefined;
             return (
               <li
                 key={item.key || index}
@@ -104,7 +116,19 @@ export const TaskPlanPane = (props: TaskPlanPaneProps) => {
                   {state === "blocked" ? <Icon name="exclamation" pixelSize={11} /> : null}
                 </span>
                 {item.numberPath ? <span className={styles.number}>{item.numberPath}</span> : null}
-                <span className={styles.itemText}>{item.title}</span>
+                {source !== undefined && onSelectItem !== undefined ? (
+                  <button
+                    type="button"
+                    className={classNames(styles.itemText, styles.itemLink)}
+                    title={translateText("Show the step that last changed this item")}
+                    data-testid="trace-task-plan-item-link"
+                    onClick={() => onSelectItem(item, source)}
+                  >
+                    {item.title}
+                  </button>
+                ) : (
+                  <span className={styles.itemText}>{item.title}</span>
+                )}
                 {state === "blocked" ? <span className={classNames(styles.mark, styles.markWarning)}>{ITEM_STATE_LABELS.blocked()}</span> : null}
                 {state === "skipped" ? <span className={styles.mark}>{ITEM_STATE_LABELS.skipped()}</span> : null}
               </li>

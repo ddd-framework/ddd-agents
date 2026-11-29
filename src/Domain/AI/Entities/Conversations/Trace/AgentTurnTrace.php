@@ -68,14 +68,14 @@ class AgentTurnTrace extends ValueObject
     public ?int $startedBySignalMessageId = null;
 
     /**
-     * @var AgentTraceMessage[] The owner messages that arrived while this turn ran, in order (each with
+     * @var AgentTraceMessages The owner messages that arrived while this turn ran, in order (each with
      *     {@see AgentTraceMessage::$isQueuedDuringRun} and {@see AgentTraceMessage::$arrivedDuringTurnNumber}). Such a
      *     message started no turn of its own at that moment: the running turn took it up
      *     ({@see AgentTraceMessage::$handledInTurnNumber} is this turn), or the loop started the next turn for it after
      *     this one had ended (the next turn's number). Its place among the steps is its
      *     {@see AgentTraceMessage::$messageIndex}. Built at both levels.
      */
-    public array $queuedMessages = [];
+    public AgentTraceMessages $queuedMessages;
 
     /** @var DateTime|null When the turn started (the creation of its first row) */
     public ?DateTime $startedAt = null;
@@ -150,13 +150,21 @@ class AgentTurnTrace extends ValueObject
     public array $answerMessageIds = [];
 
     /**
-     * @var AgentTraceMessage[] The assistant's text messages of the turn with their texts, in order — one per id of
+     * @var AgentTraceMessages The assistant's text messages of the turn with their texts, in order — one per id of
      *     {@see $answerMessageIds}: the answer, the interim texts a model call wrote next to its tool calls
      *     ({@see AgentTraceMessage::$isInterim}) and a text the platform wrote in the agent's name
      *     ({@see AgentTraceMessage::$signalSource}). Built at both levels.
      */
-    public array $answerMessages = [];
+    public AgentTraceMessages $answerMessages;
 
-    /** @var AgentTraceStep[] The steps of the turn, in order */
-    public array $steps = [];
+    /** @var AgentTraceSteps The steps of the turn, in order */
+    public AgentTraceSteps $steps;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->queuedMessages = new AgentTraceMessages();
+        $this->answerMessages = new AgentTraceMessages();
+        $this->steps = new AgentTraceSteps();
+    }
 }

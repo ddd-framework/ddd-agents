@@ -97,8 +97,10 @@ class AgentTraceSubAgentRun extends ValueObject
         $agentTraceSubAgentRun->verdict = $delegationSubAgentRun->verdict;
         if (($delegationSubAgentRun->verdict ?? '') !== '') {
             $storedVerdict = (string)$delegationSubAgentRun->verdict;
-            [$readableText, $isToolResponse, $isError] = self::readResultOfStoredText($storedVerdict);
-            $readableText = RequestSnapshot::shortenSecretsInText($readableText);
+            $storedResultReading = self::readResultOfStoredText($storedVerdict);
+            $readableText = RequestSnapshot::shortenSecretsInText($storedResultReading->text);
+            $isToolResponse = $storedResultReading->isToolResponse;
+            $isError = $storedResultReading->isError;
             $agentTraceSubAgentRun->isToolResponse = $isToolResponse;
             $agentTraceSubAgentRun->isError = $isToolResponse ? $isError : null;
             $agentTraceSubAgentRun->isResultTextCut = mb_strlen($readableText) > self::RESULT_TEXT_MAX_CHARS;
@@ -129,22 +131,22 @@ class AgentTraceSubAgentRun extends ValueObject
      * that was stored cut still reads as its text up to the cut. Every other answer reads as it is. Pure.
      *
      * @param string $storedText
-     * @return array{0: string, 1: bool, 2: bool} the readable text, whether the stored text is a tool response, whether that response is an error
+     * @return AgentTraceStoredResultReading the readable text, whether the stored text is a tool response, whether that response is an error
      */
-    public static function readResultOfStoredText(string $storedText): array
+    public static function readResultOfStoredText(string $storedText): AgentTraceStoredResultReading
     {
         $trimmedText = trim($storedText);
         if (!str_starts_with($trimmedText, self::TOOL_RESPONSE_TEXT_START)) {
-            return [$trimmedText, false, false];
+            return AgentTraceStoredResultReading::of($trimmedText, false, false);
         }
         $decodedResponse = json_decode($trimmedText, true);
         if (is_array($decodedResponse) && is_array($decodedResponse['content'] ?? null)) {
             $decodedResult = ToolCallDecodedResult::fromResultText($trimmedText);
-            return [$decodedResult->contentText, true, $decodedResult->isError];
+            return AgentTraceStoredResultReading::of($decodedResult->contentText, true, $decodedResult->isError);
         }
         // a response stored cut: the text parts up to the cut, each read as far as it is whole
         if (preg_match_all('/\{"type":"text","text":"((?:[^"\\\\]|\\\\.)*)("?)/su', $trimmedText, $textPartMatches, PREG_SET_ORDER) < 1) {
-            return [$trimmedText, false, false];
+            return AgentTraceStoredResultReading::of($trimmedText, false, false);
         }
         $textParts = [];
         foreach ($textPartMatches as $textPartMatch) {
@@ -158,9 +160,9 @@ class AgentTraceSubAgentRun extends ValueObject
             }
         }
         if ($textParts === []) {
-            return [$trimmedText, false, false];
+            return AgentTraceStoredResultReading::of($trimmedText, false, false);
         }
-        return [implode("\n", $textParts), true, str_contains($trimmedText, '"isError":true')];
+        return AgentTraceStoredResultReading::of(implode("\n", $textParts), true, str_contains($trimmedText, '"isError":true'));
     }
 
     /** @return bool Whether the run carries its own token stamp */

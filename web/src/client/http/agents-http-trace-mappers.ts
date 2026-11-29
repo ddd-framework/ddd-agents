@@ -193,6 +193,7 @@ const mapWireTraceDecision = (wireStep: WireTraceStep): ConversationTraceDecisio
     modelName: readStringOrNull(wireDecision?.modelName),
     modelVersion: readStringOrNull(wireDecision?.modelVersion),
     durationMs: readNumberOrNull(wireDecision?.durationMs) ?? readNumberOrNull(wireStep.durationMs),
+    sharedRequestDecisionCount: readNumberOrNull(wireDecision?.sharedRequestDecisionCount),
     confidence: readNumberOrNull(wireDecision?.confidence),
     probabilities: readDecisionProbabilities(wireDecision?.probabilities),
     fallbackReason: readStringOrNull(wireDecision?.fallbackReason) ?? derivedFallbackReason,
@@ -286,7 +287,7 @@ const mapWireTraceSkillLoad = (wireSkillLoad: WireTraceSkillLoad | null | undefi
       }
     : null;
 
-const mapWireTraceTaskPlanItems = (wireItems: WireTraceStep["taskPlanItems"]): ConversationTraceTaskPlanItem[] =>
+export const mapWireTraceTaskPlanItems = (wireItems: WireTraceStep["taskPlanItems"]): ConversationTraceTaskPlanItem[] =>
   readWireSetElements(wireItems)
     .filter(isPlainObject)
     .map((wireItem: WireTraceTaskPlanItem, position) => ({
@@ -440,7 +441,7 @@ const mapWireTraceRecordChanges = (
 ): { recordChanges: ConversationTraceRecordChange[]; omittedRecordChangeCount: number } => {
   if (!isWireObject(wireRecordChanges)) return { recordChanges: [], omittedRecordChangeCount: 0 };
   return {
-    recordChanges: readWireSetElements(wireRecordChanges.recordChanges)
+    recordChanges: readWireSetElements(wireRecordChanges.elements)
       .map(mapWireTraceRecordChange)
       .filter((recordChange): recordChange is ConversationTraceRecordChange => recordChange !== null),
     omittedRecordChangeCount: readNumberOrNull(wireRecordChanges.omittedRecordCount) ?? 0,
@@ -502,6 +503,8 @@ export const mapWireTraceStep = (wireStep: WireTraceStep, position: number): Con
     taskPlanTitle: readStringOrNull(wireStep.taskPlanTitle),
     taskPlanItemCount: readNumberOrNull(wireStep.taskPlanItemCount),
     taskPlanOpenItemCount: readNumberOrNull(wireStep.taskPlanOpenItemCount),
+    taskPlanDoneItemCount: readNumberOrNull(wireStep.taskPlanDoneItemCount),
+    taskPlanBlockedItemCount: readNumberOrNull(wireStep.taskPlanBlockedItemCount),
     terminal: mapWireTraceTerminal(wireStep.terminal),
     fileChanges: readWireSetElements(wireStep.fileChanges).filter(isPlainObject).map(mapWireTraceFileChange),
     subAgent: mapWireTraceSubAgent(wireStep.subAgent),
@@ -613,13 +616,18 @@ const findObjectWithField = <Found>(response: unknown, fieldName: string): Found
   return null;
 };
 
+/** The traces of an answer: the object that carries the turns (`elements` of the set, or `turns`) or its paging facts. */
+const findWireTurnTraces = (response: unknown): WireTurnTraces =>
+  findObjectWithField<WireTurnTraces>(response, "totalTurnCount") ?? findObjectWithField<WireTurnTraces>(response, "turns") ?? {};
+
 /**
  * The trace read (`AgentTurnTraces`) as the contract's turn traces: the traces may be the answer itself or sit in one
- * of its fields (a response DTO). An answer without turns reads as an empty trace.
+ * of its fields (a response DTO). The turns are the elements of the set. An answer without turns reads as an empty
+ * trace.
  */
 export const mapWireTurnTraces = (response: WireTurnTracesResponse | null | undefined): ConversationTurnTraces => {
-  const wireTraces = findObjectWithField<WireTurnTraces>(response, "turns") ?? {};
-  const turns = readWireSetElements(wireTraces.turns).filter(isPlainObject).map(mapWireTurnTrace);
+  const wireTraces = findWireTurnTraces(response);
+  const turns = readWireSetElements(Array.isArray(wireTraces.elements) ? wireTraces.elements : wireTraces.turns).filter(isPlainObject).map(mapWireTurnTrace);
   return {
     conversationId: readNumberOrNull(wireTraces.aiConversationId),
     level: readVocabularyValue(TRACE_LEVELS, wireTraces.detailLevel) ?? "STEPS",

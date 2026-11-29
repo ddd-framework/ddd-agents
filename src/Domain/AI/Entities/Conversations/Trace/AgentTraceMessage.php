@@ -76,10 +76,10 @@ class AgentTraceMessage extends ValueObject
     public ?array $widgetTypes = null;
 
     /**
-     * @var AgentTraceWidget[]|null An answer only: the widgets it shows, in order, each with its type, its title and
+     * @var AgentTraceWidgets|null An answer only: the widgets it shows, in order, each with its type, its title and
      *     its message; the payload at the DEBUG level only (cut, credentials shortened)
      */
-    public ?array $widgets = null;
+    public ?AgentTraceWidgets $widgets = null;
 
     /**
      * @var bool|null An owner message only: true when it arrived while a turn ran ({@see $arrivedDuringTurnNumber}), so
@@ -113,7 +113,10 @@ class AgentTraceMessage extends ValueObject
         $agentTraceMessage->messageIndex = $message->indexInConversation ?? null;
         $agentTraceMessage->createdAt = $message->getCreatedTime();
         $agentTraceMessage->signalSource = $message->signalSource ?? null;
-        [$agentTraceMessage->text, $agentTraceMessage->textChars, $agentTraceMessage->isTextCut] = self::buildShownText((string)($message->message ?? ''), $maxChars);
+        $shownText = self::buildShownText((string)($message->message ?? ''), $maxChars);
+        $agentTraceMessage->text = $shownText->text;
+        $agentTraceMessage->textChars = $shownText->textChars;
+        $agentTraceMessage->isTextCut = $shownText->isTextCut;
         if ($agentTraceMessage->text !== '') {
             $widgetTypes = $message->buildWidgetBlocks()->getWrittenWidgetTypes();
             $agentTraceMessage->widgetTypes = $widgetTypes !== [] ? array_slice($widgetTypes, 0, self::MAX_WIDGET_TYPES) : null;
@@ -127,16 +130,16 @@ class AgentTraceMessage extends ValueObject
      *
      * @param string $storedText
      * @param int|null $maxChars null = never cut
-     * @return array{0: string, 1: int, 2: bool} the shown text, the characters of the whole text, whether it was cut
+     * @return AgentTraceShownText the shown text, the characters of the whole text, whether it was cut
      */
-    public static function buildShownText(string $storedText, ?int $maxChars = self::TEXT_MAX_CHARS): array
+    public static function buildShownText(string $storedText, ?int $maxChars = self::TEXT_MAX_CHARS): AgentTraceShownText
     {
         if ($storedText === '') {
-            return ['', 0, false];
+            return AgentTraceShownText::of('', 0, false);
         }
         $shownText = RequestSnapshot::shortenSecretsInText(AIConversationMessage::stripPreCallMessageMarker($storedText));
         $textChars = mb_strlen($shownText);
         $isTextCut = $maxChars !== null && $textChars > $maxChars;
-        return [$isTextCut ? mb_substr($shownText, 0, $maxChars) : $shownText, $textChars, $isTextCut];
+        return AgentTraceShownText::of($isTextCut ? mb_substr($shownText, 0, $maxChars) : $shownText, $textChars, $isTextCut);
     }
 }

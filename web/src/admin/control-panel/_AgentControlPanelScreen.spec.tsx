@@ -66,19 +66,19 @@ const controlPanelApi = (further: StaticAgentControlPanelData = {}) =>
     spaces: () => ({
       rangeFrom: "2026-11-22",
       rangeTo: "2026-11-28",
-      spaces: [
+      spaces: { elements: [
         { label: "", conversationCount: 29_619, newestConversationAt: "2026-11-28 19:00:01" },
         { agentSpaceId: 7, kind: "PERSONAL", label: "Personal space: Operator", ownerAccountId: 1, conversationCount: 112, newestConversationAt: "2026-11-28 04:30:01" },
-      ],
+      ] },
     }),
-    budgets: () => ({ budgets: { periodFrom: "2026-11-01 00:00:00", hasCaps: false, meters: [{ kind: "TOTAL", spentInUSD: 448.5454 }, { kind: "SCHEDULED_RUNS", spentInUSD: 0.1732 }, { kind: "ACCOUNT", accountId: 1, spentInUSD: 18.6311 }] } }),
+    budgets: () => ({ budgets: { periodFrom: "2026-11-01 00:00:00", hasCaps: false, elements: [{ kind: "TOTAL", spentInUSD: 448.5454 }, { kind: "SCHEDULED_RUNS", spentInUSD: 0.1732 }, { kind: "ACCOUNT", accountId: 1, spentInUSD: 18.6311 }] } }),
     ...further,
   });
 
 const schedulesApi = () =>
   createStaticAgentSchedulesApi({
     list: () => ({
-      items: [
+      items: { elements: [
         {
           schedule: { id: 237, accountId: 1, agentSpaceId: 7, title: "Write the chronicle", task: "Write the chronicle.", schedule: "30 5 * * *", status: "ACTIVE", nextRunAt: "2026-11-29 04:30:00", lastFiredAt: "2026-11-28 04:30:00", timezone: "Europe/Berlin" },
           place: { agentSpaceId: 7, kind: "PERSONAL" },
@@ -91,7 +91,7 @@ const schedulesApi = () =>
           canBeEdited: true,
           newestRun: { scheduleId: 237, conversationId: 31051, runState: "COMPLETED", outcomeExcerpt: "6 entries written." },
         },
-      ],
+      ] },
     }),
   });
 

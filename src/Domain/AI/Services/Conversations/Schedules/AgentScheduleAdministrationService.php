@@ -7,8 +7,8 @@ namespace DDD\Domain\AI\Services\Conversations\Schedules;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
-use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleNewestRun;
-use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleRunSummary;
+use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleNewestRuns;
+use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleRunSummaries;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedules;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleStatus;
 use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
@@ -109,16 +109,23 @@ class AgentScheduleAdministrationService extends Service
      * The newest run of each of the given schedules, in one read.
      *
      * @param AIConversationSchedules $schedules
-     * @return AIConversationScheduleNewestRun[] keyed by the schedule id; a schedule without a run has no element
+     * @return AIConversationScheduleNewestRuns a schedule without a run has no element
      * @throws \Doctrine\DBAL\Exception
      */
-    public function findNewestRunsOfSchedules(AIConversationSchedules $schedules): array
+    public function findNewestRunsOfSchedules(AIConversationSchedules $schedules): AIConversationScheduleNewestRuns
     {
         $scheduleIds = [];
         foreach ($schedules->getElements() as $schedule) {
             $scheduleIds[] = $schedule->id;
         }
-        return $scheduleIds === [] ? [] : $this->getConversationsService()->findNewestScheduleRunSummaryPerSchedule($scheduleIds);
+        $newestRuns = new AIConversationScheduleNewestRuns();
+        if ($scheduleIds === []) {
+            return $newestRuns;
+        }
+        foreach ($this->getConversationsService()->findNewestScheduleRunSummaryPerSchedule($scheduleIds) as $newestRun) {
+            $newestRuns->add($newestRun);
+        }
+        return $newestRuns;
     }
 
     /**
@@ -176,7 +183,7 @@ class AgentScheduleAdministrationService extends Service
      * @param int|null $limit null = {@see self::DEFAULT_RUNS_PER_PAGE}; at most {@see self::MAX_RUNS_PER_PAGE}
      * @param int|null $beforeConversationId only runs older than this run conversation
      * @param bool $includesSchedulesOfOtherAccounts true = also the runs of another account's schedule (see the class)
-     * @return AIConversationScheduleRunSummary[]
+     * @return AIConversationScheduleRunSummaries
      * @throws BadRequestException
      * @throws InternalErrorException
      * @throws InvalidArgumentException
@@ -190,13 +197,18 @@ class AgentScheduleAdministrationService extends Service
         ?int $limit,
         ?int $beforeConversationId,
         bool $includesSchedulesOfOtherAccounts = false
-    ): array {
+    ): AIConversationScheduleRunSummaries {
         $schedule = $this->findScheduleOfAccount($account, $scheduleId, true, $includesSchedulesOfOtherAccounts);
-        return $this->getConversationsService()->findScheduleRunSummaries(
+        $runSummaries = new AIConversationScheduleRunSummaries();
+        $storedRunSummaries = $this->getConversationsService()->findScheduleRunSummaries(
             $schedule->id,
             max(1, min(static::MAX_RUNS_PER_PAGE, $limit ?? static::DEFAULT_RUNS_PER_PAGE)),
             $beforeConversationId
         );
+        foreach ($storedRunSummaries as $runSummary) {
+            $runSummaries->add($runSummary);
+        }
+        return $runSummaries;
     }
 
     /**

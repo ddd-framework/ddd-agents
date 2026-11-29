@@ -19,6 +19,10 @@ const countOf = (value: unknown): number => (typeof value === "number" && Number
  * `{ name, tokens }` its own, an empty list (how an empty map arrives) or anything else gives none.
  */
 export const normalizeSkillTokenEntries = (value: unknown): AgentSkillTokenEntry[] => {
+  if (value !== null && typeof value === "object" && !Array.isArray(value) && Array.isArray((value as { elements?: unknown }).elements)) {
+    // an object set of `{ name, tokens }` (`AISkillCatalogTokenCounts`)
+    return normalizeSkillTokenEntries((value as { elements: unknown[] }).elements);
+  }
   if (Array.isArray(value)) {
     return value
       .filter((entry): entry is AgentSkillTokenEntry => entry !== null && typeof entry === "object" && typeof (entry as AgentSkillTokenEntry).name === "string")
@@ -45,7 +49,7 @@ export const skillToolDefinitionTokensOf = (components: AgentSkillCatalogToolCom
 /** The loads of a period by skill name (`AgentSkillLoadCounts`); a skill named twice adds up. */
 export const skillLoadCountsByNameOf = (loadCounts: AgentSkillLoadCounts | null | undefined): Map<string, number> => {
   const countsByName = new Map<string, number>();
-  for (const entry of loadCounts?.skillLoadCounts ?? []) {
+  for (const entry of loadCounts?.elements ?? []) {
     if (typeof entry?.skillName !== "string" || entry.skillName === "") continue;
     countsByName.set(entry.skillName, (countsByName.get(entry.skillName) ?? 0) + countOf(entry.loadCount));
   }
@@ -363,6 +367,44 @@ export const filterSkillTreeRows = (rows: readonly SkillTreeRow[], query: string
     }
   }
   return filteredRows;
+};
+
+/** The roots of one area of a namespace group, with the sub-skills under each. */
+export interface SkillAreaSection {
+  /** The area: the first name segment after the group's prefix (`Agent.Web.Search` in `Agent` → `Web`). */
+  area: string;
+  rows: FilteredSkillTreeRow[];
+}
+
+/**
+ * The area of a skill inside its group: the first name segment after the group's name as a prefix; a skill outside
+ * that prefix (an ungrouped skill, a group named otherwise) takes its own first segment.
+ */
+export const skillAreaOf = (skillName: string, groupName: string): string => {
+  const segments = skillName.split(".").filter((segment) => segment !== "");
+  const prefixSegments = groupName.split(".").filter((segment) => segment !== "");
+  const hasPrefix = prefixSegments.length > 0 && prefixSegments.length < segments.length && prefixSegments.every((segment, index) => segments[index] === segment);
+  return (hasPrefix ? segments[prefixSegments.length] : segments[0]) ?? skillName;
+};
+
+const compareSkillRowsByBaseThenName = (first: FilteredSkillTreeRow, second: FilteredSkillTreeRow): number =>
+  Number(second.skill.skill.isBaseSkill === true) - Number(first.skill.skill.isBaseSkill === true) || first.skill.skill.name.localeCompare(second.skill.skill.name);
+
+/**
+ * The rows of a namespace group by area ({@link skillAreaOf} of each root): inside an area the base skills first, then
+ * the roots by name; the sub-skills stay under their root. The areas that hold a base skill come first, then the
+ * areas by name. Derived from the names and the root/sub-skill data alone: a root that becomes a sub-skill moves
+ * under its new root with no change here.
+ */
+export const groupSkillTreeRowsByArea = (rows: readonly FilteredSkillTreeRow[], groupName: string): SkillAreaSection[] => {
+  const rowsByArea = new Map<string, FilteredSkillTreeRow[]>();
+  for (const row of rows) {
+    const area = skillAreaOf(row.skill.skill.name, groupName);
+    rowsByArea.set(area, [...(rowsByArea.get(area) ?? []), row]);
+  }
+  const areas = [...rowsByArea.entries()].map(([area, areaRows]) => ({ area, rows: [...areaRows].sort(compareSkillRowsByBaseThenName) }));
+  const hasBaseSkill = (section: SkillAreaSection): boolean => section.rows.some((row) => row.skill.skill.isBaseSkill === true);
+  return areas.sort((first, second) => Number(hasBaseSkill(second)) - Number(hasBaseSkill(first)) || first.area.localeCompare(second.area));
 };
 
 /** How many skills (roots and sub-skills) a filtered tree shows. */

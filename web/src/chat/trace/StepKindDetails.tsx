@@ -93,9 +93,14 @@ export const DecisionDetail = (props: DecisionDetailProps) => {
           <span className={styles.pill}>{translateText("%percent% % sure", { percent: format.number(Math.round(decision.confidence * 100)) })}</span>
         ) : null}
         {decision.durationMs != null ? (
-          <span className={styles.pill}>
+          <span className={styles.pill} data-testid="trace-decision-duration">
             <Icon name="stepWaiting" pixelSize={12} className={styles.pillIcon} />
-            {format.duration(decision.durationMs)}
+            {(decision.sharedRequestDecisionCount ?? 0) > 1
+              ? translateText("%duration% for %count% decisions together", {
+                  duration: format.duration(decision.durationMs),
+                  count: format.number(decision.sharedRequestDecisionCount ?? 0),
+                })
+              : format.duration(decision.durationMs)}
           </span>
         ) : null}
         {decision.mode && decision.mode !== "on" ? <span className={classNames(styles.pill, styles.pillCode)}>{decision.mode}</span> : null}

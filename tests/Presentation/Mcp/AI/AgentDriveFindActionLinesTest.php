@@ -34,9 +34,11 @@ class AgentDriveFindActionLinesTest extends UnitTestCase
         $agentDriveStoresService->setAgentDriveStores([$inMemoryAgentDriveStore]);
 
         $agentDriveFindAnswer = new AgentDriveFindAnswer();
-        $agentDriveFindAnswer->hits[] = $this->buildHit('reports', 'drive/9', true);
+        $folderHit = $this->buildHit('reports', 'drive/9', true);
+        $agentDriveFindAnswer->hits->add($folderHit);
         for ($invoiceNumber = 1; $invoiceNumber <= 4; $invoiceNumber++) {
-            $agentDriveFindAnswer->hits[] = $this->buildHit('invoices/R' . $invoiceNumber . '.pdf', 'drive/2' . $invoiceNumber, false);
+            $fileHit = $this->buildHit('invoices/R' . $invoiceNumber . '.pdf', 'drive/2' . $invoiceNumber, false);
+            $agentDriveFindAnswer->hits->add($fileHit);
         }
         $agentDriveMCPPackage = new class () extends AgentFilesMCPPackage {
             public function addActionLinesForTest(AgentDriveFindAnswer $agentDriveFindAnswer, AgentDriveStoresService $agentDriveStoresService): void
@@ -73,9 +75,11 @@ class AgentDriveFindActionLinesTest extends UnitTestCase
             $agentDriveMount->title = $title;
             $agentDriveMounts->add($agentDriveMount);
         }
-        self::assertSame(['Preisblatt 2027', 'drivespaces/Vertrieb'], AgentFilesMCPPackage::movePlaceWordIntoIn('Preisblatt 2027 vertrieb', $agentDriveMounts));
-        self::assertSame(['Preisblatt', ''], AgentFilesMCPPackage::movePlaceWordIntoIn('Preisblatt', $agentDriveMounts), 'a single word stays a word');
-        self::assertSame(['Preisblatt Einkauf', ''], AgentFilesMCPPackage::movePlaceWordIntoIn('Preisblatt Einkauf', $agentDriveMounts));
+        $agentDriveFindPlace = AgentFilesMCPPackage::findPlaceInQuery('Preisblatt 2027 vertrieb', $agentDriveMounts);
+        self::assertSame('Preisblatt 2027', $agentDriveFindPlace?->query);
+        self::assertSame('drivespaces/Vertrieb', $agentDriveFindPlace?->inArgument);
+        self::assertNull(AgentFilesMCPPackage::findPlaceInQuery('Preisblatt', $agentDriveMounts), 'a single word stays a word');
+        self::assertNull(AgentFilesMCPPackage::findPlaceInQuery('Preisblatt Einkauf', $agentDriveMounts));
     }
 
     protected function buildHit(string $path, string $reference, bool $isFolder): AgentDriveFile
@@ -87,5 +91,31 @@ class AgentDriveFindActionLinesTest extends UnitTestCase
         $agentDriveFile->reference = $reference;
         $agentDriveFile->isFolder = $isFolder;
         return $agentDriveFile;
+    }
+
+    public function testAQueryThatNamesAMountPointsToListingIt(): void
+    {
+        $agentDriveMounts = new \DDD\Domain\AI\Entities\Drives\AgentDriveMounts();
+        foreach ([['Vertrieb', 'Test-Postfach · Vertrieb'], ['Marketing', 'Test-Postfach · Marketing']] as [$mountName, $title]) {
+            $agentDriveMount = new \DDD\Domain\AI\Entities\Drives\AgentDriveMount();
+            $agentDriveMount->storeName = 'cloudDrive';
+            $agentDriveMount->mountName = $mountName;
+            $agentDriveMount->title = $title;
+            $agentDriveMounts->add($agentDriveMount);
+        }
+        self::assertSame(
+            'drivespaces/Vertrieb is a mounted drive, not a file or folder in one: list it with listFiles {"path": "drivespaces/Vertrieb"}.',
+            AgentFilesMCPPackage::buildMountNameHint('vertrieb', $agentDriveMounts)
+        );
+        self::assertNull(AgentFilesMCPPackage::buildMountNameHint('Preisblatt', $agentDriveMounts), 'a word of a file names no mount');
+        self::assertNull(AgentFilesMCPPackage::buildMountNameHint('Vertrieb Preisblatt', $agentDriveMounts), 'only a query that is the name of a mount');
+        $agentDrivePlaceLines = new \DDD\Domain\AI\Entities\Drives\AgentDrivePlaceLines();
+        $agentDrivePlaceLine = \DDD\Domain\AI\Entities\Drives\AgentDrivePlaceLine::of('drivespaces/Vertrieb', 'drivespaces/Vertrieb · Google Drive "Vertrieb" · connection Test-Postfach · account owner@example.invalid');
+        $agentDrivePlaceLines->add($agentDrivePlaceLine);
+        self::assertSame(
+            'drivespaces/Vertrieb is a mounted drive, not a file or folder in one (drivespaces/Vertrieb · Google Drive "Vertrieb" · connection Test-Postfach · account owner@example.invalid): list it with listFiles {"path": "drivespaces/Vertrieb"}.',
+            AgentFilesMCPPackage::buildMountNameHint('Vertrieb', $agentDriveMounts, $agentDrivePlaceLines),
+            'the identity line of the search names drive, connection and account'
+        );
     }
 }

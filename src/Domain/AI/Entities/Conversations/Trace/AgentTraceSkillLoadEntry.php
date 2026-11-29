@@ -68,8 +68,14 @@ class AgentTraceSkillLoadEntry extends ValueObject
     /** @var int|null Tokens of the skill's instructions and its loaded tools together */
     public ?int $residentTokensWithTools = null;
 
-    /** @var AgentTraceLoadedSkillTool[] The loaded tools the skill brought */
-    public array $tools = [];
+    /** @var AgentTraceLoadedSkillTools The loaded tools the skill brought */
+    public AgentTraceLoadedSkillTools $tools;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->tools = new AgentTraceLoadedSkillTools();
+    }
 
     /**
      * The cause of a loaded capability from what its row stored. Pure.

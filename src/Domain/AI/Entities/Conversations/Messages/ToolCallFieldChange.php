@@ -54,9 +54,11 @@ class ToolCallFieldChange extends ValueObject
         $toolCallFieldChange = new static();
         $toolCallFieldChange->fieldName = $fieldName;
         $isSecret = (bool)preg_match(self::SECRET_FIELD_NAME_PATTERN, $fieldName);
-        [$toolCallFieldChange->before, $isBeforeCut] = static::shortenValue($before, $isSecret);
-        [$toolCallFieldChange->after, $isAfterCut] = static::shortenValue($after, $isSecret);
-        $toolCallFieldChange->isCut = $isBeforeCut || $isAfterCut;
+        $shortenedBefore = static::shortenValue($before, $isSecret);
+        $shortenedAfter = static::shortenValue($after, $isSecret);
+        $toolCallFieldChange->before = $shortenedBefore->text;
+        $toolCallFieldChange->after = $shortenedAfter->text;
+        $toolCallFieldChange->isCut = $shortenedBefore->isCut || $shortenedAfter->isCut;
         return $toolCallFieldChange;
     }
 
@@ -66,20 +68,22 @@ class ToolCallFieldChange extends ValueObject
      *
      * @param string|null $value
      * @param bool $isSecret
-     * @return array{0: string|null, 1: bool} the stored text and whether it was cut
+     * @return ToolCallShortenedValue the stored text and whether it was cut
      */
-    public static function shortenValue(?string $value, bool $isSecret): array
+    public static function shortenValue(?string $value, bool $isSecret): ToolCallShortenedValue
     {
         if ($value === null) {
-            return [null, false];
+            return ToolCallShortenedValue::of(null, false);
         }
         if ($isSecret) {
-            return $value === '' ? ['', false] : [mb_substr($value, 0, self::SECRET_VISIBLE_CHARS) . '…', true];
+            return $value === ''
+                ? ToolCallShortenedValue::of('', false)
+                : ToolCallShortenedValue::of(mb_substr($value, 0, self::SECRET_VISIBLE_CHARS) . '…', true);
         }
         $shortenedValue = RequestSnapshot::shortenSecretsInText($value);
         if (mb_strlen($shortenedValue) <= self::VALUE_MAX_CHARS) {
-            return [$shortenedValue, false];
+            return ToolCallShortenedValue::of($shortenedValue, false);
         }
-        return [mb_substr($shortenedValue, 0, self::VALUE_MAX_CHARS) . '…', true];
+        return ToolCallShortenedValue::of(mb_substr($shortenedValue, 0, self::VALUE_MAX_CHARS) . '…', true);
     }
 }

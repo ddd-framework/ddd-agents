@@ -247,7 +247,7 @@ class AgentQualityEvalCaseDraft extends ValueObject
     {
         $skillNames = [];
         foreach ($skillLoadArgumentTexts as $skillLoadArgumentText) {
-            foreach (AISkillCatalogSkillLoadCounts::fromArgumentTexts([$skillLoadArgumentText])->skillLoadCounts as $skillLoadCount) {
+            foreach (AISkillCatalogSkillLoadCounts::fromArgumentTexts([$skillLoadArgumentText])->getElements() as $skillLoadCount) {
                 if (!in_array($skillLoadCount->skillName, $skillNames, true)) {
                     $skillNames[] = $skillLoadCount->skillName;
                 }

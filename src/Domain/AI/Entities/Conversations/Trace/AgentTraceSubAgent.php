@@ -66,8 +66,8 @@ class AgentTraceSubAgent extends ValueObject
     /** @var string|null The status of the newest run */
     public ?string $status = null;
 
-    /** @var AgentTraceSubAgentRun[] The runs of the sub-agent, oldest first */
-    public array $runs = [];
+    /** @var AgentTraceSubAgentRuns The runs of the sub-agent, oldest first */
+    public AgentTraceSubAgentRuns $runs;
 
     /**
      * @var string|null The verdict of the current run in words: what the sub-agent reported; for a run that answered
@@ -113,6 +113,12 @@ class AgentTraceSubAgent extends ValueObject
      *     no stamp of their own (a continued sub-agent's total covers all its runs); false when every run is stamped
      */
     public ?bool $tokensAreChildConversationTotal = null;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->runs = new AgentTraceSubAgentRuns();
+    }
 
     /**
      * The stable id of a background job: `<operation>:<tool name>` when it runs a tool, else the operation. Pure.

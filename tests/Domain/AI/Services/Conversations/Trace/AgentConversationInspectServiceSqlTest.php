@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Trace;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatch;
+use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatches;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectWaitingWindows;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceSubAgents;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceSubAgent;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationResumeCondition;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectFilters;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectScope;
@@ -286,7 +290,7 @@ class AgentConversationInspectServiceSqlTest extends UnitTestCase
 
     public function testWaitingWindowsMergeOverlappingBatchesAndLeaveBackgroundOnesOut(): void
     {
-        $windows = $this->inspectService()->buildWaitingWindows([
+        $windows = $this->buildWaitingWindowsOf([
             $this->buildBatch(1, AIConversationDelegationResumeCondition::ALL, 1_800_000_000, 1_800_000_100),
             $this->buildBatch(2, AIConversationDelegationResumeCondition::ANY, 1_800_000_050, 1_800_000_200),
             $this->buildBatch(3, AIConversationDelegationResumeCondition::BACKGROUND, 1_800_000_210, 1_800_000_900),
@@ -315,5 +319,21 @@ class AgentConversationInspectServiceSqlTest extends UnitTestCase
     protected function inspectService(): AgentConversationInspectService
     {
         return (new ReflectionClass(AgentConversationInspectService::class))->newInstanceWithoutConstructor();
+    }
+
+    /**
+     * The waiting windows of batches and sub-agents given as lists.
+     *
+     * @param AIConversationDelegationBatch[] $delegationBatches
+     * @param AgentTraceSubAgent[] $subAgents
+     * @return AgentInspectWaitingWindows
+     */
+    protected function buildWaitingWindowsOf(array $delegationBatches, array $subAgents = []): AgentInspectWaitingWindows
+    {
+        $delegationBatchSet = new AIConversationDelegationBatches();
+        $delegationBatchSet->add(...$delegationBatches);
+        $subAgentSet = new AgentTraceSubAgents();
+        $subAgentSet->add(...$subAgents);
+        return $this->inspectService()->buildWaitingWindows($delegationBatchSet, $subAgentSet);
     }
 }

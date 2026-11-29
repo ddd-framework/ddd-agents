@@ -9,6 +9,8 @@ use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulatio
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentBudgetMeter;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentBudgetMeters;
+use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentBudgetSpendSql;
+use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentBudgetSpendTotals;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
@@ -74,8 +76,8 @@ class AgentBudgetMetersService extends Service
             $periodTo ?? new DateTime()
         );
         $spendTotals = $this->findSpendTotals($periodFrom, $periodTo, $populationScope);
-        $agentBudgetMeters->addMeter(AgentBudgetMeter::forKind(AgentBudgetMeter::KIND_TOTAL, round((float)($spendTotals['spentInUSD'] ?? 0), 4)));
-        $agentBudgetMeters->addMeter(AgentBudgetMeter::forKind(AgentBudgetMeter::KIND_SCHEDULED_RUNS, round((float)($spendTotals['scheduledRunsSpentInUSD'] ?? 0), 4)));
+        $agentBudgetMeters->addMeter(AgentBudgetMeter::forKind(AgentBudgetMeter::KIND_TOTAL, round($spendTotals->spentInUSD, 4)));
+        $agentBudgetMeters->addMeter(AgentBudgetMeter::forKind(AgentBudgetMeter::KIND_SCHEDULED_RUNS, round($spendTotals->scheduledRunsSpentInUSD, 4)));
         foreach ($this->findSpendOfTopAccounts($periodFrom, $periodTo, max(0, min(100, $topAccounts)), $populationScope) as $accountId => $spentInUSD) {
             $agentBudgetMeters->addMeter(AgentBudgetMeter::forKind(AgentBudgetMeter::KIND_ACCOUNT, round($spentInUSD, 4), null, $accountId));
         }
@@ -90,21 +92,26 @@ class AgentBudgetMetersService extends Service
      * @param DateTime $periodFrom
      * @param DateTime|null $periodTo null = up to now
      * @param AgentConversationPopulationScope|null $populationScope only the rows of these conversations; null = every row
-     * @return array<string, mixed> `spentInUSD`, `scheduledRunsSpentInUSD`
+     * @return AgentBudgetSpendTotals
      * @throws \Doctrine\DBAL\Exception
      * @throws InternalErrorException
      */
-    protected function findSpendTotals(DateTime $periodFrom, ?DateTime $periodTo, ?AgentConversationPopulationScope $populationScope = null): array
+    protected function findSpendTotals(DateTime $periodFrom, ?DateTime $periodTo, ?AgentConversationPopulationScope $populationScope = null): AgentBudgetSpendTotals
     {
         $costSql = DBAIConversationMessage::buildCostInUSDIncludingToolCallExecutionSql('message');
-        $parameters = ['periodFrom' => $periodFrom->format('Y-m-d H:i:s')];
-        $spendTotals = EntityManagerFactory::getInstance()->getConnection()->fetchAssociative(
+        $spendSql = $this->buildFromAndPeriodSql($periodFrom, $periodTo, $populationScope);
+        $spendRow = EntityManagerFactory::getInstance()->getConnection()->fetchAssociative(
             "SELECT COALESCE(SUM({$costSql}), 0) AS `spentInUSD`,"
             . " COALESCE(SUM(CASE WHEN `conversation`.`scheduleId` IS NOT NULL THEN {$costSql} ELSE 0 END), 0) AS `scheduledRunsSpentInUSD`"
-            . $this->buildFromAndPeriodSql($periodTo, $parameters, $populationScope),
-            $parameters
+            . $spendSql->sql,
+            $spendSql->parameters
         );
-        return $spendTotals === false ? [] : $spendTotals;
+        $spendTotals = new AgentBudgetSpendTotals();
+        if ($spendRow !== false) {
+            $spendTotals->spentInUSD = (float)($spendRow['spentInUSD'] ?? 0);
+            $spendTotals->scheduledRunsSpentInUSD = (float)($spendRow['scheduledRunsSpentInUSD'] ?? 0);
+        }
+        return $spendTotals;
     }
 
     /**
@@ -124,13 +131,13 @@ class AgentBudgetMetersService extends Service
             return [];
         }
         $costSql = DBAIConversationMessage::buildCostInUSDIncludingToolCallExecutionSql('message');
-        $parameters = ['periodFrom' => $periodFrom->format('Y-m-d H:i:s')];
+        $spendSql = $this->buildFromAndPeriodSql($periodFrom, $periodTo, $populationScope);
         $spendRows = EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative(
             "SELECT `conversation`.`accountId` AS `accountId`, SUM({$costSql}) AS `spentInUSD`"
-            . $this->buildFromAndPeriodSql($periodTo, $parameters, $populationScope)
+            . $spendSql->sql
             . ' AND `conversation`.`accountId` IS NOT NULL GROUP BY `conversation`.`accountId`'
             . ' ORDER BY 2 DESC LIMIT ' . $limit,
-            $parameters
+            $spendSql->parameters
         );
         $spentInUSDByAccountId = [];
         foreach ($spendRows as $spendRow) {
@@ -142,13 +149,14 @@ class AgentBudgetMetersService extends Service
     /**
      * The FROM and WHERE of a spend read: the message rows of the period with their conversations.
      *
+     * @param DateTime $periodFrom
      * @param DateTime|null $periodTo
-     * @param array<string, mixed> $parameters the statement's parameters; the period's end and the scope's are added
      * @param AgentConversationPopulationScope|null $populationScope only the rows of these conversations; null = every row
-     * @return string
+     * @return AgentBudgetSpendSql the SQL and the parameters of the period and the scope
      */
-    protected function buildFromAndPeriodSql(?DateTime $periodTo, array &$parameters, ?AgentConversationPopulationScope $populationScope = null): string
+    protected function buildFromAndPeriodSql(DateTime $periodFrom, ?DateTime $periodTo, ?AgentConversationPopulationScope $populationScope = null): AgentBudgetSpendSql
     {
+        $parameters = ['periodFrom' => $periodFrom->format('Y-m-d H:i:s')];
         $fromAndPeriodSql = ' FROM `' . DBAIConversationMessageModel::getTableName() . '` `message`'
             . ' INNER JOIN `' . DBAIConversationModel::getTableName() . '` `conversation` ON `conversation`.`id` = `message`.`aiConversationId`'
             . ' WHERE `message`.`created` >= :periodFrom';
@@ -160,6 +168,9 @@ class AgentBudgetMetersService extends Service
             $fromAndPeriodSql .= ' AND ' . $populationScope->buildMembershipConditionSql('`message`.`aiConversationId`');
             $parameters += $populationScope->getSqlParameters();
         }
-        return $fromAndPeriodSql;
+        $spendSql = new AgentBudgetSpendSql();
+        $spendSql->sql = $fromAndPeriodSql;
+        $spendSql->parameters = $parameters;
+        return $spendSql;
     }
 }

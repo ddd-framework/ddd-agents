@@ -5,7 +5,14 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Files;
 
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChangeSettings;
+use DDD\Domain\AI\Entities\Files\AgentTextChangeBlock;
+use DDD\Domain\AI\Entities\Files\AgentTextChangeBlocks;
+use DDD\Domain\AI\Entities\Files\AgentTextChangedLines;
 use DDD\Domain\AI\Entities\Files\AgentTextDiff;
+use DDD\Domain\AI\Entities\Files\AgentTextDiffHunk;
+use DDD\Domain\AI\Entities\Files\AgentTextDiffHunks;
+use DDD\Domain\AI\Entities\Files\AgentTextLineIds;
+use DDD\Domain\AI\Entities\Files\AgentTextLines;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\Service;
 
@@ -72,18 +79,20 @@ class AgentTextDiffService extends Service
             return $agentTextDiff;
         }
         $contextLines = max(0, $contextLines);
-        $isLastLineBeforeUnterminated = false;
-        $isLastLineAfterUnterminated = false;
-        $linesBefore = $this->splitIntoLines($textBefore, $isLastLineBeforeUnterminated);
-        $linesAfter = $this->splitIntoLines($textAfter, $isLastLineAfterUnterminated);
+        $textLinesBefore = $this->splitIntoLines($textBefore);
+        $textLinesAfter = $this->splitIntoLines($textAfter);
+        $linesBefore = $textLinesBefore->lines;
+        $linesAfter = $textLinesAfter->lines;
+        $isLastLineBeforeUnterminated = $textLinesBefore->isLastLineUnterminated;
+        $isLastLineAfterUnterminated = $textLinesAfter->isLastLineUnterminated;
         $lineCountBefore = count($linesBefore);
         $lineCountAfter = count($linesAfter);
 
         // every distinct line gets a number, so the search compares integers
-        $lineNumbersByKey = [];
-        $lineIdsBefore = $this->buildLineIds($linesBefore, $isLastLineBeforeUnterminated, $lineNumbersByKey);
-        $lineIdsAfter = $this->buildLineIds($linesAfter, $isLastLineAfterUnterminated, $lineNumbersByKey);
-        unset($lineNumbersByKey);
+        $textLineIds = $this->buildLineIds($textLinesBefore, $textLinesAfter);
+        $lineIdsBefore = $textLineIds->lineIdsBefore;
+        $lineIdsAfter = $textLineIds->lineIdsAfter;
+        unset($textLineIds);
 
         $commonHeadLength = 0;
         $shorterLineCount = min($lineCountBefore, $lineCountAfter);
@@ -96,33 +105,32 @@ class AgentTextDiffService extends Service
         ) {
             $commonTailLength++;
         }
-        $changedLinesBefore = [];
-        $changedLinesAfter = [];
-        $agentTextDiff->isCoarse = !$this->markChangedLines(
+        $textChangedLines = $this->markChangedLines(
             array_slice($lineIdsBefore, $commonHeadLength, $lineCountBefore - $commonHeadLength - $commonTailLength),
             array_slice($lineIdsAfter, $commonHeadLength, $lineCountAfter - $commonHeadLength - $commonTailLength),
-            $commonHeadLength,
-            $changedLinesBefore,
-            $changedLinesAfter
+            $commonHeadLength
         );
-        unset($lineIdsBefore, $lineIdsAfter);
+        $agentTextDiff->isCoarse = !$textChangedLines->isExact;
+        $changedLinesBefore = $textChangedLines->changedLinesBefore;
+        $changedLinesAfter = $textChangedLines->changedLinesAfter;
+        unset($lineIdsBefore, $lineIdsAfter, $textChangedLines);
 
         $changeBlocks = $this->buildChangeBlocks($lineCountBefore, $lineCountAfter, $changedLinesBefore, $changedLinesAfter);
-        if ($changeBlocks === []) {
+        if ($changeBlocks->isEmpty()) {
             return $agentTextDiff;
         }
         $unifiedDiffLines = [
             '--- ' . $this->buildHeaderPath($pathBefore),
             '+++ ' . $this->buildHeaderPath($pathAfter),
         ];
-        foreach ($this->groupChangeBlocksIntoHunks($changeBlocks, $contextLines) as $hunkChangeBlocks) {
+        foreach ($this->groupChangeBlocksIntoHunks($changeBlocks, $contextLines)->getElements() as $agentTextDiffHunk) {
             $agentTextDiff->hunkCount++;
-            $firstChangeBlock = $hunkChangeBlocks[0];
-            $lastChangeBlock = $hunkChangeBlocks[count($hunkChangeBlocks) - 1];
-            $hunkStartBefore = max(0, $firstChangeBlock[0] - $contextLines);
-            $hunkEndBefore = min($lineCountBefore, $lastChangeBlock[0] + $lastChangeBlock[1] + $contextLines);
-            $hunkStartAfter = $firstChangeBlock[2] - ($firstChangeBlock[0] - $hunkStartBefore);
-            $hunkEndAfter = $lastChangeBlock[2] + $lastChangeBlock[3] + ($hunkEndBefore - ($lastChangeBlock[0] + $lastChangeBlock[1]));
+            $firstChangeBlock = $agentTextDiffHunk->changeBlocks->first();
+            $lastChangeBlock = $agentTextDiffHunk->changeBlocks->last();
+            $hunkStartBefore = max(0, $firstChangeBlock->startBefore - $contextLines);
+            $hunkEndBefore = min($lineCountBefore, $lastChangeBlock->getEndBefore() + $contextLines);
+            $hunkStartAfter = $firstChangeBlock->startAfter - ($firstChangeBlock->startBefore - $hunkStartBefore);
+            $hunkEndAfter = $lastChangeBlock->getEndAfter() + ($hunkEndBefore - $lastChangeBlock->getEndBefore());
             $unifiedDiffLines[] = sprintf(
                 '@@ -%d,%d +%d,%d @@',
                 $hunkEndBefore - $hunkStartBefore === 0 ? $hunkStartBefore : $hunkStartBefore + 1,
@@ -131,7 +139,11 @@ class AgentTextDiffService extends Service
                 $hunkEndAfter - $hunkStartAfter
             );
             $lineIndexBefore = $hunkStartBefore;
-            foreach ($hunkChangeBlocks as [$blockStartBefore, $blockLengthBefore, $blockStartAfter, $blockLengthAfter]) {
+            foreach ($agentTextDiffHunk->changeBlocks->getElements() as $agentTextChangeBlock) {
+                $blockStartBefore = $agentTextChangeBlock->startBefore;
+                $blockLengthBefore = $agentTextChangeBlock->lengthBefore;
+                $blockStartAfter = $agentTextChangeBlock->startAfter;
+                $blockLengthAfter = $agentTextChangeBlock->lengthAfter;
                 for (; $lineIndexBefore < $blockStartBefore; $lineIndexBefore++) {
                     $unifiedDiffLines[] = ' ' . $linesBefore[$lineIndexBefore];
                 }
@@ -191,45 +203,50 @@ class AgentTextDiffService extends Service
 
     /**
      * The lines of a text without their line ends. A text that ends with a line end has no empty last line; one that
-     * does not sets `$isLastLineUnterminated`.
+     * does not is marked as unterminated.
      *
      * @param string $text
-     * @param bool $isLastLineUnterminated
-     * @return string[]
+     * @return AgentTextLines
      */
-    protected function splitIntoLines(string $text, bool &$isLastLineUnterminated): array
+    protected function splitIntoLines(string $text): AgentTextLines
     {
-        $isLastLineUnterminated = false;
         if ($text === '') {
-            return [];
+            return AgentTextLines::of([], false);
         }
         $lines = explode("\n", $text);
         if ($lines[count($lines) - 1] === '') {
             array_pop($lines);
-        } else {
-            $isLastLineUnterminated = true;
+            return AgentTextLines::of($lines, false);
         }
-        return $lines;
+        return AgentTextLines::of($lines, true);
     }
 
     /**
-     * The number of every line: equal lines get the same number across both texts. A last line without a line end
-     * gets a number of its own.
+     * The number of every line of both texts: equal lines get the same number across both texts. A last line without
+     * a line end gets a number of its own.
      *
-     * @param string[] $lines
-     * @param bool $isLastLineUnterminated
-     * @param array<array-key, int> $lineNumbersByKey the numbers given so far, extended
-     * @return int[]
+     * @param AgentTextLines $textLinesBefore
+     * @param AgentTextLines $textLinesAfter
+     * @return AgentTextLineIds
      */
-    protected function buildLineIds(array $lines, bool $isLastLineUnterminated, array &$lineNumbersByKey): array
+    protected function buildLineIds(AgentTextLines $textLinesBefore, AgentTextLines $textLinesAfter): AgentTextLineIds
     {
-        $lineIds = [];
-        $lastLineIndex = count($lines) - 1;
-        foreach ($lines as $lineIndex => $line) {
-            $lineKey = $isLastLineUnterminated && $lineIndex === $lastLineIndex ? $line . self::UNTERMINATED_LINE_KEY_SUFFIX : $line;
-            $lineIds[] = $lineNumbersByKey[$lineKey] ??= count($lineNumbersByKey);
+        $agentTextLineIds = new AgentTextLineIds();
+        $lineNumbersByKey = [];
+        foreach ([$textLinesBefore, $textLinesAfter] as $textIndex => $textLines) {
+            $lineIds = [];
+            $lastLineIndex = count($textLines->lines) - 1;
+            foreach ($textLines->lines as $lineIndex => $line) {
+                $lineKey = $textLines->isLastLineUnterminated && $lineIndex === $lastLineIndex ? $line . self::UNTERMINATED_LINE_KEY_SUFFIX : $line;
+                $lineIds[] = $lineNumbersByKey[$lineKey] ??= count($lineNumbersByKey);
+            }
+            if ($textIndex === 0) {
+                $agentTextLineIds->lineIdsBefore = $lineIds;
+            } else {
+                $agentTextLineIds->lineIdsAfter = $lineIds;
+            }
         }
-        return $lineIds;
+        return $agentTextLineIds;
     }
 
     /**
@@ -240,12 +257,13 @@ class AgentTextDiffService extends Service
      * @param int[] $lineIdsBefore the line numbers of the old middle part
      * @param int[] $lineIdsAfter the line numbers of the new middle part
      * @param int $lineOffset the lines before the middle part (the common head)
-     * @param array<int, bool> $changedLinesBefore the removed lines by index in the old text, extended
-     * @param array<int, bool> $changedLinesAfter the added lines by index in the new text, extended
-     * @return bool false when the limits were hit and the parts were marked as one block
+     * @return AgentTextChangedLines the removed and added lines by index; not exact when the limits were hit and the
+     *      parts were marked as one block
      */
-    protected function markChangedLines(array $lineIdsBefore, array $lineIdsAfter, int $lineOffset, array &$changedLinesBefore, array &$changedLinesAfter): bool
+    protected function markChangedLines(array $lineIdsBefore, array $lineIdsAfter, int $lineOffset): AgentTextChangedLines
     {
+        $changedLinesBefore = [];
+        $changedLinesAfter = [];
         $lineCountBefore = count($lineIdsBefore);
         $lineCountAfter = count($lineIdsAfter);
         if ($lineCountBefore === 0 || $lineCountAfter === 0) {
@@ -255,7 +273,7 @@ class AgentTextDiffService extends Service
             for ($lineIndex = 0; $lineIndex < $lineCountAfter; $lineIndex++) {
                 $changedLinesAfter[$lineOffset + $lineIndex] = true;
             }
-            return true;
+            return $this->buildChangedLines($changedLinesBefore, $changedLinesAfter, true);
         }
         $maxEditDistance = min($lineCountBefore + $lineCountAfter, static::MAX_EDIT_DISTANCE);
         $furthestPositionByDiagonal = [1 => 0];
@@ -303,7 +321,7 @@ class AgentTextDiffService extends Service
             for ($lineIndex = 0; $lineIndex < $lineCountAfter; $lineIndex++) {
                 $changedLinesAfter[$lineOffset + $lineIndex] = true;
             }
-            return false;
+            return $this->buildChangedLines($changedLinesBefore, $changedLinesAfter, false);
         }
         $positionBefore = $lineCountBefore;
         $positionAfter = $lineCountAfter;
@@ -336,21 +354,36 @@ class AgentTextDiffService extends Service
             $positionBefore = $previousPositionBefore;
             $positionAfter = $previousPositionAfter;
         }
-        return true;
+        return $this->buildChangedLines($changedLinesBefore, $changedLinesAfter, true);
     }
 
     /**
-     * The runs of removed and added lines, in order: `[startBefore, lengthBefore, startAfter, lengthAfter]`.
+     * @param array<int, bool> $changedLinesBefore
+     * @param array<int, bool> $changedLinesAfter
+     * @param bool $isExact
+     * @return AgentTextChangedLines
+     */
+    protected function buildChangedLines(array $changedLinesBefore, array $changedLinesAfter, bool $isExact): AgentTextChangedLines
+    {
+        $agentTextChangedLines = new AgentTextChangedLines();
+        $agentTextChangedLines->changedLinesBefore = $changedLinesBefore;
+        $agentTextChangedLines->changedLinesAfter = $changedLinesAfter;
+        $agentTextChangedLines->isExact = $isExact;
+        return $agentTextChangedLines;
+    }
+
+    /**
+     * The runs of removed and added lines, in order.
      *
      * @param int $lineCountBefore
      * @param int $lineCountAfter
      * @param array<int, bool> $changedLinesBefore
      * @param array<int, bool> $changedLinesAfter
-     * @return array<int, array{0: int, 1: int, 2: int, 3: int}>
+     * @return AgentTextChangeBlocks
      */
-    protected function buildChangeBlocks(int $lineCountBefore, int $lineCountAfter, array $changedLinesBefore, array $changedLinesAfter): array
+    protected function buildChangeBlocks(int $lineCountBefore, int $lineCountAfter, array $changedLinesBefore, array $changedLinesAfter): AgentTextChangeBlocks
     {
-        $changeBlocks = [];
+        $changeBlocks = new AgentTextChangeBlocks();
         $lineIndexBefore = 0;
         $lineIndexAfter = 0;
         while ($lineIndexBefore < $lineCountBefore || $lineIndexAfter < $lineCountAfter) {
@@ -374,7 +407,8 @@ class AgentTextDiffService extends Service
                 $lineIndexBefore = $lineCountBefore;
                 $lineIndexAfter = $lineCountAfter;
             }
-            $changeBlocks[] = [$blockStartBefore, $lineIndexBefore - $blockStartBefore, $blockStartAfter, $lineIndexAfter - $blockStartAfter];
+            $agentTextChangeBlock = AgentTextChangeBlock::of($blockStartBefore, $lineIndexBefore - $blockStartBefore, $blockStartAfter, $lineIndexAfter - $blockStartAfter);
+            $changeBlocks->add($agentTextChangeBlock);
         }
         return $changeBlocks;
     }
@@ -383,27 +417,27 @@ class AgentTextDiffService extends Service
      * The change blocks grouped into hunks: two blocks share a hunk when the unchanged lines between them fit into
      * the context of both.
      *
-     * @param array<int, array{0: int, 1: int, 2: int, 3: int}> $changeBlocks
+     * @param AgentTextChangeBlocks $changeBlocks
      * @param int $contextLines
-     * @return array<int, array<int, array{0: int, 1: int, 2: int, 3: int}>>
+     * @return AgentTextDiffHunks
      */
-    protected function groupChangeBlocksIntoHunks(array $changeBlocks, int $contextLines): array
+    protected function groupChangeBlocksIntoHunks(AgentTextChangeBlocks $changeBlocks, int $contextLines): AgentTextDiffHunks
     {
-        $hunks = [];
-        $hunkChangeBlocks = [];
+        $agentTextDiffHunks = new AgentTextDiffHunks();
+        $agentTextDiffHunk = AgentTextDiffHunk::create();
         $endOfPreviousBlockBefore = null;
-        foreach ($changeBlocks as $changeBlock) {
-            if ($endOfPreviousBlockBefore !== null && $changeBlock[0] - $endOfPreviousBlockBefore > 2 * $contextLines) {
-                $hunks[] = $hunkChangeBlocks;
-                $hunkChangeBlocks = [];
+        foreach ($changeBlocks->getElements() as $changeBlock) {
+            if ($endOfPreviousBlockBefore !== null && $changeBlock->startBefore - $endOfPreviousBlockBefore > 2 * $contextLines) {
+                $agentTextDiffHunks->add($agentTextDiffHunk);
+                $agentTextDiffHunk = AgentTextDiffHunk::create();
             }
-            $hunkChangeBlocks[] = $changeBlock;
-            $endOfPreviousBlockBefore = $changeBlock[0] + $changeBlock[1];
+            $agentTextDiffHunk->changeBlocks->add($changeBlock);
+            $endOfPreviousBlockBefore = $changeBlock->getEndBefore();
         }
-        if ($hunkChangeBlocks !== []) {
-            $hunks[] = $hunkChangeBlocks;
+        if (!$agentTextDiffHunk->changeBlocks->isEmpty()) {
+            $agentTextDiffHunks->add($agentTextDiffHunk);
         }
-        return $hunks;
+        return $agentTextDiffHunks;
     }
 
     /** The path of a header line: on one line, `/dev/null` for a side without a file. */

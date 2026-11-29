@@ -35,6 +35,7 @@ import {
 import { AlertTriangle, Check, ChevronDown, ChevronLeft, ChevronRight, Columns3, CornerDownRight, Download, RefreshCw, User } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { describeTraceModelName, readTraceMoment } from "../../chat/trace/trace-format";
+import { wireElementsOf } from "../wire/admin-wire";
 import type { AgentInspectApi } from "./agent-inspect-api";
 import {
   AGENT_INSPECT_ORIGINS,
@@ -384,7 +385,7 @@ export const AgentConversationsScreen = ({
 
   const metricsQuery = api.useMetricsQuery(metricsArg);
   const segmentCountOf = (segmentOfCount: AgentInspectSegment): number | null => {
-    const count = metricsQuery.data?.segmentCounts?.find((segmentCount) => segmentCount.segment === segmentOfCount)?.conversationCount;
+    const count = wireElementsOf(metricsQuery.data?.segmentCounts).find((segmentCount) => segmentCount.segment === segmentOfCount)?.conversationCount;
     return typeof count === "number" ? count : null;
   };
   const segmentOptions = SEGMENT_OPTIONS.map((option) => {
@@ -393,11 +394,11 @@ export const AgentConversationsScreen = ({
   });
   const shownSegmentCount = segmentCountOf(segment);
   const listProbe = api.useConversationsQuery(listArg);
-  const hasLiveRow = (listProbe.data?.conversations ?? []).some((conversation) => isAgentRunLive(conversation.runState, conversation.runHeartbeatAt, Date.now()));
+  const hasLiveRow = wireElementsOf(listProbe.data?.conversations).some((conversation) => isAgentRunLive(conversation.runState, conversation.runHeartbeatAt, Date.now()));
   // The same arguments answer from the same cache entry: the second subscription only adds the polling while a row is live.
   const listQuery = api.useConversationsQuery(listArg, { pollingInterval: hasLiveRow ? livePollingIntervalMs : 0 });
 
-  const conversations = listQuery.data?.conversations ?? [];
+  const conversations = wireElementsOf(listQuery.data?.conversations);
   const hasMore = listQuery.data?.hasMore === true;
   const accountLabelById = useMemo(() => agentInspectLabelsById(listQuery.data?.accountLabels), [listQuery.data?.accountLabels]);
   const agentSpaceLabelById = useMemo(() => agentInspectLabelsById(listQuery.data?.agentSpaceLabels), [listQuery.data?.agentSpaceLabels]);
@@ -465,7 +466,7 @@ export const AgentConversationsScreen = ({
           offset,
         });
         if (exportRun.current !== run) return;
-        const pageConversations = answer.conversations ?? [];
+        const pageConversations = wireElementsOf(answer.conversations);
         exported.push(...pageConversations);
         for (const [id, label] of agentInspectLabelsById(answer.accountLabels)) accountLabels.set(id, label);
         for (const [id, label] of agentInspectLabelsById(answer.agentSpaceLabels)) agentSpaceLabels.set(id, label);

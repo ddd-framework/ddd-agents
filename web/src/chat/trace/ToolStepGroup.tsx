@@ -21,6 +21,7 @@ import { TerminalBlock } from "./TerminalBlock";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { ToolStepDetail } from "./ToolStepDetail";
 import { ToolStepRow } from "./ToolStepRow";
+import { readTaskPlanCountsOfStep } from "./task-plan-counts";
 import { describeFileCount, describeStepCount } from "./trace-counts";
 import { describeTraceModelName, readTraceStepIcon, readTraceStepState, useTraceFormat, type TraceFormat } from "./trace-format";
 import { describeTraceDecisionSummary, describeTraceSignal, describeTraceSignalText } from "./trace-labels";
@@ -245,7 +246,7 @@ export const TraceStepRow = (props: TraceStepRowProps) => {
     metaParts.push(
       <span key="plan">
         {translateText("%done% of %total%", {
-          done: step.taskPlanItemCount - (step.taskPlanOpenItemCount ?? 0),
+          done: readTaskPlanCountsOfStep(step).done,
           total: step.taskPlanItemCount,
         })}
       </span>,
@@ -339,6 +340,7 @@ export const TraceStepRow = (props: TraceStepRowProps) => {
       defaultOpen={defaultOpen}
       isCompact={isCompact}
       testId="trace-step"
+      anchorId={step.stepId ?? null}
     >
       {hasDetail ? (
         <>

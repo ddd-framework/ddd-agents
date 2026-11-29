@@ -21,6 +21,15 @@ class AgentDriveFindAnswer extends ValueObject
     /** @var string[] What the answer leaves out: the cut, places without a search, filters not applied, refusals */
     public array $notes = [];
 
-    /** @var AgentDriveFile[] The hits in the order of the lines (for what the tool adds to act in one round) */
-    public array $hits = [];
+    /** The identity line of every searched mounted place that gave one, also without hits */
+    public AgentDrivePlaceLines $placeLines;
+
+    /** The hits in the order of the lines (for what the tool adds to act in one round) */
+    public AgentDriveFiles $hits;
+
+    public function __construct()
+    {
+        $this->hits = new AgentDriveFiles();
+        $this->placeLines = new AgentDrivePlaceLines();
+    }
 }

@@ -499,8 +499,8 @@ class AgentControlPanelStatisticsAssemblyTest extends IntegrationTestCase
         $budgetMeters->mergeMetersOfTheApplication($metersOfTheApplication);
 
         self::assertTrue($budgetMeters->hasCaps);
-        self::assertCount(3, $budgetMeters->meters);
-        [$totalMeter, $accountMeter, $scheduledRunsMeter] = $budgetMeters->meters;
+        self::assertCount(3, $budgetMeters->getElements());
+        [$totalMeter, $accountMeter, $scheduledRunsMeter] = $budgetMeters->getElements();
         self::assertSame([12.5, 100.0], [$totalMeter->spentInUSD, $totalMeter->capInUSD], 'the package spend stays where the application names none');
         self::assertSame([4.4, 20.0, 'Account 7'], [$accountMeter->spentInUSD, $accountMeter->capInUSD, $accountMeter->label], 'the spend the application names wins, the label stays');
         self::assertSame(AgentBudgetMeter::KIND_SCHEDULED_RUNS, $scheduledRunsMeter->kind);
@@ -513,8 +513,8 @@ class AgentControlPanelStatisticsAssemblyTest extends IntegrationTestCase
         $budgetMeters->mergeMetersOfTheApplication(new AgentBudgetMeters());
 
         self::assertFalse($budgetMeters->hasCaps);
-        self::assertCount(1, $budgetMeters->meters);
-        self::assertNull($budgetMeters->meters[0]->capInUSD);
+        self::assertCount(1, $budgetMeters->getElements());
+        self::assertNull($budgetMeters->getElements()[0]->capInUSD);
     }
 
     /**

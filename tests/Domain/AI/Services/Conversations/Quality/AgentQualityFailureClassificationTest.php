@@ -129,7 +129,7 @@ class AgentQualityFailureClassificationTest extends IntegrationTestCase
 
         $groupLines = array_map(
             static fn(AgentQualityFailureGroup $group): array => [$group->kind, $group->toolName, $group->modelName, $group->errorCode, $group->count, $group->latestConversationId],
-            $failureGroups->groups
+            $failureGroups->getElements()
         );
         self::assertSame(
             [
@@ -144,9 +144,9 @@ class AgentQualityFailureClassificationTest extends IntegrationTestCase
             $groupLines,
             'the most frequent first, equal counts in the order of the kinds'
         );
-        self::assertSame('Check the records', $failureGroups->groups[0]->latestConversationTitle);
-        self::assertSame('2026-11-28 08:30:00', $failureGroups->groups[0]->latestAt?->format('Y-m-d H:i:s'));
-        self::assertNull($failureGroups->groups[1]->latestConversationTitle, 'a conversation without a title');
+        self::assertSame('Check the records', $failureGroups->getElements()[0]->latestConversationTitle);
+        self::assertSame('2026-11-28 08:30:00', $failureGroups->getElements()[0]->latestAt?->format('Y-m-d H:i:s'));
+        self::assertNull($failureGroups->getElements()[1]->latestConversationTitle, 'a conversation without a title');
         self::assertSame(3, $failureGroups->countOfKind(AgentQualityFailureKind::TOOL_TIMEOUT));
         self::assertSame(3, $failureGroups->countOfKind(AgentQualityFailureKind::MODEL_ERROR));
         self::assertSame(0, $failureGroups->countOfKind(AgentQualityFailureKind::TURN_EXPIRED));
@@ -157,7 +157,7 @@ class AgentQualityFailureClassificationTest extends IntegrationTestCase
     {
         $failureGroups = AgentQualityService::buildFailureGroupsFromFacts([], [], [], []);
 
-        self::assertSame([], $failureGroups->groups);
+        self::assertSame([], $failureGroups->getElements());
         self::assertFalse($failureGroups->isTruncated);
     }
 

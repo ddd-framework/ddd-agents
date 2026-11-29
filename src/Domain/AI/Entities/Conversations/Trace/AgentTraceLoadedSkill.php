@@ -32,6 +32,12 @@ class AgentTraceLoadedSkill extends ValueObject
     /** @var int Tokens of the skill's instructions and its tools together */
     public int $residentTokensWithTools = 0;
 
-    /** @var AgentTraceLoadedSkillTool[] The loaded tools the skill brought */
-    public array $tools = [];
+    /** @var AgentTraceLoadedSkillTools The loaded tools the skill brought */
+    public AgentTraceLoadedSkillTools $tools;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->tools = new AgentTraceLoadedSkillTools();
+    }
 }

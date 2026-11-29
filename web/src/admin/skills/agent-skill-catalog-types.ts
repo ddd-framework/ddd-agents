@@ -1,3 +1,5 @@
+import type { AdminWireSet } from "../wire/admin-wire";
+
 /**
  * Tokens by name as they arrive: a map (`{ query: 47, mode: 45 }`), an empty list for an empty map, or a list of
  * `{ name, tokens }`. Read it through `normalizeSkillTokenEntries`.
@@ -17,12 +19,12 @@ export interface AgentSkillCatalogToolComponents {
   description?: number;
   /** Tokens per input parameter. */
   parameters?: AgentSkillTokenMap | null;
-  /** The same per parameter as a list; a newer backend sends it beside or instead of `parameters`. */
-  parameterTokens?: readonly AgentSkillTokenEntry[] | null;
+  /** The same per parameter as a set of `{ name, tokens }` (`AISkillCatalogTokenCounts`); a plain list from an older backend. */
+  parameterTokens?: AdminWireSet<AgentSkillTokenEntry> | null;
   /** Tokens per shared `$def`. */
   defs?: AgentSkillTokenMap | null;
-  /** The same per shared `$def` as a list; a newer backend sends it beside or instead of `defs`. */
-  defTokens?: readonly AgentSkillTokenEntry[] | null;
+  /** The same per shared `$def` as a set of `{ name, tokens }`; a plain list from an older backend. */
+  defTokens?: AdminWireSet<AgentSkillTokenEntry> | null;
   /** Structural remainder (name, types, required, wrappers). */
   envelope?: number;
 }
@@ -212,7 +214,8 @@ export interface AgentSkillPurposeUsage {
 export interface AgentSkillPurposesResponse {
   rangeFrom?: string;
   rangeTo?: string;
-  purposes?: AgentSkillPurposeUsage[] | null;
+  /** The purposes (`AISkillCatalogPurposeUsages`, an object set; read through `wireElementsOf`). */
+  purposes?: AdminWireSet<AgentSkillPurposeUsage> | null;
 }
 
 /** How often one skill was asked for through the skill-loading tool (`AISkillCatalogSkillLoadCount`). */
@@ -221,9 +224,10 @@ export interface AgentSkillLoadCount {
   loadCount?: number;
 }
 
-/** The loads of a period (`AISkillCatalogSkillLoadCounts`): the loads the model asked for, not the preloads. */
+/** The loads of a period (`AISkillCatalogSkillLoadCounts`, an object set): the loads the model asked for, not the preloads. */
 export interface AgentSkillLoadCounts {
-  skillLoadCounts?: AgentSkillLoadCount[] | null;
+  /** The skills, the most loaded first. */
+  elements?: readonly AgentSkillLoadCount[] | null;
   /** The calls of the skill-loading tool that were counted. */
   countedCallCount?: number;
   /** True: the period holds more calls than one read counts; the newest were counted. */

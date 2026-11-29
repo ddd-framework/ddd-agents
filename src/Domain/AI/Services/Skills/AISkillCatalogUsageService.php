@@ -10,7 +10,10 @@ use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentControlPanelRange;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulation;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulationScope;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
+use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogPurposeRunCount;
+use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogPurposeRunCounts;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogPurposeUsage;
+use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogPurposeUsages;
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogSkillLoadCounts;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
@@ -38,15 +41,15 @@ class AISkillCatalogUsageService extends Service
      * Every registered purpose with its runs of the period, in the order of the registry.
      *
      * @param AgentControlPanelRange $agentControlPanelRange
-     * @return AISkillCatalogPurposeUsage[]
+     * @return AISkillCatalogPurposeUsages
      * @throws \Doctrine\DBAL\Exception
      */
-    public function findPurposeUsages(AgentControlPanelRange $agentControlPanelRange): array
+    public function findPurposeUsages(AgentControlPanelRange $agentControlPanelRange): AISkillCatalogPurposeUsages
     {
         /** @var AIConversationPurposesService $aIConversationPurposesService */
         $aIConversationPurposesService = DDDService::instance()->getService(AIConversationPurposesService::class);
         $runCountsByPurposeName = $this->findRunCountsByPurposeName($agentControlPanelRange);
-        $purposeUsages = [];
+        $purposeUsages = new AISkillCatalogPurposeUsages();
         foreach (AIConversationPurpose::getAllPurposeNames() as $purposeName) {
             $aIConversationPurpose = null;
             try {
@@ -55,13 +58,15 @@ class AISkillCatalogUsageService extends Service
                 // a purpose whose definition does not load is listed as not defined
                 DDDService::instance()->getLogger()->warning("AISkillCatalogUsageService: the purpose {$purposeName} does not load: " . $purposeError->getMessage());
             }
-            $purposeUsages[] = AISkillCatalogPurposeUsage::forPurpose(
+            $purposeRunCount = $runCountsByPurposeName->getByPurposeName($purposeName);
+            $purposeUsage = AISkillCatalogPurposeUsage::forPurpose(
                 $purposeName,
                 $aIConversationPurpose,
                 $aIConversationPurposesService->isScheduleRunPurposeName($purposeName),
-                $runCountsByPurposeName[$purposeName]['runCount'] ?? 0,
-                $runCountsByPurposeName[$purposeName]['finishedRunCount'] ?? 0
+                $purposeRunCount?->runCount ?? 0,
+                $purposeRunCount?->finishedRunCount ?? 0
             );
+            $purposeUsages->add($purposeUsage);
         }
         return $purposeUsages;
     }
@@ -98,10 +103,10 @@ class AISkillCatalogUsageService extends Service
      * The root conversations started with a purpose in the period, and how many of them are closed as completed.
      *
      * @param AgentControlPanelRange $agentControlPanelRange
-     * @return array<string, array{runCount: int, finishedRunCount: int}> keyed by the purpose name
+     * @return AISkillCatalogPurposeRunCounts one count per purpose that had a run
      * @throws \Doctrine\DBAL\Exception
      */
-    protected function findRunCountsByPurposeName(AgentControlPanelRange $agentControlPanelRange): array
+    protected function findRunCountsByPurposeName(AgentControlPanelRange $agentControlPanelRange): AISkillCatalogPurposeRunCounts
     {
         $tableName = DBAIConversationModel::getTableName();
         $populationScope = $this->findPopulationScopeOfPeriod($agentControlPanelRange);
@@ -118,12 +123,13 @@ class AISkillCatalogUsageService extends Service
                 'to' => $agentControlPanelRange->to->format('Y-m-d H:i:s'),
             ] + $populationScope->getSqlParameters()
         );
-        $runCountsByPurposeName = [];
+        $runCountsByPurposeName = new AISkillCatalogPurposeRunCounts();
         foreach ($countRows as $countRow) {
-            $runCountsByPurposeName[(string)$countRow['purposeName']] = [
-                'runCount' => (int)$countRow['runCount'],
-                'finishedRunCount' => (int)$countRow['finishedRunCount'],
-            ];
+            $purposeRunCount = new AISkillCatalogPurposeRunCount();
+            $purposeRunCount->purposeName = (string)$countRow['purposeName'];
+            $purposeRunCount->runCount = (int)$countRow['runCount'];
+            $purposeRunCount->finishedRunCount = (int)$countRow['finishedRunCount'];
+            $runCountsByPurposeName->add($purposeRunCount);
         }
         return $runCountsByPurposeName;
     }

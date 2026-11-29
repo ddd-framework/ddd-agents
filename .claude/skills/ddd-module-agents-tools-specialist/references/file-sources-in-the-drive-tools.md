@@ -30,8 +30,8 @@ its own: the generic tools do the rest under the same rights and flow rule.
 ## How an argument becomes a source file
 
 `AgentDriveStoresService::resolveDrivePath()` checks a file argument with `findFileSourceReference()`: only the exact
-form `<source>/<id>` of a registered source other than `drive` counts. `media/901` is the file 901 of the source
-`media`; `/workspace/media/901`, `./media/901` and a folder of the own drive named `media` stay paths. Such an argument
+form `<source>/<id>` of a registered source other than `drive` counts. `images/901` is the file 901 of the source
+`images`; `/workspace/images/901`, `./images/901` and a folder of the own drive named `images` stay paths. Such an argument
 resolves to the read-only mount of the adapter store `files` (`FileSourcesAgentDriveStoreService`, an
 `AgentDriveStore` and `AgentDriveFileContentReader` over `FileSourcesService`): no mounts, no folders, nothing saved
 INTO a source.

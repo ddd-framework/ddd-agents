@@ -51,9 +51,9 @@ describe("ContextCompositionPanel", () => {
 
   it("opens a segment in the modal on a click on its bar part: JSON as a tree, raw on request", () => {
     render(withProviders(<ContextCompositionPanel api={compositionApi()} conversationId={1} messageId={15} renderMarkdown={renderMarkdown} />));
-    fireEvent.click(screen.getByRole("button", { name: /^Meta tool schemas \(9\): / }));
+    fireEvent.click(screen.getByRole("button", { name: /^Meta tool schemas \(9 tools\): / }));
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText("Meta tool schemas (9)", { selector: "[data-slot='dialog-title']" })).toBeTruthy();
+    expect(within(dialog).getByText("Meta tool schemas (9 tools)", { selector: "[data-slot='dialog-title']" })).toBeTruthy();
     expect(within(dialog).getByRole("tree")).toBeTruthy();
     expect(dialog.textContent).toContain('"name": "load_skills"');
     fireEvent.click(within(dialog).getByRole("radio", { name: "Raw" }));

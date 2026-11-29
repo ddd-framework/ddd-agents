@@ -81,9 +81,10 @@ class AgentDriveFile extends ValueObject
         return preg_match('#^https?://[^/?\#]+#i', $openLink) === 1;
     }
 
+    /** The store and the reference; a file without a reference (an uncommitted workspace file) by its store and path */
     public function uniqueKey(): string
     {
-        return self::uniqueKeyStatic($this->storeName . ':' . $this->reference);
+        return self::uniqueKeyStatic($this->storeName . ':' . ($this->reference !== '' ? $this->reference : 'path:' . $this->path));
     }
 
     /** One line for the model: path, kind or size, date, version, state and reference */

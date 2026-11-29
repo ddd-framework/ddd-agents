@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Decisions;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentSkillPreloadOutcome;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentSkillPreloadDecision;
@@ -64,8 +65,8 @@ class AgentPreloadOutcomeRecorderService extends Service
                     $calledToolNames[] = $toolName;
                 }
             }
-            $payload = $this->buildPreloadOutcomePayload($decision, (int)$initiatorIndex, $conversation->messages->getNewestLoadedCapabilities(), $calledToolNames);
-            if ($payload === null) {
+            $preloadOutcome = $this->buildPreloadOutcome($decision, (int)$initiatorIndex, $conversation->messages->getNewestLoadedCapabilities(), $calledToolNames);
+            if ($preloadOutcome === null) {
                 return;
             }
             /** @var AIConversationTurnEventsService $aIConversationTurnEventsService */
@@ -77,7 +78,7 @@ class AgentPreloadOutcomeRecorderService extends Service
                 (int)$initiatorIndex,
                 static::SUBJECT_TURN,
                 null,
-                $payload,
+                $preloadOutcome->toEventPayload(),
                 $runToken,
                 null,
                 $decision->arm
@@ -88,16 +89,16 @@ class AgentPreloadOutcomeRecorderService extends Service
     }
 
     /**
-     * The payload of the outcome row; null when the decision was not applied for this turn's initiator. The preloaded
+     * The outcome of the turn's preload; null when the decision was not applied for this turn's initiator. The preloaded
      * skills are the admitted ones of the last pass and the root a follow-up pass was unlocked by.
      *
      * @param AgentSkillPreloadDecision $decision the turn's preload decision (working state)
      * @param int $initiatorIndex the index of the turn's initiator
      * @param LoadedCapabilities|null $loadedCapabilities the newest loaded capabilities of the conversation
      * @param string[] $calledToolNames the names of the tools the turn called
-     * @return array<string, mixed>|null
+     * @return AgentSkillPreloadOutcome|null
      */
-    public function buildPreloadOutcomePayload(AgentSkillPreloadDecision $decision, int $initiatorIndex, ?LoadedCapabilities $loadedCapabilities, array $calledToolNames): ?array
+    public function buildPreloadOutcome(AgentSkillPreloadDecision $decision, int $initiatorIndex, ?LoadedCapabilities $loadedCapabilities, array $calledToolNames): ?AgentSkillPreloadOutcome
     {
         if (!$decision->isAppliedPreloadForOwnerMessage($initiatorIndex)) {
             return null;
@@ -118,12 +119,12 @@ class AgentPreloadOutcomeRecorderService extends Service
             }
         }
         $usedToolNames = array_values(array_unique(array_intersect($calledToolNames, $toolNamesOfPreloadedSkills)));
-        return [
-            'outcome' => $usedToolNames !== [] ? static::OUTCOME_USED : static::OUTCOME_UNUSED,
-            'preloadedSkillNames' => $preloadedSkillNames,
-            'usedToolNames' => $usedToolNames,
-            'calledToolCount' => count($calledToolNames),
-            'pass' => $decision->pass,
-        ];
+        $preloadOutcome = new AgentSkillPreloadOutcome();
+        $preloadOutcome->outcome = $usedToolNames !== [] ? static::OUTCOME_USED : static::OUTCOME_UNUSED;
+        $preloadOutcome->preloadedSkillNames = $preloadedSkillNames;
+        $preloadOutcome->usedToolNames = $usedToolNames;
+        $preloadOutcome->calledToolCount = count($calledToolNames);
+        $preloadOutcome->pass = $decision->pass;
+        return $preloadOutcome;
     }
 }

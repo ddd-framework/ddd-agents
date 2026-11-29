@@ -56,18 +56,18 @@ class AgentToolCallRecordChangeCaptureTest extends UnitTestCase
         );
         $recordChanges = $capture->toolCallRecordChanges->withoutUnchangedRecords();
         $this->assertNotNull($recordChanges);
-        $this->assertCount(1, $recordChanges->recordChanges);
-        $recordChange = $recordChanges->recordChanges[0];
+        $this->assertCount(1, $recordChanges);
+        $recordChange = $recordChanges->getElements()[0];
         $this->assertSame(ToolCallRecordChange::OPERATION_CHANGED, $recordChange->operation);
         $this->assertSame('SupportDirectives', $recordChange->tableName);
         $this->assertSame(41, $recordChange->recordId);
-        $fieldNames = array_map(static fn (ToolCallFieldChange $fieldChange): string => $fieldChange->fieldName, $recordChange->fieldChanges);
+        $fieldNames = array_map(static fn (ToolCallFieldChange $fieldChange): string => $fieldChange->fieldName, $recordChange->fieldChanges->getElements());
         // the JSON document only changed its key order and spacing; the change history is never listed
         $this->assertSame(['title', 'isActive'], $fieldNames);
-        $this->assertSame('Old title', $recordChange->fieldChanges[0]->before);
-        $this->assertSame('New title', $recordChange->fieldChanges[0]->after);
-        $this->assertSame('true', $recordChange->fieldChanges[1]->before);
-        $this->assertSame('false', $recordChange->fieldChanges[1]->after);
+        $this->assertSame('Old title', $recordChange->fieldChanges->getElements()[0]->before);
+        $this->assertSame('New title', $recordChange->fieldChanges->getElements()[0]->after);
+        $this->assertSame('true', $recordChange->fieldChanges->getElements()[1]->before);
+        $this->assertSame('false', $recordChange->fieldChanges->getElements()[1]->after);
     }
 
     public function testInsertWithoutIdIsACreatedRecordWithTheWrittenFields(): void
@@ -77,13 +77,13 @@ class AgentToolCallRecordChangeCaptureTest extends UnitTestCase
             'INSERT INTO "SupportDirectives" ("title", "note", "created") VALUES (?, ?, ?) RETURNING "id"',
             ['A rule', null, '2026-11-29 09:00:00']
         );
-        $recordChange = $capture->toolCallRecordChanges->recordChanges[0];
+        $recordChange = $capture->toolCallRecordChanges->getElements()[0];
         $this->assertSame(ToolCallRecordChange::OPERATION_CREATED, $recordChange->operation);
         $this->assertNull($recordChange->recordId);
         $this->assertCount(1, $recordChange->fieldChanges);
-        $this->assertSame('title', $recordChange->fieldChanges[0]->fieldName);
-        $this->assertNull($recordChange->fieldChanges[0]->before);
-        $this->assertSame('A rule', $recordChange->fieldChanges[0]->after);
+        $this->assertSame('title', $recordChange->fieldChanges->getElements()[0]->fieldName);
+        $this->assertNull($recordChange->fieldChanges->getElements()[0]->before);
+        $this->assertSame('A rule', $recordChange->fieldChanges->getElements()[0]->after);
     }
 
     public function testUpdateByIdThenAgainKeepsTheFirstStoredValue(): void
@@ -91,13 +91,13 @@ class AgentToolCallRecordChangeCaptureTest extends UnitTestCase
         $capture = $this->buildCapture(['Tickets#7' => ['id' => 7, 'status' => 'OPEN', 'assignee' => null]]);
         $capture->captureStatement('UPDATE "Tickets" SET "status" = ?, "assignee" = ? WHERE "id" = ?', ['PENDING', 'Alex', 7]);
         $capture->captureStatement('UPDATE "Tickets" SET "status" = ? WHERE "id" = ?', ['SOLVED', 7]);
-        $recordChange = $capture->toolCallRecordChanges->recordChanges[0];
-        $this->assertCount(1, $capture->toolCallRecordChanges->recordChanges);
-        $this->assertSame('status', $recordChange->fieldChanges[0]->fieldName);
-        $this->assertSame('OPEN', $recordChange->fieldChanges[0]->before);
-        $this->assertSame('SOLVED', $recordChange->fieldChanges[0]->after);
-        $this->assertNull($recordChange->fieldChanges[1]->before);
-        $this->assertSame('Alex', $recordChange->fieldChanges[1]->after);
+        $recordChange = $capture->toolCallRecordChanges->getElements()[0];
+        $this->assertCount(1, $capture->toolCallRecordChanges);
+        $this->assertSame('status', $recordChange->fieldChanges->getElements()[0]->fieldName);
+        $this->assertSame('OPEN', $recordChange->fieldChanges->getElements()[0]->before);
+        $this->assertSame('SOLVED', $recordChange->fieldChanges->getElements()[0]->after);
+        $this->assertNull($recordChange->fieldChanges->getElements()[1]->before);
+        $this->assertSame('Alex', $recordChange->fieldChanges->getElements()[1]->after);
     }
 
     public function testDeleteByIdListsTheStoredFieldsAndBookkeepingAndBulkWritesAreLeftOut(): void
@@ -107,12 +107,12 @@ class AgentToolCallRecordChangeCaptureTest extends UnitTestCase
         $capture->captureStatement('UPDATE "AIConversationMessages" SET "status" = ? WHERE "id" = ?', ['COMPLETED', 9]);
         $capture->captureStatement('UPDATE "Tickets" SET "status" = ? WHERE "accountId" = ?', ['SOLVED', 3]);
         $capture->captureStatement('SELECT * FROM "Tickets" WHERE "id" = ?', [7]);
-        $this->assertCount(1, $capture->toolCallRecordChanges->recordChanges);
-        $recordChange = $capture->toolCallRecordChanges->recordChanges[0];
+        $this->assertCount(1, $capture->toolCallRecordChanges);
+        $recordChange = $capture->toolCallRecordChanges->getElements()[0];
         $this->assertSame(ToolCallRecordChange::OPERATION_DELETED, $recordChange->operation);
         $this->assertCount(1, $recordChange->fieldChanges);
-        $this->assertSame('A rule', $recordChange->fieldChanges[0]->before);
-        $this->assertNull($recordChange->fieldChanges[0]->after);
+        $this->assertSame('A rule', $recordChange->fieldChanges->getElements()[0]->before);
+        $this->assertNull($recordChange->fieldChanges->getElements()[0]->after);
     }
 
     public function testSecretsAndLongValuesAreShortenedAndRecordsAreCapped(): void
@@ -129,7 +129,7 @@ class AgentToolCallRecordChangeCaptureTest extends UnitTestCase
         for ($recordIndex = 1; $recordIndex <= ToolCallRecordChanges::MAX_RECORDS + 3; $recordIndex++) {
             $capture->captureStatement('INSERT INTO "Notes" ("text") VALUES (?)', ['note ' . $recordIndex]);
         }
-        $this->assertCount(ToolCallRecordChanges::MAX_RECORDS, $capture->toolCallRecordChanges->recordChanges);
+        $this->assertCount(ToolCallRecordChanges::MAX_RECORDS, $capture->toolCallRecordChanges);
         $this->assertSame(3, $capture->toolCallRecordChanges->omittedRecordCount);
     }
 
@@ -140,7 +140,7 @@ class AgentToolCallRecordChangeCaptureTest extends UnitTestCase
             'INSERT INTO "SupportDirectives" ("scope") VALUES (?)',
             ['{"worldIds":[3],"objectType":"App\\\\Scope","nested":{"objectType":"App\\\\Inner","a":1}}']
         );
-        $this->assertSame('{"worldIds":[3],"nested":{"a":1}}', $capture->toolCallRecordChanges->recordChanges[0]->fieldChanges[0]->after);
+        $this->assertSame('{"worldIds":[3],"nested":{"a":1}}', $capture->toolCallRecordChanges->getElements()[0]->fieldChanges->getElements()[0]->after);
     }
 
     public function testRecordChangesSurviveTheToolCallColumn(): void
@@ -151,14 +151,17 @@ class AgentToolCallRecordChangeCaptureTest extends UnitTestCase
         $toolCall->name = 'updateTicket';
         $toolCall->recordChanges = $capture->toolCallRecordChanges->withoutUnchangedRecords();
         $storedForm = json_decode(json_encode($toolCall->toObject()));
+        $this->assertIsArray($storedForm->recordChanges->elements);
+        $this->assertSame(0, $storedForm->recordChanges->omittedRecordCount);
+        $this->assertIsArray($storedForm->recordChanges->elements[0]->fieldChanges->elements);
         $readToolCall = new ToolCall();
         $readToolCall->setPropertiesFromObject($storedForm);
         $this->assertInstanceOf(ToolCallRecordChanges::class, $readToolCall->recordChanges);
-        $readRecordChange = $readToolCall->recordChanges->recordChanges[0];
+        $readRecordChange = $readToolCall->recordChanges->getElements()[0];
         $this->assertInstanceOf(ToolCallRecordChange::class, $readRecordChange);
         $this->assertSame(7, $readRecordChange->recordId);
-        $this->assertInstanceOf(ToolCallFieldChange::class, $readRecordChange->fieldChanges[0]);
-        $this->assertSame('OPEN', $readRecordChange->fieldChanges[0]->before);
-        $this->assertSame('SOLVED', $readRecordChange->fieldChanges[0]->after);
+        $this->assertInstanceOf(ToolCallFieldChange::class, $readRecordChange->fieldChanges->getElements()[0]);
+        $this->assertSame('OPEN', $readRecordChange->fieldChanges->getElements()[0]->before);
+        $this->assertSame('SOLVED', $readRecordChange->fieldChanges->getElements()[0]->after);
     }
 }

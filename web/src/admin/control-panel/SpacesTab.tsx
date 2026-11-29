@@ -5,6 +5,7 @@ import { StatusCallout } from "@mgamadeus/ddd-admin-ui/page";
 import { Badge, Card, CardContent, cn, type PageLinkComponent, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@mgamadeus/ddd-admin-ui/primitives";
 import type { AdminPeriod } from "../period/admin-period";
 import { AdminHrefLink } from "../shared/AdminHrefLink";
+import { wireElementsOf } from "../wire/admin-wire";
 import type { AgentControlPanelApi } from "./agent-control-panel-api";
 import type { AgentControlPanelSpace } from "./agent-control-panel-types";
 
@@ -31,7 +32,7 @@ export interface SpacesTabProps {
 export const SpacesTab = ({ api, period, limit = 100, linkComponent, buildSpaceHref, buildAccountHref, describeSpaceKind, describeSpaceLabel }: SpacesTabProps) => {
   const { t } = useTranslate();
   const query = api.useControlPanelSpacesQuery({ from: period.from, to: period.to, limit });
-  const spaces = query.data?.spaces ?? null;
+  const spaces = query.data?.spaces == null ? null : wireElementsOf(query.data.spaces);
   if (query.isLoading || (spaces === null && query.isFetching)) return <Skeleton className="h-72 w-full rounded-2xl" />;
   if (query.isError || spaces === null) {
     return <StatusCallout tone="destructive" title={t("The agent spaces could not be loaded.")} description={query.isError ? normalizeDddError(query.error, "").message : undefined} />;

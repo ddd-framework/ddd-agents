@@ -1,4 +1,4 @@
-import type { AdminWireChangeHistory } from "../wire/admin-wire";
+import type { AdminWireChangeHistory, AdminWireSet } from "../wire/admin-wire";
 
 /** `AIConversationScheduleStatus`. */
 export type AgentScheduleStatus = "ACTIVE" | "PAUSED" | "EXPIRED" | "DONE" | "CANCELLED" | "ARCHIVED";
@@ -75,7 +75,8 @@ export interface AgentSchedulesArg {
 
 /** `GET {prefix}/list`. */
 export interface AgentSchedulesResponse {
-  items?: AgentScheduleListItem[] | null;
+  /** The schedules (`AgentScheduleListItems`, an object set; read through `wireElementsOf`). */
+  items?: AdminWireSet<AgentScheduleListItem> | null;
   /** The scope the server answered. */
   scope?: AgentSchedulesScope | string;
 }
@@ -98,7 +99,8 @@ export interface AgentScheduleRunsArg {
 
 /** `GET {prefix}/{scheduleId}/runs`. */
 export interface AgentScheduleRunsResponse {
-  runs?: AgentScheduleRun[] | null;
+  /** The runs (`AIConversationScheduleRunSummaries`, an object set; read through `wireElementsOf`). */
+  runs?: AdminWireSet<AgentScheduleRun> | null;
 }
 
 export interface AgentScheduleIdArg {

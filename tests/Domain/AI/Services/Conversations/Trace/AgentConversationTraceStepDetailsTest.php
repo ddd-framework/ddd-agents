@@ -78,7 +78,7 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
             $this->buildDecisionEvent(18, 'hostOwnCheck', ['decidedBy' => 'jev', 'applied' => true, 'verdict' => 'duplicate'], 80),
         ];
 
-        $turn = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->turns[0];
+        $turn = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->getElements()[0];
         $decisionStepsBySite = [];
         foreach ($turn->steps as $step) {
             if ($step->kind === AgentTraceStep::KIND_DECISION) {
@@ -169,7 +169,7 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         ];
 
         $debugTraces = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG));
-        $decisionSteps = array_values(array_filter($debugTraces->turns[0]->steps, static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_DECISION));
+        $decisionSteps = array_values(array_filter($debugTraces->getElements()[0]->steps->getElements(), static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_DECISION));
 
         self::assertCount(2, $decisionSteps, 'one step per decision; the request itself is no step, and the record of another owner message belongs to no row of this turn');
         $stepsBySite = [];
@@ -199,20 +199,57 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         self::assertStringContainsString('Bitte prüfe die Zahlen', (string)$languageStep->decision->inputJson);
 
         $stepsLevel = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_STEPS));
-        self::assertSame([AgentTraceStep::KIND_THINKING], array_map(static fn (AgentTraceStep $step): string => $step->kind, $stepsLevel->turns[0]->steps));
+        self::assertSame([AgentTraceStep::KIND_THINKING], array_map(static fn (AgentTraceStep $step): string => $step->kind, $stepsLevel->getElements()[0]->steps->getElements()));
         $serializedStepsLevel = json_encode($stepsLevel->toObject());
         self::assertStringNotContainsString('"decision"', $serializedStepsLevel);
         self::assertStringNotContainsString('inputJson', $serializedStepsLevel);
         self::assertStringNotContainsString('three reports', $serializedStepsLevel);
     }
 
+    public function testTheDurationOfARequestSeveralDecisionsSharedStandsOnceAndADecisionOfItsOwnKeepsItsDuration(): void
+    {
+        $conversation = $this->buildConversation();
+        $conversation->agentWorkingState = new AgentWorkingState();
+        $conversation->agentWorkingState->decisions = [
+            $this->buildDecisionRecord(AgentDecisionModelSettings::SITE_REPLY_LANGUAGE, 0, 'jev', true, ['languageCode' => 'de', 'source' => 'WRITTEN', 'configuredLanguageCode' => 'en'], null, null),
+        ];
+        $traceService = new AgentConversationTraceServiceWithFixtureReads();
+        $traceService->fixtureMessages = [$this->buildOwnerMessage(1, 0, 'Bitte prüfe die Zahlen'), $this->buildAssistantAnswer(2, 1, 'Erledigt')];
+        $traceService->fixtureTurnEvents = [
+            $this->buildDecisionEvent(20, 'turnStart', ['sites' => ['planDynamics', 'replyLanguage', 'skillPreload'], 'batchId' => 'batch-7'], 327, null, AIConversationTurnEvent::KIND_REQUEST),
+            $this->buildDecisionEvent(21, AgentDecisionModelSettings::SITE_PLAN_DYNAMICS, ['decidedBy' => 'jev', 'mode' => 'on', 'applied' => true, 'band' => 'required'], 327),
+            $this->buildDecisionEvent(22, AgentDecisionModelSettings::SITE_SKILL_PRELOAD, ['decidedBy' => 'jev', 'mode' => 'on', 'applied' => true], 327),
+            // a site asked on its own: its duration is its own
+            $this->buildDecisionEvent(23, AgentDecisionModelSettings::SITE_REASONING_EFFORT, ['decidedBy' => 'jev', 'mode' => 'on', 'applied' => true], 41),
+        ];
+
+        $debugTraces = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG));
+        $durationsBySite = [];
+        $sharedCountsBySite = [];
+        foreach ($debugTraces->getElements()[0]->steps->getElements() as $step) {
+            if ($step->kind === AgentTraceStep::KIND_DECISION) {
+                $durationsBySite[$step->decision->site] = $step->durationMs;
+                $sharedCountsBySite[$step->decision->site] = $step->decision->sharedRequestDecisionCount;
+            }
+        }
+
+        $sharedSites = [AgentDecisionModelSettings::SITE_PLAN_DYNAMICS, AgentDecisionModelSettings::SITE_SKILL_PRELOAD, AgentDecisionModelSettings::SITE_REPLY_LANGUAGE];
+        $sharedDurations = array_map(static fn (string $site): ?int => $durationsBySite[$site] ?? null, $sharedSites);
+        self::assertSame([327], array_values(array_filter($sharedDurations, static fn (?int $durationMs): bool => $durationMs !== null)), 'the request\'s duration stands on one of its decisions only');
+        self::assertSame([3, 3, 3], array_map(static fn (string $site): ?int => $sharedCountsBySite[$site] ?? null, $sharedSites), 'each decision of the request says how many shared it');
+        self::assertSame(41, $durationsBySite[AgentDecisionModelSettings::SITE_REASONING_EFFORT]);
+        self::assertNull($sharedCountsBySite[AgentDecisionModelSettings::SITE_REASONING_EFFORT]);
+    }
+
     public function testALongDecisionInputIsCutAtTheCapAndSaysSo(): void
     {
-        [$json, $isCut] = AgentTraceDecision::encodeCapped(['state' => str_repeat('x', AgentTraceDecision::JSON_MAX_CHARS + 100)]);
+        $cappedJson = AgentTraceDecision::encodeCapped(['state' => str_repeat('x', AgentTraceDecision::JSON_MAX_CHARS + 100)]);
 
-        self::assertTrue($isCut);
-        self::assertSame(AgentTraceDecision::JSON_MAX_CHARS, mb_strlen((string)$json));
-        self::assertSame([null, null], AgentTraceDecision::encodeCapped(null));
+        self::assertTrue($cappedJson->isCut);
+        self::assertSame(AgentTraceDecision::JSON_MAX_CHARS, mb_strlen((string)$cappedJson->json));
+        $noValue = AgentTraceDecision::encodeCapped(null);
+        self::assertNull($noValue->json);
+        self::assertNull($noValue->isCut);
     }
 
     public function testEveryDecisionStatusIsDerivedFromTheStoredStamp(): void
@@ -247,8 +284,8 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
             $this->buildDecisionEvent(33, AgentDecisionModelSettings::SITE_REPLY_LANGUAGE, ['decidedBy' => 'jev'], null),
         ];
 
-        $turn = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->turns[0];
-        $decisionSteps = array_values(array_filter($turn->steps, static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_DECISION));
+        $turn = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->getElements()[0];
+        $decisionSteps = array_values(array_filter($turn->steps->getElements(), static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_DECISION));
 
         self::assertCount(3, $decisionSteps);
         self::assertSame(AgentTraceDecision::STATUS_DECIDED, $decisionSteps[0]->decision->status);
@@ -285,8 +322,8 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         $traceService->fixtureMessages = [$this->buildOwnerMessage(1, 0, 'Find areas'), $firstCall, $secondToolCallOfTheSameCall, $answer];
         $conversation = $this->buildConversation();
 
-        $debugTurn = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->turns[0];
-        $modelCallSteps = array_values(array_filter($debugTurn->steps, static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_MODEL_CALL));
+        $debugTurn = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->getElements()[0];
+        $modelCallSteps = array_values(array_filter($debugTurn->steps->getElements(), static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_MODEL_CALL));
 
         self::assertCount(2, $modelCallSteps);
         $firstModelCall = $modelCallSteps[0]->modelCall;
@@ -318,7 +355,7 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         self::assertNull($secondModelCall->retryCount);
 
         $stepsLevel = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_STEPS));
-        $thinkingStep = $stepsLevel->turns[0]->steps[0];
+        $thinkingStep = $stepsLevel->getElements()[0]->steps[0];
         self::assertSame(AgentTraceStep::KIND_THINKING, $thinkingStep->kind);
         self::assertSame('MODEL SIX LARGE', $thinkingStep->modelLabel);
         self::assertSame(1257, $thinkingStep->durationMs);
@@ -344,12 +381,12 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         $traceService = new AgentConversationTraceServiceWithFixtureReads();
         $traceService->fixtureMessages = [$this->buildOwnerMessage(1, 0, 'How far?'), $answer];
 
-        $thinkingStep = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_STEPS))->turns[0]->steps[0];
+        $thinkingStep = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_STEPS))->getElements()[0]->steps[0];
         self::assertSame(AgentTraceStep::KIND_THINKING, $thinkingStep->kind);
         self::assertStringStartsWith("I'm checking the arithmetic: 30 × 12 = 360 km", (string)$thinkingStep->thinkingSummary);
         self::assertStringNotContainsString(self::SECRET, (string)$thinkingStep->thinkingSummary);
         self::assertFalse($thinkingStep->isThinkingSummaryCut);
-        $modelCallStep = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->turns[0]->steps[0];
+        $modelCallStep = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->getElements()[0]->steps[0];
         self::assertSame(AgentTraceStep::KIND_MODEL_CALL, $modelCallStep->kind);
         self::assertSame($thinkingStep->thinkingSummary, $modelCallStep->thinkingSummary);
 
@@ -386,8 +423,8 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         $traceService->fixtureMessages = [$this->buildOwnerMessage(1, 0, 'Report'), $firstCall, $loadCall];
         $conversation = $this->buildConversation();
 
-        $debugTurn = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->turns[0];
-        $skillLoadSteps = array_values(array_filter($debugTurn->steps, static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_SKILL_LOAD));
+        $debugTurn = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->getElements()[0];
+        $skillLoadSteps = array_values(array_filter($debugTurn->steps->getElements(), static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_SKILL_LOAD));
 
         self::assertSame(['m2.preload', 'm3.preload', 'm3.call'], array_map(static fn (AgentTraceStep $step): string => (string)$step->stepId, $skillLoadSteps));
         $preloadAtTheFirstCall = $skillLoadSteps[0];
@@ -405,7 +442,7 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         self::assertSame('Loaded without a call: Core.Basics (always loaded), Agent.Shell (decision model)', $preloadAtTheFirstCall->line);
 
         $preloadBesideTheLoadCall = $skillLoadSteps[1];
-        self::assertSame(['Reports.Monthly.Charts'], array_map(static fn (AgentTraceSkillLoadEntry $entry): string => $entry->name, $preloadBesideTheLoadCall->skillLoad->skills), 'what the call of the row asked for is told on the call');
+        self::assertSame(['Reports.Monthly.Charts'], array_map(static fn (AgentTraceSkillLoadEntry $entry): string => $entry->name, $preloadBesideTheLoadCall->skillLoad->skills->getElements()), 'what the call of the row asked for is told on the call');
 
         $loadCallStep = $skillLoadSteps[2];
         self::assertSame(LoadSkillsTool::NAME, $loadCallStep->toolName);
@@ -427,11 +464,11 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         self::assertNull($entriesByName['Reports.Unknown']->cause);
         self::assertStringStartsWith('NOT loaded: Reports.Unknown is no skill', (string)$loadCallStep->skillLoad->notLoadedText);
 
-        $modelCallSteps = array_values(array_filter($debugTurn->steps, static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_MODEL_CALL));
+        $modelCallSteps = array_values(array_filter($debugTurn->steps->getElements(), static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_MODEL_CALL));
         self::assertSame(AgentTraceSkillLoadEntry::CAUSE_DECISION_MODEL, $modelCallSteps[0]->loadedSkills[1]->cause, 'the loaded skills of a model call name their cause too');
 
         $stepsLevel = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_STEPS));
-        $stepsLevelSkillLoads = array_values(array_filter($stepsLevel->turns[0]->steps, static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_SKILL_LOAD));
+        $stepsLevelSkillLoads = array_values(array_filter($stepsLevel->getElements()[0]->steps->getElements(), static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_SKILL_LOAD));
         self::assertCount(1, $stepsLevelSkillLoads, 'a load without a call is a DEBUG step');
         self::assertSame(AgentTraceSkillLoad::CAUSE_MODEL, $stepsLevelSkillLoads[0]->skillLoad->cause);
         self::assertSame(1, $stepsLevelSkillLoads[0]->skillLoad->loadedCount);
@@ -464,8 +501,8 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         $traceService->fixtureMessages = [$ownerMessage, $answer];
         $traceService->fixtureCompactionNodes = [$compactionNode];
 
-        $turn = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->turns[0];
-        $compactionSteps = array_values(array_filter($turn->steps, static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_COMPACTION));
+        $turn = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->getElements()[0];
+        $compactionSteps = array_values(array_filter($turn->steps->getElements(), static fn (AgentTraceStep $step): bool => $step->kind === AgentTraceStep::KIND_COMPACTION));
 
         self::assertCount(1, $compactionSteps);
         $compactionStep = $compactionSteps[0];
@@ -518,7 +555,7 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         $debugTraces = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG));
         $stepIdsByKind = [];
         $allStepIds = [];
-        foreach ($debugTraces->turns as $turn) {
+        foreach ($debugTraces->getElements() as $turn) {
             foreach ($turn->steps as $step) {
                 self::assertSame($turn->turnNumber, $step->turnNumber);
                 self::assertNotNull($step->stepId, 'a step of kind ' . $step->kind . ' has an id');
@@ -535,7 +572,7 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         self::assertSame(['m4.signal'], $stepIdsByKind[AgentTraceStep::KIND_SIGNAL]);
         self::assertSame(['m5.widget0'], $stepIdsByKind[AgentTraceStep::KIND_WIDGET]);
 
-        $stepsOfFirstTurn = $debugTraces->turns[0]->steps;
+        $stepsOfFirstTurn = $debugTraces->getElements()[0]->steps;
         $stepsById = [];
         foreach ($stepsOfFirstTurn as $step) {
             $stepsById[$step->stepId] = $step;
@@ -555,7 +592,7 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         self::assertSame($allStepIds, $this->collectStepIds($secondRead));
         $onlyTheNewestTurn = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG, afterMessageIndex: 5));
         self::assertSame(['m7.model'], $this->collectStepIds($onlyTheNewestTurn));
-        self::assertSame(2, $onlyTheNewestTurn->turns[0]->steps[0]->turnNumber);
+        self::assertSame(2, $onlyTheNewestTurn->getElements()[0]->steps[0]->turnNumber);
 
         $stepsLevelIds = $this->collectStepIds($traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_STEPS)));
         self::assertSame(['m2.model', 'm2.call', 'm3.error', 'm5.model', 'm5.widget0', 'm7.model'], $stepsLevelIds, 'a step keeps its id at both levels');
@@ -581,7 +618,7 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         $traceService = new AgentConversationTraceServiceWithFixtureReads();
         $traceService->fixtureMessages = [$this->buildOwnerMessage(1, 0, 'Plan the reports'), $planCall];
 
-        $planStep = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of())->turns[0]->steps[0];
+        $planStep = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of())->getElements()[0]->steps[0];
 
         self::assertSame(AgentTraceStep::KIND_TASK_PLAN, $planStep->kind);
         self::assertSame('m2.call', $planStep->stepId);
@@ -607,13 +644,13 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         $traceService->fixtureMessages = [$this->buildOwnerMessage(1, 0, 'Close the ticket'), $writeCall];
 
         $stepsLevel = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_STEPS));
-        $writeStep = $stepsLevel->turns[0]->steps[0];
+        $writeStep = $stepsLevel->getElements()[0]->steps[0];
 
         self::assertSame(AgentTraceStep::KIND_TOOL_CALL, $writeStep->kind);
         self::assertNotNull($writeStep->recordChanges);
-        self::assertSame('Tickets', $writeStep->recordChanges->recordChanges[0]->tableName);
-        self::assertSame('OPEN', $writeStep->recordChanges->recordChanges[0]->fieldChanges[0]->before);
-        self::assertSame('SOLVED', $writeStep->recordChanges->recordChanges[0]->fieldChanges[0]->after);
+        self::assertSame('Tickets', $writeStep->recordChanges->getElements()[0]->tableName);
+        self::assertSame('OPEN', $writeStep->recordChanges->getElements()[0]->fieldChanges->getElements()[0]->before);
+        self::assertSame('SOLVED', $writeStep->recordChanges->getElements()[0]->fieldChanges->getElements()[0]->after);
     }
 
     public function testATaskPlanStepReadsThePlanTheMessageReadLeftOut(): void
@@ -632,11 +669,14 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         $traceService->fixtureMessages = [$this->buildOwnerMessage(1, 0, 'Plan the look-ups'), $planCall];
         $traceService->fixtureTaskPlansByMessageIndex = [1 => $taskPlan];
 
-        $planStep = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of())->turns[0]->steps[0];
+        $planStep = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of())->getElements()[0]->steps[0];
 
         self::assertSame(AgentTraceStep::KIND_TASK_PLAN, $planStep->kind);
         self::assertSame('Look-ups', $planStep->taskPlanTitle);
         self::assertSame(1, $planStep->taskPlanItemCount);
+        self::assertSame(1, $planStep->taskPlanOpenItemCount);
+        self::assertSame(0, $planStep->taskPlanDoneItemCount);
+        self::assertSame(0, $planStep->taskPlanBlockedItemCount);
         self::assertSame('Count the campaigns', $planStep->taskPlanItems[0]->title);
         self::assertSame(1, $traceService->readCalls['taskPlanSnapshots'] ?? 0);
 
@@ -653,7 +693,7 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
     protected function collectStepIds(AgentTurnTraces $agentTurnTraces): array
     {
         $stepIds = [];
-        foreach ($agentTurnTraces->turns as $turn) {
+        foreach ($agentTurnTraces->getElements() as $turn) {
             foreach ($turn->steps as $step) {
                 $stepIds[] = (string)$step->stepId;
             }

@@ -27,7 +27,7 @@ class AgentDriveFindServiceTest extends UnitTestCase
     {
         [$agentDriveStoresService, $mounts] = $this->buildStores(['own' => 2, 'vertrieb' => 3]);
 
-        $agentDriveFindAnswer = (new AgentDriveFindService())->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $mounts, $this->buildRequest(20), null);
+        $agentDriveFindAnswer = (new AgentDriveFindService())->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $this->asMounts($mounts), $this->buildRequest(20), null);
 
         self::assertSame(5, $agentDriveFindAnswer->hitCount);
         self::assertSame('## place own', $agentDriveFindAnswer->lines[0]);
@@ -41,7 +41,7 @@ class AgentDriveFindServiceTest extends UnitTestCase
         [$agentDriveStoresService, $mounts] = $this->buildStores(['own' => 3, 'vertrieb' => 3]);
         $agentDriveFindService = new AgentDriveFindService();
 
-        $firstPage = $agentDriveFindService->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $mounts, $this->buildRequest(2), null);
+        $firstPage = $agentDriveFindService->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $this->asMounts($mounts), $this->buildRequest(2), null);
         self::assertSame(2, $firstPage->hitCount);
         self::assertNotNull($firstPage->continuation);
         self::assertContains('Cut at 2 hits; more exist.', $firstPage->notes);
@@ -57,7 +57,7 @@ class AgentDriveFindServiceTest extends UnitTestCase
         };
         $collect($firstPage->lines);
         for ($page = 0; $continuation !== null && $page < 5; $page++) {
-            $nextPage = $agentDriveFindService->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $mounts, $this->buildRequest(2), $continuation);
+            $nextPage = $agentDriveFindService->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $this->asMounts($mounts), $this->buildRequest(2), $continuation);
             $collect($nextPage->lines);
             $continuation = $nextPage->continuation;
         }
@@ -72,7 +72,7 @@ class AgentDriveFindServiceTest extends UnitTestCase
         $silentMount->storeName = 'nosearch';
         $mounts[] = $silentMount;
 
-        $agentDriveFindAnswer = (new AgentDriveFindService())->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $mounts, $this->buildRequest(20), null);
+        $agentDriveFindAnswer = (new AgentDriveFindService())->findAcrossMounts($agentDriveStoresService, AgentToolCallProvenance::forEvalHarness(null), $this->asMounts($mounts), $this->buildRequest(20), null);
 
         self::assertSame(1, $agentDriveFindAnswer->hitCount);
         self::assertContains('drivespaces/refusing (refusing): The connection is paused.', $agentDriveFindAnswer->notes);
@@ -153,5 +153,13 @@ class AgentDriveFindServiceTest extends UnitTestCase
         }]);
         $mounts = array_map(fn (string $mountName): AgentDriveMount => $this->buildMount($mountName), array_keys($hitCountsByMount));
         return [$agentDriveStoresService, $mounts];
+    }
+
+    /** @param AgentDriveMount[] $mountList */
+    protected function asMounts(array $mountList): \DDD\Domain\AI\Entities\Drives\AgentDriveMounts
+    {
+        $agentDriveMounts = new \DDD\Domain\AI\Entities\Drives\AgentDriveMounts();
+        $agentDriveMounts->add(...$mountList);
+        return $agentDriveMounts;
     }
 }

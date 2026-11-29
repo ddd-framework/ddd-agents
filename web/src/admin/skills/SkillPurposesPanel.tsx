@@ -4,12 +4,16 @@ import { StatusCallout } from "@mgamadeus/ddd-admin-ui/page";
 import { Badge, Card, CardContent, cn, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@mgamadeus/ddd-admin-ui/primitives";
 import { CalendarClock } from "lucide-react";
 import type { AdminPeriod } from "../period/admin-period";
+import { wireElementsOf } from "../wire/admin-wire";
 import type { AgentSkillCatalogApi } from "./agent-skill-catalog-api";
+import { describeSkillPurposeText } from "./skill-purpose-texts";
 
 export interface SkillPurposesPanelProps {
   api: Pick<AgentSkillCatalogApi, "useSkillPurposesQuery">;
   /** The period the runs are counted over. */
   period: Pick<AdminPeriod, "from" | "to">;
+  /** The host's description of a purpose it registered (its purpose files are English), already translated; null: the server's. */
+  describeSkillPurpose?: (purposeName: string) => string | null | undefined;
   className?: string;
 }
 
@@ -28,11 +32,11 @@ const SkillNames = ({ names }: { names: readonly string[] }) => (
  * may load, whether the runs of a schedule may start with it) and how it was used in a period (runs started, and the
  * share of them closed as completed).
  */
-export const SkillPurposesPanel = ({ api, period, className }: SkillPurposesPanelProps) => {
+export const SkillPurposesPanel = ({ api, period, describeSkillPurpose, className }: SkillPurposesPanelProps) => {
   const { t } = useTranslate();
   const locale = getUiLocale();
   const query = api.useSkillPurposesQuery({ from: period.from, to: period.to });
-  const purposes = query.data?.purposes ?? null;
+  const purposes = query.data?.purposes == null ? null : wireElementsOf(query.data.purposes);
   if (query.isLoading || (purposes === null && query.isFetching)) return <Skeleton className={cn("h-72 w-full rounded-2xl", className)} />;
   if (query.isError || purposes === null) {
     return <StatusCallout tone="destructive" title={t("The purposes could not be loaded.")} description={query.isError ? normalizeDddError(query.error, "").message : undefined} className={className} />;
@@ -66,6 +70,7 @@ export const SkillPurposesPanel = ({ api, period, className }: SkillPurposesPane
                 const allowedLoadSkillNames = purpose.allowedLoadSkillNames ?? [];
                 const runCount = purpose.runCount ?? 0;
                 const finishRate = typeof purpose.finishRate === "number" ? Math.min(1, Math.max(0, purpose.finishRate)) : null;
+                const purposeDescription = describeSkillPurposeText(purpose.purposeName, purpose.description, t, describeSkillPurpose);
                 return (
                   <TableRow key={purpose.purposeName} data-slot="skill-purpose" data-purpose={purpose.purposeName} className="hover:bg-transparent">
                     <TableCell className="max-w-80 px-3 py-2.5 align-top whitespace-normal">
@@ -79,7 +84,7 @@ export const SkillPurposesPanel = ({ api, period, className }: SkillPurposesPane
                         )}
                         {purpose.isDefined === false && <Badge variant="destructive">{t("no purpose definition")}</Badge>}
                       </span>
-                      {typeof purpose.description === "string" && purpose.description !== "" && <p className="text-sm text-muted-foreground">{purpose.description}</p>}
+                      {purposeDescription !== "" && <p className="text-sm text-muted-foreground">{purposeDescription}</p>}
                     </TableCell>
                     <TableCell className="max-w-56 px-3 py-2.5 align-top text-sm whitespace-normal">
                       {preloadSkillNames.length > 0 ? <SkillNames names={preloadSkillNames} /> : <span className="text-muted-foreground">{t("nothing")}</span>}

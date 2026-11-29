@@ -53,7 +53,7 @@ describe("budget meters", () => {
   it("lists the total and the scheduled runs first, then the accounts by spend", () => {
     const views = buildBudgetMeterViews({
       hasCaps: false,
-      meters: [
+      elements: [
         { kind: "ACCOUNT", accountId: 1, spentInUSD: 18.63 },
         { kind: "SCHEDULED_RUNS", spentInUSD: 0.17 },
         { kind: "ACCOUNT", accountId: 7, spentInUSD: 428.4 },
@@ -67,8 +67,8 @@ describe("budget meters", () => {
   });
 
   it("knows caps from the answer's mark or from a meter that names one", () => {
-    expect(buildBudgetMeterViews({ hasCaps: true, meters: [] }).hasCaps).toBe(true);
-    expect(buildBudgetMeterViews({ meters: [{ kind: "TOTAL", spentInUSD: 1, capInUSD: 10 }] }).hasCaps).toBe(true);
+    expect(buildBudgetMeterViews({ hasCaps: true, elements: [] }).hasCaps).toBe(true);
+    expect(buildBudgetMeterViews({ elements: [{ kind: "TOTAL", spentInUSD: 1, capInUSD: 10 }] }).hasCaps).toBe(true);
     expect(buildBudgetMeterViews(null)).toEqual({ general: [], accounts: [], hasCaps: false });
   });
 });

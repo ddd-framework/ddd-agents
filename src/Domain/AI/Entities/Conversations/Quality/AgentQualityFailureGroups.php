@@ -4,20 +4,21 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Quality;
 
-use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Domain\Base\Entities\ObjectSet;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
  * The failures of a period, grouped by kind and by the tool or model they happened with. Built by adding one
  * occurrence after the other ({@see self::addOccurrence()}); the groups are sorted once at the end
- * ({@see self::sortGroups()}).
+ * ({@see self::sortGroups()}). The elements are the groups, the most frequent first.
  *
- * @phpstan-consistent-constructor
+ * @property AgentQualityFailureGroup[] $elements
+ * @method AgentQualityFailureGroup[] getElements()
+ * @method AgentQualityFailureGroup|null first()
+ * @method AgentQualityFailureGroup|null getByUniqueKey(string $uniqueKey)
  */
-class AgentQualityFailureGroups extends ValueObject
+class AgentQualityFailureGroups extends ObjectSet
 {
-    /** @var AgentQualityFailureGroup[] The groups, the most frequent first */
-    public array $groups = [];
 
     /** @var bool True when one of the reads reached its row limit: the counts are a lower bound */
     public bool $isTruncated = false;
@@ -43,20 +44,14 @@ class AgentQualityFailureGroups extends ValueObject
         $modelName = $modelName !== null && trim($modelName) !== '' ? trim($modelName) : null;
         $errorCode = $errorCode !== null && trim($errorCode) !== '' ? trim($errorCode) : null;
         $groupKey = AgentQualityFailureGroup::buildGroupKey($kind, $toolName, $modelName, $errorCode);
-        $agentQualityFailureGroup = null;
-        foreach ($this->groups as $existingGroup) {
-            if ($existingGroup->uniqueKey() === $groupKey) {
-                $agentQualityFailureGroup = $existingGroup;
-                break;
-            }
-        }
+        $agentQualityFailureGroup = $this->getByUniqueKey($groupKey);
         if ($agentQualityFailureGroup === null) {
             $agentQualityFailureGroup = new AgentQualityFailureGroup();
             $agentQualityFailureGroup->kind = $kind;
             $agentQualityFailureGroup->toolName = $toolName;
             $agentQualityFailureGroup->modelName = $modelName;
             $agentQualityFailureGroup->errorCode = $errorCode;
-            $this->groups[] = $agentQualityFailureGroup;
+            $this->add($agentQualityFailureGroup);
         }
         $agentQualityFailureGroup->count += max(1, $count);
         $isNewest = $agentQualityFailureGroup->latestAt === null || ($occurredAt !== null && $occurredAt > $agentQualityFailureGroup->latestAt);
@@ -75,7 +70,7 @@ class AgentQualityFailureGroups extends ValueObject
     public function sortGroups(): void
     {
         $kindPositions = array_flip(AgentQualityFailureKind::KINDS);
-        usort($this->groups, static function (AgentQualityFailureGroup $first, AgentQualityFailureGroup $second) use ($kindPositions): int {
+        $this->sort(static function (AgentQualityFailureGroup $first, AgentQualityFailureGroup $second) use ($kindPositions): int {
             return [$second->count, $kindPositions[$first->kind] ?? PHP_INT_MAX, $first->toolName ?? '', $first->modelName ?? '', $first->errorCode ?? '']
                 <=> [$first->count, $kindPositions[$second->kind] ?? PHP_INT_MAX, $second->toolName ?? '', $second->modelName ?? '', $second->errorCode ?? ''];
         });
@@ -90,7 +85,7 @@ class AgentQualityFailureGroups extends ValueObject
     public function countOfKind(string $kind): int
     {
         $count = 0;
-        foreach ($this->groups as $agentQualityFailureGroup) {
+        foreach ($this->getElements() as $agentQualityFailureGroup) {
             if ($agentQualityFailureGroup->kind === $kind) {
                 $count += $agentQualityFailureGroup->count;
             }
@@ -106,7 +101,7 @@ class AgentQualityFailureGroups extends ValueObject
     public function getLatestConversationIds(): array
     {
         $conversationIds = [];
-        foreach ($this->groups as $agentQualityFailureGroup) {
+        foreach ($this->getElements() as $agentQualityFailureGroup) {
             if ($agentQualityFailureGroup->latestConversationId !== null) {
                 $conversationIds[$agentQualityFailureGroup->latestConversationId] = $agentQualityFailureGroup->latestConversationId;
             }
@@ -122,7 +117,7 @@ class AgentQualityFailureGroups extends ValueObject
      */
     public function applyConversationTitles(array $titlesByConversationId): void
     {
-        foreach ($this->groups as $agentQualityFailureGroup) {
+        foreach ($this->getElements() as $agentQualityFailureGroup) {
             if ($agentQualityFailureGroup->latestConversationId !== null) {
                 $agentQualityFailureGroup->latestConversationTitle = $titlesByConversationId[$agentQualityFailureGroup->latestConversationId] ?? null;
             }

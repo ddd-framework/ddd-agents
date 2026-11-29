@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChange;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChangeDraft;
+use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChangeDrafts;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -173,11 +174,12 @@ class AIConversationFileChangesServiceTest extends UnitTestCase
         $fileChangesService = new AIConversationFileChangesServiceKeepingRowsDouble();
         $fileChangesService->failsNextInsert = true;
 
-        $recordedFileChanges = $fileChangesService->recordFileChanges($this->buildProvenance(), [
-            $this->buildDraft(AIConversationFileChange::CHANGE_ADDED, null, "alpha\n"),
-            $this->buildDraft(AIConversationFileChange::CHANGE_ADDED, null, "beta\n"),
-            AIConversationFileChangeDraft::forChange(AIConversationFileChange::SOURCE_SANDBOX, AIConversationFileChange::CHANGE_ADDED, ''),
-        ]);
+        $fileChangeDrafts = new AIConversationFileChangeDrafts();
+        $alphaDraft = $this->buildDraft(AIConversationFileChange::CHANGE_ADDED, null, "alpha\n");
+        $betaDraft = $this->buildDraft(AIConversationFileChange::CHANGE_ADDED, null, "beta\n");
+        $draftWithoutPath = AIConversationFileChangeDraft::forChange(AIConversationFileChange::SOURCE_SANDBOX, AIConversationFileChange::CHANGE_ADDED, '');
+        $fileChangeDrafts->add($alphaDraft, $betaDraft, $draftWithoutPath);
+        $recordedFileChanges = $fileChangesService->recordFileChanges($this->buildProvenance(), $fileChangeDrafts);
 
         self::assertSame(1, $recordedFileChanges->count(), 'the first row failed, the second is written, a draft without a path is no row');
         self::assertSame(['insert'], $fileChangesService->loggedFailures);
@@ -187,11 +189,13 @@ class AIConversationFileChangesServiceTest extends UnitTestCase
     {
         $fileChangesService = new AIConversationFileChangesServiceKeepingRowsDouble();
         $fileChangesService->settings->previewMaxBytes = 60;
-        $fileChangeDrafts = [];
+        $fileChangeDrafts = new AIConversationFileChangeDrafts();
         for ($fileNumber = 1; $fileNumber <= AIConversationFileChangesServiceKeepingRowsDouble::MAX_SINGLE_ROW_WRITES_PER_CALL + 10; $fileNumber++) {
-            $fileChangeDrafts[] = AIConversationFileChangeDraft::forChange(AIConversationFileChange::SOURCE_SANDBOX, AIConversationFileChange::CHANGE_DELETED, 'old/' . $fileNumber . '.txt');
+            $deletedFileDraft = AIConversationFileChangeDraft::forChange(AIConversationFileChange::SOURCE_SANDBOX, AIConversationFileChange::CHANGE_DELETED, 'old/' . $fileNumber . '.txt');
+            $fileChangeDrafts->add($deletedFileDraft);
         }
-        $fileChangeDrafts[] = $this->buildDraft(AIConversationFileChange::CHANGE_ADDED, null, "first line\nsecond line\nthird line\nfourth line\nfifth line\n");
+        $longDraft = $this->buildDraft(AIConversationFileChange::CHANGE_ADDED, null, "first line\nsecond line\nthird line\nfourth line\nfifth line\n");
+        $fileChangeDrafts->add($longDraft);
 
         $recordedFileChanges = $fileChangesService->recordFileChanges($this->buildProvenance(), $fileChangeDrafts);
 

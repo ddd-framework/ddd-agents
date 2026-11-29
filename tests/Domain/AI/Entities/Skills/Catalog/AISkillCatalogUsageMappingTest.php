@@ -26,20 +26,20 @@ class AISkillCatalogUsageMappingTest extends IntegrationTestCase
         self::assertSame(['Filter' => 25], $components->defs);
         self::assertSame(
             [['recordId', 12], ['filters', 30]],
-            array_map(static fn(AISkillCatalogTokenCount $tokenCount): array => [$tokenCount->name, $tokenCount->tokens], $components->parameterTokens)
+            array_map(static fn(AISkillCatalogTokenCount $tokenCount): array => [$tokenCount->name, $tokenCount->tokens], $components->parameterTokens->getElements())
         );
         self::assertSame(
             [['Filter', 25]],
-            array_map(static fn(AISkillCatalogTokenCount $tokenCount): array => [$tokenCount->name, $tokenCount->tokens], $components->defTokens)
+            array_map(static fn(AISkillCatalogTokenCount $tokenCount): array => [$tokenCount->name, $tokenCount->tokens], $components->defTokens->getElements())
         );
     }
 
-    public function testTheTokenListsOfAToolWithoutParametersAreListsOnTheWire(): void
+    public function testTheTokenListsOfAToolWithoutParametersAreSetsOnTheWire(): void
     {
         $serializedComponents = json_decode((string)json_encode(AISkillCatalogToolComponents::make(20, 15, [], [], 5)->toObject(forPersistence: false)), true);
 
-        self::assertSame([], $serializedComponents['parameterTokens']);
-        self::assertSame([], $serializedComponents['defTokens']);
+        self::assertSame([], $serializedComponents['parameterTokens']['elements']);
+        self::assertSame([], $serializedComponents['defTokens']['elements']);
     }
 
     public function testTheTokenListsSerializeAsNameAndTokens(): void
@@ -49,9 +49,9 @@ class AISkillCatalogUsageMappingTest extends IntegrationTestCase
             true
         );
 
-        self::assertSame('recordId', $serializedComponents['parameterTokens'][0]['name']);
-        self::assertSame(12, $serializedComponents['parameterTokens'][0]['tokens']);
-        self::assertSame('Filter', $serializedComponents['defTokens'][0]['name']);
+        self::assertSame('recordId', $serializedComponents['parameterTokens']['elements'][0]['name']);
+        self::assertSame(12, $serializedComponents['parameterTokens']['elements'][0]['tokens']);
+        self::assertSame('Filter', $serializedComponents['defTokens']['elements'][0]['name']);
         self::assertSame(120, $serializedComponents['total']);
     }
 
@@ -100,7 +100,7 @@ class AISkillCatalogUsageMappingTest extends IntegrationTestCase
         self::assertSame(7, $skillLoadCounts->countedCallCount);
         self::assertSame(
             [['Reports.Monthly', 3], ['Files.Documents', 2]],
-            array_map(static fn(AISkillCatalogSkillLoadCount $loadCount): array => [$loadCount->skillName, $loadCount->loadCount], $skillLoadCounts->skillLoadCounts),
+            array_map(static fn(AISkillCatalogSkillLoadCount $loadCount): array => [$loadCount->skillName, $loadCount->loadCount], $skillLoadCounts->getElements()),
             'the most loaded first; a skill named twice in one call counts once'
         );
         self::assertFalse($skillLoadCounts->isTruncated);
@@ -110,6 +110,6 @@ class AISkillCatalogUsageMappingTest extends IntegrationTestCase
     {
         $skillLoadCounts = AISkillCatalogSkillLoadCounts::fromArgumentTexts(['{"skill_names":["B.Skill","A.Skill"]}']);
 
-        self::assertSame(['A.Skill', 'B.Skill'], array_map(static fn(AISkillCatalogSkillLoadCount $loadCount): string => $loadCount->skillName, $skillLoadCounts->skillLoadCounts));
+        self::assertSame(['A.Skill', 'B.Skill'], array_map(static fn(AISkillCatalogSkillLoadCount $loadCount): string => $loadCount->skillName, $skillLoadCounts->getElements()));
     }
 }

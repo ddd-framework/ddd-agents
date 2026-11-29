@@ -6,6 +6,7 @@ import { type ReactNode, useMemo } from "react";
 import { FileEditBlock } from "../../chat/trace/FileEditBlock";
 import { LoadedSkillsDisclosure } from "../../chat/trace/LoadedSkillsDisclosure";
 import { TerminalBlock } from "../../chat/trace/TerminalBlock";
+import { readTaskPlanCountsOfStep } from "../../chat/trace/task-plan-counts";
 import { ToolStepDetail } from "../../chat/trace/ToolStepDetail";
 import { createTraceFormat, describeTraceModelName, readTraceMoment, readTraceStepState } from "../../chat/trace/trace-format";
 import { CodeBlock } from "../blocks/CodeBlock";
@@ -221,7 +222,7 @@ const ToolCallDetail = ({ step }: { step: AgentInspectStep }) => {
           [t("Plan", { context: "agent-step-fact" }), step.taskPlanTitle],
           [
             t("Plan items done", { context: "agent-step-fact" }),
-            step.taskPlanItemCount != null ? t("%done% of %total%", { replacements: { done: step.taskPlanItemCount - (step.taskPlanOpenItemCount ?? 0), total: step.taskPlanItemCount } }) : null,
+            step.taskPlanItemCount != null ? t("%done% of %total%", { replacements: { done: readTaskPlanCountsOfStep(step).done, total: step.taskPlanItemCount } }) : null,
           ],
           [t("Loaded", { context: "agent-step-fact" }), skillLoad?.loadedCount],
           [t("Not loaded", { context: "agent-step-fact" }), skillLoad?.notLoadedCount != null && skillLoad.notLoadedCount > 0 ? skillLoad.notLoadedCount : null],

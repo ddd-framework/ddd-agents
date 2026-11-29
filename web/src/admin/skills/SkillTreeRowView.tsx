@@ -93,6 +93,11 @@ const SkillLine = ({
               {t("sub-skill")}
             </Badge>
           )}
+          {skill.isBaseSkill === true && (
+            <Badge variant="secondary" className="text-[10px]" title={t("Pinned into every conversation from its start")}>
+              {t("base skill")}
+            </Badge>
+          )}
           {skill.isPurposeBound === true && (skill.offeredUnderPurposeNames ?? []).length > 1 && (
             <span className="text-xs text-muted-foreground">
               {t("{count, plural, one {under # purpose} other {under # purposes}}", { count: (skill.offeredUnderPurposeNames ?? []).length })}

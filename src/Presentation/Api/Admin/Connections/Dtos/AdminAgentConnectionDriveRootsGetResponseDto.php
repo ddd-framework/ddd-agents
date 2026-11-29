@@ -6,9 +6,9 @@ namespace DDD\Presentation\Api\Admin\Connections\Dtos;
 
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItems;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootReleases;
-use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootRuleResolution;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootRuleResolutions;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoots;
-use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabel;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabels;
 use DDD\Presentation\Base\Dtos\RestResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
@@ -38,20 +38,20 @@ class AdminAgentConnectionDriveRootsGetResponseDto extends RestResponseDto
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public array $connectionAgentSpaceIds = [];
 
-    /** @var AgentInspectLabel[] The application's labels of the agent spaces named here (empty when it supplies none) */
+    /** @var AgentInspectLabels The application's labels of the agent spaces named here (empty when it supplies none) */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
-    public array $agentSpaceLabels = [];
+    public AgentInspectLabels $agentSpaceLabels;
 
-    /** @var AgentInspectLabel[] The application's labels of the accounts named here (empty when it supplies none) */
+    /** @var AgentInspectLabels The application's labels of the accounts named here (empty when it supplies none) */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
-    public array $accountLabels = [];
+    public AgentInspectLabels $accountLabels;
 
     /**
-     * @var AgentConnectionDriveRootRuleResolution[] Per active rule root (ALL_SHARED_DRIVES, WHOLE_ACCOUNT) what it
+     * @var AgentConnectionDriveRootRuleResolutions Per active rule root (ALL_SHARED_DRIVES, WHOLE_ACCOUNT) what it
      * stands for now: how many shared drives and which items
      */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
-    public array $driveRootRuleResolutions = [];
+    public AgentConnectionDriveRootRuleResolutions $driveRootRuleResolutions;
 
     /**
      * @var string[] The rule kinds a root of this connection may be added as (ALL_SHARED_DRIVES, WHOLE_ACCOUNT); empty:

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Presentation\Api\Admin\Schedules;
 
 use DDD\Domain\AI\Entities\Conversations\Schedules\AgentScheduleListItem;
+use DDD\Domain\AI\Entities\Conversations\Schedules\AgentScheduleListItems;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AgentSchedulePlace;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedules;
@@ -95,26 +96,23 @@ trait AdminAgentSchedulesTrait
         $schedules = $listsSchedulesOfEveryAccount
             ? $agentScheduleAdministrationService->findSchedulesOfEveryAccount()
             : $agentScheduleAdministrationService->findSchedulesOfAccount($account);
-        $newestRunsByScheduleId = $agentScheduleAdministrationService->findNewestRunsOfSchedules($schedules);
+        $newestRunsOfSchedules = $agentScheduleAdministrationService->findNewestRunsOfSchedules($schedules);
         $now = new DateTime();
         $responseDto = new AdminAgentSchedulesGetResponseDto();
         $responseDto->scope = $listsSchedulesOfEveryAccount ? self::AGENT_SCHEDULES_SCOPE_ALL : self::AGENT_SCHEDULES_SCOPE_OWN;
+        $responseDto->items = new AgentScheduleListItems();
         foreach ($schedules->getElements() as $schedule) {
             $place = $this->describePlaceOfAgentSchedule($schedule);
             if (!$this->doesAgentSchedulePlaceMatchFilter($place, $requestDto->placeKind, $requestDto->recordId)) {
                 continue;
             }
-            $responseDto->items[] = AgentScheduleListItem::forSchedule($schedule, $place, $newestRunsByScheduleId[$schedule->id] ?? null, $now);
+            $agentScheduleListItem = AgentScheduleListItem::forSchedule($schedule, $place, $newestRunsOfSchedules->getByScheduleId($schedule->id), $now);
+            $responseDto->items->add($agentScheduleListItem);
         }
         if ($listsSchedulesOfEveryAccount) {
-            $ownerAccountIds = [];
-            foreach ($responseDto->items as $agentScheduleListItem) {
-                if ($agentScheduleListItem->ownerAccountId !== null) {
-                    $ownerAccountIds[$agentScheduleListItem->ownerAccountId] = $agentScheduleListItem->ownerAccountId;
-                }
-            }
-            $ownerLabelsByAccountId = $ownerAccountIds === [] ? [] : $this->findAgentScheduleOwnerLabels(array_values($ownerAccountIds));
-            foreach ($responseDto->items as $agentScheduleListItem) {
+            $ownerAccountIds = $responseDto->items->getOwnerAccountIds();
+            $ownerLabelsByAccountId = $ownerAccountIds === [] ? [] : $this->findAgentScheduleOwnerLabels($ownerAccountIds);
+            foreach ($responseDto->items->getElements() as $agentScheduleListItem) {
                 $ownerLabel = trim((string)($ownerLabelsByAccountId[$agentScheduleListItem->ownerAccountId] ?? ''));
                 $agentScheduleListItem->ownerAccountLabel = $ownerLabel !== '' ? $ownerLabel : null;
             }
@@ -412,12 +410,12 @@ trait AdminAgentSchedulesTrait
         $schedule = $agentScheduleAdministrationService->findScheduleOfAccount($account, $scheduleId, false, $this->isAgentSchedulesFleetViewAllowed());
         $schedules = AIConversationSchedules::newInstance();
         $schedules->add($schedule);
-        $newestRunsByScheduleId = $agentScheduleAdministrationService->findNewestRunsOfSchedules($schedules);
+        $newestRunsOfSchedules = $agentScheduleAdministrationService->findNewestRunsOfSchedules($schedules);
         $responseDto = new AdminAgentScheduleActionPostResponseDto();
         $responseDto->item = AgentScheduleListItem::forSchedule(
             $schedule,
             $this->describePlaceOfAgentSchedule($schedule),
-            $newestRunsByScheduleId[$schedule->id] ?? null,
+            $newestRunsOfSchedules->getByScheduleId($schedule->id),
             new DateTime()
         );
         return $responseDto;

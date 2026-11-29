@@ -67,7 +67,7 @@ class AgentScheduleAdministrationServiceTest extends TestCase
 
         $this->administrationService->scriptedConversationsService->newestRunReadScheduleIds = null;
         $this->administrationService->scriptedSchedulesService->storedSchedulesById = [];
-        self::assertSame([], $this->administrationService->findNewestRunsOfSchedules($this->administrationService->findSchedulesOfAccount($this->account)));
+        self::assertSame([], $this->administrationService->findNewestRunsOfSchedules($this->administrationService->findSchedulesOfAccount($this->account))->getElements());
         self::assertNull($this->administrationService->scriptedConversationsService->newestRunReadScheduleIds, 'no schedule, no read');
     }
 

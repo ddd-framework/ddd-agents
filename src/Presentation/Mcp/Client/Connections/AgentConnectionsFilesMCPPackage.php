@@ -10,6 +10,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionsAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionItemReference;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
@@ -43,13 +44,20 @@ class AgentConnectionsFilesMCPPackage extends AgentConnectionsBaseMCPPackage
     /**
      * CREATES a text file in a released folder. Show the owner name, folder and text and get a yes first.
      *
-     * @example {"name": "Notizen.txt", "text": "…", "parentFolderId": "1XyZ…"}
+     * @example {"name": "Kickoff.txt", "text": "Start on 1 April", "parentFolderId": "drivespaces/Sales"}
      */
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, isOutwardAction: true)]
     #[MCPToolSummary('Create a text file in a released folder of a connected drive; needs the owner\'s yes.')]
     public function createFile(AgentConnectionFileCreateRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {
+        if ($requestDto->parentFolderId !== null && trim($requestDto->parentFolderId) !== '') {
+            // a path or reference as findFiles and listFiles answer them names the folder and its connection
+            $folderReference = AgentConnectionItemReference::of(trim($requestDto->parentFolderId), $requestDto->connection);
+            $this->resolveItemReference($folderReference, $callProvenance);
+            $requestDto->parentFolderId = (string)$folderReference->itemId;
+            $requestDto->connection = $folderReference->connection;
+        }
         $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
         $allowedFolderIds = $this->findAllowedFolderIds($agentConnection, $callProvenance);
         if ($allowedFolderIds !== [] && !in_array((string)$requestDto->parentFolderId, $allowedFolderIds, true)) {

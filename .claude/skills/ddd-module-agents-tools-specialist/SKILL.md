@@ -150,9 +150,9 @@ only the rest.
 
 File sources: every `DDD\Domain\Common\Services\Files\FileSource` of the application (Core port, tag
 `ddd.file_source`: a media library, the attachments of a ticket) is reachable by its reference `<source>/<id>`
-(`media/901`) in the same tools, through the adapter store `files` (`FileSourcesAgentDriveStoreService`; no mounts, no
+(`images/901`) in the same tools, through the adapter store `files` (`FileSourcesAgentDriveStoreService`; no mounts, no
 folders, read-only). `AgentDriveStoresService::findFileSourceReference()` takes only the exact form of a registered
-source other than `drive`; `/workspace/media/901` and `./media/901` stay paths. `copyFiles` with a reference as
+source other than `drive`; `/workspace/images/901` and `./images/901` stay paths. `copyFiles` with a reference as
 source copies across stores: the drive store of the target hands the reference to its own import (ddd-clouddrive:
 `DriveImportsService`), which asks the application's `FileFlowPolicyService` (same-path override of the Core class)
 before it reads a byte. `viewImages` shows up to four pictures (references or drive paths) to the model:

@@ -9,7 +9,6 @@ import { formatTokenFigure } from "../blocks/token-figure";
 import { TokenFigure } from "../blocks/TokenFigure";
 import type { AgentInspectContextApi } from "../context/agent-inspect-context-api";
 import {
-  AGENT_CONTEXT_TEXT_CONTEXT,
   type AgentContextCompositionEntry,
   type AgentContextSegmentView,
   agentContextCompositionOf,
@@ -19,6 +18,7 @@ import {
   buildAgentContextSegmentViews,
   summarizeAgentContextComposition,
 } from "../context/context-composition-grouping";
+import { translateAgentContextEntryLabel } from "../context/context-segment-label-texts";
 import { ContextSegmentList } from "../context/ContextSegmentList";
 
 export interface RequestCompositionRowsProps {
@@ -48,7 +48,7 @@ export const RequestCompositionRows = ({ api, conversationId, messageId, renderM
   const summary = useMemo(() => summarizeAgentContextComposition(composition), [composition]);
   const locale = getUiLocale();
 
-  const labelOf = (entry: AgentContextCompositionEntry): string => (entry.isTextKey ? t(entry.label, { context: AGENT_CONTEXT_TEXT_CONTEXT }) : entry.label);
+  const labelOf = (entry: AgentContextCompositionEntry): string => translateAgentContextEntryLabel(entry, t);
 
   if (query.isLoading) {
     return (

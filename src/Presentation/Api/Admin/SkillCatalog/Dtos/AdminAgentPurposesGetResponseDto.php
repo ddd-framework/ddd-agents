@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Presentation\Api\Admin\SkillCatalog\Dtos;
 
 use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogPurposeUsage;
+use DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogPurposeUsages;
 use DDD\Infrastructure\Base\DateTime\Date;
 use DDD\Presentation\Base\Dtos\RestResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
@@ -24,7 +25,7 @@ class AdminAgentPurposesGetResponseDto extends RestResponseDto
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public Date $rangeTo;
 
-    /** @var AISkillCatalogPurposeUsage[] The purposes, in the order of the registry */
+    /** @var AISkillCatalogPurposeUsages The purposes, in the order of the registry */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
-    public array $purposes = [];
+    public AISkillCatalogPurposeUsages $purposes;
 }

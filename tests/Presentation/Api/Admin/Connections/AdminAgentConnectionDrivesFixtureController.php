@@ -6,6 +6,7 @@ namespace DDD\Tests\Agents\Presentation\Api\Admin\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabel;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabels;
 use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
 use DDD\Domain\Common\Entities\Accounts\Account;
@@ -64,13 +65,23 @@ class AdminAgentConnectionDrivesFixtureController
         return new FakeAgentConnectionAdapter();
     }
 
-    protected function findAgentSpaceLabelsOfDriveRoots(Account $account, array $agentSpaceIds): array
+    protected function findAgentSpaceLabelsOfDriveRoots(Account $account, array $agentSpaceIds): AgentInspectLabels
     {
-        return array_map(static fn(int $agentSpaceId): AgentInspectLabel => AgentInspectLabel::of($agentSpaceId, 'Space ' . $agentSpaceId), $agentSpaceIds);
+        $agentInspectLabels = new AgentInspectLabels();
+        foreach ($agentSpaceIds as $agentSpaceId) {
+            $agentInspectLabel = AgentInspectLabel::of($agentSpaceId, 'Space ' . $agentSpaceId);
+            $agentInspectLabels->add($agentInspectLabel);
+        }
+        return $agentInspectLabels;
     }
 
-    protected function findAccountLabelsOfDriveRoots(Account $account, array $accountIds): array
+    protected function findAccountLabelsOfDriveRoots(Account $account, array $accountIds): AgentInspectLabels
     {
-        return array_map(static fn(int $accountId): AgentInspectLabel => AgentInspectLabel::of($accountId, 'Person ' . $accountId), $accountIds);
+        $agentInspectLabels = new AgentInspectLabels();
+        foreach ($accountIds as $accountId) {
+            $agentInspectLabel = AgentInspectLabel::of($accountId, 'Person ' . $accountId);
+            $agentInspectLabels->add($agentInspectLabel);
+        }
+        return $agentInspectLabels;
     }
 }

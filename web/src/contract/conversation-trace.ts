@@ -155,6 +155,11 @@ export interface ConversationTraceDecision {
   modelVersion: string | null;
   /** The call's time; the decisions of one request share it. */
   durationMs: number | null;
+  /**
+   * How many decisions of the turn one request answered together (all with its duration): the step of the first of
+   * them alone carries the duration on its row. Null or absent for a decision with a request of its own.
+   */
+  sharedRequestDecisionCount?: number | null;
   /** The leading probability of the answer, 0–1. */
   confidence: number | null;
   /** The probabilities the decision stored, highest first. */
@@ -489,8 +494,12 @@ export interface ConversationTraceStep {
   taskPlanItems: ConversationTraceTaskPlanItem[];
   /** The task plan after a `TASK_PLAN` step. */
   taskPlanTitle: string | null;
+  /** Top-level items of the plan, and how many of them are open (neither done nor blocked). */
   taskPlanItemCount: number | null;
   taskPlanOpenItemCount: number | null;
+  /** Top-level items that are done (or do not apply) and that are blocked; absent from a server that does not send them. */
+  taskPlanDoneItemCount?: number | null;
+  taskPlanBlockedItemCount?: number | null;
   terminal: ConversationTraceTerminal | null;
   fileChanges: ConversationFileChange[];
   subAgent: ConversationTraceSubAgent | null;

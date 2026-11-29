@@ -531,6 +531,16 @@ a.entityChip {
   flex: 1;
 }
 
+// the links of a turn: one unit that wraps whole and stays at the right end of its line
+.metaLinks {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: px(6);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
 .link {
   @include plain-button;
   display: inline-flex;
@@ -960,6 +970,19 @@ a.entityChip {
   border: 0;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+// ── The row a plan item points to ─────────────────────────────────────────────────────────────────────────────────
+
+// `focusTraceStep` marks the row (or the turn) for a moment
+.anchor {
+  border-radius: px(8);
+  transition: background-color 0.4s ease, box-shadow 0.4s ease;
+}
+
+.anchor[data-trace-highlighted="true"] {
+  background: tint(--agents-accent1-500, 12%);
+  box-shadow: 0 0 0 px(2) tint(--agents-accent1-500, 40%);
 }
 
 // ── Keyboard focus ──────────────────────────────────────────────────────────────────────────────────────────────────

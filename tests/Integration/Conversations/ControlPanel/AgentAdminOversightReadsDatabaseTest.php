@@ -192,7 +192,7 @@ class AgentAdminOversightReadsDatabaseTest extends DatabaseTestCase
         $budgetMeters = $this->getBudgetMetersService()->buildBudgetMeters($metersOfTheApplication);
 
         $metersByKey = [];
-        foreach ($budgetMeters->meters as $budgetMeter) {
+        foreach ($budgetMeters->getElements() as $budgetMeter) {
             $metersByKey[$budgetMeter->kind . ':' . ($budgetMeter->accountId ?? '')] = [$budgetMeter->spentInUSD, $budgetMeter->capInUSD];
         }
         self::assertSame([0.75, 50.0], $metersByKey[AgentBudgetMeter::KIND_TOTAL . ':'] ?? null);
@@ -212,7 +212,7 @@ class AgentAdminOversightReadsDatabaseTest extends DatabaseTestCase
             [[70, 1, '2026-03-02 09:00:00'], [null, 2, '2026-03-04 10:00:00']],
             $this->sortLines(array_map(
                 static fn(AgentControlPanelSpace $space): array => [$space->agentSpaceId, $space->conversationCount, $space->newestConversationAt?->format('Y-m-d H:i:s')],
-                $spaces
+                $spaces->getElements()
             )),
             'the conversation of another environment is not counted'
         );
@@ -225,7 +225,7 @@ class AgentAdminOversightReadsDatabaseTest extends DatabaseTestCase
         $usageService = $this->getSkillCatalogUsageService();
 
         $purposeUsagesByName = [];
-        foreach ($usageService->findPurposeUsages($range) as $purposeUsage) {
+        foreach ($usageService->findPurposeUsages($range)->getElements() as $purposeUsage) {
             $purposeUsagesByName[$purposeUsage->purposeName] = [$purposeUsage->runCount, $purposeUsage->finishedRunCount, $purposeUsage->finishRate];
         }
         self::assertSame([2, 1, 0.5], $purposeUsagesByName[$this->getRegisteredPurposeName()] ?? null, 'the run of another environment is not counted');
@@ -233,7 +233,7 @@ class AgentAdminOversightReadsDatabaseTest extends DatabaseTestCase
         $skillLoadCounts = $usageService->findSkillLoadCounts($range);
         self::assertSame(
             [['Records.Read', 1]],
-            array_map(static fn(AISkillCatalogSkillLoadCount $loadCount): array => [$loadCount->skillName, $loadCount->loadCount], $skillLoadCounts->skillLoadCounts)
+            array_map(static fn(AISkillCatalogSkillLoadCount $loadCount): array => [$loadCount->skillName, $loadCount->loadCount], $skillLoadCounts->getElements())
         );
         self::assertSame(1, $skillLoadCounts->countedCallCount);
     }
@@ -267,11 +267,11 @@ class AgentAdminOversightReadsDatabaseTest extends DatabaseTestCase
                     $group->latestConversationId,
                     $group->latestConversationTitle,
                 ],
-                $failureGroups->groups
+                $failureGroups->getElements()
             ),
             'no row of the evaluation run, of the other environment or of the week before; the attempt that failed before the turn was answered is no failed turn'
         );
-        self::assertSame('2026-03-02 09:03:00', $failureGroups->groups[0]->latestAt?->format('Y-m-d H:i:s'));
+        self::assertSame('2026-03-02 09:03:00', $failureGroups->getElements()[0]->latestAt?->format('Y-m-d H:i:s'));
     }
 
     public function testTheQualitySummaryCountsThePeriodAndThePeriodBefore(): void
@@ -311,7 +311,7 @@ class AgentAdminOversightReadsDatabaseTest extends DatabaseTestCase
         $newestRun = $this->recordEvaluationRun('second-suite');
         $qualityService = $this->getQualityService();
 
-        $runSummaries = $qualityService->findEvalRunSummaries();
+        $runSummaries = $qualityService->findEvalRunSummaries()->getElements();
         self::assertSame(['second-suite', 'first-suite'], [$runSummaries[0]->suiteLabel, $runSummaries[1]->suiteLabel], 'the newest first');
         self::assertSame([6, 4, 1, 2, 1, 0.25, false], [
             $runSummaries[0]->casesTotal,
@@ -322,7 +322,7 @@ class AgentAdminOversightReadsDatabaseTest extends DatabaseTestCase
             $runSummaries[0]->passRate,
             $runSummaries[0]->isGreen,
         ]);
-        self::assertSame('first-suite', $qualityService->findEvalRunSummaries(1, 1)[0]->suiteLabel);
+        self::assertSame('first-suite', $qualityService->findEvalRunSummaries(1, 1)->first()?->suiteLabel);
         self::assertSame($newestRun->id, $qualityService->buildSummary(AgentControlPanelRange::forDays('2026-03-01', '2026-03-07'))->latestEvalRun?->evalRunId);
 
         $evalRun = $qualityService->findEvalRun($recordedRun->id);

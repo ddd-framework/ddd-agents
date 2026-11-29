@@ -177,7 +177,8 @@ describe("TaskPlanPane", () => {
     );
     const pane = screen.getByTestId("trace-task-plan-pane");
     expect(pane.textContent).toContain("Plan · Support.Ticket");
-    expect(pane.textContent).toContain("2 of 5 done");
+    // top-level items are counted (2.1 is nested), the blocked one apart
+    expect(pane.textContent).toContain("2 of 4 done · 1 blocked");
     expect(within(pane).getByRole("progressbar").getAttribute("aria-valuenow")).toBe("2");
     const states = within(pane)
       .getAllByRole("listitem")

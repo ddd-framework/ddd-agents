@@ -14,8 +14,7 @@ class AgentFileTransferPlan extends ValueObject
 {
     public ?AgentDrivePath $targetPath = null;
 
-    /** @var AgentFileTransferPart[] */
-    public array $parts = [];
+    public AgentFileTransferParts $parts;
 
     /** @var string[] Sources refused while planning, with the reason */
     public array $refusedLines = [];
@@ -29,23 +28,31 @@ class AgentFileTransferPlan extends ValueObject
      */
     public bool $isGatedTarget = false;
 
-    /**
-     * The parts by target folder, in the order planned: one store call per folder.
-     *
-     * @return array<string, AgentDrivePath[]>
-     */
-    public function groupSourcePathsByTargetFolder(): array
+    public function __construct()
     {
-        $sourcePathsByTargetFolder = [];
-        foreach ($this->parts as $agentFileTransferPart) {
-            $sourcePathsByTargetFolder[$agentFileTransferPart->targetFolderPath][] = $agentFileTransferPart->sourcePath;
-        }
-        return $sourcePathsByTargetFolder;
+        $this->parts = new AgentFileTransferParts();
     }
 
-    /** @return AgentDrivePath[] */
-    public function findSourcePaths(): array
+    /** The parts by target folder, in the order planned: one store call per folder */
+    public function groupSourcePathsByTargetFolder(): AgentFileTransferFolders
     {
-        return array_values(array_map(static fn (AgentFileTransferPart $agentFileTransferPart): AgentDrivePath => $agentFileTransferPart->sourcePath, $this->parts));
+        $agentFileTransferFolders = new AgentFileTransferFolders();
+        foreach ($this->parts->getElements() as $agentFileTransferPart) {
+            if ($agentFileTransferPart->sourcePath !== null) {
+                $agentFileTransferFolders->requireFolder($agentFileTransferPart->targetFolderPath)->sourcePaths->add($agentFileTransferPart->sourcePath);
+            }
+        }
+        return $agentFileTransferFolders;
+    }
+
+    public function findSourcePaths(): AgentDrivePaths
+    {
+        $agentDrivePaths = new AgentDrivePaths();
+        foreach ($this->parts->getElements() as $agentFileTransferPart) {
+            if ($agentFileTransferPart->sourcePath !== null) {
+                $agentDrivePaths->add($agentFileTransferPart->sourcePath);
+            }
+        }
+        return $agentDrivePaths;
     }
 }

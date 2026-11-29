@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\ControlPanel;
 
-use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Domain\Base\Entities\ObjectSet;
 use DDD\Infrastructure\Base\DateTime\Date;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Validation\Constraints\Choice;
@@ -26,8 +26,15 @@ use DDD\Infrastructure\Validation\Constraints\Choice;
  * Without that mark the caps and single figures of the application are merged over the package's meters: a meter the
  * application supplies replaces the package's meter of the same kind and account
  * ({@see self::mergeMetersOfTheApplication()}).
+ *
+ * The elements are the meters: the total first, then the runs of schedules, then the accounts by spend.
+ *
+ * @property AgentBudgetMeter[] $elements
+ * @method AgentBudgetMeter[] getElements()
+ * @method AgentBudgetMeter|null first()
+ * @method AgentBudgetMeter|null getByUniqueKey(string $uniqueKey)
  */
-class AgentBudgetMeters extends ValueObject
+class AgentBudgetMeters extends ObjectSet
 {
     /** @var string The spend is the sum of the conversations' message rows */
     public const string SPEND_SOURCE_MESSAGE_ROWS = 'MESSAGE_ROWS';
@@ -40,9 +47,6 @@ class AgentBudgetMeters extends ValueObject
 
     /** @var DateTime|null The end of the period; null = open (the period is still running) */
     public ?DateTime $periodTo = null;
-
-    /** @var AgentBudgetMeter[] The meters: the total first, then the runs of schedules, then the accounts by spend */
-    public array $meters = [];
 
     /** @var bool Whether any meter carries a cap */
     public bool $hasCaps = false;
@@ -68,14 +72,7 @@ class AgentBudgetMeters extends ValueObject
      */
     public function addMeter(AgentBudgetMeter $agentBudgetMeter): void
     {
-        foreach ($this->meters as $index => $existingMeter) {
-            if ($existingMeter->uniqueKey() === $agentBudgetMeter->uniqueKey()) {
-                $this->meters[$index] = $agentBudgetMeter;
-                $this->hasCaps = $this->hasCaps || $agentBudgetMeter->capInUSD !== null;
-                return;
-            }
-        }
-        $this->meters[] = $agentBudgetMeter;
+        $this->replace($agentBudgetMeter);
         $this->hasCaps = $this->hasCaps || $agentBudgetMeter->capInUSD !== null;
     }
 
@@ -92,13 +89,12 @@ class AgentBudgetMeters extends ValueObject
         $this->periodFrom = $metersOfTheApplication->periodFrom ?? $this->periodFrom;
         $this->periodTo = $metersOfTheApplication->periodTo ?? $this->periodTo;
         $this->spendDataAvailableFrom = $metersOfTheApplication->spendDataAvailableFrom ?? $this->spendDataAvailableFrom;
-        foreach ($metersOfTheApplication->meters as $meterOfTheApplication) {
+        foreach ($metersOfTheApplication->getElements() as $meterOfTheApplication) {
             $mergedMeter = clone $meterOfTheApplication;
-            foreach ($this->meters as $packageMeter) {
-                if ($packageMeter->uniqueKey() === $meterOfTheApplication->uniqueKey()) {
-                    $mergedMeter->spentInUSD ??= $packageMeter->spentInUSD;
-                    $mergedMeter->label ??= $packageMeter->label;
-                }
+            $packageMeter = $this->getByUniqueKey($meterOfTheApplication->uniqueKey());
+            if ($packageMeter instanceof AgentBudgetMeter) {
+                $mergedMeter->spentInUSD ??= $packageMeter->spentInUSD;
+                $mergedMeter->label ??= $packageMeter->label;
             }
             $this->addMeter($mergedMeter);
         }
@@ -113,7 +109,7 @@ class AgentBudgetMeters extends ValueObject
      */
     public function applyPeriodAndAccountLabelsToMeters(array $labelsByAccountId = []): void
     {
-        foreach ($this->meters as $agentBudgetMeter) {
+        foreach ($this->getElements() as $agentBudgetMeter) {
             $agentBudgetMeter->periodFrom ??= $this->periodFrom;
             $agentBudgetMeter->periodTo ??= $this->periodTo;
             if ($agentBudgetMeter->kind !== AgentBudgetMeter::KIND_ACCOUNT || $agentBudgetMeter->accountId === null) {
@@ -134,7 +130,7 @@ class AgentBudgetMeters extends ValueObject
     public function getAccountIdsOfMeters(): array
     {
         $accountIds = [];
-        foreach ($this->meters as $agentBudgetMeter) {
+        foreach ($this->getElements() as $agentBudgetMeter) {
             if ($agentBudgetMeter->kind === AgentBudgetMeter::KIND_ACCOUNT && $agentBudgetMeter->accountId !== null) {
                 $accountIds[] = $agentBudgetMeter->accountId;
             }

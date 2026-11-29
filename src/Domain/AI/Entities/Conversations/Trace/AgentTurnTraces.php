@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Trace;
 
-use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Domain\Base\Entities\ObjectSet;
 
 /**
  * The turn trace of one conversation: a window of its turns, oldest first, each with its steps. A projection over the
@@ -20,8 +20,16 @@ use DDD\Domain\Base\Entities\ValueObject;
  *    ({@see AgentTraceOptions::WINDOW_MODE_FOLLOW_UP}) is no page — it answers "which turns hold a row after this
  *    position", through the newest turn — so both are false there and a reader keeps the paging facts of its page
  *    reads (it can tell from {@see $firstTurnNumber} which turns the answer replaces).
+ *
+ * The turns of the window are the elements of the set, oldest first.
+ *
+ * @property AgentTurnTrace[] $elements
+ * @method AgentTurnTrace[] getElements()
+ * @method AgentTurnTrace|null first()
+ * @method AgentTurnTrace|null last()
+ * @method AgentTurnTrace|null getByUniqueKey(string $uniqueKey)
  */
-class AgentTurnTraces extends ValueObject
+class AgentTurnTraces extends ObjectSet
 {
     /** @var int|null The conversation the trace belongs to */
     public ?int $aiConversationId = null;
@@ -29,19 +37,16 @@ class AgentTurnTraces extends ValueObject
     /** @var string The level the trace was built at ({@see AgentTraceOptions::DETAIL_LEVELS}) */
     public string $detailLevel = AgentTraceOptions::DETAIL_LEVEL_STEPS;
 
-    /** @var AgentTurnTrace[] The turns of the window, oldest first */
-    public array $turns = [];
-
     /** @var string How the window was asked for: one of the {@see AgentTraceOptions} WINDOW_MODE_* constants */
     public string $windowMode = AgentTraceOptions::WINDOW_MODE_NEWEST;
 
-    /** @var int Turns of the whole conversation at the read, in every read mode and also when {@see $turns} is empty */
+    /** @var int Turns of the whole conversation at the read, in every read mode and also when the set holds no turn */
     public int $totalTurnCount = 0;
 
-    /** @var int|null The number of the first turn of {@see $turns}; null when the answer holds no turn */
+    /** @var int|null The number of the first turn of the set; null when the answer holds no turn */
     public ?int $firstTurnNumber = null;
 
-    /** @var int|null The number of the last turn of {@see $turns}; null when the answer holds no turn */
+    /** @var int|null The number of the last turn of the set; null when the answer holds no turn */
     public ?int $lastTurnNumber = null;
 
     /**
@@ -71,7 +76,7 @@ class AgentTurnTraces extends ValueObject
      */
     public function findTurnByNumber(int $turnNumber): ?AgentTurnTrace
     {
-        foreach ($this->turns as $agentTurnTrace) {
+        foreach ($this->getElements() as $agentTurnTrace) {
             if ($agentTurnTrace->turnNumber === $turnNumber) {
                 return $agentTurnTrace;
             }
@@ -82,16 +87,17 @@ class AgentTurnTraces extends ValueObject
     /**
      * Every step of every turn of the window, in order.
      *
-     * @return AgentTraceStep[]
+     * @return AgentTraceSteps
      */
-    public function getSteps(): array
+    public function getSteps(): AgentTraceSteps
     {
-        $steps = [];
-        foreach ($this->turns as $agentTurnTrace) {
-            foreach ($agentTurnTrace->steps as $agentTraceStep) {
-                $steps[] = $agentTraceStep;
+        $agentTraceSteps = new AgentTraceSteps();
+        $agentTraceSteps->setAddAsChild(false);
+        foreach ($this->getElements() as $agentTurnTrace) {
+            foreach ($agentTurnTrace->steps->getElements() as $agentTraceStep) {
+                $agentTraceSteps->add($agentTraceStep);
             }
         }
-        return $steps;
+        return $agentTraceSteps;
     }
 }

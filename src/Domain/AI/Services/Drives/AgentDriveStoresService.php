@@ -225,7 +225,7 @@ class AgentDriveStoresService extends Service
             $mountName = $pathParts[0] ?? '';
             $agentDriveMount = $mountName !== '' ? $agentDriveMounts->findByMountName($mountName) : null;
             if ($agentDriveMount === null && $mountName !== '') {
-                // a mount named as the owner says it ("vertrieb" for drivespaces/Vertrieb): one match regardless of case
+                // a mount named as the owner says it ("sales" for drivespaces/Sales): one match regardless of case
                 $caseInsensitiveMatches = array_values(array_filter(
                     $agentDriveMounts->getElements(),
                     static fn (AgentDriveMount $candidateMount): bool => strcasecmp($candidateMount->mountName, $mountName) === 0

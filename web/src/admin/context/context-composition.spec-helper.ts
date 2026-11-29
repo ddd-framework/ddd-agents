@@ -26,8 +26,8 @@ export const sampleContextCompositionResponse = (): AgentContextCompositionRespo
       }),
     ],
     toolSchemaSegments: [
-      segment("META_TOOL_SCHEMAS", 6_557, JSON.stringify([{ type: "function", function: { name: "load_skills" } }]), { label: "Meta tool schemas (9)" }),
-      segment("TOOL_SCHEMAS", 6_934, JSON.stringify([{ type: "function", function: { name: "readReport" } }]), { label: "Skill tool schemas (8)" }),
+      segment("META_TOOL_SCHEMAS", 6_557, JSON.stringify([{ type: "function", function: { name: "load_skills" } }]), { label: "Meta tool schemas (9)", skillNames: ["load_skills", "load_tool", "delegate", "update_task_plan", "set_task_status", "ask_owner", "recall", "remember", "finish"] }),
+      segment("TOOL_SCHEMAS", 6_934, JSON.stringify([{ type: "function", function: { name: "readReport" } }]), { label: "Skill tool schemas (8)", skillNames: ["readReport", "listReports", "readTask", "listTasks", "updateTask", "readAccount", "listAccounts", "readCampaign"] }),
     ],
     messageSegments: [
       segment("USER_MESSAGE", 34, "Show me the report.", { sourceMessageIndex: 12 }),

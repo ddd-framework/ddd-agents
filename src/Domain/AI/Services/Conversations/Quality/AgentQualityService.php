@@ -11,9 +11,12 @@ use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulatio
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityEvalCaseDraft;
 use DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityEvalRunSummary;
+use DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityEvalRunSummaries;
 use DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityFailureGroups;
 use DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityFailureKind;
 use DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityPeriodFigures;
+use DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityPeriodRead;
+use DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityPurposeRunCounts;
 use DDD\Domain\AI\Entities\Conversations\Quality\AgentQualitySummary;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteCases\AgentEvalSuiteCases;
@@ -112,22 +115,22 @@ class AgentQualityService extends Service
         try {
             $failedToolCallRows = $this->findFailedToolCallRows($agentControlPanelRange);
         } catch (Throwable $readError) {
-            $this->noteUnavailablePart(self::PART_TOOL_CALLS, $readError, $unavailableParts);
+            $unavailableParts[] = $this->noteUnavailablePart(self::PART_TOOL_CALLS, $readError);
         }
         try {
             $errorRows = $this->findErrorRows($agentControlPanelRange);
         } catch (Throwable $readError) {
-            $this->noteUnavailablePart(self::PART_ERROR_ROWS, $readError, $unavailableParts);
+            $unavailableParts[] = $this->noteUnavailablePart(self::PART_ERROR_ROWS, $readError);
         }
         try {
             $turnEndRows = $this->findUnansweredTurnEndRows($agentControlPanelRange);
         } catch (Throwable $readError) {
-            $this->noteUnavailablePart(self::PART_TURN_ENDS, $readError, $unavailableParts);
+            $unavailableParts[] = $this->noteUnavailablePart(self::PART_TURN_ENDS, $readError);
         }
         try {
             $stuckRunRows = $this->findStuckRunRows();
         } catch (Throwable $readError) {
-            $this->noteUnavailablePart(self::PART_STUCK_RUNS, $readError, $unavailableParts);
+            $unavailableParts[] = $this->noteUnavailablePart(self::PART_STUCK_RUNS, $readError);
         }
         $agentQualityFailureGroups = static::buildFailureGroupsFromFacts($failedToolCallRows, $errorRows, $turnEndRows, $stuckRunRows);
         $agentQualityFailureGroups->isTruncated = max(count($failedToolCallRows), count($errorRows), count($turnEndRows)) >= static::MAX_CLASSIFIED_ROWS;
@@ -221,25 +224,26 @@ class AgentQualityService extends Service
         } catch (Throwable $scopeError) {
             $this->logDegradedPart('the conversations of the two periods', $scopeError);
         }
-        $agentQualitySummary->figures = $this->buildPeriodFigures($agentControlPanelRange, $unavailableParts);
-        $unavailablePartsOfPrecedingRange = [];
-        $agentQualitySummary->previousFigures = $this->buildPeriodFigures($precedingRange, $unavailablePartsOfPrecedingRange);
+        $agentQualityPeriodRead = $this->buildPeriodFigures($agentControlPanelRange);
+        $agentQualitySummary->figures = $agentQualityPeriodRead->figures;
+        $unavailableParts = $agentQualityPeriodRead->unavailableParts;
+        $agentQualitySummary->previousFigures = $this->buildPeriodFigures($precedingRange)->figures;
         $agentQualitySummary->stuckAfterSeconds = AIConversationRunClaimsService::RUN_HUNG_AFTER_SECONDS;
         try {
             $agentQualitySummary->stuckRunCount = count($this->findStuckRunRows());
         } catch (Throwable $readError) {
-            $this->noteUnavailablePart(self::PART_STUCK_RUNS, $readError, $unavailableParts);
+            $unavailableParts[] = $this->noteUnavailablePart(self::PART_STUCK_RUNS, $readError);
         }
         try {
             $purposeRunCounts = $this->countPurposeRuns($agentControlPanelRange);
-            $agentQualitySummary->applyPurposeRunCounts($purposeRunCounts['runCount'], $purposeRunCounts['finishedRunCount']);
+            $agentQualitySummary->applyPurposeRunCounts($purposeRunCounts->runCount, $purposeRunCounts->finishedRunCount);
         } catch (Throwable $readError) {
-            $this->noteUnavailablePart(self::PART_PURPOSE_RUNS, $readError, $unavailableParts);
+            $unavailableParts[] = $this->noteUnavailablePart(self::PART_PURPOSE_RUNS, $readError);
         }
         try {
-            $agentQualitySummary->latestEvalRun = $this->findEvalRunSummaries(1)[0] ?? null;
+            $agentQualitySummary->latestEvalRun = $this->findEvalRunSummaries(1)->first();
         } catch (Throwable $readError) {
-            $this->noteUnavailablePart(self::PART_EVAL_RUNS, $readError, $unavailableParts);
+            $unavailableParts[] = $this->noteUnavailablePart(self::PART_EVAL_RUNS, $readError);
         }
         $agentQualitySummary->unavailableParts = array_values(array_unique($unavailableParts));
         return $agentQualitySummary;
@@ -251,9 +255,9 @@ class AgentQualityService extends Service
      *
      * @param int $limit how many runs, 1–200
      * @param int $offset how many of the newest runs to skip
-     * @return AgentQualityEvalRunSummary[]
+     * @return AgentQualityEvalRunSummaries
      */
-    public function findEvalRunSummaries(int $limit = 20, int $offset = 0): array
+    public function findEvalRunSummaries(int $limit = 20, int $offset = 0): AgentQualityEvalRunSummaries
     {
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
@@ -261,9 +265,10 @@ class AgentQualityService extends Service
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
-        $agentQualityEvalRunSummaries = [];
+        $agentQualityEvalRunSummaries = new AgentQualityEvalRunSummaries();
         foreach ($agentEvalSuiteRuns->getElements() as $agentEvalSuiteRun) {
-            $agentQualityEvalRunSummaries[] = AgentQualityEvalRunSummary::fromSuiteRun($agentEvalSuiteRun);
+            $agentQualityEvalRunSummary = AgentQualityEvalRunSummary::fromSuiteRun($agentEvalSuiteRun);
+            $agentQualityEvalRunSummaries->add($agentQualityEvalRunSummary);
         }
         $this->applyModelNamesAndCostOfCases($agentQualityEvalRunSummaries);
         return $agentQualityEvalRunSummaries;
@@ -278,7 +283,9 @@ class AgentQualityService extends Service
     public function buildEvalRunSummary(AgentEvalSuiteRun $agentEvalSuiteRun): AgentQualityEvalRunSummary
     {
         $agentQualityEvalRunSummary = AgentQualityEvalRunSummary::fromSuiteRun($agentEvalSuiteRun);
-        $this->applyModelNamesAndCostOfCases([$agentQualityEvalRunSummary]);
+        $agentQualityEvalRunSummaries = new AgentQualityEvalRunSummaries();
+        $agentQualityEvalRunSummaries->add($agentQualityEvalRunSummary);
+        $this->applyModelNamesAndCostOfCases($agentQualityEvalRunSummaries);
         return $agentQualityEvalRunSummary;
     }
 
@@ -286,24 +293,19 @@ class AgentQualityService extends Service
      * Sets on each summary the models and the cost its cases sum to, in one read over the cases. A read that fails
      * leaves the summaries with the models of the run's options and no cost, and is logged.
      *
-     * @param AgentQualityEvalRunSummary[] $agentQualityEvalRunSummaries
+     * @param AgentQualityEvalRunSummaries $agentQualityEvalRunSummaries
      * @return void
      */
-    protected function applyModelNamesAndCostOfCases(array $agentQualityEvalRunSummaries): void
+    protected function applyModelNamesAndCostOfCases(AgentQualityEvalRunSummaries $agentQualityEvalRunSummaries): void
     {
-        $evalRunIds = [];
-        foreach ($agentQualityEvalRunSummaries as $agentQualityEvalRunSummary) {
-            if ($agentQualityEvalRunSummary->evalRunId !== null) {
-                $evalRunIds[] = $agentQualityEvalRunSummary->evalRunId;
-            }
-        }
+        $evalRunIds = $agentQualityEvalRunSummaries->getEvalRunIds();
         try {
             $costInUSDBySuiteRunIdAndModelName = $this->getEvalSuiteCasesService()->findCostInUSDBySuiteRunIdAndModelName($evalRunIds);
         } catch (Throwable $readError) {
             $this->logDegradedPart('the models and the cost of the evaluation cases', $readError);
             return;
         }
-        foreach ($agentQualityEvalRunSummaries as $agentQualityEvalRunSummary) {
+        foreach ($agentQualityEvalRunSummaries->getElements() as $agentQualityEvalRunSummary) {
             if ($agentQualityEvalRunSummary->evalRunId === null || !isset($costInUSDBySuiteRunIdAndModelName[$agentQualityEvalRunSummary->evalRunId])) {
                 continue;
             }
@@ -479,31 +481,34 @@ class AgentQualityService extends Service
      * The counted figures of one period; a figure whose read fails stays null and its part is named.
      *
      * @param AgentControlPanelRange $agentControlPanelRange
-     * @param string[] $unavailableParts the parts that could not be read, added to
-     * @return AgentQualityPeriodFigures
+     * @return AgentQualityPeriodRead the figures and the parts that could not be read
      */
-    protected function buildPeriodFigures(AgentControlPanelRange $agentControlPanelRange, array &$unavailableParts): AgentQualityPeriodFigures
+    protected function buildPeriodFigures(AgentControlPanelRange $agentControlPanelRange): AgentQualityPeriodRead
     {
+        $unavailableParts = [];
         $agentQualityPeriodFigures = new AgentQualityPeriodFigures();
         $agentQualityPeriodFigures->fromDay = $agentControlPanelRange->fromDay;
         $agentQualityPeriodFigures->toDay = $agentControlPanelRange->toDay;
         try {
             $agentQualityPeriodFigures->conversationsWithFailureCount = $this->countConversationsWithFailure($agentControlPanelRange);
         } catch (Throwable $readError) {
-            $this->noteUnavailablePart(self::PART_CONVERSATIONS_WITH_FAILURE, $readError, $unavailableParts);
+            $unavailableParts[] = $this->noteUnavailablePart(self::PART_CONVERSATIONS_WITH_FAILURE, $readError);
         }
         try {
             $agentQualityPeriodFigures->toolTimeoutCount = static::buildFailureGroupsFromFacts($this->findFailedToolCallRows($agentControlPanelRange), [], [], [])
                 ->countOfKind(AgentQualityFailureKind::TOOL_TIMEOUT);
         } catch (Throwable $readError) {
-            $this->noteUnavailablePart(self::PART_TOOL_CALLS, $readError, $unavailableParts);
+            $unavailableParts[] = $this->noteUnavailablePart(self::PART_TOOL_CALLS, $readError);
         }
         try {
             $agentQualityPeriodFigures->applyTurnCountsByOutcome($this->findTurnCountsByOutcome($agentControlPanelRange));
         } catch (Throwable $readError) {
-            $this->noteUnavailablePart(self::PART_TURN_ENDS, $readError, $unavailableParts);
+            $unavailableParts[] = $this->noteUnavailablePart(self::PART_TURN_ENDS, $readError);
         }
-        return $agentQualityPeriodFigures;
+        $agentQualityPeriodRead = new AgentQualityPeriodRead();
+        $agentQualityPeriodRead->figures = $agentQualityPeriodFigures;
+        $agentQualityPeriodRead->unavailableParts = array_values(array_unique($unavailableParts));
+        return $agentQualityPeriodRead;
     }
 
     /**
@@ -685,17 +690,17 @@ class AgentQualityService extends Service
      * The purposed runs of the period and how many of them finished, over every registered purpose.
      *
      * @param AgentControlPanelRange $agentControlPanelRange
-     * @return array{runCount: int, finishedRunCount: int}
+     * @return AgentQualityPurposeRunCounts
      * @throws \Doctrine\DBAL\Exception
      */
-    protected function countPurposeRuns(AgentControlPanelRange $agentControlPanelRange): array
+    protected function countPurposeRuns(AgentControlPanelRange $agentControlPanelRange): AgentQualityPurposeRunCounts
     {
         /** @var AISkillCatalogUsageService $aISkillCatalogUsageService */
         $aISkillCatalogUsageService = DDDService::instance()->getService(AISkillCatalogUsageService::class);
-        $purposeRunCounts = ['runCount' => 0, 'finishedRunCount' => 0];
-        foreach ($aISkillCatalogUsageService->findPurposeUsages($agentControlPanelRange) as $aISkillCatalogPurposeUsage) {
-            $purposeRunCounts['runCount'] += $aISkillCatalogPurposeUsage->runCount;
-            $purposeRunCounts['finishedRunCount'] += $aISkillCatalogPurposeUsage->finishedRunCount;
+        $purposeRunCounts = new AgentQualityPurposeRunCounts();
+        foreach ($aISkillCatalogUsageService->findPurposeUsages($agentControlPanelRange)->getElements() as $aISkillCatalogPurposeUsage) {
+            $purposeRunCounts->runCount += $aISkillCatalogPurposeUsage->runCount;
+            $purposeRunCounts->finishedRunCount += $aISkillCatalogPurposeUsage->finishedRunCount;
         }
         return $purposeRunCounts;
     }
@@ -874,13 +879,12 @@ class AgentQualityService extends Service
      *
      * @param string $part
      * @param Throwable $readError
-     * @param string[] $unavailableParts the parts that could not be read, added to
-     * @return void
+     * @return string the part, for the list of the parts that could not be read
      */
-    protected function noteUnavailablePart(string $part, Throwable $readError, array &$unavailableParts): void
+    protected function noteUnavailablePart(string $part, Throwable $readError): string
     {
-        $unavailableParts[] = $part;
         $this->logDegradedPart($part, $readError);
+        return $part;
     }
 
     /**

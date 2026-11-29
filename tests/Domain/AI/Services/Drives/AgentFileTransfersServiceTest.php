@@ -68,7 +68,7 @@ class AgentFileTransfersServiceTest extends UnitTestCase
 
         $agentFileTransferPlan = $agentFileTransfersService->planTransfer($this->agentDriveStoresService, $callProvenance, $agentDriveMounts, ['drivespaces/library/Vorlagen', 'reports/Plan.md'], 'offer');
         self::assertSame(1, $agentFileTransferPlan->expandedFolderCount);
-        self::assertSame(['offer/Vorlagen' => 1, 'offer/Vorlagen/2026' => 2, 'offer' => 1], array_map('count', $agentFileTransferPlan->groupSourcePathsByTargetFolder()));
+        self::assertSame(['offer/Vorlagen' => 1, 'offer/Vorlagen/2026' => 2, 'offer' => 1], $this->countSourcesByFolder($agentFileTransferPlan->groupSourcePathsByTargetFolder()));
 
         $agentDriveSaveResult = $agentFileTransfersService->executeTransfer($this->agentDriveStoresService, $callProvenance, $agentFileTransferPlan);
         self::assertSame([
@@ -108,5 +108,15 @@ class AgentFileTransfersServiceTest extends UnitTestCase
         }
         $this->expectException(BadRequestException::class);
         (new AgentFileTransfersService())->planTransfer($this->agentDriveStoresService, $callProvenance, $agentDriveMounts, ['reports/Plan.md'], 'drive/1');
+    }
+
+    /** @return array<string, int> the number of sources per target folder */
+    protected function countSourcesByFolder(\DDD\Domain\AI\Entities\Drives\AgentFileTransferFolders $agentFileTransferFolders): array
+    {
+        $sourceCountsByFolder = [];
+        foreach ($agentFileTransferFolders->getElements() as $agentFileTransferFolder) {
+            $sourceCountsByFolder[$agentFileTransferFolder->targetFolderPath] = $agentFileTransferFolder->sourcePaths->count();
+        }
+        return $sourceCountsByFolder;
     }
 }

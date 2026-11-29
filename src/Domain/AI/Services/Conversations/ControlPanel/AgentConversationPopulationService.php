@@ -34,10 +34,10 @@ class AgentConversationPopulationService extends Service
      */
     public const int MAX_LISTED_MEMBER_CONVERSATION_IDS = 20000;
 
-    /** @var AgentConversationPopulationScope[] The scopes resolved in this process, by their cache key */
+    /** @var AgentConversationPopulationScope[] The scopes resolved in this process, by their cache key; a cache of the service, never serialised */
     protected array $resolvedScopesByCacheKey = [];
 
-    /** @var int[] When each scope of this process was resolved (a timestamp), by its cache key: a long-lived process resolves again after the cache lifetime */
+    /** @var int[] When each scope of this process was resolved (a timestamp), by its cache key: a long-lived process resolves again after the cache lifetime; never serialised */
     protected array $resolvedAtByCacheKey = [];
 
     /**

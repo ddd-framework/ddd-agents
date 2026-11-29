@@ -11,6 +11,7 @@ import { QueuedMessageChip } from "./QueuedMessageChip";
 import { RunStatusLine } from "./RunStatusLine";
 import { buildTaskPlanItems } from "./StepKindDetails";
 import { TaskPlanRow, type TaskPlanItem } from "./TaskPlanRow";
+import { readTaskPlanCountsOfStep } from "./task-plan-counts";
 import { selectVisibleTraceSteps, ToolStepGroup } from "./ToolStepGroup";
 import { describeStepCount } from "./trace-counts";
 import { useTraceFormat } from "./trace-format";
@@ -232,7 +233,7 @@ export const ConversationTurnTrace = (props: ConversationTurnTraceProps) => {
       items={buildTaskPlanItems(newestPlanStep.taskPlanItems)}
       defaultOpen={!isCompact}
       totalCount={newestPlanStep.taskPlanItemCount}
-      doneCount={(newestPlanStep.taskPlanItemCount ?? 0) - (newestPlanStep.taskPlanOpenItemCount ?? 0)}
+      doneCount={readTaskPlanCountsOfStep(newestPlanStep).done}
     />
   ) : null;
 
@@ -305,10 +306,11 @@ export const ConversationTurnTrace = (props: ConversationTurnTraceProps) => {
 
   return (
     <div
-      className={classNames(styles.turnTrace, isCompact && styles.turnTraceCompact, className)}
+      className={classNames(styles.turnTrace, styles.anchor, isCompact && styles.turnTraceCompact, className)}
       data-testid="conversation-turn-trace"
       data-view-mode={shownViewMode}
       data-phase={phase}
+      data-trace-turn-number={turn?.turnNumber ?? undefined}
     >
       {planRow}
       <ToolStepGroup

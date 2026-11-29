@@ -20,20 +20,20 @@ class AgentPreloadOutcomeRecorderServiceTest extends TestCase
 {
     public function testATurnThatCallsAToolOfThePreloadedSkillIsUsed(): void
     {
-        $payload = (new AgentPreloadOutcomeRecorderService())->buildPreloadOutcomePayload($this->buildAppliedDecision(7), 7, $this->buildCapabilities(), ['findWorlds', 'getCampaign']);
+        $preloadOutcome = (new AgentPreloadOutcomeRecorderService())->buildPreloadOutcome($this->buildAppliedDecision(7), 7, $this->buildCapabilities(), ['findWorlds', 'getCampaign']);
 
-        self::assertSame(AgentPreloadOutcomeRecorderService::OUTCOME_USED, $payload['outcome']);
-        self::assertSame(['Challenges.Campaigns'], $payload['preloadedSkillNames']);
-        self::assertSame(['getCampaign'], $payload['usedToolNames']);
-        self::assertSame(2, $payload['calledToolCount']);
+        self::assertSame(AgentPreloadOutcomeRecorderService::OUTCOME_USED, $preloadOutcome->outcome);
+        self::assertSame(['Challenges.Campaigns'], $preloadOutcome->preloadedSkillNames);
+        self::assertSame(['getCampaign'], $preloadOutcome->usedToolNames);
+        self::assertSame(2, $preloadOutcome->calledToolCount);
     }
 
     public function testATurnWithoutAToolOfThePreloadedSkillIsUnused(): void
     {
-        $payload = (new AgentPreloadOutcomeRecorderService())->buildPreloadOutcomePayload($this->buildAppliedDecision(7), 7, $this->buildCapabilities(), ['findWorlds']);
+        $preloadOutcome = (new AgentPreloadOutcomeRecorderService())->buildPreloadOutcome($this->buildAppliedDecision(7), 7, $this->buildCapabilities(), ['findWorlds']);
 
-        self::assertSame(AgentPreloadOutcomeRecorderService::OUTCOME_UNUSED, $payload['outcome']);
-        self::assertSame([], $payload['usedToolNames']);
+        self::assertSame(AgentPreloadOutcomeRecorderService::OUTCOME_UNUSED, $preloadOutcome->outcome);
+        self::assertSame([], $preloadOutcome->usedToolNames);
     }
 
     /**
@@ -50,21 +50,21 @@ class AgentPreloadOutcomeRecorderServiceTest extends TestCase
         $decision->admittedSkillNames = [];
         $decision->skipReason = AgentSkillPreloadDecision::SKIP_ABSTAINED;
 
-        $payload = (new AgentPreloadOutcomeRecorderService())->buildPreloadOutcomePayload($decision, 6, $this->buildCapabilities(), ['getCampaign']);
+        $preloadOutcome = (new AgentPreloadOutcomeRecorderService())->buildPreloadOutcome($decision, 6, $this->buildCapabilities(), ['getCampaign']);
 
-        self::assertSame(AgentPreloadOutcomeRecorderService::OUTCOME_USED, $payload['outcome']);
-        self::assertSame(['Challenges.Campaigns'], $payload['preloadedSkillNames']);
-        self::assertSame(2, $payload['pass']);
+        self::assertSame(AgentPreloadOutcomeRecorderService::OUTCOME_USED, $preloadOutcome->outcome);
+        self::assertSame(['Challenges.Campaigns'], $preloadOutcome->preloadedSkillNames);
+        self::assertSame(2, $preloadOutcome->pass);
     }
 
     public function testADecisionOfAnotherTurnOrAShadowDecisionWritesNothing(): void
     {
         $agentPreloadOutcomeRecorderService = new AgentPreloadOutcomeRecorderService();
-        self::assertNull($agentPreloadOutcomeRecorderService->buildPreloadOutcomePayload($this->buildAppliedDecision(7), 9, $this->buildCapabilities(), ['getCampaign']));
+        self::assertNull($agentPreloadOutcomeRecorderService->buildPreloadOutcome($this->buildAppliedDecision(7), 9, $this->buildCapabilities(), ['getCampaign']));
 
         $shadowDecision = $this->buildAppliedDecision(7);
         $shadowDecision->decidedBy = null;
-        self::assertNull($agentPreloadOutcomeRecorderService->buildPreloadOutcomePayload($shadowDecision, 7, $this->buildCapabilities(), ['getCampaign']));
+        self::assertNull($agentPreloadOutcomeRecorderService->buildPreloadOutcome($shadowDecision, 7, $this->buildCapabilities(), ['getCampaign']));
     }
 
     /** A release whose conversation carries no loaded messages writes nothing and never throws into the loop. */

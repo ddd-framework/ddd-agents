@@ -349,6 +349,20 @@
       ]
     },
     {
+      "key": "%count% blocked",
+      "defaultText": "%count% blocked",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "plan-progress-one",
+        "plan-progress-other"
+      ],
+      "usedIn": [
+        "src/chat/trace/task-plan-counts.ts"
+      ]
+    },
+    {
       "key": "%count% cancelled",
       "defaultText": "%count% cancelled",
       "placeholders": [
@@ -851,7 +865,7 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/chat/trace/TaskPlanPane.tsx"
+        "src/chat/trace/task-plan-counts.ts"
       ]
     },
     {
@@ -864,6 +878,18 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
+      "key": "%duration% for %count% decisions together",
+      "defaultText": "%duration% for %count% decisions together",
+      "placeholders": [
+        "count",
+        "duration"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/StepKindDetails.tsx"
       ]
     },
     {
@@ -1304,6 +1330,15 @@
       ]
     },
     {
+      "key": "A background step the system starts for one named operation, without a call to the AI model (for example warming a cache). Never started by hand.",
+      "defaultText": "A background step the system starts for one named operation, without a call to the AI model (for example warming a cache). Never started by hand.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/skill-purpose-texts.ts"
+      ]
+    },
+    {
       "key": "A case is made from a stored turn: in the debug view of a conversation, “Save as eval case”.",
       "defaultText": "A case is made from a stored turn: in the debug view of a conversation, “Save as eval case”.",
       "placeholders": [],
@@ -1512,6 +1547,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "AI budget awareness",
+      "defaultText": "AI budget awareness",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
       ]
     },
     {
@@ -2106,6 +2152,17 @@
       ]
     },
     {
+      "key": "Answer contract (completed writes)",
+      "defaultText": "Answer contract (completed writes)",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
       "key": "Answer of %tool% now",
       "defaultText": "Answer of %tool% now",
       "placeholders": [
@@ -2390,6 +2447,17 @@
       ],
       "usedIn": [
         "src/admin/context/context-composition-grouping.ts"
+      ]
+    },
+    {
+      "key": "Assistant reply",
+      "defaultText": "Assistant reply",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
       ]
     },
     {
@@ -3365,8 +3433,11 @@
       "key": "Compaction summary",
       "defaultText": "Compaction summary",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
       "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts",
         "src/chat/trace/trace-labels.ts"
       ]
     },
@@ -3919,6 +3990,44 @@
       ]
     },
     {
+      "key": "Conversation purpose directive",
+      "defaultText": "Conversation purpose directive",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
+      "key": "Conversation purpose directive: %purpose%",
+      "defaultText": "Conversation purpose directive: %purpose%",
+      "placeholders": [
+        "purpose"
+      ],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
+      "key": "Conversation purpose directive: %purpose% (inherits %parent%)",
+      "defaultText": "Conversation purpose directive: %purpose% (inherits %parent%)",
+      "placeholders": [
+        "parent",
+        "purpose"
+      ],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
       "key": "Conversations",
       "defaultText": "Conversations",
       "placeholders": [],
@@ -4311,6 +4420,17 @@
       ]
     },
     {
+      "key": "Data already fetched (reuse)",
+      "defaultText": "Data already fetched (reuse)",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
       "key": "Day",
       "defaultText": "Day",
       "placeholders": [],
@@ -4320,6 +4440,17 @@
       "usedIn": [
         "src/admin/control-panel/TimeSeriesChartCard.tsx",
         "src/widgets/ClockConversationWidget/ClockWidget/ClockRow.tsx"
+      ]
+    },
+    {
+      "key": "Day context (what the application noted for the day)",
+      "defaultText": "Day context (what the application noted for the day)",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
       ]
     },
     {
@@ -6679,10 +6810,26 @@
       "key": "Loaded skills",
       "defaultText": "Loaded skills",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
       "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts",
         "src/chat/trace/ToolStepGroup.tsx",
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "Loaded skills: %skills%",
+      "defaultText": "Loaded skills: %skills%",
+      "placeholders": [
+        "skills"
+      ],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
       ]
     },
     {
@@ -6786,6 +6933,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "Local situation (what goes on around the space)",
+      "defaultText": "Local situation (what goes on around the space)",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
       ]
     },
     {
@@ -8505,6 +8663,15 @@
       ]
     },
     {
+      "key": "One run of a scheduled task: it carries out the task's instructions without anybody watching, reports through the schedule's report channel and closes. Started only by the schedule.",
+      "defaultText": "One run of a scheduled task: it carries out the task's instructions without anybody watching, reports through the schedule's report channel and closes. Started only by the schedule.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/skill-purpose-texts.ts"
+      ]
+    },
+    {
       "key": "Only admins with the debug right see the request. Without a stored snapshot it is rebuilt and marked as such.",
       "defaultText": "Only admins with the debug right see the request. Without a stored snapshot it is rebuilt and marked as such.",
       "placeholders": [],
@@ -8900,6 +9067,17 @@
       ]
     },
     {
+      "key": "Owner presence (who the agent is talking to)",
+      "defaultText": "Owner presence (who the agent is talking to)",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
       "key": "PDF",
       "defaultText": "PDF",
       "placeholders": [],
@@ -9235,6 +9413,15 @@
       ]
     },
     {
+      "key": "Pinned into every conversation from its start",
+      "defaultText": "Pinned into every conversation from its start",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/SkillTreeRowView.tsx"
+      ]
+    },
+    {
       "key": "Place",
       "defaultText": "Place",
       "placeholders": [],
@@ -9512,6 +9699,17 @@
       ]
     },
     {
+      "key": "Product plan & capabilities",
+      "defaultText": "Product plan & capabilities",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
       "key": "Product plan and capabilities",
       "defaultText": "Product plan and capabilities",
       "placeholders": [],
@@ -9659,6 +9857,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "QueryOptions syntax",
+      "defaultText": "QueryOptions syntax",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
       ]
     },
     {
@@ -9910,6 +10119,17 @@
       ]
     },
     {
+      "key": "Recent sessions (episodic history)",
+      "defaultText": "Recent sessions (episodic history)",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
       "key": "Recipient",
       "defaultText": "Recipient",
       "placeholders": [],
@@ -9958,6 +10178,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "Record of this conversation (subject)",
+      "defaultText": "Record of this conversation (subject)",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
       ]
     },
     {
@@ -10239,6 +10470,17 @@
       ]
     },
     {
+      "key": "Reply-language cue",
+      "defaultText": "Reply-language cue",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
       "key": "Report to the owner",
       "defaultText": "Report to the owner",
       "placeholders": [],
@@ -10283,6 +10525,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "Restricted for this user (account rights)",
+      "defaultText": "Restricted for this user (account rights)",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
       ]
     },
     {
@@ -10846,6 +11099,17 @@
       ]
     },
     {
+      "key": "Scheduled run directive",
+      "defaultText": "Scheduled run directive",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
       "key": "Scheduled runs",
       "defaultText": "Scheduled runs",
       "placeholders": [],
@@ -11287,8 +11551,11 @@
       "key": "Shared request parameters",
       "defaultText": "Shared request parameters",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
       "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts",
         "src/chat/trace/trace-labels.ts"
       ]
     },
@@ -11554,6 +11821,15 @@
       ]
     },
     {
+      "key": "Show the step that last changed this item",
+      "defaultText": "Show the step that last changed this item",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanPane.tsx"
+      ]
+    },
+    {
       "key": "Show the steps",
       "defaultText": "Show the steps",
       "placeholders": [],
@@ -11644,10 +11920,12 @@
       "defaultText": "Signal",
       "placeholders": [],
       "contexts": [
+        "agent-context-segment",
         "agent-step-kind",
         "agent-turn-author"
       ],
       "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts",
         "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/chat/trace/ToolStepGroup.tsx",
@@ -12058,6 +12336,17 @@
       ]
     },
     {
+      "key": "Standing instructions (memory)",
+      "defaultText": "Standing instructions (memory)",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
       "key": "Start of the purpose",
       "defaultText": "Start of the purpose",
       "placeholders": [],
@@ -12414,8 +12703,11 @@
       "key": "Sub-agent directive",
       "defaultText": "Sub-agent directive",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
       "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts",
         "src/chat/trace/trace-labels.ts"
       ]
     },
@@ -12599,8 +12891,11 @@
       "key": "System prompt",
       "defaultText": "System prompt",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
       "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts",
         "src/chat/trace/trace-labels.ts"
       ]
     },
@@ -12726,9 +13021,11 @@
       "defaultText": "Task plan",
       "placeholders": [],
       "contexts": [
+        "agent-context-segment",
         "agent-step-kind"
       ],
       "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts",
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/chat/trace/trace-labels.ts"
       ]
@@ -14175,6 +14472,15 @@
       ]
     },
     {
+      "key": "The supervisor: a background conversation that runs beside a supervised conversation and checks its work at every checkpoint. Started only by the system.",
+      "defaultText": "The supervisor: a background conversation that runs beside a supervised conversation and checks its work at every checkpoint. Started only by the system.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/skill-purpose-texts.ts"
+      ]
+    },
+    {
       "key": "The text is too long for a mail link: copy it and paste it into the e-mail.",
       "defaultText": "The text is too long for a mail link: copy it and paste it into the e-mail.",
       "placeholders": [],
@@ -14870,6 +15176,17 @@
       ]
     },
     {
+      "key": "Time rule (time zone)",
+      "defaultText": "Time rule (time zone)",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
       "key": "Time the provider took, and time the loop spent around the call",
       "defaultText": "Time the provider took, and time the loop spent around the call",
       "placeholders": [],
@@ -15139,9 +15456,11 @@
       "defaultText": "Tool call",
       "placeholders": [],
       "contexts": [
+        "agent-context-segment",
         "agent-step-kind"
       ],
       "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts",
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/chat/trace/trace-labels.ts"
       ]
@@ -15244,8 +15563,11 @@
       "key": "Tool result",
       "defaultText": "Tool result",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
       "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts",
         "src/chat/trace/trace-labels.ts"
       ]
     },
@@ -15801,8 +16123,11 @@
       "key": "User message",
       "defaultText": "User message",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
       "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts",
         "src/chat/trace/trace-labels.ts"
       ]
     },
@@ -17235,6 +17560,15 @@
       ]
     },
     {
+      "key": "base skill",
+      "defaultText": "base skill",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/skills/SkillTreeRowView.tsx"
+      ]
+    },
+    {
       "key": "before the next steps",
       "defaultText": "before the next steps",
       "placeholders": [],
@@ -18445,6 +18779,19 @@
       ]
     },
     {
+      "key": "sections: %sections%",
+      "defaultText": "sections: %sections%",
+      "placeholders": [
+        "sections"
+      ],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
       "key": "sent while %agentName% was working",
       "defaultText": "sent while %agentName% was working",
       "placeholders": [
@@ -19157,6 +19504,15 @@
       ]
     },
     {
+      "key": "{count, plural, one {# step is blocked.} other {# steps are blocked.}}",
+      "defaultText": "{count, plural, one {# step is blocked.} other {# steps are blocked.}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
       "key": "{count, plural, one {# sub-agent} other {# sub-agents}}",
       "defaultText": "{count, plural, one {# sub-agent} other {# sub-agents}}",
       "placeholders": [],
@@ -19244,6 +19600,17 @@
       ]
     },
     {
+      "key": "{count, plural, one {Meta tool schemas (# tool)} other {Meta tool schemas (# tools)}}",
+      "defaultText": "{count, plural, one {Meta tool schemas (# tool)} other {Meta tool schemas (# tools)}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
       "key": "{count, plural, one {Now: # folder or shared drive} other {Now: # folders and shared drives}}",
       "defaultText": "{count, plural, one {Now: # folder or shared drive} other {Now: # folders and shared drives}}",
       "placeholders": [],
@@ -19270,6 +19637,28 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
+      ]
+    },
+    {
+      "key": "{count, plural, one {Skill catalog (# skill offered)} other {Skill catalog (# skills offered)}}",
+      "defaultText": "{count, plural, one {Skill catalog (# skill offered)} other {Skill catalog (# skills offered)}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
+      "key": "{count, plural, one {Skill tool schemas (# tool)} other {Skill tool schemas (# tools)}}",
+      "defaultText": "{count, plural, one {Skill tool schemas (# tool)} other {Skill tool schemas (# tools)}}",
+      "placeholders": [],
+      "contexts": [
+        "agent-context-segment"
+      ],
+      "usedIn": [
+        "src/admin/context/context-segment-label-texts.ts"
       ]
     },
     {

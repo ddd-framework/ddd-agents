@@ -5,7 +5,8 @@ description: >-
   The base of the file area: one search over every drive (own drive, mounted spaces, connected Google Drives), list a
   folder, read a document, look at pictures, copy a file between places and show files as cards. Special actions stay
   with their skills: history, versions, trash and quotas of our drive (CloudDrive.Management), Google Docs, Sheets and
-  Slides read structured or edited (Agent.Connections.Documents), computing and building files (Agent.Sandbox.Shell).
+  Slides read structured or edited (Agent.Connections.Documents), computing and building files and every search in
+  the owner's workspace ("my workspace files", Arbeitsplatz: Agent.Sandbox.Shell).
 ---
 # Files in every place
 
@@ -17,6 +18,23 @@ description: >-
 `listFiles`. Content: `readDocument`, several in ONE parallel round; layout or scans
 `viewDocumentPages`; pictures `viewImages`. Copy: `copyFiles`. The result for the owner: `showFiles`.
 One `findFiles`, then act; search again only with another term.
+
+**Several files named at once** ("Rahmenvertrag, Preisblatt 2027 und Angebot"): one `findFiles` per name, all in ONE
+parallel round (one query with every name finds nothing), then every `readDocument` in the next round.
+
+**After a hit, act at once.** One file hit with its first page is read: answer from it. Several hits: `readDocument`
+for each in ONE parallel round; no second `findFiles` for the same thing.
+
+**Google Docs, Sheets, Slides** (`.gdoc`, `.gsheet`, `.gslides`, "native document"): a figure or a row of a Sheet →
+`describeSpreadsheet`, then `readSheetRange` (Agent.Connections.Documents), never `readDocument`. A result "as a new
+Google Sheet / Doc" → `createGoogleDocument` with the rows at once; its approval is the question, ask nothing before.
+
+**A named path needs no search.** The owner names a path or reference (`reports/Plan.md`, `drive/<id>`): "show",
+"as a card", "zum Öffnen" → `showFiles` with it at once; "read" → `readDocument`. `findFiles` only when the place is
+unknown.
+
+**The workspace is not a drive.** "My workspace", "workspace files", Arbeitsplatz = the sandbox's own files: search
+them with `searchWorkspaceFiles` (load Agent.Sandbox.Shell), never `findFiles`.
 
 **Numbers and building files → sandbox (Agent.Sandbox.Shell)**, from the first file on: sums, counts, extracted
 fields, converting, decks, PDFs. A mount file lies below `drivespaces/<name>/`; "not local" → `drive get <path>`.

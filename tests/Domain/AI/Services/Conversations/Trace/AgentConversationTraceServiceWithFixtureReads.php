@@ -7,11 +7,17 @@ namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Trace;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNode;
+use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes;
 use DDD\Domain\AI\Entities\Conversations\CostSummaries\AIConversationCostRow;
+use DDD\Domain\AI\Entities\Conversations\CostSummaries\AIConversationCostRows;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChange;
+use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChanges;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\Conversations\RunReports\AIConversationRunReportTaskPlanSnapshots;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceOptions;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
+use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvents;
 use DDD\Domain\AI\Services\Conversations\Trace\AgentConversationTraceService;
 
 /**
@@ -51,35 +57,52 @@ class AgentConversationTraceServiceWithFixtureReads extends AgentConversationTra
     {
     }
 
-    protected function findMessagesInOrder(AIConversation $conversation, bool $includeTruncated): array
+    protected function findMessagesInOrder(AIConversation $conversation, bool $includeTruncated): AIConversationMessages
     {
         $this->readCalls['messages'] = ($this->readCalls['messages'] ?? 0) + 1;
-        return $this->fixtureMessages;
+        $messages = new AIConversationMessages();
+        $messages->setAddAsChild(false);
+        $messages->add(...array_values($this->fixtureMessages));
+        return $messages;
     }
 
-    protected function findTurnEventsOfIndexRange(AIConversation $conversation, int $fromMessageIndex, int $toMessageIndex, AgentTraceOptions $options): array
+    protected function findTurnEventsOfIndexRange(AIConversation $conversation, int $fromMessageIndex, int $toMessageIndex, AgentTraceOptions $options): AIConversationTurnEvents
     {
         $this->readCalls['turnEvents'] = ($this->readCalls['turnEvents'] ?? 0) + 1;
-        return $this->fixtureTurnEvents;
+        $turnEvents = new AIConversationTurnEvents();
+        $turnEvents->setAddAsChild(false);
+        $turnEvents->add(...array_values($this->fixtureTurnEvents));
+        return $turnEvents;
     }
 
-    protected function findFileChangesOfToolCallMessageIds(array $toolCallMessageIds): array
+    protected function findFileChangesOfToolCallMessageIds(array $toolCallMessageIds): AIConversationFileChanges
     {
         $this->readCalls['fileChanges'] = ($this->readCalls['fileChanges'] ?? 0) + 1;
         $this->askedFileChangeMessageIds = $toolCallMessageIds;
-        return $this->fixtureFileChanges;
+        $fileChanges = new AIConversationFileChanges();
+        $fileChanges->setAddAsChild(false);
+        $fileChanges->add(...array_values($this->fixtureFileChanges));
+        return $fileChanges;
     }
 
-    protected function findTaskPlanSnapshotsByMessageIndex(AIConversation $conversation): array
+    protected function findTaskPlanSnapshotsByMessageIndex(AIConversation $conversation): AIConversationRunReportTaskPlanSnapshots
     {
         $this->readCalls['taskPlanSnapshots'] = ($this->readCalls['taskPlanSnapshots'] ?? 0) + 1;
-        return $this->fixtureTaskPlansByMessageIndex;
+        return new AIConversationRunReportTaskPlanSnapshots();
     }
 
-    protected function findCompactionNodes(AIConversation $conversation): array
+    protected function findTaskPlanOfMessageIndex(AIConversationRunReportTaskPlanSnapshots $taskPlanSnapshots, int $messageIndex): ?TaskPlan
+    {
+        return $this->fixtureTaskPlansByMessageIndex[$messageIndex] ?? null;
+    }
+
+    protected function findCompactionNodes(AIConversation $conversation): AIConversationCompactionNodes
     {
         $this->readCalls['compactionNodes'] = ($this->readCalls['compactionNodes'] ?? 0) + 1;
-        return $this->fixtureCompactionNodes;
+        $compactionNodes = new AIConversationCompactionNodes();
+        $compactionNodes->setAddAsChild(false);
+        $compactionNodes->add(...array_values($this->fixtureCompactionNodes));
+        return $compactionNodes;
     }
 
     public function findChildRunStatesOfDelegateCalls(array $delegateCallMessageIds): array
@@ -88,9 +111,11 @@ class AgentConversationTraceServiceWithFixtureReads extends AgentConversationTra
         return $this->fixtureChildRunStateByConversationId;
     }
 
-    public function findCostRowsOfTree(AIConversation $conversation): array
+    public function findCostRowsOfTree(AIConversation $conversation): AIConversationCostRows
     {
         $this->readCalls['costRows'] = ($this->readCalls['costRows'] ?? 0) + 1;
-        return $this->fixtureCostRowByConversationId;
+        $costRows = new AIConversationCostRows();
+        $costRows->add(...array_values($this->fixtureCostRowByConversationId));
+        return $costRows;
     }
 }

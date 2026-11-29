@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { AgentSkillCatalogEntry } from "./agent-skill-catalog-types";
 import { SERIES_FILL_CLASS_NAMES } from "../blocks/series-fill-classes";
 import { agentSkillCatalogEndpointDefinitions, buildAgentSkillCatalogRequests, createStaticAgentSkillCatalogApi } from "./agent-skill-catalog-api";
 import { sampleSkillCatalog, sampleToolDocumentation } from "./skill-catalog.spec-helper";
@@ -14,9 +15,11 @@ import {
   filterSkillTreeRows,
   findSkillToolLocations,
   generalSkillsOf,
+  groupSkillTreeRowsByArea,
   heaviestToolTokensOf,
   normalizeSkillTokenEntries,
   sharedBlocksOf,
+  skillAreaOf,
   skillLoadCountsByNameOf,
   skillToolDefinitionTokensOf,
   skillToolParameterTokensOf,
@@ -44,6 +47,8 @@ describe("reading the token maps of a tool", () => {
     expect(skillToolParameterTokensOf({ parameters: { query: 47 }, parameterTokens: [{ name: "query", tokens: 50 }] })).toEqual([{ name: "query", tokens: 50 }]);
     expect(skillToolParameterTokensOf({ parameters: { query: 47 }, parameterTokens: [] })).toEqual([{ name: "query", tokens: 47 }]);
     expect(skillToolParameterTokensOf({ parameters: [] })).toEqual([]);
+    expect(skillToolParameterTokensOf({ parameters: { query: 47 }, parameterTokens: { elements: [{ name: "query", tokens: 52 }] } })).toEqual([{ name: "query", tokens: 52 }]);
+    expect(skillToolParameterTokensOf({ parameters: { query: 47 }, parameterTokens: { elements: [] } })).toEqual([{ name: "query", tokens: 47 }]);
     expect(skillToolParameterTokensOf(null)).toEqual([]);
   });
 
@@ -259,7 +264,7 @@ describe("the api of the skill catalog", () => {
   it("prefers the list form of the shared definitions and adds up the loads by skill", () => {
     expect(skillToolDefinitionTokensOf({ defs: { Old: 5 }, defTokens: [{ name: "Address", tokens: 40 }] })).toEqual([{ name: "Address", tokens: 40 }]);
     expect(skillToolDefinitionTokensOf({ defs: { Old: 5 }, defTokens: [] })).toEqual([{ name: "Old", tokens: 5 }]);
-    const counts = skillLoadCountsByNameOf({ skillLoadCounts: [{ skillName: "Agent.Web", loadCount: 3 }, { skillName: "Agent.Web", loadCount: 2 }, { skillName: "", loadCount: 9 }, { skillName: "Agent.Files" }] });
+    const counts = skillLoadCountsByNameOf({ elements: [{ skillName: "Agent.Web", loadCount: 3 }, { skillName: "Agent.Web", loadCount: 2 }, { skillName: "", loadCount: 9 }, { skillName: "Agent.Files" }] });
     expect([...counts.entries()]).toEqual([["Agent.Web", 5], ["Agent.Files", 0]]);
     expect(skillLoadCountsByNameOf(null).size).toBe(0);
   });
@@ -277,5 +282,55 @@ describe("the api of the skill catalog", () => {
     expect(sharedBlocksOf({ sharedBlocks: { blocks: [block] } })).toEqual([block]);
     expect(sharedBlocksOf({ sharedBlocks: [block] })).toEqual([block]);
     expect([sharedBlocksOf({ sharedBlocks: null }), sharedBlocksOf(undefined), sharedBlocksOf({ sharedBlocks: {} })]).toEqual([[], [], []]);
+  });
+});
+
+describe("the areas of a namespace group", () => {
+  const entry = (name: string, extra: Partial<AgentSkillCatalogEntry> = {}): AgentSkillCatalogEntry => ({ name, total: 10, ...extra });
+  const areasOf = (skills: AgentSkillCatalogEntry[], groupName: string) => {
+    const rows = filterSkillTreeRows(buildSkillTreeRows(skills, new Map(skills.map((skill) => [skill.name, skill]))), "");
+    return groupSkillTreeRowsByArea(rows, groupName).map((section) => ({
+      area: section.area,
+      roots: section.rows.map((row) => [row.skill.skill.name, row.subSkills.map((subSkill) => subSkill.skill.name)]),
+    }));
+  };
+
+  it("takes the first segment after the group prefix, else the skill's own first segment", () => {
+    expect(skillAreaOf("Agent.Web.Search", "Agent")).toBe("Web");
+    expect(skillAreaOf("Agent.Tasks", "Agent")).toBe("Tasks");
+    expect(skillAreaOf("Reports.Run", "Ungrouped")).toBe("Reports");
+    expect(skillAreaOf("Agent", "Agent")).toBe("Agent");
+    expect(skillAreaOf("Common.Texts.Edit", "")).toBe("Common");
+  });
+
+  it("lists the roots by area, base skills first, the others by name, the sub-skills under their root", () => {
+    const skills = [
+      entry("Agent.Web.Search", { subSkillNames: ["Agent.Web.Pages"] }),
+      entry("Agent.Tasks"),
+      entry("Agent.Web.Pages", { isSubSkill: true }),
+      entry("Agent.Files", { isBaseSkill: true }),
+      entry("Agent.Web.Fetch"),
+      entry("Agent.UI"),
+      entry("Agent.Memory"),
+      entry("Agent.Files.Drive"),
+    ];
+    expect(areasOf(skills, "Agent")).toEqual([
+      { area: "Files", roots: [["Agent.Files", []], ["Agent.Files.Drive", []]] },
+      { area: "Memory", roots: [["Agent.Memory", []]] },
+      { area: "Tasks", roots: [["Agent.Tasks", []]] },
+      { area: "UI", roots: [["Agent.UI", []]] },
+      { area: "Web", roots: [["Agent.Web.Fetch", []], ["Agent.Web.Search", ["Agent.Web.Pages"]]] },
+    ]);
+  });
+
+  it("puts a base skill before the other roots of its area", () => {
+    expect(areasOf([entry("Agent.Web.Alpha"), entry("Agent.Web.Search", { isBaseSkill: true })], "Agent")).toEqual([{ area: "Web", roots: [["Agent.Web.Search", []], ["Agent.Web.Alpha", []]] }]);
+  });
+
+  it("moves a root that becomes a sub-skill under its new root, out of its own area", () => {
+    const before = [entry("Agent.Tasks"), entry("Agent.Schedules")];
+    expect(areasOf(before, "Agent").map((section) => section.area)).toEqual(["Schedules", "Tasks"]);
+    const after = [entry("Agent.Tasks", { subSkillNames: ["Agent.Schedules"] }), entry("Agent.Schedules", { isSubSkill: true })];
+    expect(areasOf(after, "Agent")).toEqual([{ area: "Tasks", roots: [["Agent.Tasks", ["Agent.Schedules"]]] }]);
   });
 });

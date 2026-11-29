@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
+use DDD\Domain\AI\Entities\Connections\AgentConnectionItemReference;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsAccountRights;
@@ -40,6 +41,7 @@ use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionCommentReplyRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionCommentRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionCommentsRequestDto;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionDocumentCreateRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionDocumentEditRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionDriveFolderRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionDriveItemRequestDto;
@@ -75,7 +77,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
 
     public static ?string $name = 'agent.connections.documents';
 
-    public static ?string $description = 'Native documents of a connected drive inside its released roots: read Docs/Sheets/Slides structured, edit them and comment with approval.';
+    public static ?string $description = 'Native documents of a connected drive inside its released roots: read Docs/Sheets/Slides structured, create new filled ones, edit them and comment with approval.';
 
     /**
      * Reads a Google Doc structured: markdown with anchors (`[p:12]` paragraph, `[tbl:2 r3c1]` table cell,
@@ -297,6 +299,57 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
     {
         $this->resolveItemReference($requestDto, $callProvenance);
         return $this->runDriveWrite($requestDto->connection, $requestDto->itemId, $callProvenance, 'resolveGoogleComment', AgentConnectionAction::OPERATION_UPDATE, AgentConnectionStepArguments::forDriveStep(AgentConnectionDriveStepsService::STEP_RESOLVE, commentId: $requestDto->commentId), 'Resolve comment ' . $requestDto->commentId, 'Mark comment ' . $requestDto->commentId . ' as resolved.', 'Comment resolved.');
+    }
+
+    /**
+     * Creates a NEW Google Sheet, Doc or Slides file in a folder of a connected drive, already filled: a sheet with
+     * `rows` (from A1, first row the header), a doc with `text`. Existing files stay untouched (a result of the sandbox
+     * or of a read goes into a new file). Needs the create level and the owner's yes to name, folder and content.
+     *
+     * @example {"in": "drivespaces/Sales", "name": "Pipeline by status", "kind": "SHEET", "rows": [["Status", "Customers", "People"], ["Won", 1, 80]]}
+     * @example {"in": "external/23", "name": "Kickoff notes", "kind": "DOC", "text": "Start on 1 April."}
+     */
+    #[MCPTool]
+    #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, isOutwardAction: true)]
+    #[MCPToolSummary('Create a new, filled Google Sheet, Doc or Slides file in a folder of a connected drive; needs the owner\'s yes.')]
+    public function createGoogleDocument(AgentConnectionDocumentCreateRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionDriveResultMcpResponseDto
+    {
+        $kindByWord = ['SHEET' => AgentConnectionDriveItem::KIND_GOOGLE_SHEET, 'DOC' => AgentConnectionDriveItem::KIND_GOOGLE_DOC, 'SLIDES' => AgentConnectionDriveItem::KIND_GOOGLE_SLIDES];
+        $kindWord = strtoupper(trim($requestDto->kind));
+        if (!isset($kindByWord[$kindWord])) {
+            throw new AgentConnectionRefusedException('kind is SHEET, DOC or SLIDES.');
+        }
+        $name = trim($requestDto->name);
+        if ($name === '' || trim($requestDto->in) === '') {
+            throw new AgentConnectionRefusedException('createGoogleDocument needs `in` (the folder) and `name`.');
+        }
+        $folderReference = AgentConnectionItemReference::of(trim($requestDto->in), $requestDto->connection);
+        $this->resolveItemReference($folderReference, $callProvenance);
+        $rows = array_values(array_filter($requestDto->rows ?? [], 'is_array'));
+        $stepArguments = AgentConnectionStepArguments::forDriveStep(AgentConnectionDriveStepsService::STEP_CREATE_DOCUMENT, range: $rows !== [] ? 'A1' : null, rowsJson: $rows !== [] ? (string)json_encode($rows, JSON_UNESCAPED_UNICODE) : null);
+        $stepArguments->documentKind = $kindByWord[$kindWord];
+        $stepArguments->fileName = $name;
+        $stepArguments->parentFolderId = (string)$folderReference->itemId;
+        $stepArguments->fileText = $kindWord === 'DOC' ? $requestDto->text : null;
+        $contentLines = [];
+        foreach (array_slice($rows, 0, 30) as $row) {
+            $contentLines[] = implode(' | ', array_map(static fn ($cell): string => is_scalar($cell) ? (string)$cell : '', $row));
+        }
+        if ($kindWord === 'DOC' && trim((string)$requestDto->text) !== '') {
+            $contentLines[] = mb_substr((string)$requestDto->text, 0, 3000);
+        }
+        $responseDto = $this->runDriveWrite(
+            $folderReference->connection,
+            (string)$folderReference->itemId,
+            $callProvenance,
+            'createGoogleDocument',
+            AgentConnectionAction::OPERATION_CREATE,
+            $stepArguments,
+            sprintf('Create the Google %s "%s" in %s', ucfirst(strtolower($kindWord)), $name, $requestDto->in),
+            'New file: ' . $name . "\n\n" . implode("\n", $contentLines),
+            'Created.'
+        );
+        return $responseDto;
     }
 
     protected function editNativeDocument(AgentConnectionDocumentEditRequestDto $requestDto, AgentToolCallProvenance $callProvenance, string $toolName, string $readMethodName, string $stepKind): AgentConnectionDriveResultMcpResponseDto

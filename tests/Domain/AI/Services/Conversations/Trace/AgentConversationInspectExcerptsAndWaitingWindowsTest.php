@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Trace;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatch;
+use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatches;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectWaitingWindows;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceSubAgents;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationResumeCondition;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRun;
@@ -79,7 +82,7 @@ class AgentConversationInspectExcerptsAndWaitingWindowsTest extends UnitTestCase
     public function testAConversationWhoseSubAgentsRanWithoutABatchRowWaitedForTheirRuns(): void
     {
         // four sub-agents one after the other, each run driven inline: no deadline row exists for any of them
-        $windows = $this->inspectService()->buildWaitingWindows([], [
+        $windows = $this->buildWaitingWindowsOf([], [
             $this->buildSubAgent(96973, [$this->buildRun(DelegationSubAgentRun::STATUS_COMPLETED, 1_800_000_000, 1_800_000_008)]),
             $this->buildSubAgent(96994, [$this->buildRun(DelegationSubAgentRun::STATUS_COMPLETED, 1_800_000_008, 1_800_000_017)]),
             $this->buildSubAgent(97014, [$this->buildRun(DelegationSubAgentRun::STATUS_COMPLETED, 1_800_000_017, 1_800_000_026)]),
@@ -108,7 +111,7 @@ class AgentConversationInspectExcerptsAndWaitingWindowsTest extends UnitTestCase
         $neverStartedRun->status = DelegationSubAgentRun::STATUS_NOT_RUN;
         $endedRunWithoutEndTime = $this->buildRun(DelegationSubAgentRun::STATUS_CANCELLED, 1_800_000_600, null);
 
-        $windows = $this->inspectService()->buildWaitingWindows([$batchOfTheFirstCall, $backgroundBatch], [
+        $windows = $this->buildWaitingWindowsOf([$batchOfTheFirstCall, $backgroundBatch], [
             // its deadline row is the wait: the run is not a second one
             $this->buildSubAgent(500, [$this->buildRun(DelegationSubAgentRun::STATUS_COMPLETED, 1_800_000_001, 1_800_000_049)]),
             // no batch row, overlaps the batch of the first call
@@ -134,7 +137,7 @@ class AgentConversationInspectExcerptsAndWaitingWindowsTest extends UnitTestCase
 
     public function testBatchesAloneStillFormTheWindowsTheyFormedBefore(): void
     {
-        $windows = $this->inspectService()->buildWaitingWindows([
+        $windows = $this->buildWaitingWindowsOf([
             // given newest first: the windows are formed in time order
             $this->buildBatch(4, AIConversationDelegationResumeCondition::ALL, 1_800_000_500, null),
             $this->buildBatch(1, AIConversationDelegationResumeCondition::ALL, 1_800_000_000, 1_800_000_100),
@@ -159,7 +162,7 @@ class AgentConversationInspectExcerptsAndWaitingWindowsTest extends UnitTestCase
     {
         $subAgent = new AgentTraceSubAgent();
         $subAgent->delegateCallMessageId = $delegateCallMessageId;
-        $subAgent->runs = $runs;
+        $subAgent->runs->add(...$runs);
         return $subAgent;
     }
 
@@ -187,5 +190,21 @@ class AgentConversationInspectExcerptsAndWaitingWindowsTest extends UnitTestCase
     protected function inspectService(): AgentConversationInspectService
     {
         return (new ReflectionClass(AgentConversationInspectService::class))->newInstanceWithoutConstructor();
+    }
+
+    /**
+     * The waiting windows of batches and sub-agents given as lists.
+     *
+     * @param AIConversationDelegationBatch[] $delegationBatches
+     * @param AgentTraceSubAgent[] $subAgents
+     * @return AgentInspectWaitingWindows
+     */
+    protected function buildWaitingWindowsOf(array $delegationBatches, array $subAgents = []): AgentInspectWaitingWindows
+    {
+        $delegationBatchSet = new AIConversationDelegationBatches();
+        $delegationBatchSet->add(...$delegationBatches);
+        $subAgentSet = new AgentTraceSubAgents();
+        $subAgentSet->add(...$subAgents);
+        return $this->inspectService()->buildWaitingWindows($delegationBatchSet, $subAgentSet);
     }
 }

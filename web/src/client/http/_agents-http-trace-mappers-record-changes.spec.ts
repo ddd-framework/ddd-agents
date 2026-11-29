@@ -13,16 +13,16 @@ describe("trace mappers: record changes of a writing call", () => {
         stepId: "m7.call",
         effect: "WRITE",
         recordChanges: {
-          recordChanges: [
+          elements: [
             {
               operation: "CHANGED",
               tableName: "SupportDirectives",
               recordId: 41,
-              fieldChanges: [
+              fieldChanges: { elements: [
                 { fieldName: "status", before: "ACTIVE", after: "RETIRED", isCut: false },
                 { fieldName: "", before: "x", after: "y" },
                 { fieldName: "text", before: null, after: "Long…", isCut: true },
-              ],
+              ] },
               omittedFieldCount: 4,
             },
             { operation: "MOVED", tableName: "Notes", recordId: 1 },

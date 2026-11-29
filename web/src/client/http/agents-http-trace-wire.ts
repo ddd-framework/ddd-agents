@@ -30,9 +30,9 @@ export interface WireTraceRecordChange {
   omittedFieldCount?: number | null;
 }
 
-/** `ToolCallRecordChanges`. */
+/** `ToolCallRecordChanges`: an object set of the changed records with the count of the left-out ones. */
 export interface WireTraceRecordChanges {
-  recordChanges?: WireSet<WireTraceRecordChange> | null;
+  elements?: WireTraceRecordChange[] | null;
   omittedRecordCount?: number | null;
 }
 
@@ -76,6 +76,7 @@ export interface WireTraceDecision {
   resultSummary?: string | null;
   modelName?: string | null;
   modelVersion?: string | null;
+  sharedRequestDecisionCount?: number | null;
   durationMs?: number | null;
   confidence?: number | null;
   probabilities?: Record<string, unknown> | null;
@@ -305,6 +306,8 @@ export interface WireTraceStep {
   taskPlanTitle?: string | null;
   taskPlanItemCount?: number | null;
   taskPlanOpenItemCount?: number | null;
+  taskPlanDoneItemCount?: number | null;
+  taskPlanBlockedItemCount?: number | null;
   errorText?: string | null;
   errorCode?: string | null;
   wasRetried?: boolean | null;
@@ -377,10 +380,13 @@ export interface WireTurnTrace extends WireTurnTraceTotals {
   startedBySignalMessageId?: number | null;
 }
 
-/** `AgentTurnTraces`. */
+/** `AgentTurnTraces`: an object set, its turns under `elements` and its paging facts beside them. */
 export interface WireTurnTraces {
   aiConversationId?: number | null;
   detailLevel?: string | null;
+  /** The turns of the window, oldest first. */
+  elements?: WireTurnTrace[] | null;
+  /** The turns as an older server sent them. */
   turns?: WireSet<WireTurnTrace> | null;
   windowMode?: string | null;
   totalTurnCount?: number | null;

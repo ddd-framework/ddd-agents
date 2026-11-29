@@ -24,7 +24,7 @@ class AgentDriveMount extends ValueObject
     /** @var string The store that answers for this mount ({@see \DDD\Domain\AI\Services\Drives\AgentDriveStore::getStoreName()}) */
     public string $storeName = '';
 
-    /** @var string The folder name below `drivespaces/` (e.g. `library`, `world-31`); '' for the own drive */
+    /** @var string The folder name below `drivespaces/` (e.g. `library`, `team-docs`); '' for the own drive */
     public string $mountName = '';
 
     /** @var string The space's id in its store, as the store understands it */

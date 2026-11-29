@@ -71,7 +71,7 @@ export interface BudgetMeterViews {
 
 /** The meter views of a budgets answer. */
 export const buildBudgetMeterViews = (budgets: AgentBudgetMeters | null | undefined): BudgetMeterViews => {
-  const meters = budgets?.meters ?? [];
+  const meters = budgets?.elements ?? [];
   const totalSpentInUSD = positiveOrNull(meters.find((meter) => String(meter.kind ?? "TOTAL") === "TOTAL")?.spentInUSD);
   const views = meters.map((meter) => buildBudgetMeterView(meter, totalSpentInUSD));
   const kindOrder = ["TOTAL", "SCHEDULED_RUNS"];

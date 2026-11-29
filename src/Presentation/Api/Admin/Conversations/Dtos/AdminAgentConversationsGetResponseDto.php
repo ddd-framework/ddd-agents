@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Admin\Conversations\Dtos;
 
-use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabel;
-use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectedConversation;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabels;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectedConversations;
 use DDD\Presentation\Base\Dtos\RestResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
@@ -15,9 +15,9 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
  */
 class AdminAgentConversationsGetResponseDto extends RestResponseDto
 {
-    /** @var AgentInspectedConversation[] The conversations of the page */
+    /** @var AgentInspectedConversations The conversations of the page (its elements) */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
-    public array $conversations = [];
+    public AgentInspectedConversations $conversations;
 
     /** @var bool Whether a further page exists */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
@@ -31,11 +31,11 @@ class AdminAgentConversationsGetResponseDto extends RestResponseDto
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public int $offset = 0;
 
-    /** @var AgentInspectLabel[] The labels of the accounts of the page (empty when the application supplies none) */
+    /** @var AgentInspectLabels The labels of the accounts of the page (empty when the application supplies none) */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
-    public array $accountLabels = [];
+    public AgentInspectLabels $accountLabels;
 
-    /** @var AgentInspectLabel[] The labels of the agent spaces of the page (empty when the application supplies none) */
+    /** @var AgentInspectLabels The labels of the agent spaces of the page (empty when the application supplies none) */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
-    public array $agentSpaceLabels = [];
+    public AgentInspectLabels $agentSpaceLabels;
 }

@@ -66,6 +66,7 @@ export {
   type SubAgentWaiting,
 } from "./SubAgentStepGroup";
 export { TaskPlanPane, type TaskPlanPaneProps } from "./TaskPlanPane";
+export { focusTraceStep, TRACE_HIGHLIGHT_ATTRIBUTE, TRACE_STEP_ANCHOR_ATTRIBUTE, TRACE_TURN_ANCHOR_ATTRIBUTE } from "./trace-step-focus";
 export { TaskPlanRow, type TaskPlanItem, type TaskPlanItemState, type TaskPlanRowProps } from "./TaskPlanRow";
 export { TerminalBlock, type TerminalBlockProps } from "./TerminalBlock";
 export { ThinkingBlock, type ThinkingBlockProps } from "./ThinkingBlock";
@@ -154,6 +155,7 @@ export {
   collectTraceFileChangesByTurn,
   collectTraceTaskPlan,
   type TraceChangedRecord,
+  type TraceTaskPlanItemSource,
   type TraceTaskPlanSnapshot,
   type TraceTurnFileChanges,
 } from "./trace-collect";

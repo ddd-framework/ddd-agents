@@ -7,6 +7,7 @@ import type {
 } from "../../contract/conversation-trace";
 import { translateText } from "../../provider/environment";
 import type { BackgroundTask } from "./BackgroundTasksList";
+import { readTaskPlanCounts } from "./task-plan-counts";
 import { readTraceMoment, readTraceStepState, readTraceSubAgentState } from "./trace-format";
 import { describeTraceBackgroundJob, isTraceBackgroundJobLabel } from "./trace-labels";
 import type { TraceStepState } from "./trace-types";
@@ -107,18 +108,54 @@ export interface TraceTaskPlanSnapshot {
   /** The items in the plan's order; empty when the trace names only the counts. */
   items: ConversationTraceTaskPlanItem[];
   itemCount: number;
-  /** Items that are done or do not apply. */
+  /** Top-level items that are done or do not apply; a blocked item is never one. */
   doneCount: number;
+  /** Top-level items that are blocked. */
+  blockedCount: number;
   /** When the plan was last updated (a server date-time). */
   updatedAt: string | null;
+  /**
+   * Per item key: the plan update that last changed the item (it appeared, or its status or title changed). An item
+   * whose change lies before the loaded turns has none.
+   */
+  itemSources: Readonly<Record<string, TraceTaskPlanItemSource>>;
 }
 
-const PLAN_DONE_STATUSES: readonly string[] = ["done", "not_applicable"];
+/** The plan update (a `TASK_PLAN` step) that last changed an item of the plan: where the trace shows it. */
+export interface TraceTaskPlanItemSource {
+  turnNumber: number;
+  turnMessageId: number | null;
+  /** The key of the step in its turn. */
+  stepKey: string;
+  /** The id the server gives the step (the anchor of its row); null when it sends none. */
+  stepId: string | null;
+}
+
+/**
+ * Per item key, the plan update that last changed the item, read over the `TASK_PLAN` steps of the turns oldest
+ * first: an item that appears, or whose status or title differs from the update before, is changed by that update.
+ */
+const collectTaskPlanItemSources = (turns: ConversationTurnTrace[]): Record<string, TraceTaskPlanItemSource> => {
+  const sources: Record<string, TraceTaskPlanItemSource> = {};
+  const previousStateByKey = new Map<string, string>();
+  for (const turn of turns) {
+    for (const step of turn.steps) {
+      if (step.kind !== "TASK_PLAN") continue;
+      for (const item of step.taskPlanItems) {
+        const state = `${item.status ?? ""}\u0000${item.title}`;
+        if (previousStateByKey.get(item.key) === state) continue;
+        previousStateByKey.set(item.key, state);
+        sources[item.key] = { turnNumber: turn.turnNumber, turnMessageId: turn.turnMessageId, stepKey: step.key, stepId: step.stepId ?? null };
+      }
+    }
+  }
+  return sources;
+};
 
 /**
  * The conversation's task plan after its newest plan update (the last `TASK_PLAN` step of the turns that names a plan);
  * null for a conversation without a plan among the turns. The counts are the server's where it sends them, else those
- * of the items.
+ * of the items (`readTaskPlanCounts`).
  */
 export const collectTraceTaskPlan = (turns: ConversationTurnTrace[]): TraceTaskPlanSnapshot | null => {
   for (let turnPosition = turns.length - 1; turnPosition >= 0; turnPosition -= 1) {
@@ -128,18 +165,24 @@ export const collectTraceTaskPlan = (turns: ConversationTurnTrace[]): TraceTaskP
       if (step.kind !== "TASK_PLAN") continue;
       const items = step.taskPlanItems;
       if (items.length === 0 && (step.taskPlanItemCount === null || step.taskPlanItemCount <= 0)) continue;
-      const itemCount = step.taskPlanItemCount ?? items.length;
-      const doneCountOfItems = items.filter((item) => PLAN_DONE_STATUSES.includes(item.status ?? "")).length;
-      const doneCount = step.taskPlanOpenItemCount !== null ? itemCount - step.taskPlanOpenItemCount : doneCountOfItems;
+      const counts = readTaskPlanCounts({
+        itemCount: step.taskPlanItemCount,
+        openItemCount: step.taskPlanOpenItemCount,
+        doneItemCount: step.taskPlanDoneItemCount,
+        blockedItemCount: step.taskPlanBlockedItemCount,
+        items,
+      });
       return {
         turnNumber: turn.turnNumber,
         turnMessageId: turn.turnMessageId,
         stepKey: step.key,
         title: step.taskPlanTitle,
         items,
-        itemCount,
-        doneCount: Math.min(Math.max(doneCount, 0), itemCount),
+        itemCount: counts.total,
+        doneCount: counts.done,
+        blockedCount: counts.blocked,
         updatedAt: step.startedAt,
+        itemSources: collectTaskPlanItemSources(turns),
       };
     }
   }

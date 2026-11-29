@@ -37,9 +37,10 @@ import {
   Textarea,
 } from "@mgamadeus/ddd-admin-ui/primitives";
 import { CalendarClock, History, MoreHorizontal, Pause, Pencil, Play, Repeat, Trash2, Zap } from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { formatUsdAmount } from "../control-panel/control-panel-statistics";
 import { AdminHrefLink } from "../shared/AdminHrefLink";
+import { wireElementsOf } from "../wire/admin-wire";
 import type { AgentSchedulesApi } from "./agent-schedules-api";
 import { AGENT_RUN_STATE, AGENT_SCHEDULE_STATUS, AGENT_SCHEDULE_TITLE_MAX_LENGTH, type AgentScheduleEditValues, agentScheduleEditValuesOf, buildAgentScheduleUpdate } from "./agent-schedules-format";
 import type { AgentScheduleListItem, AgentSchedulePlace, AgentSchedulesScope, AgentScheduleStatus } from "./agent-schedules-types";
@@ -107,7 +108,7 @@ const ScheduleRunsDrawer = ({ api, item, onClose, linkComponent, buildConversati
   const locale = getUiLocale();
   const scheduleId = item?.schedule.id ?? null;
   const query = api.useAgentScheduleRunsQuery({ scheduleId: scheduleId ?? 0, limit: RUNS_LIMIT }, { skip: scheduleId === null });
-  const runs = scheduleId === null ? null : (query.currentData?.runs ?? null);
+  const runs = scheduleId === null || query.currentData?.runs == null ? null : wireElementsOf(query.currentData.runs);
   return (
     <Sheet
       open={item !== null}
@@ -283,7 +284,7 @@ export const AgentSchedulesPanel = ({
   const [ownRunsScheduleId, setOwnRunsScheduleId] = useState<number | null>(null);
   const [editScheduleId, setEditScheduleId] = useState<number | null>(null);
   const [busyScheduleId, setBusyScheduleId] = useState<number | null>(null);
-  const items = query.data?.items ?? null;
+  const items = useMemo(() => (query.data?.items == null ? null : wireElementsOf(query.data.items)), [query.data]);
   const runsScheduleId = selectedScheduleId !== undefined ? selectedScheduleId : ownRunsScheduleId;
   const selectRuns = (scheduleId: number | null) => {
     setOwnRunsScheduleId(scheduleId);

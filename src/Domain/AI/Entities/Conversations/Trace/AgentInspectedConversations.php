@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Trace;
 
-use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Domain\Base\Entities\ObjectSet;
 
 /**
- * One page of the list of inspected conversations, last activity first.
+ * One page of the list of inspected conversations, last activity first: the conversations of the page are the elements
+ * of the set.
+ *
+ * @property AgentInspectedConversation[] $elements
+ * @method AgentInspectedConversation[] getElements()
+ * @method AgentInspectedConversation|null first()
+ * @method AgentInspectedConversation|null getByUniqueKey(string $uniqueKey)
  */
-class AgentInspectedConversations extends ValueObject
+class AgentInspectedConversations extends ObjectSet
 {
-    /** @var AgentInspectedConversation[] The conversations of the page */
-    public array $conversations = [];
-
     /** @var bool Whether a further page exists */
     public bool $hasMore = false;
 
@@ -29,7 +32,7 @@ class AgentInspectedConversations extends ValueObject
     public function getConversationIds(): array
     {
         $conversationIds = [];
-        foreach ($this->conversations as $agentInspectedConversation) {
+        foreach ($this->getElements() as $agentInspectedConversation) {
             $conversationIds[] = $agentInspectedConversation->aiConversationId;
         }
         return $conversationIds;
@@ -41,7 +44,7 @@ class AgentInspectedConversations extends ValueObject
     public function getAccountIds(): array
     {
         $accountIds = [];
-        foreach ($this->conversations as $agentInspectedConversation) {
+        foreach ($this->getElements() as $agentInspectedConversation) {
             if ($agentInspectedConversation->accountId !== null) {
                 $accountIds[$agentInspectedConversation->accountId] = $agentInspectedConversation->accountId;
             }
@@ -55,7 +58,7 @@ class AgentInspectedConversations extends ValueObject
     public function getAgentSpaceIds(): array
     {
         $agentSpaceIds = [];
-        foreach ($this->conversations as $agentInspectedConversation) {
+        foreach ($this->getElements() as $agentInspectedConversation) {
             if ($agentInspectedConversation->agentSpaceId !== null) {
                 $agentSpaceIds[$agentInspectedConversation->agentSpaceId] = $agentInspectedConversation->agentSpaceId;
             }

@@ -52,8 +52,8 @@ class AgentTraceSkillLoad extends ValueObject
     /** @var string[]|null DEBUG: the names the model asked for */
     public ?array $requestedNames = null;
 
-    /** @var AgentTraceSkillLoadEntry[]|null DEBUG: each skill or tool of the load */
-    public ?array $skills = null;
+    /** @var AgentTraceSkillLoadEntries|null DEBUG: each skill or tool of the load */
+    public ?AgentTraceSkillLoadEntries $skills = null;
 
     /** @var string|null DEBUG: the sentence of the stored result that says what was not loaded and why */
     public ?string $notLoadedText = null;
@@ -78,16 +78,16 @@ class AgentTraceSkillLoad extends ValueObject
     /**
      * The line of a step that loaded skills without a call of the model.
      *
-     * @param AgentTraceSkillLoadEntry[] $skillLoadEntries the loaded skills
+     * @param AgentTraceSkillLoadEntries $skillLoadEntries the loaded skills
      * @return string
      */
-    public static function buildPreloadLine(array $skillLoadEntries): string
+    public static function buildPreloadLine(AgentTraceSkillLoadEntries $skillLoadEntries): string
     {
         $nameTexts = [];
-        foreach (array_slice($skillLoadEntries, 0, self::MAX_NAMES_IN_LINE) as $skillLoadEntry) {
+        foreach (array_slice($skillLoadEntries->getElements(), 0, self::MAX_NAMES_IN_LINE) as $skillLoadEntry) {
             $nameTexts[] = $skillLoadEntry->name . ' (' . (AgentTraceSkillLoadEntry::CAUSE_WORDS[$skillLoadEntry->cause] ?? 'loaded') . ')';
         }
-        $moreCount = count($skillLoadEntries) - count($nameTexts);
+        $moreCount = $skillLoadEntries->count() - count($nameTexts);
         return 'Loaded without a call: ' . implode(', ', $nameTexts) . ($moreCount > 0 ? ' +' . $moreCount . ' more' : '');
     }
 }

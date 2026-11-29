@@ -131,8 +131,23 @@ class AgentInspectConversationHeader extends ValueObject
     /** @var int|null Items of the task plan */
     public ?int $taskPlanItemCount = null;
 
-    /** @var int|null Open items of the task plan */
+    /** @var int|null Open top-level items of the task plan (neither done nor blocked) */
     public ?int $taskPlanOpenItemCount = null;
+
+    /** @var int|null Done top-level items of the task plan (done or does not apply) */
+    public ?int $taskPlanDoneItemCount = null;
+
+    /** @var int|null Blocked top-level items of the task plan */
+    public ?int $taskPlanBlockedItemCount = null;
+
+    /**
+     * @var AgentTraceTaskPlanItems|null The items of the task plan with their state: the open plan, or the newest plan
+     *                                   snapshot of the messages once the plan is closed
+     */
+    public ?AgentTraceTaskPlanItems $taskPlanItems = null;
+
+    /** @var bool True when the plan figures come from the newest snapshot of a plan that is no longer open */
+    public bool $isTaskPlanClosed = false;
 
     /** @var int|null Input tokens of the newest model call: how full the context is */
     public ?int $contextTokens = null;

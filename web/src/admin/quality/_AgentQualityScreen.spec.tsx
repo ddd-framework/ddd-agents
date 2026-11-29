@@ -48,11 +48,11 @@ const qualityApi = (further: StaticAgentQualityData = {}) =>
       rangeTo: "2026-11-28",
       isTruncated: true,
       unavailableParts: ["stuckRuns"],
-      failures: [
+      failures: { elements: [
         { kind: "REFUSED_BY_GATE", toolName: "sendMail", count: 14, latestConversationId: 31031, latestConversationTitle: "Test mail", latestAt: "2026-11-27 15:03:14" },
         { kind: "REFUSED_BY_GATE", toolName: "postChatMessage", count: 3, latestConversationId: 24661, latestAt: "2026-11-25 02:17:56" },
         { kind: "MODEL_ERROR", modelName: "PROVIDER.MODEL_A", count: 2, latestConversationId: 30387, latestConversationTitle: "Deck", latestAt: "2026-11-26 16:40:11" },
-      ],
+      ] },
     }),
     evalRuns: ({ offset }) => ({ evalRuns: (offset ?? 0) === 0 ? [run(2246), run(2245), run(2244)] : [run(2243)] }),
     evalRun: ({ evalRunId, verdicts }) => ({
@@ -104,7 +104,7 @@ describe("AgentQualityScreen", () => {
   });
 
   it("says so when the period holds no failure", () => {
-    render(withProviders(<AgentQualityScreen api={qualityApi({ failures: () => ({ failures: [], isTruncated: false, unavailableParts: [] }) })} />));
+    render(withProviders(<AgentQualityScreen api={qualityApi({ failures: () => ({ failures: { elements: [] }, isTruncated: false, unavailableParts: [] }) })} />));
     expect(screen.getByText("No failure in this period.")).toBeTruthy();
   });
 });

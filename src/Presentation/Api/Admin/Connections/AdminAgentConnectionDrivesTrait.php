@@ -10,9 +10,10 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoot;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootRelease;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootReleases;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootRuleResolution;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootRuleResolutions;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoots;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
-use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabel;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabels;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters;
 use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
@@ -207,11 +208,11 @@ trait AdminAgentConnectionDrivesTrait
      * connection, a provider failure resolves to nothing). The count is of shared drives; the whole account lists the
      * account's own drive first.
      *
-     * @return AgentConnectionDriveRootRuleResolution[]
+     * @return AgentConnectionDriveRootRuleResolutions
      */
-    protected function buildDriveRootRuleResolutions(AgentConnection $agentConnection, AgentConnectionDriveRoots $agentConnectionDriveRoots): array
+    protected function buildDriveRootRuleResolutions(AgentConnection $agentConnection, AgentConnectionDriveRoots $agentConnectionDriveRoots): AgentConnectionDriveRootRuleResolutions
     {
-        $ruleResolutions = [];
+        $ruleResolutions = new AgentConnectionDriveRootRuleResolutions();
         $isResolvable = $agentConnection->isUsable() && $this->isDriveConnection($agentConnection);
         /** @var AgentConnectionDriveRootRulesService $agentConnectionDriveRootRulesService */
         $agentConnectionDriveRootRulesService = DDDService::instance()->getService(AgentConnectionDriveRootRulesService::class);
@@ -234,7 +235,7 @@ trait AdminAgentConnectionDrivesTrait
                 }
                 $ruleResolution->resolvedDriveCount = count(array_diff($resolvedItemIds, $ownDriveItemIds));
             }
-            $ruleResolutions[] = $ruleResolution;
+            $ruleResolutions->add($ruleResolution);
         }
         return $ruleResolutions;
     }
@@ -517,8 +518,11 @@ trait AdminAgentConnectionDrivesTrait
                 static fn(?int $agentSpaceId): bool => $agentSpaceId !== null
             )));
             $namedAccountIds = array_values(array_unique(array_filter($namedAccountIds, static fn(?int $accountId): bool => $accountId !== null)));
-            $responseDto->agentSpaceLabels = $namedAgentSpaceIds !== [] ? $this->findAgentSpaceLabelsOfDriveRoots($account, $namedAgentSpaceIds) : [];
-            $responseDto->accountLabels = $namedAccountIds !== [] ? $this->findAccountLabelsOfDriveRoots($account, $namedAccountIds) : [];
+            $responseDto->agentSpaceLabels = $namedAgentSpaceIds !== [] ? $this->findAgentSpaceLabelsOfDriveRoots($account, $namedAgentSpaceIds) : new AgentInspectLabels();
+            $responseDto->accountLabels = $namedAccountIds !== [] ? $this->findAccountLabelsOfDriveRoots($account, $namedAccountIds) : new AgentInspectLabels();
+        } else {
+            $responseDto->agentSpaceLabels = new AgentInspectLabels();
+            $responseDto->accountLabels = new AgentInspectLabels();
         }
         $responseDto->driveRootRuleResolutions = $this->buildDriveRootRuleResolutions($agentConnection, $responseDto->driveRoots);
         $responseDto->supportedRootKinds = $this->supportedDriveRootKindsOf($agentConnection);
@@ -538,11 +542,11 @@ trait AdminAgentConnectionDrivesTrait
      * connection is released to). Default: none; a screen then names a space by its id.
      *
      * @param int[] $agentSpaceIds
-     * @return AgentInspectLabel[]
+     * @return AgentInspectLabels
      */
-    protected function findAgentSpaceLabelsOfDriveRoots(Account $account, array $agentSpaceIds): array
+    protected function findAgentSpaceLabelsOfDriveRoots(Account $account, array $agentSpaceIds): AgentInspectLabels
     {
-        return [];
+        return new AgentInspectLabels();
     }
 
     /**
@@ -550,11 +554,11 @@ trait AdminAgentConnectionDrivesTrait
      * screen then names an account by its id.
      *
      * @param int[] $accountIds
-     * @return AgentInspectLabel[]
+     * @return AgentInspectLabels
      */
-    protected function findAccountLabelsOfDriveRoots(Account $account, array $accountIds): array
+    protected function findAccountLabelsOfDriveRoots(Account $account, array $accountIds): AgentInspectLabels
     {
-        return [];
+        return new AgentInspectLabels();
     }
 
     /** @throws NotFoundException */

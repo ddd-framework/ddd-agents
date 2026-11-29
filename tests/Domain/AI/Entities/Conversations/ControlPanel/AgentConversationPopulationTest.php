@@ -176,7 +176,7 @@ class AgentConversationPopulationTest extends IntegrationTestCase
         self::assertSame([7, 8, 9], $budgetMeters->getAccountIdsOfMeters());
         $budgetMeters->applyPeriodAndAccountLabelsToMeters([7 => ' Ada Example ', 8 => 'Another name', 9 => '  ']);
 
-        [$totalMeter, $accountMeter, $namedAccountMeter, $unnamedAccountMeter, $scheduledRunsMeter] = $budgetMeters->meters;
+        [$totalMeter, $accountMeter, $namedAccountMeter, $unnamedAccountMeter, $scheduledRunsMeter] = $budgetMeters->getElements();
         self::assertSame('2026-11-01 00:00:00', $totalMeter->periodFrom?->format('Y-m-d H:i:s'));
         self::assertNull($totalMeter->periodTo, 'a period that runs up to now has no end');
         self::assertNull($totalMeter->label, 'only an account meter is named');

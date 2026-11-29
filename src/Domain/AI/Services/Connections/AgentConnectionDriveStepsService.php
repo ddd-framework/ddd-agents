@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections;
 
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveFolderPaths;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDocumentEditRequests;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
@@ -156,7 +157,7 @@ class AgentConnectionDriveStepsService
             static::STEP_UPLOAD => $this->toSendResult($this->uploadNewFile($agentConnectionOperation, $adapter, $targetFolderId)),
             static::STEP_COPY_BATCH => $this->copyBatch($agentConnectionOperation, $adapter, $targetFolderId),
             static::STEP_REPLACE_CONTENT => $this->toSendResult($this->replaceFileContent($agentConnectionOperation, $adapter, $itemId)),
-            static::STEP_CREATE_DOCUMENT => $this->toSendResult($adapter->createNativeDocument($targetFolderId, $this->requireItemName($stepArguments), (string)$stepArguments->documentKind)),
+            static::STEP_CREATE_DOCUMENT => $this->createDocumentWithContent($adapter, $targetFolderId, $stepArguments),
             static::STEP_MOVE => $this->toSendResult($adapter->moveDriveItem($itemId, $targetFolderId)),
             static::STEP_RENAME => $this->toSendResult($adapter->renameDriveItem($itemId, $this->requireItemName($stepArguments))),
             static::STEP_EDIT_DOC => $adapter->editGoogleDoc($this->buildEditRequests($stepArguments)),
@@ -281,6 +282,28 @@ class AgentConnectionDriveStepsService
         return $itemName;
     }
 
+    /**
+     * A new Google Doc, Sheet or Slides file in the target folder, filled in the same approved step: a sheet with
+     * `rowsJson` (from A1), a doc with `fileText`. The content is part of what the person approved.
+     */
+    protected function createDocumentWithContent(DriveAgentConnectionAdapter&GoogleDocumentsAgentConnectionAdapter $adapter, string $targetFolderId, AgentConnectionStepArguments $stepArguments): AgentConnectionSendResult
+    {
+        $documentKind = (string)$stepArguments->documentKind;
+        $driveItem = $adapter->createNativeDocument($targetFolderId, $this->requireItemName($stepArguments), $documentKind);
+        if ($documentKind === AgentConnectionDriveItem::KIND_GOOGLE_SHEET && trim((string)$stepArguments->rowsJson) !== '') {
+            $sheetRange = $this->buildSheetRange($stepArguments);
+            $sheetRange->range = $sheetRange->range !== '' ? $sheetRange->range : 'A1';
+            $adapter->updateSheetRange($driveItem->itemId, $sheetRange);
+        } elseif ($documentKind === AgentConnectionDriveItem::KIND_GOOGLE_DOC && trim((string)$stepArguments->fileText) !== '') {
+            $documentEditRequests = AgentConnectionDocumentEditRequests::newInstance();
+            $documentEditRequests->documentId = $driveItem->itemId;
+            $documentEditRequests->requiredRevisionId = $driveItem->getRevisionKey() !== '' ? $driveItem->getRevisionKey() : '1';
+            $documentEditRequests->providerRequestsJson = (string)json_encode([['insertText' => ['location' => ['index' => 1], 'text' => (string)$stepArguments->fileText]]], JSON_UNESCAPED_UNICODE);
+            $adapter->editGoogleDoc($documentEditRequests);
+        }
+        return $this->toSendResult($driveItem);
+    }
+
     /** The result of a file step: the item's id and the revision the step left it at */
     /**
      * The batch copy: every part on its own, in the order of the plan. A part's folder below the target is created
@@ -302,8 +325,7 @@ class AgentConnectionDriveStepsService
         }
         $sendResult = AgentConnectionSendResult::newInstance();
         $sendResult->externalId = $targetFolderId;
-        /** @var array<string, string> $folderIdsByPath */
-        $folderIdsByPath = ['' => $targetFolderId];
+        $agentConnectionDriveFolderPaths = AgentConnectionDriveFolderPaths::ofTargetFolder($targetFolderId);
         foreach ($copyParts as $copyPart) {
             $name = trim((string)($copyPart['name'] ?? ''));
             $folderPath = trim((string)($copyPart['folderPath'] ?? ''), '/');
@@ -312,7 +334,7 @@ class AgentConnectionDriveStepsService
                 if ($name === '' || str_contains($name, '/')) {
                     throw new AgentConnectionRefusedException('no valid file name');
                 }
-                $folderId = $this->findOrCreateFolderPath($driveAdapter, $folderIdsByPath, $folderPath);
+                $folderId = $this->findOrCreateFolderPath($driveAdapter, $agentConnectionDriveFolderPaths, $folderPath);
                 if ($this->findChildByName($driveAdapter, $folderId, $name) !== null) {
                     throw new AgentConnectionRefusedException('a file of this name lies there already; nothing was overwritten');
                 }
@@ -366,21 +388,23 @@ class AgentConnectionDriveStepsService
     /** @var int A part copied by download and upload: at most these bytes */
     public const int MAXIMUM_DOWNLOAD_BYTES = 100 * 1048576;
 
-    /** @param array<string, string> $folderIdsByPath the folders found or made so far, by path below the target */
-    protected function findOrCreateFolderPath(DriveAgentConnectionAdapter $driveAdapter, array &$folderIdsByPath, string $folderPath): string
+    /** The folder at that path below the target, found or made; remembered in the batch's folder paths */
+    protected function findOrCreateFolderPath(DriveAgentConnectionAdapter $driveAdapter, AgentConnectionDriveFolderPaths $agentConnectionDriveFolderPaths, string $folderPath): string
     {
-        if (isset($folderIdsByPath[$folderPath])) {
-            return $folderIdsByPath[$folderPath];
+        $knownFolderId = $agentConnectionDriveFolderPaths->findFolderId($folderPath);
+        if ($knownFolderId !== null) {
+            return $knownFolderId;
         }
         $parentPath = str_contains($folderPath, '/') ? substr($folderPath, 0, (int)strrpos($folderPath, '/')) : '';
         $folderName = basename($folderPath);
-        $parentFolderId = $this->findOrCreateFolderPath($driveAdapter, $folderIdsByPath, $parentPath);
+        $parentFolderId = $this->findOrCreateFolderPath($driveAdapter, $agentConnectionDriveFolderPaths, $parentPath);
         $existingItem = $this->findChildByName($driveAdapter, $parentFolderId, $folderName);
         if ($existingItem !== null && !$existingItem->isFolder()) {
             throw new AgentConnectionRefusedException(sprintf('"%s" is a file, not a folder', $folderPath));
         }
-        $folderIdsByPath[$folderPath] = $existingItem?->itemId ?? $driveAdapter->createDriveFolder($parentFolderId, $folderName)->itemId;
-        return $folderIdsByPath[$folderPath];
+        $folderId = $existingItem?->itemId ?? $driveAdapter->createDriveFolder($parentFolderId, $folderName)->itemId;
+        $agentConnectionDriveFolderPaths->rememberFolderId($folderPath, $folderId);
+        return $folderId;
     }
 
     protected function findChildByName(DriveAgentConnectionAdapter $driveAdapter, string $folderId, string $name): ?AgentConnectionDriveItem

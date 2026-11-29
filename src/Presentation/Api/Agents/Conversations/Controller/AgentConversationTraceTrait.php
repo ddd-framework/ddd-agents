@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Agents\Conversations\Controller;
 
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceFileChanges;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceOptions;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
@@ -136,7 +137,11 @@ trait AgentConversationTraceTrait
         $requestDto = $this->resolveRequestDtoOfRoutedMethod(__FUNCTION__, $requestDto);
         $conversation = $this->findTraceableConversation($aiConversationsService, $agentConversationInspectService, $requestDto->aiConversationId);
         $responseDto = new AIConversationFileChangesGetResponseDto();
-        $responseDto->fileChanges = $agentConversationInspectService->findFileChanges($conversation, $this->isAgentDebugAllowed(), $this->isReadThroughTreeRoot($conversation));
+        $agentTraceFileChanges = $agentConversationInspectService->findFileChanges($conversation, $this->isAgentDebugAllowed(), $this->isReadThroughTreeRoot($conversation));
+        $responseDto->fileChanges = new AgentTraceFileChanges();
+        foreach ($agentTraceFileChanges as $agentTraceFileChange) {
+            $responseDto->fileChanges->add($agentTraceFileChange);
+        }
         return $responseDto;
     }
 

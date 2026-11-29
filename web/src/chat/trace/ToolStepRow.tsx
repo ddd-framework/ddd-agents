@@ -46,6 +46,8 @@ export interface ToolStepRowProps {
   isCompact?: boolean;
   className?: string;
   testId?: string;
+  /** The server's id of the row's step: the anchor a plan item scrolls to (`focusTraceStep`). */
+  anchorId?: string | null;
 }
 
 /**
@@ -75,6 +77,7 @@ export const ToolStepRow = (props: ToolStepRowProps) => {
     isCompact = false,
     className,
     testId,
+    anchorId,
   } = props;
   const hasDetail = children !== undefined && children !== null && children !== false;
   const [shownIsOpen, toggle] = useTraceDisclosure(isOpen, defaultOpen, onOpenChange);
@@ -120,7 +123,7 @@ export const ToolStepRow = (props: ToolStepRowProps) => {
   );
 
   return (
-    <div className={classNames(isCompact && styles.compact)} data-testid={testId} data-trace-row={variant}>
+    <div className={classNames(styles.anchor, isCompact && styles.compact)} data-testid={testId} data-trace-row={variant} data-trace-step-anchor={anchorId ?? undefined}>
       <div className={rowClassName}>
         {hasDetail ? (
           // The toggle covers the row; the chips (links) lie above it, so a link in a row is never inside a button.

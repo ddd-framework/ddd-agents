@@ -232,7 +232,8 @@ export interface AgentControlPanelSpacesArg {
 export interface AgentControlPanelSpacesResponse {
   rangeFrom?: string;
   rangeTo?: string;
-  spaces?: AgentControlPanelSpace[] | null;
+  /** The spaces (`AgentControlPanelSpaces`, an object set; read through `wireElementsOf`). */
+  spaces?: AdminWireSet<AgentControlPanelSpace> | null;
 }
 
 export type AgentBudgetMeterKind = "TOTAL" | "ACCOUNT" | "SCHEDULED_RUNS";
@@ -249,11 +250,12 @@ export interface AgentBudgetMeter {
   periodTo?: string | null;
 }
 
-/** The budget meters of the current period (`AgentBudgetMeters`). */
+/** The budget meters of the current period (`AgentBudgetMeters`, an object set: the meters are its `elements`). */
 export interface AgentBudgetMeters {
   periodFrom?: string | null;
   periodTo?: string | null;
-  meters?: AgentBudgetMeter[] | null;
+  /** The meters: the total first, then the runs of schedules, then the accounts by spend. */
+  elements?: readonly AgentBudgetMeter[] | null;
   hasCaps?: boolean;
   /** True: the spend is the application's (its usage log), the same source as the cost of the statistics. */
   isSpendOfTheApplication?: boolean;

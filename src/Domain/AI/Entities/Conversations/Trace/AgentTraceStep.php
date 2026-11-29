@@ -202,6 +202,13 @@ class AgentTraceStep extends ValueObject
     /** @var bool|null Whether {@see $thinkingSummary} was cut; null without one */
     public ?bool $isThinkingSummaryCut = null;
 
+    public function __construct()
+    {
+        parent::__construct();
+        $this->entityReferences = new AgentTraceEntityReferences();
+        $this->fileChanges = new AgentTraceFileChanges();
+    }
+
     /**
      * The readable thinking of one model call from its stored reasoning items ({@see
      * \DDD\Domain\AI\Entities\Conversations\Messages\RequestSnapshot::$wireReasoningItemsJson}), per wire API:
@@ -290,8 +297,8 @@ class AgentTraceStep extends ValueObject
     /** @var bool Whether the tool shows no activity line by its own declaration (a load, a plan update, a status read) */
     public bool $isSilent = false;
 
-    /** @var AgentTraceEntityReference[] The records the call's arguments name by id */
-    public array $entityReferences = [];
+    /** @var AgentTraceEntityReferences The records the call's arguments name by id */
+    public AgentTraceEntityReferences $entityReferences;
 
     /**
      * @var ToolCallRecordChanges|null The records the call created, changed or deleted, each field before and after
@@ -327,8 +334,8 @@ class AgentTraceStep extends ValueObject
     /** @var AgentTraceTerminal|null The shell command of the call (the output at DEBUG only) */
     public ?AgentTraceTerminal $terminal = null;
 
-    /** @var AgentTraceFileChange[] The files the call changed (the diff preview at DEBUG only) */
-    public array $fileChanges = [];
+    /** @var AgentTraceFileChanges The files the call changed (the diff preview at DEBUG only) */
+    public AgentTraceFileChanges $fileChanges;
 
     /** @var AgentTraceSubAgent|null The sub-agent of a SUB_AGENT step */
     public ?AgentTraceSubAgent $subAgent = null;
@@ -342,8 +349,14 @@ class AgentTraceStep extends ValueObject
     /** @var string|null The title of the task plan after a TASK_PLAN step */
     public ?string $taskPlanTitle = null;
 
-    /** @var int|null Open items of the task plan after a TASK_PLAN step */
+    /** @var int|null Open top-level items of the task plan after a TASK_PLAN step (neither done nor blocked) */
     public ?int $taskPlanOpenItemCount = null;
+
+    /** @var int|null Done top-level items of the task plan after a TASK_PLAN step (done or does not apply) */
+    public ?int $taskPlanDoneItemCount = null;
+
+    /** @var int|null Blocked top-level items of the task plan after a TASK_PLAN step */
+    public ?int $taskPlanBlockedItemCount = null;
 
     /** @var int|null Items of the task plan after a TASK_PLAN step */
     public ?int $taskPlanItemCount = null;
@@ -351,8 +364,8 @@ class AgentTraceStep extends ValueObject
     /** @var string|null What a TASK_PLAN call did to the plan (`appliedAsFullReplace`, `appliedKeyed`, `unchanged`, `refused`), when stored */
     public ?string $taskPlanCallOutcome = null;
 
-    /** @var AgentTraceTaskPlanItem[]|null The items of the task plan after a TASK_PLAN step, with their states */
-    public ?array $taskPlanItems = null;
+    /** @var AgentTraceTaskPlanItems|null The items of the task plan after a TASK_PLAN step, with their states */
+    public ?AgentTraceTaskPlanItems $taskPlanItems = null;
 
     /** @var AgentTraceSkillLoad|null What a SKILL_LOAD step loaded (also on a TOOL_CALL step whose call loaded skills) */
     public ?AgentTraceSkillLoad $skillLoad = null;
@@ -400,11 +413,11 @@ class AgentTraceStep extends ValueObject
     public ?AgentTraceModelCall $modelCall = null;
 
     /**
-     * @var AgentTraceLoadedSkill[]|null DEBUG: the skills loaded at a MODEL_CALL step with their tools. Built for the
+     * @var AgentTraceLoadedSkills|null DEBUG: the skills loaded at a MODEL_CALL step with their tools. Built for the
      *     first model call of a turn and for each one whose set differs from the call before; null otherwise
      *     ({@see $loadedSkillsSameAsPreviousModelCall}).
      */
-    public ?array $loadedSkills = null;
+    public ?AgentTraceLoadedSkills $loadedSkills = null;
 
     /** @var bool|null DEBUG: whether the loaded skills and tools are those of the model call before */
     public ?bool $loadedSkillsSameAsPreviousModelCall = null;

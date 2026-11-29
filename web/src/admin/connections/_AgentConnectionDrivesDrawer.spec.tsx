@@ -42,10 +42,10 @@ const driveAnswer = (further: Partial<AgentConnectionDriveRootsResponse> = {}): 
   },
   releasableAgentSpaceIds: [5, 6],
   connectionAgentSpaceIds: [5],
-  agentSpaceLabels: [
+  agentSpaceLabels: { elements: [
     { id: 5, label: "Marketing team" },
     { id: 6, label: "Sales team" },
-  ],
+  ] },
   accountLabels: [{ id: 8, label: "Jo Example" }],
   ...further,
 });

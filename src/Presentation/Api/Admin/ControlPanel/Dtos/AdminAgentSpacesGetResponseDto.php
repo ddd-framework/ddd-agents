@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Admin\ControlPanel\Dtos;
 
-use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentControlPanelSpace;
+use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentControlPanelSpaces;
 use DDD\Infrastructure\Base\DateTime\Date;
 use DDD\Presentation\Base\Dtos\RestResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
@@ -20,7 +20,7 @@ class AdminAgentSpacesGetResponseDto extends RestResponseDto
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public Date $rangeTo;
 
-    /** @var AgentControlPanelSpace[] The spaces; the row without a space id counts the conversations at account level */
+    /** @var AgentControlPanelSpaces The spaces; the row without a space id counts the conversations at account level */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
-    public array $spaces = [];
+    public AgentControlPanelSpaces $spaces;
 }

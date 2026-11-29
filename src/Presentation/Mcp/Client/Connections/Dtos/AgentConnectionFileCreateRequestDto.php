@@ -16,7 +16,7 @@ class AgentConnectionFileCreateRequestDto extends RequestDto
     public string $name = '';
     #[Parameter(in: Parameter::BODY, required: true)]
     public string $text = '';
-    /** @var string|null A released folder */
+    /** @var string|null The target folder: its path (`drivespaces/Sales/Notes`) or reference (`external/23`); omitted = the released root */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $parentFolderId = null;
 }

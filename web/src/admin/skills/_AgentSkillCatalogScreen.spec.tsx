@@ -50,8 +50,10 @@ describe("AgentSkillCatalogScreen", () => {
     const { container } = renderScreen();
     fireEvent.click(screen.getByRole("button", { name: /^Agent/ }));
     const group = container.querySelector("[data-group='namespace:Agent']") as HTMLElement;
-    expect(skillNamesIn(group)).toEqual(["Agent.Web.Search", "Agent.Web.Pages", "Agent.Tasks"]);
-    const searchRow = group.querySelector("[data-slot='skill-tree-row']") as HTMLElement;
+    // by area (Tasks, Web), the sub-skill under its root
+    expect(skillNamesIn(group)).toEqual(["Agent.Tasks", "Agent.Web.Search", "Agent.Web.Pages"]);
+    expect([...group.querySelectorAll('[data-slot="skill-area"]')].map((area) => area.getAttribute("data-area"))).toEqual(["Tasks", "Web"]);
+    const searchRow = group.querySelector("[data-area='Web'] [data-slot='skill-tree-row']") as HTMLElement;
     expect(searchRow.querySelector("[data-slot='skill-sub-skills'] [data-skill]")?.getAttribute("data-skill")).toBe("Agent.Web.Pages");
     expect(searchRow.textContent).toContain("own share · +1 sub-skill ≈500 (counted separately)");
     expect(searchRow.textContent).toContain("≈2,495");
@@ -117,11 +119,25 @@ describe("AgentSkillCatalogScreen", () => {
     expect(skillNamesIn(container)).toEqual(["Reports.Run"]);
   });
 
+  it("shows the host's words for a configured group, the long description too, and the server's for the fields it leaves out", () => {
+    const { container } = renderScreen({
+      describeSkillGroup: (group) => (group.name === "Agent" ? { name: "Agent (host)", description: "The host's long description." } : null),
+    });
+    const group = container.querySelector("[data-group='namespace:Agent']") as HTMLElement;
+    expect(group.textContent).toContain("Agent (host)");
+    expect(group.textContent).toContain("The agent itself.");
+    fireEvent.click(within(group).getByRole("button", { name: /^Agent \(host\)/ }));
+    expect(group.textContent).toContain("The host's long description.");
+    expect(group.textContent).not.toContain("What the agent can do independent of a product domain.");
+  });
+
   it("lists the purposes with what they preload and may load", () => {
     const { container } = renderScreen();
     const purpose = container.querySelector("[data-group='purpose:Schedule.Run']") as HTMLElement;
     expect(purpose.textContent).toContain("Schedule.Run");
-    expect(purpose.textContent).toContain("One firing of a schedule.");
+    // the package words for its own purpose, not the model-facing description of the purpose file
+    expect(purpose.textContent).toContain("One run of a scheduled task:");
+    expect(purpose.textContent).not.toContain("One firing of a schedule.");
     fireEvent.click(within(purpose).getByRole("button", { name: /^Schedule\.Run/ }));
     expect(purpose.textContent).toContain("PreloadsReports.Run");
     expect(purpose.textContent).toContain("May loadevery skill the account is entitled to");
@@ -131,7 +147,7 @@ describe("AgentSkillCatalogScreen", () => {
   it("opens and closes all groups at once", () => {
     const { container } = renderScreen();
     fireEvent.click(screen.getByRole("button", { name: "Expand all groups" }));
-    expect(skillNamesIn(container)).toEqual(["Agent.Web.Search", "Agent.Web.Pages", "Agent.Tasks", "Loose.Skill", "Reports.Run"]);
+    expect(skillNamesIn(container)).toEqual(["Agent.Tasks", "Agent.Web.Search", "Agent.Web.Pages", "Loose.Skill", "Reports.Run"]);
     fireEvent.click(screen.getByRole("button", { name: "Collapse all groups" }));
     expect(skillNamesIn(container)).toEqual([]);
   });
@@ -172,7 +188,7 @@ describe("AgentSkillCatalogScreen", () => {
     expect(first.container.querySelector("[data-slot='skill-load-count']")).toBeNull();
     first.unmount();
 
-    const skillLoadCounts = vi.fn(() => ({ isLoadCountDataAvailable: true, loadCounts: { skillLoadCounts: [{ skillName: "Agent.Tasks", loadCount: 1_520 }], countedCallCount: 12_779, isTruncated: false } }));
+    const skillLoadCounts = vi.fn(() => ({ isLoadCountDataAvailable: true, loadCounts: { elements: [{ skillName: "Agent.Tasks", loadCount: 1_520 }], countedCallCount: 12_779, isTruncated: false } }));
     const { container } = render(
       withProviders(
         <AgentSkillCatalogScreen
@@ -206,13 +222,21 @@ describe("AgentSkillCatalogScreen", () => {
   it("lists the purposes with what they declare and how their runs ended", () => {
     const purposesApi = createStaticAgentSkillCatalogApi({
       purposes: () => ({
-        purposes: [
+        purposes: { elements: [
           { purposeName: "Schedule.Run", description: "One firing of a task schedule.", isDefined: true, preloadSkillNames: ["Agent.TaskRunReports"], allowedLoadSkillNames: [], isScheduleRunPurpose: true, runCount: 36, finishedRunCount: 34, finishRate: 0.9444 },
           { purposeName: "Support.Ticket", description: "Answers one ticket.", isDefined: true, preloadSkillNames: [], allowedLoadSkillNames: ["Support.Replies"], isScheduleRunPurpose: false, runCount: 0, finishedRunCount: 0 },
-        ],
+        ] },
       }),
     });
-    const { container } = render(withProviders(<AgentSkillCatalogScreen api={{ ...catalogApi(), useSkillPurposesQuery: purposesApi.useSkillPurposesQuery }} renderMarkdown={renderMarkdown} />));
+    const { container } = render(
+      withProviders(
+        <AgentSkillCatalogScreen
+          api={{ ...catalogApi(), useSkillPurposesQuery: purposesApi.useSkillPurposesQuery }}
+          renderMarkdown={renderMarkdown}
+          describeSkillPurpose={(purposeName) => (purposeName === "Support.Ticket" ? "The host's words for the ticket purpose." : null)}
+        />,
+      ),
+    );
     fireEvent.click(within(screen.getByRole("navigation", { name: "Sections of the skill catalog" })).getByRole("button", { name: "Purposes" }));
     expect(container.querySelector("[data-slot='agent-skill-catalog-screen']")?.getAttribute("data-section")).toBe("purposes");
     const rows = [...container.querySelectorAll("[data-slot='skill-purpose']")] as HTMLElement[];
@@ -222,6 +246,9 @@ describe("AgentSkillCatalogScreen", () => {
     expect(rows[0]?.textContent).toContain("94%");
     expect(rows[0]?.textContent).toContain("34 of 36");
     expect(within(rows[0] as HTMLElement).getByRole("meter").getAttribute("aria-valuenow")).toBe("94");
+    expect(rows[0]?.textContent).toContain("One run of a scheduled task:");
+    expect(rows[1]?.textContent).toContain("The host's words for the ticket purpose.");
+    expect(rows[1]?.textContent).not.toContain("Answers one ticket.");
     expect(rows[1]?.textContent).toContain("Support.Replies");
     expect(rows[1]?.textContent).toContain("no run");
   });

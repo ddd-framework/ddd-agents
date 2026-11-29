@@ -23,7 +23,7 @@ class AgentDriveImagesViewRequestDto extends RequestDto
     /** @var int[] The long edge of each size in pixels */
     public const array MAX_EDGE_PIXELS = [self::SIZE_SMALL => 512, self::SIZE_MEDIUM => 1024, self::SIZE_LARGE => 2048];
 
-    /** @var string[] The pictures: file references (`media/901`, `drive/812`) or drive paths (required, at most 4) */
+    /** @var string[] The pictures: file references (`images/901`, `drive/812`) or drive paths (required, at most 4) */
     #[Parameter(in: Parameter::BODY, required: true)]
     public array $files = [];
 

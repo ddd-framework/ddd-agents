@@ -20,6 +20,12 @@ class AgentInspectTouchedMount extends ValueObject
     /** @var int|null The drive space of the mount */
     public ?int $driveSpaceId = null;
 
-    /** @var AgentInspectTouchedFile[] The touched files, by path */
-    public array $files = [];
+    /** @var AgentInspectTouchedFiles The touched files, by path */
+    public AgentInspectTouchedFiles $files;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->files = new AgentInspectTouchedFiles();
+    }
 }

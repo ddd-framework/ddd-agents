@@ -1,3 +1,4 @@
+import { wireElementsOf } from "../wire/admin-wire";
 import { m } from "@mgamadeus/ddd-admin-ui/i18n";
 import { parseAgentConnectionLevels } from "./agent-connection-format";
 import type {
@@ -46,7 +47,7 @@ export const agentConnectionDriveRuleResolutionOf = (
   root: Pick<AgentConnectionDriveRoot, "id">,
 ): AgentConnectionDriveRootRuleResolution | null => {
   const driveRootId = typeof root.id === "string" ? Number(root.id) : root.id;
-  return response?.driveRootRuleResolutions?.find((resolution) => Number(resolution.agentConnectionDriveRootId) === driveRootId) ?? null;
+  return wireElementsOf(response?.driveRootRuleResolutions).find((resolution) => Number(resolution.agentConnectionDriveRootId) === driveRootId) ?? null;
 };
 
 /** The active rule root of a kind, `null` without one (one active rule per kind and connection). */

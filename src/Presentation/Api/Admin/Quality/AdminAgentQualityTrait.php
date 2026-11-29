@@ -114,7 +114,7 @@ trait AdminAgentQualityTrait
         $responseDto = new AdminAgentQualityFailuresGetResponseDto();
         $responseDto->rangeFrom = $agentControlPanelRange->fromDay;
         $responseDto->rangeTo = $agentControlPanelRange->toDay;
-        $responseDto->failures = $agentQualityFailureGroups->groups;
+        $responseDto->failures = $agentQualityFailureGroups;
         $responseDto->isTruncated = $agentQualityFailureGroups->isTruncated;
         $responseDto->unavailableParts = $agentQualityFailureGroups->unavailableParts;
         return $responseDto;

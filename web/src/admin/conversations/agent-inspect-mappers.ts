@@ -169,9 +169,14 @@ export const mapAgentInspectMessageText = (response: AgentInspectMessageTextResp
 
 /** `GET /{id}/trace`; an answer without turns reads as an empty trace. */
 export const mapAgentInspectTrace = (response: AgentInspectTraceResponse | null | undefined): AgentInspectTrace => {
-  const wireTrace: WireObject = isWireObject(response?.trace) ? response.trace : isWireObject(response) && "turns" in response ? (response as WireObject) : {};
+  const wireTrace: WireObject = isWireObject(response?.trace)
+    ? response.trace
+    : isWireObject(response) && ("elements" in response || "turns" in response || "totalTurnCount" in response)
+      ? (response as WireObject)
+      : {};
   const level = TRACE_LEVELS.find((candidate) => candidate === wireTrace.detailLevel) ?? "STEPS";
-  const turns = readInspectList(wireTrace.turns)
+  // `AgentTurnTraces` is an object set: its turns are its elements (`turns` is the form of an older server)
+  const turns = readInspectList(Array.isArray(wireTrace.elements) ? wireTrace.elements : wireTrace.turns)
     .map(mapAgentInspectTurn)
     .filter((turn): turn is AgentInspectTurn => turn !== null);
   return {

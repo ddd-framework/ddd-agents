@@ -1,6 +1,7 @@
 import { m } from "@mgamadeus/ddd-admin-ui/i18n";
 import { defineStatusMap } from "@mgamadeus/ddd-admin-ui/list";
 import { readTraceMoment } from "../../chat/trace/trace-format";
+import { type AdminWireSet, wireElementsOf } from "../wire/admin-wire";
 import type { AgentInspectLabel, AgentInspectMetric } from "./agent-inspect-types";
 
 /** The translation context of the run states. */
@@ -59,9 +60,9 @@ export const agentOriginOf = (conversation: { isSubAgentConversation?: boolean |
 };
 
 /** The labels of a response by id. */
-export const agentInspectLabelsById = (labels: readonly AgentInspectLabel[] | null | undefined): Map<number, AgentInspectLabel> => {
+export const agentInspectLabelsById = (labels: AdminWireSet<AgentInspectLabel> | null | undefined): Map<number, AgentInspectLabel> => {
   const labelById = new Map<number, AgentInspectLabel>();
-  for (const label of labels ?? []) {
+  for (const label of wireElementsOf(labels)) {
     if (typeof label.id === "number") labelById.set(label.id, label);
   }
   return labelById;

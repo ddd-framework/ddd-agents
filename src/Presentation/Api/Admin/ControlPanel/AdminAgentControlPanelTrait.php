@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentAIUsagePerBucket;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentBudgetMeters;
+use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentControlPanelSpaces;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentControlPanelRange;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentControlPanelStatistics;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulation;
@@ -248,15 +249,15 @@ trait AdminAgentControlPanelTrait
             'accountId' => $authAccount instanceof Account ? ($authAccount->id ?? null) : null,
         ]);
         $cachedSpaces = $this->readAgentControlPanelCache($cacheKey);
-        if (is_array($cachedSpaces)) {
+        if ($cachedSpaces instanceof AgentControlPanelSpaces) {
             $responseDto->spaces = $cachedSpaces;
             return $responseDto;
         }
         $agentControlPanelSpacesService = $this->getAgentControlPanelSpacesServiceOfEndpoints();
         $agentControlPanelSpaces = $agentControlPanelSpacesService->findSpacesWithConversationCounts($agentControlPanelRange, $requestDto->limit, $agentConversationPopulation);
-        $agentSpacesById = $agentControlPanelSpacesService->findAgentSpacesOfRows($agentControlPanelSpaces);
-        foreach ($agentControlPanelSpaces as $agentControlPanelSpace) {
-            $agentSpace = $agentControlPanelSpace->agentSpaceId !== null ? ($agentSpacesById[$agentControlPanelSpace->agentSpaceId] ?? null) : null;
+        $agentSpaces = $agentControlPanelSpacesService->findAgentSpacesOfRows($agentControlPanelSpaces);
+        foreach ($agentControlPanelSpaces->getElements() as $agentControlPanelSpace) {
+            $agentSpace = $agentControlPanelSpace->agentSpaceId !== null ? $agentControlPanelSpacesService->findAgentSpaceOfId($agentSpaces, $agentControlPanelSpace->agentSpaceId) : null;
             if (!$agentSpace instanceof AgentSpace) {
                 continue;
             }

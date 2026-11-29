@@ -87,6 +87,8 @@ export interface TraceDecision {
   modelName?: string | null;
   modelVersion?: string | null;
   durationMs?: number | null;
+  /** How many decisions of the turn one request answered together; only the first one's row shows the duration. */
+  sharedRequestDecisionCount?: number | null;
   /** 0–1. */
   confidence?: number | null;
   probabilities?: { name: string; probability: number }[];
@@ -309,6 +311,8 @@ export interface TraceStep {
   taskPlanTitle?: string | null;
   taskPlanItemCount?: number | null;
   taskPlanOpenItemCount?: number | null;
+  taskPlanDoneItemCount?: number | null;
+  taskPlanBlockedItemCount?: number | null;
   terminal?: TraceTerminal | null;
   fileChanges?: TraceFileChange[];
   subAgent?: TraceSubAgent | null;

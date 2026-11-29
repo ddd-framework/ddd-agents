@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Trace;
 
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\Conversations\CostSummaries\AIConversationCostRows;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\CostSummaries\AIConversationCostRow;
@@ -63,7 +65,11 @@ class AgentConversationTraceCostWidgetsAndBackgroundJobsTest extends UnitTestCas
 
         $inspectService = new AgentConversationInspectService();
         $header = new AgentInspectConversationHeader();
-        $inspectService->applyCostSplit($header, [$rootCostRow, $childCostRow], [$toolCallMessage], 31064, true);
+        $treeCostRows = new AIConversationCostRows();
+        $treeCostRows->add($rootCostRow, $childCostRow);
+        $rowsOfConversation = new AIConversationMessages();
+        $rowsOfConversation->add($toolCallMessage);
+        $inspectService->applyCostSplit($header, $treeCostRows, $rowsOfConversation, 31064, true);
 
         self::assertSame(0.089054, $header->modelCallsCostInUSD);
         self::assertSame(0.060304, $header->toolExecutionCostInUSD);
@@ -72,7 +78,7 @@ class AgentConversationTraceCostWidgetsAndBackgroundJobsTest extends UnitTestCas
         self::assertSame(0.198891, $header->treeCostInUSD);
 
         $subAgentHeader = new AgentInspectConversationHeader();
-        $inspectService->applyCostSplit($subAgentHeader, [$rootCostRow, $childCostRow], [], 31065, false);
+        $inspectService->applyCostSplit($subAgentHeader, $treeCostRows, new AIConversationMessages(), 31065, false);
         self::assertSame(0.03, $subAgentHeader->modelCallsCostInUSD);
         self::assertSame(0.01, $subAgentHeader->overheadCostInUSD);
         self::assertSame(0.0, $subAgentHeader->subAgentsCostInUSD);
@@ -89,14 +95,14 @@ class AgentConversationTraceCostWidgetsAndBackgroundJobsTest extends UnitTestCas
         ];
         $conversation = $this->buildConversation();
 
-        $stepsAnswer = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_STEPS))->turns[0]->answerMessages[0];
+        $stepsAnswer = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_STEPS))->getElements()[0]->answerMessages[0];
         self::assertCount(1, $stepsAnswer->widgets);
         self::assertSame('RideCard', $stepsAnswer->widgets[0]->type);
         self::assertSame('Morning ride', $stepsAnswer->widgets[0]->title);
         self::assertSame(2, $stepsAnswer->widgets[0]->messageId);
         self::assertNull($stepsAnswer->widgets[0]->payloadJson);
 
-        $debugAnswer = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->turns[0]->answerMessages[0];
+        $debugAnswer = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->getElements()[0]->answerMessages[0];
         self::assertStringContainsString('"rideId":12', (string)$debugAnswer->widgets[0]->payloadJson);
     }
 
@@ -115,7 +121,7 @@ class AgentConversationTraceCostWidgetsAndBackgroundJobsTest extends UnitTestCas
         $conversation->purposeName = AIConversationPurpose::BACKGROUND_MECHANICAL_OPERATION;
         self::assertTrue($conversation->isToolRunDelegationChild());
 
-        $stepsTurn = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_STEPS))->turns[0];
+        $stepsTurn = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_STEPS))->getElements()[0];
         $jobStep = $stepsTurn->steps[0];
         self::assertSame(AgentTraceStep::KIND_TOOL_CALL, $jobStep->kind);
         self::assertSame('m41.call', $jobStep->stepId);
@@ -126,7 +132,7 @@ class AgentConversationTraceCostWidgetsAndBackgroundJobsTest extends UnitTestCas
         self::assertNull($jobStep->result, 'the result is DEBUG');
         self::assertSame(1, $stepsTurn->toolCallCount);
 
-        $debugStep = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->turns[0]->steps[0];
+        $debugStep = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))->getElements()[0]->steps[0];
         self::assertSame('m41.call', $debugStep->stepId);
         self::assertSame('12 worlds', $debugStep->result, 'the text of the tool response, never its JSON');
         self::assertSame('{"table":"worlds"}', $debugStep->argumentsJson);

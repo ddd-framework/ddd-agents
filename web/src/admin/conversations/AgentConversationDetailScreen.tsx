@@ -290,7 +290,9 @@ const HeaderCards = ({ header, turns, isRunLive, isDebug, locale, formatCost }: 
               ? t("Next step: %step%", { replacements: { step: planProgress.nextItemTitle } })
               : planProgress.doneCount >= planProgress.itemCount
                 ? t("Every step is done.")
-                : (planProgress.title ?? undefined)
+                : planProgress.blockedCount > 0
+                  ? t("{count, plural, one {# step is blocked.} other {# steps are blocked.}}", { count: planProgress.blockedCount })
+                  : (planProgress.title ?? undefined)
         }
       >
         {planProgress !== null ? (

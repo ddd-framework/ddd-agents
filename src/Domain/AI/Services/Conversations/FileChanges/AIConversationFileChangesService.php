@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChange;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChangeDraft;
+use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChangeDrafts;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChanges;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChangeSettings;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -129,7 +130,9 @@ class AIConversationFileChangesService extends EntitiesService
      */
     public function recordFileChange(AgentToolCallProvenance $callProvenance, AIConversationFileChangeDraft $fileChangeDraft): ?AIConversationFileChange
     {
-        return $this->recordFileChanges($callProvenance, [$fileChangeDraft])->first();
+        $fileChangeDrafts = new AIConversationFileChangeDrafts();
+        $fileChangeDrafts->add($fileChangeDraft);
+        return $this->recordFileChanges($callProvenance, $fileChangeDrafts)->first();
     }
 
     /**
@@ -139,15 +142,15 @@ class AIConversationFileChangesService extends EntitiesService
      * and beyond {@see MAX_RECORDED_CHANGES_PER_CALL} the rest is dropped and reported.
      *
      * @param AgentToolCallProvenance $callProvenance the provenance of the call that changed the files
-     * @param AIConversationFileChangeDraft[] $fileChangeDrafts
+     * @param AIConversationFileChangeDrafts $fileChangeDrafts
      * @return AIConversationFileChanges the stored rows
      * @throws DBALException only inside an open claim-fenced write
      */
-    public function recordFileChanges(AgentToolCallProvenance $callProvenance, array $fileChangeDrafts): AIConversationFileChanges
+    public function recordFileChanges(AgentToolCallProvenance $callProvenance, AIConversationFileChangeDrafts $fileChangeDrafts): AIConversationFileChanges
     {
         $recordedFileChanges = AIConversationFileChanges::newInstance();
         try {
-            if ($fileChangeDrafts === [] || !$this->isRecordedForCall($callProvenance)) {
+            if ($fileChangeDrafts->isEmpty() || !$this->isRecordedForCall($callProvenance)) {
                 return $recordedFileChanges;
             }
             $settings = $this->getSettings();
@@ -157,14 +160,11 @@ class AIConversationFileChangesService extends EntitiesService
                     'limit',
                     $callProvenance
                 );
-                $fileChangeDrafts = array_slice($fileChangeDrafts, 0, static::MAX_RECORDED_CHANGES_PER_CALL);
+                $fileChangeDrafts = $fileChangeDrafts->getElementsSlice(0, static::MAX_RECORDED_CHANGES_PER_CALL);
             }
             $writesEveryRowByItself = count($fileChangeDrafts) <= static::MAX_SINGLE_ROW_WRITES_PER_CALL;
             $fileChangesOfMultiRowWrite = [];
-            foreach ($fileChangeDrafts as $fileChangeDraft) {
-                if (!$fileChangeDraft instanceof AIConversationFileChangeDraft) {
-                    continue;
-                }
+            foreach ($fileChangeDrafts->getElements() as $fileChangeDraft) {
                 $fullDiff = null;
                 $fileChange = $this->buildFileChangeFromDraft($callProvenance, $fileChangeDraft, $settings, $fullDiff);
                 if ($fileChange === null) {

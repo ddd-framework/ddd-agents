@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Symfony\Commands\Agents;
 
+use DDD\Domain\AI\Entities\Evals\AgentEvalSelectionLoadFigures;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Messages\LoadedCapability;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCase;
@@ -205,9 +206,8 @@ class AgentEvalSelectionCommand extends AgentEvalConsoleCommand
         }
         $agentEvalCaseRunMeasurement = AgentEvalCaseRunMeasurement::forConversation($conversation, AgentEvalCaseRunMeasurement::measureDurationMsSince($startedAtMicrotime));
         $agentEvalCaseRow = AgentEvalCaseRow::buildForSelectionRun($this->buildRowHeader($expectedSkills, $caseId), $expectedSkills, $agentEvalCaseRunMeasurement, $agentEvalCase->getForbiddenSkillNames());
-        foreach ($this->buildLoadFiguresOfRun($agentEvalCaseRunMeasurement->messagesOfTree, $expectedSkills, (array)$agentEvalCaseRow->getValue('calledTools')) as $loadFigureKey => $loadFigure) {
-            $agentEvalCaseRow->setValue($loadFigureKey, $loadFigure);
-        }
+        $this->buildLoadFiguresOfRun($agentEvalCaseRunMeasurement->messagesOfTree, $expectedSkills, (array)$agentEvalCaseRow->getValue('calledTools'))
+            ->applyToCaseRow($agentEvalCaseRow);
         $this->printCaseLine($output, sprintf(
             '  [%d] %s expected=%s loaded=[%s] first=%s rounds=%d%s — %s',
             $casePosition,
@@ -228,9 +228,9 @@ class AgentEvalSelectionCommand extends AgentEvalConsoleCommand
      * ones, and whether the decision model preloaded anything (it runs only in a persisted conversation).
      *
      * @param string[] $calledToolNames
-     * @return array<string, mixed> firstLoadedSkill, firstLoadedSkillSource, expectedLoadedFirst, loadSkillsRounds, extraSkills, preloadRan
+     * @return AgentEvalSelectionLoadFigures
      */
-    public function buildLoadFiguresOfRun(AIConversationMessages $messagesOfTree, string $expectedSkills, array $calledToolNames): array
+    public function buildLoadFiguresOfRun(AIConversationMessages $messagesOfTree, string $expectedSkills, array $calledToolNames): AgentEvalSelectionLoadFigures
     {
         /** @var AISkillsService $aISkillsService */
         $aISkillsService = DDDService::instance()->getService(AISkillsService::class);
@@ -262,16 +262,16 @@ class AgentEvalSelectionCommand extends AgentEvalConsoleCommand
                 $rootSkillNamesOfExpected[] = (string)$skillName;
             }
         }
-        return [
-            'firstLoadedSkill' => $firstLoadedSkillName,
-            'firstLoadedSkillSource' => $firstLoadedSkillName !== null ? $sourceBySkillName[$firstLoadedSkillName] : null,
-            'expectedLoadedFirst' => $firstLoadedSkillName !== null
-                ? in_array($firstLoadedSkillName, $expectedSkillNames, true)
-                : array_intersect($expectedSkillNames, $baseSkillNames) !== [] || $expectedSkillNames === [AgentEvalCase::EXPECTED_SKILL_NONE],
-            'loadSkillsRounds' => count(array_keys($calledToolNames, 'load_skills', true)),
-            'extraSkills' => array_values(array_diff(array_map('strval', array_keys($sourceBySkillName)), $expectedSkillNames, $baseSkillNames, $rootSkillNamesOfExpected)),
-            'preloadRan' => in_array(LoadedCapability::SOURCE_DECISION_MODEL, $sourceBySkillName, true),
-        ];
+        $loadFigures = new AgentEvalSelectionLoadFigures();
+        $loadFigures->firstLoadedSkill = $firstLoadedSkillName;
+        $loadFigures->firstLoadedSkillSource = $firstLoadedSkillName !== null ? $sourceBySkillName[$firstLoadedSkillName] : null;
+        $loadFigures->expectedLoadedFirst = $firstLoadedSkillName !== null
+            ? in_array($firstLoadedSkillName, $expectedSkillNames, true)
+            : array_intersect($expectedSkillNames, $baseSkillNames) !== [] || $expectedSkillNames === [AgentEvalCase::EXPECTED_SKILL_NONE];
+        $loadFigures->loadSkillsRounds = count(array_keys($calledToolNames, 'load_skills', true));
+        $loadFigures->extraSkills = array_values(array_diff(array_map('strval', array_keys($sourceBySkillName)), $expectedSkillNames, $baseSkillNames, $rootSkillNamesOfExpected));
+        $loadFigures->preloadRan = in_array(LoadedCapability::SOURCE_DECISION_MODEL, $sourceBySkillName, true);
+        return $loadFigures;
     }
 
     /** One options object per case: the run's arms, persistence and model, every write tool refused. */
