@@ -22,6 +22,11 @@ $card-shadow:
   0 $x0_5 $x1 color-mix(in srgb, var(--agents-shadow) 5%, transparent),
   0 $x1 $x3 color-mix(in srgb, var(--agents-shadow) 3%, transparent);
 
+// The shadow of a card on the chat (a widget, a marker, a notice): the host's card edge where it sets one
+// (`--agents-card-shadow`, e.g. a hairline where the chat itself sits on a shadowed window), else THE card shadow.
+// Popovers, tooltips and controls over media keep `$card-shadow`.
+$chat-surface-shadow: var(--agents-card-shadow, #{$card-shadow});
+
 // Muted icon buttons floating over a photo or card edge: a soft halo that keeps them legible on light and dark media.
 $floating-button-shadow:
   0 0 $x0_5 0 color-mix(in srgb, var(--agents-shadow) 8%, transparent),

@@ -7,7 +7,7 @@
 .suggestionCard {
   position: relative;
   border-radius: $card-radius;
-  box-shadow: $card-shadow;
+  box-shadow: $chat-surface-shadow;
   background: linear-gradient(0deg, var(--agents-assistant-400, #00B16D) 0%, var(--agents-assistant-400, #00B16D) 100%);
   backdrop-filter: blur($x1);
   width: 100%;

@@ -7,16 +7,19 @@
   margin: $x2 0;
 }
 
-/* A pill on the chat background: the elevated surface (no border), a round badge carrying the call's state */
+/* A pill on the chat background: the elevated surface (no border), a round badge carrying the call's state. A host
+   tints it through the call-marker roles (README › Design roles); unset, it keeps this look. */
 .markerChip {
   display: inline-flex;
   align-items: center;
   gap: $x1;
-  padding: $x0_5 $x2 $x0_5 $x0_5;
+  min-height: var(--agents-call-marker-height, 0);
+  padding: var(--agents-call-marker-padding, #{$x0_5 $x2 $x0_5 $x0_5});
   border-radius: $x3;
-  background: var(--agents-bg-surface);
-  box-shadow: $card-shadow;
-  color: var(--agents-fg);
+  background: var(--agents-call-marker, var(--agents-bg-surface));
+  box-shadow: var(--agents-call-marker-shadow, #{$chat-surface-shadow});
+  color: var(--agents-call-marker-fg, var(--agents-fg));
+  font-weight: var(--agents-call-marker-weight, inherit);
   white-space: nowrap;
 }
 
@@ -26,8 +29,8 @@
   width: $x3;
   height: $x3;
   border-radius: 50%;
-  background: var(--agents-bg-var);
-  color: var(--agents-fg-light);
+  background: var(--agents-call-marker-icon-bg, var(--agents-bg-var));
+  color: var(--agents-call-marker-icon-fg, var(--agents-fg-light));
 
   svg {
     width: $x1_75;
@@ -36,8 +39,8 @@
   }
 
   .markerChip[data-state="started"] & {
-    background: var(--agents-success-500);
-    color: var(--agents-fg-on-accent);
+    background: var(--agents-call-marker-started-bg, var(--agents-success-500));
+    color: var(--agents-call-marker-started-fg, var(--agents-fg-on-accent));
   }
 
   .markerChip[data-state="notConnected"] &,
@@ -49,7 +52,8 @@
 }
 
 .markerDuration {
-  color: var(--agents-fg-light);
+  color: var(--agents-call-marker-meta, var(--agents-fg-light));
+  font-weight: var(--agents-call-marker-meta-weight, inherit);
   font-variant-numeric: tabular-nums;
 
   span {

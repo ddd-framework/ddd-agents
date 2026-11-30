@@ -11,7 +11,7 @@
   width: fit-content;
   max-width: 100%;
   border-radius: $card-radius;
-  box-shadow: $card-shadow;
+  box-shadow: $chat-surface-shadow;
   background: var(--agents-bg-surface);
 
   &:hover {
@@ -117,7 +117,7 @@
   width: fit-content;
   max-width: 100%;
   border-radius: $card-radius;
-  box-shadow: $card-shadow;
+  box-shadow: $chat-surface-shadow;
   background: var(--agents-bg-surface);
 
   &:hover .richOpenIcon {

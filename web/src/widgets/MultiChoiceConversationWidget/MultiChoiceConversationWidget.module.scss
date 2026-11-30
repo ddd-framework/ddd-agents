@@ -23,14 +23,14 @@
 // the checkbox-role element inside owns click, keyboard focus and the padding.
 .option {
   border-radius: $card-radius;
-  box-shadow: $card-shadow;
+  box-shadow: $chat-surface-shadow;
   background: var(--agents-bg-surface);
 }
 
 // Selected = a light CTA tint plus a hairline inset ring, no border and no padding change.
 .optionSelected {
   background: color-mix(in srgb, var(--agents-fg-cta) 8%, var(--agents-bg-surface));
-  box-shadow: inset 0 0 0 $x0_125 var(--agents-fg-cta), $card-shadow;
+  box-shadow: inset 0 0 0 $x0_125 var(--agents-fg-cta), $chat-surface-shadow;
 }
 
 .optionControl {

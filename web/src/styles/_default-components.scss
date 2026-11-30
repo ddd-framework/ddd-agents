@@ -108,6 +108,25 @@ $agents-widget-text-variants: (
   color: var(--agents-fg);
 }
 
+// Titles and big figures in the host's display face where it sets one (`--agents-font-display`, its weight
+// `--agents-font-display-weight`); else the chat's face at the variant's weight.
+.agents-widget-text--hero,
+.agents-widget-text--headline,
+.agents-widget-text--title,
+.agents-widget-text--gaugeValue {
+  font-family: var(--agents-font-display, inherit);
+}
+
+.agents-widget-text--hero,
+.agents-widget-text--headline,
+.agents-widget-text--gaugeValue {
+  font-weight: var(--agents-font-display-weight, 700);
+}
+
+.agents-widget-text--title {
+  font-weight: var(--agents-font-display-weight, 500);
+}
+
 .agents-widget-text--caption,
 .agents-widget-text--label {
   color: var(--agents-fg-light);
@@ -453,11 +472,16 @@ $agents-icon-line-drawings: (
 }
 
 .agents-button--shimmer {
-  background: linear-gradient(110deg, var(--agents-accent1-500), var(--agents-fg-cta));
-  color: var(--agents-fg-on-cta);
+  // the primary action (send, retry, submit): the host's action fill where it sets one (`--agents-primary-action-bg`,
+  // its text `--agents-primary-action-fg`, its hover `--agents-primary-action-hover-bg`), else the shimmer gradient
+  background: var(--agents-primary-action-bg, linear-gradient(110deg, var(--agents-accent1-500), var(--agents-fg-cta)));
+  color: var(--agents-primary-action-fg, var(--agents-fg-on-cta));
 
   &:hover:not(:disabled) {
-    background: linear-gradient(110deg, var(--agents-fg-cta), var(--agents-accent1-500));
+    background: var(
+      --agents-primary-action-hover-bg,
+      var(--agents-primary-action-bg, linear-gradient(110deg, var(--agents-fg-cta), var(--agents-accent1-500)))
+    );
   }
 }
 

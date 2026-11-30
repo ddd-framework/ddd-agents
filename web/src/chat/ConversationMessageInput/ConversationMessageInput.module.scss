@@ -11,8 +11,15 @@ $collapsed-pill-padding-inline: $x2;
   padding: $x2;
   border-radius: var(--ai-border-radius);
   width: 100%;
-  box-shadow: 0 0 0 var(--ai-border-size) var(--ai-stroke-color);
+  // the composer's edge: the host's (`--agents-composer-edge`, typing `--agents-composer-focus`) where it sets one,
+  // else the band of the chat background
+  box-shadow: 0 0 0 var(--ai-border-size) var(--agents-composer-edge, var(--ai-stroke-color));
   position: relative;
+
+  &:focus-within {
+    box-shadow: 0 0 0 var(--ai-border-size)
+      var(--agents-composer-focus, var(--agents-composer-edge, var(--ai-stroke-color)));
+  }
 }
 
 .aiGlow {
