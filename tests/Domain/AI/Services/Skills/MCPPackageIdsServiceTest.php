@@ -93,6 +93,7 @@ class MCPPackageIdsServiceTest extends TestCase
                 AISkill::AGENT_CONNECTIONS_DOCUMENTS => [AgentConnectionsDocumentsMCPPackage::class],
                 AISkill::AGENT_CONNECTIONS_CHAT => [AgentConnectionsChatMCPPackage::class],
                 AISkill::AGENT_UI => [AgentUIMCPPackage::class, AgentUIWindowMCPPackage::class, AgentUIActionsMCPPackage::class],
+                AISkill::AGENT_WIDGETS => [],
                 AISkill::AGENT_VOICE => [AgentVoiceMCPPackage::class],
                 AISkill::SYSTEM_HEALTH => [SystemHealthMCPPackage::class],
                 AISkill::SYSTEM_ISSUES => [SystemIssuesMCPPackage::class],

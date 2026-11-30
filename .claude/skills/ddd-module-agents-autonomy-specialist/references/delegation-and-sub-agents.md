@@ -33,12 +33,22 @@ tool shares belongs to the tools skill `ddd-module-agents-tools-specialist`.
 | Tool | Offered | Arguments and effect |
 |---|---|---|
 | `delegate` (`DelegateTool`) | every step of a root conversation | `label` (at most `AgentDelegationTask::LABEL_MAX_LENGTH` characters), and either `task` + `skill_names` (an agent task) or `toolName` + `toolArguments` (one tool run, no model). A call that names `toolName` is a tool run; its `task` text is ignored. Or `parallelTasks`: two or more items of that shape, one sub-agent each; the top-level task fields are then not read, one item is the call itself. |
-| `check_delegations` (`CheckDelegationsTool`) | from the first `delegate` row on | no argument: one line per sub-agent, the newest `DelegationStatusReport::RECORDS_IN_FULL_MAX`; `subAgent` (a number or "#3"): every run of that sub-agent, its full result and the child's newest `DelegationStatusReport::DRILL_DOWN_STEPS_MAX` steps |
+| `check_delegations` (`CheckDelegationsTool`) | a follow-up of `delegate` (`AgentMetaToolFollowUps::GROUP_DELEGATION`): from the conversation's first `delegate` row on (loaded, else stored: `AIConversation::hasDelegationHistory()`, so a compacted or cold-started conversation keeps it), never in a child; under append-only it joins through the history (the `call_tool` text block "Tools added now", else an item) and stays | no argument: one line per sub-agent, the newest `DelegationStatusReport::RECORDS_IN_FULL_MAX`; `subAgent` (a number or "#3"): every run of that sub-agent, its full result and the child's newest `DelegationStatusReport::DRILL_DOWN_STEPS_MAX` steps |
 | `message_sub_agent` (`MessageSubAgentTool`) | beside `check_delegations` | `subAgent`, `message` (cut to `MessageSubAgentArguments::MESSAGE_MAX_LENGTH`) — see "Results, messages and continuations" |
-| `wait_for_sub_agents` (`WaitForSubAgentsTool`) | only on a root turn opened by run-end notifications alone while a run that resumes the parent is unfinished | `reason`; a completed call ends the turn without text |
+| `wait_for_sub_agents` (`WaitForSubAgentsTool`) | in every mode only on a root turn opened by run-end notifications alone while a run that resumes the parent is unfinished (under append-only it joins through the history at the first such turn and is never listed on the owner's turn of the `delegate` call); from the first call where the host offers the delegation follow-ups from the start | `reason`; a completed call ends the turn without text |
 
-`wait_for_sub_agents` refuses when the owner wrote during the turn, when the turn was not opened by notifications
-alone, or when no sub-agent still runs; each refusal forces a step without tools so the model answers.
+The follow-ups describe themselves; `delegate`'s own description no longer explains them. A host that wants them from
+the first call sets `offersMetaToolFollowUpsFromTheStart: true` (`config/app/AI/agentModelInputOptions.php`, a purpose's
+`modelInputOptions:`), or overrides `AIConversation::offersMetaToolFollowUpsFromTheStart(string $group)` /
+`unlocksMetaToolFollowUps(string $group)` in its same-path subclass.
+
+A call on a notification turn whose other sub-agents ended while the call was made is no refusal: it is COMPLETED
+with `WaitForSubAgentsTool::ALL_ENDED_MEANWHILE_TEXT` ("every result is in the notifications, the newest follow this
+call — answer the owner now"), does not end the turn (`isTurnEndAnswer()`, `AIConversationMessage::isTurnEndWithoutTextCall()`)
+and forces the tool-less answer step (or names a declared next step).
+
+`wait_for_sub_agents` refuses when the owner wrote during the turn (forcing a step without tools) or when the turn was
+not opened by notifications alone (the answer names the next move: answer, saying what still runs).
 `message_sub_agent` refuses inside a sub-agent and refuses the same message to the same sub-agent twice in a turn.
 
 ## Parallel tasks of one call

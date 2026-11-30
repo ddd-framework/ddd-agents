@@ -142,33 +142,25 @@ class DelegateTool extends ValueObject implements AgentSeededPlanRefusingMetaToo
             'type' => 'function',
             'function' => [
                 'name' => self::NAME,
-                'description' => 'Start a sub-agent for ONE self-contained task — or several sub-agents together with '
-                    . '`parallelTasks`. A sub-agent runs in its own context (it cannot see this conversation — put everything it '
-                    . 'needs in its task), cannot delegate further and returns only its result. To run several sub-agents in '
-                    . 'PARALLEL, make ONE delegate call whose `parallelTasks` holds one item per sub-agent. The call answers at '
-                    . 'once with the number (#N) of each sub-agent it started; each result arrives later as its own notification '
-                    . 'when that sub-agent ends. Meanwhile do the work that does not need them; with nothing left, answer with '
-                    . 'what you have and say in ONE sentence what is still running — never an empty answer, never a result that '
-                    . 'has not arrived. check_delegations shows what your sub-agents are doing; message_sub_agent sends one of '
-                    . 'them a message (a running one reads it at its next step, a finished one continues with it). A sub-agent '
-                    . 'takes EITHER `task` (with `skill_names`) for agent work, OR `toolName` + `toolArguments` to run ONE call '
-                    . 'of a tool offered to you in the background (a sub-agent that names `toolName` runs exactly that tool '
-                    . 'call; a `task` text beside it is not read) — stated at the top level for one sub-agent, or per item of '
-                    . '`parallelTasks`. Delegate for parallel or long work; a single quick lookup, a dependent step or data you '
-                    . 'need raw is faster inline.',
+                'description' => 'Start a sub-agent for ONE self-contained task, or several at once: ONE call whose '
+                    . '`parallelTasks` holds one item per sub-agent. A sub-agent cannot see this conversation (put everything it '
+                    . 'needs in its task), cannot delegate and returns only its result. It takes EITHER `task` + `skill_names` '
+                    . '(agent work) OR `toolName` + `toolArguments` (one call of a tool offered to you, run in the background). '
+                    . 'The call answers at once with each sub-agent\'s number (#N); each result arrives later as its own '
+                    . 'notification. Meanwhile do the work that does not need them, or answer with what you have and say in one '
+                    . 'sentence what is still running — never an empty answer, never a result that has not arrived. For parallel '
+                    . 'or long work; a quick lookup, a dependent step or data you need raw is faster inline.',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
                         DelegateToolArguments::PARALLEL_TASKS_ARGUMENT => [
                             'type' => 'array',
-                            'description' => 'Several sub-agents started together by this ONE call: one item per sub-agent, '
-                                . 'each with its own `label` and EITHER `task` + `skill_names` OR `toolName` + `toolArguments`. '
-                                . 'Every item is self-contained: a sub-agent sees neither this conversation nor the other items. '
-                                . 'With `parallelTasks`, the top-level `label`, `task`, `skill_names`, `toolName` and '
-                                . '`toolArguments` are not read.',
+                            'description' => 'Several sub-agents in this ONE call, one self-contained item each (the same '
+                                . 'properties as one task; `skill_names` from the top-level list). With it, the top-level task '
+                                . 'properties are not read.',
                             'items' => [
                                 'type' => 'object',
-                                'properties' => $taskProperties,
+                                'properties' => $this->buildTaskProperties([]),
                             ],
                         ],
                     ] + $taskProperties,
@@ -179,35 +171,36 @@ class DelegateTool extends ValueObject implements AgentSeededPlanRefusingMetaToo
     }
 
     /**
-     * The properties of one task — the call's own and each item's of `parallelTasks`.
+     * The properties of one task — the call's own and each item's of `parallelTasks`. The skill enum rides the call's
+     * own `skill_names` only (`$names` empty: an item's `skill_names` names the same skills without repeating the enum).
      *
      * @param string[] $names the skill names of the catalog
      * @return array<string, mixed>
      */
     protected function buildTaskProperties(array $names): array
     {
+        $skillNamesItems = $names === [] ? ['type' => 'string'] : ['type' => 'string', 'enum' => $names];
         return [
             'label' => [
                 'type' => 'string',
-                'description' => 'A short name for the sub-agent (at most 40 characters), shown with its number.',
+                'description' => 'A short name, at most 40 characters.',
             ],
             'task' => [
                 'type' => 'string',
-                'description' => 'The self-contained task of an agent sub-agent (include all context it needs).',
+                'description' => 'The self-contained task, with all context it needs.',
             ],
             'skill_names' => [
                 'type' => 'array',
-                'items' => ['type' => 'string', 'enum' => $names],
-                'description' => 'Skill names to preload in the agent sub-agent. It starts with NONE of your '
-                    . 'loaded skills — name what the task needs, or it has no work tools.',
+                'items' => $skillNamesItems,
+                'description' => 'The skills the sub-agent preloads; it starts with none of yours.',
             ],
             'toolName' => [
                 'type' => 'string',
-                'description' => 'Instead of a task: the ONE tool the sub-agent calls (a tool offered to you now).',
+                'description' => 'Instead of a task: the ONE tool to call (offered to you now).',
             ],
             'toolArguments' => [
                 'type' => 'string',
-                'description' => 'With toolName: the tool\'s arguments as a JSON object, e.g. {"url": "https://example.com"}.',
+                'description' => 'With toolName: its arguments as a JSON object text, e.g. {"url": "https://example.com"}.',
             ],
         ];
     }

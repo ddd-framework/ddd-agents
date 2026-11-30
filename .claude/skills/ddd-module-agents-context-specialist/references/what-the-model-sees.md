@@ -182,7 +182,8 @@ The decision and guard prompts belong to the decisions-and-guards skill.
 
 Placeholders of the package's `Agentic.md` (ten): `{%AGENT_NAME%}`, `{%PRODUCT_NAME%}`,
 `{%PRODUCT_OPERATOR_SECTION%}`, `{%OWNER_ADDRESSING%}`, `{%AGENT_CHARACTER%}`, `{%AGENT_SPACE_CONTEXT%}`,
-`{%AGENT_SPACE_ID%}`, `{%TASK_PLAN_TRIGGER%}`, `{%STATE_NOTES_RULE%}`, `{%COMPOSED_VIEW_KIT%}`. The parameters
+`{%AGENT_SPACE_ID%}`, `{%TASK_PLAN_TRIGGER%}`, `{%STATE_NOTES_RULE%}`, `{%DIRECTLY_WRITTEN_WIDGETS%}` (the kit's
+`{%COMPOSED_VIEW_KIT%}` sits in the skill `Agent.Widgets`; a host prompt may still carry it). The parameters
 `USER_LANGUAGE` and `USER_LANGUAGE_CODE` are set as well (`AgentSpacesService::applyAgentSpacePromptParameters()`) and
 may be used by a host's own `Agentic.md`; the package file does not use them. None of them is a moment: the base prompt carries no clock. A host prompt keeps
 `{%AGENT_SPACE_CONTEXT%}` and `{%OWNER_ADDRESSING%}` (filled per state epoch) and the `[surface=…]` section markers.
@@ -209,10 +210,21 @@ configuration does, so the cached prefix holds.
 - **Meta tools** (`AgentOfferedTools::buildFor()`, inputs on `AgentOfferedToolsInputs`): `offersDelegationTools`,
   `offersTaskPlanTools`, `offersAskOwner`, `offersFindWidgets`. A switch only takes tools away; where the loop would
   not offer a tool anyway, nothing changes.
-- **Widgets:** `teachesWidgets: false` leaves out the section `## [surface=screen] Widgets`
-  (`AgentModelInputOptions::BASE_PROMPT_SECTION_WIDGETS`) with its `{%COMPOSED_VIEW_KIT%}`
-  (`AgentModelInput::$teachesWidgets`, `teachesComposedViewKit()`), and `findWidgets` is not offered
-  (`offersFindWidgetsWithWidgetsTaught()`).
+- **Widgets:** the base prompt's `## [surface=screen] Widgets` section is the core (that widgets exist, when a widget
+  beats text, where a widget comes from) plus `{%DIRECTLY_WRITTEN_WIDGETS%}` (the widgets written without a skill,
+  `ComposedViewKitSpec::buildDirectlyWrittenWidgetsSection()`). The `ComposedView` kit and the full rules ride the
+  instructions-only skill `Agent.Widgets` (`AISkill::AGENT_WIDGETS`, bound with `[]`): its body carries
+  `{%COMPOSED_VIEW_KIT%}`, filled per model call by `AgentModelInput::fillWidgetKitPlaceholdersOf()` (system content and
+  appended items alike; removed where the kit is not taught). `findWidgets` loads it when it leaves a composition
+  (`AgentToolCallDispatchService::findWidgetKitSkillNameToLoad()`, override point). A host prompt that still carries
+  only `{%COMPOSED_VIEW_KIT%}` gets kit and direct widgets there, as before. `teachesWidgets: false` leaves out the
+  section (`AgentModelInputOptions::BASE_PROMPT_SECTION_WIDGETS`, `AgentModelInput::$teachesWidgets`,
+  `teachesComposedViewKit()`), and `findWidgets` is not offered (`offersFindWidgetsWithWidgetsTaught()`); such a host
+  also drops `Agent.Widgets` from its binding.
+- **Follow-up meta tools:** `offersMetaToolFollowUpsFromTheStart` (default false). False: `check_delegations`,
+  `message_sub_agent`, `wait_for_sub_agents` join after the first `delegate`, `set_task_status` and `get_task_plans` after
+  the first plan (`AgentMetaToolFollowUps`, `AIConversation::unlocksMetaToolFollowUps()`), through the history under
+  append-only. True: from the first call, top-level. Per group: override `AIConversation::offersMetaToolFollowUpsFromTheStart()`.
 - **Sections by name:** `droppedBasePromptSections` (`AgentModelInput::$droppedBasePromptSections`, applied by
   `AgentBasePromptSections::dropSections()` before the surface render). A section runs from its `## ` heading to the
   next `## ` heading outside a code fence; it is left out whole, every other byte stays. `findSectionHeadings()` lists

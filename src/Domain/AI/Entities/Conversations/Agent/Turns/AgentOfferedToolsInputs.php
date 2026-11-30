@@ -18,12 +18,25 @@ class AgentOfferedToolsInputs extends ValueObject
     /** Sub-threads are allowed (an orchestrator, not a delegation child): `delegate` is offered. */
     public bool $allowThreads = true;
 
-    /** The conversation has a `delegate` row: `check_delegations` and `message_sub_agent` are offered from then on (only with sub-threads). */
+    /**
+     * The conversation unlocked the delegation follow-ups ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaToolFollowUps::GROUP_DELEGATION}:
+     * it has delegated — a `delegate` row, loaded or stored — or the host offers them from the start): `check_delegations`,
+     * `message_sub_agent` and `wait_for_sub_agents` are offered from then on (only with sub-threads). The name stays
+     * because applications set the property.
+     */
     public bool $hasDelegateCall = false;
 
     /**
-     * `wait_for_sub_agents` is offered: a root conversation, a turn opened by sub-agent notifications
-     * only, and a sub-agent with an unfinished run at the loop's start.
+     * The conversation unlocked the task-plan follow-ups ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaToolFollowUps::GROUP_TASK_PLAN}:
+     * it holds or held a task plan, its purpose seeds one, or the host offers them from the start): `set_task_status` is
+     * offered from then on, `get_task_plans` under its own condition as well.
+     */
+    public bool $hasTaskPlan = false;
+
+    /**
+     * `wait_for_sub_agents` is offered although the conversation offers the delegation follow-ups only on such turns: a root
+     * conversation, a turn opened by sub-agent notifications only, and a sub-agent with an unfinished run at the loop's
+     * start. With {@see $hasDelegateCall} and the conditional meta tools offered from the start it is offered anyway.
      */
     public bool $offersWaitForSubAgents = false;
 
@@ -109,9 +122,11 @@ class AgentOfferedToolsInputs extends ValueObject
     public ?ToolDefinitions $appendOnlyReachableToolDefinitions = null;
 
     /**
-     * The conditional meta tools (`check_delegations`, `message_sub_agent`, `get_task_plans`, an e-mail
-     * run's `send_owner_report` after its delivery) are offered from the start, so the top-level `tools` never change for
-     * them; a call outside the condition gets its existing answer with a next move.
+     * The conditional meta tools whose condition is no follow-up group (`get_task_plans` beside the finished plans, an
+     * e-mail run's `send_owner_report` after its delivery) are offered from the start, so the top-level `tools` never
+     * change for them; a call outside the condition gets its existing answer with a next move. The follow-ups of an
+     * opening meta tool ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaToolFollowUps}) wait for
+     * their group ({@see $hasDelegateCall}, {@see $hasTaskPlan}) also then: they join through the history.
      */
     public bool $offersConditionalMetaToolsFromTheStart = false;
 

@@ -247,7 +247,9 @@ class AISkillsService extends Service
         $skill->isBaseSkill = !$skill->isSubSkill && in_array($skillName, $this->getConfiguredBaseSkillNames(), true);
         if ($skill->isBaseSkill) {
             $skill->nonEvictable = true;
-            // the sub-skills the base skill's own preload pass asks over (no hierarchy edge, see AISkill)
+        }
+        if (!$skill->isSubSkill) {
+            // the sub-skills the root's own candidate pass asks over once it is loaded (no hierarchy edge, see AISkill)
             $skill->baseSubSkillCandidateNames = array_values(array_unique(array_map('strval', (array)($frontmatter['baseSubSkillCandidateNames'] ?? []))));
         }
         // A placeholder skill (frontmatter): no catalog line, loaded when an earlier tool picture's placeholder is in view

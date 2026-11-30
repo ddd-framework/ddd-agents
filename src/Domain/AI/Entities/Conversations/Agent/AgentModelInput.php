@@ -751,19 +751,42 @@ class AgentModelInput extends ValueObject
         // the sections the host's or the purpose's options leave out, before anything else reads the text (no name: unchanged)
         $basePrompt = AgentBasePromptSections::dropSections($this->fillStateDeliveryPlaceholdersOf($this->systemPrompt), $this->droppedBasePromptSections);
         $basePrompt = AISkillSections::renderSurfaceSectionsOf($basePrompt, $this->isOwnerOnThePhoneLine());
+        return $this->fillWidgetKitPlaceholdersOf($basePrompt);
+    }
+
+    /**
+     * `$text` (the base prompt, or the instructions of a loaded skill — the kit rides the skill `Agent.Widgets`) with
+     * its generated widget parts filled in where the kit is taught ({@see teachesComposedViewKit()}), else removed:
+     * `{%COMPOSED_VIEW_KIT%}` → the `ComposedView` kit, `{%DIRECTLY_WRITTEN_WIDGETS%}` → the widgets written without a
+     * skill. While the base prompt carries the second placeholder, the kit leaves those widgets out (they are in the base
+     * prompt already); a host prompt with the kit placeholder only gets both in the kit, as before. Stable per
+     * conversation — the prompt-cache prefix holds.
+     */
+    public function fillWidgetKitPlaceholdersOf(string $text): string
+    {
         $kitPlaceholder = '{%' . ComposedViewKitSpec::PROMPT_PARAMETER_NAME . '%}';
-        if (!str_contains($basePrompt, $kitPlaceholder)) {
-            return $basePrompt;
+        $directlyWrittenWidgetsPlaceholder = '{%' . ComposedViewKitSpec::DIRECTLY_WRITTEN_WIDGETS_PROMPT_PARAMETER_NAME . '%}';
+        $carriesKitPlaceholder = str_contains($text, $kitPlaceholder);
+        $carriesDirectlyWrittenWidgetsPlaceholder = str_contains($text, $directlyWrittenWidgetsPlaceholder);
+        if (!$carriesKitPlaceholder && !$carriesDirectlyWrittenWidgetsPlaceholder) {
+            return $text;
         }
         $composedViewKitSection = '';
+        $directlyWrittenWidgetsSection = '';
         if ($this->teachesComposedViewKit()) {
             try {
-                $composedViewKitSection = ComposedViewKitSpec::build($this->writesEmailReport);
+                if ($carriesKitPlaceholder) {
+                    $basePromptListsDirectlyWrittenWidgets = str_contains($this->systemPrompt, $directlyWrittenWidgetsPlaceholder);
+                    $composedViewKitSection = ComposedViewKitSpec::build($this->writesEmailReport, !$basePromptListsDirectlyWrittenWidgets);
+                }
+                if ($carriesDirectlyWrittenWidgetsPlaceholder) {
+                    $directlyWrittenWidgetsSection = ComposedViewKitSpec::buildDirectlyWrittenWidgetsSection($this->writesEmailReport);
+                }
             } catch (Throwable) {
                 // a registry that fails to build costs only the generated part; the rules of the Widgets section still ship
             }
         }
-        return str_replace($kitPlaceholder, $composedViewKitSection, $basePrompt);
+        return str_replace([$kitPlaceholder, $directlyWrittenWidgetsPlaceholder], [$composedViewKitSection, $directlyWrittenWidgetsSection], $text);
     }
 
     /**
@@ -969,7 +992,7 @@ class AgentModelInput extends ValueObject
         // ride the appended `# Situation` entry, so a situation change never leaves a stale section in the system
         // content); the trace names the sections in effect for this call — the cumulative skills under its variants.
         // Option b renders them for the epoch's situation; the skills appended inside the epoch carry the same sections.
-        $skillInstructions = ($appendsSituationSections
+        $skillInstructions = $this->fillWidgetKitPlaceholdersOf(($appendsSituationSections
             ? $systemAISkills?->getInstructionsWithoutConditionalSections(
                 $this->featureFlags,
                 $this->accountRights,
@@ -980,7 +1003,7 @@ class AgentModelInput extends ValueObject
                 $this->accountRights,
                 $listsSubSkillsUnderLoadedParent ? $this->offeredSkillCatalog : null,
                 $systemVariants
-            )) ?? '';
+            )) ?? '');
         $this->renderedSkillSectionIds = $appendsSituationSections
             ? array_merge($directiveSectionIds, $this->loadedAISkills?->getRenderedSectionIds($this->variants) ?? [])
             : array_merge($directiveSectionIds, ($this->prefixEpoch !== null ? $this->loadedAISkills : $systemAISkills)?->getRenderedSectionIds($systemVariants) ?? []);

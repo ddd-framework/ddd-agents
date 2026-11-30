@@ -15,7 +15,10 @@ declare(strict_types=1);
  * kit (false also takes `findWidgets` away). `droppedBasePromptSections`: headings of base prompt sections left out
  * whole. `dropsMemorySectionWithoutMemoryTool`: leave out the memory section while no reachable tool writes agent
  * memory. `offersReachableToolsFromTheFirstCall`: false = under append-only loading the tools of a skill arrive with
- * its load, also below `appendOnlyReachableToolSetCeilingTokens`.
+ * its load, also below `appendOnlyReachableToolSetCeilingTokens`. `offersMetaToolFollowUpsFromTheStart`: true = the
+ * follow-up tools of `delegate` (`check_delegations`, `message_sub_agent`, `wait_for_sub_agents`) and of the first task
+ * plan (`set_task_status`, `get_task_plans`) are offered from the first call; false (default) = they join once the
+ * conversation delegated or has a plan, and stay.
  */
 return [
     'offersDelegationTools' => true,
@@ -26,4 +29,5 @@ return [
     'droppedBasePromptSections' => [],
     'dropsMemorySectionWithoutMemoryTool' => false,
     'offersReachableToolsFromTheFirstCall' => true,
+    'offersMetaToolFollowUpsFromTheStart' => false,
 ];

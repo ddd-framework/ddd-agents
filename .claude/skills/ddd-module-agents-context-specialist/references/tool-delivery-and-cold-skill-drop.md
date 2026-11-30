@@ -21,12 +21,15 @@ arms: `--tool-delivery`, `--drop-cold-skills-at-rebase` (`ContextRetentionSettin
 
 ## 2. `callTool` / `callToolJsonSchema`
 
-- The top-level `tools` are the meta tools (the conditional ones from the first call) plus ONE fixed tool
+- The top-level `tools` are the meta tools (the conditional ones from the first call — the follow-ups of `delegate` and
+  of the first plan excepted: they join the text block below once their group opens, `AgentMetaToolFollowUps`) plus ONE fixed tool
   `call_tool(name, arguments)`, last. They are the same bytes for the whole conversation; the reachable tool set never
   goes top-level.
 - A loaded skill's tools are listed as text in the developer message of the load, before the skill instructions:
   `# Tools added now — call each one through call_tool`, then per tool its name, description and arguments — a compact
-  signature (`callTool`) or the JSON schema (`callToolJsonSchema`). No `additional_tools` item is sent.
+  signature (`callTool`) or the JSON schema (`callToolJsonSchema`). No `additional_tools` item is sent. The same block
+  carries the follow-up meta tools when their group opens (called through `call_tool` like any listed tool; the dispatch
+  answers them by name); a later state epoch lists them again instead of carrying them top-level.
 - The model's `call_tool` call is unwrapped right after the answer (`AgentCallToolDelivery::unwrapCall()`,
   `ToolCall::$deliveredThroughCallTool`). Dispatch, guards, stored rows, traces and eval reports read the real tool
   name; the history sends the call back as the `call_tool` call the model wrote.

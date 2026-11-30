@@ -376,10 +376,8 @@ class AISkillFilesLintService extends Service
 
     /**
      * The problems of a skill file's `baseSubSkillCandidateNames` ({@see AISkill::$baseSubSkillCandidateNames}): set on a
-     * sub-skill (a base skill is a root), or an entry that resolves to no skill file, is a root, or is a base skill.
-     * Which roots are base skills is host config (`AI.baseSkills`, the package's default is none), so a package skill
-     * carrying the key for the hosts that make it a base skill is no problem; on a root that is not a base skill the key
-     * is read by nothing ({@see findBaseSkillProblems()} checks the entries of the configured base skills again).
+     * sub-skill (only a root carries it), or an entry that resolves to no skill file, is a root, or is a base skill. Every
+     * root reads the key ({@see findBaseSkillProblems()} checks the entries of every bound root against the binding).
      *
      * @param array<string, mixed> $frontmatter
      * @return string[]
@@ -388,7 +386,7 @@ class AISkillFilesLintService extends Service
     {
         $problems = [];
         if (array_key_exists('subSkillOf', $frontmatter) || ($frontmatter['isSubSkill'] ?? false) === true) {
-            $problems[] = "$skillFile: 'baseSubSkillCandidateNames' on a sub-skill (only a base skill, a root, carries it)";
+            $problems[] = "$skillFile: 'baseSubSkillCandidateNames' on a sub-skill (only a root carries it)";
         }
         foreach ((array)$frontmatter['baseSubSkillCandidateNames'] as $candidateName) {
             if (!is_string($candidateName)) {
@@ -483,7 +481,8 @@ class AISkillFilesLintService extends Service
     /**
      * The problems of the base skills (`AI.baseSkills`): a configured name that is no registered skill or is a
      * sub-skill (it would never be loaded), and a package of a base skill that another skill binds as well (its tools
-     * are loaded in every conversation already).
+     * are loaded in every conversation already); and of every bound root's sub-skill candidates: a bound candidate that
+     * is no sub-skill.
      *
      * @param array<string, string[]> $packageClassesBySkillName the effective binding
      * @param AISkillsService|null $aISkillsService the skills service to read (default: the container's)
@@ -518,6 +517,18 @@ class AISkillFilesLintService extends Service
             }
             foreach ($packageClassesBySkillName[$configuredBaseSkillName] as $packageClass) {
                 $baseSkillNamesByPackageClass[$packageClass] = $configuredBaseSkillName;
+            }
+        }
+        // every other bound root reads its candidates too (its candidate pass once it is loaded)
+        foreach (array_keys($packageClassesBySkillName) as $boundSkillName) {
+            $boundSkill = in_array($boundSkillName, $aISkillsService->getConfiguredBaseSkillNames(), true) ? null : $aISkillsService->getAISkillByName((string)$boundSkillName);
+            if ($boundSkill === null || $boundSkill->isSubSkill) {
+                continue;
+            }
+            foreach ($boundSkill->baseSubSkillCandidateNames as $candidateName) {
+                if (isset($packageClassesBySkillName[$candidateName]) && !($aISkillsService->getAISkillByName($candidateName)?->isSubSkill ?? false)) {
+                    $problems[] = "root '$boundSkillName': sub-skill candidate '$candidateName' is no sub-skill in this binding";
+                }
             }
         }
         foreach ($packageClassesBySkillName as $skillName => $packageClasses) {

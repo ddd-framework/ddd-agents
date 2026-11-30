@@ -29,7 +29,7 @@ class TaskPlanOwnerOrderedStopTest extends UnitTestCase
         );
     }
 
-    public function testThePlanHeaderAndTheTickToolCarryTheSentence(): void
+    public function testThePlanHeaderCarriesTheSentenceAndTheTickToolPointsToIt(): void
     {
         $item = new TaskPlanItem();
         $item->text = 'Publish the opening hours';
@@ -44,6 +44,8 @@ class TaskPlanOwnerOrderedStopTest extends UnitTestCase
         self::assertStringEndsWith(self::OWNER_ORDERED_STOP_SENTENCE, $planHeader);
 
         $setTaskStatusDescription = (string)(SetTaskStatusTool::create()->toOpenAiToolSchema()['function']['description'] ?? '');
-        self::assertStringContainsString(self::OWNER_ORDERED_STOP_SENTENCE, $setTaskStatusDescription);
+        // the tick tool is offered only while a plan exists, and the plan header carries the rules in every call
+        self::assertStringNotContainsString(self::OWNER_ORDERED_STOP_SENTENCE, $setTaskStatusDescription);
+        self::assertStringContainsString('by the tick rules that stand with the plan', $setTaskStatusDescription);
     }
 }

@@ -44,6 +44,7 @@ class AgentModelInputOptions extends ValueObject
         'teachesWidgets',
         'dropsMemorySectionWithoutMemoryTool',
         'offersReachableToolsFromTheFirstCall',
+        'offersMetaToolFollowUpsFromTheStart',
     ];
 
     /**
@@ -85,6 +86,15 @@ class AgentModelInputOptions extends ValueObject
      * loaded (an `additional_tools` item per load), as above the ceiling.
      */
     public bool $offersReachableToolsFromTheFirstCall = true;
+
+    /**
+     * @var bool The follow-up tools of the opening meta tools ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaToolFollowUps}:
+     * `check_delegations`, `message_sub_agent`, `wait_for_sub_agents` after `delegate`; `set_task_status`,
+     * `get_task_plans` after the first task plan) are offered from the first call, top-level, as they used to be. False (the
+     * default): they join once the conversation used the opening tool, and stay. A host that needs one group from the
+     * start overrides {@see \DDD\Domain\AI\Entities\Conversations\AIConversation::offersMetaToolFollowUpsFromTheStart()}.
+     */
+    public bool $offersMetaToolFollowUpsFromTheStart = false;
 
     /**
      * The options of a conversation: the host's configuration, then what its purpose's `modelInputOptions:` map names.

@@ -79,11 +79,19 @@ class AgentPrefixEpoch
     public ?AISkills $situationChangeBaseAISkills = null;
 
     /**
-     * @var string[] The conditional meta tools ({@see AgentAppendOnlyCall::CONDITIONAL_META_TOOL_NAMES})
-     *      the rows between the cover epoch's start and a later state epoch start appended — rows of the history still
+     * @var string[] The conditional meta tools ({@see AgentAppendOnlyCall::CONDITIONAL_META_TOOL_NAMES}) and the
+     *      follow-up tools ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaToolFollowUps}) the rows between the cover epoch's start and a later state epoch start appended — rows of the history still
      *      call them, so the epoch's first call appends them again, also when their condition has ended. [] otherwise.
      */
     public array $carriedConditionalMetaToolNames = [];
+
+    /**
+     * @var string[] The follow-up tools of an opening meta tool
+     *      ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaToolFollowUps}) this conversation offers
+     *      from the start ({@see \DDD\Domain\AI\Entities\Conversations\AIConversation::offersMetaToolFollowUpsFromTheStart()}):
+     *      they keep their top-level place. Every other follow-up joins through the history once its group is unlocked.
+     */
+    public array $metaToolFollowUpNamesFromTheStart = [];
 
     /**
      * @var string How a loaded skill's tools reach the model in this conversation
@@ -123,12 +131,21 @@ class AgentPrefixEpoch
                 continue;
             }
             foreach ($contextMessage->requestSnapshot->appendedToolNames ?? [] as $appendedToolName) {
-                if (in_array($appendedToolName, AgentAppendOnlyCall::CONDITIONAL_META_TOOL_NAMES, true) && !in_array($appendedToolName, $conditionalMetaToolNames, true)) {
+                $joinsTheHistory = in_array($appendedToolName, AgentAppendOnlyCall::CONDITIONAL_META_TOOL_NAMES, true)
+                    || \DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaToolFollowUps::isFollowUpToolName((string)$appendedToolName);
+                if ($joinsTheHistory && !in_array($appendedToolName, $conditionalMetaToolNames, true)) {
                     $conditionalMetaToolNames[] = (string)$appendedToolName;
                 }
             }
         }
         return $conditionalMetaToolNames;
+    }
+
+    /** Whether `$toolName` is a follow-up tool that joins through the history instead of the top-level tools. */
+    public function joinsFollowUpToolThroughTheHistory(string $toolName): bool
+    {
+        return \DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaToolFollowUps::isFollowUpToolName($toolName)
+            && !in_array($toolName, $this->metaToolFollowUpNamesFromTheStart, true);
     }
 
     /** Whether the epoch carries the purpose's whole reachable domain tool set top-level. */

@@ -22,5 +22,6 @@ return [
     AISkill::AGENT_TASK_RUN_REPORTS => [AgentTaskRunReportsMCPPackage::class],
     AISkill::AGENT_MEMORY => [AgentMemoryMCPPackage::class], // offered only while AI.agentMemory.enabled is on
     AISkill::AGENT_IMAGES => [AgentImagesMCPPackage::class], // offered only while the picture store and its retention are on
+    AISkill::AGENT_WIDGETS => [], // the widget kit (instructions only); the base prompt's Widgets section names it
     '{{SKILL_NAME}}' => [{{PACKAGE_FQCN}}::class],
 ];

@@ -277,10 +277,10 @@ class OfferedSkillCatalog extends ValueObject
     }
 
     /**
-     * The answer set of a BASE skill's own preload pass: its {@see AISkill::$baseSubSkillCandidateNames} that are
-     * offered, not loaded and not vision-locked. A candidate is offered only while its root is loaded or assumed loaded,
-     * so the caller builds this catalog with the candidates' roots assumed ({@see getOfferedRootSkillNamesListing()}).
-     * Empty for a skill that is no offered base skill.
+     * The answer set of a root's candidate pass: its {@see AISkill::$baseSubSkillCandidateNames} that are offered, not
+     * loaded and not vision-locked. A candidate is offered only while its root is loaded or assumed loaded, so the
+     * caller builds this catalog with the candidates' roots assumed ({@see getOfferedRootSkillNamesListing()}). Empty for
+     * a skill that is not offered or carries no candidates.
      *
      * @return string[]
      */
@@ -288,7 +288,7 @@ class OfferedSkillCatalog extends ValueObject
     {
         foreach ($this->skills->getElements() as $aiSkill) {
             if ((string) $aiSkill->name === $baseSkillName) {
-                if (!$aiSkill->isBaseSkill || $aiSkill->baseSubSkillCandidateNames === []) {
+                if ($aiSkill->isSubSkill || $aiSkill->baseSubSkillCandidateNames === []) {
                     return [];
                 }
                 return array_values(array_diff(array_intersect($aiSkill->baseSubSkillCandidateNames, $this->getSkillNames()), $this->alreadyLoadedSkillNames, $this->visionLockedSkillNames));

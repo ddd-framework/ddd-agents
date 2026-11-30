@@ -51,6 +51,12 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
     /** The start of the answer to a call refused because no sub-agent runs any more. */
     public const string REFUSAL_TEXT_NO_SUB_AGENT_RUNNING = 'Not done: no sub-agent is running any more';
 
+    /**
+     * The start of the answer to a call on a notification turn whose other sub-agents ended while the call was made (their
+     * notifications follow the call): no refusal — the call was right when it was made; the next step answers the owner.
+     */
+    public const string ALL_ENDED_MEANWHILE_TEXT = 'Every sub-agent has ended meanwhile';
+
     /** @var string[] The start of each refusal answer by its reason: what {@see findRefusalReasonOfResultText()} reads back */
     public const array REFUSAL_TEXT_BY_REASON = [
         self::REFUSAL_REASON_OWNER_WROTE_DURING_TURN => self::REFUSAL_TEXT_OWNER_WROTE_DURING_TURN,
@@ -96,15 +102,17 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
                 . 'the owner — answer them now (say in ONE sentence what is still running).'
             );
         }
+        // the turn's notifications said another sub-agent still ran, and it ended while this call was made: the call was
+        // right, so it is no refusal — the turn goes on (it does not end, see afterStep()) and the next step answers
         if (!$hasUnfinishedSubAgentRun && $declaredNextStep !== null) {
             // the requesting tool named what comes next (a research run's close, a build's rebuild): that step may need a
             // tool, so it is named and no tool-less answer is forced (a research root wrote its summary instead of closing
             // the research)
-            return AgentMetaToolCallAnswer::failed(self::REFUSAL_TEXT_NO_SUB_AGENT_RUNNING . ' — every result is in the notifications above. ' . $declaredNextStep);
+            return AgentMetaToolCallAnswer::completed(self::ALL_ENDED_MEANWHILE_TEXT . ' — every result is in the notifications (the newest follow this call). ' . $declaredNextStep);
         }
         if (!$hasUnfinishedSubAgentRun) {
-            return AgentMetaToolCallAnswer::failed(
-                self::REFUSAL_TEXT_NO_SUB_AGENT_RUNNING . ' — every result is in the notifications above. Answer the owner now.'
+            return AgentMetaToolCallAnswer::completed(
+                self::ALL_ENDED_MEANWHILE_TEXT . ' — every result is in the notifications (the newest follow this call). Do not wait: answer the owner now with every result.'
             )->withToolLessAnswerStep();
         }
         return AgentMetaToolCallAnswer::completed(self::buildWaitingText($unfinishedSubAgentRecords));
@@ -152,10 +160,18 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
             . ' — each one\'s end arrives as a notification.';
     }
 
-    /** A completed call ends the turn after its step; a refused one changes nothing. */
+    /** A completed call that waits ends the turn after its step; one answered "every sub-agent has ended" and a refused one change nothing. */
     public static function afterStep(ToolCall $toolCall): ?AgentAfterStepRequest
     {
-        return ($toolCall->status ?? null) === AIConversationMessage::STATUS_COMPLETED ? AgentAfterStepRequest::endTurnWithoutText() : null;
+        return ($toolCall->status ?? null) === AIConversationMessage::STATUS_COMPLETED && self::isTurnEndAnswer((string)($toolCall->result ?? ''))
+            ? AgentAfterStepRequest::endTurnWithoutText()
+            : null;
+    }
+
+    /** Whether a COMPLETED call's answer ended the turn: every one but "every sub-agent has ended meanwhile". Pure. */
+    public static function isTurnEndAnswer(string $resultText): bool
+    {
+        return !str_starts_with(ltrim($resultText), self::ALL_ENDED_MEANWHILE_TEXT);
     }
 
     /** No work request: the dispatch gathers the facts and the tool answers its call itself. */
@@ -176,10 +192,12 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
             'type' => 'function',
             'function' => [
                 'name' => self::NAME,
-                'description' => 'End this turn WITHOUT a message and wait for your other sub-agents. Use it only when '
-                    . 'nothing in the notifications that started this turn is worth telling the owner yet and no work is '
-                    . 'left that does not need the running sub-agents. Each sub-agent\'s end arrives as its own notification '
-                    . 'and starts your next turn. Never instead of an answer the owner is waiting for.',
+                'description' => 'End this turn WITHOUT a message and wait for your other sub-agents — only on a turn a '
+                    . 'sub-agent notification started whose "Still running:" line names another sub-agent, and only when '
+                    . 'nothing in it is worth telling the owner yet and no work is left that does not need them. Each '
+                    . 'sub-agent\'s end arrives as its own notification and starts your next turn. Never on the owner\'s '
+                    . 'turn (right after `delegate`: answer, saying in one sentence what still runs), never when every '
+                    . 'sub-agent has reported.',
                 'parameters' => [
                     'type' => 'object',
                     // one optional property: an object schema without properties is refused by a model of the

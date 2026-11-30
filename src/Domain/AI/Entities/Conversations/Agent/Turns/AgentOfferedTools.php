@@ -62,29 +62,31 @@ class AgentOfferedTools extends ValueObject
         }
         if ($agentOfferedToolsInputs->allowThreads && $agentOfferedToolsInputs->offersDelegationTools) {
             $toolSchemas[] = DelegateTool::forCatalog($skillCatalog)->toOpenAiToolSchema();
-            // The status read is offered from the conversation's first `delegate` row on and stays —
-            // position-stable after the first spawn, one change of the cached prefix per conversation (it used to come
-            // and go with a running delegation, two prefix changes per delegation).
-            if ($agentOfferedToolsInputs->hasDelegateCall || $agentOfferedToolsInputs->offersConditionalMetaToolsFromTheStart) {
+            // The follow-ups of `delegate` (AgentMetaToolFollowUps::GROUP_DELEGATION) are offered from the
+            // conversation's first `delegate` row on and stay — position-stable after the first spawn. Under append-only
+            // loading they join through the history (AgentAppendOnlyCall), so the top-level tools never change for them.
+            if ($agentOfferedToolsInputs->hasDelegateCall) {
                 $toolSchemas[] = CheckDelegationsTool::create()->toOpenAiToolSchema();
                 // The message to a sub-agent rides with the status read — the same stable position
                 $toolSchemas[] = MessageSubAgentTool::create()->toOpenAiToolSchema();
             }
-            // The end of a turn without a text — only on a turn sub-agent notifications opened while
-            // another sub-agent still runs; an owner's turn never sees it (the owner waits for an answer)
+            // The end of a turn without a text — only on a turn sub-agent notifications opened while another
+            // sub-agent still runs (also under append-only: it joins through the history at the first such turn, never
+            // on the owner's turn of the `delegate` call, where a call could only be refused); a host that offers the
+            // delegation follow-ups from the start sets the input for every call (AIConversation::buildOfferedTools())
             if ($agentOfferedToolsInputs->offersWaitForSubAgents) {
                 $toolSchemas[] = WaitForSubAgentsTool::create()->toOpenAiToolSchema();
             }
         }
-        // BOTH plan meta-tools are offered (like load_skills) — static schemas, position-stable,
-        // so they never invalidate the prompt-cache prefix; the discipline text lives in Agentic.md, not here.
-        // update_task_plan = STRUCTURE (create/rebuild, the nested shape, ~once per run); set_task_status = the
-        // cheap per-step PROGRESS tick (flat updates addressed by the rendered item numbers). A plan the
-        // purpose seeded is never rewritten — update_task_plan stays off the wire for it (from the seed on, stable).
+        // update_task_plan = STRUCTURE (create/rebuild, the nested shape, ~once per run) is always offered — the entry,
+        // also mid-turn when the work turns out larger; set_task_status = the cheap per-step PROGRESS tick, a follow-up
+        // (AgentMetaToolFollowUps::GROUP_TASK_PLAN): offered once the conversation has a plan, and it stays. The tick rules
+        // stand with the rendered plan, not in the schema. A plan the purpose seeded is never rewritten —
+        // update_task_plan stays off the wire for it (from the seed on, stable).
         if ($agentOfferedToolsInputs->offersUpdateTaskPlan && $agentOfferedToolsInputs->offersTaskPlanTools) {
             $toolSchemas[] = UpdateTaskPlanTool::create()->toOpenAiToolSchema();
         }
-        if ($agentOfferedToolsInputs->offersTaskPlanTools) {
+        if ($agentOfferedToolsInputs->offersTaskPlanTools && $agentOfferedToolsInputs->hasTaskPlan) {
             $toolSchemas[] = SetTaskStatusTool::create()->toOpenAiToolSchema();
         }
         // askOwner: the closed question with the model's own answer variants — universal, static,
@@ -97,9 +99,9 @@ class AgentOfferedTools extends ValueObject
         if ($agentOfferedToolsInputs->offersFindWidgets) {
             $toolSchemas[] = FindWidgetsTool::create()->toOpenAiToolSchema();
         }
-        // the finished-plans read — offered only while finished plans exist AND the plan-dynamics site
-        // guides the conversation (a byte-identical tool surface otherwise)
-        if ($agentOfferedToolsInputs->offersTaskPlanTools
+        // the finished-plans read — a follow-up of the plan: offered only while finished plans exist AND the
+        // plan-dynamics site guides the conversation, or (append-only) once the conversation has a plan
+        if ($agentOfferedToolsInputs->offersTaskPlanTools && $agentOfferedToolsInputs->hasTaskPlan
             && (($agentOfferedToolsInputs->finishedTaskPlanCount > 0 && $agentOfferedToolsInputs->isGuidedByPlanDynamics)
                 || $agentOfferedToolsInputs->offersConditionalMetaToolsFromTheStart)
         ) {

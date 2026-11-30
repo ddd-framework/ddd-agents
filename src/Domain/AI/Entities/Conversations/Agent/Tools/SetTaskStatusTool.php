@@ -6,7 +6,6 @@ namespace DDD\Domain\AI\Entities\Conversations\Agent\Tools;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentApplicationWording;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
-use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
 use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlanItem;
 use DDD\Domain\Base\Entities\ValueObject;
 
@@ -77,10 +76,10 @@ class SetTaskStatusTool extends ValueObject implements AgentMetaTool
             'type' => 'function',
             'function' => [
                 'name' => self::NAME,
-                'description' => 'Update the status of existing task-plan items by the key shown in "Your task plan" (e.g. '
-                    . '"2.1"). ' . TaskPlan::buildTickRules() . ' ' . AskOwnerTool::NAME_THE_PLAN_ITEM_SENTENCE . ' Batch EVERY update you owe into ONE call via the updates array — '
-                    . 'never tick items in separate single-update calls; each extra call burns one of your work steps. For '
-                    . 'structure changes (new items, subtasks) use update_task_plan.',
+                'description' => 'Tick task-plan items by the key shown in "Your task plan" (e.g. "2.1"), by the tick rules '
+                    . 'that stand with the plan. ' . AskOwnerTool::NAME_THE_PLAN_ITEM_SENTENCE . ' Batch EVERY update you owe into ONE call (the updates array), together with '
+                    . 'the next work call or your answer — never a step of its own. For structure changes (new items, '
+                    . 'subtasks) use update_task_plan.',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
@@ -91,7 +90,7 @@ class SetTaskStatusTool extends ValueObject implements AgentMetaTool
                                 'properties' => [
                                     'task' => ['type' => 'string', 'description' => 'The key shown in "Your task plan", e.g. "2.1" — the number only, as a string'],
                                     'status' => ['type' => 'string', 'enum' => [TaskPlanItem::STATUS_OPEN, TaskPlanItem::STATUS_DONE, TaskPlanItem::STATUS_BLOCKED, TaskPlanItem::STATUS_NOT_APPLICABLE]],
-                                    'statusNote' => ['type' => 'string', 'description' => 'ONE short line justifying a terminal status — REQUIRED on done/blocked/not_applicable. done: what you actually produced or found. blocked: why, concretely. not_applicable: why this item does not apply to THIS ' . AgentApplicationWording::current()->agentSpaceContextSubjectName . ' (e.g. a pure online shop has no opening hours).'],
+                                    'statusNote' => ['type' => 'string', 'description' => 'ONE short line, REQUIRED on done/blocked/not_applicable: what you produced, the concrete obstacle, or why the item does not apply to this ' . AgentApplicationWording::current()->agentSpaceContextSubjectName . '.'],
                                     'requiresUserAction' => ['type' => 'boolean', 'description' => 'Blocked and only the user can unblock it'],
                                     'retryable' => ['type' => 'boolean', 'description' => 'Blocked by a transient external failure'],
                                 ],

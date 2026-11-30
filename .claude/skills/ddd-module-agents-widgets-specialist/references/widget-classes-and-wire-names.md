@@ -158,8 +158,9 @@ brings the data of a catalog widget (`AIConversation::hasWidgetsBroughtByReachab
 not count. The reachable set is the same for a whole epoch, so the tool does not come and go with a skill load; a
 catalog that cannot be built keeps it offered. A host or a purpose switches it off with `offersFindWidgets: false`;
 `teachesWidgets: false` (a consumer that renders no widgets) also leaves out the base prompt's `Widgets` section and
-the generated kit (`config/app/AI/agentModelInputOptions.php`, context skill). Widgets with `IS_WRITABLE_WITHOUT_A_SKILL` and the kit are taught by the generated kit section
-instead (see the composed-view nodes reference). How a skill file declares `providesWidgetTypes` is
+the generated widget parts (`config/app/AI/agentModelInputOptions.php`, context skill). Widgets with
+`IS_WRITABLE_WITHOUT_A_SKILL` are listed in the base prompt (`{%DIRECTLY_WRITTEN_WIDGETS%}`); the kit rides the skill
+`Agent.Widgets`, which `findWidgets` loads when no match fits (see the composed-view nodes reference). How a skill file declares `providesWidgetTypes` is
 `ddd-module-agents-skills-and-purposes-specialist`.
 
 ## The frontend half

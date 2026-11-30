@@ -101,6 +101,8 @@ class AgentSkillPreloadDecisionsService extends Service
             // Pass 1 answers over the offered ROOTS; a follow-up pass only over the sub-skills the
             // root admitted in the pass before unlocked — never a second root in the same turn.
             // a BASE skill's own pass answers over its sub-skill candidates (no hierarchy edge, see AISkill)
+            // a root's candidate pass answers over its sub-skill candidates (no hierarchy edge, see AISkill) — they are
+            // offered only while their roots are assumed, which only the candidate question does
             $preloadableRootNames = $unlockedByRootSkillName === null
                 ? $offeredSkillCatalog->getPreloadableRootSkillNames()
                 : $offeredSkillCatalog->getPreloadableBaseSubSkillCandidateNames($unlockedByRootSkillName);
@@ -545,52 +547,74 @@ class AgentSkillPreloadDecisionsService extends Service
     }
 
     /**
-     * The BASE skills' own passes: a base skill is loaded before the preload question, so the roots pass never
-     * routes through it, and a sub-skill under a root the roots pass does not pick for a request the base skill serves
-     * stays out of reach (a named Google Sheet: Agent.Connections.Documents under Agent.Connections.Overview). Per
-     * loaded base skill with {@see AISkill::$baseSubSkillCandidateNames}: one question over the candidates whose root
-     * is offered and not loaded, built with those roots assumed loaded (so the offer gates of the candidates hold); a
-     * pick loads its root with it ({@see AgentSkillPreloadDecisionQuestion::buildSkillNamesLoadedWithPick()}). A
-     * candidate whose root is loaded already is left to that root's own pass. The hierarchy is unchanged.
+     * The candidate passes of the roots loaded before this turn (a base skill included): the preload picks one root per
+     * turn, so a sub-skill under another root for a request a loaded root serves stays out of reach otherwise (a named
+     * Google Sheet: Agent.Connections.Documents under Agent.Connections.Overview while Agent.Files is loaded). Per loaded
+     * root with {@see AISkill::$baseSubSkillCandidateNames} and no question of its own:
+     * {@see buildSubSkillCandidateQuestion()}. The hierarchy is unchanged.
      */
     protected function addBaseSkillSubSkillQuestions(AgentTurnStartSubSkillQuestions $subSkillQuestions, AIConversation $conversation, AgentDecisionModelSettings $decisionModelSettings, OfferedSkillCatalog $offeredSkillCatalog, ?AgentRun $agentRun): void
     {
+        foreach ($offeredSkillCatalog->alreadyLoadedSkillNames as $loadedSkillName) {
+            if ($subSkillQuestions->getQuestionOfLoadedSkill((string)$loadedSkillName) !== null) {
+                continue; // the root's own sub-skills are asked about already
+            }
+            $candidateQuestion = $this->buildSubSkillCandidateQuestion($conversation, $decisionModelSettings, (string)$loadedSkillName, $offeredSkillCatalog, [], 2, self::SKILL_PRELOAD_SUBJECT_LOADED_SKILL, $agentRun);
+            if ($candidateQuestion !== null) {
+                $subSkillQuestions->addQuestionOfLoadedSkill((string)$loadedSkillName, $candidateQuestion);
+            }
+        }
+    }
+
+    /**
+     * The candidate question of the loaded (or assumed) root `$rootSkillName`: one question over its
+     * {@see AISkill::$baseSubSkillCandidateNames} whose root is offered and not loaded, built with those roots assumed
+     * loaded (so the offer gates of the candidates hold); a pick loads its root with it
+     * ({@see AgentSkillPreloadDecisionQuestion::buildSkillNamesLoadedWithPick()}). A candidate whose root is loaded
+     * already is left to that root's own pass. Null when the skill carries no candidate to ask about. Override point: a
+     * host that asks over other candidates, or never.
+     *
+     * @param OfferedSkillCatalog|null $offeredSkillCatalog the catalog the candidates' roots are read from; null = built
+     *                                                     with `$assumeLoadedSkillNames`, only for a root with candidates
+     * @param string[] $assumeLoadedSkillNames what the pass assumes loaded besides the candidates' roots
+     */
+    protected function buildSubSkillCandidateQuestion(AIConversation $conversation, AgentDecisionModelSettings $decisionModelSettings, string $rootSkillName, ?OfferedSkillCatalog $offeredSkillCatalog, array $assumeLoadedSkillNames, int $pass, ?string $subSkillPassSubject, ?AgentRun $agentRun): ?AgentSkillPreloadDecisionQuestion
+    {
         /** @var AISkillsService $aiSkillsService */
         $aiSkillsService = DDDService::instance()->getService(AISkillsService::class);
-        foreach ($offeredSkillCatalog->alreadyLoadedSkillNames as $loadedSkillName) {
-            $loadedSkill = $aiSkillsService->getAISkillByName((string)$loadedSkillName);
-            if ($loadedSkill === null || !$loadedSkill->isBaseSkill || $loadedSkill->baseSubSkillCandidateNames === []) {
-                continue;
-            }
-            $rootSkillNameBySubSkillName = [];
-            foreach ($loadedSkill->baseSubSkillCandidateNames as $candidateName) {
-                if (in_array($candidateName, $offeredSkillCatalog->alreadyLoadedSkillNames, true)) {
-                    continue;
-                }
-                $rootSkillNames = $offeredSkillCatalog->getOfferedRootSkillNamesListing($candidateName);
-                if ($rootSkillNames === [] || array_intersect($rootSkillNames, $offeredSkillCatalog->alreadyLoadedSkillNames) !== []) {
-                    continue; // no offered root, or its loaded root asks about it in its own pass
-                }
-                $rootSkillNameBySubSkillName[$candidateName] = $rootSkillNames[0];
-            }
-            if ($rootSkillNameBySubSkillName === []) {
-                continue;
-            }
-            $baseSkillQuestion = $this->buildSkillPreloadRequestInput(
-                $conversation,
-                $decisionModelSettings,
-                array_values(array_unique($rootSkillNameBySubSkillName)),
-                (string)$loadedSkillName,
-                2,
-                self::SKILL_PRELOAD_SUBJECT_LOADED_SKILL,
-                $agentRun
-            );
-            if ($baseSkillQuestion === null) {
-                continue;
-            }
-            $baseSkillQuestion->rootSkillNameBySubSkillName = array_intersect_key($rootSkillNameBySubSkillName, array_flip(array_values($baseSkillQuestion->catalogTokens)));
-            $subSkillQuestions->addQuestionOfLoadedSkill((string)$loadedSkillName, $baseSkillQuestion);
+        $rootSkill = $aiSkillsService->getAISkillByName($rootSkillName);
+        if ($rootSkill === null || $rootSkill->isSubSkill || $rootSkill->baseSubSkillCandidateNames === []) {
+            return null;
         }
+        $offeredSkillCatalog ??= $conversation->buildOfferedSkillCatalog(null, $assumeLoadedSkillNames, $agentRun);
+        $rootSkillNameBySubSkillName = [];
+        foreach ($rootSkill->baseSubSkillCandidateNames as $candidateName) {
+            if (in_array($candidateName, $offeredSkillCatalog->alreadyLoadedSkillNames, true)) {
+                continue;
+            }
+            $rootSkillNames = $offeredSkillCatalog->getOfferedRootSkillNamesListing($candidateName);
+            if ($rootSkillNames === [] || array_intersect($rootSkillNames, $offeredSkillCatalog->alreadyLoadedSkillNames) !== []) {
+                continue; // no offered root, or its loaded root asks about it in its own pass
+            }
+            $rootSkillNameBySubSkillName[$candidateName] = $rootSkillNames[0];
+        }
+        if ($rootSkillNameBySubSkillName === []) {
+            return null;
+        }
+        $candidateQuestion = $this->buildSkillPreloadRequestInput(
+            $conversation,
+            $decisionModelSettings,
+            array_values(array_unique(array_merge($assumeLoadedSkillNames, array_values($rootSkillNameBySubSkillName)))),
+            $rootSkillName,
+            $pass,
+            $subSkillPassSubject,
+            $agentRun
+        );
+        if ($candidateQuestion === null) {
+            return null;
+        }
+        $candidateQuestion->rootSkillNameBySubSkillName = array_intersect_key($rootSkillNameBySubSkillName, array_flip(array_values($candidateQuestion->catalogTokens)));
+        return $candidateQuestion;
     }
 
     /**
@@ -647,11 +671,14 @@ class AgentSkillPreloadDecisionsService extends Service
             /** @var AISkillsService $aiSkillsService */
             $aiSkillsService = AISkill::getService();
             $pickedSkill = $aiSkillsService->getAISkillByName($decision->pickedSkillName);
-            if ($pickedSkill === null || $pickedSkill->subSkillNames === []) {
+            if ($pickedSkill === null || ($pickedSkill->subSkillNames === [] && $pickedSkill->baseSubSkillCandidateNames === [])) {
                 return; // the pick unlocks nothing — the step is complete
             }
             $assumeLoadedSkillNames = array_values(array_unique(array_merge($skillPreloadQuestion->assumeLoadedSkillNames, [$decision->pickedSkillName])));
-            $followUpQuestion = $this->buildSkillPreloadRequestInput($conversation, $decisionModelSettings, $assumeLoadedSkillNames, $decision->pickedSkillName, $previousPass + 1, null, $agentRun);
+            // a root without sub-skills of its own asks over its candidates (their roots assumed, loaded with a pick)
+            $followUpQuestion = $pickedSkill->subSkillNames === []
+                ? $this->buildSubSkillCandidateQuestion($conversation, $decisionModelSettings, $decision->pickedSkillName, null, $assumeLoadedSkillNames, $previousPass + 1, null, $agentRun)
+                : $this->buildSkillPreloadRequestInput($conversation, $decisionModelSettings, $assumeLoadedSkillNames, $decision->pickedSkillName, $previousPass + 1, null, $agentRun);
             if ($followUpQuestion === null) {
                 return; // the root unlocked nothing offerable (all loaded / vision-locked / filtered)
             }
@@ -731,7 +758,8 @@ class AgentSkillPreloadDecisionsService extends Service
             }
             $subSkillQuestions = [];
             foreach ($loadedSkillNames as $loadedSkillName) {
-                $subSkillQuestion = $this->buildSkillPreloadRequestInput($conversation, $decisionModelSettings, [], $loadedSkillName, 2, self::SKILL_PRELOAD_SUBJECT_MODEL_LOAD, $agentRun);
+                $subSkillQuestion = $this->buildSkillPreloadRequestInput($conversation, $decisionModelSettings, [], $loadedSkillName, 2, self::SKILL_PRELOAD_SUBJECT_MODEL_LOAD, $agentRun)
+                    ?? $this->buildSubSkillCandidateQuestion($conversation, $decisionModelSettings, $loadedSkillName, null, [], 2, self::SKILL_PRELOAD_SUBJECT_MODEL_LOAD, $agentRun);
                 if ($subSkillQuestion !== null) {
                     $subSkillQuestions[$loadedSkillName] = $subSkillQuestion;
                 }

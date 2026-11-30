@@ -2674,14 +2674,16 @@ class AIConversationMessage extends Entity
     /**
      * A COMPLETED `wait_for_sub_agents` call: the turn a sub-agent notification started ended here
      * without a text — the owed-work walks read it as the turn's end, like a final assistant text, so a lost-resume pass
-     * never re-fires it. A refused call (FAILED) ended nothing.
+     * never re-fires it. A refused call (FAILED) ended nothing, and neither did one answered "every sub-agent has ended
+     * meanwhile" ({@see WaitForSubAgentsTool::isTurnEndAnswer()}).
      */
     public function isTurnEndWithoutTextCall(): bool
     {
         return ($this->messageType ?? null) === self::MESSAGE_TOOL_CALL
             && isset($this->toolCall)
             && ($this->toolCall->name ?? null) === WaitForSubAgentsTool::NAME
-            && ($this->toolCall->status ?? null) === self::STATUS_COMPLETED;
+            && ($this->toolCall->status ?? null) === self::STATUS_COMPLETED
+            && WaitForSubAgentsTool::isTurnEndAnswer((string)($this->toolCall->result ?? ''));
     }
 
     /** True when this message is a `delegate` tool call (it spawned sub-agent children; its result is derived). */

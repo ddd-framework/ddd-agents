@@ -33,6 +33,13 @@ class ComposedViewKitSpec
     /** The base prompt placeholder the section fills (`{%COMPOSED_VIEW_KIT%}` in `Agentic.md`). */
     public const string PROMPT_PARAMETER_NAME = 'COMPOSED_VIEW_KIT';
 
+    /**
+     * The placeholder of the widgets written without a skill (`{%DIRECTLY_WRITTEN_WIDGETS%}` in the base prompt's
+     * `Widgets` section): they stay in the base prompt while the kit rides the skill `Agent.Widgets`. A text that
+     * carries this placeholder gets the kit without them ({@see build()}).
+     */
+    public const string DIRECTLY_WRITTEN_WIDGETS_PROMPT_PARAMETER_NAME = 'DIRECTLY_WRITTEN_WIDGETS';
+
     /** How the model writes a `ComposedView`: ONE ```widget fence with the JSON tree, its example bound with `$from`. */
     public const string JSON_FENCE_SPEC = <<<'SPEC'
         Write a ComposedView as ONE ```widget fence holding one JSON object, after a one-line intro sentence:
@@ -156,14 +163,32 @@ class ComposedViewKitSpec
      * report goes out by e-mail — the widgets render as static images there, so it teaches no input, names the mail's
      * limits and lists only the widgets that render in a mail ({@see ConversationWidget::EMAIL_RENDERABLE}).
      */
-    public static function build(bool $forEmailReport = false): string
+    public static function build(bool $forEmailReport = false, bool $includesDirectlyWrittenWidgets = true): string
     {
-        $surfaceKey = $forEmailReport ? 'emailReport' : 'screen';
+        $surfaceKey = ($forEmailReport ? 'emailReport' : 'screen') . ($includesDirectlyWrittenWidgets ? '' : ':kitOnly');
         return static::$builtSectionsBySurface[$surfaceKey] ??= static::buildFromSchema(
             ComposedViewNodeSchema::build(),
-            static::findDirectlyWrittenWidgetClasses(),
+            $includesDirectlyWrittenWidgets ? static::findDirectlyWrittenWidgetClasses() : [],
             $forEmailReport ? ConversationWidgetClasses::getEmailRenderableWidgetTypes() : null
         );
+    }
+
+    /**
+     * The widgets written without a skill alone (`### Widgets you write directly`), for the base prompt's
+     * `{%DIRECTLY_WRITTEN_WIDGETS%}`; the e-mail variant lists only those that render in a mail. '' without such a
+     * widget. Built once per process.
+     */
+    public static function buildDirectlyWrittenWidgetsSection(bool $forEmailReport = false): string
+    {
+        $surfaceKey = ($forEmailReport ? 'emailReport' : 'screen') . ':directOnly';
+        if (!isset(static::$builtSectionsBySurface[$surfaceKey])) {
+            $directlyWrittenWidgetClassesByType = static::findDirectlyWrittenWidgetClasses();
+            if ($forEmailReport) {
+                $directlyWrittenWidgetClassesByType = array_intersect_key($directlyWrittenWidgetClassesByType, array_flip(ConversationWidgetClasses::getEmailRenderableWidgetTypes()));
+            }
+            static::$builtSectionsBySurface[$surfaceKey] = static::buildDirectlyWrittenWidgetLines($directlyWrittenWidgetClassesByType);
+        }
+        return static::$builtSectionsBySurface[$surfaceKey];
     }
 
     /** Forgets the built sections (a test that swaps the node, source or widget registries). */

@@ -3,11 +3,10 @@ decisionCriteria: "Find, list, read, look at, copy or show a file in any place: 
 shortDescription: 'files in every place: find, list, read, look at, copy, show'
 baseSubSkillCandidateNames: [Agent.Connections.Documents, Agent.Connections.Files]
 description: >-
-  The base of the file area: one search over every drive (own drive, mounted spaces, connected Google Drives), list a
-  folder, read a document, look at pictures, copy a file between places and show files as cards. Special actions stay
-  with their skills: history, versions, trash and quotas of our drive (CloudDrive.Management), Google Docs, Sheets and
-  Slides read structured or edited (Agent.Connections.Documents), computing and building files and every search in
-  the owner's workspace ("my workspace files", Arbeitsplatz: Agent.Sandbox.Shell).
+  Reading files the owner means and handing them on: find, list, read (PDFs, totals over several documents), look at
+  pictures, copy between places, show as cards — own drive, library, a World's files, a connected Google Drive, any
+  source. Changing our drive (trash, rename, move, folders, versions) is CloudDrive.Management. A Google Doc or Sheet
+  read structured or edited: Agent.Connections.Documents. Computing or building files: Agent.Sandbox.Shell.
 ---
 # Files in every place
 

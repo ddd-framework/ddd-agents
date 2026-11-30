@@ -26,7 +26,8 @@ class WaitForSubAgentsDeclaredNextStepTest extends UnitTestCase
     public function testWithoutADeclaredNextStepTheTurnAnswers(): void
     {
         $answer = WaitForSubAgentsTool::answerCall(true, false, new DelegationSubAgentRecords());
-        self::assertStringContainsString('Answer the owner now.', $answer->text);
+        self::assertStringContainsString('answer the owner now', $answer->text);
+        self::assertFalse($answer->failed, 'the sub-agents ended while the call was made: no refusal');
     }
 
     public function testTheNewestDeclaredNextStepIsFound(): void

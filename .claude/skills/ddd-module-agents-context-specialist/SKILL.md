@@ -191,11 +191,12 @@ rewrites a sentence; a section is left out whole.
 
 | Key | Default | Effect |
 |---|---|---|
-| `offersDelegationTools` | true | false: no `delegate`, `check_delegations`, `message_sub_agent`, `wait_for_sub_agents` |
+| `offersDelegationTools` | true | false: no `delegate`, `check_delegations`, `message_sub_agent`, `wait_for_sub_agents` (the last three join after the first `delegate` anyway) |
 | `offersTaskPlanTools` | true | false: no `update_task_plan`, `set_task_status`, `get_task_plans` |
 | `offersAskOwner` | true | false: no `askOwner` |
 | `offersFindWidgets` | true | false: no `findWidgets` |
-| `teachesWidgets` | true | false: the base prompt's `Widgets` section and its composed-view kit are left out, and `findWidgets` with them |
+| `teachesWidgets` | true | false: the base prompt's `Widgets` section (the core; the kit rides the skill `Agent.Widgets`) is left out, and `findWidgets` with it |
+| `offersMetaToolFollowUpsFromTheStart` | false | true: `check_delegations`, `message_sub_agent`, `wait_for_sub_agents`, `set_task_status`, `get_task_plans` from the first call; false: after the first `delegate` / plan, through the history (`AgentMetaToolFollowUps`) |
 | `droppedBasePromptSections` | `[]` | headings of base prompt sections left out (the text after `## `, with or without its `[surface=…]` marker) |
 | `dropsMemorySectionWithoutMemoryTool` | false | true: the section `Owner statements: setting, automatic memory, or recall` is left out while no reachable tool writes agent memory |
 | `offersReachableToolsFromTheFirstCall` | true | false: under append-only loading the tools of a skill arrive when it is loaded, also below `appendOnlyReachableToolSetCeilingTokens` |

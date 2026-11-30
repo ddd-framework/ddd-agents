@@ -263,9 +263,15 @@ class NotificationStartedTurnTest extends UnitTestCase
         $ownerTurn = WaitForSubAgentsTool::answerCall(false, true, $unfinished);
         self::assertTrue($ownerTurn->failed, 'an owner\'s turn is answered, never ended without a text');
 
+        // the other sub-agents ended while the call was made: no refusal, the turn goes on and answers now
         $nothingRuns = WaitForSubAgentsTool::answerCall(true, false, new DelegationSubAgentRecords());
-        self::assertTrue($nothingRuns->failed);
+        self::assertFalse($nothingRuns->failed, 'the call was right when it was made');
+        self::assertStringStartsWith(WaitForSubAgentsTool::ALL_ENDED_MEANWHILE_TEXT, $nothingRuns->text);
         self::assertTrue($nothingRuns->forcesToolLessAnswerStep, 'no notification will come: the turn answers now');
+        $allEndedCall = $this->call(WaitForSubAgentsTool::NAME, AIConversationMessage::STATUS_COMPLETED, 0);
+        $allEndedCall->toolCall->result = $nothingRuns->text;
+        self::assertNull(AgentMetaTools::findAfterStepRequest($allEndedCall->toolCall), 'it does not end the turn');
+        self::assertFalse($allEndedCall->isTurnEndWithoutTextCall());
 
         self::assertSame('Waiting for your sub-agents — each one\'s end arrives as a notification.', WaitForSubAgentsTool::buildWaitingText(new DelegationSubAgentRecords()));
 

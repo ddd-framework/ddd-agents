@@ -157,10 +157,11 @@ class DelegateCallWithParallelTasksStartsOneSubAgentPerItemTest extends UnitTest
     {
         $function = DelegateTool::forCatalog(new AISkills())->toOpenAiToolSchema()['function'];
 
-        self::assertStringStartsWith('Start a sub-agent for ONE self-contained task — or several sub-agents together with `parallelTasks`.', $function['description']);
-        self::assertStringContainsString('— stated at the top level for one sub-agent, or per item of `parallelTasks`.', $function['description']);
+        self::assertStringStartsWith('Start a sub-agent for ONE self-contained task, or several at once: ONE call whose `parallelTasks` holds one item per sub-agent.', $function['description']);
+        self::assertStringContainsString('It takes EITHER `task` + `skill_names` (agent work) OR `toolName` + `toolArguments`', $function['description']);
+        self::assertStringNotContainsString('check_delegations', $function['description'], 'the follow-up tools describe themselves');
         self::assertStringStartsWith(
-            'Several sub-agents started together by this ONE call:',
+            'Several sub-agents in this ONE call, one self-contained item each',
             $function['parameters']['properties'][DelegateToolArguments::PARALLEL_TASKS_ARGUMENT]['description']
         );
     }

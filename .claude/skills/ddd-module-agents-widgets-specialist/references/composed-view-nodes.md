@@ -154,8 +154,9 @@ mode when a committed file differs.
 
 ## What the model is taught
 
-`ComposedViewKitSpec::build()` generates the kit section that fills `{%COMPOSED_VIEW_KIT%}` in the base prompt `Agentic.md`
-from the schema — the node lines, `ComposedViewKitSpec::JSON_FENCE_SPEC`, and one field line per widget with
+`ComposedViewKitSpec::build()` generates the kit section that fills `{%COMPOSED_VIEW_KIT%}` in the body of the skill
+`Agent.Widgets` (the base prompt `Agentic.md` keeps the core rules and `{%DIRECTLY_WRITTEN_WIDGETS%}`; a host prompt
+with the kit placeholder alone gets both, `build($forEmailReport, $includesDirectlyWrittenWidgets)`) from the schema — the node lines, `ComposedViewKitSpec::JSON_FENCE_SPEC`, and one field line per widget with
 `IS_WRITABLE_WITHOUT_A_SKILL` (a public field's docblock sentence IS its model-facing contract). Its e-mail variant
 keeps the node lines, inputs included, replaces the form rule by a line that forbids inputs, and lists only the
 `EMAIL_RENDERABLE` widgets. What a host's class contributes to that text:

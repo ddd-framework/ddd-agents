@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\CheckDelegationsTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\GetTaskPlansTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\MessageSubAgentTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SendOwnerReportTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SetTaskStatusTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WaitForSubAgentsTool;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\LoadedCapability;
@@ -127,16 +128,31 @@ class AgentAppendOnlyCall
         // same bytes for the whole epoch
         $conditionalMetaToolSchemasByName = self::buildConditionalMetaToolSchemasByName();
         $carriedConditionalMetaToolNames = array_values(array_intersect($prefixEpoch->carriedConditionalMetaToolNames, array_keys($conditionalMetaToolSchemasByName)));
+        if ($deliversToolsThroughCallTool) {
+            // under `call_tool` the history sends a follow-up's calls back as `call_tool` calls: they need no declaration
+            // of their own, and the epoch's first call lists the follow-ups as text again
+            $declaredConditionalMetaToolNames = [];
+            foreach ($carriedConditionalMetaToolNames as $carriedToolName) {
+                if (!$prefixEpoch->joinsFollowUpToolThroughTheHistory($carriedToolName)) {
+                    $declaredConditionalMetaToolNames[] = $carriedToolName;
+                }
+            }
+            $carriedConditionalMetaToolNames = $declaredConditionalMetaToolNames;
+        }
         foreach ($offeredToolSchemas as $offeredToolSchema) {
             $offeredToolName = (string)($offeredToolSchema['function']['name'] ?? '');
             if (in_array($offeredToolName, $carriedConditionalMetaToolNames, true)) {
                 continue;
             }
-            $staysTopLevel = $deliversToolsThroughCallTool
+            // a follow-up of an opening meta tool (AgentMetaToolFollowUps) joins the history when its group opens — an
+            // item of its own, the text block under `call_tool` — and stays; the top-level tools never change for it.
+            // A follow-up offered from the start keeps its top-level place.
+            $joinsThroughTheHistory = $prefixEpoch->joinsFollowUpToolThroughTheHistory($offeredToolName);
+            $staysTopLevel = !$joinsThroughTheHistory && ($deliversToolsThroughCallTool
                 ? !in_array($offeredToolName, $cumulativeResidentToolNames, true) && !in_array($offeredToolName, $baseToolNames, true)
                 : ($offersReachableToolsTopLevel
                     || in_array($offeredToolName, $baseToolNames, true)
-                    || (!in_array($offeredToolName, $cumulativeResidentToolNames, true) && !in_array($offeredToolName, self::CONDITIONAL_META_TOOL_NAMES, true)));
+                    || (!in_array($offeredToolName, $cumulativeResidentToolNames, true) && !in_array($offeredToolName, self::CONDITIONAL_META_TOOL_NAMES, true))));
             if ($staysTopLevel) {
                 $agentAppendOnlyCall->topLevelToolSchemas[] = $offeredToolSchema;
                 $topLevelToolNames[] = $offeredToolName;
@@ -273,7 +289,9 @@ class AgentAppendOnlyCall
     }
 
     /**
-     * The static schemas of {@see CONDITIONAL_META_TOOL_NAMES}, by name — the same bytes the offer sends while their
+     * The static schemas of {@see CONDITIONAL_META_TOOL_NAMES} and of the follow-up tools
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaToolFollowUps}; `set_task_status` is the one
+     * that is no conditional meta tool), by name — the same bytes the offer sends while their
      * condition holds ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentOfferedTools::buildFor()}).
      *
      * @return array<string, array<string, mixed>>
@@ -286,6 +304,7 @@ class AgentAppendOnlyCall
             WaitForSubAgentsTool::NAME => WaitForSubAgentsTool::create()->toOpenAiToolSchema(),
             GetTaskPlansTool::NAME => GetTaskPlansTool::create()->toOpenAiToolSchema(),
             SendOwnerReportTool::NAME => SendOwnerReportTool::create()->toOpenAiToolSchema(),
+            SetTaskStatusTool::NAME => SetTaskStatusTool::create()->toOpenAiToolSchema(),
         ];
     }
 
@@ -366,8 +385,9 @@ class AgentAppendOnlyCall
             };
             // option b: the epoch's situation is fixed (a change starts a new epoch), so the text carries its sections
             $prefixEpochOfCall = $agentModelInput->prefixEpoch;
+            // the generated widget kit of a skill that carries its placeholder (Agent.Widgets) is filled like the base prompt's
             $skillsText = $skillsHeader . "\nNow loaded: " . implode(', ', $skillNames) . "\n\n"
-                . ($prefixEpochOfCall !== null && $prefixEpochOfCall->rebuildsOnSituationChange
+                . $agentModelInput->fillWidgetKitPlaceholdersOf($prefixEpochOfCall !== null && $prefixEpochOfCall->rebuildsOnSituationChange
                     ? $appendedSkills->getInstructions($agentModelInput->featureFlags, $agentModelInput->accountRights, $agentModelInput->offeredSkillCatalog, $prefixEpochOfCall->variantsAtEpochStart ?? $agentModelInput->variants)
                     : $appendedSkills->getInstructionsWithoutConditionalSections($agentModelInput->featureFlags, $agentModelInput->accountRights, $agentModelInput->offeredSkillCatalog));
             if ($includesQueryOptionsSyntax) {

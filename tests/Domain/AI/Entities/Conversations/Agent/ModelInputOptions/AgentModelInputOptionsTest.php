@@ -121,6 +121,8 @@ class AgentModelInputOptionsTest extends UnitTestCase
             [DelegateTool::NAME, CheckDelegationsTool::NAME, MessageSubAgentTool::NAME, WaitForSubAgentsTool::NAME, UpdateTaskPlanTool::NAME, SetTaskStatusTool::NAME, AskOwnerTool::NAME, FindWidgetsTool::NAME, GetTaskPlansTool::NAME],
             $defaultNames
         );
+        self::assertFalse((new AgentModelInputOptions())->offersMetaToolFollowUpsFromTheStart, 'the follow-ups join on demand by default');
+        self::assertTrue((new AgentModelInputOptions())->applyOptionsMap(['offersMetaToolFollowUpsFromTheStart' => true])->offersMetaToolFollowUpsFromTheStart);
 
         $withoutDelegation = $this->buildOfferInputs();
         $withoutDelegation->offersDelegationTools = false;
@@ -174,6 +176,7 @@ class AgentModelInputOptionsTest extends UnitTestCase
         $agentOfferedToolsInputs = new AgentOfferedToolsInputs();
         $agentOfferedToolsInputs->allowThreads = true;
         $agentOfferedToolsInputs->hasDelegateCall = true;
+        $agentOfferedToolsInputs->hasTaskPlan = true;
         $agentOfferedToolsInputs->offersWaitForSubAgents = true;
         $agentOfferedToolsInputs->offersFindWidgets = true;
         $agentOfferedToolsInputs->offersConditionalMetaToolsFromTheStart = true;

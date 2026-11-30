@@ -556,6 +556,30 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
+     * Which of `$toolNames` the stored rows of conversation `$conversationId` called (truncated rows included: a call
+     * behind a branch point still happened), read past rights and the entity registry by one raw select over the
+     * conversation's rows. The offer of the follow-up meta tools reads it once per conversation object
+     * ({@see AIConversation::findStoredOpeningMetaToolNames()}).
+     *
+     * @param string[] $toolNames
+     * @return string[]
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function findCalledToolNamesOfConversation(int $conversationId, array $toolNames): array
+    {
+        if ($toolNames === []) {
+            return [];
+        }
+        $calledToolNames = EntityManagerFactory::getInstance()->getConnection()->fetchFirstColumn(
+            'SELECT DISTINCT `virtualToolName` FROM `' . DBAIConversationMessageModel::getTableName() . '`'
+            . ' WHERE `aiConversationId` = :conversationId AND `virtualToolName` IN (:toolNames)',
+            ['conversationId' => $conversationId, 'toolNames' => array_values($toolNames)],
+            ['toolNames' => ArrayParameterType::STRING]
+        );
+        return array_values(array_map('strval', $calledToolNames));
+    }
+
+    /**
      * The sub-agent records of a conversation, in conversation order: its newest `$limit` `delegate`
      * rows read past rights and the entity registry by one raw select (the children and the notifier write those rows
      * from other processes; a loaded copy is stale), each row read through {@see DelegationResults::buildSubAgentRecords()}

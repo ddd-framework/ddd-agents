@@ -914,7 +914,13 @@ class AgentToolCallDispatchService extends Service
         $conversationWidgetCatalog = ConversationWidgetCatalog::getBuiltCatalog();
         $matchingEntries = $conversationWidgetCatalog->findEntriesMatchingQuery($query, FindWidgetsTool::MAX_LISTED_WIDGETS);
         if ($matchingEntries->getElements() === []) {
-            return FindWidgetsTool::answerWithoutMatch($query, $conversationWidgetCatalog->countEntries());
+            return $this->withWidgetKitLoadedForAComposition(
+                FindWidgetsTool::answerWithoutMatch($query, $conversationWidgetCatalog->countEntries()),
+                $agentRun,
+                $toolCall,
+                $conversation,
+                $callMessage
+            );
         }
         // the skills this conversation may load a widget's skill from — filtered like the widget-triggered preload
         /** @var AISkillsService $aiSkillsService */
@@ -946,7 +952,57 @@ class AgentToolCallDispatchService extends Service
                 $loadingIsDecided = true;
             }
         }
-        return FindWidgetsTool::answerCall($query, $conversationWidgetCatalog->countEntries(), $matchingEntries, $foundWidgetReaches);
+        $metaToolCallAnswer = FindWidgetsTool::answerCall($query, $conversationWidgetCatalog->countEntries(), $matchingEntries, $foundWidgetReaches);
+        foreach ($foundWidgetReaches->getElements() as $foundWidgetReach) {
+            if ($foundWidgetReach->isUsableNow()) {
+                // a widget the model can write now: no composition, the kit stays where it is
+                return $metaToolCallAnswer;
+            }
+        }
+        return $this->withWidgetKitLoadedForAComposition($metaToolCallAnswer, $agentRun, $toolCall, $conversation, $callMessage);
+    }
+
+    /**
+     * A `findWidgets` call that leaves the model a composition (no match, or no match it can write now) loads the widget
+     * kit skill ({@see findWidgetKitSkillNameToLoad()}) through the gates of `load_skills` and says so in the answer —
+     * the model reaches the kit without a second step. A refused load (a host that does not bind the skill) changes
+     * nothing.
+     */
+    protected function withWidgetKitLoadedForAComposition(
+        AgentMetaToolCallAnswer $metaToolCallAnswer,
+        AgentRun $agentRun,
+        ToolCall $toolCall,
+        AIConversation $conversation,
+        AIConversationMessage $callMessage
+    ): AgentMetaToolCallAnswer {
+        $widgetKitSkillName = $this->findWidgetKitSkillNameToLoad($conversation, $callMessage);
+        if ($widgetKitSkillName === null) {
+            return $metaToolCallAnswer;
+        }
+        $agentSkillLoadOutcome = $this->loadSkillsThroughGates($agentRun, ['skill_names' => [$widgetKitSkillName]], $conversation, $callMessage);
+        if (!in_array($widgetKitSkillName, $agentSkillLoadOutcome->admittedSkillNames ?? [], true)) {
+            return $metaToolCallAnswer;
+        }
+        $toolCall->skillNamesLoadedByTheCall = array_values(array_unique([...($toolCall->skillNamesLoadedByTheCall ?? []), $widgetKitSkillName]));
+        $metaToolCallAnswer->text .= "\n" . sprintf(FindWidgetsTool::WIDGET_KIT_LOADED_SENTENCE, $widgetKitSkillName);
+        return $metaToolCallAnswer;
+    }
+
+    /**
+     * Override point: the skill that carries the widget kit (`Agent.Widgets`), when this conversation is taught the kit
+     * and has not loaded it yet; null otherwise. An application whose kit skill is named otherwise returns its name.
+     */
+    protected function findWidgetKitSkillNameToLoad(AIConversation $conversation, AIConversationMessage $callMessage): ?string
+    {
+        if (!$conversation->isTaughtTheComposedViewKit()) {
+            return null;
+        }
+        if (in_array(AISkill::AGENT_WIDGETS, $callMessage->getLoadedCapabilities()?->getLoadedSkillNames() ?? [], true)) {
+            return null;
+        }
+        /** @var AISkillsService $aiSkillsService */
+        $aiSkillsService = DDDService::instance()->getService(AISkillsService::class);
+        return $aiSkillsService->getAISkillByName(AISkill::AGENT_WIDGETS) !== null ? AISkill::AGENT_WIDGETS : null;
     }
 
     /**

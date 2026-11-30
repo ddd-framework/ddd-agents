@@ -43,6 +43,9 @@ class FindWidgetsTool extends ValueObject implements AgentMetaTool
      * wire type) — the kit names only the marker word
      * ({@see \DDD\Domain\AI\Entities\Conversations\Widgets\Composed\ComposedViewKitSpec::EMBEDS_MARKER}).
      */
+    /** Closes the answer of a call that left a composition and loaded the widget kit skill with it: `%s` = its name. */
+    public const string WIDGET_KIT_LOADED_SENTENCE = 'Loaded %s with this call: the ComposedView kit and the block syntax are in your context now — compose the block with it in your next step.';
+
     public const string EMBEDS_LINE = 'embeds: %1$s — inside a ComposedView: {"type":"Widget","widget":"%2$s","fields":{…}}';
 
     /** The longest summary of a match listed in short form. */
@@ -156,7 +159,8 @@ class FindWidgetsTool extends ValueObject implements AgentMetaTool
             'function' => [
                 'name' => self::NAME,
                 'description' => 'Search the complete catalog of chat widgets by what your answer should show; returns the '
-                    . 'matches with when to use each and loads the skill that brings the best match\'s data.',
+                    . 'matches with when to use each and loads the skill that brings the best match\'s data — or the widget kit '
+                    . 'when no match fits and you compose.',
                 'parameters' => [
                     'type' => 'object',
                     'required' => ['query'],

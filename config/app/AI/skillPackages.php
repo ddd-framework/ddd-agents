@@ -62,6 +62,8 @@ return [
     // the user's client: requests over the realtime channel (AI.agentRealtimeChannel); the window-mode package only
     // while AI.agentUI.windowModeRequests is on (AgentUIWindowMCPPackage::isAvailable())
     AISkill::AGENT_UI => [AgentUIMCPPackage::class, AgentUIWindowMCPPackage::class, AgentUIActionsMCPPackage::class],
+    // the widget kit (instructions only): the base prompt's Widgets section names it for every ComposedView
+    AISkill::AGENT_WIDGETS => [],
     // offered only while the voice channel can run: AI.agentVoice.enabled, and the session worker's WebSocket library
     // is installed (AgentVoiceMCPPackage::isAvailable())
     AISkill::AGENT_VOICE => [AgentVoiceMCPPackage::class],

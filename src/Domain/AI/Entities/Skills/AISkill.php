@@ -95,6 +95,11 @@ class AISkill extends Entity
     // client executes the requests (client tool request channel).
     public const string AGENT_UI = 'Agent.UI';
 
+    // The widget kit: how the agent writes a `ComposedView` (tables, charts, KPI tiles, maps, forms, formulas) — block
+    // syntax, nodes, `$from` bindings and the full presentation rules. Instructions only (no package); the base prompt
+    // keeps the core rules and names it. Its body carries `{%COMPOSED_VIEW_KIT%}`, filled per model call.
+    public const string AGENT_WIDGETS = 'Agent.Widgets';
+
     // VOICE CALLS between the agent and the owner in the application's window: calling the owner now (the app rings
     // on every open client of the owner), the calls ringing or running, ending one, the call log. Offered only while
     // the voice channel can run (AI.agentVoice.enabled, and the session worker's WebSocket library is installed). A
@@ -274,10 +279,12 @@ class AISkill extends Entity
     public bool $isBaseSkill = false;
 
     /**
-     * @var string[] The sub-skills a BASE skill's own pass may preload (frontmatter `baseSubSkillCandidateNames`, read
-     * only on a base skill): a base skill is loaded before the preload question, so the roots pass never routes through
-     * it, and a sub-skill hanging under a root the roots pass does not pick for a request the base skill serves (a named
-     * Google Sheet: Agent.Connections.Documents under Agent.Connections.Overview) is never reached. The base-skill pass
+     * @var string[] The sub-skills a ROOT's candidate pass may preload once the root is loaded (frontmatter
+     * `baseSubSkillCandidateNames`, read on every root; the name stays from the base skills that introduced it): the
+     * preload picks ONE root per turn, so a sub-skill hanging under another root for a request this root serves (a named
+     * Google Sheet: Agent.Connections.Documents under Agent.Connections.Overview, asked while Agent.Files is the pick) is
+     * otherwise never reached. The pass runs when the root was loaded in an earlier turn (base skills included), when the
+     * roots pass picked it, or when the chat model loaded it. The candidate pass
      * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentSkillPreloadDecisionsService::buildBaseSkillSubSkillPreloadRequestInputs()})
      * asks over exactly these; a pick is loaded together with its root. No hierarchy edge: the root stays the only
      * parent ({@see $subSkillNames}), the candidates change neither the catalog nor `load_skills`. The skill-file lint

@@ -15,8 +15,8 @@ use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 
 /**
- * The sub-skill candidates of a base skill (frontmatter `baseSubSkillCandidateNames`): read only on a base skill;
- * the base skill's own preload pass answers over the candidates that are offered once their root is assumed loaded,
+ * The sub-skill candidates of a root (frontmatter `baseSubSkillCandidateNames`): read on every root, never on a
+ * sub-skill; the root's candidate pass answers over the candidates that are offered once their root is assumed loaded,
  * the root stays the only parent (no hierarchy edge, the catalog and `load_skills` unchanged); a pick loads its root
  * with it; the lint allows the key on no sub-skill and each entry only as a sub-skill.
  */
@@ -86,7 +86,7 @@ class BaseSubSkillCandidatesTest extends TestCase
         return OfferedSkillCatalog::buildFor($catalog, new AISkillOfferRestrictions(), null, ['Agent.Files', ...$assumeLoadedSkillNames]);
     }
 
-    public function testOnlyABaseSkillCarriesItsCandidatesAndTheHierarchyStaysAsItIs(): void
+    public function testEveryRootCarriesItsCandidatesAndTheHierarchyStaysAsItIs(): void
     {
         $this->configure($this->binding(), ['Agent.Files']);
         $aISkillsService = $this->buildSkillsService();
@@ -94,7 +94,9 @@ class BaseSubSkillCandidatesTest extends TestCase
         $files = $aISkillsService->getAISkillByName('Agent.Files');
         self::assertSame(['Agent.Connections.Documents', 'Agent.Connections.Files'], $files->baseSubSkillCandidateNames);
         self::assertSame([], $files->subSkillNames, 'no hierarchy edge from the base skill');
-        self::assertSame([], $aISkillsService->getAISkillByName('Shop.Orders')->baseSubSkillCandidateNames, 'a root that is no base skill reads no candidates');
+        self::assertSame(['Agent.Connections.Documents'], $aISkillsService->getAISkillByName('Shop.Orders')->baseSubSkillCandidateNames, 'a root that is no base skill reads its candidates too');
+        $this->configure($this->binding(), []);
+        self::assertSame(['Agent.Connections.Documents', 'Agent.Connections.Files'], $this->buildSkillsService()->getAISkillByName('Agent.Files')->baseSubSkillCandidateNames, 'no base skills configured: the key still holds');
         self::assertSame(['Agent.Connections.Documents', 'Agent.Connections.Files'], $aISkillsService->getAISkillByName('Agent.Connections.Overview')->subSkillNames);
     }
 
@@ -111,7 +113,8 @@ class BaseSubSkillCandidatesTest extends TestCase
 
         $passOffer = $this->buildOffer($catalog, ['Agent.Connections.Overview']);
         self::assertSame(['Agent.Connections.Documents', 'Agent.Connections.Files'], $passOffer->getPreloadableBaseSubSkillCandidateNames('Agent.Files'));
-        self::assertSame([], $passOffer->getPreloadableBaseSubSkillCandidateNames('Shop.Orders'), 'no base skill, no base pass');
+        self::assertSame(['Agent.Connections.Documents'], $passOffer->getPreloadableBaseSubSkillCandidateNames('Shop.Orders'), 'a root that is no base skill has its candidate pass');
+        self::assertSame([], $passOffer->getPreloadableBaseSubSkillCandidateNames('Agent.Connections.Documents'), 'a sub-skill has none');
 
         $documentsLoaded = OfferedSkillCatalog::buildFor($catalog, new AISkillOfferRestrictions(), null, ['Agent.Files', 'Agent.Connections.Overview', 'Agent.Connections.Documents']);
         self::assertSame(['Agent.Connections.Files'], $documentsLoaded->getPreloadableBaseSubSkillCandidateNames('Agent.Files'), 'a loaded candidate is no answer');
@@ -149,5 +152,9 @@ class BaseSubSkillCandidatesTest extends TestCase
 
         $problems = (new AISkillFilesLintService())->findBaseSkillProblems($binding, $this->buildSkillsService("baseSubSkillCandidateNames: [Shop.Orders, Not.Bound]\n"));
         self::assertSame(["base skill 'Agent.Files': base sub-skill candidate 'Shop.Orders' is no sub-skill in this binding"], $problems, 'an unbound candidate is never asked about');
+
+        $this->configure($binding, []);
+        $problems = (new AISkillFilesLintService())->findBaseSkillProblems($binding, $this->buildSkillsService("baseSubSkillCandidateNames: [Shop.Orders]\n"));
+        self::assertSame(["root 'Agent.Files': sub-skill candidate 'Shop.Orders' is no sub-skill in this binding"], $problems, 'every bound root is checked');
     }
 }
