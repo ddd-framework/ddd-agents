@@ -12,7 +12,7 @@ import { RunStatusLine } from "./RunStatusLine";
 import { buildTaskPlanItems } from "./StepKindDetails";
 import { TaskPlanRow, type TaskPlanItem } from "./TaskPlanRow";
 import { readTaskPlanCountsOfStep } from "./task-plan-counts";
-import { selectVisibleTraceSteps, ToolStepGroup } from "./ToolStepGroup";
+import { MIN_SHOWN_TURN_DURATION_MS, selectVisibleTraceSteps, ToolStepGroup } from "./ToolStepGroup";
 import { describeStepCount } from "./trace-counts";
 import { useTraceFormat } from "./trace-format";
 import type { TraceFileChange, TraceHostBindings, TraceViewMode } from "./trace-types";
@@ -260,7 +260,7 @@ export const ConversationTurnTrace = (props: ConversationTurnTraceProps) => {
     if (readerSteps.length === 0) return null;
     const summaryParts = [
       describeStepCount(readerSteps.length, format),
-      totals?.durationMs != null ? format.duration(totals.durationMs) : null,
+      totals?.durationMs != null && totals.durationMs >= MIN_SHOWN_TURN_DURATION_MS ? format.duration(totals.durationMs) : null,
     ].filter((part): part is string => part !== null);
     return (
       <div className={classNames(styles.turnTrace, isCompact && styles.turnTraceCompact, className)} data-testid="conversation-turn-trace" data-view-mode="summary" data-phase={phase}>

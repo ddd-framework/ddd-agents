@@ -411,6 +411,9 @@ export interface ToolStepGroupProps {
   className?: string;
 }
 
+/** A turn shorter than this shows no length on its steps head (outside the verbose view): the steps are what counts. */
+export const MIN_SHOWN_TURN_DURATION_MS = 30_000;
+
 type GroupEntry = { kind: "step"; step: TraceStep } | { kind: "subAgents"; key: string; steps: TraceStep[] };
 
 /** The rows of a group: every step its own, a run of two or more sub-agent steps as one nested group. */
@@ -479,7 +482,10 @@ export const ToolStepGroup = (props: ToolStepGroupProps) => {
     );
   }
   if (summary) headMeta.push(<span key="summary">{summary}</span>);
-  if (durationMs != null && !isRunning) headMeta.push(<span key="duration">{format.duration(durationMs)}</span>);
+  // the turn's length from 30 s on; shorter turns name only their steps, the verbose view every length
+  if (durationMs != null && !isRunning && (isVerbose || durationMs >= MIN_SHOWN_TURN_DURATION_MS)) {
+    headMeta.push(<span key="duration">{format.duration(durationMs)}</span>);
+  }
 
   return (
     <div className={classNames(styles.steps, isCompact && styles.compact, className)} data-testid="trace-step-group" data-view-mode={viewMode}>

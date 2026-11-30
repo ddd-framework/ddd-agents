@@ -158,6 +158,7 @@ export const mapWireConversationMessage = (wireMessage: WireConversationMessage)
     signalSource: readStringOrNull(wireMessage.signalSource),
     message: wireMessage.message ?? "",
     createdDate: readStringOrNull(wireMessage.createdDate),
+    createdAt: readStringOrNull(wireMessage.changeHistory?.createdTime),
     toolCall: wireMessage.toolCall
       ? {
           toolCallId: readStringOrNull(wireMessage.toolCall.toolCallId),

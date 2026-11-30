@@ -31,6 +31,7 @@ import type { ConversationComposerWidget } from "../../renderer/conversation-com
 import type { ComposerLibraryFile } from "../../renderer/composer-library-file";
 import { ConversationView } from "../ConversationView";
 import { findUnansweredWidgetMessageId } from "../ConversationMessageList/ConversationMessageList";
+import type { MessageTimesMode } from "../ConversationMessageList/message-times";
 import type { AgentsChatState } from "../store/agents-chat-state";
 import { ConversationErrorType } from "../store/conversation-error-type";
 import type { AgentsChatStore } from "../store/create-agents-chat-store";
@@ -223,6 +224,12 @@ export interface AgentChatControllerProps {
    * ends: the agent reads them after its current step. Default false.
    */
   showsQueuedMessages?: boolean;
+  /**
+   * When what was written in the thread (`MessageTimesMode`): `turns` = day separators, a time head after a pause,
+   * "finished HH:MM" under a long turn's answer, the exact time on hover / focus / tap; `everyMessage` adds a quiet time
+   * under every message (e.g. the host's verbose view). Default: none.
+   */
+  messageTimes?: MessageTimesMode | null;
   /** Rendered inside the chat's widget provider (the host's canvas syncs). */
   children?: ReactNode;
   /**
@@ -319,6 +326,7 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
     ActivityHistory,
     TurnTrace,
     showsQueuedMessages = false,
+    messageTimes = null,
     children,
     disableSplitView = false,
     hostHasCanvasSurface = !disableSplitView,
@@ -884,6 +892,7 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
                 hostComposerWidgets={hostComposerWidgets}
                 taskInstructionMessageId={taskInstructionMessageId}
                 isConversationClosed={isConversationRunEnded}
+                messageTimes={messageTimes}
                 conversationMessageInputApiRef={conversationMessageInputApiRef}
                 onSuggestionClick={() => {}}
                 onSendMessage={handleSendMessage}

@@ -4,21 +4,19 @@ import React, { memo } from "react";
 import { VoiceBarsIcon } from "./VoiceBarsIcon/VoiceBarsIcon";
 import styles from "./ConversationCallMarkerChip.module.scss";
 import { textKey } from "../../../provider/text-key";
+import { formatCallLength, useMessageTimeFormat } from "../../ConversationMessageList/message-times";
 
 export interface ConversationCallMarkerChipProps {
   /** PHONE_CALL_STARTED | PHONE_CALL_ENDED — the lifecycle signal's source. */
   signalSource: string;
   /** The signal's model-visible text — carries the duration as `NNNs` and the end reason as `reason <value>`. */
   signalText: string;
+  /**
+   * When the signal was written (ms). Given, every marker but "ended" names its clock time ("Voice chat started · 21:05"):
+   * the marker is the time head of what follows. Omitted: no time, as before.
+   */
+  moment?: number | null;
 }
-
-/** `123` → `2:03 min` for the chip; sub-minute stays as seconds. */
-const formatCallDuration = (durationSeconds: number): string => {
-  if (durationSeconds < 60) return `${durationSeconds}s`;
-  const minutes = Math.floor(durationSeconds / 60);
-  const seconds = durationSeconds % 60;
-  return `${minutes}:${String(seconds).padStart(2, "0")} min`;
-};
 
 type CallMarkerState = "started" | "ended" | "declined" | "missed" | "notConnected";
 
@@ -45,7 +43,8 @@ const callMarkerStateOf = (isCallEnd: boolean, endReason: string | undefined): C
  * from the otherwise user-invisible PHONE_CALL_* SIGNAL messages — the label derives from the signal source + the small text contract of AgentVoiceCall::buildLifecycleSignalText (`In-app call …` vs
  * `Phone call …`, duration `NNNs`, reason `reason <value>`); an unparsable text degrades to the plain label.
  */
-export const ConversationCallMarkerChip = memo(({ signalSource, signalText }: ConversationCallMarkerChipProps) => {
+export const ConversationCallMarkerChip = memo(({ signalSource, signalText, moment = null }: ConversationCallMarkerChipProps) => {
+  const timeFormat = useMessageTimeFormat();
   const isCallEnd = signalSource === "PHONE_CALL_ENDED";
   const isInAppCall = signalText.startsWith("In-app call");
   const endReason = /reason ([A-Za-z_-]+)/.exec(signalText)?.[1];
@@ -65,9 +64,16 @@ export const ConversationCallMarkerChip = memo(({ signalSource, signalText }: Co
         {markerState === "ended" && durationSeconds != null && (
           <span className={styles.markerDuration}>
             <Text role="caption" translate={false}>
-              {formatCallDuration(Number(durationSeconds))}
+              {formatCallLength(Number(durationSeconds))}
             </Text>
           </span>
+        )}
+        {markerState !== "ended" && moment !== null && (
+          <time className={styles.markerDuration} dateTime={new Date(moment).toISOString()} title={timeFormat.exact(moment)}>
+            <Text role="caption" translate={false}>
+              {timeFormat.time(moment)}
+            </Text>
+          </time>
         )}
       </span>
     </div>

@@ -16,6 +16,7 @@ import { ConversationErrorType } from "../store/conversation-error-type";
 import type { ChatMessage } from "../chat-message";
 import { NoConversationLoading, ConversationLoading } from "../ConversationLoadingStates";
 import { ConversationMessageList } from "../ConversationMessageList/ConversationMessageList";
+import type { MessageTimesMode } from "../ConversationMessageList/message-times";
 import { WidgetWindowRootContext } from "../../renderer/widget-windowing";
 import { ConversationIntroWidget } from "../ConversationIntroWidget/ConversationIntroWidget";
 import { useAgentsEnvironment } from "../../provider/AgentsProvider";
@@ -239,6 +240,8 @@ export interface ConversationViewProps {
   renderAssistantAvatar?: (message: ChatMessage) => React.ReactNode;
   /** Forwarded to ConversationMessageList: a closed conversation renders no widget controls. */
   isConversationClosed?: boolean;
+  /** Forwarded to ConversationMessageList: when what was written (`MessageTimesMode`). */
+  messageTimes?: MessageTimesMode | null;
   onSuggestionClick: (text: string) => void;
   onSendMessage: SendMessageHandler;
 }
@@ -296,6 +299,7 @@ export const ConversationViewBody = (props: ConversationViewProps) => {
     renderAfterMessage,
     renderAssistantAvatar,
     isConversationClosed,
+    messageTimes,
     onSuggestionClick,
     onSendMessage,
   } = props;
@@ -686,6 +690,7 @@ export const ConversationViewBody = (props: ConversationViewProps) => {
               renderAfterMessage={renderAfterMessage}
               renderAssistantAvatar={renderAssistantAvatar}
               isConversationClosed={isConversationClosed}
+              messageTimes={messageTimes}
             />
           </WidgetWindowRootContext.Provider>
         </>

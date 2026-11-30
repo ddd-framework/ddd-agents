@@ -85,8 +85,8 @@ describe("ConversationTurnTrace", () => {
     renderTurn(server, { viewMode: "summary", turnMessageId: 300 });
 
     const chip = await screen.findByTestId("trace-summary-chip");
-    // the model call is no step a reader counts
-    expect(chip.textContent).toBe("3 steps · 16.8 s");
+    // the model call is no step a reader counts; a turn under 30 s names no length
+    expect(chip.textContent).toBe("3 steps");
     expect(screen.getAllByTestId("conversation-turn-trace")).toHaveLength(1);
     expect(screen.queryByTestId("trace-step-group")).toBeNull();
     // the turns of the thread shared one read
@@ -191,7 +191,9 @@ describe("ConversationTurnTrace", () => {
     await waitFor(() => expect(screen.queryByTestId("trace-run-status")).toBeNull());
     expect(screen.queryByTestId("trace-task-plan")).toBeNull();
     // folded again: the head stays, the rows are gone
-    await waitFor(() => expect(screen.getByTestId("trace-step-group-head").textContent).toContain("16.8 s"));
+    await waitFor(() => expect(screen.getByTestId("trace-step-group-head").textContent).toContain("steps"));
+    // the turn took 16.8 s: under 30 s the head names no length
+    expect(screen.getByTestId("trace-step-group-head").textContent).not.toContain("16.8 s");
     expect(screen.queryAllByTestId("trace-step")).toHaveLength(0);
   });
 

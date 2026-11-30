@@ -77,12 +77,18 @@ describe("ToolStepGroup", () => {
   });
 
   it("folds the narrated steps closed in the normal view and leaves out what only the verbose view shows", () => {
-    render(<ToolStepGroup steps={SPEC_STEPS} viewMode="normal" durationMs={16800} metaLine={<p>figures</p>} />);
+    const { rerender: rerenderShortTurn } = render(<ToolStepGroup steps={SPEC_STEPS} viewMode="normal" durationMs={16800} />);
+    // a turn under 30 s names only its steps; the verbose view keeps every length
+    expect(screen.queryByText("16.8 s")).toBeNull();
+    rerenderShortTurn(<ToolStepGroup steps={SPEC_STEPS} viewMode="verbose" durationMs={16800} />);
+    expect(screen.getByText("16.8 s")).toBeTruthy();
+    rerenderShortTurn(<></>);
+    render(<ToolStepGroup steps={SPEC_STEPS} viewMode="normal" durationMs={192000} metaLine={<p>figures</p>} />);
     const head = within(screen.getByTestId("trace-step-group-head")).getAllByRole("button")[0];
     // Seven steps, five of them an owner reads: thinking and the model call are verbose only.
     expect(head.getAttribute("aria-label")).toBe("5 steps");
     expect(head.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getByText("16.8 s")).toBeTruthy();
+    expect(screen.getByText("3:12 min")).toBeTruthy();
     expect(screen.queryByText("figures")).toBeNull();
     expect(screen.queryAllByTestId("trace-step")).toHaveLength(0);
 
