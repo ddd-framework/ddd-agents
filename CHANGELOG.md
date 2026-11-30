@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.1
 
 - **Changed: the default model of the OpenAI live provider is `gpt-live-1` again** (`provider.openAiLive.model` of
   `agentVoice.php`, `OpenAILiveVoiceProviderAdapter::LIVE_MODEL`): it sounds more natural and answers a little faster
