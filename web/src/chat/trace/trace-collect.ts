@@ -119,6 +119,10 @@ export interface TraceTaskPlanSnapshot {
    * whose change lies before the loaded turns has none.
    */
   itemSources: Readonly<Record<string, TraceTaskPlanItemSource>>;
+  /** Per item key: the plan update the item first appeared in (as it stands now: same key and title). */
+  itemFirstSources: Readonly<Record<string, TraceTaskPlanItemSource>>;
+  /** Debug level: what refused plan calls told the agent, oldest first (empty at the steps level). */
+  rejections: readonly TraceTaskPlanRejection[];
 }
 
 /** The plan update (a `TASK_PLAN` step) that last changed an item of the plan: where the trace shows it. */
@@ -129,27 +133,57 @@ export interface TraceTaskPlanItemSource {
   stepKey: string;
   /** The id the server gives the step (the anchor of its row); null when it sends none. */
   stepId: string | null;
+  /** When the plan update ran (a server date-time); null when the trace names none. */
+  startedAt?: string | null;
+}
+
+/** One line a refused plan call returned to the agent, with the plan update it belongs to. */
+export interface TraceTaskPlanRejection {
+  line: string;
+  /** The first item key the line names; null when it names none. */
+  itemKey: string | null;
+  /** The plan tool of the call (`update_task_plan`, `set_task_status`). */
+  toolName: string | null;
+  source: TraceTaskPlanItemSource;
 }
 
 /**
  * Per item key, the plan update that last changed the item, read over the `TASK_PLAN` steps of the turns oldest
  * first: an item that appears, or whose status or title differs from the update before, is changed by that update.
  */
-const collectTaskPlanItemSources = (turns: ConversationTurnTrace[]): Record<string, TraceTaskPlanItemSource> => {
+const collectTaskPlanItemSources = (
+  turns: ConversationTurnTrace[],
+): { sources: Record<string, TraceTaskPlanItemSource>; firstSources: Record<string, TraceTaskPlanItemSource>; rejections: TraceTaskPlanRejection[] } => {
   const sources: Record<string, TraceTaskPlanItemSource> = {};
+  const firstSources: Record<string, TraceTaskPlanItemSource> = {};
+  const rejections: TraceTaskPlanRejection[] = [];
   const previousStateByKey = new Map<string, string>();
+  const titleByKey = new Map<string, string>();
   for (const turn of turns) {
     for (const step of turn.steps) {
       if (step.kind !== "TASK_PLAN") continue;
+      const source: TraceTaskPlanItemSource = {
+        turnNumber: turn.turnNumber,
+        turnMessageId: turn.turnMessageId,
+        stepKey: step.key,
+        stepId: step.stepId ?? null,
+        startedAt: step.startedAt ?? null,
+      };
+      for (const rejection of step.taskPlanRejections ?? []) {
+        rejections.push({ line: rejection.line, itemKey: rejection.itemKey, toolName: step.toolName ?? null, source });
+      }
       for (const item of step.taskPlanItems) {
-        const state = `${item.status ?? ""}\u0000${item.title}`;
+        // a key whose title changed names another item (a plan made anew): it appears again
+        if (titleByKey.get(item.key) !== item.title) firstSources[item.key] = source;
+        titleByKey.set(item.key, item.title);
+        const state = `${item.shownStatus ?? item.status ?? ""}\u0000${item.title}\u0000${item.statusNote ?? ""}`;
         if (previousStateByKey.get(item.key) === state) continue;
         previousStateByKey.set(item.key, state);
-        sources[item.key] = { turnNumber: turn.turnNumber, turnMessageId: turn.turnMessageId, stepKey: step.key, stepId: step.stepId ?? null };
+        sources[item.key] = source;
       }
     }
   }
-  return sources;
+  return { sources, firstSources, rejections };
 };
 
 /**
@@ -165,6 +199,7 @@ export const collectTraceTaskPlan = (turns: ConversationTurnTrace[]): TraceTaskP
       if (step.kind !== "TASK_PLAN") continue;
       const items = step.taskPlanItems;
       if (items.length === 0 && (step.taskPlanItemCount === null || step.taskPlanItemCount <= 0)) continue;
+      const itemHistory = collectTaskPlanItemSources(turns);
       const counts = readTaskPlanCounts({
         itemCount: step.taskPlanItemCount,
         openItemCount: step.taskPlanOpenItemCount,
@@ -182,7 +217,9 @@ export const collectTraceTaskPlan = (turns: ConversationTurnTrace[]): TraceTaskP
         doneCount: counts.done,
         blockedCount: counts.blocked,
         updatedAt: step.startedAt,
-        itemSources: collectTaskPlanItemSources(turns),
+        itemSources: itemHistory.sources,
+        itemFirstSources: itemHistory.firstSources,
+        rejections: itemHistory.rejections,
       };
     }
   }

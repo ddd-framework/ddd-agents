@@ -176,16 +176,16 @@ describe("TaskPlanPane", () => {
       />,
     );
     const pane = screen.getByTestId("trace-task-plan-pane");
-    expect(pane.textContent).toContain("Plan · Support.Ticket");
-    // top-level items are counted (2.1 is nested), the blocked one apart
+    expect(pane.textContent).toContain("Support.Ticket");
+    // the steps (leaves) are counted: 2.1 stands for 2, covered by its blocked container, the blocked one apart
     expect(pane.textContent).toContain("2 of 4 done · 1 blocked");
     expect(within(pane).getByRole("progressbar").getAttribute("aria-valuenow")).toBe("2");
     const states = within(pane)
       .getAllByRole("listitem")
       .map((item) => item.getAttribute("data-plan-item-state"));
-    expect(states).toEqual(["done", "blocked", "next", "open", "skipped"]);
-    expect(within(pane).getAllByRole("listitem")[2].getAttribute("aria-current")).toBe("step");
-    expect(within(pane).getAllByRole("listitem")[2].style.paddingLeft).toBe("18px");
+    expect(states).toEqual(["done", "blocked", "blocked", "next", "skipped"]);
+    expect(within(pane).getAllByRole("listitem")[3].getAttribute("aria-current")).toBe("step");
+    expect(within(pane).getAllByRole("listitem")[2].style.paddingLeft).toBe("22px");
   });
 
   it("shows the counts alone for a plan whose items are not known", () => {

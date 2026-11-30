@@ -52,12 +52,14 @@ describe("the work plan", () => {
     ];
     const plan = collectTraceTaskPlan(turns);
     // "a" changed in turn 2, "b" is unchanged since turn 1
-    expect(plan?.itemSources.a).toEqual({ turnNumber: 2, turnMessageId: 200, stepKey: "201:TASK_PLAN", stepId: "m201.plan" });
+    expect(plan?.itemSources.a).toMatchObject({ turnNumber: 2, turnMessageId: 200, stepKey: "201:TASK_PLAN", stepId: "m201.plan" });
     expect(plan?.itemSources.b).toMatchObject({ turnNumber: 1, stepId: "m101.plan" });
 
     const onSelectItem = vi.fn();
     render(<TaskPlanPane items={plan?.items ?? []} itemSources={plan?.itemSources} onSelectItem={onSelectItem} />);
-    fireEvent.click(screen.getAllByTestId("trace-task-plan-item-link")[0]);
+    // the link to the step sits in the detail view of the item
+    fireEvent.click(screen.getAllByTestId("trace-task-plan-row")[0]);
+    fireEvent.click(screen.getByTestId("trace-task-plan-item-link"));
     expect(onSelectItem).toHaveBeenCalledWith(expect.objectContaining({ key: "a" }), plan?.itemSources.a);
 
     vi.useFakeTimers();
@@ -98,7 +100,8 @@ describe("the work plan", () => {
     expect(screen.getByText("4 of 5 done · 1 blocked")).toBeTruthy();
     const meter = screen.getByRole("progressbar");
     expect(meter.getAttribute("aria-valuenow")).toBe("4");
-    expect((meter.firstElementChild as HTMLElement).style.width).toBe("80%");
+    // one segment per step
+    expect(meter.firstElementChild?.children.length).toBe(5);
   });
 
   it("counts from its items without counts, nested items left out, and names no blocked part when none is blocked", () => {

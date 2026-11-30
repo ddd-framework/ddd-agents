@@ -961,7 +961,7 @@ class AgentConversationInspectService extends Service
         }
         if ($taskPlan !== null && $taskPlan->hasItems()) {
             $agentInspectConversationHeader->taskPlanItems = $this->getTraceService()->buildTaskPlanItems($taskPlan);
-            $agentInspectConversationHeader->taskPlanTitle = $taskPlan->title;
+            $agentInspectConversationHeader->taskPlanTitle = TaskPlan::readShownTitle($taskPlan->title);
             $agentInspectConversationHeader->taskPlanItemCount = count($taskPlan->getTopLevelItemKeys());
             $taskPlanItemStatusCounts = $taskPlan->countTopLevelItemsByStatus();
             $agentInspectConversationHeader->taskPlanOpenItemCount = $taskPlanItemStatusCounts->open;

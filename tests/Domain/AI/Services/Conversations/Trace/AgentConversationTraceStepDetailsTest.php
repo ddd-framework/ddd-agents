@@ -687,6 +687,130 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         self::assertArrayNotHasKey('taskPlanSnapshots', $noPlanService->readCalls);
     }
 
+    public function testATaskPlanItemCarriesItsShownStatusNoteOriginAndGateAtTheStepsLevel(): void
+    {
+        $planCall = $this->buildToolCallMessage(2, 1, TaskPlan::PLAN_TOOL_NAMES[1], ['updates' => []], 'Updated');
+        $planCall->taskPlanSnapshot = $this->buildNestedTicketPlan();
+        $traceService = new AgentConversationTraceServiceWithFixtureReads();
+        $traceService->fixtureMessages = [$this->buildOwnerMessage(1, 0, 'Check the rides'), $planCall];
+
+        $items = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_STEPS))
+            ->getElements()[0]->steps[0]->taskPlanItems->getElements();
+
+        self::assertSame(['1', '1.1', '1.2', '1.3', '2'], array_map(static fn ($item) => $item->numberPath, $items));
+        [$container, $doneLeaf, $blockedLeaf, $notApplicableLeaf, $openItem] = $items;
+        self::assertSame(TaskPlanItem::STATUS_OPEN, $container->status, 'the container\'s own status');
+        self::assertSame(TaskPlanItem::STATUS_DONE, $container->shownStatus, 'all subtasks closed, one done: the container shows done');
+        self::assertSame('6 rides since Thursday', $doneLeaf->statusNote);
+        self::assertSame(TaskPlanItem::STATUS_BLOCKED, $blockedLeaf->shownStatus);
+        self::assertTrue($blockedLeaf->requiresUserAction);
+        self::assertTrue($blockedLeaf->retryable);
+        self::assertTrue($blockedLeaf->isSeeded);
+        self::assertTrue($blockedLeaf->closesItself, 'a done tool-call gate: the platform closes it from the record');
+        self::assertSame('activity.created', $blockedLeaf->doneCriterion);
+        self::assertSame('check', $blockedLeaf->customerProgressStepKey);
+        self::assertStringNotContainsString(self::SECRET, (string)$blockedLeaf->statusNote);
+        self::assertSame(TaskPlanItem::STATUS_NOT_APPLICABLE, $notApplicableLeaf->shownStatus);
+        self::assertFalse($notApplicableLeaf->closesItself);
+        self::assertFalse($notApplicableLeaf->isSeeded);
+        self::assertSame(TaskPlanItem::STATUS_OPEN, $openItem->shownStatus);
+        self::assertNull($openItem->statusNote);
+        // the DEBUG fields stay empty at the steps level
+        self::assertNull($blockedLeaf->instruction);
+        self::assertNull($blockedLeaf->declarations);
+        self::assertSame([], $blockedLeaf->skillNames);
+        self::assertNull($traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_STEPS))
+            ->getElements()[0]->steps[0]->taskPlanRejections);
+    }
+
+    public function testATaskPlanStepCarriesInstructionDeclarationsAndRejectionsAtTheDebugLevel(): void
+    {
+        $rejectionBlock = (new \DDD\Domain\AI\Entities\Conversations\Agent\TaskPlanUpdateRejections());
+        $rejectionBlock->addRejection(\DDD\Domain\AI\Entities\Conversations\Agent\TaskPlanUpdateRejection::keyUnknown('1.4'));
+        $rejectionBlock->addRejection(\DDD\Domain\AI\Entities\Conversations\Agent\TaskPlanUpdateRejection::planLeftEmpty());
+        $planCall = $this->buildToolCallMessage(2, 1, TaskPlan::PLAN_TOOL_NAMES[0], ['items' => []], $rejectionBlock->renderBlock(null));
+        $planCall->taskPlanSnapshot = $this->buildNestedTicketPlan();
+        $traceService = new AgentConversationTraceServiceWithFixtureReads();
+        $traceService->fixtureMessages = [$this->buildOwnerMessage(1, 0, 'Check the rides'), $planCall];
+
+        $planStep = $traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_DEBUG))
+            ->getElements()[0]->steps[0];
+        $blockedLeaf = $planStep->taskPlanItems->getElements()[2];
+
+        self::assertSame('Create the ride again with the times the rider names', $blockedLeaf->instruction, 'the title is the customer-facing name');
+        self::assertSame(['Support.Rides'], $blockedLeaf->skillNames);
+        $declarations = $blockedLeaf->declarations?->getElements() ?? [];
+        self::assertSame(['doneRequiresToolCall', 'doneRequiresToolCallArgumentsPresent'], array_map(static fn ($declaration) => $declaration->name, $declarations));
+        self::assertSame('createActivity', $declarations[0]->value);
+        self::assertSame('startedAt, endedAt', $declarations[1]->value);
+        self::assertSame(7, $blockedLeaf->evidenceMessageIndex);
+        self::assertNull($planStep->taskPlanItems->getElements()[1]->instruction, 'no customer-facing name: the title is the instruction');
+        $rejections = $planStep->taskPlanRejections?->getElements() ?? [];
+        self::assertCount(2, $rejections);
+        self::assertSame('1.4', $rejections[0]->itemKey);
+        self::assertStringStartsWith('Key "1.4" does not exist in your plan.', $rejections[0]->line);
+        self::assertNull($rejections[1]->itemKey);
+        $serialized = json_decode($planStep->toJSON(), true);
+        self::assertSame('createActivity', $serialized['taskPlanItems']['elements'][2]['declarations']['elements'][0]['value'] ?? null, 'the declarations reach the wire as a set');
+        self::assertSame('1.4', $serialized['taskPlanRejections']['elements'][0]['itemKey'] ?? null);
+    }
+
+    public function testTheRejectionLinesAreReadBackFromTheRenderedBlockOnly(): void
+    {
+        $rejectionBlock = new \DDD\Domain\AI\Entities\Conversations\Agent\TaskPlanUpdateRejections();
+        $rejectionBlock->addRejection(\DDD\Domain\AI\Entities\Conversations\Agent\TaskPlanUpdateRejection::keyRepeated('2', 2));
+        $rendered = "Some lead text\n" . $rejectionBlock->renderBlock(null);
+
+        self::assertSame($rejectionBlock->getLines(), \DDD\Domain\AI\Entities\Conversations\Agent\TaskPlanUpdateRejections::readLinesOfRenderedBlock($rendered));
+        self::assertSame([], \DDD\Domain\AI\Entities\Conversations\Agent\TaskPlanUpdateRejections::readLinesOfRenderedBlock('Plan saved'));
+    }
+
+    /** A ticket plan: 1 (container: done / blocked with a gate / not applicable by the model), 2 open. */
+    protected function buildNestedTicketPlan(): TaskPlan
+    {
+        $taskPlan = new TaskPlan();
+        $taskPlan->title = 'Rides of Meerkatze';
+        $taskPlan->items = new TaskPlanItems();
+        $container = new TaskPlanItem();
+        $container->key = '1';
+        $container->text = 'Check the rides';
+        $container->subtasks = new TaskPlanItems();
+        $doneLeaf = new TaskPlanItem();
+        $doneLeaf->key = '1.1';
+        $doneLeaf->text = 'Load the rides';
+        $doneLeaf->status = TaskPlanItem::STATUS_DONE;
+        $doneLeaf->statusNote = '6 rides since Thursday';
+        $blockedLeaf = new TaskPlanItem();
+        $blockedLeaf->key = '1.2';
+        $blockedLeaf->text = 'Create the ride again with the times the rider names';
+        $blockedLeaf->ownerFacingTitle = 'Create the ride again';
+        $blockedLeaf->status = TaskPlanItem::STATUS_BLOCKED;
+        $blockedLeaf->statusNote = 'Overlaps the Strava import, api_key=' . self::SECRET;
+        $blockedLeaf->requiresUserAction = true;
+        $blockedLeaf->retryable = true;
+        $blockedLeaf->seededByPurpose = true;
+        $blockedLeaf->doneRequiresToolCall = 'createActivity';
+        $blockedLeaf->doneRequiresToolCallArgumentsPresent = ['startedAt', 'endedAt'];
+        $blockedLeaf->doneCriterion = 'activity.created';
+        $blockedLeaf->customerProgressStepKey = 'check';
+        $blockedLeaf->skillNames = ['Support.Rides'];
+        $blockedLeaf->evidenceMessageIndex = 7;
+        $notApplicableLeaf = new TaskPlanItem();
+        $notApplicableLeaf->key = '1.3';
+        $notApplicableLeaf->text = 'Recount the campaign km';
+        $notApplicableLeaf->status = TaskPlanItem::STATUS_NOT_APPLICABLE;
+        $notApplicableLeaf->statusNote = 'No campaign with a km goal';
+        $container->subtasks->add($doneLeaf);
+        $container->subtasks->add($blockedLeaf);
+        $container->subtasks->add($notApplicableLeaf);
+        $openItem = new TaskPlanItem();
+        $openItem->key = '2';
+        $openItem->text = 'Answer Meerkatze';
+        $taskPlan->items->add($container);
+        $taskPlan->items->add($openItem);
+        return $taskPlan;
+    }
+
     /**
      * @return string[] the ids of every step, in order
      */

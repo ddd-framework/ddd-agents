@@ -68,4 +68,29 @@ class TaskPlanUpdateRejections extends ValueObject
             . ($keyLines !== [] ? "Your plan's keys: " . implode(' · ', $keyLines) : self::NO_PLAN_KEY_LINE) . "\n"
             . self::VALID_SHAPES_LINE;
     }
+
+    /**
+     * The rejection lines of a block {@see renderBlock()} wrote, read back from a result text that holds it (the trace
+     * shows them at the debug level): the `- ` lines right after {@see REJECTION_HEADER}, without the dash. Empty when
+     * the text holds no block.
+     *
+     * @return string[]
+     */
+    public static function readLinesOfRenderedBlock(string $resultText): array
+    {
+        $headerPosition = strpos($resultText, self::REJECTION_HEADER);
+        if ($headerPosition === false) {
+            return [];
+        }
+        $rejectionLines = [];
+        $blockLines = explode("\n", substr($resultText, $headerPosition + strlen(self::REJECTION_HEADER)));
+        array_shift($blockLines); // the rest of the header line
+        foreach ($blockLines as $blockLine) {
+            if (!str_starts_with($blockLine, '- ')) {
+                break;
+            }
+            $rejectionLines[] = substr($blockLine, 2);
+        }
+        return $rejectionLines;
+    }
 }

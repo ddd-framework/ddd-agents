@@ -164,6 +164,22 @@ export interface TraceTaskPlanStepItem {
   depth?: number;
   title: string;
   status?: string | null;
+  /** What the server adds about an item (`ConversationTraceTaskPlanItem`): the shown state, the note, the origin, … */
+  shownStatus?: string | null;
+  statusNote?: string | null;
+  requiresUserAction?: boolean;
+  retryable?: boolean;
+  isSeeded?: boolean;
+  isPreResolvedAtSeed?: boolean;
+  closesItself?: boolean;
+  wasClosedByPlatform?: boolean;
+  doneCriterion?: string | null;
+  customerProgressStepKey?: string | null;
+  instruction?: string | null;
+  skillNames?: string[];
+  declarations?: { name: string; kind: string; value: string }[];
+  evidenceMessageIndex?: number | null;
+  platformResolvedAtMessageIndex?: number | null;
 }
 
 export interface TraceLoadedSkillTool {

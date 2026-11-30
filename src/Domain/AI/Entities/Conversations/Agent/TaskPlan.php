@@ -126,7 +126,10 @@ class TaskPlan extends ValueObject
 
     /** The plan-set fields below: a plan is one of a SET — the active one plus the finished ones. */
 
-    /** @var string|null A short title: the owner's request the plan was made for (first ~120 chars), else the first item. Stamped at retirement. */
+    /** @var int The longest title a plan keeps, "…" included ({@see shortenTitle()}). */
+    public const int TITLE_MAX_CHARS = 120;
+
+    /** @var string|null A short title: the owner's request the plan was made for (at most {@see TITLE_MAX_CHARS}, shortened at a word boundary), else the first item. Stamped at retirement. */
     public ?string $title = null;
 
     /** @var int|null The initiator message index of the turn that CREATED the plan (a seed carries null). */
@@ -429,7 +432,7 @@ class TaskPlan extends ValueObject
     {
         $this->completedAtMessageIndex = $atMessageIndex;
         $this->completedAt = $completedAt;
-        $this->title = $title !== null && trim($title) !== '' ? mb_substr(trim($title), 0, 120) : ($this->title ?? $this->deriveTitleFromItems());
+        $this->title = $title !== null && trim($title) !== '' ? self::shortenTitle($title) : ($this->title ?? $this->deriveTitleFromItems());
         $this->outcomeSummary = $this->buildOutcomeSummary();
     }
 
@@ -522,7 +525,39 @@ class TaskPlan extends ValueObject
     protected function deriveTitleFromItems(): ?string
     {
         $firstItem = $this->items?->first();
-        return $firstItem !== null ? mb_substr($firstItem->text, 0, 120) : null;
+        return $firstItem !== null ? self::shortenTitle($firstItem->text) : null;
+    }
+
+    /**
+     * A text as a plan title: whitespace collapsed; longer than {@see TITLE_MAX_CHARS}, it is cut at the last word
+     * boundary that keeps at least two thirds of the room (else mid-word), trailing punctuation dropped, and marked
+     * with "…" — never a word cut off without a mark.
+     */
+    public static function shortenTitle(string $text): string
+    {
+        $text = trim((string)preg_replace('/\s+/u', ' ', $text));
+        if (mb_strlen($text) <= self::TITLE_MAX_CHARS) {
+            return $text;
+        }
+        $cut = mb_substr($text, 0, self::TITLE_MAX_CHARS - 1);
+        $lastSpace = mb_strrpos($cut, ' ');
+        if ($lastSpace !== false && $lastSpace >= intdiv(self::TITLE_MAX_CHARS * 2, 3)) {
+            $cut = mb_substr($cut, 0, $lastSpace);
+        }
+        return (string)preg_replace('/[\s,;:.\-–—\/]+$/u', '', $cut) . '…';
+    }
+
+    /**
+     * A stored title as the trace shows it. Titles stored before {@see shortenTitle()} were cut hard at
+     * {@see TITLE_MAX_CHARS} characters, often mid-word and unmarked: such a title loses its cut-off last word and gets
+     * the "…" mark. Any other title is returned as it is.
+     */
+    public static function readShownTitle(?string $title): ?string
+    {
+        if ($title === null || mb_strlen($title) !== self::TITLE_MAX_CHARS || str_ends_with($title, '…')) {
+            return $title;
+        }
+        return self::shortenTitle($title . '…');
     }
 
     /**

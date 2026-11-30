@@ -135,6 +135,34 @@ export interface WireTraceTaskPlanItem {
   depth?: number | null;
   title?: string | null;
   status?: string | null;
+  shownStatus?: string | null;
+  statusNote?: string | null;
+  requiresUserAction?: boolean | null;
+  retryable?: boolean | null;
+  isSeeded?: boolean | null;
+  isPreResolvedAtSeed?: boolean | null;
+  closesItself?: boolean | null;
+  wasClosedByPlatform?: boolean | null;
+  doneCriterion?: string | null;
+  customerProgressStepKey?: string | null;
+  instruction?: string | null;
+  skillNames?: WireSet<string> | null;
+  declarations?: WireSet<WireTraceTaskPlanItemDeclaration> | null;
+  evidenceMessageIndex?: number | null;
+  platformResolvedAtMessageIndex?: number | null;
+}
+
+/** `AgentTraceTaskPlanItemDeclaration`. */
+export interface WireTraceTaskPlanItemDeclaration {
+  name?: string | null;
+  kind?: string | null;
+  value?: string | null;
+}
+
+/** `AgentTraceTaskPlanRejection`. */
+export interface WireTraceTaskPlanRejection {
+  line?: string | null;
+  itemKey?: string | null;
 }
 
 /** `AgentTraceLoadedSkillTool`. */
@@ -315,6 +343,7 @@ export interface WireTraceStep {
   compaction?: WireTraceCompaction | null;
   skillLoad?: WireTraceSkillLoad | null;
   taskPlanItems?: WireSet<WireTraceTaskPlanItem> | null;
+  taskPlanRejections?: WireSet<WireTraceTaskPlanRejection> | null;
   signalSource?: string | null;
   signalKind?: string | null;
   signalText?: string | null;
