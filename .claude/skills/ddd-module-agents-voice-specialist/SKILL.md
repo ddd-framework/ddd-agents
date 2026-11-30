@@ -114,7 +114,7 @@ written messages to the owner. An application that has them keeps them and binds
 | 404 | `call_not_found`, `conversation_not_found` | not there, or not the account's |
 | 409 | `call_already_running`, `already_answered` | one call per account; another client won the ring |
 | 410 | `ring_expired` | the ring deadline passed |
-| 502 | `provider_unavailable` | the provider did not create the session; the call is ended `FAILED`; the ERROR log line names why (an OpenAI error reads `type=… code=… param=… message=…`) (a missing key, `insufficient_quota` with code `credit_balance_exhausted` in an HTTP 429 = no credit on the provider account, …: routes reference) |
+| 502 | `provider_unavailable` | the provider did not create the session; the call is ended `FAILED`; the ERROR log line names why (an OpenAI error reads `type=… code=… param=… message=…`) (a missing key, insufficient_quota with code credit_balance_exhausted in an HTTP 429 = no credit on the provider account, …: routes reference) |
 
 A running call that is refused is told first: a used-up budget or daily limit is named, any other refusal — also
 `maximum_call_seconds_reached`, the call that has lasted `limits.maximumCallSeconds` — ends without a reason

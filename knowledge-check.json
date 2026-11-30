@@ -18,6 +18,7 @@
         {"pattern": "FrameworkBundle", "reason": "a Symfony bundle (symfony/framework-bundle) an installation registers"},
         {"pattern": "MonologBundle", "reason": "a Symfony bundle (symfony/monolog-bundle) an installation registers"},
         {"pattern": "AdminUiProvider", "reason": "the provider component of the peer package @mgamadeus/ddd-admin-ui, which the screens need above them"},
-        {"pattern": "MarkdownPreview", "reason": "a component of the peer package @mgamadeus/ddd-admin-ui"}
+        {"pattern": "MarkdownPreview", "reason": "a component of the peer package @mgamadeus/ddd-admin-ui"},
+        {"pattern": "DriveImportsService", "reason": "the import service of the file store module mgamadeus/ddd-clouddrive (not a dependency of this package), named where a drive store imports a file source reference"}
     ]
 }

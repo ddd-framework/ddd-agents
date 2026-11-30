@@ -1,5 +1,7 @@
 # The `./admin` exports of the npm package
 
+**Reader:** host developer
+
 Every export of the entry `@mgamadeus/ddd-agents/admin`, by admin area: what it is and what a host does with it. The
 routes behind the API factories, the access hooks and the host duties are in [admin-views](admin-views.md); this file is
 the map of the names. Props types (`…Props`), the options of the `create…Api` factories (`Create…ApiOptions`) and the
@@ -305,7 +307,7 @@ Statistics, runtime settings, agent spaces and budgets.
 | `formatBucketTitle` | function | A bucket key in full (`Sat, 28 Nov 2026`). |
 | `formatCharacterCount` | function | A character count in a short form (`940`, `2.1k`, `1.4M`), in `locale`. |
 | `formatShare` | function | A share of 0 to 1 as a percentage with one decimal below 10 % (`1.4 %`, `91 %`). |
-| `formatUsdAmount` | function | An amount in USD (`$1.92`); below one cent with four decimals (`$0.0042`), zero as `$0.00`. |
+| `formatUsdAmount` | function | An amount in USD ($1.92); below one cent with four decimals ($0.0042), zero as $0.00. |
 | `hasControlPanelSequencePoints` | function | Whether a sequence holds a point at all (an application that supplies no usage log sends empty sequences). |
 | `sortToolResponseStats` | function | The tools ordered by a measure, largest first; equal values by name. |
 | `sumControlPanelSequence` | function | The sum of a sequence's values. |
@@ -393,7 +395,7 @@ Figures of a period, failures by kind, evaluation runs, the draft of an evaluati
 | `AgentQualityFailureKindDefinition` | type | How a failure kind shows: its name, what it means, its icon. |
 | `AgentQualityFailureKindSection` | type | The failures of one kind, as the table lists them under one heading. |
 | `agentQualityFailureSubjectOf` | function | What a failure line happened with: its tool, else its model, with the error code beside it; null when it names none. |
-| `evalCaseFileNameOf` | function | The name of the file a drafted case is saved as (`eval-case-<case id>.json`), safe for a file system. |
+| `evalCaseFileNameOf` | function | The name of the file a drafted case is saved as (eval-case-CASEID.json, the case id in place of CASEID), safe for a file system. |
 | `evalRunModelNamesOf` | function | The models a run names in its options (`models`, `model`, `aiModelName`), in order and without repeats; empty when it names none. |
 | `formatQualityDuration` | function | Seconds as a short duration (`48 s`, `3 min 20 s`, `1 h 4 min`). |
 | `groupAgentQualityFailuresByKind` | function | The failure lines by kind: the kind with the most occurrences first (equal counts in the order of `AGENT_QUALITY_FAILURE_KINDS`, unknown kinds last by name); inside a kind the lines keep the order they came in (the most frequent first). |
@@ -701,7 +703,7 @@ The accounts the agent works with (one block for a page and for a dialog column)
 | `AGENT_CONNECTION_DRIVE_ROOT_STATUS` | constant | The status of a root (`AgentConnectionDriveRoot::STATUS_*`). |
 | `AGENT_CONNECTION_DRIVE_ROOT_WAY_LABEL` | constant | How a root came (`AgentConnectionDriveRoot::WAY_*`), as a short phrase; `%agentName%` = the agent's name. |
 | `AGENT_CONNECTION_DRIVE_SEARCH_MAX_LENGTH` | constant | The longest search text the drive item search sends (200). |
-| `AGENT_CONNECTION_DRIVE_SEARCH_MIN_LENGTH` | constant | The shortest and longest name search the drive search route takes (`driveItems/search?query`). |
+| `AGENT_CONNECTION_DRIVE_SEARCH_MIN_LENGTH` | constant | The shortest and longest name search the drive search route takes (the `query` of the drive items search). |
 | `AgentConnectionDriveRootActions` | type | What the viewer may do with one root, as the server decides it; the screens only hide what it would refuse. |
 | `AgentConnectionDriveRootGroup` | type | The roots of a connection of one kind (rules first, then shared drives and folders). |
 | `AgentConnectionDriveRootGroupKind` | type | The groups the roots of a connection are listed in: the rules (no item) first. |

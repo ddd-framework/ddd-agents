@@ -304,15 +304,17 @@ defaults are the package's chrome, so a host without the setting sees no change)
 
 **The canvas's name for a host frame.** A canvas body reports a short name with `useCanvasLabel(label)` (from
 `/renderer`; `null` while it loads; taken back on unmount); the chat hands it to the `SplitView` as `sideLabel` (only
-while the canvas is open). A host tab shows the file's name instead of a generic label; the package's default
+while the canvas is open; the hook reports through `CanvasLabelContext`, which a host that mounts a canvas body outside
+the chat may provide itself). A host tab shows the file's name instead of a generic label; the package's default
 `SplitView` ignores it. ddd-clouddrive's file and folder canvases report the node's name.
 
 Trap: the package's class names carry a build hash. Never hide or restyle package chrome through `[class*='agents_…']`
 selectors; use `canvasLayout` (a renamed class silently brings the button back).
 
 **Date and time in the message list (`messageTimes`).** `AgentChat` (through the controller props), `ConversationView`
-and `ConversationMessageList` take `messageTimes`: `null` (default, unchanged), `"turns"` or `"everyMessage"`. Rules
-(pure `buildMessageTimeMarks()` in `message-times.ts`):
+and `ConversationMessageList` take `messageTimes` (`MessageTimesMode`): `null` (default, unchanged), `"turns"` or
+`"everyMessage"`. Rules (pure `buildMessageTimeMarks()` in `message-times.ts`, one `MessageTimeMarks` per message:
+`moment`, `daySeparator`, `timeHead`, `finishedAt`):
 - a day separator (`role="separator"`) before the first row of each calendar day in the owner's zone, with the time
   ("Today · 09:58") unless a voice call marker opens the day;
 - a time head before a message that starts a turn (`isTurnInitiatorMessage`) more than 20 min
@@ -326,7 +328,7 @@ and `ConversationMessageList` take `messageTimes`: `null` (default, unchanged), 
 The moment is `AgentsConversationMessage.createdAt` (server date-time, UTC, from `ChangeHistory.createdTime`;
 `createdDate` is the calendar date only). The package's HTTP client maps `changeHistory.createdTime`; a host client of
 its own maps it too. Formats follow the owner settings (`dateLocale ?? locale`, `timeZone`): `createMessageTimeFormat()`
-/ `useMessageTimeFormat()`. The day separator's text sits in one `span` (`daySeparatorLabel`, design role
+/ `useMessageTimeFormat()` answer a `MessageTimeFormat` (`time`, `exact`, `day`, `dayKey`, `finished`). The day separator's text sits in one `span` (`daySeparatorLabel`, design role
 `--agents-day-pill`). Text keys: `Yesterday` (`chat-day`), `finished %time%` (`chat-turn-end`), `Today`.
 
 ## The trace of a turn in the chat (`TurnTrace`)
@@ -353,7 +355,12 @@ Pass one stable component (what changes comes through a context of the host), or
   resolveAllowedTraceViewModes(policy, isVerboseAllowed)`: one mode or none renders no switch; show
   `clampTraceViewMode(choice, allowed)`. `isVerboseAllowed` is deprecated and only the fallback while a read carries no
   policy. The server holds the lock (a read above the maximum is lowered, RESULT answers no steps); a host binding of
-  its own reads the field with `mapWireTraceViewPolicy` (`/client`).
+  its own reads the field with `mapWireTraceViewPolicy` (`/client`). The pieces behind the two helpers, for a host that
+  builds its own switch: `traceViewModesOfPolicy(policy)` (the modes up to the maximum, Short first),
+  `defaultTraceViewModeOfPolicy(policy)` (the mode a reader starts in when they chose none: the policy's default level),
+  `TRACE_VIEW_MODE_OF_LEVEL` and `traceLevelOfViewMode(mode)` (the two directions of RESULT ↔ `summary`, STEPS ↔
+  `normal`, DEBUG ↔ `verbose`; `/chat`), and `CONVERSATION_TRACE_LEVELS` (`/contract`, the levels from the least to the
+  most).
 - **View modes** (`TraceViewMode`, switched with `TraceViewModeSwitch`; the host stores the choice). `summary`: one
   line "12 steps · 48 s" that opens the steps. `normal`: the steps folded, each with its narrated line; a row opens to
   its terminal, its file edits and its plain facts (tool, effect, state, time). `verbose` (only with `isDebugAllowed`,

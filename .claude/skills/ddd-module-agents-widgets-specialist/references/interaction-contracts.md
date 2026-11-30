@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: what comes back from a widget · the click signal and its endpoint · reaction sentences · the contract fixture · widgets the owner composes · what the client reports about rendering · the flags a component receives
+Contents: what comes back from a widget · the click signal and its endpoint · reaction sentences · the contract fixture · widgets the owner composes · what the client reports about rendering · the flags a component receives · a canvas inside a host's frame · times in the chat and the host's look
 
 ## What comes back from a widget
 
@@ -174,7 +174,9 @@ the hashed `agents_…` class names.
 web README, "Date and time in the message list"): day separators, a time head after a pause of more than 20 min before
 a turn, "finished HH:MM" after a turn longer than 20 min, the exact time per row; the moment is the message's
 `createdAt` (from `changeHistory.createdTime`). For every host, with or without it: the steps head and the Short chip
-name a turn's length only from 30 s, a voice call's length reads `m:ss min`.
+name a turn's length only from 30 s (`MIN_SHOWN_TURN_DURATION_MS`), a voice call's length reads `m:ss min`, and the day
+separator's text sits in one wrapper `span` of its own (`daySeparatorLabel`): a host that reads or styles these by text
+or DOM shape checks them.
 
 A host restyles the chat through the optional `--agents-*` design roles (web README › Stylesheet and theme, "Design
 roles"), never by overriding module class names (they carry a build hash).

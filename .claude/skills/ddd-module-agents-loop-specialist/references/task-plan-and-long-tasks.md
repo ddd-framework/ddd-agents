@@ -233,7 +233,9 @@ so it never re-arms the brake.
 
 An accepted final answer on a finished plan (`TaskPlan::isFinished()`) retires it into the finished set
 (`AIConversationTaskPlanRecordService::retireFinishedTaskPlanIfDue()` → `AgentWorkingState::retireFinishedTaskPlan()`,
-`TaskPlan::retire()` stamps title, time and `outcomeSummary`), and the next owner turn starts plan-less. A plan the turn-end close finishes (the
+`TaskPlan::retire()` stamps title, time and `outcomeSummary`), and the next owner turn starts plan-less. The title is
+the owner's request, else the first item, cut at a word with "…" at `TaskPlan::TITLE_MAX_CHARS` (120;
+`TaskPlan::shortenTitle()`); the trace shows a title stored with the old hard cut through `TaskPlan::readShownTitle()`. A plan the turn-end close finishes (the
 platform closed its last leaf from the persisted answer) is retired right after that close, like one the model's ticks
 finished. This happens only
 for a model-created plan of a root conversation whose purpose neither works autonomously nor seeds its plan, and only

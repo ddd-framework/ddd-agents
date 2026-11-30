@@ -1,6 +1,6 @@
 # Agent.Files and connected drives
 
-**Reader:** host developer, and the maintainer of a file store module (e.g. a cloud drive)
+**Reader:** host developer and package maintainer
 
 Contents: [the two tool packages](#the-two-tool-packages) · [the ports a store implements](#the-ports-a-store-implements) ·
 [references and bare provider ids](#references-and-bare-provider-ids) · [findFiles](#findfiles) ·
@@ -164,7 +164,7 @@ first.
 
 ## Sheet ranges
 
-`AgentConnectionSheetRange::buildA1ComparisonKey()` makes `'Sheet1'!A1:C3`, `Sheet1!A1:C3` and `Sheet1!$a$1:$c$3` one
+`AgentConnectionSheetRange::buildA1ComparisonKey()` makes 'Sheet1'!A1:C3, Sheet1!A1:C3 and Sheet1!$a$1:$c$3 one
 key (quotes off, `''` inside one `'`, `$` off, cells upper-cased). It is for comparing ranges only (an adapter that
 matches stored ranges, the FAKE adapter); the provider is sent the range as the agent wrote it.
 

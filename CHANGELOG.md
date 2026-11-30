@@ -78,7 +78,7 @@
   `boxedInsetPx`, `paneSurface: "none"`. Defaults keep the package's chrome. A canvas body names itself with
   `useCanvasLabel(label)` (`/renderer`); the chat passes it to the `SplitView` as `sideLabel`.
   `canvasWidthLimits` / `clampCanvasWidth` take the chat minimum as an optional third/fourth argument.
-- **Behavior for every host (chat-timestamps, design-language-e2).** The steps head and the Short chip of a turn name
+- **Behavior for every host.** The steps head and the Short chip of a turn name
   its length only from 30 s on (`MIN_SHOWN_TURN_DURATION_MS`; the verbose view keeps every length); the call marker
   writes a call's length as `m:ss min` (`0:19 min`, was `19s`; text key `%clock% min`, context `voice-call-length`);
   the day separator's text sits in one wrapper `span` (`daySeparatorLabel`) of its own. A host that reads or styles
@@ -131,6 +131,12 @@
   `baseSubSkillCandidateNames`, `openScreen`, `--purposes`, `anyOfSkills`, the eval outbound guard channels,
   `OwnerConsentReservations`, the overruled reply-language directive, reading a voice `provider_unavailable`; stale
   statements corrected (preload outcome events, control panel ownership, table count).
+- docs: knowledge pass for 0.14.0 (`knowledge-check.md`, gate `check --since v0.13.0` green): the trace view policy
+  helpers of `./chat`, `./contract` and `./client` (web-trace-exports, web README), `MessageTimesMode` /
+  `MessageTimeMarks` / `MessageTimeFormat` and `CanvasLabelContext` (web README); canvas framing, message times and the
+  design roles reachable from the widgets skill's description; the owner's soft delete from the main skill's
+  description, with the read filters a host uses; plan titles cut at a word (loop › task plan); the doc lint of the
+  skills green again (reader lines, values that are no code names).
 
 ## 0.13.0
 

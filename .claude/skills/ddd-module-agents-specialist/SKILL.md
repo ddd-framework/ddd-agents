@@ -1,6 +1,6 @@
 ---
 name: ddd-module-agents-specialist
-description: "Installs, wires and runs the agent of mgamadeus/ddd-agents in a DDD host and routes to the nine agent topic skills. Covers the installation checklist, chat controller traits, the admin endpoint traits and ./admin screens (control panel, runtime settings, inspect, quality, schedules, skill catalog load sources, connections, reconnect deep link; access hooks refuse by default), the agent space, same-path overrides, entitlements, listeners, config files, wording and persona, the Messenger transports, the envelope middleware, workers, the console commands (schedules, purges, diagnosis, replay, evaluation, connections sweep), app:agent:check-installation, host duties, the cron list, table names, persisted names, source ownership. Use when adding the agent to an application, mounting an agent admin screen, an admin route answers 403, checking an installation after an update, wiring transports or workers, schedules never fire, a crashed turn never answers, event tables grow, or asking which skill explains a file."
+description: "Installs, wires and runs the agent of mgamadeus/ddd-agents in a DDD host and routes to the nine agent topic skills. Covers the installation checklist, chat controller traits, the owner's soft delete (deletedAt), the admin endpoint traits and ./admin screens (control panel, settings, inspect, quality, schedules, skill catalog, connections; access hooks refuse by default), the agent space, same-path overrides, entitlements, listeners, config files, wording, persona, Messenger transports, envelope middleware, workers, the console commands (schedules, purges, diagnosis, replay, evaluation, connections sweep), app:agent:check-installation, host duties, the cron list, table and persisted names, source ownership. Use when adding the agent to an application, mounting an agent admin screen, an admin route answers 403, an owner deletes a conversation, checking an installation, wiring transports or workers, schedules never fire, a crashed turn never answers, event tables grow, or asking which skill explains a file."
 metadata:
   author: mgamadeus
   version: "0.3.0"
@@ -135,7 +135,9 @@ delete**: `AIConversationsService::deleteByOwner()` stamps `AIConversation::$del
 404 for an unknown, foreign or already deleted conversation, 400 while the run is in flight (`getRunState()->isNonTerminal()`:
 RUNNING, AWAITING_DELEGATES, QUEUED). The rows (messages, trace, tool calls, memories) stay until a purge;
 `AIConversationsService::delete()` keeps its hard delete for evals, purges and account deletion. The column
-`AIConversations.deletedAt` must exist before the code that maps it runs.
+`AIConversations.deletedAt` must exist before the code that maps it runs. A host read of its own leaves deleted
+conversations out with `DBAIConversations::restrictToConversationsNotDeletedByOwner()` (query) or
+`AIConversation::isDeletedByOwner()` (a loaded one).
 
 Besides this controller: an authentication subscriber that calls `AuthService::setAccount()`, the transport block,
 the two middlewares, the host commands the package does not ship and the cron list. The reference kernel (`examples/reference-kernel`) is a

@@ -1,6 +1,6 @@
 # Value objects of the turn trace and the inspection
 
-**Reader:** host developer who renders a trace or an inspection answer, and package maintainer
+**Reader:** host developer and package maintainer
 
 Contents: who builds them · the trace of a turn · steps and loads · sub-agents and delegation · the inspection ·
 record changes and file changes · the text diff

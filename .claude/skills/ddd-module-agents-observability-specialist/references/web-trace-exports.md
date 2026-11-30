@@ -1,5 +1,7 @@
 # The turn trace in the browser: exports of `./chat`, `./contract` and `./client`
 
+**Reader:** host developer
+
 Every export the npm side ships for the turn trace (the rows under a turn-starting message, the panes beside the chat,
 an analysis view), with what a host does with it. How the server builds the trace and its routes:
 [turn-trace-and-inspect](turn-trace-and-inspect.md); how the chat mounts it (`TurnTrace` slot, view modes, host
@@ -18,8 +20,9 @@ Contents: 1. Three layers · 2. Mounting and reading (`./chat`) · 3. Blocks (`.
 | Contract | `./contract` | `Conversation…` (what the conversation client port returns: `getTurnTraces`, `getFileChangeDiff`, `stopTurn`, `getMessageContextComposition`) | the HTTP client, through the mappers of `./client`; an adapter of its own maps its answers the same way |
 | Blocks | `./chat` | `Trace…` (what the presentational blocks render: the contract's shapes with every field optional that a block can do without, so a contract value is a valid block value) | the ready-made `ConversationTurnTrace`, or a host that maps a list of its own |
 
-The level of a read is the contract's `ConversationTraceLevel` (`STEPS` or `DEBUG`); fields marked "debug level" are
-null or absent at `STEPS`.
+The level of a read is the contract's `ConversationTraceLevel` (`RESULT`, `STEPS` or `DEBUG`); fields marked "debug
+level" are null or absent at `STEPS`, and a `RESULT` read carries the answers without steps. Which levels a reader may
+see comes with every read as `ConversationTraceViewPolicy` (section 2, "Who sees which view mode").
 
 ## 2. Mounting and reading (`./chat`)
 
@@ -39,6 +42,17 @@ null or absent at `STEPS`.
 | `findTurnsInFlight()` | function | from the loaded messages: the turn in flight and the owner's messages queued behind it (the activity read's `namedTurnMessageId`, else the oldest candidate after the agent's newest answer) |
 | `TurnsInFlight` | interface | its answer: `liveTurnMessageId` (null when none runs or it is not known yet), `queuedMessages` (sent while the turn ran, read after the current step) |
 | `isTurnInitiatorMessage()` | function | whether a message can start a turn: the owner's own message or a signal that owes work (a widget click, a nudge); tool-result reports, bookkeeping rows (ERROR, CHECKPOINT) and signals that owe no work never do |
+
+Who sees which view mode (the server's `AgentTraceViewPolicy`, decided by the host's `AgentTraceViewPolicyService`):
+
+| Export | Kind | What |
+|---|---|---|
+| `TraceViewModeSwitch` | component | the Short / Normal / Verbose switch; `allowedViewModes` (one mode or none: no switch), `isVerboseAllowed` deprecated, only the fallback without `allowedViewModes` |
+| `resolveAllowedTraceViewModes()` | function | the modes on offer: the policy's when the read carries one, else Short and Normal (and Verbose with `isVerboseAllowed`) |
+| `traceViewModesOfPolicy()` | function | the modes a policy allows, Short first: every mode up to its `maxDetailLevel` |
+| `defaultTraceViewModeOfPolicy()` | function | the mode a reader starts in when they chose none: the policy's `defaultDetailLevel` |
+| `clampTraceViewMode()` | function | the mode shown: the chosen one while it is allowed, else the most detailed allowed one below it |
+| `TRACE_VIEW_MODE_OF_LEVEL` / `traceLevelOfViewMode()` | constant / function | RESULT ↔ `summary`, STEPS ↔ `normal`, DEBUG ↔ `verbose`, in both directions |
 
 ## 3. Blocks (`./chat`)
 
@@ -90,7 +104,7 @@ list of its own maps onto them.
 | `TraceStepState` | where a step or task stands as its row shows it: `running`, `done`, `failed`, `waiting`, `cancelled` |
 | `TraceToolEffect` | what a tool declared it does to data: `READ`, `WORKSPACE`, `WRITE`, `DELETE` |
 | `TraceEntityReference` / `TraceEntityDescription` | a record a step names by id (`argumentName`, `id`) / how the host describes it for its chip (label, icon, route) |
-| `TraceLinkComponent` | a link as the host's router draws it (`next/link`, a router link); without one the blocks render a plain anchor |
+| `TraceLinkComponent` | a link as the host's router draws it (a Next.js link, a router link); without one the blocks render a plain anchor |
 | `TraceDescribeMount` / `TraceMountDescription` | names the mount of a file change (a string is a label with the default tint of its kind) / label and chip tint of a mount |
 | `TraceFileChange` / `TraceFileChangeType` / `TraceFileDiffState` | one file change (path, previous path, mount, sizes, diff) / its operation (as the contract's `ConversationFileChangeType`) / what it carries as diff (`NONE`, `INLINE`, `STORED`, `BINARY`, `TOO_LARGE`, `UNAVAILABLE`) |
 | `TraceTerminal` | the shell command of a call (the output at debug level) |
@@ -133,7 +147,7 @@ passes (the chat's `translateText` is the default; an admin screen passes `(text
 | `describeTraceMount()` | the label and tint of a mount (the host's description, else the name with the tint of its kind) |
 | `describeTraceSkillCause()` | what loaded a skill in words (`DECISION_MODEL` and `decisionModel` both read) |
 | `describeChangedFieldName()` / `describeChangedRecord()` | a stored column name in words (`validUntil` → "valid until") / a changed record without the host's words (`SupportDirectives` 41 → "Support directives 41") |
-| `formatShortSha256()` / `formatTraceClock()` / `prettyPrintTraceJson()` | `9f2c…a41e` / `m:ss` of a running clock / JSON indented for reading (non-JSON stays) |
+| `formatShortSha256()` / `formatTraceClock()` / `prettyPrintTraceJson()` | `9f2c…a41e` / minutes:seconds of a running clock (4:07) / JSON indented for reading (non-JSON stays) |
 | `readTraceMoment()` | a server date-time as a moment: the server writes UTC without a zone, which a browser would read as local time |
 | `readTraceIdInWords()` | a server id in words (`skillPreload` → "skill preload") |
 | `readTraceFileChangeIcon()` / `readTraceFileChangeLetter()` / `readTraceFileChangeWord()` | the icon, the one-letter mark (A, M, D, R, + for a new folder) and the word of a file operation |
@@ -156,7 +170,8 @@ neutral, renamed where they carry the server's entity vocabulary (`initiatorMess
 
 | Export | What |
 |---|---|
-| `ConversationTraceLevel` | `STEPS` (the steps as the owner may read them) or `DEBUG` (the debug facts beside them) |
+| `ConversationTraceLevel` / `CONVERSATION_TRACE_LEVELS` | `RESULT` (the answers only, no steps), `STEPS` (the steps as the owner may read them) or `DEBUG` (the debug facts beside them) / the three from the least to the most |
+| `ConversationTraceViewPolicy` | which levels the reader may see (`maxDetailLevel`, `defaultDetailLevel`, `isSwitchShown`): on `ConversationTurnTraces.traceViewPolicy` and on the conversation read (`AgentsConversation.traceViewPolicy`) |
 | `ConversationTurnTracesOptions` / `ConversationTraceWindowMode` | which turns a read returns (without options: the newest, as many as the server's default window) / how it was asked: the newest page, a page from a turn number, or the follow-up read of a running conversation (no page) |
 | `ConversationTurnTraces` | the answer of a trace read (turns and paging facts) |
 | `ConversationTurnTraceTotals` | the figures of one turn (tokens, cost; model and effort at debug level) |
@@ -196,5 +211,6 @@ far as the binding reads them. Every field is optional; the mappers default each
 | `WireTraceSubAgent` / `WireTraceSubAgentRun` / `WireTraceTaskPlanItem` / `WireTraceTaskPlanItemDeclaration` / `WireTraceTaskPlanRejection` | `AgentTraceSubAgent` / `AgentTraceSubAgentRun` / `AgentTraceTaskPlanItem` / `AgentTraceTaskPlanItemDeclaration` / `AgentTraceTaskPlanRejection` (`mapWireTraceTaskPlanRejections()`) |
 | `WireContextCompositionResponse` / `WireContextComposition` / `WireModelCallComposition` / `WireContextSegment` / `WireCompactionThreshold` | the composition read (`AIConversationMessageContextCompositionGetResponseDto`; `composition`, or `contextComposition` on an older application route, or a flat answer) / `ModelCallComposition` (segments of the system message, the tool schemas and the wire messages) / `AgentContextSegment` / `CompactionThresholdBreakdown` as far as the context fill reads it |
 | `WireFileChangeDiffResponse` | the whole diff of a file change (`AIConversationFileChangeDiffGetResponseDto`) |
+| `mapWireTraceViewPolicy()` | `AgentTraceViewPolicy` (the field `traceViewPolicy` of the trace and conversation reads) → `ConversationTraceViewPolicy`, or null when absent or unknown |
 | `WireTurnStopResponse` | the answer of the stop route |
 | `mapWireTurnTrace()` / `mapWireTraceStep()` / `mapWireTraceMessage()` / `mapWireTraceFileChange()` / `mapWireTraceTaskPlanItems()` | one `AgentTurnTrace` as the contract's turn / one step (a kind the binding does not know maps to null and is left out; `position` keys a step without id) / a message (null for a non-object) / a file change / the plan items of a step (key from `key`, else `numberPath`, else the position; depth 0 by default) — the building blocks of `mapWireTurnTraces` for an adapter of its own |
