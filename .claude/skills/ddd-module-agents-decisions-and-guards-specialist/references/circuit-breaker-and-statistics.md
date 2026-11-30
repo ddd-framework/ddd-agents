@@ -101,9 +101,10 @@ booked (`fallback:error`, the spend unbooked).
   the call time per effort; for `stallRecovery` the moves by shape and the forced re-drives; for `skillPreload` the
   agreement of shadow picks with what the chat model loaded afterwards, per-skill precision, top confusions, a sweep of
   the floors over the recorded probabilities, and a "Preload outcomes" section (were the preloaded skills' tools used)
-  that appears only when the host writes `preloadOutcome` turn events (`AIConversationTurnEvent::KIND_PRELOAD_OUTCOME`)
-  — the package declares that kind and reads it, but writes none, so without the host's events the section never
-  appears; for `ownerConsent` the decisions per cut dialogue, second-pass reason and consent, and the newest 50
+  over the `preloadOutcome` turn events (`AIConversationTurnEvent::KIND_PRELOAD_OUTCOME`), which
+  `AgentPreloadOutcomeRecorderService` writes at the end of every turn whose preload was applied (`used` / `unused`;
+  a shadow decision or a skipped preload writes none, so a site in shadow mode shows no outcomes); the admin skill
+  catalog reads the same events per skill (`GET /skillLoadSources`, `ddd-module-agents-specialist`, admin-views); for `ownerConsent` the decisions per cut dialogue, second-pass reason and consent, and the newest 50
   refusals whose owner answer was clear while the step was not recognised ("Answer clear, step not recognised").
 
 The skill-preload agreement carries a 95 % interval (`AgentDecisionWilsonInterval`).

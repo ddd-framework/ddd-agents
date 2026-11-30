@@ -131,6 +131,9 @@ A tool package that must rebuild requests for historical calls (for a replay com
 
 Any exception inside is `NOT_RESERVED` (fail closed); only `AgentRunClaimLostException` crosses it.
 
+A tool that reserves several steps in one call (for example one per web origin it is about to fetch) keeps them in
+an `OwnerConsentReservations` set, in the order they were reserved, and marks each used or released after the write.
+
 A `NOT_RESERVED` outcome marks the call (`AgentToolCallProvenance::$isWriteHeldForOwnerConsent`, copied onto
 `ToolCall::$wasHeldForOwnerConsent` after the tool ran). The tool's "nothing was changed" answer may come back
 COMPLETED; the answer contract (`AgentModelInput::completedWritesAnswerContractHint()`) still never lists such a call as

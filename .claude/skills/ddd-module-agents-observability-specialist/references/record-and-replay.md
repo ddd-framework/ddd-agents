@@ -84,10 +84,10 @@ The comparison itself is `AgentRecordedRunComparison::buildComparison()` with se
 | 1 | `$expectedSnapshot` | the recording's snapshot |
 | 2 | `$actualSnapshot` | the same for the replay |
 | 3 | `$expectedRequests` | per recorded position that a replay asks for (in-tool calls left out when tool results are played), `AgentRecordedRunArgusRequest::forEndpointAndRequestBody($entry['endpoint'], $entry['requestBody'])` |
-| 4 | `$actualRequests` | `AgentRecordedRunComparison::buildPlayedArgusRequests($argusPlayer->playedRequests)` |
+| 4 | `$actualRequests` | `AgentRecordedRunComparison::buildPlayedArgusRequests($replayTransportRecording->playedRequests)` (the replay's `ArgusTransportRecording`, `AgentRecordedRunRecording`) |
 | 5 | `$expectedIdNormalization` | `AgentRecordedRunIdNormalization::fromArray()` of the stored state, plus the replay's scope ids |
 | 6 | `$actualIdNormalization` | the replay's own normalization |
-| 7 | `$unusedRecordedCalls` | `$argusPlayer->unusedEntries()` as it is (int positions), plus each `ToolResultRecording::unusedEntries()` entry under a string key (`'tool result #3'`), so neither list overwrites the other |
+| 7 | `$unusedRecordedCalls` | `$replayTransportRecording->unusedEntries()` as it is (int positions), plus each `ToolResultRecording::unusedEntries()` entry under a string key (`'tool result 3'`), so neither list overwrites the other |
 
 Afterwards `isIdentical()`, `$differences` (at most `MAX_REPORTED_DIFFERENCES`) and `$notes`; the session adds the
 created-id read reports of both runs and, for a live-tools replay, the played-answer translations.

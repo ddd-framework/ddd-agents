@@ -1,0 +1,23 @@
+{
+    "coverageExceptions": [
+        {"pattern": "*RequestDto", "reason": "request DTOs of the documented routes and MCP tools: documented by their route or tool, their fields are the generated schema"},
+        {"pattern": "*ResponseDto", "reason": "response DTOs of the documented routes and MCP tools: documented by their route or tool, their fields are the generated schema"},
+        {"pattern": "*Props", "reason": "props types of the documented web components (./admin and the other entries): documented with the component they are named after"},
+        {"pattern": "Create*ApiOptions", "reason": "options of the documented create…Api factories of ./admin: documented with the factory they are named after"},
+        {"pattern": "Agent*Arg", "reason": "argument types of the queries and mutations of the ./admin API slices: one per route, mirroring its request DTO; documented with the route and its hook"}
+    ],
+    "consistencyExceptions": [
+        {"pattern": "UniqueConstraintViolationException", "reason": "a Doctrine DBAL exception (doctrine/dbal), named where a duplicate insert is caught"},
+        {"pattern": "InputOption", "reason": "a Symfony Console class (symfony/console), named by the command reference"},
+        {"pattern": "Command", "reason": "the Symfony Console base command (symfony/console): its exit codes SUCCESS, FAILURE, INVALID"},
+        {"pattern": "InvalidOptionException", "reason": "a Symfony Console exception (symfony/console)"},
+        {"pattern": "AsCommand", "reason": "the Symfony Console attribute (symfony/console) that names a command"},
+        {"pattern": "Application", "reason": "the Symfony Console application (symfony/console) the installation check reads commands from"},
+        {"pattern": "LazyCommand", "reason": "a Symfony Console class (symfony/console) of lazily loaded commands"},
+        {"pattern": "TestCase", "reason": "the PHPUnit base test class (phpunit/phpunit)"},
+        {"pattern": "FrameworkBundle", "reason": "a Symfony bundle (symfony/framework-bundle) an installation registers"},
+        {"pattern": "MonologBundle", "reason": "a Symfony bundle (symfony/monolog-bundle) an installation registers"},
+        {"pattern": "AdminUiProvider", "reason": "the provider component of the peer package @mgamadeus/ddd-admin-ui, which the screens need above them"},
+        {"pattern": "MarkdownPreview", "reason": "a component of the peer package @mgamadeus/ddd-admin-ui"}
+    ]
+}

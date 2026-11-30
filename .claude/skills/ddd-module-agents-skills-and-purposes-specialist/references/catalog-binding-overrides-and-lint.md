@@ -164,8 +164,13 @@ instruction tokens, per package and tool the tokens of the exact wire schema, to
 into their purpose groups, and the general skills grouped by `AI.skillNamespaceGroups` (a skill belongs to the group
 whose `skillNamePrefixes` entry is its longest prefix; no group = `Ungrouped`). `buildToolDocumentation()` documents
 one tool, `buildSharedBlocks()` the two once-per-turn shared blocks. The figures come from a GPT-family tokenizer and
-are indicative for other model families. Nothing here changes what the agent is offered; a host exposes it on an
-admin endpoint or a console command of its own.
+are indicative for other model families. Nothing here changes what the agent is offered. The package serves it with
+`AdminAgentSkillCatalogTrait` (`GET /skills`, `/tools/{toolName}`, `/sharedBlocks`), together with the usage of a
+period (`/purposes`, `/skillLoadCounts` and `/skillLoadSources`: per skill the preloads of the first and the follow-up
+pass, the chat model's own loads and whether a preload was used) and the screen `AgentSkillCatalogScreen` of
+`@mgamadeus/ddd-agents/admin`; mounting, access hook and the load-source figures: `ddd-module-agents-specialist`,
+admin-views reference. The card marks a skill the chat model loaded itself while no preload brought it in the period
+as a preload candidate (`isSkillPreloadCandidate()`).
 
 ## What is read once per process
 

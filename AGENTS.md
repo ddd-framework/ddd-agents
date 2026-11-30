@@ -181,7 +181,7 @@ enum. Skill: `ddd-module-agents-voice-specialist` — load it before changing vo
 
 - **The WebSocket library is suggested, not required** (`ratchet/pawl`, `react/event-loop`; in `require-dev` so the
   suite covers the worker). Only a class below `AgentsModule::VOICE_SESSION_WORKER_NAMESPACES` (the two
-  `SessionWorker` folders) imports it; `AgentsModule::getNamespacesRequiringClasses()` keeps those classes out of the
+  `SessionWorker/` folders) imports it; `AgentsModule::getNamespacesRequiringClasses()` keeps those classes out of the
   container of an installation without the library. Code outside the two folders never imports the library and
   reaches a gated class only behind `canVoiceRunHere()` (`tests/Kernel/VoiceWithoutSessionWorkerLibraryTest.php`).
 - **One place answers whether voice can run here:** `AgentVoiceCallAdmissionService::canVoiceRunHere()` (switched on

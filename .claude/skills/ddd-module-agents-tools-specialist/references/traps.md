@@ -118,6 +118,19 @@ forgets, the loop keeps:
   has its own key (`unseenUrlAfterUntrustedRead`). A test that expects `OWNER_CONFIRMATION_REQUIRED` after a web read
   sets the mode.
 
+## Traps of the file tools and connected drives
+
+- A screen lists connections with `AgentConnectionsService::findListedConnectionsOfAccount()` (also those in ERROR);
+  a tool that reads or writes asks `findUsableConnectionsOfAccount()`, never the list variant.
+- A bare provider item id known in two connected drives is refused with both references, never guessed; pass
+  `external/<id>` or `connection`.
+- `moveItem` stays inside one connected drive; a released root is never moved.
+- A module that mirrors a connected drive registers `AgentConnectionDriveItemWrittenListener`, or its copy keeps the
+  old name or folder after `renameFile`, `moveItem` or `trashDriveItem`.
+- `addRoot()` refuses a single file and a whole drive: a root is a folder or a shared drive (`ATTACHABLE_ROOT_KINDS`).
+
+Details: [Agent.Files and connected drives](agent-files-and-connected-drives.md).
+
 ## Package maintainer traps
 
 - The core never names a tool of an application. A rule about a kind of tool is an attribute read by the catalog

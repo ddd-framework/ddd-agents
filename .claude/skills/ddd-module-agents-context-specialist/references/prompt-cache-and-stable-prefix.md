@@ -188,7 +188,7 @@ step).
 
 **The numbers of the cut, each resolved on its own** (`AgentWireConfiguration::resolveFor()`): 1. the conversation's
 row (`RunSettings::$previousReasoningCapTokens`, `…KeptTokensAtCut`, `…KeptStepsAtCut`, `…HeadroomTokensAfterCut`, each
-with its `SetBy` / `SetAt`); 2. the model's catalog value (`agenticUseCase.previousReasoning.capTokens`,
+with its `…SetByAccountId` / `…SetAt`); 2. the model's catalog value (`agenticUseCase.previousReasoning.capTokens`,
 `keptTokensAtCut`, `keptStepsAtCut`, `headroomTokensAfterCut`); 3. `AI.contextRetention.<key>ByAgentWireApi[<wire API>]`;
 4. `AI.contextRetention.<key>`; 5. the built-in default (cap 4,000, min 0, 2 steps, headroom 0 — the rule before the
 three cut settings existed). A model that sets only `capTokens` keeps the other three from the config.

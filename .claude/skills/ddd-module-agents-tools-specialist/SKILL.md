@@ -1,9 +1,9 @@
 ---
 name: ddd-module-agents-tools-specialist
-description: "Writes MCP tools of mgamadeus/ddd-agents for the agent and MCP clients. Covers MCPPackage, MCPBundle, the MCPController mount, binding by class and package ids, request and response DTOs and the generated schema, MCPToolExecutorService, markdown results, failure texts, images, result and schema size, AgentToolCallProvenance, time limits, parallel calls in child processes, loop-control fields, askOwner, every tool attribute (MCPToolEffect, MCPToolExecutionTimeout, MCPToolParallelSafe, MCPToolRequiresOwnerConfirmation, MCPRequiresAccountRights), the web research tools (AI.webSearch), drive documents (readDocument, AI.documents), the Agent.UI tools (client channel, [SIGNAL:ui] note, screen catalog port), the System.* tools, tool overlays by name (AI.toolOverlays). Use when adding or changing an MCP tool or a package tool's right or texts, a tool times out, a result or schema is too large, a tool is not found, switching on web search, wiring Agent.UI or System tools, or testing a tool."
+description: "Writes MCP tools of mgamadeus/ddd-agents for the agent and MCP clients. Covers MCPPackage, MCPBundle, the MCPController mount, binding, DTOs and the generated schema, MCPToolExecutorService, markdown results, failure texts, images, result and schema size, AgentToolCallProvenance, time limits, parallel calls, loop-control fields, askOwner, tool attributes (MCPToolEffect, MCPToolParallelSafe, MCPToolRequiresOwnerConfirmation), web research (AI.webSearch), the Agent.Files tools (findFiles, readDocuments, copyFiles; AI.documents) and drive store ports, connected drives (renameFile, moveItem, external/<id>, bare provider ids, drive roots, AgentConnectionDriveItemWrittenListener), Agent.UI, System.* tools, tool overlays. Use when adding or changing an MCP tool, a tool times out, a result or schema is too large, a tool is not found, web search, wiring a file store or connected drive into the file tools, renaming or moving a file of a connected Google Drive, wiring Agent.UI or System tools, testing a tool."
 metadata:
   author: mgamadeus
-  version: "0.1.0"
+  version: "0.2.0"
   module: mgamadeus/ddd-agents
 ---
 
@@ -139,9 +139,16 @@ whole), e.g. `'Demo.Notes' => [DemoNotesMCPPackage::class]`, and write the skill
 ## Drive mounts
 
 A file store module (e.g. a cloud drive) implements `DDD\Domain\AI\Services\Drives\AgentDriveStore`; the package's
-`agent.files` tools (`listFiles`, `copyFiles`, `showFiles`, `viewImages`) and the file card `DriveFiles` reach it
-through `AgentDriveStoresService`, which also resolves file arguments (a path of the own drive, `drivespaces/<name>/…`,
-`drive/<id>`). The store answers under the caller's rights, hands out facts only (no content URL; at most `AgentDriveFile::$openLink`, the host screen showing the
+`agent.files` tools (skill `Agent.Files`: `findFiles`, `listFiles`, `readDocument`, `readDocuments`,
+`viewDocumentPages`, `viewImages`, `copyFiles`, `showFiles`) and the file card `DriveFiles` reach it through
+`AgentDriveStoresService`, which also resolves file arguments (a path of the own drive, `drivespaces/<name>/…`,
+`drive/<id>`, a resolver's reference such as `external/<id>`). Optional ports beside the store: `AgentDriveFileFinder`
+(`findFiles`), `AgentDriveReferenceResolver` with `AgentConnectionItemReferenceResolver` and
+`AgentConnectionProviderItemResolver` (references and bare provider ids of connected drives),
+`AgentDriveTransferTarget` (a gated copy target). A connected drive's writes (`renameFile`, `moveItem`,
+`trashDriveItem`, `createFile`) are `Agent.Connections.Files`; a module that mirrors such a drive registers
+`AgentConnectionDriveItemWrittenListener`. Ports, findFiles, copyFiles, roots and listeners:
+[references/agent-files-and-connected-drives.md](references/agent-files-and-connected-drives.md). The store answers under the caller's rights, hands out facts only (no content URL; at most `AgentDriveFile::$openLink`, the host screen showing the
 file, set through `setOpenLinkIfSafe()`) and copies on the server; the tool checks the mount's mode and asks the owner for a `WRITE_WITH_CONSENT` mount. A store may
 add `DDD\Domain\AI\Services\Drives\AgentDriveSavePrecheck` (tag `ai.agent_drive_save_precheck`, same store name): before
 the consent question `copyFiles` asks it for the sources the save would refuse anyway (not readable, kept out by
@@ -168,13 +175,15 @@ names the reference instead. Details (the find/view split, `findTools`, picture 
 Documents: a store that also implements `DDD\Domain\AI\Services\Drives\AgentDriveFileContentReader` hands the bytes of
 a released version to `readDocument` (the text page by page: PDF with OCR fallback, Word, Excel one page per sheet,
 PowerPoint one per slide, OpenDocument, plain text; one untrusted passage, the next page named) and
-`viewDocumentPages` (PDF pages as PNG, through the tool picture store). The store reads through its own backend
+`viewDocumentPages` (PDF pages as PNG, through the tool picture store); `readDocuments` reads several documents in
+one call (at most `maxDocumentsPerRead`, default 20; they share `maxCharactersPerRead`; a failing document gets its own
+line), the way for many files of a connected drive, which the sandbox does not reach. The store reads through its own backend
 or service layer under the call's rights and refuses what the caller may not read (scan, trash, right, size); never
 a presigned or client URL. A store without the reader keeps its files unread (the tools refuse with a reason).
 `AgentDocumentTextExtractionService` takes the kind from the bytes, runs poppler and tesseract as `IsolatedProcess`,
 reads Office XML through `ArchiveInspector` and `SafeXml` (macros never read), and caches the text by sha256;
 legacy `.doc`/`.xls`/`.ppt` answer with a reason. Config `config/app/AI/documents.php` (`AI.documents`): `enabled`,
-`maxDocumentBytes`, `maxExtractedPages`, `maxCharactersPerRead`, `ocr`, `cacheGroup` (set `redis` to share between
+`maxDocumentBytes`, `maxExtractedPages`, `maxCharactersPerRead`, `maxDocumentsPerRead`, `ocr`, `cacheGroup` (set `redis` to share between
 workers), `cacheTtlSeconds`, `pageImages` (`enabled`, `maxPerCall` ≤ 12, `resolutionDpi`). Hosts install
 poppler-utils (and tesseract for OCR) in the image that runs the workers.
 
@@ -208,6 +217,7 @@ A host or purpose takes groups of them off the offer to save tokens (`offersDele
 | Change a package tool's right, description, summary, parameter text or owner-facing subject by name; name the space argument as the application does | [tool overlays and the space argument](references/tool-overlays-and-the-space-argument.md) |
 | Wire Agent.UI (the user's screen: awareness note, client channel, tools, screen catalog port) or the System tools (health sections port, issues, workers, crons) | [Agent.UI and System](references/agent-ui-and-system-tools.md) |
 | Switch on AgentConnections (external mailboxes, calendars, contacts, drives, chat): config, adapters, levels, releases, approvals, host hooks, routes, Slack inbound | [AgentConnections](references/agent-connections.md) |
+| A file store module serves the file tools (findFiles, readDocuments, copyFiles): ports, references `external/<id>`, a bare provider id "is in several connected drives", rename or move an item of a connected drive (renameFile, moveItem), a mirror keeps the old name, drive roots and rule roots, `addRoot` refuses a file, a connection in ERROR missing from a list, sheet ranges | [Agent.Files and connected drives](references/agent-files-and-connected-drives.md) |
 | Switch on the package's web research (search, page read); its endpoints, payer, fee booking, country; a web tool is not offered | [web research](references/web-research.md) |
 | Grant a flow more steps; start sub-agents from a result; write a widget or a line into the chat | [loop-control fields and tool-written messages](references/loop-control-fields-and-tool-written-messages.md) |
 | Assert the schema, call the tool in a test, call it over HTTP, read a failure | [testing a tool in a host](references/testing-a-tool-in-a-host.md) |

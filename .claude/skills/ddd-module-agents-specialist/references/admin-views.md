@@ -1,0 +1,230 @@
+# Admin endpoints and views
+
+**Reader:** host developer
+
+Contents: what ships · mounting a trait · the traits and their access hooks · the web side (`./admin`) · the control
+panel and the runtime settings · the skill catalog and its load sources · quality · schedules · connections and the
+reconnect deep link · the read cache · traps · full class names
+
+The package ships the admin backend of the agent as controller traits (one per screen) and the screens themselves as
+the npm subpath `@mgamadeus/ddd-agents/admin`. The host writes one controller per trait (prefix, tag, access), mounts
+the screens on its routes and answers the hooks that name its own records. Every single export of `./admin`, by area, with what it
+is: [admin-exports](admin-exports.md).
+
+## What ships
+
+| Ships | The host writes |
+|---|---|
+| the controller traits in `src/Presentation/Api/Admin/` with their request and response DTOs (`…/Dtos/`) | one controller per trait: `#[Route]`, `#[Tag]`, the access hook(s) |
+| the services behind them (statistics, spaces, budgets, quality, catalog usage, runtime settings, schedule administration, tool-call replay) | the hooks with an empty default: names of spaces and accounts, the usage log, budget caps |
+| the screens, panels and RTK Query api factories of `./admin` | the pages that mount them, the `apiPrefix` of each api |
+
+A list in an admin response is an object set: `{"elements": [...]}`; the `./admin` types follow that shape.
+
+## Mounting a trait
+
+```php
+#[Route('/ai/agentControlPanel')]
+#[Tag(group: 'AI', name: 'AgentControlPanel', description: 'Statistics, settings and budgets of the agent')]
+class AdminAgentControlPanelController extends AdminController
+{
+    use AdminAgentControlPanelTrait;
+
+    protected function throwForbiddenUnlessAgentControlPanelAllowed(): void
+    {
+        // return for the accounts that may see fleet-wide figures, throw ForbiddenException otherwise
+    }
+}
+```
+
+Every route of a trait calls its access hook first. The hooks of the oversight traits **refuse by default**: a
+mounted trait without the override answers 403 on every route. The hook complements the firewall
+(`access_control`), it does not replace it.
+
+## The traits and their access hooks
+
+| Trait | Routes (below the host's prefix) | Access hook (default) |
+|---|---|---|
+| `AdminAgentControlPanelTrait` | `GET /statistics`, `GET /statistics/toolResponseSamples`, `GET /settings`, `POST /settings`, `GET /spaces`, `GET /budgets` | `throwForbiddenUnlessAgentControlPanelAllowed()` (refuses); storing settings also `throwForbiddenUnlessAgentRuntimeSettingsChangeAllowed()` (empty: whoever reads may change) |
+| `AdminAgentConversationsInspectTrait` | `GET /list`, `GET /metrics`, one conversation, its trace, delegations, file changes and their diff, sandbox, compaction nodes, a message's context composition, sent payload, text, a tool call's result | `throwForbiddenUnlessAgentInspectAllowed()`; the debug level `throwForbiddenUnlessInspectDebugLevel()` |
+| `AdminAgentConversationsDriveTrait` | `POST /{id}/drive`, `/truncate`, `/runSettings`, `/toolCalls/{messageId}/replay`, `/stop`, `/cancel` | `throwForbiddenUnlessAgentDriveAllowed()` |
+| `AdminAgentQualityTrait` | `GET /summary`, `GET /failures`, `GET /evalRuns`, `GET /evalRuns/{evalRunId}`, `POST /evalCases` | `throwForbiddenUnlessAgentQualityAllowed()` (refuses) |
+| `AdminAgentSchedulesTrait` | `GET /list` (`scope=all`), `GET /{scheduleId}/runs`, `POST /{scheduleId}/pause`, `/resume`, `/runNow`, `/update`, `DELETE /{scheduleId}` | `throwForbiddenUnlessAgentSchedulesAllowed()` (refuses); fleet view `isAgentSchedulesFleetViewAllowed()` (false) |
+| `AdminAgentSkillCatalogTrait` | `GET /skills`, `GET /tools/{toolName}`, `GET /sharedBlocks`, `GET /purposes`, `GET /skillLoadCounts`, `GET /skillLoadSources` | `throwForbiddenUnlessAgentSkillCatalogAllowed()` (refuses) |
+| `AdminAgentConnectionsTrait`, `AdminAgentConnectionDrivesTrait` | the connections, connect flows, approvals; drive roots and their releases | `throwForbiddenUnlessConnectionsAccessAllowed()`; details: `ddd-module-agents-tools-specialist`, agent-connections reference |
+| `AdminAgentVoiceCallsTrait`, `AdminAgentVoiceSamplesTrait` | the calls and the voice samples | `ddd-module-agents-voice-specialist` |
+
+The trace, inspect and drive routes are explained in `ddd-module-agents-observability-specialist`
+(turn-trace-and-inspect, control-panel-and-admin-drive).
+
+## The web side (`./admin`)
+
+`@mgamadeus/ddd-agents/admin` exports the screens (`AgentControlPanelScreen`, `AgentConversationsScreen`,
+`AgentConversationDetailScreen`, `AgentQualityScreen`, `AgentQualityEvalRunScreen`, `AgentSkillCatalogScreen`,
+`AgentConnectionsScreen`), the panels (`AgentSchedulesPanel`, `AgentConnectionsPanel`, `SkillLoadSourcesPanel`,
+`SkillPurposesPanel`, `SharedBlocksPanel`, `ContextCompositionPanel`, `SentPayloadPanel`, …) and one api factory per
+trait: `createAgentControlPanelApi`, `createAgentInspectApi`, `createAgentInspectContextApi`, `createAgentQualityApi`,
+`createAgentSchedulesApi`, `createAgentSkillCatalogApi`, `createAgentConnectionsApi`, each with a
+`createStatic…Api` twin for tests and previews. A factory takes the host's RTK Query api (`baseApi`) and the prefix
+the host mounted the trait under (`apiPrefix`, no trailing slash); a screen takes the hooks as `api`.
+
+The admin entry alone loads the optional peers `@mgamadeus/ddd-admin-ui` and `@mgamadeus/ddd-web` (the version
+ranges are the peer ranges of the package's `package.json`); texts are keys of the package's `i18n-keys.json`.
+
+## The control panel and the runtime settings
+
+The statistics, spaces and budgets count one population (`AgentConversationPopulation::ofCurrentEnvironment()`):
+the conversations of the process's environment, evaluation runs left out. What the package cannot know comes from
+hooks with an empty default: `findAIUsagePerBucket()`, `findAICostPerBucketByOrigin()`, `describeAgentSpace()`,
+`findKindOfAgentSpace()`, `describeOwnerOfAgentSpace()`, `findTimezoneOfAgentSpace()`, `findAgentBudgets()`,
+`findBudgetAccountLabels()`, `describeAgentRuntimeEnvironment()`, `findRequestSnapshotRetentionDays()`. An empty hook
+shows its part empty. The figures themselves: `ddd-module-agents-observability-specialist`, control-panel-and-admin-drive.
+
+**Runtime settings** (`AgentRuntimeSettingsService`, table of `AgentRuntimeSetting`, one row per environment; change
+record `AgentRuntimeSettingChange`, read with `AgentRuntimeSettingChangesService::findNewestChangesOfEnvironment()`):
+the values an operator changes for every NEW conversation of one environment without a release —
+`defaultModelName`, `compactionTriggerTokens`, `storeRequestSnapshot`, `decisionModelEnabled` (the kill switch of the
+decision sites), `defaultReasoningEffort`, `reasoningEffortCeiling` (`AgentRuntimeSettingsValues`; null = the
+configured default).
+
+- They act only at creation: `applyToNewConversation()` stamps them on the new conversation
+  (`RunSettings::$runtimeSettingsStamp`), each only where the conversation holds no value of its own (a model picked for
+  the start, a purpose's context budget, an admin's or an evaluation's switch). No turn reads the table; a running
+  conversation keeps its stamp; a delegation child takes its parent's.
+- `POST /settings` stores every value as sent (an omitted one goes back to its default) and records each change with
+  the signed-in account. A value outside the allowed set answers 400 (`validateValues()`).
+- The tables are optional and fail-safe: a missing table, an empty row or a failing read means "no runtime settings"
+  (logged once per process); `isSettingsTableAvailable()` tells the screen. The values are cached per process and in
+  the cache group for `SETTINGS_CACHE_SECONDS` (30 s): another process sees a change within that time.
+
+## The skill catalog and its load sources
+
+`GET /skills`, `/tools/{toolName}`, `/sharedBlocks` measure the catalog (`AISkillCatalogDocService`;
+`ddd-module-agents-skills-and-purposes-specialist`, catalog reference). The usage reads take `from` / `to` (default
+the last `DEFAULT_SKILL_USAGE_DAYS`, 14) and run on `AISkillCatalogUsageService`:
+
+| Route | Answer | Read from |
+|---|---|---|
+| `GET /purposes` | the registered purposes with their run count and finish rate | the conversations started with a purpose |
+| `GET /skillLoadCounts` | how often the chat model asked for each skill (`AISkillCatalogSkillLoadCounts`, at most `MAX_COUNTED_SKILL_LOAD_CALLS` calls, `isTruncated`) | the `load_skills` calls, through the generated tool columns of the message table |
+| `GET /skillLoadSources` | per skill: `preloadCount` (first preload pass), `subPassPreloadCount` (follow-up pass under a preloaded root), `modelLoadCount` (the chat model's own loads), `preloadUsedCount` / `preloadUnusedCount` (`AISkillCatalogSkillLoadSources` of `AISkillCatalogSkillLoadSource`) | the `skillPreload` decision events that were applied and the `preloadOutcome` turn events (at most `MAX_COUNTED_SKILL_LOAD_EVENTS`, 100 000, newest first; `isTruncated`), plus the load counts above |
+
+`findSkillLoadSources()` reads only the needed JSON fields of the turn events through the SQL dialect (MariaDB and
+PostgreSQL) and builds the set with `AISkillCatalogSkillLoadSources::fromTurnEventRowsAndModelLoadCounts(AISkillCatalogTurnEventRows, ?AISkillCatalogSkillLoadCounts)`.
+Without the generated tool columns the model loads are left out and the preload figures stay; when the turn events
+cannot be read at all the route answers an empty set with `isLoadSourceDataAvailable` false. The used/unused figures
+exist only for turns whose outcome the package recorded (`AgentPreloadOutcomeRecorderService`,
+`ddd-module-agents-decisions-and-guards-specialist`).
+
+Web: `useSkillLoadSourcesQuery` of `createAgentSkillCatalogApi`, the card `SkillLoadSourcesPanel` (props `api`,
+`period`; collapsed at `SKILL_LOAD_SOURCES_COLLAPSED_ROW_COUNT` rows) and `isSkillPreloadCandidate()` — a skill the
+chat model loaded itself while no preload brought it in the period, the candidates for a preload rule.
+
+## Quality
+
+`AdminAgentQualityTrait` reads the figures of a period, the failures grouped by kind, the stored evaluation runs
+(`AgentEvalSuiteRun`, `AgentEvalSuiteCase`) and drafts an evaluation case from a stored turn (`POST /evalCases`).
+Nothing is written: the draft comes back as JSON, and keeping it as a fixture file is a step in the host's repository
+(fixture format: `ddd-module-agents-observability-specialist`, evaluation-fixtures).
+
+## Schedules
+
+`AdminAgentSchedulesTrait` lists the signed-in account's own schedules with their newest run and runs, pauses,
+resumes, runs now, changes and deletes them through `AgentScheduleAdministrationService` — the same rules and texts as
+the agent's schedule tools. Another account's schedule and an archived one answer 404. `GET /list?scope=all` and the
+routes of another account's schedule need `isAgentSchedulesFleetViewAllowed()` (false by default: 403 / 404); owner
+names come from `findAgentScheduleOwnerLabels()`, the place of a schedule from `describePlaceOfAgentSchedule()` and
+its filter from `doesAgentSchedulePlaceMatchFilter()`. Firing and the schedule contract:
+`ddd-module-agents-autonomy-specialist`.
+
+## Connections and the reconnect deep link
+
+A screen that finds a connection expired links "Reconnect" to the connections page with
+`?connection=<id>&reconnect=1`: `buildAgentConnectionReconnectSearch({connectionId})` builds the query string,
+`readAgentConnectionReconnectRequest(searchParams)` reads it back (`null` unless `reconnect=1` names a valid id;
+parameter names `AGENT_CONNECTION_RECONNECT_LINK_PARAMETERS`). The host passes the request to `AgentConnectionsPanel`
+as `reconnectRequest`; once the list is loaded the panel scrolls to the connection and starts its reconnect once, then
+calls `onReconnectRequestHandled`, where the host drops the parameters so a reload does not start it again. A
+reconnect address opens no drive selection. The connection routes, levels, releases and drive roots:
+`ddd-module-agents-tools-specialist`, agent-connections reference.
+
+## Value objects of the admin reads
+
+What the routes above answer (namespaces `DDD\Domain\AI\Entities\Conversations\ControlPanel`, `…\Quality`,
+`…\Schedules`, `DDD\Domain\AI\Entities\Skills\Catalog` and `…\Catalog\Costs`). The trace and inspection answers:
+`ddd-module-agents-observability-specialist`, trace-value-objects.
+
+| Area | Class | What |
+|---|---|---|
+| control panel | `AgentControlPanelRange` | the period of a read: an inclusive range of days and the two moments its aggregations run between |
+| | `AgentControlPanelPeriodTotals` | the totals behind the key figures (conversations, active accounts, cost, cost per conversation, error rate, schedule runs), for the asked range and the range of equal length before |
+| | `AgentPeriodCost` | the one AI cost figure every admin screen shows for a period, with its source and since when that source holds data (`AgentControlPanelStatisticsService::findPeriodCost()`) |
+| | `AgentCostPerBucketByOrigin` | cost per time bucket apart for chat, schedule run and phone call: three chart-ready sequences over the statistics' bucket axis |
+| | `AgentControlPanelSpace` / `AgentControlPanelSpaces` | an agent space with its owner, the application's name for it and its conversation count; busiest first, the row without a space id counts account-level conversations; read by `AgentControlPanelSpacesService` |
+| | `AgentBudgetMeter` / `AgentBudgetMeters` | a budget meter of the current period (spend and, where configured, its cap): total, top accounts, schedule runs; read-only, built by `AgentBudgetMetersService` from the booked message rows |
+| | `AgentBudgetSpendTotals` | what the message rows of a period booked, in total and for the conversations of schedules |
+| | `AgentBudgetSpendSql` | the FROM and WHERE of a spend read with the parameters they bind |
+| population | `AgentConversationPopulationScope` | the conversations of a population active in one window, resolved once by `AgentConversationPopulationService` and handed to every aggregate of a read (the population marks are read once per conversation) |
+| quality | `AgentQualitySummary` | the figures of a period at a glance: failures, finished purposed runs, the newest evaluation run, and the counted figures of the period before; read by `AgentQualityService` |
+| | `AgentQualityPeriodFigures` / `AgentQualityPeriodRead` | the counted figures of one period (a figure that could not be read is null, never zero) and the read with the parts that failed |
+| | `AgentQualityFailureKind` | the kinds failures are grouped by and how a stored fact (tool-call row, error row, turn-end outcome) becomes one; pure |
+| | `AgentQualityFailureGroup` / `AgentQualityFailureGroups` | one line of failures: kind, tool or model, count, newest conversation; groups built by `addOccurrence()`, sorted once by `sortGroups()` |
+| | `AgentQualityPurposeRunCounts` | the purposed runs of a period over every registered purpose and how many finished |
+| | `AgentQualityEvalRunSummary` / `AgentQualityEvalRunSummaries` | a recorded evaluation run: what ran, when, how its cases ended; newest first |
+| | `AgentQualityEvalCaseDraft` | the draft case `POST /evalCases` answers: the owner's text of the turn as prompt, space and purpose, the skills and tools of the turn as expectation |
+| schedules | `AgentScheduleListItem` / `AgentScheduleListItems` | a schedule as the list shows it: where it lives, label, newest run and the actions allowed at the moment of the read |
+| | `AgentSchedulePlace` | where a schedule lives: its agent space and the application's kind, record id and name for it (from `describePlaceOfAgentSchedule()`) |
+| | `AIConversationScheduleNewestRuns` / `AIConversationScheduleRunSummaries` | (`DDD\Domain\AI\Entities\Conversations\Schedules`) the newest run per schedule / the runs of one schedule, newest first |
+| skill catalog | `AISkillCatalogPurposeUsage` / `AISkillCatalogPurposeUsages` | a registered purpose as `GET /purposes` lists it: what it declares (description, preloaded skills, load rail, schedule start) and its runs of the period, in registry order |
+| | `AISkillCatalogPurposeRunCount` / `AISkillCatalogPurposeRunCounts` | the root conversations started with one purpose in a period and how many closed as completed |
+| | `AISkillCatalogSkillLoadCount` | how often one skill was asked for through `load_skills` (element of `AISkillCatalogSkillLoadCounts`) |
+| | `AISkillCatalogTurnEventRow` | one skill-preload turn event reduced to what the load sources count: an applied `decision` (pass, admitted skills) or a `preloadOutcome` (used or unused, preloaded skills); element of `AISkillCatalogTurnEventRows` |
+| | `AISkillCatalogTokenCount` / `AISkillCatalogTokenCounts` | the token cost of a named part of a tool's wire schema (a parameter, a shared `$def`) in list form |
+
+**Token map** (`app:agent:skill-token-map`, `SkillTokenMapCommand`; namespace `…\Skills\Catalog\Costs`):
+`AISkillLoadCost` (the skill part of the prompt for the base skills plus a combination: each instruction, every tool
+schema once, the catalog lines of offered roots, the shared packages; `buildLoadCost()`) with its rows
+`AISkillLoadCostRow` / `AISkillLoadCostRows` (instruction and tool tokens per skill, tools brought by an earlier skill
+paid once, load order); `AISkillPurposeLoadCost` / `AISkillPurposeLoadCosts` (the same at the start of each purpose's
+conversation, `--purposes`, `buildPurposeLoadCosts()`); `AISkillSharedPackage` / `AISkillSharedPackages` (packages
+several skills bind); `AISkillSignatureCost` with `AISkillToolSignatureCost` / `AISkillToolSignatureCosts` (each tool as
+native wire schema and as callTool signature, `--signature-form`, `buildSignatureCost()`).
+`AgentEvalSelectionLoadFigures` (`DDD\Domain\AI\Entities\Evals`): how the skills of one selection run came (first
+non-base skill and who loaded it, whether expected, the `load_skills` calls), built by `AgentEvalSelectionCommand`.
+
+## The read cache
+
+`AgentAdminReadCacheService` keeps the assembled answers of the admin reads (statistics, spaces, budgets, quality,
+inspection metrics, the catalog) for `FIGURES_TTL_SECONDS` (90 s) or `CATALOG_TTL_SECONDS` (300 s). A key names the
+read, a format version and every input (the period, the population, for the spaces the signed-in account); an answer
+is never invalidated, it expires. Fail-open: an unreachable cache is logged once and the read runs.
+
+## Traps
+
+| Symptom | Cause |
+|---|---|
+| Every route of a mounted admin trait answers 403 | the trait's access hook is not overridden: the oversight hooks refuse by default |
+| A figure changed in the database but the screen shows the old one | the read cache: up to 90 s (figures) or 300 s (catalog) |
+| A runtime setting was stored but a running conversation ignores it | the settings act only on new conversations; a running one keeps its stamp |
+| `POST /settings` answers 400 | a value outside the allowed set, or no settings table |
+| The load sources card shows no preload use | no `preloadOutcome` events in the period (a shadow decision, a skipped preload or a turn without an owner initiator writes none) |
+| The load sources card shows preloads but no model loads | the generated tool columns of the message table are missing |
+| A reconnect starts again after a reload | the host does not drop the parameters in `onReconnectRequestHandled` |
+
+## Full class names
+
+`DDD\Presentation\Api\Admin\ControlPanel\AdminAgentControlPanelTrait` ·
+`DDD\Presentation\Api\Admin\Conversations\AdminAgentConversationsInspectTrait` ·
+`DDD\Presentation\Api\Admin\Conversations\AdminAgentConversationsDriveTrait` ·
+`DDD\Presentation\Api\Admin\Quality\AdminAgentQualityTrait` ·
+`DDD\Presentation\Api\Admin\Schedules\AdminAgentSchedulesTrait` ·
+`DDD\Presentation\Api\Admin\SkillCatalog\AdminAgentSkillCatalogTrait` ·
+`DDD\Presentation\Api\Admin\Connections\AdminAgentConnectionsTrait` ·
+`DDD\Presentation\Api\Admin\Connections\AdminAgentConnectionDrivesTrait` ·
+`DDD\Domain\AI\Services\Conversations\RuntimeSettings\AgentRuntimeSettingsService` ·
+`DDD\Domain\AI\Services\Conversations\RuntimeSettings\AgentRuntimeSettingChangesService` ·
+`DDD\Domain\AI\Entities\Conversations\RuntimeSettings\AgentRuntimeSettingsValues` ·
+`DDD\Domain\AI\Services\Skills\AISkillCatalogUsageService` ·
+`DDD\Domain\AI\Entities\Skills\Catalog\AISkillCatalogSkillLoadSources` ·
+`DDD\Domain\AI\Services\Conversations\ControlPanel\AgentAdminReadCacheService` ·
+`DDD\Domain\AI\Services\Conversations\Trace\AgentToolCallReplayService`

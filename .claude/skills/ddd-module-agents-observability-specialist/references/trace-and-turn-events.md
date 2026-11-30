@@ -6,6 +6,10 @@ Contents: three records · turn events · the kinds · the turn-start timings ·
 
 What happened around a turn that the message rows do not hold: the decisions taken, a chunk that ran, how a turn
 ended, a voice call's events. The task plan's own trace is read with the plan: `ddd-module-agents-loop-specialist`.
+The value objects of the turn trace and the inspection answers (steps, loads, sub-agents, the inspection, record and
+file changes, the text diff): [trace-value-objects](trace-value-objects.md). The browser side of the turn trace (the
+blocks, hooks, loader and labels of `./chat`, the contract types of `./contract`, the wire shapes and mappers of
+`./client`): [web-trace-exports](web-trace-exports.md).
 
 ## Three records
 
@@ -39,7 +43,7 @@ turn), `evaluationMessageIndex`, `kind`, `site`, `subject`, `requestId`, `runTok
 | `request` | per decision request at the turn start: the primary batch and every skill-preload follow-up or sub-skill pass | the sites asked, `batchId`, `decidedBy`, `transportFailureReason`, `modelVersion`; a preload pass adds `pass`, `unlockedByRootSkillName` (and the sub-skill subject). The latency is the `elapsedMs` column; no cost is written |
 | `chunk` | once per invocation, right after the claim (or with the envelope id on the claim-less path) | envelope id, whether the run was claimed, whether it is a sub-agent |
 | `decision` | per decision site and turn | the site's verdict; the site and its modes: `ddd-module-agents-decisions-and-guards-specialist` |
-| `preloadOutcome` | never by the package: declared and read by the decision statistics only | — ; what a preload admitted is on the `decision` event of the site `skillPreload` (`pass`, `applied`, `skipReason`, `admittedSkillNames`) |
+| `preloadOutcome` | once at the end of a turn whose skill preload was applied (`AgentPreloadOutcomeRecorderService::recordPreloadOutcomeOfCurrentTurn()`); a shadow decision, a skipped preload or a turn without an owner initiator writes none; fail-open | `AgentSkillPreloadOutcome::toEventPayload()`: `outcome` (`used` when the turn called a tool of a preloaded skill, else `unused`), `preloadedSkillNames`, `usedToolNames`, `calledToolCount`, `pass`; what a preload admitted is on the `decision` event of the site `skillPreload` (`pass`, `applied`, `skipReason`, `admittedSkillNames`) |
 | `eviction` | when a skill or tool leaves the offer | the evicted subject |
 | `forcedReDrive` | each forced tool-choice call of the stall recovery; site `stallRecovery` when the stall decision forced it, none when the ladder did; subject `step:<n>:<run token>` | `succeeded` (it produced a tool call), `forcedBy` (`stallDecision` or `ladder`), `modelName`, `toolCallCount`, its tokens, and the tokens and cost of the stalled call it replaced |
 | `turnEnd` | before the release clears the token | `outcome` (`answered`, `gaveUp`, `waitingForSubAgents`, `cancelled`; `failed` only when the run ends `FAILED`; `expired` from the sweeps; `stoppedByOwner` written by the owner's stop of a running turn, after its commit — no error outcome: the statistics of failed turns count `failed`, `gaveUp` and `expired` only; `superseded` is derived on read, never stored), model calls, skill loads, nudges, the turn's cost, the turn-start timings |

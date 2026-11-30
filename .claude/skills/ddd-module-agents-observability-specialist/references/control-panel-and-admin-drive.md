@@ -2,22 +2,29 @@
 
 **Reader:** host developer and package maintainer
 
-Contents: what ships · the control panel statistics · the admin drive · edit and branch: truncate · the admin's run settings · for the package maintainer · full class names
+Contents: what ships · the control panel statistics · the admin drive · edit and branch: truncate · replaying a tool call · the admin's run settings · for the package maintainer · full class names
 
 An admin surface over the agent has two halves: a read-only control panel (usage, volume, active accounts, heavy
 tools, top conversations) and a drive that lets an admin start, continue, edit and branch any account's conversation.
-The package ships the reads, the value objects and the drive; the admin controller, its routes and its screens are
-the host's.
+The package ships the reads, the value objects, the drive, the controller traits that serve them
+(`AdminAgentControlPanelTrait`, `AdminAgentConversationsInspectTrait`, `AdminAgentConversationsDriveTrait`) and their
+screens in `@mgamadeus/ddd-agents/admin`; the host writes one controller per trait with its prefix, tag and access hook,
+and answers the hooks that name its own records. Mounting, access hooks, runtime settings, quality, schedules and the
+skill catalog: `ddd-module-agents-specialist`, admin-views reference.
 
 ## What ships
 
 | Ships | The host writes |
 |---|---|
-| the finders of the panel on `AIConversationsService` and `AIConversationMessagesService` | the admin controller, its routes and the admin gate |
-| `AgentControlPanelStatistics` and its parts in the folder `Entities/Conversations/ControlPanel` | the AI usage per bucket (from the usage logs of `ddd-ai`), the assembly of the payload |
-| `AIConversationAgentService::driveAdminConversation()` / `driveConversation()` with `AIConversationDriveScope::ADMIN` | the admin screens (list, inspector, composer) |
-| `AIConversationMessagesService::truncateFrom()` | the edit and delete-from routes |
-| the request and response DTOs of the sent-payload view | the route that returns it ([debugging-a-turn](debugging-a-turn.md)) |
+| the finders of the panel on `AIConversationsService` and `AIConversationMessagesService`, assembled by `AgentControlPanelStatisticsService` | the controller that uses `AdminAgentControlPanelTrait`, its access hook `throwForbiddenUnlessAgentControlPanelAllowed()` (refuses by default) |
+| `AgentControlPanelStatistics` and its parts in the folder `Entities/Conversations/ControlPanel`; `GET /statistics`, `GET /statistics/toolResponseSamples`, `GET /spaces`, `GET /budgets` | the AI usage per bucket from its usage log (`findAIUsagePerBucket()`), the names of spaces and accounts, the budget caps (`findAgentBudgets()`) |
+| `AIConversationAgentService::driveAdminConversation()` / `driveConversation()` with `AIConversationDriveScope::ADMIN`, served by `AdminAgentConversationsDriveTrait` | the controller and its hook `throwForbiddenUnlessAgentDriveAllowed()` |
+| `AIConversationMessagesService::truncateFrom()` (`POST /{id}/truncate`) | the pages that mount the screens |
+| the sent-payload view (`GET /{id}/messages/{messageId}/sentPayload` of `AdminAgentConversationsInspectTrait`) | its access hook `throwForbiddenUnlessAgentInspectAllowed()` ([debugging-a-turn](debugging-a-turn.md)) |
+
+Statistics, spaces and budgets count one population: the conversations of the process's environment, evaluation runs
+left out (`AgentConversationPopulation::ofCurrentEnvironment()`); the assembled answers are cached for 90 s
+(`AgentAdminReadCacheService`).
 
 ## The control panel statistics
 
@@ -32,7 +39,7 @@ the host's.
 | `$toolResponseStats` | `AIConversationMessagesService::findToolResponseStats($from, $to)` | per tool: calls and the sum, average and maximum of the result size — the tools whose results to shrink first |
 | a drill-down of one tool | `findLargestToolResponseSamples($toolName, $from, $to, $limit)` | the largest results with message and conversation id |
 | `$topConversations` | `AIConversationsService::findTopConversationStats($from, $to, $orderBy, $limit)` | per root conversation the whole tree's messages, tokens and cost; `$orderBy` is `totalCostInUSD`, `totalTokens` or `messageCount` |
-| `$aiUsagePerBucket` | the host, from the usage logs | tokens and cost per bucket (`AgentAIUsagePerBucket`) |
+| `$aiUsagePerBucket` | the host's `findAIUsagePerBucket()` hook of the trait, from its usage log | tokens and cost per bucket (`AgentAIUsagePerBucket`); empty by default, then the cost comes from the message rows |
 | `$toolResponseDataAvailable` | the host sets it false when the tool finder throws | the tool-size reads need generated columns of the message table; a database without them throws |
 | `$satisfactionCaptureAvailable` | stays false | no feedback capture exists yet |
 
@@ -40,7 +47,7 @@ The per-bucket finders take `$excludedAccountId` and `$excludeTestUsers` to turn
 figures; test accounts are a join to the host's tables, returned by the host's subclass of the repository
 (`buildTestAccountsExclusionSqlFilter()`, override point of `ddd-module-agents-specialist`).
 `findEarliestConversationDate()` tells "no conversation in this period" from "the records do not reach back so far".
-The reads are fleet-wide: the controller is admin-only.
+The reads are fleet-wide: the trait's access hook refuses by default, the host opens it for its oversight role.
 
 ## The admin drive
 
@@ -77,6 +84,14 @@ the rights off); a host's inspector that must show truncated rows sets `DBAIConv
 to true for its read and back in a `finally` (the worker state resetter clears it for every job). The metrics and the
 integrity report treat truncated rows as gone or mark them.
 
+## Replaying a tool call
+
+`POST /{aiConversationId}/toolCalls/{messageId}/replay` (`AgentToolCallReplayService::replayReadOnlyToolCall()`) runs a
+stored tool call once more to show what the tool answers now. Only a read: the effect stored with the call and the
+effect the tool declares today must both be READ (`isReplayable()`). It runs as the conversation's account, under that
+account's rights, with the skills loaded at the call, inside the request; nothing is written to the conversation, but
+what the tool books (a search fee) is booked.
+
 ## The admin's run settings
 
 The switches an admin sets on one conversation (decision sites off or on, reasoning effort, wire API, …) are a
@@ -106,4 +121,7 @@ The classes this reference names, with their namespace (for the `use` lines of a
 `DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentControlPanelStatistics` ·
 `DDD\Infrastructure\Services\AuthService` · `DDD\Domain\AI\Entities\Conversations\Messages\OwnerDevice` ·
 `DDD\Domain\AI\Entities\Conversations\Messages\RunSettingsOverride` ·
-`DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage`
+`DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage` ·
+`DDD\Presentation\Api\Admin\ControlPanel\AdminAgentControlPanelTrait` ·
+`DDD\Domain\AI\Services\Conversations\ControlPanel\AgentControlPanelStatisticsService` ·
+`DDD\Domain\AI\Services\Conversations\Trace\AgentToolCallReplayService`

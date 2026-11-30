@@ -3,10 +3,10 @@
 **Reader:** host developer and package maintainer
 
 Contents: how to read this reference · run and drive a conversation · inspect and diagnose · cost, cache and catalog ·
-evaluation · evaluation housekeeping · decisions · scheduled maintenance and repair · the shared bases · how an
+evaluation · evaluation housekeeping · decisions · connections · scheduled maintenance and repair · the shared bases · how an
 application adds its own command or replaces one · full class names
 
-Every command below is registered by the package kernel under the name shown (49 names, 48 of them listed and the
+Every command below is registered by the package kernel under the name shown (53 names, 52 of them listed and the
 hidden tool-call child; the list the package tests is the command map of
 `tests/Kernel/PackageAgentCommandsRegistrationTest.php`). All classes live in
 `src/Symfony/Commands/Agents/` and extend `AgentConsoleCommand`; the evaluation commands extend `AgentEvalConsoleCommand`
@@ -538,6 +538,8 @@ and a judge model). Reports per case and overall, writes the run into the result
 
 - **Writes:** in the results folder `<date>_<time>-<model>-<scope>.json` (a run in this process) or a folder of that
   name with one `<caseId>.json` per case run and `_summary.json` ([evaluation-fixtures](evaluation-fixtures.md#result-files));
+  a name longer than `AgentEvalResultFilesService::MAXIMUM_TOOLS_RUN_NAME_LENGTH` (160, many ids in `--case`) keeps
+  its start and ends in a hash of the whole scope (`TOOLS_RUN_NAME_HASH_LENGTH` = 12 hex characters);
   the stored run and its case rows (`AgentEvalSuiteRunsService`) unless `--no-save` or `--result-file`; the
   evaluation conversations (stored unless transient); what a case writes and restores. The retention sweep deletes
   dated run entries older than 28 days (`AgentEvalResultFilesService::DEFAULT_RETENTION_DAYS`) at every start unless
@@ -1050,6 +1052,18 @@ subclass picks, the decision is made again on the messages before the call. The 
 - **Must implement:** `isToolCallReplayed()` (which calls), `replayToolCall()` (one row per call).
 - **Override points:** `executeReplayWork()` (work beyond stored conversations), `getMissingConversationsMessage()`,
   `getRowTableHeaders()`, `printRowSummary()`, `resolveBillingScope()`, `openEvaluationEnvelope()`.
+
+## Connections
+
+The commands of AgentConnections (`ddd-module-agents-tools-specialist`, agent-connections reference). The sweep is
+the only one with a cron line (`ddd-module-agents-specialist`, its cron template); none makes model calls.
+
+| Command — class | Options (default) | Writes | Exit codes |
+|---|---|---|---|
+| `app:agent:connections:sweep` — `AgentConnectionsSweepCommand` | none | polls the mailboxes of active mail triggers and starts their runs; expires open approval requests past their expiry (`AgentConnectionApprovalRequestsService::expireOpenRequests()`); nothing while AgentConnections is off | `0` |
+| `app:agent:connections:slack-socket-mode` — `AgentConnectionsSlackSocketModeCommand` | `--maximumMinutes` (`'0'` = until stopped) | a long-running Socket Mode receiver (`SlackSocketModeRunner`) that acknowledges every envelope and hands it to the dispatch of the Events API route; local and dev only, needs the WebSocket library (ratchet/pawl) | `0` when stopped; `1` with the Slack adapter off, in production, without the library |
+| `app:agent:connections:seed-fake` — `AgentConnectionsSeedFakeCommand` | `--accountId` (none, required), `--name` (`'Test-Postfach'`), `--level` (`LEVEL_SEND_WITH_APPROVAL`), `--connectionId` (none), `--driveRoots` (none; ids of the FAKE world, roots not named are removed) | creates or finds a FAKE connection with every capability at the level, its world from `AI.agentConnections.adapters.FAKE.fixture` | `1` in production or with the FAKE adapter off, without `--accountId` or with an invalid `--level` |
+| `app:agent:connections:answer-approval` — `AgentConnectionsAnswerApprovalCommand` | `--id` (none), `--answer` (`APPROVE`; or `REJECT`), `--accountId` (none = the account of the request) | answers the request with the checks and the execution of a person's answer | `1` outside `ALLOWED_ENVIRONMENTS` (`dev`, `test`) |
 
 ## Scheduled maintenance and repair
 

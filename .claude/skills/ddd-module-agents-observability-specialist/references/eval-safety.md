@@ -14,7 +14,7 @@ marker on the conversation. The runner that sets them is the host's ([building-e
 |---|---|---|
 | the eval marker | nothing by itself; it switches every layer below | `RunSettings::$evalRun` |
 | the eval tool block | a named tool, or every tool that is not a declared read | `RunSettings::setEvalToolBlock()`, read by `MCPToolExecutorService` |
-| the outbound recipient guard | a mail, SMS, call, push, in-app ring or webhook to anyone but a test sink | `EvalOutboundRecipientsService` at the host's send points |
+| the outbound recipient guard | a mail, SMS, call, push, in-app ring, in-app message, chat post or webhook to anyone but a test sink | `EvalOutboundRecipientsService` at the host's send points and at the package's own (connection stages, thread replies, approval posts, the voice ring) |
 | the report-mail skip | the owner report mail of an eval run | `AIConversationOwnerReportDeliveryService` |
 
 ## The eval marker
@@ -69,7 +69,21 @@ logged as a warning on the issues channel with masked recipients, and `buildBloc
 | `checkEmailRecipients($addresses, $accountId, $scope)` | `CHANNEL_EMAIL` | an address in `allowedEmailAddresses`, or a domain in `allowedEmailDomains`; a recipient string with several addresses is checked address by address |
 | `checkPhoneRecipient($channel, $number, …)` | `CHANNEL_SMS`, `CHANNEL_PHONE_CALL` | a number in `allowedPhoneNumbersE164` or the host's additional numbers, compared normalized |
 | `checkDeviceRecipient($channel, …)` | `CHANNEL_PUSH_NOTIFICATION`, `CHANNEL_APP_CALL_RING` | none: always blocked in eval context |
+| `checkAccountRecipients($channel, $recipientAccountIds, $accountId, $scope, $isEvalRunConversation, $unlistedAudienceLabel)` | `CHANNEL_PUSH_NOTIFICATION`, `CHANNEL_IN_APP_MESSAGE` (a send that reaches accounts of the application) | an eval account (`findConfiguredEvalAccountIds()` of the hooks); every other listed account is blocked, and an audience the caller cannot list account by account (a group chat, a mailing list), passed as `$unlistedAudienceLabel`, is blocked as a whole |
+| `checkRecipientWithoutTestSink($channel, $recipientLabel, …)` | `CHANNEL_CHAT_POST` or any channel whose target has no test sink (a channel of a connected chat workspace) | none: always blocked in eval context; `$recipientLabel` is what the notice shows (a channel id, never a person's address) |
 | `checkWebhookRecipient($url, …)` | `CHANNEL_A2A_WEBHOOK` | none: always blocked in eval context |
+
+**A host that sends to its own accounts** in eval runs (mail, push, in-app messages, posts into its own chat) calls
+`checkAccountRecipients()` (or the channel's check) before each send and lists its eval accounts through the hooks
+below; without the hooks every account is a real recipient and every such send in eval context is blocked.
+
+**The package's own send points** go through the guard as well. Every stage of an AgentConnections step on a real
+provider (`AgentConnectionOperationsService::requireEvalOutboundGuard()`): mail and calendar invitations reach only
+allow-listed test inboxes, messages only allow-listed test numbers, every other target (a chat post) is refused; the
+step is audited as refused by the guard and nothing is sent. In eval context an agent's thread reply into a real chat
+(`AgentConnectionThreadRepliesService`) and the post of an approval request into a chat channel
+(`AgentConnectionApprovalRequestsService`) are skipped (the request stays in the admin list). The FAKE provider reaches
+nobody and is never asked. Outside eval context nothing changes.
 
 Each returns an `EvalOutboundRecipientCheck` (`isBlocked()`); `throwIfBlocked()` turns a blocked check into an
 `EvalOutboundRecipientBlockedException` for a channel whose caller reports the outcome to the agent. Outside eval

@@ -40,7 +40,11 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   scopes are missing is refused with `AgentConnectionConsentRequiredException` (409 `consent_required`) until a
   reconsent (`POST …/oauth/start` with `connectionId` and `requestedLevels`) granted them; the gate refuses a tool the
   same way and shows the owner `ExtendConnectionPermission`. Map: `GoogleAgentConnectionAdapter::SCOPES_BY_CAPABILITY_AND_LEVEL`
-  (cumulative), broader grants cover narrower ones (`SCOPE_IMPLICATIONS`).
+  (cumulative), broader grants cover narrower ones (`SCOPE_IMPLICATIONS`). The widget's button calls the host's
+  `AgentsEnvironment.openConnectionPermissions(target)` (npm root entry) with an `AgentsConnectionPermissionTarget`
+  (`connectionId`, `capability` MAIL / CALENDAR / CONTACTS / FILES / CHAT, `level` the step needs, e.g.
+  `SEND_WITH_APPROVAL`): it opens the app's connection settings with that level preselected, which takes effect only once
+  the owner raised it there; a host without the hook gets no button (the widget renders nothing).
 - **Outward steps** carry `AgentConnectionStepArguments` (one typed payload per kind); an approval stores
   `toStoredJson()` and runs exactly that. The per-recipient limit counts `AgentConnectionActionTargets` by exact
   target. Tools that may write a widget (the gated ones) are not `MCPToolParallelSafe`; a widget is written once per
@@ -50,6 +54,18 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 - **OAuth** binds the consent to the starting browser (HttpOnly nonce cookie, hash in the signed state) and uses PKCE.
 - **Rows that change concurrently** (error counters, status, thread answers, trigger stamps, settings) are written with
   conditional DQL updates or `updatePartialIgnoringRights()`, never a full-row update.
+
+## Drives of a connection
+
+A drive connection is reached only below its ACTIVE roots (`AgentConnectionDriveRoot`: a folder or a shared drive,
+or a rule `ALL_SHARED_DRIVES` / `WHOLE_ACCOUNT`), each released to agent spaces. The base file tools of `Agent.Files`
+(`findFiles`, `listFiles`, `readDocument`, `readDocuments`, `copyFiles`, `showFiles`) read and copy them; the
+connection packages add the writes (`Agent.Connections.Files`: `createFile`, `renameFile`, `moveItem`,
+`trashDriveItem`) and the native Google documents (`Agent.Connections.Documents`). Item arguments take the reference
+`external/<id>`, a `drivespaces/<name>/…` path or a bare provider id. Roots and their ways, rule roots, the reference
+resolvers, the listeners (`AgentConnectionDriveItemWrittenListener`, `AgentConnectionDriveRootsChangedListener`),
+the batch copy (`STEP_COPY_BATCH`, `CopyingDriveAgentConnectionAdapter`), listed vs usable connections and the sheet
+range key: [Agent.Files and connected drives](agent-files-and-connected-drives.md).
 
 ## Host hooks
 

@@ -162,3 +162,7 @@ still holds on the server (failures swallowed: the lock ends with the session), 
 - A multi-row write that must be atomic opens one fenced write around all of it.
 - Never read-modify-write a conversation row while a run may hold it: the claim columns would be overwritten.
 - Dispatch nothing that reads the new row from inside an open write — queue a publication instead.
+- The message text is plain text, never markup. `AIConversationMessage::setPropertyFromObject()` takes `message`
+  verbatim from a request body (the request hydration's HTML purifier would drop anything that looks like a tag, so
+  `drive pin drivespaces/<folder>/<file>` arrived as `drivespaces//`). Every reader escapes the text (the web renders
+  it as text, the HTML transcript escapes it); a new reader that renders the text as HTML must escape it too.

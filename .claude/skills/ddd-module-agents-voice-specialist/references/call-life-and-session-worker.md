@@ -147,7 +147,7 @@ namespaces and no code loads them.
 
 Package maintainer:
 
-- A class that imports the library lives in one of the two `SessionWorker` folders, nowhere else. The module class
+- A class that imports the library lives in one of the two `SessionWorker/` folders (`DDD\Domain\AI\Services\Voice\SessionWorker`, `DDD\Domain\AI\MessageHandlers\Voice\SessionWorker`), nowhere else. The module class
   is the one named exception (it names the class the gate asks for).
 - Code outside those folders never imports the library and reaches a gated class only behind
   `AgentVoiceCallAdmissionService::canVoiceRunHere()`: the routes fetch the worker from the container after

@@ -44,6 +44,11 @@ set -e
   --description="Purge agent turn events past their retention, then the unreferenced snapshots" \
   --schedule="53 3 * * *" --command="app:agent:turn-events-purge"
 
+# Only while AgentConnections is switched on (AI.agentConnections.enabled): mail triggers and approval expiry.
+# {{CONSOLE}} app:crons:upsert --name=agent-connections-sweep \
+#   --description="Poll the mailboxes of active agent connection triggers, expire open approval requests" \
+#   --schedule="*/5 * * * *" --command="app:agent:connections:sweep"
+#
 # Optional maintenance: remove the leading "# " of the rows the host wants.
 #
 # {{CONSOLE}} app:crons:upsert --name=agent-request-snapshots-strip \

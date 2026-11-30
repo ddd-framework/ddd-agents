@@ -1,0 +1,787 @@
+# The `./admin` exports of the npm package
+
+Every export of the entry `@mgamadeus/ddd-agents/admin`, by admin area: what it is and what a host does with it. The
+routes behind the API factories, the access hooks and the host duties are in [admin-views](admin-views.md); this file is
+the map of the names. Props types (`…Props`), the options of the `create…Api` factories (`Create…ApiOptions`) and the
+argument types of the queries and mutations (`Agent…Arg`, one per route, mirroring its request DTO) are not listed:
+each belongs to the component, factory or hook it is named after.
+
+Every API factory follows one pattern: `create…Api(options)` builds the RTK Query slice on the host's base query
+(hooks `use…Query` / `use…Mutation`, one per route), `…EndpointDefinitions` and `build…Requests` are its route table,
+`createStatic…Api(data)` answers fixed data (tests, previews) and the `…_TAG` constant is its cache tag.
+
+## Contents
+
+1. [Generic blocks](#generic-blocks)
+2. [Context composition and sent payload of a model call](#context)
+3. [Skill catalog](#skill-catalog)
+4. [Period, links into host screens, wire helpers](#period-links-wire)
+5. [Control panel](#control-panel)
+6. [Schedules](#schedules)
+7. [Quality](#quality)
+8. [Conversations and inspection](#conversations)
+9. [Connections](#connections)
+
+<a id="generic-blocks"></a>
+
+## Generic blocks
+
+The building blocks the screens stand on; a host may use them on its own screens.
+
+| Export | Kind | What |
+|---|---|---|
+| `CodeBlock` | component | Text in a monospaced block with a wrap toggle and a copy button. |
+| `DetailModal` | component | A large modal for reading one thing in full: the title, a toolbar slot, the Formatted / Raw control, Copy and Close in a fixed head, the content scrolling below. |
+| `DetailModalView` | type | The two readings of a detail: prepared for reading, or the text exactly as it is. |
+| `Disclosure` | component | A line that opens the content below it: a chevron that turns, the title, an optional right-aligned `meta`. |
+| `formatJsonScalar` | function | A scalar as the tree writes it: a string in quotes with its escapes, the others as JSON. |
+| `formatJsonText` | function | A JSON value as indented text (two spaces), key order kept; a value JSON cannot carry gives `null`. |
+| `isJsonContainer` | function | True for an object or an array: a value with children. |
+| `JSON_TREE_WINDOW_SIZE` | constant | How many children of one object or array a tree shows before it asks to show more. |
+| `JsonChildEntry` | type | One child of a container: its key (an array index as a number) and its value. |
+| `jsonChildCountOf` | function | How many children a container has; 0 for a scalar. |
+| `jsonChildEntriesOf` | function | The children of an object (key order as given) or an array (by index); none for a scalar. |
+| `JsonEntryWindow` | type | The part of a list a window shows and how many entries wait behind it. |
+| `JsonValue` | type | A value as JSON carries it. |
+| `JsonValueKind` | type | The kind of a JSON value: object, array, string, number, boolean or null. |
+| `jsonValueKindOf` | function | The kind of a JSON value; anything JSON cannot carry (undefined, a function) reads as `null`. |
+| `parseJsonContainer` | function | The object or array a text holds as JSON, or `undefined` when the text is anything else (prose, markdown, a JSON scalar, broken JSON). |
+| `windowJsonEntries` | function | The first `visibleCount` entries and the number left out (a count below 1 shows one entry). |
+| `JsonTree` | component | A JSON value as a tree: objects and arrays open and close (the first `defaultExpandDepth` levels are open), a closed one says how many keys or items it holds, scalars are coloured by kind. |
+| `diffLines` | function | The line diff of two texts by their longest common subsequence of lines. |
+| `foldEqualLines` | function | The rows cut into sections: every changed line with `contextLineCount` equal lines around it stays visible, a longer run of equal lines between (or before, or after) the changes is one folded section. |
+| `LineDiff` | type | The result of `diffLines()`: the rows, the added and removed counts and whether the differing part was too large to align. |
+| `LineDiffOptions` | type | Options of `diffLines()`: the largest alignment table it builds (above it the differing part is listed unaligned). |
+| `LineDiffRow` | type | One line of a line diff: in both texts, only in the first (`removed`) or only in the second (`added`). |
+| `LineDiffSection` | type | A stretch of a diff as it is drawn: changed and nearby lines, or a run of equal lines folded away. |
+| `LineDiffView` | component | A line diff as a table: line number in the first text, line number in the second, the mark (`−` only in the first, `+` only in the second) and the line. |
+| `computeProportionShares` | function | The shares and bar widths of the parts of a whole. |
+| `formatProportionShare` | function | A share as a percentage in `locale` (`12.4%`, German `12,4 %`): one decimal below 10 %, none from there, and `<0.1%` for a share that would round to zero but is not zero. |
+| `ProportionShare` | type | A part with its share of the whole and its width in the bar. |
+| `ProportionShareOptions` | type | Options of `computeProportionShares()`: the smallest width in percent a part with a value keeps. |
+| `ProportionValue` | type | One part of a whole, as the maths reads it. |
+| `ProportionBar` | component | Parts of one whole as a single horizontal bar, each part as wide as its share, with a 2 px gap between parts, and a legend that names every part with its value and share. |
+| `ProportionBarSegment` | type | One part of the whole a `ProportionBar` draws. |
+| `SERIES_FILL_CLASS_NAMES` | constant | The Tailwind fill classes of each series slot, three steps strongest first, on the host's `--series-<n>` colour (fallback the brand colour). |
+| `seriesFillClassNameOf` | function | The fill class of a slot for the n-th part of that slot (0-based): the steps repeat, strongest first. |
+| `SeriesFillSlot` | type | Fill classes for parts of a whole (proportion bars, legends): the slots of the host's categorical series palette (`--series-1` … `--series-8`, a fixed, validated order) and two neutral slots. |
+| `SeriesFillSteps` | type | The three steps of one slot, strongest first. |
+| `formatTokenFigure` | function | A token count as text: grouped digits in `locale`, `≈` before an estimate (`≈7,505`), `—` without a number. |
+| `TokenFigureFormatOptions` | type | Options of `formatTokenFigure()`: estimate mark and the locale of the digit grouping. |
+| `TokenFigure` | component | A token count in tabular digits: `≈7,505` for an estimate, `7,505` for an exact count, in the UI language's locale. |
+
+<a id="context"></a>
+
+## Context composition and sent payload of a model call
+
+What one model call was made of and the payload that was sent (inspection).
+
+| Export | Kind | What |
+|---|---|---|
+| `AGENT_INSPECT_CONTEXT_TAG` | constant | The cache tag type of the context reads (ids `COMPOSITION`, `PAYLOAD`). |
+| `AgentInspectContextApi` | type | The hooks `createAgentInspectContextApi` returns; `ContextCompositionPanel` and `SentPayloadPanel` take them as `api`. |
+| `agentInspectContextEndpointDefinitions` | function | The operations as injected. |
+| `buildAgentInspectContextRequests` | function | The request of every operation, on `apiPrefix`. |
+| `createAgentInspectContextApi` | function | Injects the context reads into the host's RTK Query api and returns their hooks. |
+| `createStaticAgentInspectContextApi` | function | An `AgentInspectContextApi` answering fixed payloads, without a store or a request (previews, tests, reviews). |
+| `StaticAgentInspectContextData` | type | Fixed answers of a `createStaticAgentInspectContextApi`; a query without one stays loading. |
+| `AGENT_CONTEXT_SEGMENT_TYPES` | constant | Every kind of segment a model call's context is made of, as the backend names them (`AgentContextSegmentType`): the parts of the composed system message in compose order, the two tool-schema blocks, then the kinds of the wire message array. |
+| `AgentCompactionThreshold` | type | The compaction threshold in effect for a conversation and how full the context is (`CompactionThresholdBreakdown`). |
+| `AgentCompactionThresholdSource` | type | Where a conversation's compaction threshold comes from (`CompactionThresholdBreakdown::SOURCE_*`). |
+| `AgentContextCompactionNode` | type | A compaction cover node as far as a segment's label reads it; the node carries more. |
+| `AgentContextCompositionResponse` | type | `GET {prefix}/{conversationId}/messages/{messageId}/contextComposition`. |
+| `AgentContextSegment` | type | One labelled piece of a model call's context (`AgentContextSegment`). |
+| `AgentContextSegmentType` | type | The type of one context segment of a model call (one of `AGENT_CONTEXT_SEGMENT_TYPES`). |
+| `AgentModelCallComposition` | type | The whole breakdown of one model call (`ModelCallComposition`). |
+| `AgentSentPayloadResponse` | type | `GET {prefix}/{conversationId}/messages/{messageId}/sentPayload`. |
+| `CompactionThresholdBanner` | component | The compaction threshold in effect for the conversation: its size, whether compaction is due, where the threshold comes from (an override on the conversation, the purpose's context budget, the model, the default), how full the context is … |
+| `compactionThresholdFillPercentOf` | function | The context's fill of the threshold in whole percent, or `null` when one of the two is unknown. |
+| `AGENT_CONTEXT_TAIL_GROUP_LABELS` | constant | The plural name of a role group of the message tail, as an English text key (the panel translates it with the context `AGENT_CONTEXT_TEXT_CONTEXT`). |
+| `AGENT_CONTEXT_TAIL_GROUP_ORDER` | constant | The fixed order of the role groups; other tail types follow in the order they first appear. |
+| `AGENT_CONTEXT_TEXT_CONTEXT` | constant | The translation context of the role group names. |
+| `AgentContextCompositionEntry` | type | One part of the composition bar and its legend entry: a structural segment, or the messages of one role. |
+| `AgentContextCompositionSummary` | type | The figures of the line under the bar. |
+| `AgentContextSegmentView` | type | A segment as the detail modal lists it: label, colour, tokens, the text. |
+| `agentContextCompositionOf` | function | The breakdown an answer of the composition read carries, under either of its two names (`contextComposition`, or `composition` with the reconstruction mark beside it); null for an answer without one. |
+| `agentContextSegmentViewsToText` | function | The text Copy writes for a list of segments: one segment as it is, several under a heading line each. |
+| `buildAgentContextCompositionEntries` | function | The parts of the composition bar: one entry per structural segment (system parts, tool-schema blocks) in order, then the message tail grouped by type: the five message roles in their fixed order, then every other type the tail carries. |
+| `buildAgentContextEntrySegmentViews` | function | The segments of one bar entry as the detail modal lists them, in order. |
+| `buildAgentContextSegmentViews` | function | The segments of the whole composition in reading order, each with the colour of the bar entry it belongs to (a wire message takes its role group's colour), for "View whole context". |
+| `orderedAgentContextSegmentsOf` | function | Every segment of the composition in the order the model reads it: system parts, tool schemas, wire messages. |
+| `summarizeAgentContextComposition` | function | The summary of a model call's composition: segment count and the totals the panel heads with. |
+| `AGENT_CONTEXT_FAMILY_FILL_SLOTS` | constant | The fill slot of every family, defined once. |
+| `AGENT_CONTEXT_SEGMENT_TYPE_FAMILIES` | constant | The family of every segment type. |
+| `agentContextFamilyFillClassNameOf` | function | The fill class of a family for its n-th part (0-based): parts of one family that sit side by side take the family's three steps in turn. |
+| `AgentContextSegmentFamily` | type | The colour families of a model call's context: one hue per family, shared by the bar, the legend and the modal. |
+| `agentContextSegmentFamilyOf` | function | The family of a segment type; a type this version does not know reads as a signal (neutral). |
+| `AGENT_CONTEXT_SEGMENT_TYPE_LABELS` | constant | The label of every segment type for a backend that does not send `label` yet: the fixed part of what the backend's `AgentContextSegment::getLabel()` writes. |
+| `agentContextCompactionNodesOf` | function | The cover nodes of a compaction segment, whether they arrive as a set (`elements`) or as a list. |
+| `agentContextSegmentLabelOf` | function | The label of a segment: the backend's `label` when it sends one, else the label built from type and provenance. |
+| `agentContextSegmentVariantsOf` | function | The variants of a segment as `dimension → value`; an empty list (how an empty map arrives) gives none. |
+| `buildAgentContextSegmentFallbackLabel` | function | The label built from the type and the provenance, as the backend builds it; an unknown type is its own label. |
+| `isKnownAgentContextSegmentType` | function | True for a type of `AGENT_CONTEXT_SEGMENT_TYPES`. |
+| `ContextCompositionPanel` | component | What one model call was made of: every part of the system message, the tool schemas and the wire messages as one bar weighed by tokens, a legend with the tokens of each part, and the texts on a click. |
+| `CONTEXT_SEGMENT_LIST_WINDOW_SIZE` | constant | How many segments the list draws before "Show more" (a whole context can hold hundreds of messages). |
+| `ContextSegmentList` | component | Segments of a model call's context one below the other, each under its colour mark, label and token count (and the variants a loaded-skills segment was selected by). |
+| `formatSentPayloadText` | function | The payload as indented JSON text (a text that is not JSON stays as it is): what Raw shows, Copy writes and the diff compares. |
+| `readSentPayloadValue` | function | The payload as a value: an object as it is, a JSON text parsed, anything else unchanged. |
+| `SentPayloadComparableMessage` | type | Another model call the payload can be compared with. |
+| `SentPayloadPanel` | component | The request body of one model call: as a tree, as raw JSON, or as a line diff against another model call of the conversation. |
+| `SentPayloadPanelMode` | type | The view of `SentPayloadPanel`: tree, raw or diff. |
+
+<a id="skill-catalog"></a>
+
+## Skill catalog
+
+The skill catalog screen: skills, token costs, purposes, usage, load sources, shared blocks, tool schemas.
+
+| Export | Kind | What |
+|---|---|---|
+| `AGENT_SKILL_CATALOG_TAG` | constant | The cache tag type of the skill catalog reads (ids `CATALOG`, `TOOL`, `SHARED_BLOCKS`, `PURPOSES`, `LOAD_COUNTS`, `LOAD_SOURCES`). |
+| `AgentSkillCatalogApi` | type | The hooks `createAgentSkillCatalogApi` returns; `AgentSkillCatalogScreen` takes them as `api`. |
+| `agentSkillCatalogEndpointDefinitions` | function | The operations as injected. |
+| `buildAgentSkillCatalogRequests` | function | The request of every operation, on `apiPrefix`. |
+| `createAgentSkillCatalogApi` | function | Injects the skill catalog reads into the host's RTK Query api and returns their hooks. |
+| `createStaticAgentSkillCatalogApi` | function | An `AgentSkillCatalogApi` answering fixed payloads, without a store or a request (previews, tests, reviews). |
+| `StaticAgentSkillCatalogData` | type | Fixed answers of a `createStaticAgentSkillCatalogApi`; a query without one stays loading. |
+| `AgentSkillCatalog` | type | The whole skill catalog (`AISkillCatalog`). |
+| `AgentSkillCatalogEntry` | type | One skill (`AISkillCatalogEntry`). |
+| `AgentSkillCatalogNamespaceGroup` | type | A namespace group of the general skills (`AISkillCatalogNamespaceGroup`). |
+| `AgentSkillCatalogPackage` | type | One tool package of a skill (`AISkillCatalogPackage`). |
+| `AgentSkillCatalogPurposeGroup` | type | The purpose-bound skills of one conversation purpose (`AISkillCatalogPurposeGroup`). |
+| `AgentSkillCatalogResponse` | type | `GET {prefix}/skills`. |
+| `AgentSkillCatalogSharedBlock` | type | One block the system prompt carries once per turn (`AISkillCatalogSharedBlock`). |
+| `AgentSkillCatalogSkillGroup` | type | The figures every skill group carries (`AISkillCatalogSkillGroup`). |
+| `AgentSkillCatalogTool` | type | One tool of a package (`AISkillCatalogTool`); `components` is null for a package whose reflection failed. |
+| `AgentSkillCatalogToolComponents` | type | Where a tool's wire-schema tokens sit (`AISkillCatalogToolComponents`). |
+| `AgentSkillCatalogTotals` | type | The catalog-wide totals (`AISkillCatalogTotals`). |
+| `AgentSkillLoadCount` | type | How often one skill was asked for through the skill-loading tool (`AISkillCatalogSkillLoadCount`). |
+| `AgentSkillLoadCounts` | type | The loads of a period (`AISkillCatalogSkillLoadCounts`, an object set): the loads the model asked for, not the preloads. |
+| `AgentSkillLoadCountsResponse` | type | `GET {prefix}/skillLoadCounts`. |
+| `AgentSkillLoadSource` | type | How one skill came into conversations in a period, by source (`AISkillCatalogSkillLoadSource`). |
+| `AgentSkillLoadSources` | type | The loads of a period by source (`AISkillCatalogSkillLoadSources`, an object set), with the preload outcomes. |
+| `AgentSkillLoadSourcesResponse` | type | `GET {prefix}/skillLoadSources`. |
+| `AgentSkillPurposesResponse` | type | `GET {prefix}/purposes`. |
+| `AgentSkillPurposeUsage` | type | One registered purpose with its runs of a period (`AISkillCatalogPurposeUsage`). |
+| `AgentSkillSharedBlocksResponse` | type | `GET {prefix}/sharedBlocks`: the blocks as a set (`blocks`) or as a plain list. |
+| `AgentSkillTokenEntry` | type | One named token count (a parameter or a shared definition of a tool). |
+| `AgentSkillTokenMap` | type | Tokens by name as they arrive: a map (`{ query: 47, mode: 45 }`), an empty list for an empty map, or a list of `{ name, tokens }`. |
+| `AgentSkillToolDocumentation` | type | The documentation of one tool (`AISkillToolDocumentation`). |
+| `AgentSkillToolDocumentationResponse` | type | `GET {prefix}/tools/{toolName}`. |
+| `AGENT_SKILL_CATALOG_URL_KEYS` | constant | The URL keys of the screen: the section, the period of the usage figures and the open tool. |
+| `AgentSkillCatalogSection` | type | The sections of the screen. |
+| `AgentSkillCatalogScreen` | component | The agent's skill catalog with what each part costs per turn: the totals (general, purpose-bound, all), the general skills by namespace group, the purpose-bound skills by purpose, every skill with its packages and tools, the tool's wire … |
+| `SkillPurposesPanel` | component | The registered conversation purposes: what each declares (its description, the skills it preloads, the skills it may load, whether the runs of a schedule may start with it) and how it was used in a period (runs started, and the share of … |
+| `isSkillPreloadCandidate` | function | A skill the chat model loaded itself while no preload brought it in the period: a preload candidate. |
+| `SKILL_LOAD_SOURCES_COLLAPSED_ROW_COUNT` | constant | The rows the card shows before "show all". |
+| `SkillLoadSourcesPanel` | component | How the skills came into conversations in a period, by source: the decision model's preloads (first pass and the follow-up pass under a preloaded root) and the chat model's own calls of the skill-loading tool, with the share of the … |
+| `SharedBlocksPanel` | component | The blocks the system message carries once per turn whatever is loaded (the query-options grammar, the shared request parameters): title, tokens, and the markdown the agent reads on opening one. |
+| `SKILL_INSTRUCTIONS_FILL_CLASS_NAME` | constant | The fill of a skill's instruction tokens (the hue of the skills family of the context composition). |
+| `SKILL_TOOL_DEFINITIONS_FILL_CLASS_NAME` | constant | The fill of tool-definition tokens (the neutral of the tool schemas of the context composition). |
+| `skillToolTokenPartFillClassNameOf` | function | The fill of a part of a tool's wire schema: one hue per kind of part; parameters and definitions, of which a tool has many, take their hue's steps in turn (`positionInKind`, 0-based). |
+| `buildSkillNamespaceSections` | function | The general skills, one tree per namespace group in the backend's order (it decides the membership and puts "Ungrouped" last). |
+| `buildSkillPurposeSections` | function | The purpose-bound skills, one tree per purpose in the backend's order. |
+| `buildSkillToolParameterRows` | function | The parameters of a tool for its table, from `function.parameters.properties` of the wire schema, with the tokens of the breakdown: heaviest first where tokens are known, the rest in schema order. |
+| `buildSkillToolTokenParts` | function | The parts of a tool's tokens in the order of the bar: the description, every parameter, the envelope, every shared definition. |
+| `buildSkillTreeRows` | function | A tree over `candidates`: the top level is every candidate no candidate root claims as its sub-skill; each root carries the sub-skills it lists (looked up in `skillsByName`, so a root always shows all of them). |
+| `countFilteredSkills` | function | How many skills (roots and sub-skills) a filtered tree shows. |
+| `FilteredSkill` | type | A skill as the search left it: the skill, why it stayed, and the packages and tools still shown. |
+| `FilteredSkillTreeRow` | type | One row of a filtered tree. |
+| `filterSkill` | function | One skill against a search text (case-insensitive, part of a name): it stays when its name matches (everything inside stays), or when a package name or a tool name matches (then only the matching packages, and inside a package that does … |
+| `filterSkillTreeRows` | function | The rows of a tree against a search text: a root stays when it matches or one of its sub-skills does; under a root that matches by name every sub-skill stays, else only the matching ones. |
+| `findSkillToolLocations` | function | Every place of the catalog that lists the tool (a shared tool sits in several skills), in catalog order. |
+| `generalSkillsOf` | function | The general skills of a catalog: those an open conversation is offered. |
+| `heaviestToolTokensOf` | function | The heaviest tool of a skill in tokens (the full width of the tool bars of that skill); 0 without tools. |
+| `normalizeSkillTokenEntries` | function | Named token counts as a list, whatever shape they arrived in: a map keeps its key order, a list of `{ name, tokens }` its own, an empty list (how an empty map arrives) or anything else gives none. |
+| `sharedBlocksOf` | function | The shared blocks of the answer as a list, whether they arrive as a set (`blocks`) or as a list. |
+| `skillGroupSectionKeyOf` | function | The key of a group section; namespace and purpose groups never collide. |
+| `skillLoadCountsByNameOf` | function | The loads of a period by skill name (`AgentSkillLoadCounts`); a skill named twice adds up. |
+| `SkillNamespaceSection` | type | One namespace group with its skill tree. |
+| `SkillPurposeSection` | type | One purpose with the tree of the skills bound to it. |
+| `skillToolDefinitionTokensOf` | function | The shared definitions of a tool with their tokens: the list form (`defTokens`) when sent, else the map. |
+| `skillToolDescriptionOf` | function | The description of a tool's wire schema (`function.description`). |
+| `SkillToolLocation` | type | Where a tool sits in the catalog: the first skill and package that list it. |
+| `SkillToolParameterRow` | type | One row of a tool's parameter table. |
+| `skillToolParametersSchemaOf` | function | The `function.parameters` schema of a tool's wire schema; `null` when the schema has none. |
+| `skillToolParameterTokensOf` | function | The parameters of a tool with their tokens: the list form (`parameterTokens`) when sent, else the map. |
+| `SkillToolTokenPart` | type | One part of a tool's wire schema with its tokens. |
+| `SkillToolTokenPartKind` | type | The kind of a part of a tool's wire schema. |
+| `SkillTreeRow` | type | One row of a skill tree: a skill and the sub-skills listed under it. |
+| `summarizeJsonSchemaType` | function | A JSON-Schema type in one short text: `string`, `integer`, `array<string>`, `enum(3)`, `object{name, id}`, a `$ref` by its definition name, unions as `a \| b`, a nullable type with ` \| null`. |
+| `summarizeSkillGroup` | function | The figures of a group over its skills, computed as the backend computes them (a shared tool counts once). |
+| `sumSubSkillTotals` | function | Σ of the totals of a root's sub-skills (counted beside the root's own total, never inside it). |
+| `SKILL_ROW_GRID_CLASS_NAME` | constant | The columns of a skill line and of the lines inside it, so figures sit below each other: name, catalog line, total, the bar, tools. |
+| `SKILL_ROW_WITH_LOADS_GRID_CLASS_NAME` | constant | The same columns with one more at the end from `md`: how often the skill was loaded in a period. |
+| `SkillTreeRowView` | component | One skill of the catalog as a line that opens: its name, what it adds to the catalog block, its own total, the split between instructions and tool definitions as a two-colour bar, its tool count; opened, its packages with their tools (each … |
+| `ToolSchemaDrawer` | component | One tool of the skill catalog in a side sheet: the skill and package that expose it and what its wire schema costs per turn, the tokens of the schema by part (description, every parameter, the structural envelope, shared definitions) as a … |
+
+<a id="period-links-wire"></a>
+
+## Period, links into host screens, wire helpers
+
+The period control of the admin screens, links into the host and the helpers for the admin wire shape.
+
+| Export | Kind | What |
+|---|---|---|
+| `ADMIN_PERIOD_MAX_DAYS` | constant | The longest range the admin reads accept (`AgentControlPanelRange::MAX_DAYS`). |
+| `ADMIN_PERIOD_PRESETS` | constant | The period presets of the admin screens: 7, 14, 30 and 90 days, and a custom range. |
+| `AdminPeriod` | type | A period as the requests take it: two inclusive calendar days and how many days they cover. |
+| `adminPeriodBucketKeyOf` | function | The bucket key of a point's day under a granularity: the day itself, or its week's Monday. |
+| `adminPeriodBucketKeys` | function | Every bucket key of a period in order: each day, or the Monday of each ISO week the period touches (the first Monday may lie before `from`). |
+| `AdminPeriodGranularity` | type | The bucket of a time series: one point per day, or per ISO week keyed by its Monday. |
+| `AdminPeriodPreset` | type | One preset with the days it covers (today included); the custom preset covers the two typed days. |
+| `AdminPeriodPresetId` | type | The presets of a period control: the last n days up to today, or a range of two typed days. |
+| `AdminPeriodState` | type | What a screen keeps of its period (its URL keys `period`, `from`, `to`): each `""` when unset. |
+| `countAdminPeriodDays` | function | The days from `from` to `to`, both counted; 0 when `to` is before `from` or a day is invalid. |
+| `isAdminPeriodDay` | function | Whether `value` is a calendar day that exists (`2026-02-30` does not). |
+| `mondayOfAdminPeriodDay` | function | The Monday of the ISO week `day` lies in. |
+| `precedingAdminPeriod` | function | The period of the same length that ends the day before `period` starts. |
+| `resolveAdminPeriod` | function | The period of a screen's state on `today`: a preset of days ends today; the custom preset takes the two typed days when both exist, are in order and cover at most `ADMIN_PERIOD_MAX_DAYS` days, else the default preset applies. |
+| `AdminPeriodControl` | component | The period of an admin screen: the last 7, 14, 30 or 90 days up to today, or two typed days. |
+| `AdminHrefLink` | component | A link into a host screen (a conversation, an account, a space), or its content as text when the host names no route. |
+| `AdminWireChangeHistory` | type | The change history a stored row carries. |
+| `AdminWireSet` | type | A set of the backend as it arrives: its elements under `elements` (an object set), or a plain list. |
+| `wireCreatedTimeOf` | function | When a stored row was created: its change history's time, else its own `created`. |
+| `wireElementsOf` | function | The elements of a set in either wire form; empty for anything else. |
+| `wireNumberOf` | function | A finite number of a wire value (a number, or digits as text); `null` for everything else. |
+
+<a id="control-panel"></a>
+
+## Control panel
+
+Statistics, runtime settings, agent spaces and budgets.
+
+| Export | Kind | What |
+|---|---|---|
+| `AGENT_CONTROL_PANEL_TAG` | constant | The cache tag type of the control panel reads (ids `STATISTICS`, `TOOL_SAMPLES`, `SETTINGS`, `SPACES`, `BUDGETS`). |
+| `AgentControlPanelApi` | type | The hooks `createAgentControlPanelApi` returns; `AgentControlPanelScreen` takes them as `api`. |
+| `agentControlPanelEndpointDefinitions` | function | The operations as injected. |
+| `buildAgentControlPanelRequests` | function | The request of every operation, on `apiPrefix`. |
+| `buildAgentRuntimeSettingsBody` | function | The six settings as the store route takes them: every one named, an unset one as null. |
+| `createAgentControlPanelApi` | function | Injects the control panel operations into the host's RTK Query api and returns their hooks. |
+| `createStaticAgentControlPanelApi` | function | An `AgentControlPanelApi` answering fixed payloads, without a store or a request (previews, tests, reviews). |
+| `StaticAgentControlPanelData` | type | Fixed answers of a `createStaticAgentControlPanelApi`; a query without one stays loading. |
+| `AGENT_RUNTIME_SETTING_NAMES` | constant | The names of the runtime settings, in display order (`AgentRuntimeSettingsValues::SETTING_PROPERTY_NAMES`). |
+| `AgentBudgetMeter` | type | One budget meter (`AgentBudgetMeter`). |
+| `AgentBudgetMeterKind` | type | The kind of a budget meter: TOTAL, ACCOUNT or SCHEDULED_RUNS. |
+| `AgentBudgetMeters` | type | The budget meters of the current period (`AgentBudgetMeters`, an object set: the meters are its `elements`). |
+| `AgentBudgetsResponse` | type | `GET {prefix}/budgets`. |
+| `AgentControlPanelAIUsagePerBucket` | type | Tokens and cost per bucket (`AgentAIUsagePerBucket`), from the application's usage log. |
+| `AgentControlPanelCostPerBucketByOrigin` | type | The cost per bucket by the way a conversation starts (`AgentCostPerBucketByOrigin`). |
+| `AgentControlPanelDateValue` | type | One point of a time series (`DateValue`): the bucket's day and its value. |
+| `AgentControlPanelSequence` | type | A time series (`DateValueSequence`): its metric name and its points, as an object set or a plain list. |
+| `AgentControlPanelPeriodTotals` | type | The totals of one period behind the key figures (`AgentControlPanelPeriodTotals`); a figure that was not read is absent. |
+| `AgentControlPanelSpace` | type | One agent space of a period (`AgentControlPanelSpace`); without a space id: the conversations at account level. |
+| `AgentControlPanelSpacesResponse` | type | `GET {prefix}/spaces`. |
+| `AgentControlPanelStatistics` | type | The statistics of one range (`AgentControlPanelStatistics`). |
+| `AgentControlPanelStatisticsResponse` | type | `GET {prefix}/statistics`. |
+| `AgentConversationStat` | type | One conversation of the top list (`AgentConversationStat`). |
+| `AgentRuntimeSettingChange` | type | One recorded change of one setting (`AgentRuntimeSettingChange`). |
+| `AgentRuntimeSettingName` | type | The name of one runtime setting (one of `AGENT_RUNTIME_SETTING_NAMES`). |
+| `AgentRuntimeSettingsResponse` | type | `GET` and `POST {prefix}/settings`. |
+| `AgentRuntimeSettingsValues` | type | The values of the runtime settings (`AgentRuntimeSettingsValues`); null = the default applies. |
+| `AgentToolResponseSample` | type | One stored tool response (`AgentToolResponseSample`). |
+| `AgentToolResponseSamplesResponse` | type | `GET {prefix}/statistics/toolResponseSamples`. |
+| `AgentToolResponseStat` | type | One tool's response sizes over the range (`AgentToolResponseStat`). |
+| `AgentTopConversationsOrder` | type | What the top conversations are ordered by. |
+| `AGENT_CONTROL_PANEL_TABS` | constant | The tabs of the control panel, in order. |
+| `AGENT_CONTROL_PANEL_URL_KEYS` | constant | The URL keys of the screen: the tab, the period (`period`, `from`, `to`), the bucket of the charts, the switch that leaves test users out, the order of the top conversations, the tool whose responses are open and the schedule whose runs … |
+| `AgentControlPanelScreen` | component | The control centre of the agent: the statistics of a period (key figures, cost, conversations, tokens, tools, top conversations), the runtime settings with their change log, the agent spaces of the period, the schedules and the budget … |
+| `AgentControlPanelTab` | type | One tab of the control panel (one of `AGENT_CONTROL_PANEL_TABS`). |
+| `BUDGET_METER_WARNING_SHARE` | constant | The share of a cap from which a meter warns. |
+| `BudgetMeterLevel` | type | How full a meter is: `normal`, `warning` from 80 % of its cap, `over` from 100 %; `none` without a cap. |
+| `budgetMeterLevelOf` | function | The level of a spend against its cap. |
+| `BudgetMeterView` | type | One meter as the screen draws it. |
+| `BudgetMeterViews` | type | The meters split as the screen lists them: the total and the scheduled runs first, then the accounts by spend. |
+| `buildBudgetMeterView` | function | The view of one meter; `totalSpentInUSD` is the spend of the total meter. |
+| `buildBudgetMeterViews` | function | The meter views of a budgets answer. |
+| `BudgetsTab` | component | The budget meters of the current period (read-only): the agent's total spend and the runs of schedules, then the accounts that spent most. |
+| `buildControlPanelKeyFigures` | function | The key figures the tiles show, summed from the statistics of one range. |
+| `controlPanelBucketsOf` | function | The buckets of a chart: every bucket of the period in order, joined with the buckets the sequences name outside it (a week's Monday before the first day). |
+| `ControlPanelKeyFigures` | type | The key figures of a range, each null when the statistics do not carry it. |
+| `controlPanelSequencePointsOf` | function | The points of a sequence in either wire form. |
+| `controlPanelSeriesValuesOf` | function | The values of a sequence along `buckets`: a bucket without a point is 0; points of one bucket add up. |
+| `formatBucketTick` | function | A bucket key as an axis label: day and month (`15 Nov`). |
+| `formatBucketTitle` | function | A bucket key in full (`Sat, 28 Nov 2026`). |
+| `formatCharacterCount` | function | A character count in a short form (`940`, `2.1k`, `1.4M`), in `locale`. |
+| `formatShare` | function | A share of 0 to 1 as a percentage with one decimal below 10 % (`1.4 %`, `91 %`). |
+| `formatUsdAmount` | function | An amount in USD (`$1.92`); below one cent with four decimals (`$0.0042`), zero as `$0.00`. |
+| `hasControlPanelSequencePoints` | function | Whether a sequence holds a point at all (an application that supplies no usage log sends empty sequences). |
+| `sortToolResponseStats` | function | The tools ordered by a measure, largest first; equal values by name. |
+| `sumControlPanelSequence` | function | The sum of a sequence's values. |
+| `ToolResponseStatSort` | type | What the tool table is sorted by. |
+| `diffRuntimeSettings` | function | The settings whose form value differs from the stored one, in display order. |
+| `isRuntimeSettingName` | function | Whether a name is one of the six settings. |
+| `isRuntimeSettingSwitch` | function | Whether a setting is a switch (its change-log text is `true` or `false`). |
+| `isRuntimeSettingText` | function | Whether a setting holds a text (a model name, an effort). |
+| `parseCompactionTriggerText` | function | The digits of a typed compaction trigger as a number; null for an empty field, `NaN` for anything else. |
+| `RuntimeSettingChangeEntry` | type | One setting that differs between the stored values and the form. |
+| `RuntimeSettingsFormValues` | type | The six settings with every value named: a string, a number, a boolean, or null for "uses the default". |
+| `runtimeSettingsFormValuesOf` | function | The form values of stored settings: an absent value and an empty text are "uses the default" (null). |
+| `RuntimeSettingsLimits` | type | The bounds the settings form checks against: compaction trigger tokens and the selectable reasoning efforts. |
+| `RuntimeSettingsProblem` | type | What stops a save: a compaction trigger that is no whole number or lies outside the allowed range. |
+| `RuntimeSettingValue` | type | One value of the form. |
+| `runtimeSettingValueAsText` | function | A value as the change log stores it (`AgentRuntimeSettingsValues::getValueAsText`): `true` / `false` for a switch, the text of everything else, null for "uses the default". |
+| `usesRuntimeSettingDefault` | hook | Whether a setting has no value of its own, so the package's or the configuration's default applies. |
+| `validateRuntimeSettings` | function | The problems of the form values, by setting; empty = the values can be stored. |
+| `SettingsTab` | component | The runtime settings of the current environment: a form of the six settings (each shows what applies while it has no value of its own, and goes back to that with "Use the default"), a save that names what changes and that only new … |
+| `SpacesTab` | component | The agent spaces conversations were started for in a period, the busiest first: the label and kind the application gives a space, its owner, its time zone, the conversations of the period (with a bar against the busiest space) and when the … |
+| `StatisticsTab` | component | The statistics of a range: the key figures, the cost per bucket (by origin when the statistics carry it), three small charts (tokens, conversations, active accounts per bucket: one axis each), the tools by response size (a row opens its … |
+| `AGENT_SERIES_COLOR_VALUES` | constant | The colour of a series slot as a CSS value, for a chart library that takes colours as values: the host's categorical series property, with the colour role the fill classes fall back to. |
+| `AgentTimeSeriesChartRenderer` | type | Draws a time-series chart with the host's chart library; the package's own bars are the fallback. |
+| `AgentTimeSeriesChartSeries` | type | One series of a time-series chart: its values along the chart's buckets. |
+| `timeSeriesAxisLabelPositions` | function | The positions of the buckets an axis labels when there is room for about `maximumLabels`: the first, the last, and even steps between. |
+| `timeSeriesChartMaximumOf` | function | The largest stacked sum (bars) or single value (lines) of a chart; 0 for an empty chart. |
+| `TimeSeriesChartCard` | component | One chart of the statistics in a card: the title, the legend with every series' total in the period (so a series is never told by colour alone), the plot, and the same figures as a table that opens below. |
+| `TimeSeriesFallbackChart` | component | The package's own drawing of a time-series chart, without a chart library: one column per bucket, the series of a bucket stacked (`bar`) or side by side (`line`), scaled to the largest value; every column names its values in its hover text. |
+| `ToolResponseSamplesDrawer` | component | The largest responses of one tool in a period, in a side sheet: the tool's figures of the range and one line per stored response (when, the size of the result and of the arguments in characters, the conversation it happened in). |
+
+<a id="schedules"></a>
+
+## Schedules
+
+The scheduled runs of the agent and their runs.
+
+| Export | Kind | What |
+|---|---|---|
+| `AGENT_SCHEDULES_TAG` | constant | The cache tag type of the schedule operations (ids `LIST`, `RUNS`). |
+| `AgentSchedulesApi` | type | The hooks `createAgentSchedulesApi` returns; `AgentSchedulesPanel` takes them as `api`. |
+| `agentSchedulesEndpointDefinitions` | function | The operations as injected. |
+| `buildAgentSchedulesRequests` | function | The request of every operation, on `apiPrefix`. |
+| `createAgentSchedulesApi` | function | Injects the schedule operations into the host's RTK Query api and returns their hooks. |
+| `createStaticAgentSchedulesApi` | function | An `AgentSchedulesApi` answering fixed payloads, without a store or a request (previews, tests, reviews). |
+| `StaticAgentSchedulesData` | type | Fixed answers of a `createStaticAgentSchedulesApi`; a query without one stays loading, an action without one answers empty. |
+| `AGENT_RUN_STATE` | constant | The run state of a run's conversation (`AIConversationRunState`). |
+| `AGENT_SCHEDULE_STATUS` | constant | Where a schedule stands (`AIConversationScheduleStatus`). |
+| `AGENT_SCHEDULE_TITLE_MAX_LENGTH` | constant | The longest title the update route takes. |
+| `AgentScheduleEditValues` | type | What the edit dialog holds, as its fields hold it. |
+| `agentScheduleEditValuesOf` | function | The fields of the edit dialog for a schedule as listed. |
+| `buildAgentScheduleUpdate` | function | The update of a schedule: only the fields that differ from what the dialog started with (the route changes only what is sent). |
+| `scheduleLocalDateTimeOf` | function | A UTC moment of the backend (`Y-m-d H:i:s`) as the wall time of `timeZone`, in the form of a `datetime-local` field; `""` when unreadable. |
+| `AgentSchedule` | type | A schedule as stored (`AIConversationSchedule`), the fields the panel reads. |
+| `AgentScheduleActionResponse` | type | The answer of every action on a schedule. |
+| `AgentScheduleListItem` | type | One schedule of the list (`AgentScheduleListItem`). |
+| `AgentScheduleNewestRun` | type | The newest run of a schedule (`AIConversationScheduleNewestRun`). |
+| `AgentSchedulePlace` | type | Where a schedule lives (`AgentSchedulePlace`): `ACCOUNT`, `SPACE`, or a kind the application names. |
+| `AgentScheduleRun` | type | One run of a schedule (`AIConversationScheduleRunSummary`). |
+| `AgentScheduleRunsResponse` | type | `GET {prefix}/{scheduleId}/runs`. |
+| `AgentSchedulesResponse` | type | `GET {prefix}/list`. |
+| `AgentSchedulesScope` | type | Whose schedules a list holds: the signed-in account's, or every account's (an operator's view the server allows or refuses). |
+| `AgentScheduleStatus` | type | `AIConversationScheduleStatus`. |
+| `AgentSchedulesPanel` | component | The agent's schedules as a table: where a schedule lives, its label and task, its timing (cron expression or one-time moment, with its time zone), its state, the last and the next run and how the newest run ended. |
+
+<a id="quality"></a>
+
+## Quality
+
+Figures of a period, failures by kind, evaluation runs, the draft of an evaluation case.
+
+| Export | Kind | What |
+|---|---|---|
+| `AGENT_QUALITY_TAG` | constant | The cache tag type of the quality reads (ids `SUMMARY`, `FAILURES`, `EVAL_RUNS`, `EVAL_RUN`). |
+| `AgentQualityApi` | type | The hooks `createAgentQualityApi` returns; the quality screens and `SaveAsEvalCaseDialog` take them as `api`. |
+| `agentQualityEndpointDefinitions` | function | The operations as injected. |
+| `buildAgentQualityRequests` | function | The request of every operation, on `apiPrefix`. |
+| `createAgentQualityApi` | function | Injects the quality operations into the host's RTK Query api and returns their hooks. |
+| `createStaticAgentQualityApi` | function | An `AgentQualityApi` answering fixed payloads, without a store or a request (previews, tests, reviews). |
+| `StaticAgentQualityData` | type | Fixed answers of a `createStaticAgentQualityApi`; a query without one stays loading. |
+| `abortedAndExpiredTurnCountOf` | function | The turns of a period that ended without an answer: aborted (failed, given up, cancelled) and expired; null when neither was read. |
+| `AGENT_QUALITY_EVAL_VERDICT` | constant | The verdict of an evaluation case. |
+| `AGENT_QUALITY_EVAL_VERDICT_FILTERS` | constant | The verdict filter of a run's cases: which verdicts each choice asks for (none = every case). |
+| `AGENT_QUALITY_FAILURE_KIND_DEFINITIONS` | constant | Label and description of every failure kind of the quality screen (tool timeout, …). |
+| `AgentQualityEvalVerdictFilter` | type | A verdict filter of the evaluation runs list (a key of `AGENT_QUALITY_EVAL_VERDICT_FILTERS`). |
+| `AgentQualityFailureKindDefinition` | type | How a failure kind shows: its name, what it means, its icon. |
+| `AgentQualityFailureKindSection` | type | The failures of one kind, as the table lists them under one heading. |
+| `agentQualityFailureSubjectOf` | function | What a failure line happened with: its tool, else its model, with the error code beside it; null when it names none. |
+| `evalCaseFileNameOf` | function | The name of the file a drafted case is saved as (`eval-case-<case id>.json`), safe for a file system. |
+| `evalRunModelNamesOf` | function | The models a run names in its options (`models`, `model`, `aiModelName`), in order and without repeats; empty when it names none. |
+| `formatQualityDuration` | function | Seconds as a short duration (`48 s`, `3 min 20 s`, `1 h 4 min`). |
+| `groupAgentQualityFailuresByKind` | function | The failure lines by kind: the kind with the most occurrences first (equal counts in the order of `AGENT_QUALITY_FAILURE_KINDS`, unknown kinds last by name); inside a kind the lines keep the order they came in (the most frequent first). |
+| `isKnownAgentQualityFailureKind` | function | Whether a kind is one the package names. |
+| `qualityFigureChangeOf` | function | `current - previous`; null when one of them is missing. |
+| `AGENT_QUALITY_FAILURE_KINDS` | constant | The kinds a quality view groups failures by (`AgentQualityFailureKind::KINDS`), in the order equal counts are listed. |
+| `AgentQualityEvalCase` | type | One case of a recorded run (`AgentEvalSuiteCase`). |
+| `AgentQualityEvalCaseDraft` | type | The draft of an evaluation case (`AgentQualityEvalCaseDraft`). |
+| `AgentQualityEvalCaseDraftResponse` | type | The answer of `POST {prefix}/evalCases`. |
+| `AgentQualityEvalRunResponse` | type | `GET {prefix}/evalRuns/{evalRunId}`. |
+| `AgentQualityEvalRunsResponse` | type | `GET {prefix}/evalRuns`. |
+| `AgentQualityEvalRunSummary` | type | One recorded evaluation run (`AgentQualityEvalRunSummary`). |
+| `AgentQualityEvalVerdict` | type | The verdict of an evaluation case: PASS, FAIL, ERROR, NOT_APPLICABLE or EXPECTED_FAIL. |
+| `AgentQualityFailureGroup` | type | One line of the failures of a period (`AgentQualityFailureGroup`). |
+| `AgentQualityFailureKind` | type | A failure kind of the quality screen (one of `AGENT_QUALITY_FAILURE_KINDS`). |
+| `AgentQualityFailuresResponse` | type | `GET {prefix}/failures`. |
+| `AgentQualityPeriodFigures` | type | The counted figures of one period (`AgentQualityPeriodFigures`); a figure that could not be read is null. |
+| `AgentQualitySummary` | type | The quality figures of a period (`AgentQualitySummary`). |
+| `AgentQualitySummaryResponse` | type | `GET {prefix}/summary`. |
+| `AGENT_QUALITY_EVAL_RUN_URL_KEYS` | constant | The URL keys of the screen: the verdict filter and the page of the cases (1-based). |
+| `AgentQualityEvalRunScreen` | component | One recorded evaluation run: what ran and how its cases ended, and its cases with a verdict filter and pages. |
+| `AGENT_QUALITY_URL_KEYS` | constant | The URL keys of the screen: the period (`period`, `from`, `to`) and how many of the newest evaluation runs are skipped. |
+| `AgentQualityScreen` | component | Where the agent fails and whether it still passes its evaluation: the figures of a period beside the period before (conversations with a failure, tool timeouts, aborted or expired turns, purposes finished, the newest evaluation run … |
+| `EvalRunCounts` | component | The counts of a run as three marks with their numbers: passed, failed, broken. |
+| `SaveAsEvalCaseDialog` | component | Drafts an evaluation case from one stored turn and shows it for a person to keep: the prompt, the skills the agent loaded and the tools it called in the turn, and the case as JSON (alone, or as a fixture file with this one case) with copy … |
+
+<a id="conversations"></a>
+
+## Conversations and inspection
+
+The list with its figures, one conversation with its trace, delegation, sandbox, files and context, and the admin actions on it.
+
+| Export | Kind | What |
+|---|---|---|
+| `AGENT_INSPECT_TAG` | constant | The cache tag type of the inspection reads (ids `LIST`, `METRICS`, `CONVERSATION`). |
+| `AgentInspectApi` | type | The hooks `createAgentInspectApi` returns; the conversation screens take them as `api`. |
+| `agentInspectEndpointDefinitions` | function | The operations as injected. |
+| `buildAgentInspectListQuery` | function | The query string of the list and the metrics: the filters as the request DTO names them, lists comma-separated. |
+| `buildAgentInspectRequests` | function | The request of every operation, on `apiPrefix`. |
+| `createAgentInspectApi` | function | Injects the inspection and drive operations into the host's RTK Query api and returns their hooks. |
+| `createStaticAgentInspectApi` | function | An `AgentInspectApi` answering fixed payloads, without a store or a request (previews, tests, reviews). |
+| `StaticAgentInspectData` | type | Fixed answers of a `createStaticAgentInspectApi`; a query without one stays loading, a mutation without one answers `{}`. |
+| `mapAgentInspectCompactionNode` | function | A compaction node as sent; null for anything else. |
+| `mapAgentInspectDelegationTree` | function | `GET /{id}/delegations`. |
+| `mapAgentInspectFileChange` | function | An `AgentTraceFileChange` with the facts the files table reads. |
+| `mapAgentInspectFileChanges` | function | `GET /{id}/fileChanges`: the file changes, oldest first. |
+| `mapAgentInspectSandboxChronicle` | function | `GET /{id}/sandbox`. |
+| `mapAgentInspectStep` | function | An `AgentTraceStep`: the contract's step and the admin facts; null for a step of an unknown kind. |
+| `mapAgentInspectSubAgent` | function | An `AgentTraceSubAgent` outside a step (the delegation tree). |
+| `mapAgentInspectTrace` | function | `GET /{id}/trace`; an answer without turns reads as an empty trace. |
+| `mapAgentInspectTurn` | function | An `AgentTurnTrace`. |
+| `AGENT_INSPECT_ORIGINS` | constant | The origins the package itself knows; an application adds its own initiator types. |
+| `AGENT_INSPECT_RUN_STATES` | constant | The run states a conversation is listed by. |
+| `AGENT_INSPECT_SEGMENTS` | constant | The segments of the list (`AgentInspectFilters::SEGMENT_*`). |
+| `AgentInspectCompactionNode` | type | `AgentTraceCompaction`: one compaction node. |
+| `AgentInspectCompactionNodesResponse` | type | `GET /{id}/compactionNodes`. |
+| `AgentInspectDecision` | type | A side decision of a turn, as the conversation contract carries it. |
+| `AgentInspectConversationHeader` | type | `AgentInspectConversationHeader`. |
+| `AgentInspectConversationResponse` | type | `GET /{id}`. |
+| `AgentInspectConversationsResponse` | type | `GET /list`: the page (`AgentInspectedConversations`, an object set: its conversations under `elements`) and the labels. |
+| `AgentInspectDelegationBatch` | type | `AgentInspectDelegationBatch`. |
+| `AgentInspectDelegationsResponse` | type | `GET /{id}/delegations` as sent (`AgentInspectDelegationTree` under `delegationTree`). |
+| `AgentInspectDelegationTree` | type | The delegation tree with its sub-agents mapped. |
+| `AgentInspectDriveResponse` | type | The answer of driving a conversation from the inspection: conversation id, run state, whether it runs async. |
+| `AgentInspectedConversation` | type | `AgentInspectedConversation`: one row of the list; cost and tokens are those of the conversation's tree. |
+| `AgentInspectFileChange` | type | A file change with what the files table reads beside the contract's fields. |
+| `AgentInspectFileChangeDiffResponse` | type | `GET /{id}/fileChanges/{fileChangeId}/diff`. |
+| `AgentInspectFileChangesResponse` | type | `GET /{id}/fileChanges` as sent. |
+| `AgentInspectLabel` | type | `AgentInspectLabel`: the application's label of an account or an agent space. |
+| `AgentInspectMetric` | type | `AgentInspectMetric`: a figure of the period and of the period of equal length before. |
+| `AgentInspectMetrics` | type | `AgentInspectMetrics`. |
+| `AgentInspectMetricsResponse` | type | `GET /metrics`. |
+| `AgentInspectModelCallFacts` | type | The facts of a model call the conversation contract leaves out. |
+| `AgentInspectRunControlResponse` | type | `POST /{id}/cancel` and `POST /{id}/stop`. |
+| `AgentInspectRunSettingsOverride` | type | `RunSettingsOverride`, the switches the action dialog offers; a field left out stays as it is. |
+| `AgentInspectRunSettingsResponse` | type | The answer of the run-settings route: the stored run settings of the conversation. |
+| `AgentInspectRunState` | type | A run state of the inspection list (one of `AGENT_INSPECT_RUN_STATES`). |
+| `AgentInspectSandboxChronicle` | type | The sandbox chronicle with its entries and mounts mapped. |
+| `AgentInspectSandboxEntry` | type | One entry of the sandbox chronicle: a shell command or a file change. |
+| `AgentInspectSandboxResponse` | type | `GET /{id}/sandbox` as sent (`AgentInspectSandboxChronicle` under `sandboxChronicle`). |
+| `AgentInspectSegment` | type | A segment of the conversations list (one of `AGENT_INSPECT_SEGMENTS`). |
+| `AgentInspectStep` | type | One step of a turn: the contract's step and the admin facts of its row. |
+| `AgentInspectSubAgent` | type | A sub-agent with the facts of its delegation. |
+| `AgentInspectToolCallReplay` | type | `AgentToolCallReplay`: the answer of a tool run again with the stored arguments. |
+| `AgentInspectToolCallReplayResponse` | type | `POST /{id}/toolCalls/{messageId}/replay`. |
+| `AgentInspectToolCallResultResponse` | type | `GET /{id}/toolCalls/{messageId}/result`. |
+| `AgentInspectTouchedFile` | type | `AgentInspectTouchedFile`. |
+| `AgentInspectTouchedMount` | type | `AgentInspectTouchedMount`. |
+| `AgentInspectTrace` | type | `AgentTurnTraces` as the admin reads it. |
+| `AgentInspectTraceResponse` | type | `GET /{id}/trace` as sent: `AgentTurnTraces` under `trace`. |
+| `AgentInspectTruncateResponse` | type | The answer of the truncate route: how many messages were cut. |
+| `AgentInspectTurn` | type | One turn: the contract's turn and what the admin reads of its start and its end. |
+| `AgentInspectWaitingWindow` | type | `AgentInspectWaitingWindow`: a window in which the conversation waited for sub-agents. |
+| `AGENT_CONVERSATION_DETAIL_KEYS` | constant | What the detail keeps in the URL: the tab, the debug switch, the view mode of the steps, the switches of the debug bar (unless the host keeps them, `debugSwitches`) and its truncated rows, the model call whose context is open (`call` = its … |
+| `buildAgentConversationSandboxQuery` | function | The query of a link to a file of a conversation's sandbox tab: `tab=sandbox&file=<path>&change=<id>`. |
+| `AGENT_CONVERSATION_DETAIL_TABS` | constant | The tabs of the conversation detail, in order. |
+| `AgentConversationDetailScreen` | component | One agent conversation for an admin: its facts in the header, a Debug switch for a reader who may, and six tabs kept in the URL.  - **Conversation**: turn by turn — the message that started the turn, its steps in the chosen view mode with … |
+| `AgentConversationDetailTab` | type | One tab of the conversation detail (one of `AGENT_CONVERSATION_DETAIL_TABS`). |
+| `AGENT_CONVERSATION_COLUMN_IDS` | constant | The columns a reader may switch off in the column chooser (the conversation column always shows). |
+| `AGENT_CONVERSATIONS_MAX_PAGE_SIZE` | constant | The most conversations one page shows (the route's cap). |
+| `AgentConversationsScreen` | component | The conversations of the agent as an analysis list: the figures of the period with their change against the period before, the segments (all, running, awaiting owner, with problems, scheduled runs, sub-agents), a search, filters (period … |
+| `AGENT_INSPECT_DEBUG_SWITCH_DEFAULTS` | constant | Every switch on except the signals and decisions (they are many and quiet: the reader turns them on when needed). |
+| `AGENT_INSPECT_DEBUG_SWITCH_NAMES` | constant | The switches, in the order of the bar. |
+| `AgentInspectDebugSwitchName` | type | The name of one debug switch of the detail (one of `AGENT_INSPECT_DEBUG_SWITCH_NAMES`). |
+| `AgentInspectDebugSwitches` | type | Which switch is on. |
+| `applyAgentInspectDebugSwitches` | function | The steps of a turn as the switches show them: the kinds of a switch that is off are left out, and the facts of a switch that is off are taken off the steps that stay (arguments and results, tokens and costs, durations, the loaded skills). |
+| `readAgentInspectDebugSwitches` | function | The switches a stored text names (`writeAgentInspectDebugSwitches`); an unknown or broken part is ignored. |
+| `writeAgentInspectDebugSwitches` | function | The switches as a stored text keeps them: the names of the switches that differ from the defaults, each with `+` (on) or `-` (off), comma-separated (`-times,+signalsAndDecisions`); `""` = the defaults. |
+| `AGENT_CONVERSATION_LIST_DEFAULT_PERIOD` | constant | The period of a list whose URL names none: the one the metrics default to. |
+| `AGENT_CONVERSATION_LIST_KEYS` | constant | The filters of the conversations list as the URL holds them: one search parameter per key, each a string (`""` = unset), lists comma-separated. |
+| `AGENT_CONVERSATION_LIST_PERIODS` | constant | The periods the list offers; `custom` shows the two day fields, `all` has no bounds. |
+| `AGENT_CONVERSATION_LIST_UNCOUNTED_KEYS` | constant | The keys that are no filter of the toolbar's count: the search has its own clear button, the segment and the page are places, the order is no filter. |
+| `AgentConversationListArgOptions` | type | What `buildAgentConversationListArg()` needs besides the URL values: the viewer's day and the page size. |
+| `AgentConversationListKey` | type | One URL key of the conversations list (one of `AGENT_CONVERSATION_LIST_KEYS`). |
+| `AgentConversationListPeriod` | type | A period of the conversations list (one of `AGENT_CONVERSATION_LIST_PERIODS`). |
+| `AgentConversationListValues` | type | The URL values of the conversations list, by key. |
+| `buildAgentConversationListArg` | function | The request of the list for the URL's values. |
+| `buildAgentConversationListSearch` | function | The query string of a link to the list with these values (`?segment=RUNNING&q=…`), `""` without any. |
+| `buildAgentConversationListValues` | function | The URL values that stand for a request (the reverse of `buildAgentConversationListArg` for a custom period): what a link to a filtered list carries. |
+| `buildAgentConversationMetricsArg` | function | The request of the metrics and the segment counts: the list's filters without its page and its order (neither changes a figure). |
+| `readAgentConversationListCost` | function | A cost threshold as typed (`0.10`, `0,10`); undefined for no or an unreadable value. |
+| `readAgentConversationListIds` | function | The ids of a comma-separated key; anything that is no positive whole number is dropped. |
+| `readAgentConversationListPage` | function | The page the values name, from 1. |
+| `readAgentConversationListPeriod` | function | The period the values name: the URL's, else the default; a custom period needs at least one valid day. |
+| `readAgentConversationListSegment` | function | The segment the values name; an unknown one reads as all. |
+| `readAgentConversationListValues` | function | The values of a comma-separated key, trimmed, without empty ones and repeats. |
+| `resolveAgentConversationListPeriod` | function | The first and the last day (inclusive) of the values' period on `today`; an open bound is left out. |
+| `shiftAgentInspectDay` | function | `day` moved by `days` calendar days (`YYYY-MM-DD`, no clock involved). |
+| `buildDelegationSwimlanes` | function | The swimlanes of a conversation's sub-agents; null when no run and no window has a readable start. |
+| `BuildDelegationSwimlanesInput` | type | The input of `buildDelegationSwimlanes()`: the sub-agents, their waiting windows and the moment open runs end at. |
+| `buildSwimlaneTicks` | function | The marks of an axis of `durationMs`: at round distances, at most `maximumTicks` of them, the start included. |
+| `DelegationSwimlane` | type | One lane of the delegation view: a sub-agent and its run bars. |
+| `DelegationSwimlaneBar` | type | One run of a sub-agent on the lane: run number, stored status, start, end and its place on the axis. |
+| `DelegationSwimlanes` | type | The delegation view: the axis (start, end, ticks), the parent's waiting windows and the lanes. |
+| `DelegationSwimlaneTick` | type | A tick of the delegation axis: offset in milliseconds and its left position. |
+| `DelegationSwimlaneWindow` | type | A window in which the parent waited for its sub-agents (open while it still waits). |
+| `DelegationTotals` | type | The totals of a conversation's sub-agents. |
+| `summarizeDelegation` | function | What the sub-agents cost together. |
+| `SWIMLANE_MINIMUM_BAR_PERCENT` | constant | The smallest width of a bar, so a run of a few milliseconds stays visible and clickable. |
+| `AGENT_LIVE_RUN_STATES` | constant | The run states in which a turn is live. |
+| `AGENT_ORIGIN_CONTEXT` | constant | The translation context of the origins. |
+| `AGENT_ORIGIN_LABELS` | constant | The origins the package knows, in words; an application's own initiator type is shown as it is stored. |
+| `AGENT_RUN_HEARTBEAT_FRESH_MS` | constant | A heartbeat older than this is no sign of life (the worker writes one every few seconds while a turn runs). |
+| `AGENT_CONVERSATION_RUN_STATE` | constant | The run states of a conversation as status badges. |
+| `AGENT_CONVERSATION_RUN_STATE_CONTEXT` | constant | The translation context of the run states. |
+| `agentInspectLabelsById` | function | The labels of a response by id. |
+| `agentInspectMetricChange` | function | The change of a metric against the period before; null when either figure is missing. |
+| `agentInspectMetricRelativeChange` | function | The change of a metric as a fraction of the figure before (`0.18` = +18 %); null without a figure before or a zero one. |
+| `agentOriginOf` | function | The origin of a conversation: a sub-agent's, its initiator type, else the owner's chat. |
+| `AgentRunStateValue` | type | A run state the screens know (a key of `AGENT_CONVERSATION_RUN_STATE`). |
+| `formatAgentInspectCost` | function | The default cost format: US dollars with three decimals below one dollar. |
+| `formatAgentInspectCount` | function | A count in short form (`812`, `1.2K`, `2.1M`). |
+| `formatAgentInspectSeconds` | function | A duration in seconds in short form (`11 s`, `2:05 min`). |
+| `isAgentRunLive` | function | Whether a conversation shows the live mark: a live run state whose heartbeat is fresh, or no heartbeat to judge by. |
+| `isKnownAgentRunState` | function | Whether a run state is one the badge map knows. |
+| `AgentTraceFrame` | component | The element around trace blocks of the chat side that are drawn outside the chat window. |
+| `AgentTraceFrameAttributes` | type | The attributes a host puts on the element around the chat's trace blocks (the scope of its theme mapping). |
+| `LiveDot` | component | A small pulsing dot: a turn runs right now. |
+| `AgentInspectActions` | type | What the admin may do to the open conversation; each function asks before it acts. |
+| `AgentInspectFilePreviewOptions` | type | What the detail hands the host's file preview beside the change. |
+| `AgentInspectFileSelection` | type | The file and the change of the sandbox and files tabs a link names (`?file=…&change=…`). |
+| `AgentInspectRenderFilePreview` | type | The host's preview of a changed file as it is stored (the rendered document, the picture, the highlighted code); null for a change without a stored version (a temporary file, a deleted file): the detail then shows `options.fallback` itself … |
+| `buildTouchedFilesNodes` | function | The files of one mount as a tree of folders. |
+| `buildTouchedFilesTree` | function | The touched files by mount, as trees; a mount without files is left out. |
+| `findTouchedFile` | function | The file of a key (`touchedFileKeyOf`) with its mount; null when the tree holds none. |
+| `flattenTouchedFilesNodes` | function | The nodes of a mount as rows in display order, each with its depth; the folders named in `closedPaths` stay shut. |
+| `touchedFileKeyOf` | function | The key of a file in the whole tree: its mount and its path. |
+| `TouchedFilesDirectoryNode` | type | A folder node of the touched-files tree (a chain of folders with nothing else in them is one node). |
+| `TouchedFilesFileNode` | type | A file node of the touched-files tree. |
+| `TouchedFilesMountGroup` | type | The touched files of one mount (own drive, mounted space): counts, added and removed lines, its nodes. |
+| `TouchedFilesNode` | type | A node of the touched-files tree: folder or file. |
+| `TouchedFilesRow` | type | A node of the touched-files tree as a display row, with its depth. |
+| `touchedMountKeyOf` | function | The key of a mount: its kind, its name and its drive space. |
+| `AGENT_INSPECT_TURN_PAGE_SIZE` | constant | Turns loaded per window (the newest ones first, then each "load earlier turns"). |
+| `AgentInspectModelCallReference` | type | A model call of the conversation, as a picker names it. |
+| `AgentInspectTurnWindow` | type | A window of turns of the trace read. |
+| `collectAgentInspectModelCalls` | function | The model calls of the loaded turns, oldest first. |
+| `mergeAgentInspectTraces` | function | The trace a screen shows: the page of the newest turns with the pages of older turns before it and the follow-up read of a running conversation over it.  - `hasOlderTurns` is the fact of the page that reaches furthest back (the server says … |
+| `mergeAgentInspectTurns` | function | The turns of two reads as one list, oldest first: a turn of `incoming` replaces the loaded turn of the same number (a polled running turn carries more steps than the one loaded before), every other turn stays. |
+| `newestAgentInspectModelCallMessageId` | function | The message whose model call is the newest of the loaded turns; null without one. |
+| `previousAgentInspectTurnWindow` | function | The page before the first loaded turn: null when the trace says nothing is older (`hasOlderTurns`), else the `pageSize` turns that end right before `firstTurnNumber` (turn numbers are positions among all turns, from 1). |
+| `buildTurnTimeline` | function | The timeline of a turn: one segment per step that has a start and a duration, placed between the turn's start and its end (the later of its recorded duration and the end of its last step). |
+| `TurnTimeline` | type | Where the time of a turn went: its duration and segments. |
+| `TurnTimelineSegment` | type | One step on the turn's time axis: the step id it opens, kind, label, duration and position. |
+| `TurnTimelineSegmentKind` | type | The kind of a timeline segment: modelCall, toolCall, subAgent or failed. |
+| `AGENT_DECISION_ENGINE_LABELS` | constant | What decided, in words; another engine shows the server's label, else its name. |
+| `AGENT_DECISION_STATUS_LABELS` | constant | How a side decision ended, in words (the keys are the server's statuses in lowercase). |
+| `AgentDecisionWords` | type | A decision step in words: the site, what decided and the outcome. |
+| `agentDecisionLine` | function | One line for the row of a side decision: `Skill preload · decision model · applied: preloaded Agent.Sandbox.Shell`. |
+| `describeAgentDecision` | function | The words of a side decision: where it was taken (the stable words of a known site, `translateLabel`; else the server's label, else the id in words), what decided, how it ended and what came out. |
+| `withInspectStepLine` | function | The step with the line of its row: a side decision by its words (site, what decided, end, result — more than the server's own short line), a signal without a line by its name in words (`describeTraceSignal`: its tag, else its source) and … |
+| `wordsOfIdentifier` | function | An id in camel case as words (`skillPreload` → `Skill preload`); anything else stays as it is. |
+
+<a id="connections"></a>
+
+## Connections
+
+The accounts the agent works with (one block for a page and for a dialog column).
+
+| Export | Kind | What |
+|---|---|---|
+| `AGENT_CONNECTIONS_TAG` | constant | The cache tag type of the connection operations (ids `LIST`, `DETAIL`, `DRIVES`, `APPROVALS`). |
+| `AgentConnectionsApi` | type | The hooks `createAgentConnectionsApi` returns: every route of `AdminAgentConnectionsTrait` a browser calls with the session, and the drive routes of `AdminAgentConnectionDrivesTrait` (a host that does not mount that trait answers 404 … |
+| `agentConnectionsEndpointDefinitions` | function | The operations as injected. |
+| `buildAgentConnectionsRequests` | function | The request of every operation, on `apiPrefix`. |
+| `createAgentConnectionsApi` | function | Injects the connection operations into the host's RTK Query api and returns their hooks. |
+| `createStaticAgentConnectionsApi` | function | An `AgentConnectionsApi` answering fixed payloads, without a store or a request (previews, tests, reviews). |
+| `StaticAgentConnectionsData` | type | Fixed answers of a `createStaticAgentConnectionsApi`; a query without one stays loading, a write without one answers empty. |
+| `AgentConnectionAccountLink` | type | A link of a connection to an account at the provider (external user id and name, how it was verified). |
+| `AgentConnectionAction` | type | A recorded action of a connection: capability, operation and its outcome. |
+| `AgentConnectionAddress` | type | An address of a connection (external address and display name). |
+| `AgentConnectionApprovalOption` | type | One answer a person may give to an approval request (`AgentConnectionApprovalOption`). |
+| `AgentConnectionApprovalRequest` | type | An approval request of a connection step waiting for the owner: connection, account, conversation and the options. |
+| `AgentConnectionApprovalsResponse` | type | The answer of the approvals route: the open approval requests of the connections. |
+| `AgentConnectionCapability` | type | A capability of a connection (`AgentConnectionPermission::CAPABILITY_*`). |
+| `AgentConnectionCapabilityLevel` | type | One capability with a level (`AgentConnectionLevelRequest`). |
+| `AgentConnectionDetailResponse` | type | `GET /connections/{connectionId}` and the answer of every write on one connection. |
+| `AgentConnectionDriveItem` | type | One item of a connected drive (`AgentConnectionDriveItem`). |
+| `AgentConnectionDriveItemsPage` | type | A page of drive items; `nextPageToken` continues it. |
+| `AgentConnectionDriveItemsSection` | type | What the top of a drive lists for the picker (`section` of `driveItems`): the account's own drive, the shared drives it is a member of (one item per drive), or the folders others shared with it. |
+| `AgentConnectionDriveLabel` | type | The host's label of an agent space or an account named in a drive answer (`AgentInspectLabel`). |
+| `AgentConnectionDriveReleaseRole` | type | The roles a release to the agent may grant (`AgentConnectionDriveReleasesService::RELEASE_ROLES`). |
+| `AgentConnectionDriveRoot` | type | One root of a drive connection (`AgentConnectionDriveRoot`): a folder, shared drive or file the agent may use. |
+| `AgentConnectionDriveRootKind` | type | What a root is at the provider (`AgentConnectionDriveRoot::KIND_*`), or a rule; `UNKNOWN` for a row stored before the kind was kept. |
+| `AgentConnectionDriveRootRuleKind` | type | A root that is a rule, not one item (no `itemId`): `ALL_SHARED_DRIVES` = every shared drive the account sees, new ones automatically; `WHOLE_ACCOUNT` = the account's own drive and every shared drive, only while the connection is visible to … |
+| `AgentConnectionDriveRootRuleResolution` | type | What an active rule root stands for now (`AgentConnectionDriveRootRuleResolution`). |
+| `AgentConnectionDriveRootRelease` | type | One release of a root to one agent space (`AgentConnectionDriveRootRelease`); `revokedAt` empty = active. |
+| `AgentConnectionDriveRootsResponse` | type | The answer of every drive route: the roots (the ended ones too unless `includeRevoked` was false), their releases to agent spaces, the spaces the viewer may release to and the connection is shared with, the host's labels, the items of a … |
+| `AgentConnectionDriveRootStatus` | type | `AgentConnectionDriveRoot::STATUS_*`. |
+| `AgentConnectionDriveRootWay` | type | How a root came to a drive connection (`AgentConnectionDriveRoot::WAY_*`). |
+| `AgentConnectionLevel` | type | A level of one capability (`AgentConnectionPermission::LEVEL_*`), lowest first. |
+| `AgentConnectionLevelRequest` | type | A capability and level as the wire carries them (`AgentConnectionLevelRequest`): plain strings. |
+| `AgentConnectionOAuthStartResponse` | type | The answer of the OAuth start: the connection id, the consent URL the browser opens and the redirect URI to register at the provider. |
+| `AgentConnectionPermission` | type | The level of one capability of a connection. |
+| `AgentConnectionRelease` | type | A release of a connection to a target (an agent space). |
+| `AgentConnectionScopeBoundary` | type | One boundary line of a connection or release (`AgentConnectionScopeBoundary`). |
+| `AgentConnectionsResponse` | type | `GET /connections`. |
+| `AgentConnectionSummary` | type | One connection as the screens see it (`AgentConnectionSummaryDto`). |
+| `AgentConnectionVisibility` | type | Who sees a connection (`AgentConnectionsService::VISIBILITY_*`). |
+| `AGENT_CONNECTION_CAPABILITIES` | constant | The capabilities of a connection: MAIL, CALENDAR, CONTACTS, FILES, CHAT, MESSAGING. |
+| `AGENT_CONNECTION_CAPABILITY_CONTEXT` | constant | Translation context of the capability names. |
+| `AGENT_CONNECTION_CAPABILITY_LABEL` | constant | The capability's name (English key, translated with its context). |
+| `AGENT_CONNECTION_LEVEL_CONTEXT` | constant | Translation context of the level names. |
+| `AGENT_CONNECTION_LEVEL_HELP` | constant | What a level allows, one line under the level choice (English key, `%agentName%` = the agent's name). |
+| `AGENT_CONNECTION_LEVEL_HELP_CONTEXT` | constant | Translation context of the level explanations; they name the agent as `%agentName%`. |
+| `AGENT_CONNECTION_LEVEL_LABEL` | constant | What the agent may do with one capability, as a short name (English key, translated with its context). |
+| `AGENT_CONNECTION_LEVELS` | constant | The levels by power, exactly `AgentConnectionPermission::LEVELS` (each one includes everything below it). |
+| `AGENT_CONNECTION_STATUS` | constant | The status of a connection (`AgentConnection::STATUS_*`); an unknown value shows as a neutral badge. |
+| `AGENT_CONNECTION_STATUS_GROUP_LABEL` | constant | The label of each status group (Connected, Needs you, Paused, Disconnected). |
+| `AGENT_CONNECTION_STATUS_GROUPS` | constant | The status groups of the connections list: connected, attention, paused, disconnected. |
+| `AgentConnectionsFilter` | type | The filter of the connections list: scope, status group and search text. |
+| `AgentConnectionsScope` | type | Which connections a panel lists: all the account sees, or only the ones it may change. |
+| `AgentConnectionStatusGroup` | type | The quick filters of the list: connected, needs the viewer, paused, disconnected. |
+| `AgentConnectionsViewer` | type | Who looks at the connections: the signed-in account and whether it holds the system right. |
+| `agentConnectionLevelRank` | function | The position of a level in the order by power; -1 for an unknown one. |
+| `agentConnectionLevelToneClass` | function | The level's text colour on a chip: read plain, "with approval" in the warning tone, "on its own" in the brand tone. |
+| `agentConnectionNameOf` | function | The connection's shown name: its own, else the provider's. |
+| `agentConnectionPortOf` | function | A port of a mail server from a form field: 1 to 5 digits, else `undefined`. |
+| `agentConnectionProviderName` | function | The provider's name; provider names are brands and stay untranslated. |
+| `agentConnectionsOfScope` | function | The connections of a scope (before status and search): the base of the quick filter counts. |
+| `agentConnectionStatusGroupOf` | function | The status group of a stored connection status. |
+| `agentConnectionVisibilityOf` | function | The visibility of a connection as the dialogs start with it: `OWNER_ONLY` for anything unknown. |
+| `canManageAgentConnection` | function | Whether the viewer may change a connection, as the server decides it (`requireManageableConnection`): the owner of an account's own connection, a holder of the system right for a connection of the agent. |
+| `countAgentConnectionsByStatusGroup` | function | How many connections each status group holds. |
+| `filterAgentConnections` | function | The connections a filter keeps (client side: an account has a handful of connections). |
+| `GOOGLE_CONNECT_CAPABILITIES` | constant | The capabilities a Google connect can ask for, in the order of the consent screen. |
+| `hasAgentConnectionDriveAccess` | function | Whether a connection lists the capability FILES at a level above OFF: it can carry drive roots. |
+| `isAgentConnectionCapability` | function | Whether a string is a connection capability. |
+| `isAgentConnectionConsentRequiredMessage` | function | The server refused a level whose scopes the provider has not granted (409, `consent_required: CAP at LEVEL`). |
+| `isAgentConnectionLevel` | function | Whether a string is a connection level. |
+| `isAgentConnectionStatusGroup` | function | Whether a string is a status group. |
+| `isAgentConnectionVisibility` | function | Whether a value is a connection visibility (OWNER_ONLY or AGENT_SPACE). |
+| `parseAgentConnectionLevels` | function | The levels of a connection from the summary's `levels` text (`"MAIL=DRAFT (draft); CALENDAR=READ (read, free/busy)"`); a part with a capability or level this web does not know is left out. |
+| `AGENT_CONNECT_RETURN_PARAMETERS` | constant | What the callback appends to the return route; removed once read. |
+| `AGENT_CONNECTION_DRIVE_LINK_PARAMETERS` | constant | The search parameters of the deep link into the drive roots of one connection. |
+| `AGENT_CONNECTION_LEVELS_LINK_PARAMETERS` | constant | The search parameters of the deep link into the levels drawer of one connection. |
+| `AGENT_CONNECTION_RECONNECT_LINK_PARAMETERS` | constant | The search parameters of the deep link that renews a connection: `connection=<id>&reconnect=1`. |
+| `AGENT_CONNECTIONS_PAGE_SURFACE` | constant | The surface of a panel that names none: the page of the connections, where the provider's return lands. |
+| `AgentConnectionDriveSelection` | type | The connection whose drive roots are open, and the root to scroll to and mark. |
+| `AgentConnectionLevelsRequest` | type | A request to open the levels drawer of a connection, with a suggested capability and level. |
+| `AgentConnectionReconnectRequest` | type | A request to reconnect one connection (the deep link `connection=<id>&reconnect=1`). |
+| `AgentConnectionsOAuthAdapter` | type | How a panel leaves for a provider and finds its way back: the host's storage, address and navigation. |
+| `AgentConnectReturn` | type | What the OAuth callback sent the browser back with. |
+| `AgentConnectReturnParameters` | type | The parameters the OAuth return adds to the address: connected and connectError. |
+| `agentConnectionDriveRootDomId` | function | The DOM id of a root's row in the drive roots of a connection (the target of the deep link). |
+| `buildAgentConnectionDriveSearch` | function | The query string (without `?`) of a drive selection: `connection=<id>[&driveRoot=<id>]`. |
+| `buildAgentConnectionLevelsSearch` | function | The query string (without `?`) of a levels request: `levels=<id>&capability=…&level=…`. |
+| `buildAgentConnectionReconnectSearch` | function | The query string (without `?`) of a reconnect request: `connection=<id>&reconnect=1`. |
+| `isAgentConnectCancelledReason` | function | Whether the provider's reason says the person cancelled the consent. |
+| `parsePendingAgentConnect` | function | The stored pending connect; `null` for nothing stored or a value that cannot be read. |
+| `PendingAgentConnect` | type | What a started OAuth connect remembers for the way back. |
+| `pendingAgentConnectSurfaceOf` | function | The surface a stored pending connect was started on; the page for none (a return without a stored start). |
+| `readAgentConnectionDriveSelection` | function | The drive selection of an address, `null` without a valid `connection` id. |
+| `readAgentConnectionLevelsRequest` | function | The levels request of an address, `null` without a valid `levels` id; an unknown capability or level drops the preset. |
+| `readAgentConnectionReconnectRequest` | function | The reconnect request of an address, `null` unless `reconnect=1` names a valid `connection` id. |
+| `readAgentConnectReturnParameters` | function | The return parameters of an address, `null` when it carries none. |
+| `resolveAgentConnectReturn` | function | Tells the outcomes apart from the return parameters and the pending connect: an error of an extension, an error of a connect, a renewed connection ("Reconnect"), an extension, a consent merged into another row than the started one, a new … |
+| `serializePendingAgentConnect` | function | Writes a pending connect (kept across the OAuth round trip) as JSON. |
+| `AGENT_CONNECTION_DRIVE_ITEMS_SECTION_LABEL` | constant | The name of each top as the provider's own screens call it. |
+| `AGENT_CONNECTION_DRIVE_ITEMS_SECTIONS` | constant | The tops of a drive the picker lists, in the order of its switch (`section` of `driveItems`). |
+| `AGENT_CONNECTION_DRIVE_RELEASE_ROLES` | constant | The roles a release to the agent may grant, weakest first (`AgentConnectionDriveReleasesService::RELEASE_ROLES`). |
+| `AGENT_CONNECTION_DRIVE_ROLE_LABEL` | constant | The provider's role as people know it from its share dialog. |
+| `AGENT_CONNECTION_DRIVE_ROOT_GROUP_LABEL` | constant | The heading of each group of roots. |
+| `AGENT_CONNECTION_DRIVE_ROOT_KIND_LABEL` | constant | What a root is at the provider (`AgentConnectionDriveRoot::KIND_*`); a root of unknown kind has no label. |
+| `AGENT_CONNECTION_DRIVE_ROOT_STATUS` | constant | The status of a root (`AgentConnectionDriveRoot::STATUS_*`). |
+| `AGENT_CONNECTION_DRIVE_ROOT_WAY_LABEL` | constant | How a root came (`AgentConnectionDriveRoot::WAY_*`), as a short phrase; `%agentName%` = the agent's name. |
+| `AGENT_CONNECTION_DRIVE_SEARCH_MAX_LENGTH` | constant | The longest search text the drive item search sends (200). |
+| `AGENT_CONNECTION_DRIVE_SEARCH_MIN_LENGTH` | constant | The shortest and longest name search the drive search route takes (`driveItems/search?query`). |
+| `AgentConnectionDriveRootActions` | type | What the viewer may do with one root, as the server decides it; the screens only hide what it would refuse. |
+| `AgentConnectionDriveRootGroup` | type | The roots of a connection of one kind (rules first, then shared drives and folders). |
+| `AgentConnectionDriveRootGroupKind` | type | The groups the roots of a connection are listed in: the rules (no item) first. |
+| `AgentConnectionDriveRootSpaceState` | type | Which agent spaces use an active root: `connection` = it follows the connection's sharing (every space the connection is shared with), `spaces` = only the spaces of its active releases, `none` = restricted with no space (only the owner's … |
+| `activeAgentConnectionDriveRootReleasesOf` | function | The active releases of one root to agent spaces, oldest first (the releases taken back are the audit). |
+| `agentConnectionDriveItemKindOf` | function | The kind a drive item would have as a root: a shared drive's own item carries its drive id, a folder opens, anything else is a file. |
+| `agentConnectionDriveItemsSectionsOf` | function | The tops the picker offers: "Shared drives" only when the host's backend lists them. |
+| `agentConnectionDriveLabelOf` | function | The host's label of an agent space or account by id; `null` when the host supplied none (the screen then names the id). |
+| `agentConnectionDriveReleaseTargetsOf` | function | The agent's own drive identities an item of `source` can be released to: connected system connections of the same provider with an address and drive access, never `source` itself. |
+| `agentConnectionDriveRootActionsOf` | function | What the viewer may do with a drive root: from the connection's ownership and the viewer. |
+| `agentConnectionDriveRootAttachWayOf` | function | The way an ended root is attached again (`POST driveRoots`): the way it came, a picked root by default. |
+| `agentConnectionDriveRootGroupsOf` | value | The roots of a connection by what they are at the provider: the rules first (all shared drives, the whole account), then the shared drives, the folders (a root whose kind nobody stored counts as one), then the single files; a group without … |
+| `agentConnectionDriveRootIdOf` | function | The numeric id of a root row, `null` for a row without one. |
+| `agentConnectionDriveRootReleaseIdOf` | function | The numeric id of a release row, `null` for a row without one. |
+| `agentConnectionDriveRootSpaceStateOf` | function | Whether a drive root is open to every agent space or restricted, with its releases. |
+| `agentConnectionDriveSearchQueryOf` | function | The query a typed search text sends: trimmed and cut to the route's length, `null` while it is too short to search. |
+| `attachableAgentConnectionDriveItemsOf` | value | The rows of a picker listing: the folders and shared drives of a page, in its order; the files are left out. |
+| `canReleaseAgentConnectionDriveItemToAgent` | function | Whether "release to the agent" is offered for an item. |
+| `canRevokeAgentConnectionDriveRootRelease` | function | `POST /driveRootReleases/{id}/revoke`: the person who released the root to the space, or the system right. |
+| `canShareAgentConnectionDriveItem` | function | Whether the provider lets the listing account share the item (a release to the agent needs it). |
+| `findAgentConnectionDriveRootOfItem` | function | The root an item already is on the connection (ACTIVE or UNASSIGNED; never an ended one), else `null`. |
+| `isAgentConnectionDriveFolder` | function | Whether an item of a drive listing can be opened (a folder; a shared drive is listed as one). |
+| `isAgentConnectionDriveItemAttachable` | function | Whether the picker offers an item as a root: a folder or a shared drive. |
+| `isAgentConnectionDriveReleaseRole` | function | Whether a string is a release role of a drive root. |
+| `isAgentConnectionDriveRootEnded` | function | Whether a root ended: revoked by a person or lost at the provider. |
+| `releasableAgentSpaceIdsOfDriveRoot` | function | The spaces a root can still be released to: the viewer's releasable ones it is not released to yet. |
+| `AgentConnectionsTexts` | type | The texts of the connection screens a host words itself, already translated: the agent's name in the sentences, and what "shared" means here (who works in the space a connection is shared with). |
+| `resolveAgentConnectionsTexts` | function | The resolved texts: the host's, else the package's generic ones. |
+| `AgentConnectionLogo` | type | A mark component: a provider's or a product's. |
+| `AgentConnectionLogos` | type | The marks by provider name (`GOOGLE`, `SLACK`, …): `providers` the provider's own mark, `capabilities` the product mark of a capability on that provider (Gmail for MAIL on Google). |
+| `DEFAULT_AGENT_CONNECTION_LOGOS` | constant | The marks the package ships: Google and Slack, and Google's products per capability. |
+| `GmailLogo` | component | Gmail (the 2020 "M"). |
+| `GoogleCalendarLogo` | component | Google Calendar (the 2020 tile with "31"). |
+| `GoogleContactsLogo` | component | Google Contacts (the blue person). |
+| `GoogleDriveLogo` | component | Google Drive (the triangle). |
+| `GoogleLogo` | component | The Google "G" (multicolour). |
+| `mergeAgentConnectionLogos` | function | The package's marks with a host's on top (a host entry replaces the package's of the same provider or capability). |
+| `SlackLogo` | component | The Slack mark (four colours). |
+| `AGENT_CONNECT_PROVIDERS` | constant | The providers the add-connection menu offers: GOOGLE, IMAP, SLACK. |
+| `AgentConnectProvider` | type | The providers the add menu can offer: an OAuth account (Google), a mailbox (IMAP/SMTP), the agent's Slack bot. |
+| `AGENT_CONNECTIONS_URL_KEYS` | constant | The URL state of the panel: the status quick filter and the search. |
+| `AgentConnectionsPanel` | component | The connections of the signed-in account as one embeddable block, without a page header: the accounts the agent works with for it (`GET connections`: its own, the ones released to a space it belongs to, and with the system right the … |
+| `AgentConnectionsPanelParts` | type | The parts of the panel, for a host frame that places them itself (`AgentConnectionsPanelProps.renderFrame`). |
+| `AgentConnectionsScreen` | component | The page of the connections: the page header (title, description, "Add connection" as the one primary action) around `AgentConnectionsPanel`, whose parts fill the list page (the result of a provider's return and the status filters under … |
+| `AGENT_CONNECTION_DRIVE_FILES_LEVELS` | constant | The levels of the capability Files the dialog offers, lowest first (`AgentConnectionPermission::LEVELS` of a drive). |
+| `AGENT_CONNECTION_DRIVE_PICKER_SEARCH_FILTER_FIELDS` | constant | The controls of the picker's search: its items are folders and shared drives, which have no size. |
+| `AGENT_CONNECTION_DRIVE_PICKER_SEARCH_TYPES` | constant | The kinds the picker offers: only folders and shared drives become roots there. |
+| `AGENT_CONNECTION_DRIVE_RULE_KINDS` | constant | The rule kinds, in the order the dialog offers them (`AdminAgentConnectionDriveRootPostRequestDto::RULE_ROOT_KINDS`). |
+| `AGENT_CONNECTION_DRIVE_RULE_LABEL` | constant | The name of a rule root (the server's `itemName` of a rule is the same key). |
+| `AGENT_CONNECTION_DRIVE_SCOPE_CHOICES` | constant | The scope choices of the drive dialog: chosen areas, all shared drives, the whole account, decide later. |
+| `AGENT_CONNECTION_DRIVE_SEARCH_FILTER_FIELDS` | constant | The filter fields of the drive item search: modified, created, types, size, location. |
+| `AGENT_CONNECTION_DRIVE_SEARCH_FILTER_NAMES` | constant | The filter names a drive answer reports as applied (modifiedFrom … inFolderId). |
+| `AGENT_CONNECTION_DRIVE_SEARCH_TYPE_LABEL` | constant | The label of each searchable item type. |
+| `AGENT_CONNECTION_DRIVE_SEARCH_TYPES` | constant | The item types the drive search filters by (folder, shared drive, PDF, document, …). |
+| `AgentConnectionDriveScopeBlocker` | type | Why a choice cannot be taken, `null` when it can: `comingSoon` = the server does not support the rule kind for this connection yet; `onlyMe` = the whole account only while the connection is visible to its owner alone (never a system … |
+| `AgentConnectionDriveScopeChoice` | type | The choices of the dialog: certain areas (picked next), a rule, or nothing now. |
+| `AgentConnectionDriveScopePlan` | type | What saving the dialog does, in this order (removals, visibility, level, rule, picker); a step is left out when nothing changes. |
+| `AgentConnectionDriveSearchFilterField` | type | The groups of controls; each is on when the server applies at least one of its filters. |
+| `AgentConnectionDriveSearchFilterName` | type | The filters of the item search (`AdminAgentConnectionDriveItemsSearchGetRequestDto::FILTERS`). |
+| `AgentConnectionDriveSearchFilters` | type | The filter values as the controls hold them: days `YYYY-MM-DD`, sizes in megabytes as typed, `""` = not set. |
+| `AgentConnectionDriveSearchType` | type | The kinds `types` names (`AdminAgentConnectionDriveItemsSearchGetRequestDto::TYPES`). |
+| `agentConnectionDriveRuleResolutionOf` | function | What an active rule root covers now (`driveRootRuleResolutions` of the drive answer), `null` without an answer for it. |
+| `agentConnectionDriveScopeBlockerOf` | function | Why a scope choice cannot be taken (`comingSoon`: the server does not support the rule kind for this connection yet; `onlyMe`: the whole account only while the connection is visible to its owner alone), null when it can. |
+| `agentConnectionDriveScopeChoiceOf` | function | The choice the dialog opens with: the active rule (the whole account first), else certain areas (the default). |
+| `agentConnectionDriveSearchFilterArgsOf` | function | The request fields of the filters: only the ones the server applies and that hold a value (the route refuses the others); the kinds as the given list in their fixed order. |
+| `agentConnectionDriveSizeBytesOf` | function | Megabytes as typed (a comma counts as the decimal point) in bytes, `null` for nothing or no number of zero or more. |
+| `agentConnectionFilesLevelOf` | function | The saved level of Files of a connection; OFF when it lists none. |
+| `countActiveAgentConnectionDriveSearchFilters` | function | How many groups of controls hold a value the search sends. |
+| `EMPTY_AGENT_CONNECTION_DRIVE_SEARCH_FILTERS` | constant | The drive search filters with nothing set. |
+| `findActiveAgentConnectionDriveRuleRoot` | value | The active rule root of a kind, `null` without one (one active rule per kind and connection). |
+| `isAgentConnectionDriveRuleKind` | function | Whether a value is a rule kind of a drive root. |
+| `isAgentConnectionDriveRuleRoot` | function | Whether a root is a rule (no item) rather than one folder, shared drive or file. |
+| `isAgentConnectionDriveScopeAsked` | function | Whether the dialog opens by itself after a connect: a new connection of a drive provider that lists Files. |
+| `isAgentConnectionDriveSearchFilterFieldSupported` | function | Whether the drive answer supports a filter field. |
+| `isAgentConnectionDriveSearchLeavingSharedDrivesOut` | function | Whether the search leaves shared drives out (`AgentConnectionDriveSearchFilters::allowsSharedDrives()`): a day range, a place or a size, since the provider answers neither dates nor a parent folder for a shared drive. |
+| `isAgentConnectionDriveSearchRangeReversed` | function | A range whose start lies after its end (days compare as text; sizes as numbers): the control says so, the search still runs. |
+| `planAgentConnectionDriveScope` | function | What the drive dialog saves for a scope choice: the rule roots to remove, the changed visibility and Files level, the rule root to add, and whether the area picker opens afterwards. |
+| `supportedAgentConnectionDriveRuleKindsOf` | function | The rule kinds a drive answer says the connection supports; absent = none. |
+| `supportedAgentConnectionDriveSearchFiltersOf` | function | The filters a drive answer says the search applies; absent = none. |
+| `AgentConnectionDriveScopeDialog` | component | "What may the agent see?" of one drive connection, right after it was connected and again from "Drives and folders": certain areas (the default; picked next in the three sections of the picker), all shared drives (a rule: new ones … |
+| `AgentConnectionDriveSearchLocation` | type | A place the search can stay below; `null` = everywhere. |
+| `AgentConnectionDriveSearchFiltersPanel` | component | The filters of a drive search: changed and created between two days, kind, size in megabytes, and the place it stays below. |
+| `AgentConnectionDriveSearchFilterToggle` | component | "Filters" beside the search field: opens and closes the filters, the number says how many are set. |
