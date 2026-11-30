@@ -177,6 +177,11 @@ export interface AgentsSplitViewProps {
    * pane shows a close control of its own: while it covers the main pane no floating toggle is laid over it.
    */
   sideToggle?: { onToggle: () => void; verticalPositionPercent?: number; mainPaneShowsReopen?: boolean; sidePaneShowsClose?: boolean };
+  /**
+   * The short name the open side pane's body reports (`useCanvasLabel`: a file's name), for a replacement that frames
+   * the pane with a tab or a head. Absent while the body names nothing. The package default does not show it.
+   */
+  sideLabel?: string;
 }
 
 /** The change of a figure as an arrow and a signed amount, coloured by whether it is good. */

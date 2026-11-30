@@ -6,6 +6,8 @@ import styles from "./CanvasResizeHandle.module.scss";
 export interface CanvasResizeHandleProps {
   rootRef: RefObject<HTMLElement | null>;
   inset: number;
+  /** The narrowest the chat column gets (`AgentsCanvasLayout.chatColumnMinWidthPx`); default `CHAT_COLUMN_MIN_WIDTH_PX`. */
+  chatColumnMinWidthPx?: number;
   width: number | null;
   onWidthChange: (width: number | null) => void;
   onClose: () => void;
@@ -13,8 +15,8 @@ export interface CanvasResizeHandleProps {
 
 /** The pull tab on the canvas's left edge: drag to resize, pull past the narrowest and hold to close. */
 export const CanvasResizeHandle = (props: CanvasResizeHandleProps) => {
-  const { rootRef, inset, width, onWidthChange, onClose } = props;
-  const { tab, tabX, handleProps } = useCanvasResize({ rootRef, inset, width, onWidthChange, onClose });
+  const { rootRef, inset, chatColumnMinWidthPx, width, onWidthChange, onClose } = props;
+  const { tab, tabX, handleProps } = useCanvasResize({ rootRef, inset, chatColumnMinWidthPx, width, onWidthChange, onClose });
 
   return (
     <div

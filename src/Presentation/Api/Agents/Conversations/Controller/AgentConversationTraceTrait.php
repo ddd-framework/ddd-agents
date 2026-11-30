@@ -7,9 +7,11 @@ namespace DDD\Presentation\Api\Agents\Conversations\Controller;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceFileChanges;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceOptions;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceViewPolicy;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\Trace\AgentConversationInspectService;
+use DDD\Domain\AI\Services\Conversations\Trace\AgentTraceViewPolicyService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
@@ -46,34 +48,43 @@ use Throwable;
  *         use AgentConversationReadsTrait;
  *         use AgentConversationTraceTrait;
  *
- *         protected function isAgentDebugAllowed(): bool { … the account holds the application's debug right … }
  *     }
+ *
+ * and decides who reads which level by its same-path subclass of
+ * {@see \DDD\Domain\AI\Services\Conversations\Trace\AgentTraceViewPolicyService} (`findPolicyForReader()`).
  *
  * WHICH conversation a caller reads is decided by the controller's visibility hook
  * ({@see AgentConversationControllerHooksTrait::findVisibleConversation()}), as for every chat route. The conversation
  * of a sub-agent is readable when the root of its tree is visible to the caller.
  *
- * TWO LEVELS ({@see AgentTraceOptions}). Every caller reads the STEPS level: the steps of a turn with their kind, tool,
- * status, duration, narrated line and references, the files changed with their counts. The DEBUG level adds arguments,
- * results, model calls, tokens, cost, loaded skills, decisions, diff previews and terminal output; the server builds
- * it only when {@see self::isAgentDebugAllowed()} answers true (default: false), whatever the request asks for. The
- * context composition, the sent payload and the whole result of a tool call are refused without it.
+ * THREE LEVELS ({@see AgentTraceOptions}), lowest first. RESULT: the answers of each turn, no step, no file change.
+ * STEPS: the steps of a turn with their kind, tool, status, duration, narrated line and references, the files changed
+ * with their counts. DEBUG adds arguments, results, model calls, tokens, cost, loaded skills, decisions, diff previews
+ * and terminal output. Which levels a reader may read is the reader's trace view policy
+ * ({@see AgentTraceViewPolicy}, from {@see AgentTraceViewPolicyService::findPolicyForReader()}, surface CHAT; package
+ * default: STEPS): the server builds every read at most at its maximum, whatever the request asks for; a read that
+ * names no level gets its default. The policy comes with every trace answer (`traceViewPolicy`) and with the
+ * conversation read. The context composition, the sent payload and the whole result of a tool call are refused below
+ * DEBUG; the file changes are empty and their diff refused at RESULT.
  *
- * Override point: {@see self::isAgentDebugAllowed()}.
+ * Override point: {@see AgentTraceViewPolicyService} (same-path subclass). The hooks {@see self::isAgentDebugAllowed()}
+ * and {@see self::findAllowedTraceDetailLevel()} stay as thin delegations to it for callers of the application; the
+ * routes of this trait no longer ask them, so an application moves an override of them into the service.
  */
 trait AgentConversationTraceTrait
 {
     use AgentConversationControllerHooksTrait;
 
     /**
-     * Whether the caller reads the DEBUG level of the trace (arguments, results, model calls, cost, payloads). The
-     * application decides by a right of its own; the default refuses.
+     * Whether the caller reads the DEBUG level of the trace (arguments, results, model calls, cost, payloads): a thin
+     * delegation to the reader's trace view policy without a conversation ({@see self::findTraceViewPolicy()}). Kept
+     * for callers of the application; the routes of this trait ask the policy of the conversation they read.
      *
      * @return bool
      */
     protected function isAgentDebugAllowed(): bool
     {
-        return false;
+        return $this->findTraceViewPolicy(null)->allowsDebug();
     }
 
     /**
@@ -101,14 +112,16 @@ trait AgentConversationTraceTrait
         $this->authorizeConversationAccess();
         $requestDto = $this->resolveRequestDtoOfRoutedMethod(__FUNCTION__, $requestDto);
         $conversation = $this->findTraceableConversation($aiConversationsService, $agentConversationInspectService, $requestDto->aiConversationId);
+        $agentTraceViewPolicy = $this->findTraceViewPolicy($conversation);
         $options = AgentTraceOptions::of(
-            AgentTraceOptions::resolveDetailLevel($requestDto->detailLevel, $this->findAllowedTraceDetailLevel()),
+            $agentTraceViewPolicy->resolveDetailLevel($requestDto->detailLevel),
             $requestDto->fromTurnNumber,
             $requestDto->limit,
             $requestDto->afterMessageIndex
         );
         $responseDto = new AIConversationTraceGetResponseDto();
         $responseDto->trace = $agentConversationInspectService->buildTurnTraces($conversation, $options, $this->isReadThroughTreeRoot($conversation));
+        $responseDto->traceViewPolicy = $agentTraceViewPolicy;
         return $responseDto;
     }
 
@@ -137,8 +150,13 @@ trait AgentConversationTraceTrait
         $requestDto = $this->resolveRequestDtoOfRoutedMethod(__FUNCTION__, $requestDto);
         $conversation = $this->findTraceableConversation($aiConversationsService, $agentConversationInspectService, $requestDto->aiConversationId);
         $responseDto = new AIConversationFileChangesGetResponseDto();
-        $agentTraceFileChanges = $agentConversationInspectService->findFileChanges($conversation, $this->isAgentDebugAllowed(), $this->isReadThroughTreeRoot($conversation));
         $responseDto->fileChanges = new AgentTraceFileChanges();
+        $agentTraceViewPolicy = $this->findTraceViewPolicy($conversation);
+        // the file changes are steps of the agent's work: a reader of the answers only gets none
+        if ($agentTraceViewPolicy->isResultOnly()) {
+            return $responseDto;
+        }
+        $agentTraceFileChanges = $agentConversationInspectService->findFileChanges($conversation, $agentTraceViewPolicy->allowsDebug(), $this->isReadThroughTreeRoot($conversation));
         foreach ($agentTraceFileChanges as $agentTraceFileChange) {
             $responseDto->fileChanges->add($agentTraceFileChange);
         }
@@ -175,7 +193,10 @@ trait AgentConversationTraceTrait
         if ($fileChange === null || !isset($fileChange->aiConversationId)) {
             throw new NotFoundException('The file change does not exist.');
         }
-        $this->findTraceableConversation($aiConversationsService, $agentConversationInspectService, $fileChange->aiConversationId);
+        $conversation = $this->findTraceableConversation($aiConversationsService, $agentConversationInspectService, $fileChange->aiConversationId);
+        if ($this->findTraceViewPolicy($conversation)->isResultOnly()) {
+            throw new ForbiddenException('This view needs the steps level of the trace.');
+        }
         $responseDto = new AIConversationFileChangeDiffGetResponseDto();
         $responseDto->fileChange = $agentConversationInspectService->buildTraceFileChange($fileChange, true);
         $responseDto->diff = $agentConversationInspectService->readFileChangeDiff($fileChange);
@@ -205,9 +226,9 @@ trait AgentConversationTraceTrait
         AgentConversationInspectService $agentConversationInspectService
     ): AIConversationMessageContextCompositionGetResponseDto {
         $this->authorizeConversationAccess();
-        $this->throwForbiddenUnlessAgentDebugAllowed();
         $requestDto = $this->resolveRequestDtoOfRoutedMethod(__FUNCTION__, $requestDto);
         $conversation = $this->findTraceableConversation($aiConversationsService, $agentConversationInspectService, $requestDto->aiConversationId);
+        $this->throwForbiddenUnlessTraceDebugAllowed($conversation);
         $contextComposition = $agentConversationInspectService->buildContextComposition($conversation, $requestDto->messageId, $this->isReadThroughTreeRoot($conversation));
         $responseDto = new AIConversationMessageContextCompositionGetResponseDto();
         $responseDto->messageId = $requestDto->messageId;
@@ -240,9 +261,9 @@ trait AgentConversationTraceTrait
         AgentConversationInspectService $agentConversationInspectService
     ): AIConversationMessageSentPayloadGetResponseDto {
         $this->authorizeConversationAccess();
-        $this->throwForbiddenUnlessAgentDebugAllowed();
         $requestDto = $this->resolveRequestDtoOfRoutedMethod(__FUNCTION__, $requestDto);
         $conversation = $this->findTraceableConversation($aiConversationsService, $agentConversationInspectService, $requestDto->aiConversationId);
+        $this->throwForbiddenUnlessTraceDebugAllowed($conversation);
         $sentPayload = $agentConversationInspectService->buildSentPayload($conversation, $requestDto->messageId, $this->isReadThroughTreeRoot($conversation));
         $responseDto = new AIConversationMessageSentPayloadGetResponseDto();
         $responseDto->payload = $sentPayload->payload;
@@ -272,9 +293,9 @@ trait AgentConversationTraceTrait
         AgentConversationInspectService $agentConversationInspectService
     ): AIConversationToolCallResultGetResponseDto {
         $this->authorizeConversationAccess();
-        $this->throwForbiddenUnlessAgentDebugAllowed();
         $requestDto = $this->resolveRequestDtoOfRoutedMethod(__FUNCTION__, $requestDto);
         $conversation = $this->findTraceableConversation($aiConversationsService, $agentConversationInspectService, $requestDto->aiConversationId);
+        $this->throwForbiddenUnlessTraceDebugAllowed($conversation);
         $responseDto = new AIConversationToolCallResultGetResponseDto();
         $responseDto->messageId = $requestDto->messageId;
         $responseDto->result = $agentConversationInspectService->readToolCallResult($conversation, $requestDto->messageId, $this->isReadThroughTreeRoot($conversation));
@@ -365,19 +386,36 @@ trait AgentConversationTraceTrait
         return isset($conversation->rootConversationId) && $conversation->rootConversationId !== ($conversation->id ?? null);
     }
 
-    /** @return string The detail level the caller may read ({@see AgentTraceOptions::DETAIL_LEVELS}) */
+    /**
+     * The highest detail level the caller may read ({@see AgentTraceOptions::DETAIL_LEVELS}): a thin delegation to the
+     * reader's trace view policy without a conversation ({@see self::findTraceViewPolicy()}).
+     *
+     * @return string
+     */
     protected function findAllowedTraceDetailLevel(): string
     {
-        return $this->isAgentDebugAllowed() ? AgentTraceOptions::DETAIL_LEVEL_DEBUG : AgentTraceOptions::DETAIL_LEVEL_STEPS;
+        return $this->findTraceViewPolicy(null)->maxDetailLevel;
     }
 
     /**
      * @return void
-     * @throws ForbiddenException when the caller may not read the DEBUG level
+     * @throws ForbiddenException when the caller may not read the DEBUG level (the policy without a conversation)
      */
     protected function throwForbiddenUnlessAgentDebugAllowed(): void
     {
         if (!$this->isAgentDebugAllowed()) {
+            throw new ForbiddenException('This view needs the debug right of the agent.');
+        }
+    }
+
+    /**
+     * @param AIConversation $conversation the conversation read
+     * @return void
+     * @throws ForbiddenException when the reader's trace view policy of the conversation does not reach DEBUG
+     */
+    protected function throwForbiddenUnlessTraceDebugAllowed(AIConversation $conversation): void
+    {
+        if (!$this->findTraceViewPolicy($conversation)->allowsDebug()) {
             throw new ForbiddenException('This view needs the debug right of the agent.');
         }
     }

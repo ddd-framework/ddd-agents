@@ -17,9 +17,11 @@ use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectMetrics;
 use DDD\Domain\AI\Services\Conversations\ControlPanel\AgentControlPanelStatisticsService;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectScope;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceOptions;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceViewPolicy;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\ControlPanel\AgentAdminReadCacheService;
 use DDD\Domain\AI\Services\Conversations\Trace\AgentConversationInspectService;
+use DDD\Domain\AI\Services\Conversations\Trace\AgentTraceViewPolicyService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
@@ -82,15 +84,17 @@ use ReflectionException;
  *
  * Every open of a conversation of another account is recorded ({@see self::recordInspectOpen()}; default: a log line).
  *
- * The trace is answered at the level of {@see self::findInspectTraceDetailLevel()} (default: DEBUG). The context
- * composition, the sent payload and the whole result of a tool call exist at the DEBUG level only: an inspector who
- * reads the STEPS level is refused there. The live events
+ * The trace is answered at the level of the inspector's trace view policy ({@see self::findInspectTraceViewPolicy()}:
+ * {@see AgentTraceViewPolicyService::findPolicyForReader()}, surface INSPECT; package default: DEBUG). The policy comes
+ * with the header and with every trace answer (`traceViewPolicy`). The context composition, the sent payload and the
+ * whole result of a tool call exist at the DEBUG level only: an inspector below DEBUG is refused there. The live events
  * and the resource figures of a sandbox session are no part of the sandbox route: the sandbox package's own
  * administration serves them while a session exists.
  *
  * Override points: {@see self::throwForbiddenUnlessAgentInspectAllowed()}, {@see self::findInspectScope()},
  * {@see self::recordInspectOpen()}, {@see self::findInspectAccountLabels()},
- * {@see self::findInspectAgentSpaceLabels()}, {@see self::findInspectTraceDetailLevel()}.
+ * {@see self::findInspectAgentSpaceLabels()}; the level: {@see AgentTraceViewPolicyService} (same-path subclass —
+ * {@see self::findInspectTraceDetailLevel()} stays as a thin delegation to it, the routes no longer ask it).
  */
 trait AdminAgentConversationsInspectTrait
 {
@@ -170,13 +174,30 @@ trait AdminAgentConversationsInspectTrait
     }
 
     /**
-     * The level an inspector reads the trace, the delegation view and the sandbox chronicle at. The default: DEBUG.
+     * The highest level an inspector reads at: a thin delegation to the inspector's trace view policy without a
+     * conversation ({@see self::findInspectTraceViewPolicy()}). Kept for callers of the application; the routes ask
+     * the policy of the conversation they read.
      *
      * @return string one of {@see AgentTraceOptions::DETAIL_LEVELS}
      */
     protected function findInspectTraceDetailLevel(): string
     {
-        return AgentTraceOptions::DETAIL_LEVEL_DEBUG;
+        return $this->findInspectTraceViewPolicy(null)->maxDetailLevel;
+    }
+
+    /**
+     * The trace view policy of the signed-in inspector for one conversation: decided by
+     * {@see AgentTraceViewPolicyService::findPolicyForReader()} (surface INSPECT) — the application overrides the
+     * service, not this method.
+     *
+     * @param AIConversation|null $conversation the conversation inspected; null for a read that names none
+     * @return AgentTraceViewPolicy
+     */
+    protected function findInspectTraceViewPolicy(?AIConversation $conversation): AgentTraceViewPolicy
+    {
+        /** @var AgentTraceViewPolicyService $agentTraceViewPolicyService */
+        $agentTraceViewPolicyService = DDDService::instance()->getService(AgentTraceViewPolicyService::class);
+        return $agentTraceViewPolicyService->findPolicyForSignedInReader($conversation, AgentTraceViewPolicyService::SURFACE_INSPECT);
     }
 
     /**
@@ -271,6 +292,7 @@ trait AdminAgentConversationsInspectTrait
         $this->recordInspectOpen($conversation);
         $responseDto = new AdminAgentConversationGetResponseDto();
         $responseDto->header = $agentConversationInspectService->buildConversationHeader($conversation, true);
+        $responseDto->traceViewPolicy = $this->findInspectTraceViewPolicy($conversation);
         if (isset($conversation->accountId)) {
             $responseDto->accountLabel = $this->findInspectAccountLabels([$conversation->accountId])->first();
         }
@@ -302,8 +324,9 @@ trait AdminAgentConversationsInspectTrait
     ): AdminAgentConversationTraceGetResponseDto {
         $this->throwForbiddenUnlessAgentInspectAllowed();
         $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $agentTraceViewPolicy = $this->findInspectTraceViewPolicy($conversation);
         $options = AgentTraceOptions::of(
-            AgentTraceOptions::resolveDetailLevel($requestDto->detailLevel, $this->findInspectTraceDetailLevel()),
+            $agentTraceViewPolicy->resolveDetailLevel($requestDto->detailLevel),
             $requestDto->fromTurnNumber,
             $requestDto->limit,
             $requestDto->afterMessageIndex,
@@ -311,6 +334,7 @@ trait AdminAgentConversationsInspectTrait
         );
         $responseDto = new AdminAgentConversationTraceGetResponseDto();
         $responseDto->trace = $agentConversationInspectService->buildTurnTraces($conversation, $options, true);
+        $responseDto->traceViewPolicy = $agentTraceViewPolicy;
         return $responseDto;
     }
 
@@ -337,7 +361,7 @@ trait AdminAgentConversationsInspectTrait
         $this->throwForbiddenUnlessAgentInspectAllowed();
         $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
         $responseDto = new AdminAgentConversationDelegationsGetResponseDto();
-        $responseDto->delegationTree = $agentConversationInspectService->buildDelegationTree($conversation, $this->buildInspectTraceOptions(), true);
+        $responseDto->delegationTree = $agentConversationInspectService->buildDelegationTree($conversation, $this->buildInspectTraceOptions($conversation), true);
         return $responseDto;
     }
 
@@ -363,8 +387,13 @@ trait AdminAgentConversationsInspectTrait
         $this->throwForbiddenUnlessAgentInspectAllowed();
         $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
         $responseDto = new AdminAgentConversationFileChangesGetResponseDto();
-        $agentTraceFileChanges = $agentConversationInspectService->findFileChanges($conversation, $this->buildInspectTraceOptions()->isDebug(), true);
         $responseDto->fileChanges = new AgentTraceFileChanges();
+        $options = $this->buildInspectTraceOptions($conversation);
+        // the file changes are steps of the agent's work: an inspector of the answers only gets none
+        if ($options->isResultOnly()) {
+            return $responseDto;
+        }
+        $agentTraceFileChanges = $agentConversationInspectService->findFileChanges($conversation, $options->isDebug(), true);
         foreach ($agentTraceFileChanges as $agentTraceFileChange) {
             $responseDto->fileChanges->add($agentTraceFileChange);
         }
@@ -425,7 +454,7 @@ trait AdminAgentConversationsInspectTrait
         $this->throwForbiddenUnlessAgentInspectAllowed();
         $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
         $responseDto = new AdminAgentConversationSandboxGetResponseDto();
-        $responseDto->sandboxChronicle = $agentConversationInspectService->buildSandboxChronicle($conversation, $this->buildInspectTraceOptions(), true);
+        $responseDto->sandboxChronicle = $agentConversationInspectService->buildSandboxChronicle($conversation, $this->buildInspectTraceOptions($conversation), true);
         return $responseDto;
     }
 
@@ -476,8 +505,8 @@ trait AdminAgentConversationsInspectTrait
         AgentConversationInspectService $agentConversationInspectService
     ): AIConversationMessageContextCompositionGetResponseDto {
         $this->throwForbiddenUnlessAgentInspectAllowed();
-        $this->throwForbiddenUnlessInspectDebugLevel();
         $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $this->throwForbiddenUnlessInspectDebugLevel($conversation);
         $contextComposition = $agentConversationInspectService->buildContextComposition($conversation, $requestDto->messageId, true);
         $responseDto = new AIConversationMessageContextCompositionGetResponseDto();
         $responseDto->messageId = $requestDto->messageId;
@@ -509,8 +538,8 @@ trait AdminAgentConversationsInspectTrait
         AgentConversationInspectService $agentConversationInspectService
     ): AIConversationMessageSentPayloadGetResponseDto {
         $this->throwForbiddenUnlessAgentInspectAllowed();
-        $this->throwForbiddenUnlessInspectDebugLevel();
         $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $this->throwForbiddenUnlessInspectDebugLevel($conversation);
         $sentPayload = $agentConversationInspectService->buildSentPayload($conversation, $requestDto->messageId, true);
         $responseDto = new AIConversationMessageSentPayloadGetResponseDto();
         $responseDto->payload = $sentPayload->payload;
@@ -538,8 +567,8 @@ trait AdminAgentConversationsInspectTrait
         AgentConversationInspectService $agentConversationInspectService
     ): AIConversationToolCallResultGetResponseDto {
         $this->throwForbiddenUnlessAgentInspectAllowed();
-        $this->throwForbiddenUnlessInspectDebugLevel();
         $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $this->throwForbiddenUnlessInspectDebugLevel($conversation);
         $responseDto = new AIConversationToolCallResultGetResponseDto();
         $responseDto->messageId = $requestDto->messageId;
         $responseDto->result = $agentConversationInspectService->readToolCallResult($conversation, $requestDto->messageId, true);
@@ -570,7 +599,7 @@ trait AdminAgentConversationsInspectTrait
     ): AdminAgentConversationMessageTextGetResponseDto {
         $this->throwForbiddenUnlessAgentInspectAllowed();
         $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
-        $options = $this->buildInspectTraceOptions();
+        $options = $this->buildInspectTraceOptions($conversation);
         // a truncated row is part of an admin's trace at the debug level only, so only there its text is read
         $options->includeTruncated = $options->isDebug();
         $responseDto = new AdminAgentConversationMessageTextGetResponseDto();
@@ -812,22 +841,27 @@ trait AdminAgentConversationsInspectTrait
 
     /**
      * Refuses the reads that exist at the DEBUG level only (the context composition, the sent payload, the whole
-     * result of a tool call) for an inspector who reads the STEPS level ({@see self::findInspectTraceDetailLevel()}).
+     * result of a tool call) for an inspector whose trace view policy does not reach DEBUG
+     * ({@see self::findInspectTraceViewPolicy()}).
      *
+     * @param AIConversation|null $conversation the conversation inspected; null = the policy without a conversation
      * @return void
      * @throws ForbiddenException
      */
-    protected function throwForbiddenUnlessInspectDebugLevel(): void
+    protected function throwForbiddenUnlessInspectDebugLevel(?AIConversation $conversation = null): void
     {
-        if (!$this->buildInspectTraceOptions()->isDebug()) {
+        if (!$this->buildInspectTraceOptions($conversation)->isDebug()) {
             throw new ForbiddenException('This view needs the debug level of the inspection.');
         }
     }
 
-    /** @return AgentTraceOptions The options of the views beside the trace, at the inspector's level */
-    protected function buildInspectTraceOptions(): AgentTraceOptions
+    /**
+     * @param AIConversation|null $conversation the conversation inspected; null = the policy without a conversation
+     * @return AgentTraceOptions The options of the views beside the trace, at the inspector's highest level
+     */
+    protected function buildInspectTraceOptions(?AIConversation $conversation = null): AgentTraceOptions
     {
-        return AgentTraceOptions::of($this->findInspectTraceDetailLevel());
+        return AgentTraceOptions::of($this->findInspectTraceViewPolicy($conversation)->maxDetailLevel);
     }
 
     /**

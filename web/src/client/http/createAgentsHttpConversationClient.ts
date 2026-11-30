@@ -59,7 +59,13 @@ import {
   mapWireSelectableModel,
   readWireSetElements,
 } from "./agents-http-mappers";
-import { mapWireContextComposition, mapWireFileChangeDiff, mapWireTurnStop, mapWireTurnTraces } from "./agents-http-trace-mappers";
+import {
+  mapWireContextComposition,
+  mapWireFileChangeDiff,
+  mapWireTraceViewPolicy,
+  mapWireTurnStop,
+  mapWireTurnTraces,
+} from "./agents-http-trace-mappers";
 import type {
   WireContextCompositionResponse,
   WireFileChangeDiffResponse,
@@ -184,7 +190,11 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       method: "GET",
       path: `/${conversationId}`,
     });
-    return mapWireConversation(response.aiConversation ?? {});
+    const conversation = mapWireConversation(response.aiConversation ?? {});
+    // who may see which trace level: only the open read carries it
+    const traceViewPolicy = mapWireTraceViewPolicy(response.traceViewPolicy);
+    if (traceViewPolicy !== null) conversation.traceViewPolicy = traceViewPolicy;
+    return conversation;
   };
 
   getConversationRunState = async (conversationId: number): Promise<ConversationRunStateRead> => {

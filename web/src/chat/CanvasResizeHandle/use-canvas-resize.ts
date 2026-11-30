@@ -24,13 +24,22 @@ export type CanvasResizeTab = "idle" | "hover" | "drag" | "armed";
 export const rubberBand = (distance: number): number =>
   Math.sign(distance) * RUBBER_MAX_PX * (1 - Math.exp(-Math.abs(distance) / RUBBER_K));
 
-export const canvasWidthLimits = (rootWidth: number, inset: number): { min: number; max: number } => {
+export const canvasWidthLimits = (
+  rootWidth: number,
+  inset: number,
+  chatColumnMinWidthPx: number = CHAT_COLUMN_MIN_WIDTH_PX,
+): { min: number; max: number } => {
   const min = CANVAS_MIN_WIDTH_PX + inset * 2;
-  return { min, max: Math.max(min, rootWidth - CHAT_COLUMN_MIN_WIDTH_PX) };
+  return { min, max: Math.max(min, rootWidth - chatColumnMinWidthPx) };
 };
 
-export const clampCanvasWidth = (width: number, rootWidth: number, inset: number): number => {
-  const { min, max } = canvasWidthLimits(rootWidth, inset);
+export const clampCanvasWidth = (
+  width: number,
+  rootWidth: number,
+  inset: number,
+  chatColumnMinWidthPx: number = CHAT_COLUMN_MIN_WIDTH_PX,
+): number => {
+  const { min, max } = canvasWidthLimits(rootWidth, inset, chatColumnMinWidthPx);
   return Math.round(Math.min(max, Math.max(min, width)));
 };
 
@@ -39,6 +48,8 @@ interface UseCanvasResizeOptions {
   rootRef: RefObject<HTMLElement | null>;
   /** The canvas card's inset from its pane edge — the handle sits on the card's edge. */
   inset: number;
+  /** The narrowest the chat column gets beside the canvas; default `CHAT_COLUMN_MIN_WIDTH_PX`. */
+  chatColumnMinWidthPx?: number;
   /** The pane width the customer set (px), or `null` for the canvas's default split. */
   width: number | null;
   onWidthChange: (width: number | null) => void;
@@ -52,6 +63,7 @@ interface UseCanvasResizeOptions {
  */
 export const useCanvasResize = (options: UseCanvasResizeOptions) => {
   const { rootRef, inset, width, onWidthChange, onClose } = options;
+  const chatColumnMinWidthPx = options.chatColumnMinWidthPx ?? CHAT_COLUMN_MIN_WIDTH_PX;
   const handleRef = useRef<HTMLDivElement>(null);
   const [isHovered, setIsHovered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -59,8 +71,8 @@ export const useCanvasResize = (options: UseCanvasResizeOptions) => {
   const [tabX, setTabX] = useState(0);
   const isDraggingRef = useRef(false);
   const timers = useRef({ arm: 0, lean: 0 });
-  const latest = useRef({ inset, onWidthChange, onClose });
-  latest.current = { inset, onWidthChange, onClose };
+  const latest = useRef({ inset, chatColumnMinWidthPx, onWidthChange, onClose });
+  latest.current = { inset, chatColumnMinWidthPx, onWidthChange, onClose };
 
   useEffect(() => {
     const root = rootRef.current;
@@ -139,7 +151,7 @@ export const useCanvasResize = (options: UseCanvasResizeOptions) => {
     } catch {
       // A pointer the browser does not know (synthetic): the strip still gets its moves while over it.
     }
-    const { min, max } = canvasWidthLimits(rootWidth(), latest.current.inset);
+    const { min, max } = canvasWidthLimits(rootWidth(), latest.current.inset, latest.current.chatColumnMinWidthPx);
     const grabOffset = event.clientX - handle.getBoundingClientRect().left - handle.offsetWidth / 2;
     let lastX = event.clientX;
     let lean = 0;
@@ -148,7 +160,7 @@ export const useCanvasResize = (options: UseCanvasResizeOptions) => {
     isDraggingRef.current = true;
     setIsDragging(true);
     // Resize mode reads `--agents-canvas-width-drag`: seed it, or a press without a move leaves the split without a width.
-    root.style.setProperty("--agents-canvas-width-drag", `${clampCanvasWidth(currentWidth(), rootWidth(), latest.current.inset)}px`);
+    root.style.setProperty("--agents-canvas-width-drag", `${clampCanvasWidth(currentWidth(), rootWidth(), latest.current.inset, latest.current.chatColumnMinWidthPx)}px`);
     root.dataset.resizing = "true";
 
     const disarm = () => {
@@ -164,7 +176,7 @@ export const useCanvasResize = (options: UseCanvasResizeOptions) => {
     const move = (moveEvent: PointerEvent) => {
       magnetise(null, moveEvent.clientY, DRAG_TRAVEL_PX);
       const desired = root.getBoundingClientRect().right - (moveEvent.clientX - grabOffset) + latest.current.inset;
-      const next = clampCanvasWidth(desired, rootWidth(), latest.current.inset);
+      const next = clampCanvasWidth(desired, rootWidth(), latest.current.inset, latest.current.chatColumnMinWidthPx);
       draggedWidth = next;
       root.style.setProperty("--agents-canvas-width-drag", `${next}px`);
 
@@ -222,7 +234,7 @@ export const useCanvasResize = (options: UseCanvasResizeOptions) => {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    const { min, max } = canvasWidthLimits(rootWidth(), inset);
+    const { min, max } = canvasWidthLimits(rootWidth(), inset, chatColumnMinWidthPx);
     const next =
       event.key === "ArrowLeft"
         ? currentWidth() + KEY_STEP_PX
@@ -235,11 +247,11 @@ export const useCanvasResize = (options: UseCanvasResizeOptions) => {
               : null;
     if (next === null) return;
     event.preventDefault();
-    onWidthChange(clampCanvasWidth(next, rootWidth(), inset));
+    onWidthChange(clampCanvasWidth(next, rootWidth(), inset, chatColumnMinWidthPx));
   };
 
   const tab: CanvasResizeTab = isArmed ? "armed" : isDragging ? "drag" : isHovered ? "hover" : "idle";
-  const { min, max } = canvasWidthLimits(rootWidth(), inset);
+  const { min, max } = canvasWidthLimits(rootWidth(), inset, chatColumnMinWidthPx);
   return {
     tab,
     tabX,

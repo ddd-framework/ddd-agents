@@ -423,6 +423,48 @@ class AgentConversationTraceServiceTest extends UnitTestCase
         self::assertSame('Go on with the open item', $debugTurn->steps[2]->signalText);
     }
 
+    public function testTheResultLevelDeliversTheAnswersWithoutAnyStepOrStepFigure(): void
+    {
+        $traceService = new AgentConversationTraceServiceWithFixtureReads();
+        $traceService->fixtureMessages = [
+            $this->buildOwnerMessage(1, 0, 'Report please'),
+            $this->buildToolCallMessage(2, 1, 'fetchReport', ['campaignId' => 12], json_encode(['content' => [['type' => 'text', 'text' => 'rows: 3']]])),
+            $this->buildAssistantAnswer(3, 2, 'Here is the report'),
+        ];
+        $conversation = $this->buildConversation();
+
+        $stepsTurn = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_STEPS))->getElements()[0];
+        self::assertNotEmpty($stepsTurn->steps->getElements(), 'the fixture has steps at STEPS');
+        self::assertGreaterThan(0, $stepsTurn->toolCallCount);
+
+        $resultTraces = $traceService->buildTurnTraces($conversation, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_RESULT));
+        self::assertSame(AgentTraceOptions::DETAIL_LEVEL_RESULT, $resultTraces->detailLevel);
+        $resultTurn = $resultTraces->getElements()[0];
+        self::assertSame([], $resultTurn->steps->getElements());
+        self::assertSame(0, $resultTurn->toolCallCount);
+        self::assertSame(0, $resultTurn->modelCallCount);
+        self::assertSame(0, $resultTurn->fileCount);
+        self::assertSame([3], $resultTurn->answerMessageIds);
+        self::assertSame('Report please', $resultTurn->initiatorTextExcerpt);
+        $serializedResultLevel = json_encode($resultTraces->toObject());
+        self::assertStringNotContainsString('fetchReport', $serializedResultLevel);
+        self::assertStringNotContainsString('rows: 3', $serializedResultLevel);
+    }
+
+    public function testARequestAboveTheMaximumIsLoweredAndARequestWithoutLevelGetsTheDefault(): void
+    {
+        self::assertSame(AgentTraceOptions::DETAIL_LEVEL_RESULT, AgentTraceOptions::resolveDetailLevel(AgentTraceOptions::DETAIL_LEVEL_DEBUG, AgentTraceOptions::DETAIL_LEVEL_RESULT));
+        self::assertSame(AgentTraceOptions::DETAIL_LEVEL_RESULT, AgentTraceOptions::resolveDetailLevel(AgentTraceOptions::DETAIL_LEVEL_STEPS, AgentTraceOptions::DETAIL_LEVEL_RESULT));
+        self::assertSame(AgentTraceOptions::DETAIL_LEVEL_RESULT, AgentTraceOptions::resolveDetailLevel(null, AgentTraceOptions::DETAIL_LEVEL_RESULT));
+        self::assertSame(AgentTraceOptions::DETAIL_LEVEL_RESULT, AgentTraceOptions::resolveDetailLevel(AgentTraceOptions::DETAIL_LEVEL_RESULT, AgentTraceOptions::DETAIL_LEVEL_DEBUG), 'a client may lower the level');
+        self::assertSame(AgentTraceOptions::DETAIL_LEVEL_STEPS, AgentTraceOptions::resolveDetailLevel(null, AgentTraceOptions::DETAIL_LEVEL_DEBUG, AgentTraceOptions::DETAIL_LEVEL_STEPS), 'no level asked: the default');
+        self::assertSame(AgentTraceOptions::DETAIL_LEVEL_STEPS, AgentTraceOptions::resolveDetailLevel('ADMIN', AgentTraceOptions::DETAIL_LEVEL_DEBUG, AgentTraceOptions::DETAIL_LEVEL_STEPS), 'an unknown level asked: the default');
+        self::assertSame(AgentTraceOptions::DETAIL_LEVEL_STEPS, AgentTraceOptions::resolveDetailLevel(null, AgentTraceOptions::DETAIL_LEVEL_STEPS, AgentTraceOptions::DETAIL_LEVEL_DEBUG), 'a default above the maximum is lowered');
+        self::assertSame(AgentTraceOptions::DETAIL_LEVEL_RESULT, AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_RESULT)->detailLevel);
+        self::assertTrue(AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_RESULT)->isResultOnly());
+        self::assertSame([AgentTraceOptions::DETAIL_LEVEL_RESULT, AgentTraceOptions::DETAIL_LEVEL_STEPS, AgentTraceOptions::DETAIL_LEVEL_DEBUG], AgentTraceOptions::DETAIL_LEVELS, 'lowest first');
+    }
+
     public function testADetailLevelIsNeverRaisedAboveTheAllowedOne(): void
     {
         self::assertSame(AgentTraceOptions::DETAIL_LEVEL_STEPS, AgentTraceOptions::resolveDetailLevel(AgentTraceOptions::DETAIL_LEVEL_DEBUG, AgentTraceOptions::DETAIL_LEVEL_STEPS));

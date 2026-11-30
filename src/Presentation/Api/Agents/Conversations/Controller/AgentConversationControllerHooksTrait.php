@@ -13,6 +13,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Messages\OwnerDevice;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettingsOverride;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSources;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceViewPolicy;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
 use DDD\Domain\AI\Entities\UsageLogs\AIUsageEnvelopeContext;
@@ -26,6 +27,7 @@ use DDD\Domain\AI\Entities\Conversations\Realtime\AgentRealtimeMessageDeliveries
 use DDD\Domain\AI\Services\ClientTools\AgentClientToolRequestsService;
 use DDD\Domain\AI\Services\AIUsageEnvelopesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\Trace\AgentTraceViewPolicyService;
 use DDD\Domain\AI\Services\SystemPrompts\AgentBaseSystemPromptCacheService;
 use DDD\Domain\Base\Entities\Entity;
 use DDD\Infrastructure\Exceptions\BadRequestException;
@@ -57,6 +59,22 @@ trait AgentConversationControllerHooksTrait
 {
     /** @var string The usage-envelope scope of the conversation searches (a routed trait method opens it when none is open). */
     public const string AGENT_CONVERSATION_SEARCH_ENVELOPE_SCOPE = AgentAIUsageScope::ENVELOPE_AI_CONVERSATION_SEARCH;
+
+    /**
+     * The trace view policy of the signed-in reader for a conversation of the chat: the highest and the default
+     * detail level of the turn trace and whether the client shows the switch. Decided by
+     * {@see AgentTraceViewPolicyService::findPolicyForReader()} (surface CHAT) — the application overrides the
+     * service, not this method.
+     *
+     * @param AIConversation|null $conversation the conversation read; null for a read that names none
+     * @return AgentTraceViewPolicy
+     */
+    protected function findTraceViewPolicy(?AIConversation $conversation): AgentTraceViewPolicy
+    {
+        /** @var AgentTraceViewPolicyService $agentTraceViewPolicyService */
+        $agentTraceViewPolicyService = DDDService::instance()->getService(AgentTraceViewPolicyService::class);
+        return $agentTraceViewPolicyService->findPolicyForSignedInReader($conversation, AgentTraceViewPolicyService::SURFACE_CHAT);
+    }
 
     /**
      * The application's access gate of the chat surface (a product flag, a user right), called first by every routed

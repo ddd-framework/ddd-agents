@@ -388,7 +388,8 @@ trait AgentConversationReadsTrait
 
     /**
      * The conversation without its messages page (the metadata read): recover-on-read, the progress steps of a purposed
-     * conversation, and the resolved decision-layer line in an admin session.
+     * conversation, the reader's trace view policy (`traceViewPolicy`, {@see self::findTraceViewPolicy()}) and the
+     * resolved decision-layer line in an admin session.
      *
      * @param AIConversationGetRequestDto $requestDto
      * @param AIConversationsService $aiConversationsService
@@ -440,6 +441,8 @@ trait AgentConversationReadsTrait
         $aiConversation->customerProgressSteps = $aiConversation->buildCustomerProgressSteps();
         $this->hideParentConversationAndLoadedCapabilitiesOnEmbeddedMessages($aiConversation);
         $responseDto->aiConversation = $aiConversation;
+        // what the reader may see of the turn trace: the client builds its view switch from it
+        $responseDto->traceViewPolicy = $this->findTraceViewPolicy($aiConversation);
         if ($this->isAdminSession()) {
             // the admin session shows the same resolved line as the admin console — admins only.
             $responseDto->decisionLayer = AgentDecisionLayerStatus::forConversation($aiConversation, null, $agentReasoningEffortDecisionsService->buildReasoningEffortLimitsForConversation($aiConversation));

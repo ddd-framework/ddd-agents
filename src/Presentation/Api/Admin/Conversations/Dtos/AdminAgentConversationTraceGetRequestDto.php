@@ -16,7 +16,10 @@ class AdminAgentConversationTraceGetRequestDto extends RequestDto
     #[Parameter(in: Parameter::PATH, required: true)]
     public int $aiConversationId;
 
-    /** @var string|null The detail level: `STEPS` or `DEBUG`; omitted = `DEBUG` */
+    /**
+     * @var string|null The detail level asked for: `RESULT`, `STEPS` or `DEBUG`. The server never answers above the
+     *     maximum of the inspector's trace view policy; omitted = the policy's default level.
+     */
     #[Parameter(in: Parameter::QUERY, required: false)]
     public ?string $detailLevel = null;
 

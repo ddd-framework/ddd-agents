@@ -30,6 +30,8 @@ export { unregisterWidgetHydrator } from "../renderer/widget-hydration/widget-hy
 export * from "../renderer/canvas/canvas-behaviours";
 // The canvas pane's title slot (`titleBesideCloseButton`): an app's canvas body portals its title into it.
 export { CanvasTitleSlotContext, useCanvasTitleSlot } from "../renderer/canvas/canvas-title-slot-context";
+// The open canvas's short name (a file's name): a body reports it, a host that frames the canvas reads it as `sideLabel`.
+export { CanvasLabelContext, useCanvasLabel } from "../renderer/canvas/canvas-label-context";
 // A media-library file a canvas puts into the composer (`attachLibraryFilesToComposer`).
 export type { ComposerLibraryFile } from "../renderer/composer-library-file";
 // A composer widget and its fence in a customer message: an app's host-held composer widget (`hostComposerWidgets`).

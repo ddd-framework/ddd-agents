@@ -280,17 +280,19 @@ tag and the firewall. Every gate refuses by default, so a mounted trait answers 
 
 | Trait | Mount on | Hook | Default | The host overrides it to |
 |---|---|---|---|---|
-| `AgentConversationTraceTrait` | the chat's conversation controller | `isAgentDebugAllowed()` | false | let an account read the DEBUG level of its own conversations (arguments, results, model calls, the sent payload) |
+| `AgentConversationTraceTrait` | the chat's conversation controller | none for the level: the same-path subclass of `AgentTraceViewPolicyService::findPolicyForReader()` (surface CHAT) | STEPS | let an account read DEBUG (arguments, results, model calls, the sent payload), or only RESULT (answers, no steps); set the default level. `isAgentDebugAllowed()` is a thin delegation to the service, no route asks it |
 | `AdminAgentConversationsInspectTrait` | an admin controller | `throwForbiddenUnlessAgentInspectAllowed()` | refuses everybody | check its oversight right |
 | | | `findInspectScope()` | the signed-in account's own conversations | answer the agent spaces and accounts the caller may read; its own filters (a client, a site) are mapped to agent spaces here |
-| | | `findInspectTraceDetailLevel()` | DEBUG | answer STEPS for an inspector who must not read arguments, results and payloads |
+| | | the level: `AgentTraceViewPolicyService::findPolicyForReader()` (surface INSPECT); `findInspectTraceDetailLevel()` is a thin delegation | DEBUG | answer STEPS (or RESULT) for an inspector who must not read arguments, results and payloads |
 | | | `findInspectAccountLabels()`, `findInspectAgentSpaceLabels()` | no labels | name the accounts and what a space belongs to |
 | | | `recordInspectOpen()` | a log line when the conversation belongs to another account | write its audit trail |
 | `AdminAgentConversationsDriveTrait` | the same admin controller | `throwForbiddenUnlessAgentDriveAllowed()` | refuses everybody | check its platform right (the routes change conversations of other accounts) |
 | | | `recordAgentDriveAction()` | a log line per action | write its audit trail |
 
 - The chat trait reads under the owner's read rights and adds no gate of its own: who may read a conversation may read
-  its trace at the STEPS level and stop its running turn.
+  its trace up to the level of the reader's trace view policy (package default STEPS) and stop its running turn. The
+  policy reaches the client as `traceViewPolicy` (`ddd-module-agents-observability-specialist` ›
+  references/turn-trace-and-inspect.md, section 3).
 - The admin traits read with the entity rights lifted after their gate. A conversation outside the scope answers 404
   like an unknown id.
 - The drive trait's routes write: a host that separates reading from writing admins checks the write right in

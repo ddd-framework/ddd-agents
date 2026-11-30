@@ -22,6 +22,7 @@ export {
   type AgentsOwnerSettings,
   type AgentsSandboxLegacyAliases,
   type AgentsStateAction,
+  type AgentsCanvasLayout,
   type AgentsStateStore,
   type AgentsTexts,
   appendAnotherAgentSpaceToOwnerText,

@@ -17,8 +17,8 @@ class AIConversationTraceGetRequestDto extends RequestDto
     public int $aiConversationId;
 
     /**
-     * @var string|null The detail level asked for: `STEPS` or `DEBUG`. The server never answers above the level the
-     *     caller is allowed; omitted = the allowed level.
+     * @var string|null The detail level asked for: `RESULT`, `STEPS` or `DEBUG`. The server never answers above the
+     *     maximum of the caller's trace view policy; omitted = the policy's default level.
      */
     #[Parameter(in: Parameter::QUERY, required: false)]
     public ?string $detailLevel = null;

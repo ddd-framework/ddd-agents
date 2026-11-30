@@ -8,21 +8,30 @@ use DDD\Domain\Base\Entities\ValueObject;
 
 /**
  * What a read of the turn trace asks for ({@see \DDD\Domain\AI\Services\Conversations\Trace\AgentConversationTraceService::buildTurnTraces()}):
- * the detail level and the window of turns. The level is decided by the server (a controller hook), never taken from a
- * client as it is: a caller may lower it, never raise it.
+ * the detail level and the window of turns. The level is decided by the server (the reader's trace view policy,
+ * {@see AgentTraceViewPolicy}, answered by {@see \DDD\Domain\AI\Services\Conversations\Trace\AgentTraceViewPolicyService}),
+ * never taken from a client as it is: a caller may lower it, never raise it.
+ *
+ * Three levels, lowest first: RESULT < STEPS < DEBUG ({@see self::DETAIL_LEVELS}).
  *
  * @phpstan-consistent-constructor
  */
 class AgentTraceOptions extends ValueObject
 {
+    /**
+     * @var string The answers only: each turn with its initiator and the assistant's texts, no step and no step figure
+     *     (the counts of model calls, tool calls, sub-agents, commands and files are 0).
+     */
+    public const string DETAIL_LEVEL_RESULT = 'RESULT';
+
     /** @var string Steps as the owner of the conversation may see them: kind, line, tool, status, duration, references, summaries. */
     public const string DETAIL_LEVEL_STEPS = 'STEPS';
 
     /** @var string Everything of STEPS plus arguments, results, model calls, tokens, cost, loaded skills, decisions and signals. */
     public const string DETAIL_LEVEL_DEBUG = 'DEBUG';
 
-    /** @var string[] The detail levels */
-    public const array DETAIL_LEVELS = [self::DETAIL_LEVEL_STEPS, self::DETAIL_LEVEL_DEBUG];
+    /** @var string[] The detail levels, lowest first: the order is the rank a level is compared by */
+    public const array DETAIL_LEVELS = [self::DETAIL_LEVEL_RESULT, self::DETAIL_LEVEL_STEPS, self::DETAIL_LEVEL_DEBUG];
 
     /** @var string A page read: the newest {@see $limit} turns (neither {@see $fromTurnNumber} nor {@see $afterMessageIndex} is set) */
     public const string WINDOW_MODE_NEWEST = 'NEWEST';
@@ -90,6 +99,41 @@ class AgentTraceOptions extends ValueObject
         return $this->detailLevel === self::DETAIL_LEVEL_DEBUG;
     }
 
+    /** @return bool Whether only the answers are delivered: no step, no step figure */
+    public function isResultOnly(): bool
+    {
+        return $this->detailLevel === self::DETAIL_LEVEL_RESULT;
+    }
+
+    /**
+     * @param string $detailLevel
+     * @return bool Whether the value is one of {@see self::DETAIL_LEVELS}
+     */
+    public static function isKnownDetailLevel(string $detailLevel): bool
+    {
+        return in_array($detailLevel, self::DETAIL_LEVELS, true);
+    }
+
+    /**
+     * @param string $detailLevel one of {@see self::DETAIL_LEVELS}
+     * @return int The rank of the level: 0 for RESULT, 1 for STEPS, 2 for DEBUG; -1 for an unknown value
+     */
+    public static function rankOfDetailLevel(string $detailLevel): int
+    {
+        $rank = array_search($detailLevel, self::DETAIL_LEVELS, true);
+        return $rank === false ? -1 : (int)$rank;
+    }
+
+    /**
+     * @param string $detailLevel one of {@see self::DETAIL_LEVELS}
+     * @param string $otherDetailLevel one of {@see self::DETAIL_LEVELS}
+     * @return string The lower of the two levels
+     */
+    public static function lowerDetailLevel(string $detailLevel, string $otherDetailLevel): string
+    {
+        return self::rankOfDetailLevel($detailLevel) <= self::rankOfDetailLevel($otherDetailLevel) ? $detailLevel : $otherDetailLevel;
+    }
+
     /** @return string How the window is asked for: one of the WINDOW_MODE_* constants ({@see $afterMessageIndex} wins over {@see $fromTurnNumber}) */
     public function getWindowMode(): string
     {
@@ -106,18 +150,25 @@ class AgentTraceOptions extends ValueObject
     }
 
     /**
-     * The level a caller gets who asks for `$requestedDetailLevel` while the server allows `$allowedDetailLevel`: the
-     * requested one when it is not above the allowed one, else the allowed one.
+     * The level a caller gets who asks for `$requestedDetailLevel` while the server allows `$allowedDetailLevel` at
+     * most: the requested one when it is not above the allowed one, else the allowed one. A request that names no
+     * level (or an unknown one) gets `$defaultDetailLevel`, lowered to the allowed one; without a default the allowed
+     * one. An unknown allowed level reads as STEPS.
      *
-     * @param string|null $requestedDetailLevel null = whatever is allowed
-     * @param string $allowedDetailLevel
+     * @param string|null $requestedDetailLevel null = the default level
+     * @param string $allowedDetailLevel the highest level the caller may read
+     * @param string|null $defaultDetailLevel the level of a request that names none; null = the allowed one
      * @return string
      */
-    public static function resolveDetailLevel(?string $requestedDetailLevel, string $allowedDetailLevel): string
+    public static function resolveDetailLevel(?string $requestedDetailLevel, string $allowedDetailLevel, ?string $defaultDetailLevel = null): string
     {
-        if ($allowedDetailLevel !== self::DETAIL_LEVEL_DEBUG) {
-            return self::DETAIL_LEVEL_STEPS;
+        $maxDetailLevel = self::isKnownDetailLevel($allowedDetailLevel) ? $allowedDetailLevel : self::DETAIL_LEVEL_STEPS;
+        if ($requestedDetailLevel !== null && self::isKnownDetailLevel($requestedDetailLevel)) {
+            return self::lowerDetailLevel($requestedDetailLevel, $maxDetailLevel);
         }
-        return $requestedDetailLevel === self::DETAIL_LEVEL_STEPS ? self::DETAIL_LEVEL_STEPS : self::DETAIL_LEVEL_DEBUG;
+        if ($defaultDetailLevel !== null && self::isKnownDetailLevel($defaultDetailLevel)) {
+            return self::lowerDetailLevel($defaultDetailLevel, $maxDetailLevel);
+        }
+        return $maxDetailLevel;
     }
 }

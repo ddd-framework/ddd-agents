@@ -2,7 +2,7 @@
 
 **Reader:** host developer and package maintainer
 
-Contents: 1. What it is · 2. The trace service · 3. The two levels · 4. The window and its paging facts · 5. A turn and
+Contents: 1. What it is · 2. The trace service · 3. The three levels and the trace view policy · 4. The window and its paging facts · 5. A turn and
 its texts · 6. Step kinds and step ids · 7. The enricher port · 8. The inspect service · 9. The routes · 10. File
 changes · 11. For the package maintainer · Full class names
 
@@ -36,10 +36,17 @@ the trace does not replace them.
 Every read of the service is a protected or public method of its own, so a test replaces the reads with fixtures and
 runs the build without a database.
 
-## 3. The two levels
+## 3. The three levels and the trace view policy
 
-`AgentTraceOptions::$detailLevel` is `DETAIL_LEVEL_STEPS` or `DETAIL_LEVEL_DEBUG`.
+`AgentTraceOptions::$detailLevel` is `DETAIL_LEVEL_RESULT`, `DETAIL_LEVEL_STEPS` or `DETAIL_LEVEL_DEBUG`, ordered
+lowest first in `AgentTraceOptions::DETAIL_LEVELS` (RESULT < STEPS < DEBUG; `rankOfDetailLevel()`,
+`lowerDetailLevel()`).
 
+- **RESULT** is the answers only: each turn keeps its initiator, its answer texts, its queued owner messages, its times
+  and its outcome; `steps` is empty and every step figure (`modelCallCount`, `toolCallCount`, `subAgentCount`,
+  `commandCount`, `fileCount`, `linesAdded`, `linesRemoved`) is 0
+  (`AgentConversationTraceService::reduceTurnTraceToResult()`). The file changes of the chat and the inspection answer
+  an empty list at RESULT, the chat's diff of one change 403.
 - **STEPS** is what the owner may always see: which tools ran, which skills were loaded by a call, sub-agents, widgets,
   the task plan, errors, the texts of the turn. No arguments, no results, no model name.
 - **DEBUG** adds the model calls with their usage, decisions, compactions, signals, the skills loaded without a call of
@@ -49,11 +56,47 @@ runs the build without a database.
 The kinds that exist at DEBUG only are `AgentTraceStep::DEBUG_ONLY_KINDS`; a skill load without a call of the model is
 a DEBUG step as well. A link to such a step therefore resolves only in a trace read at DEBUG.
 
-The chat answers DEBUG only to an account for which `isAgentDebugAllowed()` holds (default: nobody); the admin trait
-answers the level of `findInspectTraceDetailLevel()` (default: DEBUG). `AgentTraceOptions::resolveDetailLevel()` cuts a
-requested level down to the allowed one.
+**Who reads which level is the application's decision, in one place:** `AgentTraceViewPolicyService` (a public service,
+replaced by a same-path subclass `App\Domain\AI\Services\Conversations\Trace\AgentTraceViewPolicyService` or a
+container definition). Its override point:
 
-Every text of the trace passed the secret shortener (`RequestSnapshot::shortenSecretsInText()`), at both levels. A text
+```php
+public function findPolicyForReader(Account $reader, ?AIConversation $conversation, string $surface = self::SURFACE_CHAT): AgentTraceViewPolicy
+{
+    $maxDetailLevel = $this->readerHoldsTheDebugRight($reader) ? AgentTraceOptions::DETAIL_LEVEL_DEBUG : AgentTraceOptions::DETAIL_LEVEL_STEPS;
+    return AgentTraceViewPolicy::of($maxDetailLevel, AgentTraceOptions::DETAIL_LEVEL_STEPS);
+}
+```
+
+- `$surface` is `SURFACE_CHAT` (the chat's trace routes and the conversation read) or `SURFACE_INSPECT` (the
+  inspection routes). `$conversation` is null only for the parameterless hooks below.
+- Package default (the behaviour before the policy): CHAT → `of(STEPS)`, INSPECT → `of(DEBUG)`; no signed-in account
+  (`findPolicyWithoutReader()`) → `of(STEPS)` on both surfaces. The controllers enter through
+  `findPolicyForSignedInReader()`.
+- `AgentTraceViewPolicy` (value object, `DDD\Domain\AI\Entities\Conversations\Trace`): `maxDetailLevel`,
+  `defaultDetailLevel`, `isSwitchShown`. Build it with `AgentTraceViewPolicy::of($max, $default = null)`: the default
+  is lowered to the maximum (null = the maximum), an unknown maximum reads as RESULT (fails closed), `isSwitchShown` is
+  false when only one level is allowed (a maximum of RESULT). `getAllowedDetailLevels()`, `allowsDebug()`,
+  `isResultOnly()`, `resolveDetailLevel(?string $requested)`.
+- **The lock sits on the server.** Every trace read is built at `$policy->resolveDetailLevel($requestDto->detailLevel)`
+  (`AgentTraceOptions::resolveDetailLevel($requested, $max, $default)`): a request above the maximum is lowered to it,
+  a request below it is kept, a request that names no level (or an unknown one) gets the default. The context
+  composition, the sent payload and the whole result of a tool call need `allowsDebug()` (403 otherwise; checked after
+  the conversation is found, so an unknown id answers 404 first).
+- **The client gets the policy** as `traceViewPolicy`, JSON `{"maxDetailLevel":"DEBUG","defaultDetailLevel":"STEPS","isSwitchShown":true}`
+  (plus the serializer's `objectType`), on: the conversation read `GET /{aiConversationId}` of
+  `AgentConversationReadsTrait` (`AIConversationGetResponseDto::$traceViewPolicy`, nullable: null on the write routes
+  that answer the same DTO), the chat trace `AIConversationTraceGetResponseDto`, the inspection header
+  `AdminAgentConversationGetResponseDto` and the inspection trace `AdminAgentConversationTraceGetResponseDto`. A
+  client builds its view switch from it (show it only with `isSwitchShown`, offer the levels up to `maxDetailLevel`,
+  open at `defaultDetailLevel`).
+- **The old hooks are thin delegations:** `AgentConversationTraceTrait::isAgentDebugAllowed()` and
+  `findAllowedTraceDetailLevel()` (policy of CHAT without a conversation), `AdminAgentConversationsInspectTrait::findInspectTraceDetailLevel()`
+  (INSPECT). No route asks them; the routes ask `findTraceViewPolicy($conversation)` /
+  `findInspectTraceViewPolicy($conversation)`, which ask the service. An override of an old hook in a host controller
+  no longer changes the level: move it into the service.
+
+Every text of the trace passed the secret shortener (`RequestSnapshot::shortenSecretsInText()`), at every level. A text
 that was cut carries a flag beside it.
 
 ## 4. The window and its paging facts
@@ -229,7 +272,9 @@ POST /{aiConversationId}/stop
 POST /{aiConversationId}/cancel
 ```
 
-The trace routes take the level and the window as query parameters named like the properties of `AgentTraceOptions`.
+The trace routes take the level and the window as query parameters named like the properties of `AgentTraceOptions`
+(`detailLevel`: `RESULT`, `STEPS` or `DEBUG`, never answered above the reader's `traceViewPolicy.maxDetailLevel`;
+section 3). Every trace answer, the conversation read and the inspection header carry `traceViewPolicy`.
 Stop and cancel differ: a stop ends the running turn and leaves the conversation open, a cancel closes it
 (`ddd-module-agents-loop-specialist` › references/run-claims-release-and-recovery.md, section 9).
 
@@ -277,6 +322,8 @@ its row only.
 `DDD\Domain\AI\Services\Conversations\Trace\AgentConversationInspectService` ·
 `DDD\Domain\AI\Services\Conversations\Trace\AgentTraceStepEnricher` ·
 `DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceOptions` ·
+`DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceViewPolicy` ·
+`DDD\Domain\AI\Services\Conversations\Trace\AgentTraceViewPolicyService` ·
 `DDD\Domain\AI\Entities\Conversations\Trace\AgentTurnTraces` ·
 `DDD\Domain\AI\Entities\Conversations\Trace\AgentTurnTrace` ·
 `DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceStep` ·

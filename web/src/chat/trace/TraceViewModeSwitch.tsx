@@ -2,12 +2,21 @@ import { classNames } from "../../provider/class-names";
 import { Icon } from "../../provider/components";
 import { translateText } from "../../provider/environment";
 import type { TraceViewMode } from "./trace-types";
+import { clampTraceViewMode, resolveAllowedTraceViewModes } from "./trace-view-policy";
 import styles from "./trace-steps.module.scss";
 
 export interface TraceViewModeSwitchProps {
   viewMode: TraceViewMode;
   onViewModeChange: (viewMode: TraceViewMode) => void;
-  /** The reader may see the verbose view (tool names, arguments, results, costs); without it the option is not offered. */
+  /**
+   * The modes on offer, Short first (`traceViewModesOfPolicy` of the conversation's `traceViewPolicy`). With one mode
+   * or none the switch is not rendered. Absent: the former rule of `isVerboseAllowed`.
+   */
+  allowedViewModes?: readonly TraceViewMode[];
+  /**
+   * @deprecated Pass `allowedViewModes` (from the conversation's `traceViewPolicy`). Kept as the fallback while
+   * `allowedViewModes` is absent: the reader may see the verbose view, without it the option is not offered.
+   */
   isVerboseAllowed?: boolean;
   isCompact?: boolean;
   className?: string;
@@ -18,14 +27,16 @@ export interface TraceViewModeSwitchProps {
  * for a reader who may, Verbose (every step open to its details). Arrow keys move between the options.
  */
 export const TraceViewModeSwitch = (props: TraceViewModeSwitchProps) => {
-  const { viewMode, onViewModeChange, isVerboseAllowed = false, isCompact = false, className } = props;
-  const options: { viewMode: TraceViewMode; label: string }[] = [
-    { viewMode: "summary", label: translateText("Short") },
-    { viewMode: "normal", label: translateText("Normal") },
-    ...(isVerboseAllowed ? [{ viewMode: "verbose" as const, label: translateText("Verbose") }] : []),
-  ];
-  // A reader who lost the verbose view sees Normal chosen.
-  const shownViewMode: TraceViewMode = viewMode === "verbose" && !isVerboseAllowed ? "normal" : viewMode;
+  const { viewMode, onViewModeChange, allowedViewModes, isVerboseAllowed = false, isCompact = false, className } = props;
+  const offeredViewModes = allowedViewModes ?? resolveAllowedTraceViewModes(null, isVerboseAllowed);
+  const labels: Record<TraceViewMode, string> = {
+    summary: translateText("Short"),
+    normal: translateText("Normal"),
+    verbose: translateText("Verbose"),
+  };
+  const options = offeredViewModes.map((mode) => ({ viewMode: mode, label: labels[mode] }));
+  // A reader who lost a mode sees the most detailed allowed one below it chosen.
+  const shownViewMode: TraceViewMode = clampTraceViewMode(viewMode, offeredViewModes);
   // The arrow keys choose the neighbour and take the focus along, as in a radio group.
   const moveBy = (offset: number, group: HTMLElement | null) => {
     const position = options.findIndex((option) => option.viewMode === shownViewMode);
@@ -34,6 +45,8 @@ export const TraceViewModeSwitch = (props: TraceViewModeSwitchProps) => {
     onViewModeChange(next.viewMode);
     group?.querySelector<HTMLElement>(`[data-view-mode="${next.viewMode}"]`)?.focus();
   };
+  // One mode (or none) leaves nothing to choose: no switch.
+  if (options.length < 2) return null;
   return (
     <div
       className={classNames(styles.viewModes, isCompact && styles.viewModesCompact, className)}

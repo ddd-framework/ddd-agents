@@ -102,6 +102,31 @@ export interface AgentsMapsLoaderState {
  * `--agents-*`, `__AGENTS_WIDGET_IMAGE_V1__`, `__AGENTS_WIDGET_PREVIEW_V1__`): the names its stored visualization scripts,
  * its skill texts or its headless capture already use. Every list is optional; the package's names always exist.
  */
+/**
+ * How the agent chat lays out its canvas, for a host that frames the canvas itself (its own card, tabs, close control).
+ * Every member is optional and defaults to the package's own chrome, so a host without the setting sees no change.
+ */
+export interface AgentsCanvasLayout {
+  /** The canvas pane's own "Close canvas" button. Default true; a host whose frame closes the canvas sets false. */
+  showsCloseButton?: boolean;
+  /** The round canvas toggle on the divider (where the chat enables it). Default true. */
+  showsDividerToggle?: boolean;
+  /** The "Re-open canvas" control over the chat of a narrow viewport. Default true. */
+  showsNarrowReopenControl?: boolean;
+  /**
+   * The narrowest the chat column gets beside an open canvas, in px: the default split and every pull of the edge stop
+   * there. Default `CHAT_COLUMN_MIN_WIDTH_PX`.
+   */
+  chatColumnMinWidthPx?: number;
+  /** The inset of the side-split canvas from its pane edge, in px, while the chat boxes the canvas. Default `CANVAS_BOXED_INSET_PX`. */
+  boxedInsetPx?: number;
+  /**
+   * The canvas pane's own surface: `card` (default) paints the rounded surface of a boxed canvas and pads the pane;
+   * `none` leaves both to the host's frame (its `SplitView` replacement draws the card).
+   */
+  paneSurface?: "card" | "none";
+}
+
 export type AgentsSandboxLegacyAliases = {
   /** Further names of the sandbox global, e.g. the name stored scripts of the app read. */
   visualizationGlobalNames?: string[];
@@ -183,6 +208,8 @@ export interface AgentsEnvironment {
    */
   markdownImageHosts?: readonly string[];
   components?: Partial<AgentsComponents>;
+  /** How the chat lays out its canvas (see `AgentsCanvasLayout`). Default: the package's own chrome. */
+  canvasLayout?: AgentsCanvasLayout;
   texts?: AgentsTexts;
   /**
    * Prepares a plain text (a model's words, the owner's own message, a business name) for the app's `Text`, `Button`,

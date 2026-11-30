@@ -20,6 +20,20 @@
   overflow: hidden;
 }
 
+// The host frames the canvas (`AgentsCanvasLayout.paneSurface: "none"`): no padding, radius or surface of the pane's
+// own; the host's card around it draws them.
+.rootSurfaceByHost {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+// The title row of a host-framed canvas lines up with the bodies' own inset (they pad 12 px to the sides).
+.rootSurfaceByHost .closeButtonRow {
+  padding: $x1 $x3 0;
+  margin-bottom: $x2;
+}
+
 // In-flow header row by default: it reserves its own height, so the content below can never render underneath the
 // close button. Only a canvas whose behaviour opts into `overlayCloseButton` floats it over the body (below).
 .closeButtonRow {

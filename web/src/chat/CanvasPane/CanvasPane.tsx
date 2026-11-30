@@ -13,6 +13,7 @@ import { ConversationWidgetFeatureGate } from "../../renderer/_access/Conversati
 import { normalizeServerMessageToMarkdown } from "../normalize-server-message-to-markdown";
 import type { ChatMessage } from "../chat-message";
 import { useAgentsEnvironment } from "../../provider/AgentsProvider";
+import { useCanvasLayout } from "../canvas-layout";
 import classes from "./CanvasPane.module.scss";
 
 interface CanvasPaneProps {
@@ -44,6 +45,9 @@ const OpeningLoader = () => (
 export const CanvasPane = ({ messages, boxed = false }: CanvasPaneProps) => {
   const CanvasBodyContainer = useAgentsEnvironment().CanvasBodyContainer ?? Fragment;
   const { canvas, closeCanvas, chatAgentSpaceKey } = useConversationWidgetContext();
+  // A host that frames the canvas itself (`AgentsEnvironment.canvasLayout`) may close it from its own chrome and paint
+  // its own card.
+  const { showsCloseButton, paneSurface } = useCanvasLayout();
 
   // Re-deferred on every open (the mountGeneration changes each time a canvas mounts).
   const mountGeneration = canvas?.mountGeneration;
@@ -67,21 +71,26 @@ export const CanvasPane = ({ messages, boxed = false }: CanvasPaneProps) => {
     anchor.kind === "message" ? (messages ?? []).find((message) => message.id === anchor.messageId) : undefined;
   const anchorMessageMarkdown =
     anchorMessage !== undefined ? normalizeServerMessageToMarkdown(anchorMessage.message) : null;
+  const hasTitleSlot = !!behaviour?.titleBesideCloseButton;
+  const surfaceByHost = paneSurface === "none";
   const body = <Body canvas={canvas} agentSpaceKey={chatAgentSpaceKey} anchorMessageMarkdown={anchorMessageMarkdown} />;
 
   return (
     <div
       className={classNames(
         classes.root,
-        boxed ? classes.rootBoxed : "",
+        surfaceByHost ? classes.rootSurfaceByHost : "",
+        boxed && !surfaceByHost ? classes.rootBoxed : "",
         behaviour?.fullBleed ? classes.rootFullBleedContent : "",
         behaviour?.overlayCloseButton ? classes.rootOverlayCloseButton : "",
       )}
       data-testid="chat-canvas-pane"
       data-canvas-id={canvas.canvasId}
     >
+      {showsCloseButton || hasTitleSlot ? (
       <div className={classes.closeButtonRow}>
-        {behaviour?.titleBesideCloseButton && <div ref={setTitleSlot} className={classes.titleSlot} />}
+        {hasTitleSlot && <div ref={setTitleSlot} className={classes.titleSlot} />}
+        {showsCloseButton ? (
         <Button
           variant="muted"
           // Floating over the body's dark hero image: the light trigger for dark surfaces.
@@ -96,12 +105,14 @@ export const CanvasPane = ({ messages, boxed = false }: CanvasPaneProps) => {
         >
           Close canvas
         </Button>
+        ) : null}
       </div>
+      ) : null}
       <div key={canvas.mountGeneration} className={classes.content}>
         {contentReady ? (
           // The app's wrapper of a canvas body (host application: canvas-hosted list pages must not rewrite the page URL).
           <CanvasBodyContainer>
-            <CanvasTitleSlotContext.Provider value={behaviour?.titleBesideCloseButton ? titleSlot : null}>
+            <CanvasTitleSlotContext.Provider value={hasTitleSlot ? titleSlot : null}>
               <ConversationWidgetErrorBoundary widgetName={`canvas:${canvas.canvasId}`}>
                 {featureFlag ? (
                   // The canvas owns its gate (not inherited from an opener): a restored or page-opened canvas has no
