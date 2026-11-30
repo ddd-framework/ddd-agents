@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0
 
 - **Design roles for a host's design language (web).** New optional `--agents-*` roles, each read with today's look as
   its fallback, so a host that sets none sees no change: the steps of a turn as a card (`--agents-steps-surface`,
