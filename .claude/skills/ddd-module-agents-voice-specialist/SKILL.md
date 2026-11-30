@@ -1,9 +1,9 @@
 ---
 name: ddd-module-agents-voice-specialist
-description: "Builds, wires and changes the voice channel of mgamadeus/ddd-agents: the owner talks to the agent in the application's window (WebRTC), the agent rings the owner's open clients. Covers the switch in agentVoice.php and the suggested WebSocket library (canVoiceRunHere), the call and its store port (callStore), call admission (right useVoice, daily cap, budget gate, longest call), the session worker (transcript rows, delegation to the agent, booked seconds, silence and limit stops), the provider seam with the GPT-Live adapter, the routes trait and its error codes, the ring message agent.voice.ring, the admin list of calls, the tools startVoiceCall, endVoiceCall, getVoiceCalls with the skill Agent.Voice, the stale-call sweep of app:agent:reap, the web entries voice and voice/admin. Use when adopting voice, adding a provider adapter or a second medium, a call does not start or ring, open answers 403, 409, 410 or 502, a call never ends or is not booked, sizing the worker pool, or changing a voice prompt or limit."
+description: "Builds, wires and changes the voice channel of mgamadeus/ddd-agents: the owner talks to the agent in the application's window (WebRTC), the agent rings the owner's open clients. Covers the switch in agentVoice.php, the WebSocket library (canVoiceRunHere), the call and its store port (callStore), call admission (right useVoice, daily cap, budget gate, longest call), the session worker (transcripts, delegation, booked seconds, stops), the provider seam with the GPT-Live adapter, the routes trait and its error codes, the ring message agent.voice.ring, the admin list of calls, the tools startVoiceCall, endVoiceCall, getVoiceCalls with the skill Agent.Voice, the stale-call sweep of app:agent:reap, the web entries voice and voice/admin. Use when adopting voice, adding a provider adapter or a second medium, a call does not start or ring, open answers 403, 409, 410 or 502 provider_unavailable (insufficient_quota), a call never ends or is not booked, sizing the worker pool, or changing a voice prompt or limit."
 metadata:
   author: mgamadeus
-  version: "0.1.0"
+  version: "0.1.1"
   module: mgamadeus/ddd-agents
 ---
 
@@ -97,7 +97,7 @@ written messages to the owner. An application that has them keeps them and binds
 | Start and ring | `AgentVoiceCallStartsService` (`startVoiceCall()`, `startRing()`, `resolveCallRoute()`, `getRingTargetNames()`), `AgentVoiceRingService` (answer token, `answerRing()`, `declineRing()`, `expireOverdueRingsOfAccount()`), `AgentVoiceRealtimeMessageTypeProviderService` (`agent.voice.ring`), `AgentVoiceRingDeadlineMessage` and its handler; the ring's document `AgentVoiceRingPayload` with `AgentVoiceRingCallerContext` |
 | Provider | seam `RealtimeVoiceProviderAdapter` (`forCall()`, registry `provider.adapters`), `OpenAILiveVoiceProviderAdapter` |
 | Briefing | `AgentVoiceSessionContextsService`, `AgentVoiceSessionContext`, `AgentVoiceSettings`, prompt names `AgentVoiceAIPromptNames`, texts through `AgentVoicePromptText::forName()` |
-| Session worker | `AgentLiveVoiceSessionsService` (`attachToCallSession()`), `VoiceLiveSessionAttachMessage` and its handler — both in a `SessionWorker` folder, the gated part; `AgentCallTasksService` with `AgentCallTaskStart` and `AgentCallTaskOutcome`; `AgentVoiceTaskProgressSchedule`; transports `AgentVoiceMessengerTransports` |
+| Session worker | `AgentLiveVoiceSessionsService` (`attachToCallSession()`), `VoiceLiveSessionAttachMessage` and its handler — both in a `SessionWorker/` folder (namespaces `DDD\Domain\AI\Services\Voice\SessionWorker`, `DDD\Domain\AI\MessageHandlers\Voice\SessionWorker`), the gated part; `AgentCallTasksService` with `AgentCallTaskStart` and `AgentCallTaskOutcome`; `AgentVoiceTaskProgressSchedule`; transports `AgentVoiceMessengerTransports` |
 | Core's call questions | `AgentVoiceChannelProviderService` (the tagged `AgentVoiceChannelProvider`; available while voice can run) |
 | Routes | `AgentVoiceSessionsTrait` with its DTOs; builders `buildVoiceSessionOpenedResponse()`, `buildVoiceCallRingingResponse()` |
 | Admin | `AdminAgentVoiceCallsTrait` (hooks `findAccountIdsOfListableVoiceCalls()`, `throwForbiddenUnlessVoiceCallsAccessAllowed()`, `findBookedCostsOfVoiceCall()`) |
@@ -114,7 +114,7 @@ written messages to the owner. An application that has them keeps them and binds
 | 404 | `call_not_found`, `conversation_not_found` | not there, or not the account's |
 | 409 | `call_already_running`, `already_answered` | one call per account; another client won the ring |
 | 410 | `ring_expired` | the ring deadline passed |
-| 502 | `provider_unavailable` | the provider did not create the session; the call is ended `FAILED` |
+| 502 | `provider_unavailable` | the provider did not create the session; the call is ended `FAILED`; the ERROR log line names why (an OpenAI error reads `type=… code=… param=… message=…`) (a missing key, `insufficient_quota` with code `credit_balance_exhausted` in an HTTP 429 = no credit on the provider account, …: routes reference) |
 
 A running call that is refused is told first: a used-up budget or daily limit is named, any other refusal — also
 `maximum_call_seconds_reached`, the call that has lasted `limits.maximumCallSeconds` — ends without a reason
@@ -130,7 +130,7 @@ refusal's end reason (`LIMIT_REACHED` for every refusal the package ships).
 | Switch voice on in an application: the library, the config, the table, the controller, the transports, the right, the price | [adopting voice](references/adopting-voice.md) |
 | Voice is switched on and nothing is offered; the installation check reports `voiceChannel`; the right `useVoice` is held by nobody | [adopting voice](references/adopting-voice.md) |
 | Which config key does what; a limit or the language changes | [adopting voice](references/adopting-voice.md) |
-| Declare `open` and `ring`; a route answers 403, 409, 410 or 502; the ring does not arrive, `ring` answers `no_registered_devices`, a client that only polls is not rung or keeps ringing; build the client (entries, texts, styles, optional peers) | [routes, ring, tools and admin](references/routes-ring-tools-and-admin.md) |
+| Declare `open` and `ring`; a route answers 403, 409, 410 or 502 (what the log says about `provider_unavailable`); the ring does not arrive, `ring` answers `no_registered_devices`, a client that only polls is not rung or keeps ringing; build the client (entries, texts, styles, optional peers) | [routes, ring, tools and admin](references/routes-ring-tools-and-admin.md) |
 | The agent should call the owner; the tools and the skill; the admin list of calls and its costs | [routes, ring, tools and admin](references/routes-ring-tools-and-admin.md) |
 | Voice samples for a voice picker: `app:agent:voice-samples:generate`, the sample route, the ▶ button, a sample session answers 403 or stops early | [routes, ring, tools and admin](references/routes-ring-tools-and-admin.md) |
 | Size the worker pool; a deploy cuts calls; a call stays running after its worker died; seconds are not booked | [call life and the session worker](references/call-life-and-session-worker.md) |

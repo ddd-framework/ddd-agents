@@ -338,6 +338,19 @@
       ]
     },
     {
+      "key": "%clock% min",
+      "defaultText": "%clock% min",
+      "placeholders": [
+        "clock"
+      ],
+      "contexts": [
+        "voice-call-length"
+      ],
+      "usedIn": [
+        "src/chat/ConversationMessageList/message-times.ts"
+      ]
+    },
+    {
       "key": "%conversion% of the previous stage",
       "defaultText": "%conversion% of the previous stage",
       "placeholders": [
@@ -437,6 +450,17 @@
       ]
     },
     {
+      "key": "%count% do not apply",
+      "defaultText": "%count% do not apply",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
       "key": "%count% done",
       "defaultText": "%count% done",
       "placeholders": [
@@ -444,7 +468,8 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/chat/trace/SubAgentStepGroup.tsx"
+        "src/chat/trace/SubAgentStepGroup.tsx",
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -586,6 +611,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/StepKindDetails.tsx"
+      ]
+    },
+    {
+      "key": "%count% open",
+      "defaultText": "%count% open",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -738,6 +774,20 @@
       ]
     },
     {
+      "key": "%count% subtasks",
+      "defaultText": "%count% subtasks",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "plan-subtasks-one",
+        "plan-subtasks-other"
+      ],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
       "key": "%count% thousand",
       "defaultText": "%count% thousand",
       "placeholders": [
@@ -878,6 +928,18 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
+      "key": "%done% of %total% steps",
+      "defaultText": "%done% of %total% steps",
+      "placeholders": [
+        "done",
+        "total"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -1886,6 +1948,15 @@
       ]
     },
     {
+      "key": "Added by the agent",
+      "defaultText": "Added by the agent",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
       "key": "Added to your message",
       "defaultText": "Added to your message",
       "placeholders": [],
@@ -2072,6 +2143,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionsPanel.tsx"
+      ]
+    },
+    {
+      "key": "Already done at the start",
+      "defaultText": "Already done at the start",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -2690,6 +2770,7 @@
         "plan-item-state"
       ],
       "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx",
         "src/chat/trace/TaskPlanPane.tsx"
       ]
     },
@@ -2947,6 +3028,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/quality/AgentQualityScreen.tsx"
+      ]
+    },
+    {
+      "key": "Can be tried again",
+      "defaultText": "Can be tried again",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -3316,6 +3406,7 @@
       "usedIn": [
         "src/admin/blocks/DetailModal.tsx",
         "src/admin/quality/SaveAsEvalCaseDialog.tsx",
+        "src/chat/trace/TaskPlanDrawer.tsx",
         "src/voice/AgentVoiceCallBand/AgentVoiceCallBand.tsx",
         "src/widgets/ImageGalleryConversationWidget/ImageGallery.tsx"
       ]
@@ -3337,6 +3428,24 @@
       "contexts": [],
       "usedIn": [
         "src/kit/components/map/ComposedMapView.tsx"
+      ]
+    },
+    {
+      "key": "Closed by",
+      "defaultText": "Closed by",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Closes itself",
+      "defaultText": "Closes itself",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -4336,8 +4445,18 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveSearchFilters.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx",
+        "src/chat/trace/TaskPlanDrawer.tsx",
         "src/voice/admin/AgentVoiceCallDetailScreen/AgentVoiceCallDetailScreen.tsx",
         "src/voice/admin/AgentVoiceCallsScreen/AgentVoiceCallsScreen.tsx"
+      ]
+    },
+    {
+      "key": "Criterion",
+      "defaultText": "Criterion",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -4409,6 +4528,15 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/CustomVisualizationConversationWidget/CustomVisualizationWidget/CustomVisualizationFrame.tsx"
+      ]
+    },
+    {
+      "key": "Customer step",
+      "defaultText": "Customer step",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -4484,7 +4612,8 @@
         "agent-conversation-switch"
       ],
       "usedIn": [
-        "src/admin/conversations/DebugSwitchBar.tsx"
+        "src/admin/conversations/DebugSwitchBar.tsx",
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -4741,7 +4870,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/blocks/DetailModal.tsx"
+        "src/admin/blocks/DetailModal.tsx",
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -4866,6 +4996,7 @@
         "plan-item-state"
       ],
       "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx",
         "src/chat/trace/TaskPlanPane.tsx"
       ]
     },
@@ -4902,7 +5033,7 @@
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx",
         "src/admin/conversations/inspect-format.ts",
         "src/admin/schedules/agent-schedules-format.ts",
-        "src/chat/trace/TaskPlanPane.tsx",
+        "src/chat/trace/TaskPlanDrawer.tsx",
         "src/chat/trace/TaskPlanRow.tsx",
         "src/chat/trace/trace-parts.tsx",
         "src/widgets/WritingDraftConversationWidget/WritingDraftWidget/WritingDraftWidget.tsx"
@@ -4915,6 +5046,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "Done when",
+      "defaultText": "Done when",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -5607,6 +5747,15 @@
       ]
     },
     {
+      "key": "Fields",
+      "defaultText": "Fields",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
       "key": "Fields of the widget",
       "defaultText": "Fields of the widget",
       "placeholders": [],
@@ -5685,7 +5834,9 @@
       ],
       "usedIn": [
         "src/admin/schedules/agent-schedules-format.ts",
-        "src/admin/skills/SkillPurposesPanel.tsx"
+        "src/admin/skills/SkillPurposesPanel.tsx",
+        "src/chat/trace/TaskPlanDrawer.tsx",
+        "src/chat/trace/TaskPlanPane.tsx"
       ]
     },
     {
@@ -5779,6 +5930,15 @@
       ],
       "usedIn": [
         "src/admin/quality/SaveAsEvalCaseDialog.tsx"
+      ]
+    },
+    {
+      "key": "Fold the subtasks",
+      "defaultText": "Fold the subtasks",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanPane.tsx"
       ]
     },
     {
@@ -6315,6 +6475,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx",
+        "src/chat/trace/TaskPlanPane.tsx",
         "src/chat/trace/TaskPlanRow.tsx"
       ]
     },
@@ -6391,6 +6553,15 @@
       "usedIn": [
         "src/admin/control-panel/StatisticsTab.tsx",
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "Instruction to the agent",
+      "defaultText": "Instruction to the agent",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -6590,6 +6761,15 @@
       ],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
+      ]
+    },
+    {
+      "key": "Last changed",
+      "defaultText": "Last changed",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -7037,6 +7217,15 @@
       "usedIn": [
         "src/admin/control-panel/SettingsTab.tsx",
         "src/chat/trace/trace-format.ts"
+      ]
+    },
+    {
+      "key": "Made by the agent",
+      "defaultText": "Made by the agent",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -7612,6 +7801,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/schedules/AgentSchedulesPanel.tsx"
+      ]
+    },
+    {
+      "key": "Next step",
+      "defaultText": "Next step",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -8555,8 +8753,17 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/chat/trace/TaskPlanPane.tsx",
+        "src/chat/trace/TaskPlanDrawer.tsx",
         "src/chat/trace/TaskPlanRow.tsx"
+      ]
+    },
+    {
+      "key": "Not started yet.",
+      "defaultText": "Not started yet.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -8615,6 +8822,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ContextPanel.tsx"
+      ]
+    },
+    {
+      "key": "Now",
+      "defaultText": "Now",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -9038,10 +9254,21 @@
       "defaultText": "Origin",
       "placeholders": [],
       "contexts": [
-        "agent-conversation-filter"
+        "agent-conversation-filter",
+        "task-plan-origin"
       ],
       "usedIn": [
-        "src/admin/conversations/AgentConversationsScreen.tsx"
+        "src/admin/conversations/AgentConversationsScreen.tsx",
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Origin and times",
+      "defaultText": "Origin and times",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -9220,6 +9447,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
+      "key": "Parent step",
+      "defaultText": "Parent step",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -9504,6 +9740,7 @@
       ],
       "usedIn": [
         "src/admin/conversations/StepDetailDialog.tsx",
+        "src/chat/trace/TaskPlanDrawer.tsx",
         "src/chat/trace/TaskPlanPane.tsx",
         "src/chat/trace/TaskPlanRow.tsx"
       ]
@@ -9515,6 +9752,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "Plan details",
+      "defaultText": "Plan details",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanPane.tsx"
       ]
     },
     {
@@ -9750,6 +9996,15 @@
       "usedIn": [
         "src/kit/components/media/ImageGroup.composed.tsx",
         "src/widgets/ImageGalleryConversationWidget/ImageGallery.tsx"
+      ]
+    },
+    {
+      "key": "Previous step",
+      "defaultText": "Previous step",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -10127,6 +10382,15 @@
       ]
     },
     {
+      "key": "Reason",
+      "defaultText": "Reason",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
       "key": "Reasoning effort",
       "defaultText": "Reasoning effort",
       "placeholders": [],
@@ -10313,6 +10577,15 @@
       ],
       "usedIn": [
         "src/admin/quality/agent-quality-format.ts"
+      ]
+    },
+    {
+      "key": "Rejected plan changes",
+      "defaultText": "Rejected plan changes",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -10644,6 +10917,7 @@
         "src/admin/conversations/ConversationActions.tsx",
         "src/admin/conversations/DelegationPanel.tsx",
         "src/chat/trace/SubAgentStepGroup.tsx",
+        "src/chat/trace/TaskPlanDrawer.tsx",
         "src/chat/trace/ToolStepDetail.tsx"
       ]
     },
@@ -11371,6 +11645,27 @@
       ]
     },
     {
+      "key": "Seeded from the purpose",
+      "defaultText": "Seeded from the purpose",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Seeded from the purpose: %seeded% of %total% items",
+      "defaultText": "Seeded from the purpose: %seeded% of %total% items",
+      "placeholders": [
+        "seeded",
+        "total"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
       "key": "Segment of the conversations",
       "defaultText": "Segment of the conversations",
       "placeholders": [],
@@ -11927,7 +12222,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/chat/trace/TaskPlanPane.tsx"
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -11937,6 +12232,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/ConversationTurnTrace.tsx"
+      ]
+    },
+    {
+      "key": "Show the subtasks",
+      "defaultText": "Show the subtasks",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanPane.tsx"
       ]
     },
     {
@@ -12530,7 +12834,8 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionsPanel.tsx",
-        "src/admin/conversations/StepDetailDialog.tsx"
+        "src/admin/conversations/StepDetailDialog.tsx",
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -12563,12 +12868,32 @@
       ]
     },
     {
+      "key": "Step %number%",
+      "defaultText": "Step %number%",
+      "placeholders": [
+        "number"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
       "key": "Step details",
       "defaultText": "Step details",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ConversationTurns.tsx"
+      ]
+    },
+    {
+      "key": "Steps",
+      "defaultText": "Steps",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -12923,6 +13248,15 @@
       ]
     },
     {
+      "key": "Subtasks",
+      "defaultText": "Subtasks",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
       "key": "Suggestion",
       "defaultText": "Suggestion",
       "placeholders": [],
@@ -13232,6 +13566,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
+      "key": "The agent works on this step now.",
+      "defaultText": "The agent works on this step now.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -15365,6 +15708,15 @@
       ]
     },
     {
+      "key": "Times and origin",
+      "defaultText": "Times and origin",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
       "key": "Timing",
       "defaultText": "Timing",
       "placeholders": [],
@@ -15431,7 +15783,8 @@
         "agent-conversation-period"
       ],
       "usedIn": [
-        "src/admin/conversations/AgentConversationsScreen.tsx"
+        "src/admin/conversations/AgentConversationsScreen.tsx",
+        "src/chat/ConversationMessageList/message-times.ts"
       ]
     },
     {
@@ -15965,7 +16318,20 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ConversationTurns.tsx",
-        "src/admin/conversations/StepDetailDialog.tsx"
+        "src/admin/conversations/StepDetailDialog.tsx",
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Turn %number% · %time%",
+      "defaultText": "Turn %number% · %time%",
+      "placeholders": [
+        "number",
+        "time"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -16607,6 +16973,16 @@
       ]
     },
     {
+      "key": "Waits for you",
+      "defaultText": "Waits for you",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx",
+        "src/chat/trace/TaskPlanPane.tsx"
+      ]
+    },
+    {
       "key": "Web search",
       "defaultText": "Web search",
       "placeholders": [],
@@ -16926,6 +17302,15 @@
       ]
     },
     {
+      "key": "Why it does not apply",
+      "defaultText": "Why it does not apply",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
       "key": "Widget",
       "defaultText": "Widget",
       "placeholders": [],
@@ -17090,6 +17475,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/control-panel/StatisticsTab.tsx"
+      ]
+    },
+    {
+      "key": "Work plan",
+      "defaultText": "Work plan",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -17305,6 +17699,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/ConsentRequestCard.tsx"
+      ]
+    },
+    {
+      "key": "Yesterday",
+      "defaultText": "Yesterday",
+      "placeholders": [],
+      "contexts": [
+        "chat-day"
+      ],
+      "usedIn": [
+        "src/chat/ConversationMessageList/message-times.ts"
       ]
     },
     {
@@ -18074,6 +18479,15 @@
       ]
     },
     {
+      "key": "every subtask is done or does not apply. The step then closes itself.",
+      "defaultText": "every subtask is done or does not apply. The step then closes itself.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
       "key": "execution booked %cost%",
       "defaultText": "execution booked %cost%",
       "placeholders": [
@@ -18143,6 +18557,19 @@
       "usedIn": [
         "src/admin/conversations/step-descriptions.ts",
         "src/chat/trace/StepKindDetails.tsx"
+      ]
+    },
+    {
+      "key": "finished %time%",
+      "defaultText": "finished %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [
+        "chat-turn-end"
+      ],
+      "usedIn": [
+        "src/chat/ConversationMessageList/message-times.ts"
       ]
     },
     {
@@ -18218,6 +18645,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/TerminalBlock.tsx"
+      ]
+    },
+    {
+      "key": "in the trace",
+      "defaultText": "in the trace",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {
@@ -18680,6 +19116,15 @@
       ]
     },
     {
+      "key": "part of",
+      "defaultText": "part of",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
       "key": "payload can only be rebuilt",
       "defaultText": "payload can only be rebuilt",
       "placeholders": [],
@@ -19074,6 +19519,18 @@
       ]
     },
     {
+      "key": "step %current% of %total%",
+      "defaultText": "step %current% of %total%",
+      "placeholders": [
+        "current",
+        "total"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanPane.tsx"
+      ]
+    },
+    {
       "key": "stopped by the owner",
       "defaultText": "stopped by the owner",
       "placeholders": [],
@@ -19141,6 +19598,15 @@
       ]
     },
     {
+      "key": "the agent ticks it off with what it produced.",
+      "defaultText": "the agent ticks it off with what it produced.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
       "key": "the assistant",
       "defaultText": "the assistant",
       "placeholders": [],
@@ -19174,6 +19640,24 @@
       "contexts": [],
       "usedIn": [
         "src/admin/context/SentPayloadPanel.tsx"
+      ]
+    },
+    {
+      "key": "the platform",
+      "defaultText": "the platform",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
+      "key": "the record shows it: a completed call, a widget or a delivered answer. The platform ticks it off, not the agent.",
+      "defaultText": "the record shows it: a completed call, a widget or a delivered answer. The platform ticks it off, not the agent.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
     {

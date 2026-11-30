@@ -11,6 +11,7 @@ import type {
   ConversationTraceEntityReference,
   ConversationTraceFieldChange,
   ConversationTraceLevel,
+  ConversationTraceViewPolicy,
   ConversationTraceLoadedSkill,
   ConversationTraceLoadedSkillTool,
   ConversationTraceMessage,
@@ -28,6 +29,7 @@ import type {
   ConversationTraceSubAgentRun,
   ConversationTraceSubAgentTaskKind,
   ConversationTraceTaskPlanItem,
+  ConversationTraceTaskPlanRejection,
   ConversationTraceTerminal,
   ConversationTraceToolEffect,
   ConversationTraceWidget,
@@ -37,6 +39,7 @@ import type {
   ConversationTurnTraces,
   ConversationTurnTraceTotals,
 } from "../../contract/conversation-trace";
+import { CONVERSATION_TRACE_LEVELS } from "../../contract/conversation-trace";
 import { readWireSetElements } from "./agents-http-mappers";
 import type {
   WireContextComposition,
@@ -59,6 +62,8 @@ import type {
   WireTraceSubAgent,
   WireTraceSubAgentRun,
   WireTraceTaskPlanItem,
+  WireTraceTaskPlanItemDeclaration,
+  WireTraceTaskPlanRejection,
   WireTraceTerminal,
   WireTraceWidget,
   WireTurnTrace,
@@ -70,7 +75,24 @@ import type {
 // The mappers of the trace routes. They are tolerant on purpose: a field the server does not send reads as null (or
 // false, or an empty list), a value outside a vocabulary reads as null, a field the binding does not know is ignored.
 
-const TRACE_LEVELS: readonly ConversationTraceLevel[] = ["STEPS", "DEBUG"];
+const TRACE_LEVELS: readonly ConversationTraceLevel[] = CONVERSATION_TRACE_LEVELS;
+
+/**
+ * The server's `AgentTraceViewPolicy` (`traceViewPolicy` of a conversation or trace read) as the contract's policy;
+ * null when absent or without a known maximum. The default never exceeds the maximum; a policy that allows one level
+ * shows no switch, whatever the wire says.
+ */
+export const mapWireTraceViewPolicy = (wirePolicy: unknown): ConversationTraceViewPolicy | null => {
+  if (wirePolicy === null || typeof wirePolicy !== "object") return null;
+  const fields = wirePolicy as { maxDetailLevel?: unknown; defaultDetailLevel?: unknown; isSwitchShown?: unknown };
+  const maxDetailLevel = readVocabularyValue(TRACE_LEVELS, typeof fields.maxDetailLevel === "string" ? fields.maxDetailLevel : null);
+  if (maxDetailLevel === null) return null;
+  const requestedDefault = readVocabularyValue(TRACE_LEVELS, typeof fields.defaultDetailLevel === "string" ? fields.defaultDetailLevel : null);
+  const defaultDetailLevel =
+    requestedDefault !== null && TRACE_LEVELS.indexOf(requestedDefault) <= TRACE_LEVELS.indexOf(maxDetailLevel) ? requestedDefault : maxDetailLevel;
+  const isSwitchShown = maxDetailLevel !== "RESULT" && fields.isSwitchShown !== false;
+  return { maxDetailLevel, defaultDetailLevel, isSwitchShown };
+};
 const TRACE_WINDOW_MODES: readonly ConversationTraceWindowMode[] = ["NEWEST", "FROM_TURN", "FOLLOW_UP"];
 const STEP_KINDS: readonly ConversationTraceStepKind[] = [
   "THINKING",
@@ -296,7 +318,38 @@ export const mapWireTraceTaskPlanItems = (wireItems: WireTraceStep["taskPlanItem
       depth: readNumberOrNull(wireItem.depth) ?? 0,
       title: readStringOrNull(wireItem.title) ?? "",
       status: readStringOrNull(wireItem.status),
+      shownStatus: readStringOrNull(wireItem.shownStatus),
+      statusNote: readStringOrNull(wireItem.statusNote),
+      requiresUserAction: wireItem.requiresUserAction === true,
+      retryable: wireItem.retryable === true,
+      isSeeded: wireItem.isSeeded === true,
+      isPreResolvedAtSeed: wireItem.isPreResolvedAtSeed === true,
+      closesItself: wireItem.closesItself === true,
+      wasClosedByPlatform: wireItem.wasClosedByPlatform === true,
+      doneCriterion: readStringOrNull(wireItem.doneCriterion),
+      customerProgressStepKey: readStringOrNull(wireItem.customerProgressStepKey),
+      instruction: readStringOrNull(wireItem.instruction),
+      skillNames: readWireSetElements(wireItem.skillNames).filter((name): name is string => typeof name === "string" && name !== ""),
+      declarations: readWireSetElements(wireItem.declarations)
+        .filter(isPlainObject)
+        .map((wireDeclaration: WireTraceTaskPlanItemDeclaration) => ({
+          name: readStringOrNull(wireDeclaration.name) ?? "",
+          kind: readStringOrNull(wireDeclaration.kind) ?? "",
+          value: readStringOrNull(wireDeclaration.value) ?? "",
+        }))
+        .filter((declaration) => declaration.name !== ""),
+      evidenceMessageIndex: readNumberOrNull(wireItem.evidenceMessageIndex),
+      platformResolvedAtMessageIndex: readNumberOrNull(wireItem.platformResolvedAtMessageIndex),
     }));
+
+export const mapWireTraceTaskPlanRejections = (wireRejections: WireTraceStep["taskPlanRejections"]): ConversationTraceTaskPlanRejection[] =>
+  readWireSetElements(wireRejections)
+    .filter(isPlainObject)
+    .map((wireRejection: WireTraceTaskPlanRejection) => ({
+      line: readStringOrNull(wireRejection.line) ?? "",
+      itemKey: readStringOrNull(wireRejection.itemKey),
+    }))
+    .filter((rejection) => rejection.line !== "");
 
 const mapWireTraceLoadedSkill = (wireSkill: WireTraceLoadedSkill): ConversationTraceLoadedSkill => ({
   name: readStringOrNull(wireSkill.name) ?? "",
@@ -500,6 +553,7 @@ export const mapWireTraceStep = (wireStep: WireTraceStep, position: number): Con
     signal: kind === "SIGNAL" ? mapWireTraceSignal(wireStep) : null,
     skillLoad: mapWireTraceSkillLoad(wireStep.skillLoad),
     taskPlanItems: mapWireTraceTaskPlanItems(wireStep.taskPlanItems),
+    taskPlanRejections: mapWireTraceTaskPlanRejections(wireStep.taskPlanRejections),
     taskPlanTitle: readStringOrNull(wireStep.taskPlanTitle),
     taskPlanItemCount: readNumberOrNull(wireStep.taskPlanItemCount),
     taskPlanOpenItemCount: readNumberOrNull(wireStep.taskPlanOpenItemCount),
@@ -640,6 +694,10 @@ export const mapWireTurnTraces = (response: WireTurnTracesResponse | null | unde
     hasNewerTurns: wireTraces.hasNewerTurns === true,
     newestMessageIndex: readNumberOrNull(wireTraces.newestMessageIndex),
     isRunLive: wireTraces.isRunLive === true,
+    // the policy sits beside the traces in the response DTO (or on the traces themselves)
+    traceViewPolicy: mapWireTraceViewPolicy(
+      (response as Record<string, unknown> | null | undefined)?.traceViewPolicy ?? (wireTraces as Record<string, unknown>).traceViewPolicy,
+    ),
   };
 };
 

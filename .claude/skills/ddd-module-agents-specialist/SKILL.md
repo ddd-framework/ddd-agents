@@ -1,9 +1,9 @@
 ---
 name: ddd-module-agents-specialist
-description: "Installs, wires and runs the agent of mgamadeus/ddd-agents in a DDD host and routes to the nine agent topic skills. Covers the installation checklist, chat controller traits, the agent space (agentSpaceId, account level, its host entity), same-path overrides, entitlements, listeners, the config files, host wording, persona and egress, the six Messenger transports, the usage envelope middleware, workers and stop grace, the package's console commands (schedules, purges, diagnosis, chat replay, evaluation), the installation check app:agent:check-installation, host duties, the cron list, table names, persisted class names, the package suite, source ownership. Use when adding the agent to an application, checking an installation after an update, wiring agent transports or workers, schedules never fire, a crashed turn never answers, agent event tables grow, overriding an agent service, naming agent tables, or asking which agent skill explains a file."
+description: "Installs, wires and runs the agent of mgamadeus/ddd-agents in a DDD host and routes to the nine agent topic skills. Covers the installation checklist, chat controller traits, the admin endpoint traits and ./admin screens (control panel, runtime settings, inspect, quality, schedules, skill catalog load sources, connections, reconnect deep link; access hooks refuse by default), the agent space, same-path overrides, entitlements, listeners, config files, wording and persona, the Messenger transports, the envelope middleware, workers, the console commands (schedules, purges, diagnosis, replay, evaluation, connections sweep), app:agent:check-installation, host duties, the cron list, table names, persisted names, source ownership. Use when adding the agent to an application, mounting an agent admin screen, an admin route answers 403, checking an installation after an update, wiring transports or workers, schedules never fire, a crashed turn never answers, event tables grow, or asking which skill explains a file."
 metadata:
   author: mgamadeus
-  version: "0.2.0"
+  version: "0.3.0"
   module: mgamadeus/ddd-agents
 ---
 
@@ -130,6 +130,13 @@ class AgentConversationsController extends HttpController
 }
 ```
 
+`DELETE /conversations/{id}` (`AgentConversationWritesTrait::deleteVisibleConversation()`) is the owner's **soft
+delete**: `AIConversationsService::deleteByOwner()` stamps `AIConversation::$deletedAt` and clears `agentTurnOwedAt`;
+404 for an unknown, foreign or already deleted conversation, 400 while the run is in flight (`getRunState()->isNonTerminal()`:
+RUNNING, AWAITING_DELEGATES, QUEUED). The rows (messages, trace, tool calls, memories) stay until a purge;
+`AIConversationsService::delete()` keeps its hard delete for evals, purges and account deletion. The column
+`AIConversations.deletedAt` must exist before the code that maps it runs.
+
 Besides this controller: an authentication subscriber that calls `AuthService::setAccount()`, the transport block,
 the two middlewares, the host commands the package does not ship and the cron list. The reference kernel (`examples/reference-kernel`) is a
 complete host without spaces that runs only inside the package (its bootstrap loads the package's test autoloader);
@@ -172,6 +179,8 @@ closes it).
 | Which console commands the package ships and which need a cron line | section "Console commands the package ships" below |
 | Adapt a package command by its override points; register the cron list | [host-duties.md](references/host-duties.md), `templates/crons.sh` |
 | Model "what the agent works for": spaces, account level, starting a conversation for a space, tools that name a space | [agent-space.md](references/agent-space.md) |
+| Mount the admin screens: control panel, runtime settings, inspect and drive, quality, schedules, skill catalog and its load sources, connections; the `./admin` web entry; an admin route answers 403; a runtime setting has no effect; the reconnect deep link | [admin-views.md](references/admin-views.md) |
+| Look up one export of `@mgamadeus/ddd-agents/admin` (screen, component, hook, API factory, helper, constant, wire type) by admin area | [admin-exports.md](references/admin-exports.md) |
 | Missing agent tables, wrong table names, a table prefix, a renamed persisted class | [tables-and-persisted-names.md](references/tables-and-persisted-names.md) |
 | Build the first tool, skill, purpose and widget | [first-capability-end-to-end.md](references/first-capability-end-to-end.md) |
 | Start a purposed conversation, with or without an agent space | [first-capability-end-to-end.md](references/first-capability-end-to-end.md) |
@@ -216,6 +225,10 @@ with the same name.
 | `app:agent:backfill-conversation-environment` | stamps conversations without an environment with one (`--environment`) | no (once) | yes (`--dryRun` counts) |
 | `app:agent:execute-tool-call` | hidden: executes one persisted tool call in a child process and writes its outcome into the call row | no; the turn worker starts it when the host declares `consoleScript` | yes |
 | `app:agent:diagnose` | reconstructs the resume decision of one conversation; `--drive` drives one turn in the console, `--retry` retries a FAILED run | no | no (`--drive`, `--retry` write) |
+| `app:agent:connections:sweep` | polls the mailboxes of active mail triggers and starts their runs, expires open approval requests past their expiry; does nothing while AgentConnections is off | every few minutes, while AgentConnections is on | yes |
+| `app:agent:connections:slack-socket-mode` | receives Slack events by Socket Mode (local and dev only) and dispatches them like the Events API route; `--maximumMinutes` | no (a long-running process) | yes |
+| `app:agent:connections:seed-fake` | creates or finds a FAKE connection of an account for evaluations (`--accountId`, `--name`, `--level`, `--connectionId`, `--driveRoots`); refused in production | no | yes |
+| `app:agent:connections:answer-approval` | answers an open approval request (`--id`, `--answer` APPROVE or REJECT, `--accountId`) the way a person does; only in the environments `dev` and `test` | no | yes |
 | `app:agent:check-installation` | checks the installation: bindings, unbound package skills, rights held by nobody, skill rights, skill-only rights, rights declared outside packages, tool overlays, missing tables, renamed config keys, package command names and the class each runs, the skill lint, pending renames, added checks; `AgentInstallationCheckTestCase` runs it in the host's suite; `--format=json`; exit 1 on a BLOCKING finding ([references/installation-check.md](references/installation-check.md)) | no; after every update and in CI | no |
 | `app:agent:validate-conversation` | checks the integrity of stored conversations; exit 1 on a violation | no | no |
 | `app:agent:cache-diff` | per model call: where the request first differs from the previous one, the cache credit, the cause | no | no |

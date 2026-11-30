@@ -1,0 +1,202 @@
+# Agent.Files and connected drives
+
+**Reader:** host developer, and the maintainer of a file store module (e.g. a cloud drive)
+
+Contents: [the two tool packages](#the-two-tool-packages) · [the ports a store implements](#the-ports-a-store-implements) ·
+[references and bare provider ids](#references-and-bare-provider-ids) · [findFiles](#findfiles) ·
+[reading documents](#reading-documents-readdocument-readdocuments-viewdocumentpages) · [copyFiles](#copyfiles) ·
+[writes on a connected drive](#writes-on-a-connected-drive-renamefile-moveitem-trashdriveitem-createfile) ·
+[listeners](#listeners-a-store-registers) · [drive roots of a connection](#drive-roots-of-a-connection) ·
+[connections for a list](#connections-for-a-list-or-for-a-read) · [sheet ranges](#sheet-ranges) · [traps](#traps)
+
+## The two tool packages
+
+| Skill (package id, class) | Tools | What it is |
+|---|---|---|
+| `Agent.Files` (`agent.files`, `AgentFilesMCPPackage`) | `findFiles`, `listFiles`, `readDocument`, `readDocuments`, `viewDocumentPages`, `viewImages`, `copyFiles`, `showFiles` | the base of the file area: every place at once (own drive, mounted spaces, connected drives, file sources); available as soon as a drive store or a file source is installed (`isAvailable()`) |
+| `Agent.Connections.Files` (`agent.connections.files`, `AgentConnectionsFilesMCPPackage`) | `createFile`, `renameFile`, `moveItem`, `trashDriveItem` | the writes on a connected drive no base tool covers, each through the connection gate |
+| `Agent.Connections.Documents` (`agent.connections.documents`, `AgentConnectionsDocumentsMCPPackage`) | `readGoogleDoc`, `editGoogleDoc`, `describeSpreadsheet`, `readSheetRange`, `updateSheetRange`, `appendSheetRows`, `readSlides`, `editSlides`, `listGoogleComments`, `commentOnGoogleFile`, `replyToGoogleComment`, `resolveGoogleComment`, `createGoogleDocument` | native Google documents read structured or edited |
+
+Both connection packages are sub-skills of the root `Agent.Connections.Overview` (with Mail, Calendar, Contacts and
+Chat; `config/app/AI/Skills/Agent/Connections/`). The package skill `Agent.Files` names
+`baseSubSkillCandidateNames: [Agent.Connections.Documents, Agent.Connections.Files]`: once it is loaded (preloaded,
+loaded earlier or by the chat model) its candidate pass may preload those two sub-skills with their root
+(skills-and-purposes skill). The base tools never read a connected drive's file
+with the sandbox: the sandbox does not reach a connected drive.
+
+## The ports a store implements
+
+All in `DDD\Domain\AI\Services\Drives`, collected by their tag (autoconfigured); `AgentDriveStoresService` asks them.
+
+| Port | Tag | Required | What the tools get from it |
+|---|---|---|---|
+| `AgentDriveStore` | `ai.agent_drive_store` | yes | mounts of a call, `listDriveFiles()`, `findDriveFiles()`, `saveDriveFiles()`, `findFileCards()` |
+| `AgentDriveFileFinder` | `ai.agent_drive_file_finder` | for `findFiles` | one page of hits in one mount (`searchesMount()`, `findFiles()`); a store without it is left out of the search and named |
+| `AgentDriveFileContentReader` | (on the store) | for the read tools | `readDriveFileContent()`: the bytes of a released version through the backend, under the call's rights |
+| `AgentDriveSavePrecheck` | `ai.agent_drive_save_precheck` | no | the sources a copy would refuse anyway, before the consent question |
+| `AgentDriveReferenceResolver` | `ai.agent_drive_reference_resolver` | for a reference form | `getReferencePrefix()` (`external/`), `findMountOfReference()`: the mount of the call that holds `<prefix><id>` |
+| `AgentConnectionItemReferenceResolver` | (on the resolver) | for connected drives | `resolveConnectionItemReference()`: connection and provider item of a reference, so the connection tools take `external/<id>` as `itemId` |
+| `AgentConnectionProviderItemResolver` | (on the resolver) | no | `findConnectionItemsOfProviderItem()`: which connected drives of the call know a bare provider id |
+| `AgentDriveTransferTarget` | (on the store) | for gated targets | `handlesTransferInto()`, `transferIntoMount()`: a read-only mount whose writes a gate decides takes the WHOLE copy plan as one step behind one approval |
+
+The prefix of a reference resolver is reserved: a path of the own drive never starts with it, and a reference is never
+a registered file source.
+
+## References and bare provider ids
+
+Every file tool takes a path of the own drive, `drivespaces/<name>/…`, `drive/<id>`, a file source reference
+(`<source>/<id>`) or a resolver's reference (`external/<id>`). A reference survives a rename, a path does not; the
+answers of `findFiles` and `listFiles` print references for that reason.
+
+The connection tools resolve their `itemId` in `AgentConnectionsDriveToolsTrait::resolveItemReference()`:
+
+1. digits only → `external/<digits>` (a provider id is never digits only);
+2. a reference or a `drivespaces/…` path → `AgentDriveStoresService::resolveConnectionItemReference()`; the reference
+   names the connection, a different `connection` argument yields to it; unknown → refused with the two accepted forms;
+3. anything else is a bare provider id (`1ShE…`): without `connection`, `resolveConnectionOfProviderItem()` asks every
+   `AgentConnectionProviderItemResolver`. One connected drive knows it → its connection is taken; several →
+   `AgentConnectionRefusedException` naming each reference (`AgentConnectionItemReferences::describeReferences()`);
+   none → the normal connection choice (the default, or the only one).
+
+## findFiles
+
+`AgentDriveFindService` asks each mount's finder in the order of the mounts (own drive first), merges the hits under
+the place line of their mount (`AgentDrivePlaceLine`: drive, root, connection, account), stops at the limit and carries
+one continuation for every place that has more. A place without a finder, a filter a store could not apply and a
+refused place are named in the answer, never dropped.
+
+Request (`AgentDriveFilesFindRequestDto`): `query`, `in` (a mount or folder), `kinds`, `changedSince`, `changedUntil`,
+`minSizeBytes`, `maxSizeBytes`, `tags`, `limit`, `continuation`, `readTop`. The search filters of a connected Google
+Drive are `AgentConnectionDriveSearchFilters` (dates and types as `q` operators, size applied to the answer, never
+`orderBy` with a fullText term).
+
+A fruitless search answers with the stop rule in its text: search again ONCE with one word (or `listFiles` the
+folder); if that finds nothing either, the file is not there — say so and stop. Many hits of one type in a connected
+drive carry the batch hint: ONE `readDocuments` with their references, never one read each, never the sandbox
+(`buildBatchReadHint()`; also on `listFiles`).
+
+## Reading documents (readDocument, readDocuments, viewDocumentPages)
+
+`readDocument` reads one document page by page and names the next page. `readDocuments` reads SEVERAL in one call
+(`AgentDriveDocumentsReadRequestDto::$paths`):
+
+- at most `AI.documents` `maxDocumentsPerRead` paths (default 20, `AgentDocumentSettings`); more → 400 that says how to
+  split;
+- each document from page 1, answered as `readDocument` answers it; they share `maxCharactersPerRead`, each gets at
+  least `MIN_CHARACTERS_PER_DOCUMENT` (2 000) characters; the note names `readDocument` with `fromPage` for more of one;
+- a document that cannot be read (not found, refused, provider failure) gets its own failure line and never stops the
+  others;
+- `enabled` false refuses the call (403).
+
+Both are `MCPToolParallelSafe` and `MCPToolReturnsUntrustedContent`. `viewDocumentPages` shows PDF pages as images
+(`MCPToolImageBudget` 12, capped by `pageImages.maxPerCall`). The extraction and its config: SKILL.md, section
+"Documents".
+
+## copyFiles
+
+`AgentFileTransfersService` plans the copy: sources and target resolved, a folder expanded into its files with the
+structure kept, at most `MAXIMUM_INLINE_PARTS` (50) parts and `MAXIMUM_FOLDER_DEPTH` (12); above the cap nothing
+starts and the refusal names the way out. One consent for the whole plan where the target mount is
+`WRITE_WITH_CONSENT` (sources a `AgentDriveSavePrecheck` refuses are never put to the owner); the consent reservation
+is marked used only when a file was saved, else released. The store decides each file (rights, flow rule, revision).
+
+A gated target (a connected drive, `AgentDriveTransferTarget`) asks its own one yes in the connection gate with
+account, connection, drive and target named; the batch runs as the step `STEP_COPY_BATCH`
+(`AgentConnectionDriveStepsService`, at most `MAXIMUM_COPY_PARTS` 50). A source of the SAME connection is copied by
+the provider when the adapter implements `CopyingDriveAgentConnectionAdapter` (no byte passes the server); otherwise
+the bytes are downloaded and uploaded again, opened right before the write by an `AgentConnectionStepContentSource`
+(tag `ai.connections.step_content_source`, a step carries only a `contentReference`).
+
+## Writes on a connected drive (renameFile, moveItem, trashDriveItem, createFile)
+
+All through `runDriveWrite()`: the item is checked against the released roots before the question and again when the
+step runs, then `runOutwardStep()` (level, stage guard, limits, then the owner's consent or an approval request).
+
+| Tool | Effect | Step | Refused when |
+|---|---|---|---|
+| `renameFile` (`itemId`, `newName`) | WRITE, outward | `STEP_RENAME`, operation UPDATE | `newName` empty, over 255 characters or with a slash (a move is `moveItem`) |
+| `moveItem` (`itemId`, `targetFolderId`) | WRITE, outward | `STEP_MOVE`, operation UPDATE | no target; item and folder in different connected drives (copy with `copyFiles` instead); an item into itself; a released root is never moved |
+| `trashDriveItem` (`itemId`) | DELETE, outward | `STEP_TRASH`, operation DELETE | outside the roots |
+| `createFile` | WRITE, outward, `identicalRepeatDoesNewWork` | create | outside the released folders |
+
+Both item and target folder take references or paths. The question names the exact old and new name, or item and
+target folder.
+
+## Listeners a store registers
+
+In `DDD\Domain\AI\Listeners\Connections`, autoconfigured by tag:
+
+| Interface | Tag | Told when |
+|---|---|---|
+| `AgentConnectionDriveItemWrittenListener` | `ai.connections.drive_item_written_listener` | right after the provider accepted a rename, move or trash (`onDriveItemWritten()` with the step kind `STEP_RENAME` / `STEP_MOVE` / `STEP_TRASH`, the provider item id and the item as the provider answered, null for a trash); for a direct step and an approved request alike. A domain that mirrors the drive's tree follows without a provider call |
+| `AgentConnectionDriveRootsChangedListener` | `ai.connections.drive_roots_changed_listener` | a root added, removed, assigned, a release taken back (`afterDriveRootsChanged()`); best-effort, every access is checked again anyway |
+| `AgentConnectionStepContentSource` | `ai.connections.step_content_source` | an upload or content replacement opens the bytes of its `contentReference` |
+
+## Drive roots of a connection
+
+`AgentConnectionDriveRoot` rows (`rootKind`, `status` ACTIVE / UNASSIGNED / REVOKED / LOST, the release way). Only
+ACTIVE roots carry a `FOLDER:` boundary line; an ended root keeps its row and is attached again with `addRoot()`.
+
+- **Ways** (`AgentConnectionDriveReleasesService`): the agent's own identity (items arrive UNASSIGNED until a holder of
+  the system right assigns them), release to the agent (shared with the agent's identity at a chosen role, only where
+  the host allows publishing into the space), a person's own connection (`addRoot()`), a Picker-only connection.
+- **`addRoot()` attaches a folder or a shared drive only** (`ATTACHABLE_ROOT_KINDS`): a whole drive and a single file
+  are refused with `AgentConnectionRefusedException`, the file's refusal names it ("pick the folder that holds it").
+  `KIND_FILE` exists for older rows only.
+- **Rule roots** (`AgentConnectionDriveRootRulesService`, `itemId` null): `ALL_SHARED_DRIVES` (every shared drive the
+  account sees, new ones automatically) and `WHOLE_ACCOUNT` (My Drive plus all of them; only for a connection visible to
+  its owner alone). Resolved through the provider, remembered `RESOLUTION_TTL_SECONDS` (300); a provider failure
+  resolves to nothing (fail closed).
+- **Which spaces use a root:** all the connection is released to, until the root is restricted
+  (`releaseRootToAgentSpace()`, `restrictRootToAgentSpaces()`, `revokeRootRelease()`, `followConnectionSharing()`); the
+  rows are `AgentConnectionDriveRootRelease` (`AgentConnectionDriveRootReleasesService`), what is enforced are the
+  `KIND_FOLDER_AGENT_SPACE` boundary lines.
+
+## Connections for a list or for a read
+
+`AgentConnectionsService::findUsableConnectionsOfAccount()` answers what an account reaches and may read or act on.
+`findListedConnectionsOfAccount()` adds connections in ERROR, for a person's list only (shown with their state and the
+way to connect again; nothing of them is read). A screen lists with the second, a reader or a tool always asks the
+first.
+
+`AgentConnectionDriveItem::$modifiedByName` carries who changed an item last, as the provider names it (Google:
+`lastModifyingUser.displayName`); null when the provider does not say (an anonymous edit, a caller who may not see it).
+
+## Sheet ranges
+
+`AgentConnectionSheetRange::buildA1ComparisonKey()` makes `'Sheet1'!A1:C3`, `Sheet1!A1:C3` and `Sheet1!$a$1:$c$3` one
+key (quotes off, `''` inside one `'`, `$` off, cells upper-cased). It is for comparing ranges only (an adapter that
+matches stored ranges, the FAKE adapter); the provider is sent the range as the agent wrote it.
+
+## Value objects of the file tools and connections
+
+Namespaces `DDD\Domain\AI\Entities\Drives`, `…\Entities\Connections` and `DDD\Domain\AI\Libs\Connections`.
+
+| Class | What |
+|---|---|
+| `AgentDriveFindRequest` | what `findFiles` asks one mount: name words (an external drive also searches content), a folder below which to look, kinds, a change date, a page; one request object for every store's finder |
+| `AgentDriveFindResult` | one mount's answer: hits (paths and references of the call's workspace), the place's identity (drive, connection, account), the store's continuation, the filters it could not apply (named, never dropped) |
+| `AgentDriveFindAnswer` | the merged answer over the mounts of a call (`AgentDriveFindService`) |
+| `AgentDriveFindPlace` | a query word that names exactly one mounted space: the query without it, and that mount as `in` |
+| `AgentDrivePlaceLines` | the identity lines of the searched places of one call, one per mount path |
+| `AgentDrivePaths` | resolved drive paths, in the order added |
+| `AgentFileTransferPlan` | a planned transfer (`AgentFileTransfersService`): the target, every file as a part (folders expanded with their structure), what was refused while planning |
+| `AgentFileTransferPart` / `AgentFileTransferParts` | one file of a transfer: its source and the folder of the target mount it lands in, in planned order |
+| `AgentFileTransferFolder` / `AgentFileTransferFolders` | one target folder with the sources that land in it (one store call), each folder once |
+| `AgentConnectionItemReference` | an item of a connected drive as a tool names it: a reference or provider id, and its connection |
+| `AgentConnectionDriveFolderPaths` | the folders of one batch copy found or made so far: provider id by path below the target folder (`''` = the target) |
+| `AgentConnectionDriveRootReleases` | the set of `AgentConnectionDriveRootRelease` rows |
+| `AgentConnectionDriveRootRuleResolution` / `AgentConnectionDriveRootRuleResolutions` | what an active rule root (`AgentConnectionDriveRoot::RULE_KINDS`) stands for now: the shared drives it covers and, for the whole account, the own drive; one per rule root, as the management view lists them |
+| `AgentConnectionDriveSearchContinuation` | where a search inside the roots goes on: the provider's page token and the position inside that page (hits are filtered by the roots); one opaque token bound to its search |
+| `AgentConnectionStepContent` | the bytes an upload or content replacement sends, opened right before the write from the step's `contentReference` through `AgentConnectionStepContentSource`: a stream, its exact size and its content type |
+
+## Traps
+
+- A tool that must read a connection asks `findUsableConnectionsOfAccount()`; `findListedConnectionsOfAccount()` hands
+  it connections in ERROR.
+- A bare provider id held by two connections is refused, not guessed: the answer names both references.
+- `moveItem` never crosses drives; across drives the agent copies (`copyFiles`) and trashes on its own.
+- A store that keeps a mirror of a connected drive registers `AgentConnectionDriveItemWrittenListener`; without it the
+  mirror serves the old name or folder until its next sync.
+- `readDocuments` shares the character budget: twenty documents get about 2 000 characters each; the rest of one is
+  `readDocument` with `fromPage`.

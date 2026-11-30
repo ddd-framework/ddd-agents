@@ -289,6 +289,46 @@ overflowing horizontally (`box-sizing: border-box`, the split clipped with `over
 thread at the top of the pane (`--agents-chat-top-padding: 24px` on its chat area); a host with a top bar floating over
 the thread sets that variable on `[data-agents-chat-scroll]` or through its own `chatAreaClassName`.
 
+**A host that frames the canvas itself** (its own card, tabs and close control around the `SplitView` side pane) turns
+the package's canvas chrome off with `AgentsEnvironment.canvasLayout` (`AgentsCanvasLayout`; every member optional, the
+defaults are the package's chrome, so a host without the setting sees no change):
+
+| Member | Default | Effect |
+|---|---|---|
+| `showsCloseButton` | `true` | the canvas pane's own "Close canvas" button; `false` leaves closing to the host (a tab's ×). A canvas with `titleBesideCloseButton` keeps its title row; without a title the row is gone |
+| `showsDividerToggle` | `true` | the round canvas toggle on the divider (where the chat enables it) |
+| `showsNarrowReopenControl` | `true` | the "Re-open canvas" control over a narrow chat |
+| `chatColumnMinWidthPx` | `CHAT_COLUMN_MIN_WIDTH_PX` (360) | the narrowest chat beside the canvas: caps the default split (`min(<percent>%, calc(100% - <px>))`) and every pull of the resize handle |
+| `boxedInsetPx` | `CANVAS_BOXED_INSET_PX` (8) | the inset of the boxed side-split canvas (`--agents-canvas-inset`, the handle sits on that edge) |
+| `paneSurface` | `"card"` | `"none"`: the pane paints no surface, radius or padding of its own (the host's card does); its title row keeps a 12 px inset |
+
+**The canvas's name for a host frame.** A canvas body reports a short name with `useCanvasLabel(label)` (from
+`/renderer`; `null` while it loads; taken back on unmount); the chat hands it to the `SplitView` as `sideLabel` (only
+while the canvas is open). A host tab shows the file's name instead of a generic label; the package's default
+`SplitView` ignores it. ddd-clouddrive's file and folder canvases report the node's name.
+
+Trap: the package's class names carry a build hash. Never hide or restyle package chrome through `[class*='agents_…']`
+selectors; use `canvasLayout` (a renamed class silently brings the button back).
+
+**Date and time in the message list (`messageTimes`).** `AgentChat` (through the controller props), `ConversationView`
+and `ConversationMessageList` take `messageTimes`: `null` (default, unchanged), `"turns"` or `"everyMessage"`. Rules
+(pure `buildMessageTimeMarks()` in `message-times.ts`):
+- a day separator (`role="separator"`) before the first row of each calendar day in the owner's zone, with the time
+  ("Today · 09:58") unless a voice call marker opens the day;
+- a time head before a message that starts a turn (`isTurnInitiatorMessage`) more than 20 min
+  (`MESSAGE_TIME_PAUSE_MS`) after the message before it; the agent's steps and run time never cause one, the answer
+  stays with its question; a call marker after a pause is its own head;
+- "finished HH:MM" under the last answer of a turn whose answer came more than 20 min after its start, never while the
+  newest turn runs; `everyMessage` adds a quiet `HH:MM` under each message;
+- every timed row carries `<time dateTime>` with the exact moment (tooltip after 300 ms on hover devices, a tap line on
+  touch, always read by screen readers);
+- a message without `createdAt` (optimistic, or a client that does not send it) gets no marks.
+The moment is `AgentsConversationMessage.createdAt` (server date-time, UTC, from `ChangeHistory.createdTime`;
+`createdDate` is the calendar date only). The package's HTTP client maps `changeHistory.createdTime`; a host client of
+its own maps it too. Formats follow the owner settings (`dateLocale ?? locale`, `timeZone`): `createMessageTimeFormat()`
+/ `useMessageTimeFormat()`. The day separator's text sits in one `span` (`daySeparatorLabel`, design role
+`--agents-day-pill`). Text keys: `Yesterday` (`chat-day`), `finished %time%` (`chat-turn-end`), `Today`.
+
 ## The trace of a turn in the chat (`TurnTrace`)
 
 What the agent did between a message and its answer, as calm rows under the message that started the turn. `AgentChat`
@@ -306,6 +346,14 @@ const TurnTrace = (props: AgentChatTurnTraceProps) => (
 
 Pass one stable component (what changes comes through a context of the host), or every render mounts the traces anew.
 
+- **Who may see which mode** comes from the server: the conversation read (`AgentsConversation.traceViewPolicy`) and
+  every trace read (`ConversationTurnTraces.traceViewPolicy`) carry the `ConversationTraceViewPolicy` of the app's
+  `AgentTraceViewPolicyService` (`maxDetailLevel`, `defaultDetailLevel`, `isSwitchShown`; levels RESULT < STEPS <
+  DEBUG ↔ `summary` / `normal` / `verbose`). Pass `TraceViewModeSwitch` `allowedViewModes =
+  resolveAllowedTraceViewModes(policy, isVerboseAllowed)`: one mode or none renders no switch; show
+  `clampTraceViewMode(choice, allowed)`. `isVerboseAllowed` is deprecated and only the fallback while a read carries no
+  policy. The server holds the lock (a read above the maximum is lowered, RESULT answers no steps); a host binding of
+  its own reads the field with `mapWireTraceViewPolicy` (`/client`).
 - **View modes** (`TraceViewMode`, switched with `TraceViewModeSwitch`; the host stores the choice). `summary`: one
   line "12 steps · 48 s" that opens the steps. `normal`: the steps folded, each with its narrated line; a row opens to
   its terminal, its file edits and its plain facts (tool, effect, state, time). `verbose` (only with `isDebugAllowed`,
@@ -596,3 +644,24 @@ so) and `foldEqualLines`.
   a host whose CTA colour is light in dark mode sets it dark there.
 - `--agents-fg-on-accent` is the text on an accent fill (white in light, dark in dark mode); `--agents-fg-on-dark` stays
   white for text over a dark scrim.
+- `--agents-view-modes-track` is the rail of the view mode switch (`TraceViewModeSwitch`); unset it is a 6 % tint of
+  `--agents-fg`. A host whose neutral controls share one surface colour sets it to that colour.
+- **Design roles** (all optional; unset, each keeps the look the package has without it, so a host sets only the ones
+  its design language needs):
+
+  | Role | What it colours | Unset |
+  |---|---|---|
+  | `--agents-steps-surface`, `--agents-steps-radius`, `--agents-steps-padding` | the steps of a turn in the thread (`TurnTrace`) as a card of their own | flat on the chat |
+  | `--agents-pill-active-bg`, `-fg`, `-shadow`, `-hover-bg` | the strong pill: the shown view mode (Kurz / Normal / Ausführlich) and the Stop button of a running turn | white raised pill; outlined Stop |
+  | `--agents-primary-action-bg`, `-fg`, `-hover-bg` | the primary action (`Button` variant `shimmer`: send, retry, submit) | the shimmer gradient |
+  | `--agents-composer-edge`, `--agents-composer-focus` | the composer's edge (`--ai-border-size` wide) and its edge while typing | `--ai-stroke-color` |
+  | `--agents-card-shadow` | the shadow of a card on the chat (widgets, markers, notices); popovers and tooltips keep theirs | the card shadow |
+  | `--agents-plan-done`, `-done-fg`, `--agents-plan-running`, `--agents-plan-you`, `-you-fg`, `-you-edge` | the task plan's marks, progress segments and the "waits for you" chip | `--agents-fg-cta`, the warning tint |
+  | `--agents-plan-section-running`, `--agents-plan-section-criterion`, `--agents-plan-detail-shadow` | the step drawer of the task plan: the "Running" and "Done when" sections, the drawer's shadow over the tree | the CTA tint, the neutral fill, the drawer shadow |
+  | `--agents-highlight`, `--agents-highlight-edge` | the row a plan item or a search hit jumps to (`data-trace-highlighted`) | an accent tint |
+  | `--agents-font-display`, `--agents-font-display-weight` | titles and big figures: the plan's title, a step's title, the widget text variants `hero`, `headline`, `title`, `gaugeValue` | the chat's face |
+  | `--agents-day-pill`, `-edge`, `-padding`, `-height`, `-gap`, `-mark`, `-mark-display` | the day separator's label as a pill with a small mark | bare text |
+  | `--agents-call-marker`, `-fg`, `-shadow`, `-height`, `-padding`, `-weight`, `-icon-bg`, `-icon-fg`, `-started-bg`, `-started-fg`, `-meta`, `-meta-weight` | the call marker in the thread ("voice call started · 10:12") | the raised surface pill with a state badge |
+
+  A host whose chat sits in a shadowed window sets `--agents-card-shadow` to a hairline (`0 0 0 1px …`): one shadowed
+  layer, the cards inside lift by their edge.

@@ -103,6 +103,7 @@ Sources, recorded on the loaded capability (`LoadedCapability::SOURCE_STRUCTURAL
 | purpose preload | the purpose's `preloadSkillNames` | on the kickoff signal, flag- and right-filtered (`AIConversation::findPermittedSkillNames()`), pinned when `pinPreloadedSkills` is true |
 | initiator binding | the skill's `onlyOnInitiatorTypes` | a call conversation gets its call skill from turn one |
 | base skill | config `AI.baseSkills` (`config/app/AI/baseSkills.php`, replaced whole, package default `[]`) | every turn of every conversation, delegation children included (`preloadBaseSkills()`): on turn one in the first loaded set, later as one load when missing; pinned body AND tools, no catalog line, never a pick of the decision model; gates and the purpose rail hold, so a rail with `allowedLoadSkillNames` must name the base skills it wants |
+| an earlier tool picture in the messages | the skill's `preloadedOnImagePlaceholder` (`Agent.Images`) | loaded with the base skills (`preloadBaseSkills()`) in a turn whose messages hold a picture placeholder; no catalog line, never a pick of the decision model |
 | a widget in the owner's message | the skill's `preloadOnWidgetTypes` | for that turn; the fence `type` is the routing signal |
 | the next plan item | a seed item's `skillNames` | preloaded when the item is the plan's next; may name sub-skills |
 | the decision model | — | root first, then a sub-skill of a loaded root; the decision layer belongs to `ddd-module-agents-decisions-and-guards-specialist` |
@@ -110,12 +111,20 @@ Sources, recorded on the loaded capability (`LoadedCapability::SOURCE_STRUCTURAL
 Only a plan item and the decision model may preload a sub-skill; a base skill is always a root. The lint reports a
 configured base skill that is unbound or a sub-skill, and a package of a base skill that another skill binds too.
 
-A base skill may name sub-skills of other roots in `baseSubSkillCandidateNames` (`Agent.Files`:
-`Agent.Connections.Documents`, `Agent.Connections.Files`). At the turn start, beside the passes of the loaded roots,
-`AgentSkillPreloadDecisionsService::addBaseSkillSubSkillQuestions()` asks one sub-skill question per loaded base skill
-over the candidates whose root is offered and not loaded, built with those roots assumed loaded (the candidates' own
-gates hold). A pick loads root and candidate (`AgentSkillPreloadDecisionQuestion::buildSkillNamesLoadedWithPick()`);
-a candidate whose root is loaded already is left to that root's pass. The hierarchy does not change. The preload decisions are made in
+Any root may name sub-skills of other roots in `baseSubSkillCandidateNames` (`Agent.Files`:
+`Agent.Connections.Documents`, `Agent.Connections.Files`; the name stays from the base skills that introduced it). The
+preload picks ONE root per turn, so without the key a named Google Sheet asked while `Agent.Files` is the pick would
+need an extra `load_skills` step. Once the root is loaded, one candidate question
+(`AgentSkillPreloadDecisionsService::buildSubSkillCandidateQuestion()`, override point) asks over the candidates whose
+root is offered and not loaded, built with those roots assumed loaded (the candidates' own gates hold):
+
+- after the roots pass picked the root and it has no sub-skills of its own (`decideSkillPreloadFollowUp()`, the next pass);
+- at the turn start for a root loaded in an earlier turn, a base skill included, unless the root has a question of its own (`addBaseSkillSubSkillQuestions()`);
+- after the chat model loaded the root itself and it has no sub-skills of its own (`preloadSubSkillsOfSkillsLoadedByTheChatModel()`).
+
+A pick loads root and candidate (`AgentSkillPreloadDecisionQuestion::buildSkillNamesLoadedWithPick()`); a candidate
+whose root is loaded already is left to that root's pass. The hierarchy does not change. A root with sub-skills of its
+own answers over those first. The lint reports a bound candidate of any bound root that is no sub-skill. The preload decisions are made in
 `AgentSkillPreloadDecisionsService`.
 
 ## Delegation children

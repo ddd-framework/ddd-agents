@@ -1,5 +1,137 @@
 # Changelog
 
+## Unreleased
+
+- **Design roles for a host's design language (web).** New optional `--agents-*` roles, each read with today's look as
+  its fallback, so a host that sets none sees no change: the steps of a turn as a card (`--agents-steps-surface`,
+  `-radius`, `-padding`), the strong pill of the view mode switch and of Stop (`--agents-pill-active-bg`, `-fg`,
+  `-shadow`, `-hover-bg`), the primary action of the `shimmer` button (`--agents-primary-action-bg`, `-fg`, `-hover-bg`),
+  the composer's edge and focus edge (`--agents-composer-edge`, `--agents-composer-focus`), the card shadow on the chat
+  (`--agents-card-shadow`, the Sass `$chat-surface-shadow`), the task plan's marks (`--agents-plan-done`, `-done-fg`,
+  `--agents-plan-running`, `--agents-plan-you`, `-you-fg`, `-you-edge`; in the step drawer
+  `--agents-plan-section-running`, `--agents-plan-section-criterion`, `--agents-plan-detail-shadow`; "Done when" is
+  its own section tone `criterion`), the highlight of a jumped-to row
+  (`--agents-highlight`, `-edge`), the display face of titles and figures (`--agents-font-display`, `-weight`) and the
+  day separator as a pill (`--agents-day-pill`, `-edge`, `-padding`, `-height`, `-gap`, `-mark`, `-mark-display`; its
+  label now sits in one `span` of its own) and the call marker (`--agents-call-marker`, `-fg`, `-shadow`, `-height`,
+  `-padding`, `-weight`, `-icon-bg`, `-icon-fg`, `-started-bg`, `-started-fg`, `-meta`, `-meta-weight`). README ›
+  Stylesheet and theme lists them.
+- **Follow-up meta tools join on demand.** `check_delegations`, `message_sub_agent`, `wait_for_sub_agents` join the
+  offer after the conversation's first `delegate`; `set_task_status` and `get_task_plans` after its first task plan (a
+  seeded plan: from the first call). They stay for the conversation, also after a compaction or a cold start
+  (`AIConversation::hasDelegationHistory()` / `hasTaskPlanHistory()` read the stored rows once per conversation object,
+  `AIConversationMessagesService::findCalledToolNamesOfConversation()`). Under append-only loading they join through the
+  history (the `call_tool` block "Tools added now", else an `additional_tools` item), so the cached top-level tools never
+  change for them. New: `AgentMetaToolFollowUps`, `AgentOfferedToolsInputs::$hasTaskPlan`,
+  `AgentPrefixEpoch::$metaToolFollowUpNamesFromTheStart`, option `offersMetaToolFollowUpsFromTheStart` (default false),
+  override points `AIConversation::unlocksMetaToolFollowUps()` and `offersMetaToolFollowUpsFromTheStart()`. A delegation
+  child never gets the delegation follow-ups. `delegate`'s description is shorter (the follow-ups describe themselves;
+  the skill enum rides only the call's own `skill_names`), `set_task_status` carries no tick rules (they stand with the
+  plan in every call).
+- **`wait_for_sub_agents` without wasted calls.** It is offered only on a turn run-end notifications alone opened while
+  another sub-agent runs, also under append-only (it joins through the history there, never on the owner's turn of
+  the `delegate` call; a host offering the delegation follow-ups from the start keeps it from the first call). A call
+  whose other sub-agents ended while it was made is no refusal any more: COMPLETED with
+  `WaitForSubAgentsTool::ALL_ENDED_MEANWHILE_TEXT`, the turn goes on and answers (`isTurnEndAnswer()`); the description
+  names when not to call it.
+- **The widget kit rides the skill `Agent.Widgets`.** The base prompt's `Widgets` section keeps the core (that widgets
+  exist, when a widget beats text, where it comes from) and the widgets written without a skill
+  (`{%DIRECTLY_WRITTEN_WIDGETS%}`, `ComposedViewKitSpec::buildDirectlyWrittenWidgetsSection()`); the `ComposedView` kit and
+  the full presentation rules move to the instructions-only skill `Agent.Widgets` (`AISkill::AGENT_WIDGETS`, bound with
+  `[]`; a host binding re-lists it), whose `{%COMPOSED_VIEW_KIT%}` is filled per model call
+  (`AgentModelInput::fillWidgetKitPlaceholdersOf()`). `findWidgets` loads it when it leaves a composition (override point
+  `AgentToolCallDispatchService::findWidgetKitSkillNameToLoad()`). A host prompt that still carries only
+  `{%COMPOSED_VIEW_KIT%}` keeps kit and direct widgets there.
+- **Sub-skill candidates on every root.** `baseSubSkillCandidateNames` is read on every root, no longer only on a base
+  skill: once the root is loaded (picked by the roots pass and without sub-skills of its own, loaded in an earlier turn,
+  or loaded by the chat model) one candidate question asks over the candidates whose root is offered and not loaded;
+  a pick loads root and candidate. New override point
+  `AgentSkillPreloadDecisionsService::buildSubSkillCandidateQuestion()`; the lint checks the bound candidates of every
+  bound root. `Agent.Files` gets a catalog line of its own (no longer "the base of the file area").
+- **The application decides who sees what of the turn trace.** New override point
+  `AgentTraceViewPolicyService::findPolicyForReader(Account $reader, ?AIConversation $conversation, string $surface)`
+  (surfaces `SURFACE_CHAT`, `SURFACE_INSPECT`) answering the value object `AgentTraceViewPolicy`
+  (`maxDetailLevel`, `defaultDetailLevel`, `isSwitchShown`; `AgentTraceViewPolicy::of($max, $default)` lowers the
+  default to the maximum, an unknown maximum fails closed to RESULT, the switch is hidden when one level is allowed).
+  Package default = the behaviour before: chat STEPS, inspection DEBUG.
+- **Third trace level `RESULT`** (`AgentTraceOptions::DETAIL_LEVEL_RESULT`, order RESULT < STEPS < DEBUG): the answers
+  only, no steps and no step figures (`AgentConversationTraceService::reduceTurnTraceToResult()`); the file changes
+  answer an empty list, the chat's diff of a change 403. `AgentTraceOptions::resolveDetailLevel()` takes a third
+  argument, the default level of a request that names none.
+- **`traceViewPolicy` reaches the client** on `AIConversationGetResponseDto` (the conversation read; null on the write
+  routes), `AIConversationTraceGetResponseDto`, `AdminAgentConversationGetResponseDto` and
+  `AdminAgentConversationTraceGetResponseDto`. Regenerate the web SDK.
+- The hooks `isAgentDebugAllowed()`, `findAllowedTraceDetailLevel()` (`AgentConversationTraceTrait`) and
+  `findInspectTraceDetailLevel()` (`AdminAgentConversationsInspectTrait`) are thin delegations to the service; the routes
+  ask the policy of the conversation they read (`findTraceViewPolicy()`, `findInspectTraceViewPolicy()`). **Migration:**
+  a host that overrode one of the hooks moves the rule into a same-path subclass of `AgentTraceViewPolicyService`. The
+  DEBUG-only reads (context composition, sent payload, tool-call result) now check the level after the conversation is
+  found (an unknown id answers 404 before 403).
+- **Web: the trace view policy on the client.** `ConversationTraceLevel` gains `RESULT`; `ConversationTraceViewPolicy`
+  arrives on `AgentsConversation.traceViewPolicy` (conversation read) and `ConversationTurnTraces.traceViewPolicy`
+  (`mapWireTraceViewPolicy`, exported from `/client`). `TraceViewModeSwitch` takes `allowedViewModes` (one mode or
+  none: no switch); `isVerboseAllowed` is deprecated and only the fallback. Helpers in `/chat`:
+  `resolveAllowedTraceViewModes`, `traceViewModesOfPolicy`, `clampTraceViewMode`, `defaultTraceViewModeOfPolicy`,
+  `traceLevelOfViewMode`, `TRACE_VIEW_MODE_OF_LEVEL`.
+- **Web: a host frames the canvas** (`AgentsEnvironment.canvasLayout`, `AgentsCanvasLayout`): `showsCloseButton`,
+  `showsDividerToggle`, `showsNarrowReopenControl`, `chatColumnMinWidthPx` (caps the default split and every pull),
+  `boxedInsetPx`, `paneSurface: "none"`. Defaults keep the package's chrome. A canvas body names itself with
+  `useCanvasLabel(label)` (`/renderer`); the chat passes it to the `SplitView` as `sideLabel`.
+  `canvasWidthLimits` / `clampCanvasWidth` take the chat minimum as an optional third/fourth argument.
+- **Behavior for every host (chat-timestamps, design-language-e2).** The steps head and the Short chip of a turn name
+  its length only from 30 s on (`MIN_SHOWN_TURN_DURATION_MS`; the verbose view keeps every length); the call marker
+  writes a call's length as `m:ss min` (`0:19 min`, was `19s`; text key `%clock% min`, context `voice-call-length`);
+  the day separator's text sits in one wrapper `span` (`daySeparatorLabel`) of its own. A host that reads or styles
+  these by text or DOM shape checks them.
+- **Date and time in the chat** (web, opt-in). `AgentChat` / `AgentChatController` / `ConversationView` take
+  `messageTimes` (`"turns"` | `"everyMessage"`, default null = no change): a day separator per calendar day in the
+  owner's zone, a time head before a turn that starts more than 20 min after the message before it
+  (`MESSAGE_TIME_PAUSE_MS`; the agent's steps never cause one), "finished HH:MM" under the last answer of a turn longer
+  than 20 min, the exact time as `<time dateTime>` (tooltip on hover, tap line on touch). New
+  `AgentsConversationMessage.createdAt` (the moment, from `changeHistory.createdTime`; `createdDate` stays the date
+  only); the package's HTTP client maps it. The call marker shows its start time. Pure `buildMessageTimeMarks()`,
+  `createMessageTimeFormat()`, `useMessageTimeFormat()`, `formatCallLength()`; text keys `Yesterday` (`chat-day`),
+  `finished %time%` (`chat-turn-end`), `%clock% min` (`voice-call-length`).
+- **The owner deletes a conversation softly.** `DELETE /conversations/{id}` (`AgentConversationWritesTrait`) calls
+  `AIConversationsService::deleteByOwner()`: `AIConversation::$deletedAt` is set, owed work cleared
+  (`agentTurnOwedAt`); 400 while the run is in flight (RUNNING, AWAITING_DELEGATES, QUEUED), 404 for an unknown, foreign
+  or already deleted conversation. Lists, search, recall, subject lists and the reopen / reuse reads leave out a deleted
+  conversation and every conversation of a deleted root (`DBAIConversations::restrictToConversationsNotDeletedByOwner()`,
+  `AIConversation::isDeletedByOwner()`). Rows stay until a purge; `AIConversationsService::delete()` keeps its hard
+  delete. **Schema:** new column `AIConversations.deletedAt` — apply it before the new code runs.
+- **Reply language of words without a language.** Owner words that carry none (a greeting, the agent's or product's
+  name, emojis, a URL, an e-mail address, fewer than two running words) leave the reply to the configured language
+  (`AIConversation::resolveUserLanguageCode()`), never to the previous turn's anchor; an explicit request and a standing
+  directive decide as before. `AgentReplyLanguageDecision::writtenEvidenceIsUndetermined()`, `findWordsCarryingLanguage()`,
+  `MINIMUM_RUNNING_WORDS`, `LANGUAGE_NEUTRAL_TOKENS`; `resolveByRecency()` takes `$writtenEvidenceUndetermined`;
+  `writtenEvidenceIsInconclusiveForFirstMessage()` is deprecated. Override points in `AgentReplyLanguageDecisionsService`:
+  `isWrittenEvidenceUndetermined()`, `findNamesWithoutLanguageEvidence()`, `getLanguageNeutralTokens()`. The record
+  and the trace line `turn.replyLanguage.decided` carry `writtenEvidenceUndetermined`. Decision fixtures: case key
+  `configuredLanguage`.
+- **The work plan as a tree with a detail view** (web + trace). `AgentTraceTaskPlanItem` carries `shownStatus`,
+  `statusNote`, `requiresUserAction`, `retryable`, `isSeeded`, `isPreResolvedAtSeed`, `closesItself`,
+  `wasClosedByPlatform`, `doneCriterion`, `customerProgressStepKey` (STEPS) and `instruction`, `skillNames`,
+  `declarations` (`AgentTraceTaskPlanItemDeclaration(s)`), `evidenceMessageIndex`, `platformResolvedAtMessageIndex`
+  (DEBUG); a TASK_PLAN step carries `taskPlanRejections` at DEBUG (`AgentTraceTaskPlanRejection(s)`, read back with
+  `TaskPlanUpdateRejections::readLinesOfRenderedBlock()`). Plan titles are cut at a word with "…"
+  (`TaskPlan::TITLE_MAX_CHARS`, `shortenTitle()`, `readShownTitle()` for titles stored with the old cut). Web:
+  `TaskPlanPane` as a tree with part progress, `TaskPlanDrawer` per plan and per item, `task-plan-tree` helpers; 43 text
+  keys.
+- **Voice: a refused session reaches the log.** `AgentVoiceSessionsTrait` logs the provider's refusal at ERROR (was
+  WARNING, invisible behind a host's ERROR handler); `OpenAILiveVoiceProviderAdapter::describeRefusalBody()` turns an
+  OpenAI error document into one line `type=… code=… param=… message=…` (message cut at 400 characters); other bodies
+  keep the first 500 characters. The client still sees `provider_unavailable`.
+- Theme: `--agents-view-modes-track` sets the rail of the view mode switch (`TraceViewModeSwitch`); unset it is the 6 %
+  tint of `--agents-fg` as before.
+- docs: the knowledge names everything 0.12.0 and 0.13.0 added (`knowledge-check.json`, gate `check --since v0.11.13`
+  green): the file and connection tools (`readDocuments`, `renameFile`, `moveItem`, connected drives, drive roots,
+  listeners) in `ddd-module-agents-tools-specialist` › agent-files-and-connected-drives; the admin endpoint traits and
+  `./admin` screens and every `./admin` export (references admin-views, admin-exports); the browser trace pane exports
+  of `./chat`, `./contract`, `./client` (web-trace-exports) and the trace value objects; skill catalog load sources,
+  `baseSubSkillCandidateNames`, `openScreen`, `--purposes`, `anyOfSkills`, the eval outbound guard channels,
+  `OwnerConsentReservations`, the overruled reply-language directive, reading a voice `provider_unavailable`; stale
+  statements corrected (preload outcome events, control panel ownership, table count).
+
 ## 0.13.0
 
 - **Skill catalog "Loads by source".** Per skill the preloads (first pass, follow-up pass), the model's own loads and

@@ -158,3 +158,23 @@ These are the web half's (not released yet); the backend does not see them.
 | openedByPage | a page mounted the widget by name, without a message | no creation side effects |
 
 A widget that acts on mount without checking justDelivered acts again on every replay.
+
+## A canvas inside a host's frame
+
+A canvas body names itself for the host's tab or head with `useCanvasLabel(label)` (`/renderer`; `null` while loading):
+the chat passes it to the host's `SplitView` as `sideLabel`. A host that draws its own card, tabs and close control
+switches the package's canvas chrome off with `AgentsEnvironment.canvasLayout` (`showsCloseButton`,
+`showsDividerToggle`, `showsNarrowReopenControl`, `chatColumnMinWidthPx`, `boxedInsetPx`, `paneSurface: "none"`;
+table in the package's web README, "A host that frames the canvas itself"). Trap: never hide package chrome by CSS on
+the hashed `agents_…` class names.
+
+## Times in the chat and the host's look
+
+`AgentChat` shows when what was written only with `messageTimes` (`"turns"` | `"everyMessage"`; rules in the package's
+web README, "Date and time in the message list"): day separators, a time head after a pause of more than 20 min before
+a turn, "finished HH:MM" after a turn longer than 20 min, the exact time per row; the moment is the message's
+`createdAt` (from `changeHistory.createdTime`). For every host, with or without it: the steps head and the Short chip
+name a turn's length only from 30 s, a voice call's length reads `m:ss min`.
+
+A host restyles the chat through the optional `--agents-*` design roles (web README › Stylesheet and theme, "Design
+roles"), never by overriding module class names (they carry a build hash).

@@ -1,6 +1,6 @@
 ---
 name: ddd-module-agents-observability-specialist
-description: "Watches, debugs, records, replays and evaluates ddd-agents runs; documents every package console command. Covers the command reference (chat record/replay, inspect, diagnose, cache-diff, run-report, app:agent:eval-*, eval purge, decision commands, app:mcp:compare-tool-calls; options, defaults, exit codes, envelopes, --ignore-budget, --agentSpaceId, STOP file, override points), the eval fixture format (case keys, expect, restore, stateAfterRun, AI.evalSuite, result files), tool-call comparison scripts, seed accounts, surface snapshot (AgentSurfaceSnapshotTestCase), request snapshots, turn and trace events, AGENT_TRACE, printer, eval safety, costs. Use when a turn never answers, a run stays RUNNING, FAILED or AWAITING_DELEGATES, what the model saw is needed, a console command or option is looked up, an eval case or fixture is written, an eval suite runs, a refactor or MCP package change is proved by replay, a command is replaced, a host pins its surface, a test run must not send mail, or cost is measured."
+description: "Watches, debugs, records, replays and evaluates ddd-agents runs; documents every package console command. Covers the command reference (chat record/replay, inspect, diagnose, cache-diff, run-report, app:agent:eval-*, eval purge, decision commands, app:mcp:compare-tool-calls; options, defaults, exit codes, --ignore-budget, STOP file, override points), the eval fixture format (case keys, expect, restore, AI.evalSuite), tool-call comparison scripts, surface snapshot (AgentSurfaceSnapshotTestCase), request snapshots, turn and trace events, trace levels RESULT/STEPS/DEBUG (AgentTraceViewPolicyService), eval safety, costs. Use when a turn never answers, a run stays RUNNING, FAILED or AWAITING_DELEGATES, what the model saw is needed, a console command is looked up, an eval case is written, an eval suite runs, a refactor or MCP package change is proved by replay, a command is replaced, a host pins its surface, who sees which trace level is decided, a test run must not send mail or push, or cost is measured."
 metadata:
   author: mgamadeus
   version: "0.3.0"
@@ -11,7 +11,7 @@ metadata:
 
 How to see what a run of the agent did and what the model saw, how to reproduce it, and how to measure and evaluate
 the agent — with the console commands the package ships and the services and value objects behind them. The package
-ships 47 commands (46 listed, plus the hidden tool-call child) on the base `AgentConsoleCommand` (the account of a run,
+ships 53 commands (52 listed, plus the hidden tool-call child) on the base `AgentConsoleCommand` (the account of a run,
 lifted rights, the budget option, the usage envelope, the progress reporter `AgentConsoleProgressReporter`, the space
 options) and, for evaluation, `AgentEvalConsoleCommand` (scope fallback, child processes, stop signals), with the
 option traits `ContextRetentionSettingsOptionsTrait` and `AgentEvalArmOptionsTrait` and the arms object
@@ -78,8 +78,9 @@ scripts are the application's.
    guard's eval context, the report-mail skip and the statistics exclusion. A conversation stamped later has already
    run unguarded. The package's evaluation commands mark every conversation they build.
 8. **The outbound guard guards only the send points that call it.** `EvalOutboundRecipientsService` checks a
-   recipient when an application's mail, SMS, call, push or webhook sender asks; a sender that does not ask is
-   unguarded.
+   recipient when an application's mail, SMS, call, push, in-app message, chat post or webhook sender asks; a sender
+   that does not ask is unguarded. The package's own send points (connection steps on a real provider, thread
+   replies, approval posts, the voice ring) ask.
 9. **Record and replay in one console process.** The recorders are process statics
    (`ArgusApiOperations::$transportRecording`, `MCPToolExecutorService::$toolResultRecording`,
    `RecordedRunClockAndIdSources`). A job consumed by a worker resets the Argus and tool recorders, so a recording made
@@ -98,6 +99,11 @@ scripts are the application's.
 
 ## Traps
 
+- **Who reads which trace level is `AgentTraceViewPolicyService`, not a controller hook.** The routes of the chat and
+  inspect traits ask `findPolicyForReader()` (surfaces CHAT and INSPECT); `isAgentDebugAllowed()`,
+  `findAllowedTraceDetailLevel()` and `findInspectTraceDetailLevel()` are thin delegations no route asks any more. A
+  host that overrode one of them reads the package default until it moves the rule into its same-path subclass of the
+  service ([turn-trace-and-inspect](references/turn-trace-and-inspect.md), section 3).
 - `AIConversationResumeDiagnosis::buildFor()` replaces `$conversation->messages` and `compactionNodes` on the object
   you pass. Reload the messages (`findMessagesInOrder()`) before you render a transcript from the same object.
 - The recovery selectors read only the rows of the process's own environment
@@ -195,7 +201,7 @@ The override points of every command and how a new command is added:
 | Adapt the console chat, build an HTML transcript or a TUI on the printer | [console-chat-on-the-printer](references/console-chat-on-the-printer.md) |
 | Record a run and replay it against the recording to prove a refactor; drive the session from another harness | [record-and-replay](references/record-and-replay.md) |
 | Prove an MCP package change with a comparison script; adapt the comparison session, its scope, its recorders or its stored keys | [record-and-replay](references/record-and-replay.md#the-tool-call-comparison) |
-| Keep a test run from writing to a real profile, mailbox or phone | [eval-safety](references/eval-safety.md) |
+| Keep a test run from writing to a real profile, mailbox or phone; guard a push, in-app message or chat post to the application's own accounts (`checkAccountRecipients()`, `CHANNEL_IN_APP_MESSAGE`, `CHANNEL_CHAT_POST`); a connection step refused by the guard in an eval run | [eval-safety](references/eval-safety.md) |
 | Agent time, owner time, tool failures, cost per conversation, scorecards | [metrics-and-cost](references/metrics-and-cost.md) |
 | The runner, the judged run, the suite's parts and their override points | [building-evaluation-in-the-host](references/building-evaluation-in-the-host.md) |
 | Run a judged case (a simulated owner and a judge verdict) or a compaction-tree run; adapt its prompt files or override points | [building-evaluation-in-the-host](references/building-evaluation-in-the-host.md) § The judged run |
@@ -204,7 +210,7 @@ The override points of every command and how a new command is added:
 | Delete old evaluation conversations; give each parallel case its own seed account and a clean start; add the application's tables to the purge | [building-evaluation-in-the-host](references/building-evaluation-in-the-host.md) § Seed accounts, clean start and the purge |
 | Build an admin control panel; drive, edit or branch a conversation as an admin | [control-panel-and-admin-drive](references/control-panel-and-admin-drive.md) |
 | Read the turn events and the trace events of a conversation | [trace-and-turn-events](references/trace-and-turn-events.md) |
-| Show what the agent did per turn in a chat or an admin screen: the turn trace, its two levels, read modes and paging facts, the texts of a turn, step kinds and step ids, the enricher port of a tool's package, the inspect service, the routes of the trace, inspect and drive traits | [turn-trace-and-inspect](references/turn-trace-and-inspect.md) |
+| Show what the agent did per turn in a chat or an admin screen: the turn trace, its three levels (RESULT, STEPS, DEBUG), who reads which level and whether the view switch is shown (`AgentTraceViewPolicyService::findPolicyForReader()`, `AgentTraceViewPolicy`, the field `traceViewPolicy`), read modes and paging facts, the texts of a turn, step kinds and step ids, the enricher port of a tool's package, the inspect service, the routes of the trace, inspect and drive traits | [turn-trace-and-inspect](references/turn-trace-and-inspect.md) |
 | Characterization tests: `AgentSurfaceSnapshotTestCase` — pin what the application's agent is offered (skills, packages, tools, parameters, wire schemas, purposes, bundles); subclass it, the accepted-differences file, the regenerate switch `REGENERATE_AGENT_SURFACE_SNAPSHOT`, reading a failure | [characterization-tests](references/characterization-tests.md) |
 
 **Package maintainer**

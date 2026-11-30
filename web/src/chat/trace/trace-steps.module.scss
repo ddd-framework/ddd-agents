@@ -569,7 +569,8 @@ a.entityChip {
   padding: px(2);
   border-radius: px(15);
   box-sizing: border-box;
-  background: tint(--agents-fg, 6%);
+  // the rail of the switch: a host's neutral control surface where it sets one, else a tint of the text colour
+  background: var(--agents-view-modes-track, #{tint(--agents-fg, 6%)});
 }
 
 .viewMode {
@@ -586,16 +587,18 @@ a.entityChip {
 }
 
 .viewModeOn {
-  background: var(--agents-bg-surface);
-  box-shadow: 0 1px 2px tint(--agents-shadow, 10%);
-  color: var(--agents-fg);
+  // the active pill: a host's strong pill (`--agents-pill-active-*`, e.g. ink with white text) where it sets one, else
+  // the raised white pill
+  background: var(--agents-pill-active-bg, var(--agents-bg-surface));
+  box-shadow: var(--agents-pill-active-shadow, 0 1px 2px #{tint(--agents-shadow, 10%)});
+  color: var(--agents-pill-active-fg, var(--agents-fg));
   font-weight: 600;
 }
 
 .viewModeVerboseOn {
-  background: var(--agents-fg);
+  background: var(--agents-pill-active-bg, var(--agents-fg));
   box-shadow: none;
-  color: var(--agents-bg);
+  color: var(--agents-pill-active-fg, var(--agents-bg));
   font-weight: 600;
 }
 
@@ -616,6 +619,14 @@ a.entityChip {
 .turnTraceCompact {
   gap: px(6);
   margin: px(4) 0;
+}
+
+// The steps of a turn in the thread: on a surface of their own where the host sets one (`--agents-steps-surface`, with
+// its radius and inset), else flat on the chat.
+.turnTrace > .steps {
+  padding: var(--agents-steps-padding, 0);
+  border-radius: var(--agents-steps-radius, 0);
+  background: var(--agents-steps-surface, transparent);
 }
 
 // The one line of a turn in the short view: it opens the turn's steps.
@@ -674,15 +685,16 @@ a.entityChip {
   height: px(26);
   padding: 0 px(10);
   border-radius: px(13);
-  box-shadow: inset 0 0 0 1px var(--agents-brd-gl);
-  background: var(--agents-bg-surface);
-  color: var(--agents-fg);
+  // the strong pill of the host (`--agents-pill-active-*`) where it sets one, else an outlined white pill
+  box-shadow: var(--agents-pill-active-shadow, inset 0 0 0 1px var(--agents-brd-gl));
+  background: var(--agents-pill-active-bg, var(--agents-bg-surface));
+  color: var(--agents-pill-active-fg, var(--agents-fg));
   font-size: px(12);
   font-weight: 600;
   line-height: 1;
 
   &:hover {
-    background: var(--agents-bg-var);
+    background: var(--agents-pill-active-hover-bg, var(--agents-bg-var));
   }
 
   &:disabled {
@@ -981,8 +993,9 @@ a.entityChip {
 }
 
 .anchor[data-trace-highlighted="true"] {
-  background: tint(--agents-accent1-500, 12%);
-  box-shadow: 0 0 0 px(2) tint(--agents-accent1-500, 40%);
+  // a host's highlight (`--agents-highlight`, `--agents-highlight-edge`: the marker of a search hit) where it sets one
+  background: var(--agents-highlight, #{tint(--agents-accent1-500, 12%)});
+  box-shadow: 0 0 0 px(2) var(--agents-highlight-edge, #{tint(--agents-accent1-500, 40%)});
 }
 
 // ── Keyboard focus ──────────────────────────────────────────────────────────────────────────────────────────────────

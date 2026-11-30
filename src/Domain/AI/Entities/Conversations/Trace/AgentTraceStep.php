@@ -15,8 +15,8 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
  * from one stored row or one turn event; several steps may come from one row (the model call a tool-call row heads,
  * then the call).
  *
- * Two levels ({@see AgentTraceOptions}). The fields marked DEBUG are built at the DEBUG level only; at STEPS they are
- * never set, so they are no part of the output. Arguments, results and terminal output have passed the secret shortener.
+ * Three levels ({@see AgentTraceOptions}). At RESULT no step is delivered at all. The fields marked DEBUG are built at
+ * the DEBUG level only; at STEPS they are never set, so they are no part of the output. Arguments, results and terminal output have passed the secret shortener.
  */
 class AgentTraceStep extends ValueObject
 {
@@ -366,6 +366,9 @@ class AgentTraceStep extends ValueObject
 
     /** @var AgentTraceTaskPlanItems|null The items of the task plan after a TASK_PLAN step, with their states */
     public ?AgentTraceTaskPlanItems $taskPlanItems = null;
+
+    /** @var AgentTraceTaskPlanRejections|null DEBUG: the rejection lines a refused TASK_PLAN call returned to the agent */
+    public ?AgentTraceTaskPlanRejections $taskPlanRejections = null;
 
     /** @var AgentTraceSkillLoad|null What a SKILL_LOAD step loaded (also on a TOOL_CALL step whose call loaded skills) */
     public ?AgentTraceSkillLoad $skillLoad = null;

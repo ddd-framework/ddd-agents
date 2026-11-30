@@ -10,7 +10,22 @@
 // ── Vocabulary ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** How much a trace read carries: the steps as the owner may read them, or the debug facts beside them. */
-export type ConversationTraceLevel = "STEPS" | "DEBUG";
+export type ConversationTraceLevel = "RESULT" | "STEPS" | "DEBUG";
+
+/** The trace levels from the least to the most: RESULT (the answers only, no steps) < STEPS < DEBUG. */
+export const CONVERSATION_TRACE_LEVELS: readonly ConversationTraceLevel[] = ["RESULT", "STEPS", "DEBUG"];
+
+/**
+ * Which trace levels a reader may see in a conversation (the server's `AgentTraceViewPolicy`, decided by the app's
+ * `AgentTraceViewPolicyService`): every level up to `maxDetailLevel`, starting at `defaultDetailLevel`. The server holds
+ * the lock (a read above the maximum is lowered); a client only offers what is allowed. `isSwitchShown` is false when
+ * a single level is allowed: no Short / Normal / Verbose switch then.
+ */
+export interface ConversationTraceViewPolicy {
+  maxDetailLevel: ConversationTraceLevel;
+  defaultDetailLevel: ConversationTraceLevel;
+  isSwitchShown: boolean;
+}
 
 export type ConversationTraceStepKind =
   | "THINKING"
@@ -216,6 +231,53 @@ export interface ConversationTraceTaskPlanItem {
   title: string;
   /** `open`, `done`, `blocked`, … as the server stores it. */
   status: string | null;
+  /**
+   * The state the plan shows (`open`, `done`, `blocked`, `not_applicable`): a container derives it from its subtasks, an
+   * item below a blocked or not applicable container takes that state. Null from a server that does not send it.
+   */
+  shownStatus?: string | null;
+  /** The one-line note of a terminal state: what was produced, why it is blocked, why it does not apply. */
+  statusNote?: string | null;
+  /** Only the owner can lift the block. */
+  requiresUserAction?: boolean;
+  /** The block is transient: the item may be tried again. */
+  retryable?: boolean;
+  /** The item came from the purpose's seeded plan (false: the agent added it). */
+  isSeeded?: boolean;
+  /** The seed found the item already satisfied and closed it at the start. */
+  isPreResolvedAtSeed?: boolean;
+  /** The platform closes the item from the record (a tool call, a widget, a delivered answer), never the agent's tick. */
+  closesItself?: boolean;
+  /** The platform wrote the item's current terminal state. */
+  wasClosedByPlatform?: boolean;
+  /** The machine done criterion of a seeded item. */
+  doneCriterion?: string | null;
+  /** The customer-facing progress step the item belongs to. */
+  customerProgressStepKey?: string | null;
+  /** Debug level: the agent's instruction, when the title is the customer-facing name. */
+  instruction?: string | null;
+  /** Debug level: the skills the item needs when it is the plan's next. */
+  skillNames?: string[];
+  /** Debug level: the seeded declarations that are set. */
+  declarations?: ConversationTraceTaskPlanItemDeclaration[];
+  /** Debug level: the message index of the evidence the item was closed on, and where the platform closed it. */
+  evidenceMessageIndex?: number | null;
+  platformResolvedAtMessageIndex?: number | null;
+}
+
+/** One seeded declaration of a task plan item (debug level). */
+export interface ConversationTraceTaskPlanItemDeclaration {
+  name: string;
+  /** `text`, `nonEmptyArray`, `nameList`, `bool`, `connectedChannel`, `closedQuestionOptions`, `reasoningEffort`. */
+  kind: string;
+  value: string;
+}
+
+/** One line of the rejection block a refused plan call returned to the agent (debug level). */
+export interface ConversationTraceTaskPlanRejection {
+  line: string;
+  /** The first item key the line names; null when it names none. */
+  itemKey: string | null;
 }
 
 /** The compaction of a `COMPACTION` step (the summary text at debug level only). */
@@ -492,6 +554,8 @@ export interface ConversationTraceStep {
   skillLoad: ConversationTraceSkillLoad | null;
   /** The items of the task plan after a `TASK_PLAN` step; empty when the server sends none. */
   taskPlanItems: ConversationTraceTaskPlanItem[];
+  /** Debug level: the rejection lines of a refused plan call. Absent from a server that does not send them. */
+  taskPlanRejections?: ConversationTraceTaskPlanRejection[];
   /** The task plan after a `TASK_PLAN` step. */
   taskPlanTitle: string | null;
   /** Top-level items of the plan, and how many of them are open (neither done nor blocked). */
@@ -599,6 +663,8 @@ export interface ConversationTurnTraces {
   newestMessageIndex: number | null;
   /** A turn runs right now. */
   isRunLive: boolean;
+  /** Who may see which level in this conversation; null when the server sends none (an older server). */
+  traceViewPolicy: ConversationTraceViewPolicy | null;
 }
 
 /** Which turns a trace read returns. Without options: the newest turns, as many as the server's default window holds. */

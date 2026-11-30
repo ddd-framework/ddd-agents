@@ -66,6 +66,17 @@ export {
   type SubAgentWaiting,
 } from "./SubAgentStepGroup";
 export { TaskPlanPane, type TaskPlanPaneProps } from "./TaskPlanPane";
+export { TaskPlanDrawer, TaskPlanMark, TaskPlanSegments, type TaskPlanDetailTarget, type TaskPlanDrawerProps } from "./TaskPlanDrawer";
+export {
+  buildTaskPlanTree,
+  readDefaultExpandedKeys,
+  readNeighbours,
+  readShownStatus,
+  readVisibleNodes,
+  type TaskPlanNodeState,
+  type TaskPlanTree,
+  type TaskPlanTreeNode,
+} from "./task-plan-tree";
 export { focusTraceStep, TRACE_HIGHLIGHT_ATTRIBUTE, TRACE_STEP_ANCHOR_ATTRIBUTE, TRACE_TURN_ANCHOR_ATTRIBUTE } from "./trace-step-focus";
 export { TaskPlanRow, type TaskPlanItem, type TaskPlanItemState, type TaskPlanRowProps } from "./TaskPlanRow";
 export { TerminalBlock, type TerminalBlockProps } from "./TerminalBlock";
@@ -156,6 +167,7 @@ export {
   collectTraceTaskPlan,
   type TraceChangedRecord,
   type TraceTaskPlanItemSource,
+  type TraceTaskPlanRejection,
   type TraceTaskPlanSnapshot,
   type TraceTurnFileChanges,
 } from "./trace-collect";
@@ -168,4 +180,12 @@ export {
   type UseConversationTurnTraceOptions,
 } from "./use-conversation-trace";
 export { TraceViewModeSwitch, type TraceViewModeSwitchProps } from "./TraceViewModeSwitch";
+export {
+  clampTraceViewMode,
+  defaultTraceViewModeOfPolicy,
+  resolveAllowedTraceViewModes,
+  TRACE_VIEW_MODE_OF_LEVEL,
+  traceLevelOfViewMode,
+  traceViewModesOfPolicy,
+} from "./trace-view-policy";
 export { TurnMetaLine, type TurnMetaLineProps } from "./TurnMetaLine";

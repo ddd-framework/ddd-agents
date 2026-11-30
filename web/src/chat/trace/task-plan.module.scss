@@ -1,0 +1,678 @@
+// The work plan beside the chat: the tree of the task plan with the part progress of every container, and the detail
+// view of the plan or of one item beside it (a wide pane) or in its place (a narrow one).
+@use "./trace-mixins" as *;
+
+.pane {
+  container-type: inline-size;
+  min-width: 0;
+  color: var(--agents-fg);
+  font-size: px(13);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: px(12);
+  align-items: start;
+}
+
+// a wide pane keeps the tree beside the detail view; a narrow one shows the detail view alone
+@container (min-width: 44rem) {
+  .layoutWithDetail {
+    grid-template-columns: minmax(0, 1fr) minmax(px(320), px(420));
+  }
+}
+
+@container (max-width: 43.99rem) {
+  .layoutWithDetail .main {
+    display: none;
+  }
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: px(10);
+  min-width: 0;
+}
+
+// ── Head and progress ───────────────────────────────────────────────────────────────────────────────────────────────
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: px(12);
+  min-width: 0;
+}
+
+.headText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: px(2);
+  min-width: 0;
+}
+
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  // the host's display face (`--agents-font-display`, `--agents-font-display-weight`) where it sets one
+  font-family: var(--agents-font-display, inherit);
+  font-size: px(17);
+  font-weight: var(--agents-font-display-weight, 700);
+  line-height: px(23);
+  // words stay whole; only a word longer than the line (a path, a URL) breaks
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.sub {
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  line-height: px(17);
+}
+
+.pill {
+  @include plain-button;
+  @include focus-ring;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: px(6);
+  height: px(32);
+  padding: 0 px(12);
+  border-radius: px(16);
+  background: var(--agents-bg-var);
+  font-size: px(12.5);
+  font-weight: 600;
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--agents-bg-hover-primary);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+}
+
+.pillOn {
+  background: tint(--agents-fg-cta, 14%);
+  box-shadow: inset 0 0 0 1px tint(--agents-fg-cta, 40%);
+}
+
+.pillSquare {
+  width: px(32);
+  padding: 0;
+  justify-content: center;
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: px(7);
+}
+
+.progressLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(4) px(8);
+  font-weight: 600;
+}
+
+.quiet {
+  color: var(--agents-fg-light);
+  font-weight: 500;
+}
+
+.grow {
+  flex: 1 1 auto;
+}
+
+.segments {
+  display: flex;
+  gap: px(3);
+  height: px(8);
+}
+
+.segmentsSmall {
+  flex: none;
+  gap: px(2);
+  width: px(56);
+  height: px(6);
+}
+
+.segment {
+  flex: 1 1 0;
+  min-width: px(2);
+  border-radius: px(4);
+  background: var(--agents-bg-var);
+}
+
+.segmentDone {
+  background: var(--agents-plan-done, var(--agents-fg-cta));
+}
+
+.segmentSkipped {
+  background: var(--agents-fg-lightest);
+}
+
+.segmentBlocked {
+  background: var(--agents-plan-you, var(--agents-warning-500));
+}
+
+.segmentRunning {
+  background: linear-gradient(90deg, var(--agents-plan-running, var(--agents-fg-cta)) 0 45%, var(--agents-bg-var) 45%);
+}
+
+// ── Marks and chips ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+.mark {
+  display: inline-flex;
+  position: relative;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: px(20);
+  height: px(20);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--agents-fg-lightest);
+  color: var(--agents-fg-light);
+}
+
+// The plan's marks in the host's colours where it sets them: done (`--agents-plan-done`, its check
+// `--agents-plan-done-fg`), running (`--agents-plan-running`), waiting for the owner (`--agents-plan-you`, its sign
+// `--agents-plan-you-fg`, its ring `--agents-plan-you-edge`); else the CTA colour and the warning tint.
+.markDone {
+  background: var(--agents-plan-done, var(--agents-fg-cta));
+  box-shadow: none;
+  color: var(--agents-plan-done-fg, var(--agents-fg-on-accent));
+}
+
+.markSkipped {
+  background: var(--agents-bg-var);
+  box-shadow: none;
+}
+
+.markBlocked {
+  background: var(--agents-plan-you, #{tint(--agents-warning-500, 16%)});
+  box-shadow: inset 0 0 0 1.5px var(--agents-plan-you-edge, var(--agents-warning-500));
+  color: var(--agents-plan-you-fg, var(--agents-warning-900));
+}
+
+.markRunning {
+  box-shadow: inset 0 0 0 2px var(--agents-plan-running, var(--agents-fg-cta));
+
+  &::after {
+    content: "";
+    width: px(7);
+    height: px(7);
+    border-radius: 50%;
+    background: var(--agents-plan-running, var(--agents-fg-cta));
+  }
+}
+
+// an open container with closed leaves: a ring filled to its share
+.markPart {
+  background: conic-gradient(var(--agents-plan-done, var(--agents-fg-cta)) var(--agents-task-plan-part), var(--agents-bg-var) 0);
+  box-shadow: none;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: px(3);
+    border-radius: 50%;
+    background: var(--agents-bg-surface);
+  }
+}
+
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: px(4);
+  height: px(20);
+  padding: 0 px(8);
+  border-radius: px(10);
+  background: var(--agents-bg-var);
+  color: var(--agents-fg-light);
+  font-size: px(11);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chipRunning {
+  background: tint(--agents-fg-cta, 14%);
+  color: var(--agents-fg);
+}
+
+.chipDone {
+  background: tint(--agents-success-500, 16%);
+  color: var(--agents-fg);
+}
+
+.chipBlocked {
+  background: tint(--agents-warning-500, 18%);
+  color: var(--agents-warning-900);
+}
+
+.chipOwner {
+  background: var(--agents-plan-you, var(--agents-warning-500));
+  color: var(--agents-plan-you-fg, var(--agents-fg-on-accent));
+}
+
+.chipDebug {
+  background: tint(--agents-warning-500, 14%);
+  color: var(--agents-warning-900);
+}
+
+// ── Tree ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: px(1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: px(6);
+  min-height: px(38);
+  padding: px(3) px(6) px(3) 0;
+  border-radius: px(12);
+  box-sizing: border-box;
+
+  &:hover {
+    background: var(--agents-bg-hover-primary);
+  }
+}
+
+.rowRunning {
+  background: tint(--agents-fg-cta, 10%);
+  box-shadow: inset 0 0 0 1px tint(--agents-fg-cta, 35%);
+}
+
+.rowBlocked {
+  background: tint(--agents-warning-500, 12%);
+  box-shadow: inset 0 0 0 1px tint(--agents-warning-500, 40%);
+}
+
+.rowSelected {
+  box-shadow: inset 0 0 0 2px var(--agents-fg-cta);
+}
+
+.guide {
+  position: absolute;
+  top: px(-1);
+  bottom: px(-1);
+  width: 1.5px;
+  background: var(--agents-divider-gl);
+}
+
+.toggle {
+  @include plain-button;
+  @include focus-ring;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: px(24);
+  height: px(24);
+  border-radius: px(8);
+  color: var(--agents-fg-light);
+
+  &:hover {
+    background: var(--agents-bg-var);
+  }
+}
+
+.toggleSpacer {
+  flex: none;
+  width: px(24);
+}
+
+.rowButton {
+  @include plain-button;
+  @include focus-ring;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: px(8);
+  min-width: 0;
+  border-radius: px(8);
+}
+
+.number {
+  flex: none;
+  min-width: px(22);
+  color: var(--agents-fg-light);
+  font-family: $trace-mono;
+  font-size: px(11.5);
+  font-variant-numeric: tabular-nums;
+}
+
+.rowText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: px(1);
+  min-width: 0;
+}
+
+.rowTitle {
+  @include ellipsis;
+  font-weight: 600;
+  line-height: px(18);
+}
+
+.rowNote {
+  @include ellipsis;
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  line-height: px(16);
+}
+
+.rowClosed .rowTitle {
+  color: var(--agents-fg-light);
+  font-weight: 500;
+}
+
+.rowSkipped .rowTitle {
+  text-decoration: line-through;
+}
+
+.part {
+  flex: none;
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.go {
+  flex: none;
+  color: var(--agents-fg-lightest);
+}
+
+// ── Detail view ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.detail {
+  display: flex;
+  position: sticky;
+  top: 0;
+  flex-direction: column;
+  gap: px(12);
+  min-width: 0;
+  padding: px(12) px(14) px(16);
+  border-radius: px(20);
+  background: var(--agents-bg-surface);
+  box-shadow: var(--agents-plan-detail-shadow, #{0 0 0 1px var(--agents-divider-gl), 0 px(2) px(6) rgb(8 9 72 / 6%), 0 px(16) px(40) rgb(8 9 72 / 12%)});
+}
+
+.detailNav {
+  display: flex;
+  align-items: center;
+  gap: px(6);
+}
+
+.detailHead {
+  display: flex;
+  flex-direction: column;
+  gap: px(6);
+  padding: 0 px(4);
+}
+
+.eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(4);
+  color: var(--agents-fg-light);
+  font-size: px(11);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.eyebrowLink {
+  @include plain-button;
+  @include focus-ring;
+  color: var(--agents-fg-cta);
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.detailTitle {
+  margin: 0;
+  font-family: var(--agents-font-display, inherit);
+  font-size: px(18);
+  font-weight: var(--agents-font-display-weight, 700);
+  line-height: px(24);
+  overflow-wrap: break-word;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: px(8);
+  padding: px(12) px(14);
+  border-radius: px(16);
+  background: var(--agents-bg-var);
+}
+
+.sectionRunning {
+  background: var(--agents-plan-section-running, #{tint(--agents-fg-cta, 12%)});
+}
+
+/* "Done when": neutral unless the host tints it (README › Design roles) */
+.sectionCriterion {
+  background: var(--agents-plan-section-criterion, var(--agents-bg-var));
+}
+
+.sectionBlocked {
+  background: tint(--agents-warning-500, 16%);
+}
+
+.sectionDone {
+  background: tint(--agents-success-500, 12%);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: px(6);
+  margin: 0;
+  color: var(--agents-fg-light);
+  font-size: px(11);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+
+  .chip {
+    margin-left: auto;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+}
+
+.text {
+  margin: 0;
+  font-size: px(13);
+  line-height: px(19);
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: $trace-mono;
+  font-size: px(12);
+  line-height: px(17);
+}
+
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: px(6);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: minmax(px(96), auto) minmax(0, 1fr);
+  gap: px(6) px(12);
+  margin: 0;
+  font-size: px(12.5);
+  line-height: px(18);
+
+  dt {
+    color: var(--agents-fg-light);
+  }
+
+  dd {
+    margin: 0;
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+}
+
+.link {
+  @include plain-button;
+  @include focus-ring;
+  color: var(--agents-fg-cta);
+  font-weight: 700;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.miniList {
+  display: flex;
+  flex-direction: column;
+  gap: px(1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.miniRow {
+  @include plain-button;
+  @include focus-ring;
+  display: flex;
+  align-items: center;
+  gap: px(8);
+  width: 100%;
+  min-height: px(30);
+  padding: 0 px(4);
+  border-radius: px(8);
+  font-size: px(12.5);
+  box-sizing: border-box;
+
+  &:hover {
+    background: var(--agents-bg-hover-primary);
+  }
+
+  .mark {
+    width: px(18);
+    height: px(18);
+  }
+}
+
+.miniTitle {
+  @include ellipsis;
+  flex: 1 1 auto;
+  font-weight: 600;
+}
+
+.miniState {
+  @include ellipsis;
+  flex: none;
+  max-width: 45%;
+  color: var(--agents-fg-light);
+  font-size: px(12);
+}
+
+.outcome {
+  display: flex;
+  align-items: flex-start;
+  gap: px(8);
+  font-size: px(12.5);
+  line-height: px(18);
+
+  .mark {
+    width: px(18);
+    height: px(18);
+  }
+}
+
+.ring {
+  display: flex;
+  position: relative;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: px(56);
+  height: px(56);
+  border-radius: 50%;
+  background: conic-gradient(var(--agents-plan-done, var(--agents-fg-cta)) var(--agents-task-plan-part), var(--agents-bg-surface) 0);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: px(6);
+    border-radius: 50%;
+    background: var(--agents-bg-var);
+  }
+
+  b {
+    position: relative;
+    font-size: px(14);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.rejection {
+  display: flex;
+  flex-direction: column;
+  gap: px(3);
+  padding: px(8) px(10);
+  border-radius: px(12);
+  background: var(--agents-bg-surface);
+  box-shadow: inset 0 0 0 1px var(--agents-divider-gl);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: px(8);
+  padding: px(32) px(16);
+  text-align: center;
+
+  p {
+    max-width: px(340);
+    margin: 0;
+    color: var(--agents-fg-light);
+    line-height: px(19);
+  }
+}
+
+// a phone-wide pane: the part count alone beside a container, the title gets the room
+@container (max-width: 26rem) {
+  .rowButton .segmentsSmall {
+    display: none;
+  }
+}

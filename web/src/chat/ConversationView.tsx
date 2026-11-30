@@ -4,7 +4,6 @@ import { classNames } from "../provider/class-names";
 import React, { CSSProperties, useRef, useState } from "react";
 import { useCanvasViable } from "../widgets/CanvasLauncherWidget/use-canvas-viable";
 import {
-  CANVAS_BOXED_INSET_PX,
   CANVAS_MIN_WIDTH_PX,
   CHAT_COLUMN_MIN_WIDTH_PX,
   DEFAULT_CANVAS_WIDTH_PERCENT,
@@ -13,6 +12,7 @@ import {
   canvasWidthPercentOf,
 } from "../renderer/canvas/canvas-behaviours";
 import { ConversationViewBody } from "./ConversationViewBody/ConversationViewBody";
+import type { MessageTimesMode } from "./ConversationMessageList/message-times";
 import { ConversationErrorType } from "./store/conversation-error-type";
 import type { ChatMessage } from "./chat-message";
 import { ConversationMessageUserTheme } from "./ConversationMessage/ConversationMessageUser/ConversationMessageUser";
@@ -24,6 +24,8 @@ import { CanvasPane } from "./CanvasPane/CanvasPane";
 import { CanvasResizeHandle } from "./CanvasResizeHandle/CanvasResizeHandle";
 import { useCanvasShellTransitions } from "./use-canvas-shell-transitions";
 import { useConversationWidgetContext } from "../renderer/ConversationWidgetContext";
+import { CanvasLabelContext } from "../renderer/canvas/canvas-label-context";
+import { useCanvasLayout } from "./canvas-layout";
 import classes from "./Conversation.module.scss";
 
 export interface ConversationViewProps {
@@ -240,6 +242,8 @@ export interface ConversationViewProps {
   renderAssistantAvatar?: (message: ChatMessage) => React.ReactNode;
   /** Forwarded through ConversationViewBody to ConversationMessageList: a closed conversation renders no widget controls. */
   isConversationClosed?: boolean;
+  /** Forwarded through ConversationViewBody to ConversationMessageList: when what was written (`MessageTimesMode`). */
+  messageTimes?: MessageTimesMode | null;
   onSuggestionClick: (text: string) => void;
   onSendMessage: SendMessageHandler;
 }
@@ -249,6 +253,11 @@ export const ConversationView = (props: ConversationViewProps) => {
   const { canvas, lastClosedCanvas, closeCanvas, reopenLastClosedCanvas, resetCanvasForNewTurn } =
     useConversationWidgetContext();
   const canvasViable = useCanvasViable();
+  // The host's frame of the canvas (`AgentsEnvironment.canvasLayout`): its own chrome replaces the package's controls.
+  const canvasLayout = useCanvasLayout();
+  const chatColumnMinWidthPx = canvasLayout.chatColumnMinWidthPx;
+  // The short name the open body reports (`useCanvasLabel`), handed to the SplitView for a host's tab or head.
+  const [canvasLabel, setCanvasLabel] = useState<string | null>(null);
   // The canvas is a pointer in the chat's slice; its geometry comes from its behaviour (`canvas-behaviours.ts`).
   const canvasBehaviour = canvas ? (canvasBehaviourOf(canvas.canvasId) ?? null) : null;
   const isCanvasOpen = canvas !== null;
@@ -271,7 +280,7 @@ export const ConversationView = (props: ConversationViewProps) => {
   if (canvasBehaviour) lastCanvasWidthPercentRef.current = canvasWidthPercentOf(canvasBehaviour);
   const canvasWidthPercent = lastCanvasWidthPercentRef.current;
   const boxCanvas = !!boxCanvasBelowTopBar && canvasViable;
-  const canvasInset = boxCanvas ? CANVAS_BOXED_INSET_PX : 0;
+  const canvasInset = boxCanvas ? canvasLayout.boxedInsetPx : 0;
   const splitViewRootRef = useRef<HTMLDivElement>(null);
   // The pull belongs to the canvas it was made on: another canvas starts at its own default split.
   const lastCanvasIdRef = useRef<CanvasId | null>(null);
@@ -284,8 +293,11 @@ export const ConversationView = (props: ConversationViewProps) => {
   const splitViewRootStyle = {
     "--agents-canvas-width-set":
       pulledCanvasWidth === null
-        ? `${canvasWidthPercent}%`
-        : `clamp(${CANVAS_MIN_WIDTH_PX + canvasInset * 2}px, ${pulledCanvasWidth}px, calc(100% - ${CHAT_COLUMN_MIN_WIDTH_PX}px))`,
+        ? canvasLayout.chatColumnMinWidthPx === CHAT_COLUMN_MIN_WIDTH_PX
+          ? `${canvasWidthPercent}%`
+          : // a host's own chat minimum also caps the default split (the package's minimum is met by every viable split)
+            `min(${canvasWidthPercent}%, calc(100% - ${chatColumnMinWidthPx}px))`
+        : `clamp(${CANVAS_MIN_WIDTH_PX + canvasInset * 2}px, ${pulledCanvasWidth}px, calc(100% - ${chatColumnMinWidthPx}px))`,
     "--agents-canvas-inset": `${canvasInset}px`,
   } as CSSProperties;
 
@@ -298,7 +310,12 @@ export const ConversationView = (props: ConversationViewProps) => {
   // On a narrow viewport the divider (and its toggle) does not exist: the canvas is a full-screen overlay. The canvases
   // whose widgets render nothing inline would have no way back after a close, so the shell offers its own re-open
   // control over the chat, fed by `lastClosedCanvas`, independent of transcript windowing.
-  const showsNarrowReopenControl = !!enableCanvasToggle && !canvasViable && !isCanvasOpen && lastClosedCanvas !== null;
+  const showsNarrowReopenControl =
+    !!enableCanvasToggle &&
+    canvasLayout.showsNarrowReopenControl &&
+    !canvasViable &&
+    !isCanvasOpen &&
+    lastClosedCanvas !== null;
 
   if (props.disableSplitView) {
     return <ConversationViewBody {...props} />;
@@ -327,7 +344,10 @@ export const ConversationView = (props: ConversationViewProps) => {
         // The canvas toggle button on the divider: closes the open canvas, or re-opens the last closed one. Shown only
         // while a canvas is open or one was closed — otherwise there's nothing to toggle.
         sideToggle={
-          enableCanvasToggle && !canvasResizable && (isCanvasOpen || lastClosedCanvas !== null)
+          enableCanvasToggle &&
+          canvasLayout.showsDividerToggle &&
+          !canvasResizable &&
+          (isCanvasOpen || lastClosedCanvas !== null)
             ? {
                 onToggle: toggleCanvas,
                 // Centered vertically on the divider.
@@ -335,10 +355,11 @@ export const ConversationView = (props: ConversationViewProps) => {
                 // The chat's own re-open control is shown: the split view adds no second one while it covers.
                 mainPaneShowsReopen: showsNarrowReopenControl,
                 // The canvas pane carries its own close button: no floating toggle over it while it covers the chat.
-                sidePaneShowsClose: true,
+                sidePaneShowsClose: canvasLayout.showsCloseButton,
               }
             : undefined
         }
+        sideLabel={isCanvasOpen && canvasLabel !== null ? canvasLabel : undefined}
         main={{
           width: "100%",
           narrowedWidth: "calc(100% - var(--agents-canvas-width))",
@@ -351,8 +372,15 @@ export const ConversationView = (props: ConversationViewProps) => {
           narrowedWidth: "var(--agents-canvas-width)",
           content: (
             // Boxed only while side-split: below 850px the canvas is a full-screen overlay and stays full-bleed.
-            <div className={classNames(classes.splitViewPane, boxCanvas ? classes.splitViewPaneBoxed : "")}>
-              <CanvasPane messages={messages} boxed={boxCanvas} />
+            <div
+              className={classNames(
+                classes.splitViewPane,
+                boxCanvas && canvasLayout.paneSurface === "card" ? classes.splitViewPaneBoxed : "",
+              )}
+            >
+              <CanvasLabelContext.Provider value={setCanvasLabel}>
+                <CanvasPane messages={messages} boxed={boxCanvas} />
+              </CanvasLabelContext.Provider>
             </div>
           ),
         }}
@@ -361,6 +389,7 @@ export const ConversationView = (props: ConversationViewProps) => {
         <CanvasResizeHandle
           rootRef={splitViewRootRef}
           inset={canvasInset}
+          chatColumnMinWidthPx={chatColumnMinWidthPx}
           width={pulledCanvasWidth}
           onWidthChange={setPulledCanvasWidth}
           onClose={() => closeCanvas(true)}

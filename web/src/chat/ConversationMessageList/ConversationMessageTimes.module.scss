@@ -1,0 +1,147 @@
+@use "../trace/trace-mixins" as *;
+
+// When what was written (message-times.ts): the day separator, the time head after a pause, "finished HH:MM", the exact
+// time of a message (tooltip on hover / keyboard focus, a line on a tap on touch) and the quiet time of the verbose view.
+// Only the package's variables: quiet text in the light foreground, the tooltip in the dark panel of `agents-tooltip`.
+
+// "Today · 09:58" between two lines
+.daySeparator {
+  display: flex;
+  align-items: center;
+  gap: px(12);
+  margin: px(6) 0 px(2);
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  font-weight: 600;
+  line-height: px(16);
+  white-space: nowrap;
+
+  &::before,
+  &::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--agents-divider-gl);
+  }
+}
+
+.daySeparatorDay {
+  color: var(--agents-fg);
+  font-weight: 700;
+}
+
+// The day and the time between the two lines: a pill where the host sets one (`--agents-day-pill` its fill,
+// `--agents-day-pill-edge` its hairline, `--agents-day-pill-padding` its inset, `--agents-day-pill-height` its height, `--agents-day-pill-gap` the room between
+// its words, `--agents-day-pill-mark` with `--agents-day-pill-mark-display: block` a small mark before the day); else
+// bare text with the separator's spacing.
+.daySeparatorLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--agents-day-pill-gap, #{px(12)});
+  min-height: var(--agents-day-pill-height, 0px);
+  padding: 0 var(--agents-day-pill-padding, 0px);
+  border-radius: px(13);
+  background: var(--agents-day-pill, transparent);
+  box-shadow: inset 0 0 0 1px var(--agents-day-pill-edge, transparent);
+
+  &::before {
+    content: "";
+    display: var(--agents-day-pill-mark-display, none);
+    width: px(8);
+    height: px(7);
+    border-radius: 60% 40% 55% 45% / 50% 60% 40% 50%;
+    background: var(--agents-day-pill-mark, transparent);
+  }
+}
+
+// "10:31" centred over a turn after a pause
+.timeHead {
+  align-self: center;
+  margin-top: px(4);
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  font-weight: 600;
+  line-height: px(16);
+}
+
+.clock {
+  font-variant-numeric: tabular-nums;
+}
+
+// A message row that knows its time: the tooltip is placed against it.
+.timedRow {
+  position: relative;
+}
+
+// The exact time: in the accessibility tree always, seen on hover / keyboard focus (pointer devices).
+.exactTime {
+  position: absolute;
+  z-index: 10;
+  bottom: calc(100% + #{px(4)});
+  padding: px(4) px(8);
+  border-radius: px(6);
+  background: var(--agents-neutral-700);
+  color: var(--agents-fg-on-dark);
+  font-size: px(12);
+  font-weight: 500;
+  line-height: px(16);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(px(2));
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease;
+
+  .timedRow[data-message-role="USER"] > & {
+    right: 0;
+  }
+
+  .timedRow:not([data-message-role="USER"]) > & {
+    left: 0;
+  }
+
+  @media (hover: hover) {
+    .timedRow:hover > &,
+    .timedRow:focus-within > & {
+      opacity: 1;
+      transform: none;
+      transition-delay: 300ms;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+// Touch: a tap on the message opens one line under it (no overlay over the neighbour message).
+.tappedTime,
+.quietTime,
+.finished {
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  font-weight: 500;
+  line-height: px(16);
+  font-variant-numeric: tabular-nums;
+
+  .timedRow[data-message-role="USER"] > & {
+    align-self: flex-end;
+  }
+}
+
+.tappedTime {
+  margin-top: px(4);
+}
+
+// The verbose view: a quiet time under every message.
+.quietTime {
+  margin-top: px(2);
+  opacity: 0.85;
+}
+
+// "finished 10:24" under the answer of a turn that ran longer than the pause.
+.finished {
+  margin-top: px(4);
+}

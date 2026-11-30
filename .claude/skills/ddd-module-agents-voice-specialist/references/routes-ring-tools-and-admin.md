@@ -61,8 +61,32 @@ application.
 | 410 | `ring_expired` | the ring deadline passed |
 | 502 | `provider_unavailable` | the provider did not create the session; the call is ended `FAILED` |
 
+In the chat a call shows as its marker (`ConversationCallMarkerChip`): every state but "ended" names its start time
+(`Voice chat started · 21:05`, `<time>` with the exact moment) when the message list knows it (`messageTimes`, the
+message's `createdAt`); the length reads `m:ss min` (`formatCallLength()`: `0:19 min`, also under a minute; text key
+`%clock% min`, context `voice-call-length`).
+
 The codes are the message of the framework's exceptions. The provider's own words never reach a client: they go to
 the log and the trace.
+
+**Reading a 502 `provider_unavailable`.** `open` logs the provider's words at ERROR level (a host whose main log
+handler starts at ERROR sees it), one line per call
+(`AgentVoiceSessionsTrait: the provider refused the SDP offer for call <id>: …`), and records them on the call's open
+timeline in the trace. The GPT-Live adapter puts them into the previous exception (`buildProviderUnavailableException()`,
+read back with `describeProviderFailure()`): for a refusal the HTTP status and the provider's answer:
+an OpenAI error document `{"error": {…}}` as one line `type=… code=… param=… message=…` (message cut at 400
+characters, empty fields left out; `OpenAILiveVoiceProviderAdapter::describeRefusalBody()`, protected), any other body
+as its first 500 characters. Example: `HTTP 429: type=insufficient_quota code=credit_balance_exhausted message=…` = no
+credit on the provider account. A missing adapter for the provider
+pinned on the call is logged at ERROR level (`no voice provider adapter for call <id>`). The usual causes:
+
+| Log text | Cause | Fix |
+|---|---|---|
+| `holds no key` | the key variable of the adapter is empty in this process | set it in the environment of the web process (not only the worker) |
+| `HTTP 429` with `"code": "insufficient_quota"` in the body | the provider account has no credit or reached its spending limit | top up the provider account or raise its limit; nothing in the application changes |
+| `HTTP 401` | the key is wrong or revoked | rotate the key |
+| `could not be reached` | network, DNS or a timeout towards the provider | the egress of the web process |
+| `without a usable session id or SDP` | the provider answered an unexpected body | the adapter's wire against the provider's reference |
 
 ## The ring
 

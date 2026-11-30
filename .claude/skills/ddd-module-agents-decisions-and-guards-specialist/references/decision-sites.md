@@ -120,9 +120,25 @@ answer or switched off. The constant is on `AgentDecisionModelSettings`.
   prescribe — each with an abstention.
 - **Consequence:** `AgentReplyLanguageDecision::resolveByRecency()` picks by recency (request now → written now → the
   younger of the conversation's anchor and the newest directive → the configured language). The stamp lands on the
-  working state; every context build of the turn names the language.
+  working state; every context build of the turn names the language. A standing directive that names another language
+  and lost to the owner's newer words (`AgentReplyLanguageDecision::findOverruledDirectiveLanguageCode()`, a confident
+  directive that did not decide) reaches the model input as `AgentModelInput::$overruledDirectiveLanguageCode`: the
+  reply-language cue then says that this instruction does not set the language of any sentence now, so status updates
+  and answers keep one language. Without such a directive the cue is unchanged.
+- **Words without a language:** checked in every turn, in PHP, before the answer is weighed
+  (`AgentReplyLanguageDecision::writtenEvidenceIsUndetermined()`). Code, URLs, e-mail addresses, @mentions and #tags
+  are removed; tokens without a letter (emojis, numbers), the persona's agent and product name and the tokens of
+  `LANGUAGE_NEUTRAL_TOKENS` ("hey", "hi", "ok", "thx", "lol", laughter; a stretched "heyyy" counts as "hey") are
+  dropped. Fewer than `MINIMUM_RUNNING_WORDS` (2) lower-case words left = undetermined: "hey sam", "ok", "danke",
+  "👍", a bare URL, "Café Sonnenhof Leipzig". A script without case counts its tokens. The decision model's own
+  `undecidable` counts the same. Undetermined = the written answer **and the anchor** abstain
+  (`resolveByRecency(…, writtenEvidenceUndetermined: true)`); a request of the turn still decides ("answer in
+  English"), the directive logic stays as it is, else the configured language applies. The record keeps the model's
+  written answer, its outcome carries `writtenEvidenceUndetermined`. Override points (same-path subclass of the
+  service): `isWrittenEvidenceUndetermined()`, `findNamesWithoutLanguageEvidence()`, `getLanguageNeutralTokens()`.
 - **Without an answer:** the configured chain decides; if it resolves to the conversation's own earlier applied
   decision (the anchor), that is applied under `on` with `decidedBy` `anchor`, so an outage never flips the owner back.
+  Undetermined words skip the anchor here too.
 - **Service:** `AgentReplyLanguageDecisionsService`.
 
 ### `skillPreload` (`SITE_SKILL_PRELOAD`)
@@ -345,7 +361,8 @@ panel.
   `stallRecoveryDecision`) — the value the loop reads.
 - **The decision log** — `AgentWorkingState::$decisions`, one `AgentDecisionRecord` per call (site, owner message,
   `decidedBy`, applied, elapsed time, model version, failure reason, the state as sent, the raw answers, the resolved
-  consequence), bounded by `MAX_DECISION_RECORDS`, written by `AgentDecisionCallsService::recordDecision()`.
+  consequence), bounded by `MAX_DECISION_RECORDS`, written by `AgentDecisionCallsService::recordDecision()`. A list
+  of records, oldest first, is an `AgentDecisionRecords` set (what the trace pairs with the decision events).
 - **The turn events** — a durable `decision` row for the sites marked so in [the table](#which-site-goes-through-what)
   and a `request` row per turn-start request, read by the [statistics](circuit-breaker-and-statistics.md). Reply
   language, the owner-message screen and the tool-result screen have none.

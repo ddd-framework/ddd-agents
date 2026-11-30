@@ -130,6 +130,9 @@ use DDD\Infrastructure\Exceptions\InternalErrorException;
 use Psr\Cache\InvalidArgumentException;
 use ReflectionException;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\LoadToolTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaToolFollowUps;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\DelegateTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\UpdateTaskPlanTool;
 use DDD\Domain\AI\Services\ClientTools\AgentUIStateNotesService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentClientContextService;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentModelInputOptions;
@@ -808,6 +811,20 @@ class AIConversation extends Entity
     public ?DateTime $suppressedAt;
 
     /**
+     * @var DateTime|null When the owner deleted this conversation from the history (a soft delete,
+     * {@see AIConversationsService::deleteByOwner()}): from then on no owner-facing list, search or recall answers it
+     * ({@see \DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations::restrictToCustomerVisibleConversations()},
+     * {@see \DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations::restrictToConversationsTheSearchAcrossConversationsAnswersFrom()}), a read by id answers
+     * 404 ({@see AIConversationsService::findVisibleToCustomer()}), and no start reopens or reuses it. Its rows (messages,
+     * trace, tool calls, delegation children, file changes) stay until a purge; memories curated from it stay as well
+     * (they outlive their message by design). NULL = not deleted. Stamped on the root only: the children of a deleted
+     * root are hidden through it. No index of its own: every read filters it next to an indexed condition, and almost
+     * every row holds NULL.
+     */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?DateTime $deletedAt;
+
+    /**
      * @var float The AI costs booked FOR this conversation outside its message rows and outside its tool calls, in
      * USD: the decision calls inside a turn, the activity lines, the history summary, the compaction, the memory
      * extraction, the tool-result injection screening and the user-language detection. Message rows carry the model
@@ -1129,6 +1146,12 @@ class AIConversation extends Entity
         return self::getService()->findCustomerHiddenConversationIds([(int)$rootConversationId]) !== [];
     }
 
+    /** Whether the owner deleted this conversation from the history ({@see $deletedAt}); reads nothing. */
+    public function isDeletedByOwner(): bool
+    {
+        return ($this->deletedAt ?? null) !== null;
+    }
+
     /** Whether the eval runner started this conversation (`runSettings.evalRun`); reads nothing. */
     public function isEvalRun(): bool
     {
@@ -1391,12 +1414,17 @@ class AIConversation extends Entity
         $entitlement = $this->getEntitlement(); // the loaded skills and their tool schemas are gated too
         $agentOfferedToolsInputs = new AgentOfferedToolsInputs();
         $agentOfferedToolsInputs->allowThreads = $allowThreads;
-        $agentOfferedToolsInputs->hasDelegateCall = $allowThreads && $this->buildToolCallHistory()->getDelegateCallRows() !== [];
+        // the follow-ups of an opening meta tool join once the conversation used it (AgentMetaToolFollowUps), and stay
+        $agentOfferedToolsInputs->hasDelegateCall = $allowThreads && $this->unlocksMetaToolFollowUps(AgentMetaToolFollowUps::GROUP_DELEGATION);
+        $agentOfferedToolsInputs->hasTaskPlan = $this->unlocksMetaToolFollowUps(AgentMetaToolFollowUps::GROUP_TASK_PLAN);
         // Offered to a root conversation, a turn opened by sub-agent notifications only, a sub-agent with an
         // unfinished run when the run's loop started (read once by the loop) — a point-in-time rebuild without a run offers none
         $agentOfferedToolsInputs->offersWaitForSubAgents = $allowThreads && !$this->isDelegation()
             && ($agentRun?->hasUnfinishedSubAgentRunAtLoopStart ?? false)
             && $this->messages->buildCurrentTurn()->isOpenedBySubAgentNotificationsOnly();
+        // a host that offers the delegation follow-ups from the start keeps the end of a turn without a text top-level too
+        $agentOfferedToolsInputs->offersWaitForSubAgents = $agentOfferedToolsInputs->offersWaitForSubAgents
+            || ($agentOfferedToolsInputs->hasDelegateCall && !$this->isDelegation() && $this->offersMetaToolFollowUpsFromTheStart(AgentMetaToolFollowUps::GROUP_DELEGATION));
         // While the owner is on the phone line, askOwner and the tool descriptions render their
         // `[surface=phone]` sections instead of the screen ones (the live flag — a point-in-time rebuild shows the current one)
         $ownerPresence = $this->getOwnerPresence();
@@ -1447,15 +1475,109 @@ class AIConversation extends Entity
             if ($appendOnlyToolSet->offersReachableToolsTopLevel()) {
                 $agentOfferedToolsInputs->appendOnlyReachableToolDefinitions = $appendOnlyToolSet->reachableToolDefinitions;
                 $agentOfferedToolsInputs->offersConditionalMetaToolsFromTheStart = true;
-                $agentOfferedToolsInputs->offersWaitForSubAgents = $agentOfferedToolsInputs->offersWaitForSubAgents || ($allowThreads && !$this->isDelegation());
             } elseif ($this->deliversToolsThroughCallTool()) {
                 // the `call_tool` delivery declares the meta tools and `call_tool` only — every conditional meta tool from
-                // the start, so the top-level `tools` are the same bytes for the whole conversation
+                // the start, so the top-level `tools` are the same bytes for the whole conversation; the follow-ups of an
+                // opening meta tool join as text ("Tools added now") once their group is unlocked
                 $agentOfferedToolsInputs->offersConditionalMetaToolsFromTheStart = true;
-                $agentOfferedToolsInputs->offersWaitForSubAgents = $agentOfferedToolsInputs->offersWaitForSubAgents || ($allowThreads && !$this->isDelegation());
             }
         }
         return AgentOfferedTools::buildFor($enumSkillCatalog, $agentOfferedToolsInputs);
+    }
+
+    /**
+     * Whether the follow-up tools of `$group` ({@see AgentMetaToolFollowUps}) are offered to this conversation: the host
+     * offers them from the start ({@see offersMetaToolFollowUpsFromTheStart()}), or the conversation used the group's
+     * opening tool — it delegated ({@see hasDelegationHistory()}; never a delegation child, it cannot delegate), or it
+     * holds or held a task plan ({@see hasTaskPlanHistory()}). Once true it stays true for the conversation: a compaction
+     * or a cold start reads the stored history, so the follow-ups never leave the offer. An application overrides this
+     * (or the two history reads) in its same-path subclass to change when a group opens.
+     */
+    public function unlocksMetaToolFollowUps(string $group): bool
+    {
+        if ($group === AgentMetaToolFollowUps::GROUP_DELEGATION && $this->isDelegation()) {
+            return false;
+        }
+        if ($this->offersMetaToolFollowUpsFromTheStart($group)) {
+            return true;
+        }
+        return match ($group) {
+            AgentMetaToolFollowUps::GROUP_DELEGATION => $this->hasDelegationHistory(),
+            AgentMetaToolFollowUps::GROUP_TASK_PLAN => $this->hasTaskPlanHistory(),
+            default => false,
+        };
+    }
+
+    /**
+     * Override point: whether the follow-up tools of `$group` are offered from the first call, top-level (the behaviour
+     * before the follow-ups joined on demand). Default: the option
+     * {@see AgentModelInputOptions::$offersMetaToolFollowUpsFromTheStart} (host configuration, then the purpose's
+     * `modelInputOptions:` map) for every group. Stable per conversation: it is read at every model call and decides the
+     * epoch's top-level tools ({@see buildPrefixEpoch()}).
+     */
+    public function offersMetaToolFollowUpsFromTheStart(string $group): bool
+    {
+        return $this->getModelInputOptions()->offersMetaToolFollowUpsFromTheStart;
+    }
+
+    /**
+     * Whether this conversation has delegated: a `delegate` row among the loaded rows (a spawn of this run included), else
+     * one among the stored rows ({@see findStoredOpeningMetaToolNames()}: a row behind the compaction edge the loaded
+     * window does not hold). Every sub-agent the platform or a tool result starts has its synthetic `delegate` row too.
+     */
+    public function hasDelegationHistory(): bool
+    {
+        if ($this->buildToolCallHistory()->getDelegateCallRows() !== []) {
+            return true;
+        }
+        return in_array(DelegateTool::NAME, $this->findStoredOpeningMetaToolNames(), true);
+    }
+
+    /**
+     * Whether this conversation holds or held a task plan: the working state's current or finished plans, a plan its
+     * purpose seeds (offered from the first call), an `update_task_plan` row among the loaded rows, else among the stored
+     * rows. A delegation child answers for its own plan only.
+     */
+    public function hasTaskPlanHistory(): bool
+    {
+        if ($this->getTaskPlan() !== null || ($this->getAgentWorkingState()?->countFinishedTaskPlans() ?? 0) > 0) {
+            return true;
+        }
+        try {
+            if ($this->findPurpose()?->seedsTaskPlan() === true) {
+                return true;
+            }
+        } catch (Throwable) {
+            // a purpose that cannot be read seeds nothing here
+        }
+        foreach ($this->getSortedMessages() as $message) {
+            if ($message->messageType === AIConversationMessage::MESSAGE_TOOL_CALL
+                && ((isset($message->toolCall) ? $message->toolCall : null)?->name) === UpdateTaskPlanTool::NAME
+            ) {
+                return true;
+            }
+        }
+        return in_array(UpdateTaskPlanTool::NAME, $this->findStoredOpeningMetaToolNames(), true);
+    }
+
+    /**
+     * The opening meta tools ({@see AgentMetaToolFollowUps::getOpeningToolNames()}) this stored conversation has a row
+     * of — one indexed read per conversation object, kept for its lifetime (a call of this run is a loaded row, read
+     * before this). [] for a conversation without an id.
+     *
+     * @return string[]
+     */
+    protected function findStoredOpeningMetaToolNames(): array
+    {
+        if (!isset($this->id)) {
+            return [];
+        }
+        if ($this->storedOpeningMetaToolNames === null) {
+            /** @var AIConversationMessagesService $aIConversationMessagesService */
+            $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+            $this->storedOpeningMetaToolNames = $aIConversationMessagesService->findCalledToolNamesOfConversation((int)$this->id, AgentMetaToolFollowUps::getOpeningToolNames());
+        }
+        return $this->storedOpeningMetaToolNames;
     }
 
     /**
@@ -2619,6 +2741,12 @@ class AIConversation extends Entity
         $agentPrefixEpoch->coverFingerprint = AgentPrefixEpoch::buildCoverFingerprint($compactionCover->getCoverNodes());
         $agentPrefixEpoch->baseCapabilities = $this->findLoadedCapabilitiesAtPrefixEpochStart($agentPrefixEpoch->startIndex, $agentRun);
         $agentPrefixEpoch->toolDelivery = $this->usesConversationAppend() ? $this->getToolDelivery() : ContextRetentionSettings::TOOL_DELIVERY_NATIVE;
+        // the follow-up groups offered from the start keep their top-level place; every other follow-up joins the history
+        foreach (AgentMetaToolFollowUps::getGroups() as $followUpGroup) {
+            if ($this->offersMetaToolFollowUpsFromTheStart($followUpGroup)) {
+                array_push($agentPrefixEpoch->metaToolFollowUpNamesFromTheStart, ...AgentMetaToolFollowUps::getFollowUpToolNames([$followUpGroup]));
+            }
+        }
         // the cold skills unloaded when this cover first met a model call are no part of the epoch's base set
         $coldCapabilityDrop = $coveredUpToIndex === null ? null : $this->getAgentWorkingState()?->findColdCapabilityDropOfEpoch($coveredUpToIndex + 1);
         if ($coldCapabilityDrop !== null && $coldCapabilityDrop->names !== []) {
@@ -4534,6 +4662,13 @@ class AIConversation extends Entity
      */
     #[DontPersistProperty]
     protected array $transientToolCallImages = [];
+
+    /**
+     * @var string[]|null The opening meta tools the stored rows of this conversation called ({@see findStoredOpeningMetaToolNames()});
+     *      null = not read yet. In-memory only, PROTECTED like {@see $transientToolCallImages}.
+     */
+    #[DontPersistProperty]
+    protected ?array $storedOpeningMetaToolNames = null;
 
     /**
      * Stash the resolved image bytes a COMPLETED tool call produced THIS turn (keyed by tool_call_id) for the

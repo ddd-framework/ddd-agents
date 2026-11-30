@@ -170,6 +170,7 @@ describe("mapWireTurnTraces", () => {
         hasNewerTurns: false,
         newestMessageIndex: null,
         isRunLive: false,
+        traceViewPolicy: null,
       });
     }
   });
@@ -332,9 +333,9 @@ describe("the details of a step", () => {
     expect(skillLoad?.skillLoad?.skills[0]).toMatchObject({ name: "Agent.Sandbox.Shell", outcome: "LOADED", cause: "DECISION_MODEL", residentTokensWithTools: 2166, tools: [{ name: "shell", residentTokens: 388, usageCount: null }] });
 
     const plan = mapWireTraceStep({ kind: "TASK_PLAN", taskPlanItems: [{ key: "a", numberPath: "1", depth: 0, title: "Read the rides", status: "done" }, { title: "Answer" }] }, 4);
-    expect(plan?.taskPlanItems).toEqual([
-      { key: "a", numberPath: "1", depth: 0, title: "Read the rides", status: "done" },
-      { key: "1", numberPath: null, depth: 0, title: "Answer", status: null },
+    expect(plan?.taskPlanItems).toMatchObject([
+      { key: "a", numberPath: "1", depth: 0, title: "Read the rides", status: "done", shownStatus: null, statusNote: null },
+      { key: "1", numberPath: null, depth: 0, title: "Answer", status: null, declarations: [], skillNames: [] },
     ]);
 
     const modelCall = mapWireTraceStep(

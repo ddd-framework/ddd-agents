@@ -1,3 +1,4 @@
+import type { ConversationTraceViewPolicy } from "./conversation-trace";
 /**
  * The conversation contract of the package: plain TypeScript types the conversation client port
  * (`client/AgentsConversationClient.ts`) returns and the chat reads. Every field is derived from what the chat files and
@@ -114,6 +115,11 @@ export interface AgentsConversation {
    * read does not carry it); without it the poller treats every poll of a running turn as a change.
    */
   lastMessageId?: number | null;
+  /**
+   * generic — which trace levels the reader may see in this conversation (`ConversationTraceViewPolicy`): the Short /
+   * Normal / Verbose switch offers only those. Absent when the read does not carry it (a binding or an older server).
+   */
+  traceViewPolicy?: ConversationTraceViewPolicy | null;
   /** app extension — the prompt extension of the host application's older AI-Extensions chat */
   promptExtensionId?: number | null;
   /** app extension — the category of that prompt extension (its colour and product name in the conversation list) */
@@ -204,6 +210,11 @@ export interface AgentsConversationMessage {
   message: string;
   /** generic */
   createdDate: string | null;
+  /**
+   * generic — when the message was written, in the server's date-time format (`ChangeHistory.createdTime`, UTC); the
+   * chat's day separators, time heads and exact times read it. Absent from a client that does not send it: no times.
+   */
+  createdAt?: string | null;
   /** generic */
   toolCall: ConversationToolCall | null;
   /** generic — the sub-agent conversations a `delegate` call started (older rows) */

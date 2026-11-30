@@ -1,9 +1,9 @@
 ---
 name: ddd-module-agents-skills-and-purposes-specialist
-description: "Writes and wires the agent skills and conversation purposes of the ddd-agents module: the skill file, every frontmatter key and its YAML traps, the skillPackages.php binding by class or package id, same-path overrides of a package skill, the overlays skillRequirements.php and purposeRequirements.php, the skill-file lint, sub-skills and the hierarchy, load_skills refusals and preloads, purpose and initiator binding, the purpose rail, gating by flags, rights, billing and vision, purposes with purposeClass and the purpose registry, the seeded task plan, done-criterion classes, the progress stepper, skill variants with marked sections and dimensions, and the purpose of a scheduled run. Use when writing an agent skill or a purpose, binding a skill to tools, overriding or gating a package skill, a skill never offered or never loaded, NOT loaded refusals, a frontmatter that does not parse, a purpose that does not load or start, a done criterion that never gates, or adding a variant dimension."
+description: "Writes and wires the agent skills and conversation purposes of the ddd-agents module: the skill file, every frontmatter key and its YAML traps, the skillPackages.php binding by class or package id, same-path overrides, the requirement overlays, the skill-file lint, sub-skills and the hierarchy, load_skills refusals, preloads, base skills (AI.baseSkills, baseSubSkillCandidateNames, preloadedOnImagePlaceholder), the admin skill catalog (token sizes, load counts, load sources), purpose and initiator binding, the purpose rail, gating by flags, rights, billing and vision, purposeClass and the purpose registry, the seeded task plan, done criteria, skill variants. Use when writing an agent skill or a purpose, binding a skill to tools, overriding or gating a package skill, a skill never offered or never loaded, NOT loaded refusals, a base skill should preload a sub-skill of another root, which skills get preloaded, a frontmatter that does not parse, a purpose that does not load or a done criterion that never gates."
 metadata:
   author: mgamadeus
-  version: "0.1.0"
+  version: "0.2.0"
   module: mgamadeus/ddd-agents
 ---
 
@@ -128,6 +128,7 @@ return [
     AISkill::AGENT_TASK_RUN_REPORTS => [AgentTaskRunReportsMCPPackage::class],
     AISkill::AGENT_MEMORY => [AgentMemoryMCPPackage::class], // offered only while AI.agentMemory.enabled is on
     AISkill::AGENT_IMAGES => [AgentImagesMCPPackage::class], // offered only while the picture store and its retention are on
+    AISkill::AGENT_WIDGETS => [], // the widget kit (instructions only); the base prompt's Widgets section names it
     'Demo.Notes' => [DemoNotesMCPPackage::class],
 ];
 ```
@@ -143,8 +144,8 @@ placeholders with a sample value in its first lines.
 | Task or symptom | Reference |
 |---|---|
 | Write a skill file; which frontmatter key does what; YAML traps; what the loaded block looks like | [references/skill-file-format.md](references/skill-file-format.md) |
-| Bind a skill to packages; package ids; override, gate or drop a package skill; the lint test; admin catalog figures | [references/catalog-binding-overrides-and-lint.md](references/catalog-binding-overrides-and-lint.md) |
-| Sub-skills; why a skill is not offered; load refusals; `load_tool`; preloads; delegation children | [references/hierarchy-and-loading.md](references/hierarchy-and-loading.md) |
+| Bind a skill to packages; package ids; override, gate or drop a package skill; the lint test; admin catalog figures and the load sources of a skill (preload or model load) | [references/catalog-binding-overrides-and-lint.md](references/catalog-binding-overrides-and-lint.md) |
+| Sub-skills; why a skill is not offered; load refusals; `load_tool`; preloads; base skills and their sub-skill candidates; the placeholder skill; delegation children | [references/hierarchy-and-loading.md](references/hierarchy-and-loading.md) |
 | Gate a skill or purpose by plan, right, billing access or vision; upgrade texts | [references/gating-by-entitlements-and-rights.md](references/gating-by-entitlements-and-rights.md) |
 | Write a purpose: file, class, registry, keys, start, hooks, seeded plan, done criteria, stepper, hidden purposes | [references/purposes-seeded-plan-done-criteria.md](references/purposes-seeded-plan-done-criteria.md) |
 | Conditional instructions per situation: dimensions and marked sections | [references/variants.md](references/variants.md) |

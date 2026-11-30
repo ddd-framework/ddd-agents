@@ -74,7 +74,9 @@ Structure only, keyed (`UpdateTaskPlanTool`, arguments `UpdateTaskPlanArguments`
 `TaskPlan::checkUpdate()` collects every violation in one pass (`TaskPlanUpdateRejections`): unknown or malformed key,
 a key sent as a number or another JSON type, an item of a listed level left out, a move, a changed text, the last item
 or the last child dropped. One violation rejects the WHOLE call — nothing changes, no counter, no stamp — and the result
-names every line, the plan's keys and the valid shapes. `applyUpdate()` applies an accepted call to a deep copy that
+names every line, the plan's keys and the valid shapes. Rejections are not persisted: they live in the tool result text
+only, as the block under `TaskPlanUpdateRejections::REJECTION_HEADER`; `readLinesOfRenderedBlock($resultText)` reads
+its `- ` lines back (the DEBUG trace uses it for `AgentTraceStep::$taskPlanRejections`). `applyUpdate()` applies an accepted call to a deep copy that
 keeps every stored item with its declarations, records and status (`TaskPlanUpdateApplication`); a call that changes
 nothing is `unchanged`. Without items the call is a creation (`createFromUpdate()`, keys minted in pre-order).
 An applied call that drops items warns that their work is not delivered and quotes the owner's newest message beside
@@ -92,6 +94,16 @@ Every plan-tool call records `ToolCall::$taskPlanCallOutcome` (`ToolCall::TASK_P
 unchanged, refused)).
 
 ## 5. `set_task_status`
+
+**When it is offered.** `update_task_plan` is always offered (the entry, also mid-turn). `set_task_status` and
+`get_task_plans` are the plan's follow-ups (`AgentMetaToolFollowUps::GROUP_TASK_PLAN`): offered once the conversation
+holds or held a plan — the working state's current or finished plans, a plan its purpose seeds (from the first call),
+an `update_task_plan` row loaded or stored (`AIConversation::hasTaskPlanHistory()`) — and they stay. A delegation child
+gets them for its own plan only. Under append-only they join through the history (the `call_tool` block "Tools added
+now", else an item; `AgentAppendOnlyCall`), so the cached top-level tools never change. `get_task_plans` keeps its own
+condition outside append-only (finished plans and the plan-dynamics site). The schema carries no tick rules: they stand
+with the rendered plan in every call (`TaskPlan::toTailHintText()`, `buildTickRules()`). From the start instead:
+`offersMetaToolFollowUpsFromTheStart` or the override point `AIConversation::offersMetaToolFollowUpsFromTheStart()`.
 
 Progress ticks addressed by key, strictly (`SetTaskStatusTool`, `SetTaskStatusArguments`): only a conforming key that
 names exactly one item addresses it; anything else rejects the whole call with the open keys listed

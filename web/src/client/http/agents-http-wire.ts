@@ -83,6 +83,8 @@ export interface WireConversationMessage {
   signalSource?: string | null;
   message?: string | null;
   createdDate?: string | null;
+  /** The message's `ChangeHistory`: its `createdTime` is when it was written. */
+  changeHistory?: WireChangeHistory | null;
   toolCall?: WireToolCall | null;
   delegatedConversations?: WireSet<{ id?: number | null; runState?: string | null }> | null;
   /** `DelegationResults`: the sub-agent record of a newer `delegate` call row. */
@@ -142,6 +144,8 @@ export interface WireSelectableModel {
 /** `AIConversationGetResponseDto` (get, postMessage, injectSignal, retry, title). */
 export interface WireConversationResponse {
   aiConversation?: WireConversation | null;
+  /** `AgentTraceViewPolicy`: which trace levels the reader may see (`AIConversationGetResponseDto`). */
+  traceViewPolicy?: unknown;
 }
 
 /** `AIConversationStartWithMessagePostResponseDto`. */

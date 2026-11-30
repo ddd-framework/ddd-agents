@@ -1,6 +1,6 @@
 import { classNames } from "../../provider/class-names";
 import type { ChatAssistantCategory, ChatAssistantIdentity } from "../chat-assistant-identity";
-import React, { Fragment, useMemo, useRef } from "react";
+import React, { Fragment, useMemo, useRef, useState } from "react";
 import {
   ConversationMessageUser,
   ConversationMessageUserTheme,
@@ -20,6 +20,8 @@ import { ConversationErrorType } from "../store/conversation-error-type";
 import type { ChatMessage } from "../chat-message";
 import { PHONE_CALL_LIFECYCLE_SIGNAL_SOURCES } from "../last-wire-message-is-unanswered-user-message";
 import styles from "../Conversation.module.scss";
+import timeStyles from "./ConversationMessageTimes.module.scss";
+import { buildMessageTimeMarks, type MessageTimeMarks, type MessageTimesMode, useMessageTimeFormat } from "./message-times";
 import { Ref, RefObject } from "react";
 
 interface ConversationMessageListProps {
@@ -82,7 +84,28 @@ interface ConversationMessageListProps {
   renderAssistantAvatar?: (message: ChatMessage) => React.ReactNode;
   /** The backend refuses every widget signal of a closed conversation, so no widget renders its controls. */
   isConversationClosed?: boolean;
+  /**
+   * When what was written (`message-times.ts`): `turns` = day separators, a time head after a pause of 20 minutes,
+   * "finished HH:MM" under a long turn's answer, the exact time of each message on hover / focus / tap; `everyMessage`
+   * adds a quiet time under every message (a verbose view). Undefined / null: no times, as before.
+   */
+  messageTimes?: MessageTimesMode | null;
 }
+
+/** The interactive parts of a message: a tap on them is theirs, never the time line's. */
+const INTERACTIVE_SELECTOR = "a, button, input, textarea, select, summary, label, [role='button'], [contenteditable='true']";
+
+/**
+ * Whether the list renders a row for the message (the rules of `renderMessageRow`): the call markers, the owner's
+ * messages (not the tool reports), the assistant's messages with text, system rows in the debug mode.
+ */
+const isMessageShownAsRow = (message: ChatMessage, isDebugMode: boolean): boolean => {
+  if (message.messageType === "SIGNAL") return PHONE_CALL_LIFECYCLE_SIGNAL_SOURCES.includes(message.signalSource ?? "");
+  if (message.messageType === "ERROR") return false;
+  if (message.role === "USER") return !(message.message ?? "").startsWith("/toolresult ");
+  if (message.role === "ASSISTANT") return assistantMessageHasRenderableMarkdown(message.message);
+  return message.role === "SYSTEM" && isDebugMode;
+};
 
 const WIDGET_VISIBILITY_WINDOW = 15;
 
@@ -148,8 +171,19 @@ export const ConversationMessageList = ({
   renderAfterMessage,
   renderAssistantAvatar,
   isConversationClosed = false,
+  messageTimes = null,
 }: ConversationMessageListProps) => {
   const list = messages ?? [];
+  const timeFormat = useMessageTimeFormat();
+  const timeMarks = useMemo<MessageTimeMarks[] | null>(
+    () =>
+      messageTimes === null
+        ? null
+        : buildMessageTimeMarks(messages ?? [], (message) => isMessageShownAsRow(message, isDebugMode), timeFormat.dayKey, aiThinking),
+    [messageTimes, messages, isDebugMode, timeFormat, aiThinking],
+  );
+  // Touch: the message whose time line a tap opened (one at a time; a second tap closes it).
+  const [tappedTimeMessageKey, setTappedTimeMessageKey] = useState<string | number | null>(null);
   const hideWidgetsBeforeIndex = Math.max(0, list.length - WIDGET_VISIBILITY_WINDOW);
   const userTheme: ConversationMessageUserTheme =
     userMessageTheme ?? (aiPromptExtension === undefined ? "light" : "default");
@@ -184,6 +218,7 @@ export const ConversationMessageList = ({
           key={message.id ?? index}
           signalSource={message.signalSource ?? ""}
           signalText={message.message ?? ""}
+          moment={timeMarks?.[index]?.moment ?? null}
         />
       );
     }
@@ -248,31 +283,102 @@ export const ConversationMessageList = ({
     }
     if (messageNode === null) return null;
 
+    const rowKey = message.id ?? `pending-${message.role}-${index}`;
+    const marks = timeMarks?.[index];
+    const moment = marks?.moment ?? null;
+    const isTimed = moment !== null && message.role !== "SYSTEM";
+    const isTimeTapped = isTimed && tappedTimeMessageKey === rowKey;
+    // Touch has no hover: a tap on the message (not on a link or a button in it) opens its time line, a second closes it.
+    const handleRowClick = isTimed
+      ? (event: React.MouseEvent<HTMLDivElement>) => {
+          if (typeof window === "undefined" || !window.matchMedia?.("(hover: none)").matches) return;
+          if ((event.target as Element).closest?.(INTERACTIVE_SELECTOR)) return;
+          if (window.getSelection?.()?.toString()) return;
+          setTappedTimeMessageKey((current) => (current === rowKey ? null : rowKey));
+        }
+      : undefined;
+
     // `display: contents`-free anchor row carrying the message id, so search results (and any other consumer) can
     // locate a message in the DOM and scroll it into view. The row is a flex column so user bubbles keep their
     // `align-self: flex-end` right-alignment and assistant messages keep their full width.
     return (
       <div
-        key={message.id ?? `pending-${message.role}-${index}`}
-        className={styles.messageRow}
+        key={rowKey}
+        className={classNames(styles.messageRow, isTimed && timeStyles.timedRow)}
         data-message-id={message.id ?? undefined}
         // Role marker so the scroll logic can locate the last USER row (the question) to pin it to the top on send.
         data-message-role={message.role}
+        onClick={handleRowClick}
       >
         {messageNode}
+        {isTimed && moment !== null ? (
+          <>
+            {/* the exact time: read by screen readers with the message, seen on hover and keyboard focus */}
+            <time className={timeStyles.exactTime} dateTime={new Date(moment).toISOString()}>
+              {timeFormat.exact(moment)}
+            </time>
+            {isTimeTapped ? (
+              <span className={timeStyles.tappedTime} aria-hidden>
+                {timeFormat.exact(moment)}
+              </span>
+            ) : messageTimes === "everyMessage" ? (
+              <span className={timeStyles.quietTime} aria-hidden>
+                {timeFormat.time(moment)}
+              </span>
+            ) : null}
+            {marks?.finishedAt !== undefined ? (
+              <span className={timeStyles.finished} aria-hidden>
+                {timeFormat.finished(marks.finishedAt)}
+              </span>
+            ) : null}
+          </>
+        ) : null}
       </div>
     );
+  };
+
+  /** The day separator or the time head that stands before a message (the time marks), else nothing. */
+  const renderTimeBefore = (index: number): React.ReactNode => {
+    const marks = timeMarks?.[index];
+    if (!marks || marks.moment === null) return null;
+    const moment = marks.moment;
+    if (marks.daySeparator) {
+      return (
+        <div className={timeStyles.daySeparator} role="separator" data-testid="conversation-day-separator">
+          <span className={timeStyles.daySeparatorLabel}>
+            <span className={timeStyles.daySeparatorDay}>{timeFormat.day(moment)}</span>
+            {marks.daySeparator.withTime ? (
+              <>
+                <span className={timeStyles.daySeparatorDot} aria-hidden>
+                  ·
+                </span>
+                <span className={timeStyles.clock}>{timeFormat.time(moment)}</span>
+              </>
+            ) : null}
+          </span>
+        </div>
+      );
+    }
+    if (marks.timeHead) {
+      return (
+        <div className={classNames(timeStyles.timeHead, timeStyles.clock)} role="separator" data-testid="conversation-time-head">
+          {timeFormat.time(moment)}
+        </div>
+      );
+    }
+    return null;
   };
 
   return (
     <div className={classNames(styles.chatMessages, className)} ref={messagesListRef}>
       {list.map((message, index) =>
-        renderAfterMessage ? (
+        renderAfterMessage || timeMarks !== null ? (
           // Keyed like the row itself and present for every row, so a node that appears after a message never
           // changes the row's position in the tree (and never remounts the message and its widgets).
           <Fragment key={message.id ?? `pending-${message.role}-${index}`}>
+            {renderTimeBefore(index)}
             {renderMessageRow(message, index)}
-            {renderAfterMessage(message)}
+            {renderAfterMessage?.(message)}
           </Fragment>
         ) : (
           renderMessageRow(message, index)

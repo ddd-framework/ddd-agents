@@ -62,6 +62,7 @@ use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceSubAgent;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceSubAgentRun;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceTaskPlanItem;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceTaskPlanItems;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceTaskPlanRejections;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceToolCatalogEntry;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceTurnEventGroups;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceTurnMessageGroups;
@@ -101,9 +102,11 @@ use Throwable;
  * compaction nodes and the sub-agent conversations of the window; never a query per step. The details of a decision
  * come from its turn event and from the decision log the conversation row itself holds.
  *
- * Two levels ({@see AgentTraceOptions}): at STEPS the DEBUG fields are never built; at DEBUG arguments, results and
- * excerpts pass the secret shortener ({@see RequestSnapshot::shortenSecretsInText()}). Who may read which level is the
- * caller's decision; this service applies the level it is given and reads under the rights in effect.
+ * Three levels ({@see AgentTraceOptions}): at RESULT a turn keeps its initiator, its answers and its outcome, without
+ * a step and without a step figure ({@see self::reduceTurnTraceToResult()}); at STEPS the DEBUG fields are never
+ * built; at DEBUG arguments, results and excerpts pass the secret shortener ({@see RequestSnapshot::shortenSecretsInText()}).
+ * Who may read which level is the caller's decision (the reader's {@see \DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceViewPolicy});
+ * this service applies the level it is given and reads under the rights in effect.
  *
  * A package that owns a tool adds its own facts to the step of a call ({@see AgentTraceStepEnricher}).
  */
@@ -291,9 +294,32 @@ class AgentConversationTraceService extends Service
             $runningLoadedCapabilities = $agentTraceTurnBuild->runningLoadedCapabilities;
             $this->applyQueuedOwnerMessages($agentTurnTrace, $conversation, $turnPosition, $turnMessageGroups->getTurnMessages($turnPosition), $queuedOwnerMessageFacts, $messages);
             $agentTurnTrace->isRunning = $agentTurnTraces->isRunLive && $turnPosition === $turnMessageGroups->count() - 1;
+            if ($options->isResultOnly()) {
+                $this->reduceTurnTraceToResult($agentTurnTrace);
+            }
             $agentTurnTraces->add($agentTurnTrace);
         }
         return $agentTurnTraces;
+    }
+
+    /**
+     * The RESULT level of one turn: the turn keeps its initiator, its answers, its queued owner messages, its times and
+     * its outcome; its steps are dropped and every step figure is 0 (model calls, tool calls, sub-agents, commands,
+     * files, lines). The DEBUG fields are never built below DEBUG, so none is left to clear.
+     *
+     * @param AgentTurnTrace $agentTurnTrace updated
+     * @return void
+     */
+    public function reduceTurnTraceToResult(AgentTurnTrace $agentTurnTrace): void
+    {
+        $agentTurnTrace->steps = new AgentTraceSteps();
+        $agentTurnTrace->modelCallCount = 0;
+        $agentTurnTrace->toolCallCount = 0;
+        $agentTurnTrace->subAgentCount = 0;
+        $agentTurnTrace->commandCount = 0;
+        $agentTurnTrace->fileCount = 0;
+        $agentTurnTrace->linesAdded = 0;
+        $agentTurnTrace->linesRemoved = 0;
     }
 
     /**
@@ -1336,15 +1362,19 @@ class AgentConversationTraceService extends Service
         if ($kind === AgentTraceStep::KIND_TASK_PLAN) {
             $taskPlanSnapshot = $message->taskPlanSnapshot ?? null;
             if ($taskPlanSnapshot !== null) {
-                $agentTraceStep->taskPlanTitle = $taskPlanSnapshot->title;
+                $agentTraceStep->taskPlanTitle = TaskPlan::readShownTitle($taskPlanSnapshot->title);
                 $agentTraceStep->taskPlanItemCount = count($taskPlanSnapshot->getTopLevelItemKeys());
                 $taskPlanItemStatusCounts = $taskPlanSnapshot->countTopLevelItemsByStatus();
                 $agentTraceStep->taskPlanOpenItemCount = $taskPlanItemStatusCounts->open;
                 $agentTraceStep->taskPlanDoneItemCount = $taskPlanItemStatusCounts->done;
                 $agentTraceStep->taskPlanBlockedItemCount = $taskPlanItemStatusCounts->blocked;
-                $agentTraceStep->taskPlanItems = $this->buildTaskPlanItems($taskPlanSnapshot);
+                $agentTraceStep->taskPlanItems = $this->buildTaskPlanItems($taskPlanSnapshot, $isDebug);
             }
             $agentTraceStep->taskPlanCallOutcome = $toolCall->readTaskPlanCallOutcome();
+            if ($isDebug) {
+                // what the agent was told when the plan call was refused: the lines of the rejection block
+                $agentTraceStep->taskPlanRejections = AgentTraceTaskPlanRejections::fromResultText($this->buildShownResultText($message));
+            }
         }
         if ($kind === AgentTraceStep::KIND_SKILL_LOAD || ($toolCall->skillNamesLoadedByTheCall ?? []) !== []) {
             // what the call itself says; the turn trace replaces it with what the loaded sets of the rows tell
@@ -1511,13 +1541,13 @@ class AgentConversationTraceService extends Service
      * @param TaskPlan $taskPlan
      * @return AgentTraceTaskPlanItems|null null for a plan without items
      */
-    public function buildTaskPlanItems(TaskPlan $taskPlan): ?AgentTraceTaskPlanItems
+    public function buildTaskPlanItems(TaskPlan $taskPlan, bool $isDebug = false): ?AgentTraceTaskPlanItems
     {
         $taskPlanItemAddresses = $taskPlan->items?->buildItemAddresses()->getElements() ?? [];
         $agentTraceTaskPlanItems = new AgentTraceTaskPlanItems();
         foreach (array_slice(array_values($taskPlanItemAddresses), 0, AgentTraceTaskPlanItem::MAX_ITEMS) as $taskPlanItemAddress) {
             $title = (string)($taskPlanItemAddress->item->ownerFacingTitle ?? '') !== '' ? (string)$taskPlanItemAddress->item->ownerFacingTitle : $taskPlanItemAddress->item->text;
-            $agentTraceTaskPlanItem = AgentTraceTaskPlanItem::fromItemAddress($taskPlanItemAddress, RequestSnapshot::shortenSecretsInText($title));
+            $agentTraceTaskPlanItem = AgentTraceTaskPlanItem::fromItemAddress($taskPlanItemAddress, RequestSnapshot::shortenSecretsInText($title), $isDebug);
             $agentTraceTaskPlanItems->add($agentTraceTaskPlanItem);
         }
         return !$agentTraceTaskPlanItems->isEmpty() ? $agentTraceTaskPlanItems : null;
