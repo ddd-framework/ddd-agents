@@ -316,7 +316,9 @@ trait AgentConversationWritesTrait
     }
 
     /**
-     * Delete a conversation of the caller.
+     * Delete a conversation of the caller from the history (a soft delete: the conversation leaves every list, search and
+     * recall of the owner and answers 404 from then on; its rows stay until a purge). A conversation with a run in flight
+     * is refused with 400: stop it first.
      *
      * @param AIConversationGetRequestDto $requestDto
      * @param AIConversationsService $aiConversationsService
@@ -343,7 +345,8 @@ trait AgentConversationWritesTrait
     }
 
     /**
-     * Deletes the caller's conversation `aiConversationId` (an unknown or foreign id 404s).
+     * Deletes the caller's conversation `aiConversationId` from the history ({@see AIConversationsService::deleteByOwner()};
+     * an unknown, foreign or already deleted id 404s, a running one 400s).
      *
      * @throws \DDD\Infrastructure\Exceptions\BadRequestException
      * @throws \DDD\Infrastructure\Exceptions\InternalErrorException
@@ -360,6 +363,6 @@ trait AgentConversationWritesTrait
     ): void {
         $aiConversationsService->throwErrors = true;
         $aiConversation = $this->findVisibleConversation($aiConversationsService, (int)$requestDto->aiConversationId);
-        $aiConversationsService->delete($aiConversation);
+        $aiConversationsService->deleteByOwner($aiConversation);
     }
 }

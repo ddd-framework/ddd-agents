@@ -47,6 +47,12 @@ The unit of a hit is always a MESSAGE (`SemanticSearchHit`); a compaction summar
      conversation class) — a scheduled run's report to the owner is not searchable.
    The conversation list (`AIConversationsService::buildConversationsWithSummariesSinceQueryBuilder()`, the summary
    reads behind the session list) applies the same restriction.
+   Deleted by the owner: a conversation with `deletedAt` and every conversation whose root has it are left out by
+   `DBAIConversations::restrictToConversationsNotDeletedByOwner()` (called inside
+   `restrictToCustomerVisibleConversations()` and `restrictToConversationsTheSearchAcrossConversationsAnswersFrom()`,
+   each with its own root alias, so both may sit in one statement). A host statement that reads owner-facing
+   conversations without those two calls adds it itself. The reopen and reuse reads (entry point, purpose, newest open
+   customer chat, subject binding) never land in a deleted conversation either.
    After the fusion the eval-run and customer-hidden checks run once more over the candidates (fail-closed for hidden).
 5. Rerank (`ArgusSearchRerank`, a cheap fast model, prompt `AgentAIPromptNames::APP_AI_SEARCH_RERANK`): at most
    `MAX_RERANK_CANDIDATES` (40) candidates, each cut to `RERANK_CANDIDATE_CHARS` (400) around the query. A parseable

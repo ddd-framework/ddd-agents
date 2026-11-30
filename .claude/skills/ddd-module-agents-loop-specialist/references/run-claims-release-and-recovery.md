@@ -200,7 +200,7 @@ so they revive and expire evaluation runs too.
 **Owed reports.** `findConversationIdsOwingReports()` → `deliverOwedReportLate()` (claims the delivery atomically);
 on failure `AIConversationOwnerReportDeliveryService::deferOwedReport()`.
 
-**Owed turns.** `findConversationIdsOwingContinuations()`: IDLE with `agentTurnOwedAt` older than
+**Owed turns.** A conversation the owner deleted owes no turn: `AIConversationsService::deleteByOwner()` clears `agentTurnOwedAt`, and a running one cannot be deleted (400). `findConversationIdsOwingContinuations()`: IDLE with `agentTurnOwedAt` older than
 `AGENT_TURN_OWED_QUIET_SECONDS`, oldest first, at most `OWED_CONVERSATIONS_BATCH_LIMIT`. Load the newest rows
 (`AIConversationMessagesService::findNewestMessages()`); if `lastWireMessageIsFinalAssistantText()` the turn was
 answered → `clearAgentTurnOwed()`; else `resumeConversationIfReady($conversation, async: true)`. A re-drive that throws →

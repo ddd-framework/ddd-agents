@@ -140,6 +140,9 @@ class DBAIConversationModel extends DoctrineModel
 	#[ORM\Column(type: 'datetime')]
 	public ?DateTime $suppressedAt;
 
+	#[ORM\Column(type: 'datetime')]
+	public ?DateTime $deletedAt;
+
 	#[DatabaseColumn(onUpdateAction:'`overheadCostsInUSD`')]
 	#[ORM\Column(type: 'float')]
 	public ?float $overheadCostsInUSD = 0;

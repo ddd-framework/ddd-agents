@@ -124,6 +124,10 @@ search falls back to a text match, and the embedding repair re-embeds the rows o
 | `contentHash`, `scopeKey`, generated `virtualCurrentDedupKey` (unique) | at most one current row per scope (`s:<space>` / `a:<account>`) and content |
 | `sourceMessageId`, `sourceInstant`, `sourceTimezone` | where and when the memory was said |
 
+Memories outlive the conversation they came from: the owner's delete is soft (`AIConversation::$deletedAt`), so
+`sourceMessageId` keeps pointing at a message row that exists; a link "open the source conversation" gets 404 from
+`findVisibleToCustomer()` and says "conversation deleted".
+
 A read "for a space" returns the account-level rows and that space's rows, never those of the account's other spaces.
 
 **Curation** (`AgentMemoryCurationService`, model calls in `AgentMemoryCurationModelCallsService`): after an owner turn

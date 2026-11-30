@@ -70,13 +70,15 @@ class DBAIConversations extends DBEntitySet
      * Restrict a conversation query to what a CUSTOMER may see — the ONE visibility rule of every customer-facing
      * list: no supervisor tandem, no conversation of a platform-internal purpose
      * ({@see AIConversationPurpose::CUSTOMER_HIDDEN_PURPOSE_NAMES}) and no conversation of such a conversation's
-     * delegation tree. Deliberately NOT part of the read rights: the worker that runs a hidden conversation loads it
-     * under the customer's rights.
+     * delegation tree, no conversation the owner deleted ({@see AIConversation::$deletedAt}, also through its root).
+     * Deliberately NOT part of the read rights: the worker that runs a hidden conversation loads it under the
+     * customer's rights.
      */
     public static function restrictToCustomerVisibleConversations(DoctrineQueryBuilder $queryBuilder): void
     {
         $alias = static::getBaseModelAlias();
         $modelClass = DBAIConversation::BASE_ORM_MODEL;
+        static::restrictToConversationsNotDeletedByOwner($queryBuilder, $alias, 'deletedRootOfVisibleConversation');
         $queryBuilder
             ->andWhere("$alias.supervisedConversationId IS NULL")
             ->andWhere("($alias.purposeName IS NULL OR $alias.purposeName NOT IN (:customerHiddenPurposeNames))")
@@ -89,9 +91,32 @@ class DBAIConversations extends DBEntitySet
     }
 
     /**
+     * Restrict a query on the conversation row `$conversationAlias` to the conversations the owner has not deleted
+     * ({@see AIConversation::$deletedAt}): neither the row itself nor the root of its delegation tree (the deletion is
+     * stamped on the root only). `$rootAlias` names the root row of the subquery: a query that applies this twice (the
+     * customer-visible rule and the search rule on one builder) gives each its own alias, DQL refuses a repeated one.
+     */
+    public static function restrictToConversationsNotDeletedByOwner(
+        DoctrineQueryBuilder $queryBuilder,
+        string $conversationAlias,
+        string $rootAlias = 'deletedRootConversation'
+    ): void {
+        $modelClass = DBAIConversation::BASE_ORM_MODEL;
+        $queryBuilder
+            ->andWhere("$conversationAlias.deletedAt IS NULL")
+            ->andWhere(
+                "NOT EXISTS (SELECT {$rootAlias}.id FROM {$modelClass} {$rootAlias}"
+                . " WHERE {$rootAlias}.id = $conversationAlias.rootConversationId"
+                . " AND {$rootAlias}.deletedAt IS NOT NULL)"
+            );
+    }
+
+    /**
      * Restrict a query that joins the conversation row as `$conversationAlias` to the conversations the search across
      * an account's conversations answers from — the owner's dialogue. Left out, inside the query (so their rows are
      * neither read for a distance nor ranked):
+     * - a conversation the owner deleted, or one whose root the owner deleted ({@see AIConversation::$deletedAt}):
+     *   recall never brings back what the owner removed from the history;
      * - a sub-agent's conversation (`delegatedFromMessageId` set): never something the owner talked about, and a child
      *   of an eval run carries no eval mark of its own; what a sub-agent found reached its parent as a notification;
      * - an eval run (`runSettings.evalRun` true) unless it holds the history an eval seeded (`runSettings.evalSeededHistory`);
@@ -106,6 +131,7 @@ class DBAIConversations extends DBEntitySet
         DoctrineQueryBuilder $queryBuilder,
         string $conversationAlias
     ): void {
+        static::restrictToConversationsNotDeletedByOwner($queryBuilder, $conversationAlias, 'deletedRootOfSearchedConversation');
         $queryBuilder->andWhere("$conversationAlias.delegatedFromMessageId IS NULL");
         $evalRunMark = "JSON_FIELD_TEXT($conversationAlias.runSettings, 'evalRun')";
         $evalSeededHistoryMark = "JSON_FIELD_TEXT($conversationAlias.runSettings, 'evalSeededHistory')";

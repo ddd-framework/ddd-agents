@@ -305,7 +305,9 @@ class AIConversationSubjectBindingsService extends EntitiesService
             . " WHERE b.{$sqlDialect->quote('agentSpaceId')} = :agentSpaceId"
             . " AND b.{$sqlDialect->quote('purposeName')} = :purposeName"
             . " AND b.{$sqlDialect->quote('subjectEntityClass')} = :subjectEntityClass"
-            . " AND b.{$sqlDialect->quote('subjectEntityId')} = :subjectEntityId";
+            . " AND b.{$sqlDialect->quote('subjectEntityId')} = :subjectEntityId"
+            // a conversation the owner deleted is never reused for its record: the next start opens a new one
+            . " AND c.{$sqlDialect->quote('deletedAt')} IS NULL";
         $parameters = [
             'agentSpaceId' => $agentSpaceId,
             'purposeName' => $purposeName,

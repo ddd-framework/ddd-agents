@@ -487,6 +487,36 @@ class AIConversationsService extends EntitiesService
     }
 
     /**
+     * The owner deletes a conversation from the history: a SOFT delete that stamps {@see AIConversation::$deletedAt}
+     * (and drops an owed turn, so no machine resume runs in a conversation the owner removed). From then on no
+     * owner-facing list, search, recall, reopen or reuse answers it and a read by id answers 404; every row stays
+     * (messages, trace, tool calls, delegation children, file changes, the audit pointers of records it created) until
+     * a purge, and the memories curated from it stay as they are. Deleting again is a no-op.
+     *
+     * A conversation with a run in flight ({@see AIConversationRunState::NON_TERMINAL}: driven, waiting for its
+     * delegation children, or queued) is refused: the owner stops it first.
+     *
+     * The caller has found the conversation under the owner's rights ({@see findVisibleToCustomer()}); the write itself
+     * is a targeted two-column update.
+     *
+     * @throws BadRequestException when a run of the conversation is in flight
+     */
+    public function deleteByOwner(AIConversation $conversation): void
+    {
+        if (!isset($conversation->id) || $conversation->isDeletedByOwner()) {
+            return;
+        }
+        if ($conversation->getRunState()->isNonTerminal()) {
+            throw new BadRequestException(
+                "AIConversation {$conversation->id} is still running; stop it before deleting it."
+            );
+        }
+        $conversation->deletedAt = new DateTime();
+        $conversation->agentTurnOwedAt = null;
+        $conversation->updatePartialIgnoringRights('deletedAt', 'agentTurnOwedAt');
+    }
+
+    /**
      * The NEWEST run conversation of a schedule — the fire path's guardrail input ("is the previous
      * run still in progress?") and the source of the previous-outcome seed line. Newest = highest id (one run per
      * firing, ids are monotonic). Null when the schedule has not fired yet.
@@ -692,6 +722,7 @@ class AIConversationsService extends EntitiesService
         $queryBuilder = $repoClass::createQueryBuilder();
         $baseModelAlias = $repoClass::getBaseModelAlias();
         $queryBuilder->andWhere("{$baseModelAlias}.purposeName = :purposeName")
+            ->andWhere("{$baseModelAlias}.deletedAt IS NULL")
             ->setParameter('purposeName', $purposeName)
             ->orderBy("{$baseModelAlias}.id", 'DESC')
             ->setMaxResults(1);
@@ -954,6 +985,7 @@ class AIConversationsService extends EntitiesService
             . ' AND `delegatedFromMessageId` IS NULL'
             . ' AND `supervisedConversationId` IS NULL'
             . ' AND `purposeName` IS NULL'
+            . ' AND `deletedAt` IS NULL'
             . ' AND `runState` NOT IN (:closedRunStates)'
             . ' AND `lastInboundMessageAt` >= :inboundSince'
             . ' AND ' . DBAIConversations::buildNotAnEvalRunPredicate($tableName)
@@ -1079,6 +1111,7 @@ class AIConversationsService extends EntitiesService
             ->andWhere("{$baseModelAlias}.delegatedFromMessageId IS NULL")
             ->andWhere("{$baseModelAlias}.supervisedConversationId IS NULL")
             ->andWhere("{$baseModelAlias}.initiatorType IS NULL")
+            ->andWhere("{$baseModelAlias}.deletedAt IS NULL")
             ->andWhere("{$baseModelAlias}.runState NOT IN (:entryPointClosedRunStates)")
             ->andWhere("COALESCE({$baseModelAlias}.lastInboundMessageAt, {$baseModelAlias}.created) >= :entryPointActiveSince")
             ->setParameter('entryPointKey', $entryPointKey)
@@ -3028,7 +3061,7 @@ class AIConversationsService extends EntitiesService
     public function findVisibleToCustomer(int $aiConversationId): AIConversation
     {
         $conversation = $this->find($aiConversationId);
-        if (!$conversation instanceof AIConversation || $conversation->isHiddenFromCustomer()) {
+        if (!$conversation instanceof AIConversation || $conversation->isDeletedByOwner() || $conversation->isHiddenFromCustomer()) {
             throw new NotFoundException("AIConversation {$aiConversationId} not found.");
         }
         return $conversation;
