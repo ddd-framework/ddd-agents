@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecis
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Services\Conversations\Memories\AgentMemoriesService;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
+use DDD\Domain\AI\Repo\Argus\Conversations\ArgusAIAgentConversation;
 use DDD\Domain\AI\Repo\Argus\Conversations\Decisions\ArgusAgentTurnStartDecision;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Decisions\AgentDecisionCallsService;
@@ -189,15 +190,13 @@ class AgentReplyLanguageDecisionsService extends Service
             }
         }
         $replyLanguageDecision->decidedBy = $languageDecidedBy;
-        // a first message of one bare token is inconclusive: the record keeps the model's
-        // written answer, the chain does not act on it
-        $writtenLanguageCodeForChain = AgentReplyLanguageDecision::writtenEvidenceIsInconclusiveForFirstMessage($anchorLanguageCode, $ownerWords)
-            ? AgentReplyLanguageDecision::ANSWER_UNDECIDABLE
-            : $replyLanguageDecision->writtenLanguageCode;
+        // Words without a language of their own ("hey sam", "ok", "👍", a URL): the record keeps the model's written
+        // answer, the chain acts neither on it nor on the previous turn's anchor.
+        $writtenEvidenceUndetermined = $this->isWrittenEvidenceUndetermined($conversation, $replyLanguageQuestion);
         $replyLanguageResolution = AgentReplyLanguageDecision::resolveByRecency(
             $replyLanguageDecision->requestedLanguageCode,
             $replyLanguageDecision->requestedConfidence ?? 0.0,
-            $writtenLanguageCodeForChain,
+            $replyLanguageDecision->writtenLanguageCode,
             $replyLanguageDecision->writtenConfidence ?? 0.0,
             $anchorLanguageCode,
             $anchorInstant,
@@ -205,7 +204,9 @@ class AgentReplyLanguageDecisionsService extends Service
             $replyLanguageDecision->directiveConfidence ?? 0.0,
             $newestDirectiveValidFrom,
             $configuredLanguageCode,
-            $supportedLanguageCodes
+            $supportedLanguageCodes,
+            AgentReplyLanguageDecision::MINIMUM_CONFIDENCE,
+            $writtenEvidenceUndetermined
         );
         $replyLanguageDecision->languageCode = $replyLanguageResolution->languageCode;
         $replyLanguageDecision->source = $replyLanguageResolution->source;
@@ -241,6 +242,7 @@ class AgentReplyLanguageDecisionsService extends Service
                 'configuredLanguageCode' => $configuredLanguageCode,
                 'anchorLanguageCode' => $anchorLanguageCode,
                 'directiveValidFrom' => $replyLanguageDecision->directiveValidFrom,
+                'writtenEvidenceUndetermined' => $writtenEvidenceUndetermined,
             ],
             $argusReplyLanguageDecision?->questionsForSite(AgentDecisionModelSettings::SITE_REPLY_LANGUAGE)
         ));
@@ -254,11 +256,54 @@ class AgentReplyLanguageDecisionsService extends Service
             'written' => $replyLanguageDecision->writtenLanguageCode,
             'requested' => $replyLanguageDecision->requestedLanguageCode,
             'directive' => $replyLanguageDecision->directiveLanguageCode,
+            'writtenEvidenceUndetermined' => $writtenEvidenceUndetermined,
             'modelVersion' => $replyLanguageDecision->modelVersion,
             'transportFailureReason' => $transportFailureReason,
             'rawResponseExcerpt' => $rawResponseExcerpt,
             'elapsedMs' => $elapsedMs,
         ]);
+    }
+
+    /**
+     * Whether the owner's words of this turn carry no language, so that neither the written answer nor the previous
+     * turn's anchor decides: the deterministic rule over the words
+     * ({@see AgentReplyLanguageDecision::writtenEvidenceIsUndetermined()}, names from
+     * {@see findNamesWithoutLanguageEvidence()}), or the decision model itself answered `undecidable`. Override point: an
+     * application with its own tokens, threshold or names overrides this method or the two below.
+     */
+    protected function isWrittenEvidenceUndetermined(AIConversation $conversation, AgentReplyLanguageDecisionQuestion $replyLanguageQuestion): bool
+    {
+        if (($replyLanguageQuestion->replyLanguageDecision?->writtenLanguageCode ?? null) === AgentReplyLanguageDecision::ANSWER_UNDECIDABLE) {
+            return true;
+        }
+        return AgentReplyLanguageDecision::writtenEvidenceIsUndetermined(
+            $replyLanguageQuestion->ownerWords,
+            $this->findNamesWithoutLanguageEvidence($conversation),
+            $this->getLanguageNeutralTokens(),
+            AgentReplyLanguageDecision::MINIMUM_RUNNING_WORDS
+        );
+    }
+
+    /**
+     * Names that carry no language when the owner writes them: the agent's name and the product's name of the persona
+     * config ({@see ArgusAIAgentConversation::findAgentPersonaNames()}).
+     *
+     * @return string[]
+     */
+    protected function findNamesWithoutLanguageEvidence(AIConversation $conversation): array
+    {
+        $agentPersonaNames = ArgusAIAgentConversation::findAgentPersonaNames();
+        return array_values(array_filter([$agentPersonaNames->agentName, $agentPersonaNames->productName], 'strlen'));
+    }
+
+    /**
+     * The tokens that never count as running text. The default: {@see AgentReplyLanguageDecision::LANGUAGE_NEUTRAL_TOKENS}.
+     *
+     * @return string[]
+     */
+    protected function getLanguageNeutralTokens(): array
+    {
+        return AgentReplyLanguageDecision::LANGUAGE_NEUTRAL_TOKENS;
     }
 
     /**

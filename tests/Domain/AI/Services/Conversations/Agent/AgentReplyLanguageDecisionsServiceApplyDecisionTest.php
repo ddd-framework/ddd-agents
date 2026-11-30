@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionRecord;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecision;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecisionQuestion;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Repo\Argus\Conversations\Decisions\ArgusAgentTurnStartDecision;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentReplyLanguageDecisionsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Decisions\AgentDecisionCallsService;
@@ -16,6 +17,7 @@ use DDD\Domain\Base\Entities\StaticRegistry;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Tests\Agents\Domain\AI\Services\Conversations\AIConversationsServiceRecordingSliceWrites;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * What applying a reply-language decision leaves behind when the decision model gave no usable answer: the language
@@ -108,6 +110,100 @@ class AgentReplyLanguageDecisionsServiceApplyDecisionTest extends IntegrationTes
         $recordedOutcome = $replyLanguageDecisionsService->recordedDecisionRecords[0]->outcome;
         self::assertSame('en', $recordedOutcome['languageCode']);
         self::assertSame(AgentReplyLanguageDecision::SOURCE_CONFIG, $recordedOutcome['source']);
+    }
+
+    /**
+     * "hey sam" after an English turn — the model answers en 0.95, the anchor is en, the
+     * configured language de; the words carry no language, so neither the written answer nor the anchor decides.
+     */
+    public function testAGreetingWithTheAgentNameFallsToTheConfiguredLanguageNotToTheAnchor(): void
+    {
+        $replyLanguageDecisionsService = new AgentReplyLanguageDecisionsServiceRecordingDecisions();
+        $conversation = $this->conversation();
+
+        $replyLanguageDecisionsService->applyDecision(
+            $conversation,
+            $this->questionWithWordsAndAnchor('hey sam', 'en', 'de'),
+            $this->modelAnswer('hey sam', 'en', 0.95, 'none', 0.91),
+            null,
+            $this->decisionModelSettingsInMode(AgentDecisionModelSettings::MODE_ON),
+            500,
+            null,
+            null
+        );
+
+        $replyLanguageDecision = $conversation->agentWorkingState->replyLanguageDecision;
+        self::assertSame('de', $replyLanguageDecision->languageCode);
+        self::assertSame(AgentReplyLanguageDecision::SOURCE_CONFIG, $replyLanguageDecision->source);
+        self::assertSame('en', $replyLanguageDecision->writtenLanguageCode, 'the record keeps what the model answered');
+        self::assertTrue($replyLanguageDecisionsService->recordedDecisionRecords[0]->outcome['writtenEvidenceUndetermined']);
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string, 2: float, 3: string, 4: float, 5: string|null, 6: string, 7: string}>
+     */
+    public static function provideOwnerWordsAndTheReplyLanguage(): array
+    {
+        // words, written answer, confidence, requested answer, confidence, anchor, configured, expected reply
+        return [
+            'ok after an English turn' => ['ok', 'en', 0.97, 'none', 0.95, 'en', 'de', 'de'],
+            'danke after an English turn' => ['danke', 'de', 0.98, 'none', 0.95, 'en', 'de', 'de'],
+            'an emoji after an English turn' => ['👍', 'en', 0.92, 'none', 0.95, 'en', 'de', 'de'],
+            'a URL alone after an English turn' => ['https://example.com/rides/123', 'en', 0.93, 'none', 0.95, 'en', 'de', 'de'],
+            'the model abstains itself' => ['Fahrten', 'undecidable', 0.96, 'none', 0.95, 'en', 'de', 'de'],
+            'an English sentence' => ['thanks a lot for the help', 'en', 0.99, 'none', 0.95, null, 'de', 'en'],
+            'a short request' => ['bitte antworte auf Englisch', 'de', 0.97, 'en', 0.98, null, 'de', 'en'],
+            'a German sentence in an English conversation' => ['Kannst du mir die Fahrten von gestern zeigen?', 'de', 0.99, 'none', 0.95, 'en', 'en', 'de'],
+            'an English sentence in a German conversation' => ['can you show me the rides of yesterday', 'en', 0.99, 'none', 0.95, 'de', 'de', 'en'],
+        ];
+    }
+
+    #[DataProvider('provideOwnerWordsAndTheReplyLanguage')]
+    public function testTheReplyLanguageOfShortAndRealOwnerWords(
+        string $ownerWords,
+        string $writtenAnswer,
+        float $writtenConfidence,
+        string $requestedAnswer,
+        float $requestedConfidence,
+        ?string $anchorLanguageCode,
+        string $configuredLanguageCode,
+        string $expectedReplyLanguageCode
+    ): void {
+        $replyLanguageDecisionsService = new AgentReplyLanguageDecisionsServiceRecordingDecisions();
+        $conversation = $this->conversation();
+
+        $replyLanguageDecisionsService->applyDecision(
+            $conversation,
+            $this->questionWithWordsAndAnchor($ownerWords, $anchorLanguageCode, $configuredLanguageCode),
+            $this->modelAnswer($ownerWords, $writtenAnswer, $writtenConfidence, $requestedAnswer, $requestedConfidence),
+            null,
+            $this->decisionModelSettingsInMode(AgentDecisionModelSettings::MODE_ON),
+            500,
+            null,
+            null
+        );
+
+        self::assertSame($expectedReplyLanguageCode, $conversation->agentWorkingState->replyLanguageDecision->languageCode, $ownerWords);
+    }
+
+    protected function questionWithWordsAndAnchor(string $ownerWords, ?string $anchorLanguageCode, string $configuredLanguageCode): AgentReplyLanguageDecisionQuestion
+    {
+        $replyLanguageQuestion = $this->questionWithEarlierLanguage($anchorLanguageCode);
+        $replyLanguageQuestion->ownerWords = $ownerWords;
+        $replyLanguageQuestion->configuredLanguageCode = $configuredLanguageCode;
+        return $replyLanguageQuestion;
+    }
+
+    protected function modelAnswer(string $ownerWords, string $writtenAnswer, float $writtenConfidence, string $requestedAnswer, float $requestedConfidence): ArgusAgentTurnStartDecision
+    {
+        $argusDecision = new ArgusAgentTurnStartDecision();
+        $argusDecision->ownerWordsThisTurn = $ownerWords;
+        $argusDecision->supportedLanguageCodes = ['de', 'en', 'es'];
+        $argusDecision->writtenLanguageCode = $writtenAnswer;
+        $argusDecision->writtenConfidence = $writtenConfidence;
+        $argusDecision->requestedLanguageCode = $requestedAnswer;
+        $argusDecision->requestedConfidence = $requestedConfidence;
+        return $argusDecision;
     }
 
     protected function conversation(): AIConversation

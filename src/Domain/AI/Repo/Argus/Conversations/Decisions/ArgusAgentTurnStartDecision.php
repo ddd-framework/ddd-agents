@@ -349,10 +349,12 @@ class ArgusAgentTurnStartDecision extends ValueObject
             AgentReplyLanguageDecision::ANSWER_OTHER => 'the words in `' . self::STATE_OWNER_WORDS . '` are in a language not listed here',
             AgentReplyLanguageDecision::ANSWER_UNDECIDABLE => $withConversationContext
                 ? '`' . self::STATE_OWNER_WORDS . '` carries no language of its own: it is empty, only numbers, a name, an address or a URL, '
-                    . 'a bare token such as "ok", "ja", "yes", "merci", only product, marketing or brand terms that are used as-is in every '
+                    . 'a bare token such as "ok", "ja", "yes", "merci", a greeting or an interjection alone or with a name ("hey", "hi Anna", '
+                    . '"thx", "lol"), only product, marketing or brand terms that are used as-is in every '
                     . 'language ("google rankings", "Google Ads", "SEO", "Review Campaign"), or it merely names an option the assistant '
                     . 'offered in `' . self::STATE_ASSISTANT_TEXT . '`'
-                : '`' . self::STATE_OWNER_WORDS . '` is empty, or holds only numbers, a bare token such as "ok", "ja", "da", "yes", a name or an address, so no language can be identified from it',
+                : '`' . self::STATE_OWNER_WORDS . '` is empty, or holds only numbers, a bare token such as "ok", "ja", "da", "yes", a greeting or an '
+                    . 'interjection alone or with a name ("hey", "hi Anna", "thx", "lol"), emojis, a URL, a name or an address, so no language can be identified from it',
         ];
         $questions = [
             self::QUESTION_WRITTEN_LANGUAGE => [

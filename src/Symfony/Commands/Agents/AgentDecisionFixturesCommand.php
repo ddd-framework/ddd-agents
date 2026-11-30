@@ -20,6 +20,7 @@ use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
 use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\AI\Entities\Skills\AISkills;
 use DDD\Domain\AI\Repo\Argus\Conversations\Decisions\ArgusAgentDecisions;
+use DDD\Domain\AI\Repo\Argus\Conversations\ArgusAIAgentConversation;
 use DDD\Domain\AI\Repo\Argus\Conversations\Decisions\ArgusAgentTurnStartDecision;
 use DDD\Domain\AI\Services\Skills\AISkillsService;
 use DDD\Domain\Common\Entities\Accounts\Account;
@@ -59,7 +60,10 @@ use Throwable;
  * the language the reply chain resolves with that anchor:
  *   {"site": "replyLanguage", "agentSpaceId": 7, "supportedLanguageCodes": ["en", ...], "cases": [{"id": "...",
  *     "conversationLanguage": "en" | null, "recentTurns": [...], "assistantTextBefore": "...", "ownerWords": "...",
- *     "expectedWritten": "en" | "undecidable", "expectedRequested": "none" | "fr", "expectedReply": "en"}]}
+ *     "expectedWritten": "en" | "undecidable", "expectedRequested": "none" | "fr", "expectedReply": "en",
+ *     "configuredLanguage": "de" | null}]}
+ * The chain applies the live rule for words without a language ("hey sam", "ok", an emoji): written and anchor
+ * abstain, the reply falls to `configuredLanguage` (else {@see getDefaultReplyLanguageCode()}).
  * `--without-context` sends the context-free written-language question (the comparison arm of a measurement).
  *
  * Owner-consent fixture (`"site": "ownerConsent"`): the owner's request, the assistant's text that showed the step
@@ -720,10 +724,11 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
         $expectedReply = strtolower($agentDecisionFixtureCase->getText('expectedReply'));
         $writtenAnswer = (string)($argusDecision->writtenLanguageCode ?? '(none)');
         $requestedAnswer = (string)($argusDecision->requestedLanguageCode ?? '(none)');
-        $writtenLanguageCodeForChain = AgentReplyLanguageDecision::writtenEvidenceIsInconclusiveForFirstMessage($anchorLanguageCode, $argusDecision->ownerWordsThisTurn)
-            ? AgentReplyLanguageDecision::ANSWER_UNDECIDABLE
-            : $argusDecision->writtenLanguageCode;
-        $resolvedReply = $this->resolveReplyLanguage($argusDecision, $writtenLanguageCodeForChain, $anchorLanguageCode, $supportedLanguageCodes);
+        $writtenEvidenceUndetermined = $argusDecision->writtenLanguageCode === AgentReplyLanguageDecision::ANSWER_UNDECIDABLE
+            || AgentReplyLanguageDecision::writtenEvidenceIsUndetermined($argusDecision->ownerWordsThisTurn, $this->findNamesWithoutLanguageEvidence());
+        $writtenLanguageCodeForChain = $writtenEvidenceUndetermined ? AgentReplyLanguageDecision::ANSWER_UNDECIDABLE : $argusDecision->writtenLanguageCode;
+        $configuredLanguageCode = $agentDecisionFixtureCase->getNullableText('configuredLanguage') ?? $this->getDefaultReplyLanguageCode();
+        $resolvedReply = $this->resolveReplyLanguage($argusDecision, $writtenLanguageCodeForChain, $anchorLanguageCode, $supportedLanguageCodes, $configuredLanguageCode, $writtenEvidenceUndetermined);
         $writtenHit = $expectedWritten === '' || $writtenAnswer === $expectedWritten
             || ($writtenLanguageCodeForChain === AgentReplyLanguageDecision::ANSWER_UNDECIDABLE && $expectedWritten === AgentReplyLanguageDecision::ANSWER_UNDECIDABLE);
         $requestedHit = $expectedRequested === '' || $requestedAnswer === $expectedRequested;
@@ -742,16 +747,26 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
 
     /**
      * The language the reply chain resolves for an answered call: the requested answer, the written answer (as the
-     * chain reads it), the anchor as decided an hour ago, no directive, the anchor else the default reply language.
+     * chain reads it), the anchor as decided an hour ago, no directive, then the configured language (the case's
+     * `configuredLanguage`, else {@see getDefaultReplyLanguageCode()}). Undetermined words skip written and anchor,
+     * as the live site does.
      *
      * @param ArgusAgentTurnStartDecision $argusDecision
      * @param string|null $writtenLanguageCodeForChain
      * @param string|null $anchorLanguageCode
      * @param string[] $supportedLanguageCodes
+     * @param string|null $configuredLanguageCode null = {@see getDefaultReplyLanguageCode()}
+     * @param bool $writtenEvidenceUndetermined
      * @return string
      */
-    protected function resolveReplyLanguage(ArgusAgentTurnStartDecision $argusDecision, ?string $writtenLanguageCodeForChain, ?string $anchorLanguageCode, array $supportedLanguageCodes): string
-    {
+    protected function resolveReplyLanguage(
+        ArgusAgentTurnStartDecision $argusDecision,
+        ?string $writtenLanguageCodeForChain,
+        ?string $anchorLanguageCode,
+        array $supportedLanguageCodes,
+        ?string $configuredLanguageCode = null,
+        bool $writtenEvidenceUndetermined = false
+    ): string {
         return AgentReplyLanguageDecision::resolveByRecency(
             $argusDecision->requestedLanguageCode,
             $argusDecision->requestedConfidence,
@@ -762,9 +777,23 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
             null,
             0.0,
             null,
-            $anchorLanguageCode ?? $this->getDefaultReplyLanguageCode(),
-            $supportedLanguageCodes
+            $configuredLanguageCode ?? $this->getDefaultReplyLanguageCode(),
+            $supportedLanguageCodes,
+            AgentReplyLanguageDecision::MINIMUM_CONFIDENCE,
+            $writtenEvidenceUndetermined
         )->languageCode;
+    }
+
+    /**
+     * The names that carry no language in a case's words, as the live site reads them: the persona's agent and
+     * product name ({@see ArgusAIAgentConversation::findAgentPersonaNames()}).
+     *
+     * @return string[]
+     */
+    protected function findNamesWithoutLanguageEvidence(): array
+    {
+        $agentPersonaNames = ArgusAIAgentConversation::findAgentPersonaNames();
+        return array_values(array_filter([$agentPersonaNames->agentName, $agentPersonaNames->productName], 'strlen'));
     }
 
     // ------------------------------------------------------------------ services

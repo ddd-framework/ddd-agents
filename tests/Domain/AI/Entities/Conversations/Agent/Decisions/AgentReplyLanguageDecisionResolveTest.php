@@ -7,6 +7,7 @@ namespace DDD\Tests\Agents\Domain\AI\Entities\Conversations\Agent\Decisions;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageDecision;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReplyLanguageResolution;
 use DDD\Tests\Agents\Support\UnitTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
@@ -180,6 +181,92 @@ class AgentReplyLanguageDecisionResolveTest extends UnitTestCase
         }
         self::assertFalse(AgentReplyLanguageDecision::writtenEvidenceIsInconclusiveForFirstMessage(null, '我们 是 面包店'), 'a script without case counts its tokens');
         self::assertTrue(AgentReplyLanguageDecision::writtenEvidenceIsInconclusiveForFirstMessage(null, '面包店'));
+    }
+
+    /**
+     * Words without a language of their
+     * own are undetermined in every turn.
+     *
+     * @return array<string, array{0: string, 1: bool}>
+     */
+    public static function provideOwnerWordsAndWhetherTheyAreUndetermined(): array
+    {
+        return [
+            'greeting with the agent name' => ['hey sam', true],
+            'greeting with the agent name, capitalised and stretched' => ['Heyyy Sam!!', true],
+            'bare acknowledgement' => ['ok', true],
+            'one word of one language is no running text' => ['danke', true],
+            'acknowledgement plus one word' => ['ok danke', true],
+            'one emoji' => ['👍', true],
+            'several emojis' => ['👍 🎉 🚴', true],
+            'a URL alone' => ['https://example.com/foo?bar=1', true],
+            'laughter' => ['hahaha lol', true],
+            'a German sentence' => ['Kannst du mir die Fahrten von gestern zeigen?', false],
+            'an English sentence' => ['thanks a lot for the help', false],
+            'a short German phrase' => ['danke dir', false],
+            'a request, written in German' => ['bitte antworte auf Englisch', false],
+            'a URL with running text' => ['schau mal hier https://example.com', false],
+            'greeting plus a question' => ['hey sam, wie geht es dir?', false],
+        ];
+    }
+
+    #[DataProvider('provideOwnerWordsAndWhetherTheyAreUndetermined')]
+    public function testWordsWithoutALanguageOfTheirOwnAreUndetermined(string $ownerWords, bool $expectedUndetermined): void
+    {
+        self::assertSame($expectedUndetermined, AgentReplyLanguageDecision::writtenEvidenceIsUndetermined($ownerWords, ['Sam', 'Acme Admin']), $ownerWords);
+    }
+
+    public function testWithoutTheNameTheAgentNameStillStaysBelowTheMinimum(): void
+    {
+        self::assertTrue(AgentReplyLanguageDecision::writtenEvidenceIsUndetermined('hey sam'), 'one lower-case word is below the minimum');
+        self::assertFalse(AgentReplyLanguageDecision::writtenEvidenceIsUndetermined('hey sam du'), 'without the name sam counts');
+        self::assertTrue(AgentReplyLanguageDecision::writtenEvidenceIsUndetermined('hey sam du', ['Sam']));
+    }
+
+    public function testCodeMentionsAndAddressesCarryNoLanguage(): void
+    {
+        self::assertTrue(AgentReplyLanguageDecision::writtenEvidenceIsUndetermined('`php bin/console app:agent:inspect` @anna #ride mail@example.com'));
+        self::assertTrue(AgentReplyLanguageDecision::writtenEvidenceIsUndetermined("```\nfoo bar baz\n```"));
+    }
+
+    public function testTheLegacyFirstMessageRuleStillAnswersOnlyWithoutAnAnchor(): void
+    {
+        self::assertTrue(AgentReplyLanguageDecision::writtenEvidenceIsInconclusiveForFirstMessage(null, 'hey sam'));
+        self::assertFalse(AgentReplyLanguageDecision::writtenEvidenceIsInconclusiveForFirstMessage('en', 'hey sam'));
+    }
+
+    public function testUndeterminedWordsFallToTheConfiguredLanguageNotToTheAnchor(): void
+    {
+        // "hey sam" after an English turn: the model says en 0.95, the anchor is en, the default is de → de
+        self::assertResolvedTo('de', AgentReplyLanguageDecision::SOURCE_CONFIG, AgentReplyLanguageDecision::resolveByRecency(
+            'none', 0.91, 'en', 0.95, 'en', new DateTime('2026-11-30 09:00:00'), null, 0.0, null, 'de', self::CODES,
+            AgentReplyLanguageDecision::MINIMUM_CONFIDENCE, true
+        ));
+    }
+
+    public function testAnExplicitRequestStillDecidesWhenTheWordsAreUndetermined(): void
+    {
+        self::assertResolvedTo('en', AgentReplyLanguageDecision::SOURCE_REQUEST, AgentReplyLanguageDecision::resolveByRecency(
+            'en', 0.97, 'de', 0.95, null, null, null, 0.0, null, 'de', self::CODES,
+            AgentReplyLanguageDecision::MINIMUM_CONFIDENCE, true
+        ));
+    }
+
+    public function testAStandingDirectiveStillDecidesWhenTheWordsAreUndetermined(): void
+    {
+        // the directive logic is unchanged: only the anchor of the previous turn stops counting
+        self::assertResolvedTo('ro', AgentReplyLanguageDecision::SOURCE_DIRECTIVE, AgentReplyLanguageDecision::resolveByRecency(
+            'none', 0.91, 'en', 0.95, 'en', new DateTime('2026-11-30 09:00:00'), 'ro', 0.99, new DateTime('2026-11-27 14:16:11'), 'de', self::CODES,
+            AgentReplyLanguageDecision::MINIMUM_CONFIDENCE, true
+        ));
+    }
+
+    public function testAnEnglishSentenceInAGermanConversationSwitchesToEnglish(): void
+    {
+        self::assertResolvedTo('en', AgentReplyLanguageDecision::SOURCE_WRITTEN, AgentReplyLanguageDecision::resolveByRecency(
+            'none', 0.95, 'en', 0.97, 'de', new DateTime('2026-11-30 09:00:00'), null, 0.0, null, 'de', self::CODES,
+            AgentReplyLanguageDecision::MINIMUM_CONFIDENCE, false
+        ));
     }
 
     public function testRepositoryRoundTripKeepsEveryField(): void

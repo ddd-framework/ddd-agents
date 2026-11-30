@@ -56,6 +56,25 @@ class AgentReplyLanguageDecision extends AgentDecision
     /** Below this confidence a typed answer counts as an abstention (to be fitted per question type). */
     public const float MINIMUM_CONFIDENCE = 0.9;
 
+    /**
+     * The fewest words of running text (written in lower case, see {@see writtenEvidenceIsUndetermined()}) an owner
+     * message needs before its written language may decide. One word ("danke", "thanks", "Hola") is no running text.
+     */
+    public const int MINIMUM_RUNNING_WORDS = 2;
+
+    /**
+     * Tokens that greet, acknowledge, laugh or fill and are used alike across the languages a platform carries: they
+     * never count as running text ("hey", "ok", "thx", "lol"). Lower case, compared after a run of three or more equal
+     * letters is collapsed to one ("heyyy" → "hey", "okkk" → "ok"). Words of one language ("danke", "thanks", "ja",
+     * "yes") are NOT listed: alone they stay below {@see MINIMUM_RUNNING_WORDS}, in a phrase ("danke dir", "thanks a
+     * lot") they carry the language.
+     */
+    public const array LANGUAGE_NEUTRAL_TOKENS = [
+        'hey', 'hei', 'hi', 'hii', 'hello', 'hallo', 'helo', 'hola', 'ciao', 'salut', 'servus', 'moin', 'moinsen', 'yo',
+        'ahoi', 'huhu', 'ok', 'okay', 'okey', 'oki', 'okidoki', 'k', 'kk', 'thx', 'thnx', 'ty', 'cool', 'super', 'top', 'nice',
+        'wow', 'yay', 'lol', 'lmao', 'rofl', 'xd', 'omg', 'hm', 'ah', 'oh', 'uh', 'äh', 'ähm', 'öh', 'eh', 'pls', 'plz',
+    ];
+
     /** @var string|null The language the reply must be written in (lowercase ISO code). */
     public ?string $languageCode = null;
 
@@ -144,6 +163,12 @@ class AgentReplyLanguageDecision extends AgentDecision
      * `none` / `undecidable` / `other` / `conflicting` are abstentions, never languages: `other` (a requested
      * language the app does not carry) is deliberately NOT applied until a product decision rules on it.
      *
+     * `$writtenEvidenceUndetermined`: the owner's words of this turn carry no language — too
+     * short, only a greeting with a name, an emoji, a URL ({@see writtenEvidenceIsUndetermined()}), or the decision model
+     * answered `undecidable`. Then the written answer abstains AND the anchor (the language of the previous turn) does
+     * not count: an undetermined turn falls to the standing directive, else the configured language. A request of this
+     * turn still decides, however short ("answer in English").
+     *
      * @param string|null $requestedLanguageCode
      * @param float $requestedConfidence
      * @param string|null $writtenLanguageCode
@@ -156,6 +181,7 @@ class AgentReplyLanguageDecision extends AgentDecision
      * @param string $configuredLanguageCode
      * @param string[] $supportedLanguageCodes the closed answer set; a code outside it is treated as an abstention
      * @param float $minimumConfidence
+     * @param bool $writtenEvidenceUndetermined the owner's words of this turn carry no language: written and anchor abstain
      * @return AgentReplyLanguageResolution
      */
     public static function resolveByRecency(
@@ -170,15 +196,16 @@ class AgentReplyLanguageDecision extends AgentDecision
         ?DateTime $directiveValidFrom,
         string $configuredLanguageCode,
         array $supportedLanguageCodes,
-        float $minimumConfidence = self::MINIMUM_CONFIDENCE
+        float $minimumConfidence = self::MINIMUM_CONFIDENCE,
+        bool $writtenEvidenceUndetermined = false
     ): AgentReplyLanguageResolution {
         if (self::isDecisiveLanguage($requestedLanguageCode, $requestedConfidence, $supportedLanguageCodes, $minimumConfidence)) {
             return AgentReplyLanguageResolution::forLanguageCodeAndSource($requestedLanguageCode, self::SOURCE_REQUEST);
         }
-        if (self::isDecisiveLanguage($writtenLanguageCode, $writtenConfidence, $supportedLanguageCodes, $minimumConfidence)) {
+        if (!$writtenEvidenceUndetermined && self::isDecisiveLanguage($writtenLanguageCode, $writtenConfidence, $supportedLanguageCodes, $minimumConfidence)) {
             return AgentReplyLanguageResolution::forLanguageCodeAndSource($writtenLanguageCode, self::SOURCE_WRITTEN);
         }
-        $anchorIsUsable = self::isDecisiveLanguage($anchorLanguageCode, 1.0, $supportedLanguageCodes, $minimumConfidence);
+        $anchorIsUsable = !$writtenEvidenceUndetermined && self::isDecisiveLanguage($anchorLanguageCode, 1.0, $supportedLanguageCodes, $minimumConfidence);
         $directiveIsUsable = self::isDecisiveLanguage($directiveLanguageCode, $directiveConfidence, $supportedLanguageCodes, $minimumConfidence);
         if ($anchorIsUsable && $directiveIsUsable) {
             // Both present: the younger instant wins; a missing instant ranks as the older of the two.
@@ -198,27 +225,98 @@ class AgentReplyLanguageDecision extends AgentDecision
     }
 
     /**
-     * A FIRST owner message without two words of running text carries no language evidence the chain may act on: one
-     * bare token ("slots", "Hola", a name), or names and places with a preposition ("<Brand>, in Berlin.", "Café
-     * Sonnenhof Leipzig") — the decision model reads an English product term or an English-looking preposition as
-     * English with full confidence, and there is no anchor to hold against it. Counted are words written in lower
-     * case: names, brands and places are capitalised in every cased language ("wir sind eine Bäckerei" and "we are a
-     * bakery in berlin" still decide). A text without cased letters (a script without case) counts its tokens.
-     * Deterministic, before the model's answer is weighed: the written answer counts as an abstention and the
-     * configured language applies. Once an anchor exists the model's context question decides (a bare term after a
-     * German offer is `undecidable` by its own criteria).
+     * The owner's words of this turn carry no language the chain may act on — in EVERY turn, not only the first
+     * (a greeting with the agent name such as "hey sam" is read as English with 0.95 by the decision
+     * model). Deterministic, before the model's answer is weighed:
+     *
+     * 1. Removed first: code (fenced and inline), URLs, e-mail addresses, @mentions and #tags.
+     * 2. Every remaining token is cut to its letters at both ends; a token without a letter (an emoji, a number, a
+     *    symbol) is dropped, so is a name in `$namesWithoutLanguageEvidence` (the agent's and the product's name,
+     *    compared word by word in lower case) and a token of `$languageNeutralTokens` (greetings, acknowledgements,
+     *    laughter: {@see LANGUAGE_NEUTRAL_TOKENS}).
+     * 3. What is left must hold `$minimumRunningWords` words written in lower case: names, brands and places are
+     *    capitalised in every cased language ("Café Sonnenhof Leipzig", "Guten Tag" stay undetermined; "wir sind eine
+     *    Bäckerei", "we are a bakery in berlin" decide). A text without cased letters (a script without case) counts
+     *    its tokens instead.
+     *
+     * Undetermined: the written answer AND the anchor abstain ({@see resolveByRecency()}); the request of the turn
+     * still decides.
+     *
+     * @param string $ownerWordsThisTurn
+     * @param string[] $namesWithoutLanguageEvidence names that carry no language (any case, one or more words each)
+     * @param string[] $languageNeutralTokens lower-case tokens that never count as running text
+     * @param int $minimumRunningWords
+     * @return bool
+     */
+    public static function writtenEvidenceIsUndetermined(
+        string $ownerWordsThisTurn,
+        array $namesWithoutLanguageEvidence = [],
+        array $languageNeutralTokens = self::LANGUAGE_NEUTRAL_TOKENS,
+        int $minimumRunningWords = self::MINIMUM_RUNNING_WORDS
+    ): bool {
+        $wordsCarryingLanguage = self::findWordsCarryingLanguage($ownerWordsThisTurn, $namesWithoutLanguageEvidence, $languageNeutralTokens);
+        $joinedWords = implode(' ', $wordsCarryingLanguage);
+        if (!preg_match('/[\p{Lu}\p{Ll}]/u', $joinedWords)) {
+            return count($wordsCarryingLanguage) < $minimumRunningWords;
+        }
+        $lowerCaseWordCount = 0;
+        foreach ($wordsCarryingLanguage as $word) {
+            if (preg_match('/^\p{Ll}/u', $word)) {
+                $lowerCaseWordCount++;
+            }
+        }
+        return $lowerCaseWordCount < $minimumRunningWords;
+    }
+
+    /**
+     * The words of `$ownerWordsThisTurn` that may carry a language: steps 1 and 2 of
+     * {@see writtenEvidenceIsUndetermined()}, in their order, each cut to its letters at both ends.
+     *
+     * @param string $ownerWordsThisTurn
+     * @param string[] $namesWithoutLanguageEvidence
+     * @param string[] $languageNeutralTokens
+     * @return string[]
+     */
+    public static function findWordsCarryingLanguage(string $ownerWordsThisTurn, array $namesWithoutLanguageEvidence = [], array $languageNeutralTokens = self::LANGUAGE_NEUTRAL_TOKENS): array
+    {
+        $ignoredTokens = [];
+        foreach ($languageNeutralTokens as $languageNeutralToken) {
+            $ignoredTokens[mb_strtolower((string)$languageNeutralToken)] = true;
+        }
+        foreach ($namesWithoutLanguageEvidence as $name) {
+            foreach (preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower((string)$name)) ?: [] as $nameWord) {
+                if ($nameWord !== '') {
+                    $ignoredTokens[$nameWord] = true;
+                }
+            }
+        }
+        $text = (string)preg_replace(
+            ['/```.*?```/su', '/`[^`]*`/u', '~(?:https?://|www\.)\S+~iu', '/\S+@\S+\.\S+/u', '/(?<!\S)[@#]\S+/u'],
+            ' ',
+            $ownerWordsThisTurn
+        );
+        $wordsCarryingLanguage = [];
+        foreach (preg_split('/\s+/u', trim($text)) ?: [] as $token) {
+            $word = (string)preg_replace('/^[^\p{L}]+|[^\p{L}]+$/u', '', $token);
+            if ($word === '' || !preg_match('/\p{L}/u', $word)) {
+                continue;
+            }
+            $comparableWord = (string)preg_replace('/(\p{L})\1{2,}/u', '$1', mb_strtolower($word));
+            if (isset($ignoredTokens[$comparableWord]) || isset($ignoredTokens[mb_strtolower($word)]) || preg_match('/^(?:h[aeiu]){2,}h?$/u', $comparableWord)) {
+                continue;
+            }
+            $wordsCarryingLanguage[] = $word;
+        }
+        return $wordsCarryingLanguage;
+    }
+
+    /**
+     * @deprecated the rule holds in every turn: {@see writtenEvidenceIsUndetermined()}.
+     * Kept for callers outside the package: true only without an anchor, as before.
      */
     public static function writtenEvidenceIsInconclusiveForFirstMessage(?string $anchorLanguageCode, string $ownerWordsThisTurn): bool
     {
-        if ($anchorLanguageCode !== null) {
-            return false;
-        }
-        $tokens = array_values(array_filter(preg_split('/\s+/u', trim($ownerWordsThisTurn)) ?: [], static fn (string $token): bool => $token !== ''));
-        if (!preg_match('/[\p{Lu}\p{Ll}]/u', $ownerWordsThisTurn)) {
-            return count($tokens) < 2;
-        }
-        $lowerCaseWords = array_filter($tokens, static fn (string $token): bool => (bool)preg_match('/^[^\p{L}]*\p{Ll}/u', $token));
-        return count($lowerCaseWords) < 2;
+        return $anchorLanguageCode === null && self::writtenEvidenceIsUndetermined($ownerWordsThisTurn);
     }
 
     /** A real language code from the closed set, at or above the confidence floor — not an abstention token. */
