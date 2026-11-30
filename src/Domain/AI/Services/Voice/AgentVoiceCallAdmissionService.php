@@ -495,7 +495,7 @@ class AgentVoiceCallAdmissionService extends Service
     /**
      * The catalog model the seconds of the session are priced by: the setting `model` of the call's provider, the
      * catalog entry of that name, else the AUDIO entry whose `externalId` is that name (the provider's model id, e.g.
-     * `gpt-live-1.1` for ddd-ai's `OPENAI.GPT_LIVE_1_1`).
+     * `gpt-live-1` for ddd-ai's `OPENAI.GPT_LIVE_1`).
      */
     protected function findSessionModel(?string $providerName): ?AIModel
     {

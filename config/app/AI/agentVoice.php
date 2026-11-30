@@ -33,7 +33,7 @@ return [
             'apiKeyEnvironmentVariable' => 'API_OPENAI_REALTIME_API_KEY',
             // also the catalog model the seconds of a session are priced by (found by its catalog name or by the
             // provider's id, the catalog's `externalId`)
-            'model' => 'gpt-live-1.1',
+            'model' => 'gpt-live-1',
             'defaultVoice' => 'marin',
             // the provider's storage and retention of a session
             'storeSessionAtProvider' => false,
