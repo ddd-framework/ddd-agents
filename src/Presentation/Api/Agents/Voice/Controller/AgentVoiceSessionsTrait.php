@@ -582,7 +582,9 @@ trait AgentVoiceSessionsTrait
             // exists, so the call ends here and does not stay open on the account.
             $providerRefusalText = $voiceProviderAdapter->describeProviderFailure($providerRefusal);
             $this->endCallThatNeverConnected($agentVoiceCall);
-            DDDService::instance()->getLogger()->warning(
+            // ERROR, not WARNING: the owner's call failed, and a host's main log handler commonly starts at ERROR, so a
+            // warning never reached any log and only the trace knew why (an exhausted provider quota went unseen).
+            DDDService::instance()->getLogger()->error(
                 'AgentVoiceSessionsTrait: the provider refused the SDP offer for call ' . $agentVoiceCall->id
                 . ': ' . $providerRefusalText
             );

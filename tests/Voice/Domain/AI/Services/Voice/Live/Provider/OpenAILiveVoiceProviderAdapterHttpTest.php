@@ -213,6 +213,10 @@ class OpenAILiveVoiceProviderAdapterHttpTest extends AgentVoiceUnitTestCase
                 new Response(400, [], '{"error":"invalid voice"}'),
                 'GPT-Live refused the SDP offer (HTTP 400): {"error":"invalid voice"}',
             ],
+            'an OpenAI error document leads with its type and code' => [
+                new Response(429, [], "{\n    \"error\": {\n        \"message\": \"You have no credits remaining.\",\n        \"type\": \"insufficient_quota\",\n        \"param\": null,\n        \"code\": \"insufficient_quota\"\n    }\n}"),
+                'GPT-Live refused the SDP offer (HTTP 429): type=insufficient_quota code=insufficient_quota message=You have no credits remaining.',
+            ],
             'a redirect counts as a refusal' => [
                 new Response(302, [], 'moved'),
                 'GPT-Live refused the SDP offer (HTTP 302): moved',

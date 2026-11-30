@@ -279,7 +279,7 @@ class OpenAILiveVoiceProviderAdapter extends RealtimeVoiceProviderAdapter
         if ($response->getStatusCode() >= 300) {
             throw $this->buildProviderUnavailableException(
                 'GPT-Live refused the SDP offer (HTTP ' . $response->getStatusCode() . '): '
-                . mb_substr((string)$response->getBody(), 0, 500)
+                . $this->describeRefusalBody((string)$response->getBody())
             );
         }
         $creationResponseBody = json_decode((string)$response->getBody(), true);
@@ -295,6 +295,33 @@ class OpenAILiveVoiceProviderAdapter extends RealtimeVoiceProviderAdapter
         }
 
         return $liveSessionCreationResponse;
+    }
+
+    /**
+     * What a refusal of the session creation said, for the trace and the log: an OpenAI error document
+     * (`{"error": {"type", "code", "message"}}`) as one line that leads with its type and code, so that a cut summary
+     * still names them (an exhausted quota, a wrong key, an unknown model); any other body as its first 500 characters.
+     */
+    protected function describeRefusalBody(string $responseBody): string
+    {
+        $decodedBody = json_decode($responseBody, true);
+        $providerError = is_array($decodedBody) && is_array($decodedBody['error'] ?? null) ? $decodedBody['error'] : null;
+        if ($providerError === null) {
+            return mb_substr($responseBody, 0, 500);
+        }
+        $errorParts = [];
+        foreach (['type', 'code', 'param'] as $errorFieldName) {
+            $errorFieldValue = $providerError[$errorFieldName] ?? null;
+            if (is_scalar($errorFieldValue) && (string)$errorFieldValue !== '') {
+                $errorParts[] = $errorFieldName . '=' . $errorFieldValue;
+            }
+        }
+        $errorMessage = $providerError['message'] ?? null;
+        if (is_string($errorMessage) && trim($errorMessage) !== '') {
+            $errorParts[] = 'message=' . mb_substr(trim($errorMessage), 0, 400);
+        }
+
+        return $errorParts !== [] ? implode(' ', $errorParts) : mb_substr($responseBody, 0, 500);
     }
 
     /**
