@@ -99,6 +99,14 @@ class AIConversationSchedulesService extends EntitiesService
     public const string OCCURRENCE_SKIP_REASON_BUDGET_POT_EXHAUSTED = 'BUDGET_POT_EXHAUSTED';
 
     /**
+     * @var string Skip reason: the run purpose answered that there is nothing to do
+     * ({@see ScheduleRunPurpose::hasWorkForRun()}) — no conversation, no model call, no failure streak; a recurring row
+     * gets its claimed occurrence back. An application may redeclare it; the spawn and
+     * {@see isSkipReasonOfNothingToDo()} read it through `static::`.
+     */
+    public const string OCCURRENCE_SKIP_REASON_NOTHING_TO_DO = 'NOTHING_TO_DO';
+
+    /**
      * @var string Skip reason: the space of the schedule — or, for a schedule without a space, its account — is not
      * eligible for automated AI work: no spawn, no streak, no notice. An application that has another word for the
      * scope redeclares the constant in its own schedules service; a caller compares with the constant of the service
@@ -1113,6 +1121,42 @@ class AIConversationSchedulesService extends EntitiesService
     }
 
     /**
+     * Whether `$skipReason` says the run purpose had nothing to do ({@see ScheduleRunPurpose::hasWorkForRun()}).
+     *
+     * @param string $skipReason
+     * @return bool
+     */
+    public function isSkipReasonOfNothingToDo(string $skipReason): bool
+    {
+        return $skipReason === static::OCCURRENCE_SKIP_REASON_NOTHING_TO_DO;
+    }
+
+    /**
+     * The pre-check of the run purpose ({@see ScheduleRunPurpose::hasWorkForRun()}), asked after eligibility and the
+     * budget pot, before any conversation exists. A purpose that is no ScheduleRunPurpose has work. A check that throws
+     * counts as work (fail open: a broken check never silences a schedule) and is logged as a warning.
+     *
+     * @param AIConversationSchedule $schedule
+     * @param AgentSpace|null $agentSpace
+     * @return bool
+     */
+    protected function hasRunPurposeWorkForRun(AIConversationSchedule $schedule, ?AgentSpace $agentSpace): bool
+    {
+        try {
+            /** @var AIConversationPurposesService $aIConversationPurposesService */
+            $aIConversationPurposesService = DDDService::instance()->getService(AIConversationPurposesService::class);
+            $runPurpose = $aIConversationPurposesService->getPurposeByName($this->resolveRunPurposeNameOfSchedule($schedule, $agentSpace));
+            return !$runPurpose instanceof ScheduleRunPurpose || $runPurpose->hasWorkForRun($schedule);
+        } catch (Throwable $workCheckError) {
+            DDDService::instance()->getLogger()->warning('[Schedules] the run purpose\'s work check failed; the run starts', [
+                'scheduleId' => $schedule->id ?? null,
+                'reason' => $workCheckError::class . ': ' . mb_substr($workCheckError->getMessage(), 0, 300),
+            ]);
+            return true;
+        }
+    }
+
+    /**
      * Spawn the run conversation for a schedule whose occurrence the caller has ALREADY claimed
      * ({@see claimFireOccurrence}) — the shared fire tail of the cron command and the admin `fire-now`:
      * guardrails first (the previous run still in progress → SKIP this occurrence, streak untouched — a long run
@@ -1201,6 +1245,13 @@ class AIConversationSchedulesService extends EntitiesService
                 }
                 return AIConversationScheduleOccurrenceSpawn::skipped(static::OCCURRENCE_SKIP_REASON_BUDGET_POT_EXHAUSTED);
             }
+        }
+        // NOTHING TO DO — after eligibility and the pot, before any conversation: the run purpose answers in code
+        // whether this occurrence has work (no model call). A recurring row gets its occurrence back and waits for
+        // the next slot; a one-time row is not asked (its single run is the task).
+        if (!$schedule->isOneTime() && !$this->hasRunPurposeWorkForRun($schedule, $agentSpace)) {
+            $this->refundClaimedOccurrence($schedule, reArmNow: false);
+            return AIConversationScheduleOccurrenceSpawn::skipped(static::OCCURRENCE_SKIP_REASON_NOTHING_TO_DO);
         }
         // isset-guarded summary read: accessing an UNSET `summary` would FIRE the Argus summary GENERATOR
         // (lazy-load) — the fire path must never spend a model call on the previous run.

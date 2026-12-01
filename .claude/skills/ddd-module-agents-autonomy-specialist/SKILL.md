@@ -22,7 +22,7 @@ owner afterwards.
 | Area | What this skill explains | Main classes |
 |---|---|---|
 | Delegation | one child conversation per `delegate` call, its record, admission, run end, notification, continuation, background operations | `AIConversationDelegationSpawnService`, `AIConversationDelegationResultsService`, `AIConversationDelegationNotificationsService`, `AIConversationDelegationBatchesService`, `DelegationSubAgentRecord` |
-| Schedules | the schedule, the fire steps, the run of a schedule, the state sweep, the budget pot | `AIConversationSchedule`, `AIConversationSchedulesService`, `ScheduleRunPurpose`, `ScheduleBudgetPotsService` |
+| Schedules | the schedule, the fire steps (skip reasons, `hasWorkForRun()` → `NOTHING_TO_DO`), the run of a schedule, the state sweep, the budget pot | `AIConversationSchedule`, `AIConversationSchedulesService`, `ScheduleRunPurpose`, `ScheduleBudgetPotsService` |
 | Eligibility | whether automated work may run for an agent space or account | `AgentAutomationEligibilityService`, `AgentAutomationEligibility` |
 | Mandates | standing permissions for tools the host declares as gated | `AgentMandate`, `AgentMandatesService`, `MCPToolRequiresMandate`, `AgentMandatesMCPPackage` |
 | Supervisor | a second agent that watches an owner conversation | `SupervisorCheckpointService`, `SupervisorCheckpointRunsService`, `SupervisorTools`, `SupervisorPolicy` |

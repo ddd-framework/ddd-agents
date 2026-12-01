@@ -121,12 +121,12 @@ sections 1, 5 and 8 follow them on the base `AgentConsoleCommand`, except where 
 | Calls | `AIConversationSchedulesService::findDueScheduleIds()`, per row `AIConversationSchedule::buildTransitionTo()` with `OPERATION_EXPIRE` (then `transitionStatus()` to `EXPIRED`), `claimFireOccurrence()`, `spawnRunConversationForClaimedSchedule()` |
 | Account | none; the spawn runs the run as the schedule's own account |
 | Envelope | none; the run is dispatched to the turn worker |
-| Returns | ids (bounded by `DUE_SCHEDULES_BATCH_LIMIT`); the claim a bool (false: another runner or a pause won); the spawn an `AIConversationScheduleOccurrenceSpawn` with the run conversation or a skip reason (`OCCURRENCE_SKIP_REASON_PREVIOUS_RUN_IN_PROGRESS`, `OCCURRENCE_SKIP_REASON_BUDGET_POT_EXHAUSTED`, `OCCURRENCE_SKIP_REASON_AGENT_SPACE_NOT_ELIGIBLE`, `OCCURRENCE_SKIP_REASON_AGENT_SPACE_MISSING`) |
+| Returns | ids (bounded by `DUE_SCHEDULES_BATCH_LIMIT`); the claim a bool (false: another runner or a pause won); the spawn an `AIConversationScheduleOccurrenceSpawn` with the run conversation or a skip reason (`OCCURRENCE_SKIP_REASON_PREVIOUS_RUN_IN_PROGRESS`, `OCCURRENCE_SKIP_REASON_BUDGET_POT_EXHAUSTED`, `OCCURRENCE_SKIP_REASON_AGENT_SPACE_NOT_ELIGIBLE`, `OCCURRENCE_SKIP_REASON_AGENT_SPACE_MISSING`, `OCCURRENCE_SKIP_REASON_NOTHING_TO_DO`) |
 | Without it | no schedule ever runs: timed, recurring and instant background tasks wait forever |
 
 Two runners never fire one occurrence twice. The command counts every skip by asking the schedules service which one
 it was (`isSkipReasonOfMissingAgentSpace()`, `isSkipReasonOfIneligibleAgentSpace()`, `isSkipReasonOfExhaustedBudgetPot()`,
-`isSkipReasonOfPreviousRunInProgress()`), so a host service that declares its own skip words is counted right; a
+`isSkipReasonOfPreviousRunInProgress()`, `isSkipReasonOfNothingToDo()`), so a host service that declares its own skip words is counted right; a
 reason the service does not name is counted as "other reason". The fire contract, the skip rules, the budget pot and
 the run's report duty: `ddd-module-agents-autonomy-specialist`.
 

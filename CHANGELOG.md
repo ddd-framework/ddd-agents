@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Added: a run purpose may answer that a due occurrence has nothing to do.** `ScheduleRunPurpose::hasWorkForRun()`
+  (default `true`) is asked in code for each due occurrence of a recurring schedule, after the eligibility and the
+  budget pot, before any conversation exists. False skips the occurrence with the new reason
+  `AIConversationSchedulesService::OCCURRENCE_SKIP_REASON_NOTHING_TO_DO` (`isSkipReasonOfNothingToDo()`): no run
+  conversation, no model call, the claimed iteration is given back (`refundClaimedOccurrence(reArmNow: false)`). A
+  one-time schedule is never asked; a check that throws counts as work (warning log). `app:agent:fire-due-schedules`
+  prints the skip and counts it under "skipped (nothing to do)" (the summary line has one count more).
+
 ## 0.14.3
 
 - **Fixed: a bookkeeping model that does not exist no longer stops a writing tool call.**

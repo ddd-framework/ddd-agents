@@ -86,6 +86,7 @@ class AgentFireDueSchedulesCommand extends AgentConsoleCommand
             'skippedPreviousRunInProgress' => 0,
             'skippedBudgetPotExhausted' => 0,
             'skippedNotEligible' => 0,
+            'skippedNothingToDo' => 0,
             'skippedOtherReason' => 0,
             'closedAgentSpaceMissing' => 0,
             'expired' => 0,
@@ -106,11 +107,12 @@ class AgentFireDueSchedulesCommand extends AgentConsoleCommand
         }
 
         $output->writeln(sprintf(
-            'Schedule firing: %d fired, %d skipped (previous run in progress), %d skipped (budget pot exhausted), %d skipped (agent space/account not eligible), %d skipped (other reason), %d closed (no agent space), %d expired, %d claim-lost, %d failed.',
+            'Schedule firing: %d fired, %d skipped (previous run in progress), %d skipped (budget pot exhausted), %d skipped (agent space/account not eligible), %d skipped (nothing to do), %d skipped (other reason), %d closed (no agent space), %d expired, %d claim-lost, %d failed.',
             $this->outcomeCounts['fired'],
             $this->outcomeCounts['skippedPreviousRunInProgress'],
             $this->outcomeCounts['skippedBudgetPotExhausted'],
             $this->outcomeCounts['skippedNotEligible'],
+            $this->outcomeCounts['skippedNothingToDo'],
             $this->outcomeCounts['skippedOtherReason'],
             $this->outcomeCounts['closedAgentSpaceMissing'],
             $this->outcomeCounts['expired'],
@@ -196,6 +198,12 @@ class AgentFireDueSchedulesCommand extends AgentConsoleCommand
         if ($aIConversationSchedulesService->isSkipReasonOfPreviousRunInProgress($skipReason)) {
             $this->outcomeCounts['skippedPreviousRunInProgress']++;
             $output->writeln("Skipped: schedule {$dueScheduleId} — the previous run conversation is still in progress");
+            return;
+        }
+        if ($aIConversationSchedulesService->isSkipReasonOfNothingToDo($skipReason)) {
+            // the run purpose found nothing to do: no conversation, no model call — no failure, nothing for the issues log
+            $this->outcomeCounts['skippedNothingToDo']++;
+            $output->writeln("Skipped: schedule {$dueScheduleId} — NOTHING_TO_DO (the run purpose found nothing to do; no run, no model call)");
             return;
         }
         // a reason an application's service added: counted apart, printed as the service named it

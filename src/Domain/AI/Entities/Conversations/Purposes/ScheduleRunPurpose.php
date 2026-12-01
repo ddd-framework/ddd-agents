@@ -32,6 +32,23 @@ class ScheduleRunPurpose extends AIConversationPurpose
     public const string DIMENSION_REPORT_CHANNEL = 'reportChannel';
 
     /**
+     * The pre-check of a due occurrence of a RECURRING schedule, asked in code before any conversation exists
+     * ({@see \DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService::spawnRunConversationForClaimedSchedule()},
+     * after the eligibility and the budget pot): false = nothing to do — the occurrence is skipped with
+     * `NOTHING_TO_DO`, no conversation, no model call, the claimed iteration is given back. Default: there is work.
+     *
+     * An application's purpose class (frontmatter `purposeClass`) answers it from its own data — a cheap, indexed
+     * query (LIMIT 1), no model call. It runs at every due slot. A check that throws counts as work (the run starts).
+     *
+     * @param AIConversationSchedule $schedule the schedule of the due occurrence
+     * @return bool
+     */
+    public function hasWorkForRun(AIConversationSchedule $schedule): bool
+    {
+        return true;
+    }
+
+    /**
      * A run is over once its report has reached its channel: an EMAIL run when the
      * delivery claim is consumed (`reportDeliveredAt` — a REPORT queued for mail or a NOTHING_TO_REPORT outcome, the
      * owed-reports sweep's late delivery included), a CHAT run when its turn settled (the final answer IS the report

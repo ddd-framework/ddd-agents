@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleOccurrenceSpawn;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleStatus;
+use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -22,7 +23,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 class AgentFireDueSchedulesCommandPathsTest extends UnitTestCase
 {
     protected const string TALLY_OF_A_PASS_THAT_DID_NOTHING = 'Schedule firing: 0 fired, 0 skipped (previous run in progress), 0 skipped (budget pot exhausted),'
-        . ' 0 skipped (agent space/account not eligible), 0 skipped (other reason), 0 closed (no agent space), 0 expired, 0 claim-lost, 0 failed.';
+        . ' 0 skipped (agent space/account not eligible), 0 skipped (nothing to do), 0 skipped (other reason), 0 closed (no agent space), 0 expired, 0 claim-lost, 0 failed.';
 
     public function testARowThatIsGoneOrNoLongerActiveIsPassedOverWithoutALine(): void
     {
@@ -122,6 +123,23 @@ class AgentFireDueSchedulesCommandPathsTest extends UnitTestCase
         self::assertStringContainsString('Schedule firing: 1 fired,', $display);
         self::assertStringContainsString(' 0 claim-lost, 1 failed.', $display);
         self::assertSame([6, 7], $schedulesServiceDouble->spawnedScheduleIds);
+    }
+
+    public function testAnOccurrenceWithNothingToDoIsASkipNoFailure(): void
+    {
+        $schedulesServiceDouble = new SchedulesServiceWithScriptedFirePathsDouble();
+        $schedulesServiceDouble->dueSchedulesById[10] = static::buildDueSchedule(10, AIConversationScheduleStatus::ACTIVE);
+        $schedulesServiceDouble->occurrenceSpawnsByScheduleId[10] = AIConversationScheduleOccurrenceSpawn::skipped(AIConversationSchedulesService::OCCURRENCE_SKIP_REASON_NOTHING_TO_DO);
+
+        $commandTester = new CommandTester(new AgentFireDueSchedulesProbeCommand($schedulesServiceDouble));
+        $exitCode = $commandTester->execute([]);
+        $display = $commandTester->getDisplay();
+
+        self::assertSame(Command::SUCCESS, $exitCode);
+        self::assertStringContainsString('Skipped: schedule 10 — NOTHING_TO_DO', $display);
+        self::assertStringContainsString('0 fired,', $display);
+        self::assertStringContainsString(' 1 skipped (nothing to do), 0 skipped (other reason),', $display);
+        self::assertStringContainsString(' 0 failed.', $display);
     }
 
     public function testAOneTimeScheduleThatIsLateFiresAndOneThatRanIsExpired(): void

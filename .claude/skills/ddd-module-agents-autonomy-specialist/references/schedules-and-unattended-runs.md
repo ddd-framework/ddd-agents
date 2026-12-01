@@ -62,12 +62,39 @@ line, every minute to every five minutes (the entry skill's host duties). A host
 | the agent space is gone (or a schedule without one is not allowed: `AgentSpacesService::isScheduleWithoutAgentSpaceAllowed()`, default allowed — see the agent-space reference of the entry skill `ddd-module-agents-specialist`) | the schedule is closed CANCELLED with `AGENT_SPACE_ENDED`; `OCCURRENCE_SKIP_REASON_AGENT_SPACE_MISSING` |
 | eligibility, read fresh, refuses `scheduleFire` | recurring: the occurrence is refunded; `OCCURRENCE_SKIP_REASON_AGENT_SPACE_NOT_ELIGIBLE` |
 | the budget pot is exhausted | one notice per month to the owner; one-time: EXPIRED, recurring: refunded; `OCCURRENCE_SKIP_REASON_BUDGET_POT_EXHAUSTED` |
+| a recurring schedule whose run purpose answers `hasWorkForRun()` with false (see "A run purpose that may have nothing to do") | no conversation, no model call, no failure streak; the occurrence is refunded (`reArmNow: false`, `iterationsUsed` unchanged); `OCCURRENCE_SKIP_REASON_NOTHING_TO_DO` |
 | otherwise | the run conversation is started asynchronously |
 
 The package does not catch an exception of the spawn: the command catches per schedule and goes on with the next.
 `refundClaimedOccurrence()` gives a claimed occurrence back (`reArmNow: true` fires it again at once, for an
 infrastructure failure). Every skip of a recurring schedule that started no run refunds with `reArmNow: false`, so a
 schedule with `maxRuns` loses no run to a skip.
+
+### A run purpose that may have nothing to do
+
+`ScheduleRunPurpose::hasWorkForRun(AIConversationSchedule $schedule): bool` (default `true`) is asked in code for each
+due occurrence of a RECURRING schedule, after the eligibility and the budget pot and before any conversation exists;
+the purpose is the one the run would start with (`resolveRunPurposeNameOfSchedule()`). A host whose run works through
+a queue (open tickets, new orders) gives the purpose its own class (frontmatter `purposeClass`, extending
+`ScheduleRunPurpose`) and answers from its data with one cheap, indexed query (LIMIT 1) — it runs at every due slot:
+
+```php
+class SupportRoundPurpose extends ScheduleRunPurpose
+{
+    public function hasWorkForRun(AIConversationSchedule $schedule): bool
+    {
+        return $this->getRequestsService()->hasRequestChangedSinceLastReview();
+    }
+}
+```
+
+- false → the occurrence is skipped with `OCCURRENCE_SKIP_REASON_NOTHING_TO_DO` (`isSkipReasonOfNothingToDo()`): no
+  run conversation, no model call, no usage row; the claimed iteration is given back, the anchor stays on the next
+  slot. The fire command prints `Skipped: schedule <id> — NOTHING_TO_DO …` and counts it under "skipped (nothing to
+  do)" — no failure, nothing for the issues log.
+- A one-time schedule is never asked: its single run is the task.
+- A check that throws counts as work (fail open, a warning in the log): a broken check never silences a schedule.
+- A purpose that is no `ScheduleRunPurpose` always has work.
 
 Manual fires go through the same tail: `fireScheduleNow()` (a recurring schedule, at most once per hour),
 `startScheduleNow()` (a due one-time schedule that never fired), `fireEvalScheduleNow()` (eval schedules only; without the hour, but every other run-now rule is checked before the

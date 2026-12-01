@@ -61,7 +61,7 @@ class AgentFireDueSchedulesCommandTest extends UnitTestCase
         self::assertStringContainsString('Fired: schedule 5 spawned run conversation 99', $display);
         self::assertStringContainsString("Skipped: schedule 6 — skip reason 'SHOP_ON_HOLIDAY'", $display);
         self::assertStringContainsString(
-            'Schedule firing: 1 fired, 1 skipped (previous run in progress), 1 skipped (budget pot exhausted), 1 skipped (agent space/account not eligible), 1 skipped (other reason), 1 closed (no agent space), 0 expired, 0 claim-lost, 0 failed.',
+            'Schedule firing: 1 fired, 1 skipped (previous run in progress), 1 skipped (budget pot exhausted), 1 skipped (agent space/account not eligible), 0 skipped (nothing to do), 1 skipped (other reason), 1 closed (no agent space), 0 expired, 0 claim-lost, 0 failed.',
             $display
         );
         self::assertSame([1, 2, 3, 4, 5, 6], $schedulesServiceDouble->claimedScheduleIds);
