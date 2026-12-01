@@ -187,7 +187,7 @@ class LiveVoiceSampleSynthesizer extends Service
      *
      * The developer row asks in the form of a call's opening (the prompt `AI.Voice.OpeningSeed`: "Start of the call:
      * you speak first, right now, …"). The earlier row ("Say exactly this, now: …") left gpt-live-1 silent in about one
-     * session in three: quiet frames for the whole 30 s, no transcript, no error. Measured 2026-12-01 over server
+     * session in three: quiet frames for the whole 30 s, no transcript, no error. Measured over server
      * sessions with digital silence as input: earlier row gpt-live-1 22/66 silent, gpt-live-1.1 0/30; opening form
      * gpt-live-1 3/148 silent (side by side 1/36 against 12/36), every transcript the exact sentence. An appended
      * instruction, noise instead of digital silence or the sentence in the instructions did not help.

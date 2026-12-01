@@ -59,7 +59,9 @@ Not here: the conversation tree, run claims and the release of a child's run (lo
    watches an unattended run.
 8. **No report mail leaves without a host override** of `AgentOwnerReportEmailsService`: the default sends nothing.
 9. **A scheduled run is a `Schedule.Run` conversation** with one delivery path: the platform delivers the report; the
-   run never mails itself and never administers schedules. The run blocks every tool that declares
+   run never mails itself and never administers schedules; beyond the report it sends nothing, unless a section of
+   its purpose names messages that are its work (a schedule purpose appends its body after `Schedule.Run`'s,
+   `directiveInheritance: append`). The run blocks every tool that declares
    `MCPToolSendsMessageToOwner`: the host puts the attribute on its send tools. The package's purpose file names the
    host's schedule tools by fixed names; a host whose tools are named otherwise replaces the file (schedules
    reference).
@@ -157,7 +159,7 @@ eligible. A support override (`activateSupportOverride()` and its siblings) is p
 | Let the agent or a tool start sub-agents; a sub-agent's result never arrives; "queued" sub-agents | [delegation-and-sub-agents.md](references/delegation-and-sub-agents.md) |
 | Run background operations of the host after a tool | [delegation-and-sub-agents.md](references/delegation-and-sub-agents.md) |
 | Run the fire and sweep commands; a schedule does not fire, fires twice, or never stops | [schedules-and-unattended-runs.md](references/schedules-and-unattended-runs.md) |
-| Write tools that create or change schedules; cap the spend of scheduled runs; give a schedule's runs their own purpose (model, plan) | [schedules-and-unattended-runs.md](references/schedules-and-unattended-runs.md) |
+| Write tools that create or change schedules; cap the spend of scheduled runs; give a schedule's runs their own purpose (model, plan, replies that are the run's work) | [schedules-and-unattended-runs.md](references/schedules-and-unattended-runs.md) |
 | Stop automation for suspended or deleted spaces and accounts | [automation-eligibility.md](references/automation-eligibility.md) |
 | Gate a tool behind a standing permission; "requires an active MANDATE" | [mandates.md](references/mandates.md) |
 | Switch the supervisor on; give a purpose a supervisor policy | [supervisor.md](references/supervisor.md) |

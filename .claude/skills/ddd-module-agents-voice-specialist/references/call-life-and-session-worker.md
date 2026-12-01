@@ -77,18 +77,24 @@ The opening order rides the session's creation (the first `developer` seed row, 
 `AI.Voice.OpeningSeedAgentStartedCall`), and the provider says it does not guarantee that the model speaks: about one
 gpt-live-1 session in fifty stays silent until the caller says something. While the model has not spoken
 (`AGENT_HAS_SPOKEN_MIN_CHARACTERS` on its transcript), the caller has not spoken, `session.started` has arrived and the
-call is at most `GREETING_LATEST_RUNNING_SECONDS` (20) old, `sendOpeningRequestWhenTheLineIsStillSilent()` sends the
-same order once more, unconditional (`buildOpeningRequestInstruction()` →
-`AgentVoiceSessionContextsService::buildOpeningRequestInstruction()`): at watcher tick `GREETING_NUDGE_AT_TICK` (~4 s)
-as `session.instructions.append`, at `GREETING_SECOND_NUDGE_AT_TICK` (~8 s), when the line is still silent, as
-`session.commentary.append`. Two requests per call at most; a worker that attached to an older call sends none (it
-cannot know what was said before it listened).
+call is at most `GREETING_LATEST_RUNNING_SECONDS` (20) old (`AgentVoiceCall::getRunningSecondsAt()`; a call without
+`startedAt` is not age-checked), `sendOpeningRequestWhenTheLineIsStillSilent()` sends the same order once more,
+unconditional (the worker's protected `buildOpeningRequestInstruction()` →
+`AgentVoiceSessionContextsService::buildOpeningRequestInstruction()`, which builds the opening seed row again from the
+call's direction and the language of its voice settings): at watcher tick `GREETING_NUDGE_AT_TICK` (~4 s) as
+`session.instructions.append`, at `GREETING_SECOND_NUDGE_AT_TICK` (~8 s), when the line is still silent, as
+`session.commentary.append` (both with `delegation_id` null, each with a `LIVE <providerCallId> …` line in the voice
+log). The caller counts as having spoken after the first non-empty `session.input_transcript.delta`
+(`$callerHasSpoken`); `$greetingRequestSent` and `$secondGreetingRequestSent` hold the two requests. The three flags
+are reset at attach, so it is two requests per worker at most; a worker that attached to an older call sends none (it
+cannot know what was said before it listened). A host that changes the opening text overrides the prompts above or
+`AgentVoiceSessionContext::getOpeningSeedPromptName()`, and the request follows.
 
-Measured 2026-12-01 (server sessions against the provider, digital silence as input, the real briefing of a call with
-its opening row left out so that the opening stays silent): the instruction form opened gpt-live-1 in 97 of 98
-sessions and gpt-live-1.1 in 40 of 40, the commentary form alone 38/38 and 31/32. The conditional request of 0.14.1
-("If you have NOT opened the call yet, do it now … If you already opened it, say nothing") opened gpt-live-1 in 0 of
-12: the model follows the "say nothing" half. A conditional wording is therefore no option; whether the call is
+Measured with server sessions against the provider (digital silence as input, the real briefing of a call with its
+opening row left out so that the opening stays silent): the instruction form opened gpt-live-1 in 97 of 98 sessions
+and gpt-live-1.1 in 40 of 40, the commentary form alone 38/38 and 31/32. The earlier conditional request ("If you have
+NOT opened the call yet, do it now … If you already opened it, say nothing") opened gpt-live-1 in 0 of 12: the model
+follows the "say nothing" half. A conditional wording is therefore no option; whether the call is
 already open is decided by the worker.
 
 The worker survives its own death: the attach message is acknowledged only when the call is over, a lease in the

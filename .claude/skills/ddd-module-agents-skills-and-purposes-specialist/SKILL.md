@@ -90,6 +90,7 @@ same-path lookup: under `App\` at the mirrored path with no configuration, under
 | A purpose loads as null with an error log | `purposeClass` missing, or not an existing subclass of `AIConversationPurpose` |
 | Every read of a purpose throws a YAML parse error | `purposeClass` in double quotes: the backslashes are YAML escapes |
 | A misspelt purpose key | silently ignored: purpose files have no key lint |
+| A child purpose's body drops the parent's directive, or a schedule purpose loses the run's rules | `directiveInheritance` (`replace` default, `append` adds the child's body after the parent's; read after the merge, so `Schedule.Run`'s `append` holds for its children; an unknown value reads as `replace`) |
 | A section never renders | its marker does not parse (stays text), or the purpose does not declare that dimension |
 | A binding, overlay or package change has no effect | read once per process: restart the workers |
 

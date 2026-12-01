@@ -296,9 +296,11 @@ DELETED, table, id → `ToolCallFieldChange` per field: name, before, after, `is
 web package renders it as a `ChangeSetCard` per record under the call in `ChangedRecordsList`. Caps: 10 records, 12
 fields per record, 160 characters per value; a column named like a credential keeps 4 characters, any other value
 runs through `RequestSnapshot::shortenSecretsInText()`. Left out: bulk writes without an id, SQL-expression values,
-the change-history columns, the agent's own tables (`BOOKKEEPING_MODEL_CLASSES`) and the host's tables written
-alongside every call (`config/app/AI/toolCallRecordChanges.php`, `bookkeepingTables`, e.g. an audit log of the
-calls). A call held for the owner's approval writes nothing and carries none; a call stored before the capture shows
+the change-history columns, the agent's own tables (`BOOKKEEPING_MODEL_CLASSES`, collected at construction by the
+protected `collectBookkeepingTableNames()`; a model class that does not exist, a dependency installed without its
+generated models, is skipped and its table captured like any other, the tool call is never refused) and the host's
+tables written alongside every call (`config/app/AI/toolCallRecordChanges.php`, `bookkeepingTables`, e.g. an audit
+log of the calls). A call held for the owner's approval writes nothing and carries none; a call stored before the capture shows
 its row only.
 
 ## 11. For the package maintainer

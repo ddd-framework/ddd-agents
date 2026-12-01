@@ -267,7 +267,7 @@ class AgentVoiceSessionContextsService extends Service
      * The opening order of the call again, for a session whose opening stayed silent: word for word the opening row
      * the session was created with ({@see AgentVoiceSessionContext::buildLiveOpeningSeedInputMessage()}: the prompt of
      * the call's direction, the language of the call's voice settings). The session worker sends it when the model
-     * has not spoken a few seconds into the call. Measured 2026-12-01 against a session whose opening row was left
+     * has not spoken a few seconds into the call. Measured against a session whose opening row was left
      * out: this form opened gpt-live-1 in 97 of 98 sessions and gpt-live-1.1 in 40 of 40; the conditional request
      * before it ("If you have NOT opened the call yet, do it now … If you already opened it, say nothing") opened
      * gpt-live-1 in 0 of 12.

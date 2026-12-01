@@ -18,8 +18,8 @@
 - **Fixed: a voice sample is asked for in the form of a call's opening and a silent one is spoken again.**
   `LiveVoiceSampleSynthesizer::buildSessionStartEvent()` asks "Start of the call: you speak first, right now, … say
   exactly this sentence, once" (the earlier "Say exactly this, now" left gpt-live-1 silent in 22 of 66 sessions, the
-  opening form in 3 of 148); `synthesize()` runs a second session when the first ends without speech or cut short
-  (`MAXIMUM_ATTEMPTS`, `synthesizeInOneSession()`); every attempt is booked.
+  opening form in 3 of 148); `synthesize()` runs a second session when the first ends without speech, cut short or
+  could not be opened (`MAXIMUM_ATTEMPTS`, `synthesizeInOneSession()`); every opened session is booked.
 - **Added: `directiveInheritance` on purposes; a schedule purpose adds its body after `Schedule.Run`'s.** A child's
   non-empty body replaced the inherited directive, so a schedule purpose had to copy `Schedule.Run`'s body to keep the
   run's rules. `directiveInheritance: append` (read after the merge; `Schedule.Run` declares it) adds the child's body

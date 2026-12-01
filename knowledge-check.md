@@ -1,76 +1,66 @@
-# Knowledge check 0.14.2
+# Knowledge check 0.14.3
 
-Version: 0.14.2
-Since: v0.14.1
+Version: 0.14.3
+Since: v0.14.2
 
 ## Changelog entries
 
-- **Fixed: a clear explanation and the owner's yes now pass the owner-consent step of a connected-drive write** — .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md (Writes on a connected drive: consent lines, place, shown content); .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md (Shown content; Step and consequence in the owner's terms)
-- **Fixed: a shared drive is named by its own name** — .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md (Drive names)
-- **Fixed: `external/<provider id>` is taken as that provider id** — .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md (references, step 1)
-- **Added: `listConnections` says why a level is lower here** — .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md; .claude/skills/ddd-module-agents-specialist/references/admin-exports.md (`AgentConnectionSummary`)
-- **Added: owner-consent fixtures can carry the `askOwner` widget** — .claude/skills/ddd-module-agents-observability-specialist/references/console-commands.md (`app:agent:decision-fixtures`); .claude/skills/ddd-module-agents-observability-specialist/references/evaluation-fixtures.md (decision fixture keys)
+- **Fixed: a bookkeeping model that does not exist no longer stops a writing tool call** — .claude/skills/ddd-module-agents-observability-specialist/references/turn-trace-and-inspect.md (section 10, Record changes)
+- **Fixed: a silent opening of a voice call is rescued** — .claude/skills/ddd-module-agents-voice-specialist/references/call-life-and-session-worker.md (A silent opening; test table); .claude/skills/ddd-module-agents-voice-specialist/SKILL.md (routing row)
+- **Fixed: a voice sample is asked for in the form of a call's opening and a silent one is spoken again** — .claude/skills/ddd-module-agents-voice-specialist/references/routes-ring-tools-and-admin.md (voice samples)
+- **Added: `directiveInheritance` on purposes; a schedule purpose adds its body after `Schedule.Run`'s** — .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/purposes-seeded-plan-done-criteria.md (key table, Inheritance); .claude/skills/ddd-module-agents-skills-and-purposes-specialist/templates/purpose.md; .claude/skills/ddd-module-agents-skills-and-purposes-specialist/SKILL.md (symptom row); .claude/skills/ddd-module-agents-autonomy-specialist/references/schedules-and-unattended-runs.md (A purpose of the schedule's own, the purpose); .claude/skills/ddd-module-agents-autonomy-specialist/SKILL.md (rule 9, routing row)
 
 ## New symbols
 
-- Class `AgentConnectionFileTargetPlace` (with `describeFolder()`, `getPlaceNames()`) — agent-files-and-connected-drives.md, CHANGELOG.
-- Methods `AgentConnectionOperationsService::applyFileConsentLines()`, `resolveFileTargetPlace()`,
-  `findShownFileContentMessageIndex()`, `stripQuotationMarks()`; constants `CONSENT_FILE_TEXT_CHARACTERS`,
-  `MAXIMUM_SHOWN_FILE_TEXT_CHARACTERS` — agent-files-and-connected-drives.md.
-- Properties `AgentConnectionOperation::$consentStepLine`, `$consentConsequenceLine`, `$fileTargetPlace` —
-  agent-files-and-connected-drives.md, owner-consent.md.
-- `OwnerConsentDialogue::sortByMessageIndex()` (and its comparator `compareLinesByMessageIndex()`), the protected
-  `OwnerConsentsService::addShownOwnerQuestionLine()` — owner-consent.md.
-- `AgentConnectionDriveItem::isSharedDriveRoot()`, `AgentConnectionDriveRoot::hasGenericSharedDriveName()` and
-  `GENERIC_SHARED_DRIVE_NAME`, `GoogleDriveWorkspaceClient::SHARED_DRIVE_ROOT_FILES_NAME` — agent-files-and-connected-drives.md.
-- `AgentDriveStoresService::findProviderItemIdBehindReferencePrefix()` — agent-files-and-connected-drives.md, CHANGELOG.
-- `AgentConnectionsService::explainLowerLevel()`, `AgentConnectionSummaryDto::$lowerLevelNote`, web type field
-  `AgentConnectionSummary.lowerLevelNote` — agent-connections.md, admin-exports.md, CHANGELOG.
-- Fixture keys `widgetQuestion`, `widgetOptions`, `shownContent: "widget"` of `app:agent:decision-fixtures` —
-  console-commands.md, evaluation-fixtures.md, owner-consent.md.
+- `AgentToolCallRecordChangeCapture::collectBookkeepingTableNames()` (protected) — turn-trace-and-inspect.md, CHANGELOG.
+- `AgentVoiceSessionContextsService::buildOpeningRequestInstruction()` — call-life-and-session-worker.md, CHANGELOG.
+- `AgentLiveVoiceSessionsService::sendOpeningRequestWhenTheLineIsStillSilent()`, the protected
+  `buildOpeningRequestInstruction()`, constants `GREETING_SECOND_NUDGE_AT_TICK`, `GREETING_LATEST_RUNNING_SECONDS`,
+  properties `$callerHasSpoken`, `$secondGreetingRequestSent` — call-life-and-session-worker.md, CHANGELOG.
+- `LiveVoiceSampleSynthesizer::MAXIMUM_ATTEMPTS`, `synthesizeInOneSession()` — routes-ring-tools-and-admin.md, CHANGELOG.
+- `AIConversationPurposesService::combineInheritedDirective()`, constants `FRONTMATTER_KEY_DIRECTIVE_INHERITANCE`,
+  `DIRECTIVE_INHERITANCE_REPLACE`, `DIRECTIVE_INHERITANCE_APPEND` — purposes-seeded-plan-done-criteria.md, CHANGELOG.
+- Purpose frontmatter key `directiveInheritance` (`append` | `replace`) — purposes-seeded-plan-done-criteria.md (key
+  table), templates/purpose.md, schedules-and-unattended-runs.md.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Checked by a session that did not build the 0.14.2 change: the `## Unreleased` entries and the four touched references
-read against `git diff v0.14.1..HEAD` (one commit) and the code they name (`AgentConnectionOperationsService`,
-`OwnerConsentsService`, `AgentConnectionsFilesMCPPackage`, `AgentConnectionsDriveToolsTrait`,
-`AgentConnectionDriveReleasesService`, `GoogleDriveWorkspaceClient`, `AgentDecisionFixturesCommand`);
-`ddd-knowledge-check check` and `release --since v0.14.1` run after the pass.
+Checked by a session that did not build the 0.14.3 change: the `## Unreleased` entries and the touched references read
+against `git diff v0.14.2..HEAD` (three commits) and the code they name (`AgentToolCallRecordChangeCapture`,
+`AgentVoiceSessionContextsService`, `AgentVoiceSessionContext`, `AgentLiveVoiceSessionsService`,
+`LiveVoiceSampleSynthesizer`, `AIConversationPurposesService`, `config/app/AI/Purposes/Schedule/Run.md`);
+`ddd-knowledge-check check` and `release --since v0.14.2` and the `DeveloperSkill` tests run after the pass.
 
-- Skills new or updated, their `description` triggers: no description changed. The descriptions of the tools,
-  decisions-and-guards and observability skills already name connected drives, owner consent ("a write answers NOT
-  DONE") and decision commands, and sit at the 1024-character limit; the new symptoms went into the routing tables
-  of `ddd-module-agents-tools-specialist` (a drive write refused after a clear yes, a shared drive named `Drive`,
-  `external/<provider id>`, `lowerLevelNote`) and `ddd-module-agents-decisions-and-guards-specialist` (NOT DONE after
-  a clear explanation and a yes).
-- References and READMEs updated: agent-files-and-connected-drives.md, owner-consent.md, console-commands.md,
-  evaluation-fixtures.md, admin-exports.md.
-- Stale knowledge removed: agent-files-and-connected-drives.md said every connected-drive write (createFile included)
-  runs through `runDriveWrite()`; `createFile` checks its folder against the released folders itself and calls
-  `runOutwardStep()` directly — corrected.
+- Skills new or updated, their `description` triggers: no description changed. The voice, skills-and-purposes and
+  autonomy descriptions already name the call life, purpose inheritance ("every frontmatter key and its YAML traps")
+  and a schedule's own run purpose; the new symptoms went into routing tables: voice (the agent stays silent at the
+  start of a call), skills-and-purposes (a child purpose's body drops the parent's directive), autonomy (a schedule
+  purpose with replies that are the run's work).
+- References and READMEs updated: call-life-and-session-worker.md, routes-ring-tools-and-admin.md,
+  turn-trace-and-inspect.md, purposes-seeded-plan-done-criteria.md, templates/purpose.md,
+  schedules-and-unattended-runs.md; CHANGELOG corrected (below).
+- Stale knowledge removed: none found; no reference said that a child's body must copy `Schedule.Run`'s.
 - Trigger questions:
-  - "The owner explained and said yes, but createFile still answers NOT DONE" → tools › agent-files-and-connected-drives.md
-    (consent lines, shown content); decisions › owner-consent.md.
-  - "Our shared drive shows up as `Drive` in the connection screen" → tools › agent-files-and-connected-drives.md
-    (Drive names: `drives.get`, the root check, the management view).
-  - "The agent says someone must switch file access on, but it is set in the connection" → tools › agent-connections.md
-    (`lowerLevelNote`, `explainLowerLevel()`).
-  - "How do I write an owner-consent fixture where the owner picks an option of askOwner?" → observability ›
-    console-commands.md / evaluation-fixtures.md.
+  - "A tool call fails with Class not found for a DB…Model of another package" → observability ›
+    turn-trace-and-inspect.md (Record changes).
+  - "The agent says nothing when the call starts until I speak" → voice › call-life-and-session-worker.md (A silent
+    opening).
+  - "Voice sample generation fails with no speech for some voices" → voice › routes-ring-tools-and-admin.md.
+  - "My schedule purpose's body replaced the run's report rules / my support run refuses to reply to customers" →
+    autonomy › schedules-and-unattended-runs.md; skills-and-purposes › purposes-seeded-plan-done-criteria.md.
 - Findings and fixes:
-  - agent-files-and-connected-drives.md: the consent lines of trash, rename and move spelled out; the properties the
-    lines land on, the once-per-operation place, the 300 / 600 character constants and the matching rules of the shown
-    content (lower case, whitespace, markdown and quotation marks ignored, newest row wins) named; `isSharedDriveRoot()`,
-    the two `Drive` constants and the failure split of `drives.get` (a refusal keeps `Drive`, a transport failure fails
-    the item read) named; the management view named as `resolveUnknownRootKinds()`; the `runDriveWrite()` statement
-    corrected (above).
-  - owner-consent.md: `addShownOwnerQuestionLine()`, `sortByMessageIndex()`, the consent-line properties and the widget
-    fixture keys named.
-  - console-commands.md: what `ownerMessage` is in a widget case and where the widget row lands.
-  - evaluation-fixtures.md: the owner-consent decision fixture keys (missing before this change, now with the widget keys).
-  - admin-exports.md: `AgentConnectionSummary.lowerLevelNote`.
+  - call-life-and-session-worker.md: what counts as the caller having spoken (`session.input_transcript.delta`), the
+    flags and their reset at attach (two requests per worker, not per call), the age check through
+    `getRunningSecondsAt()` and that a call without `startedAt` is not age-checked, the voice log lines, how the request
+    text is built (direction + voice-settings language) and that it follows a host's opening prompt override; the
+    measurement date and a wrong version reference ("of 0.14.1", the conditional request is older) removed.
+  - routes-ring-tools-and-admin.md and CHANGELOG: a sample session that could not be opened is retried too (the same
+    `InternalErrorException`), and only opened sessions are booked (a connect failure throws before booking) — "every
+    attempt is booked" corrected.
+  - purposes-seeded-plan-done-criteria.md: the three constants named; an unknown or wrongly cased value reads as
+    `replace` without a warning; a purpose without `inheritsFrom` is unaffected.
+  - turn-trace-and-inspect.md: the skip of a missing bookkeeping model class and `collectBookkeepingTableNames()`.
 - Open points:
-  - A transport failure of the new `drives.get` read now fails `getDriveItem()` for a shared drive's top folder, where
-    before only `files.get` was asked (code behaviour, documented; no change made).
-  - `explainLowerLevel()` builds its text in English with the host's names of the visibility options only; the rest
-    of the note is not translated (it is model-facing, as the other `listConnections` fields).
+  - `AgentVoiceSessionContextsService::buildOpeningRequestInstruction()` and the `LiveVoiceSampleSynthesizer` docblocks
+    in src carry a measurement date; code comments, not changed in this docs-only pass.
+  - An unknown `directiveInheritance` value is silently read as `replace` (purpose files have no key lint).

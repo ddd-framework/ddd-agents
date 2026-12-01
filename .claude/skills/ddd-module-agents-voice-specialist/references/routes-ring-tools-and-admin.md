@@ -210,8 +210,9 @@ the calls, stored as WAV in an object store of the application and served only t
   provider keeps sending quiet frames after the speech). The sentence is asked for in the form of a call's opening
   ("Start of the call: you speak first, right now, … say exactly this sentence, once: …"): the earlier "Say exactly
   this, now: …" left gpt-live-1 silent in 22 of 66 sessions, the opening form in 3 of 148. A sample that comes back
-  without speech or cut short is spoken once more in a fresh session (`MAXIMUM_ATTEMPTS` = 2, `synthesize()` around
-  `synthesizeInOneSession()`); every attempt is booked. The handshake carries no `Origin`
+  without speech, cut short or whose session could not be opened is tried once more in a fresh session
+  (`MAXIMUM_ATTEMPTS` = 2, `synthesize()` around `synthesizeInOneSession()`, a warning in the log per failed attempt;
+  the last failure is thrown); every opened session is booked. The handshake carries no `Origin`
   (`OriginlessWebSocketConnector`; OpenAI answers 403 to a server session with one). Each sample runs on an event loop
   of its own: on the global loop, the late close of an earlier sample's socket stops the next one. A recording without a
   transcript or under 1 s is refused, nothing is stored. The seconds of every opened session are booked under

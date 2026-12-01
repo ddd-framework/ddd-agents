@@ -95,7 +95,10 @@ intake's rules again in spoken form), or is added after it under `directiveInher
 it does on top of rules that stay; `Schedule.Run` declares it, so every schedule purpose keeps how a run reports). The
 key is read from the merged frontmatter: the parent's value holds for all its children, a child may set its own. An
 appended body opens with a heading of level 1 or 2, else it gets `## <child purpose name>`: a parent that ends with a
-marked section (`## [reportChannel=CHAT] …`) would otherwise swallow it.
+marked section (`## [reportChannel=CHAT] …`) would otherwise swallow it. The values are lower case
+(`AIConversationPurposesService::DIRECTIVE_INHERITANCE_REPLACE`, `DIRECTIVE_INHERITANCE_APPEND`; the key is
+`FRONTMATTER_KEY_DIRECTIVE_INHERITANCE`); any other value, a misspelling or `Append` included, reads as `replace`
+without a warning. A purpose without `inheritsFrom` is not changed by the key.
 
 ## Starting a purposed conversation
 
