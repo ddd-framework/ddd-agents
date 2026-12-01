@@ -127,7 +127,10 @@ sections 1, 5 and 8 follow them on the base `AgentConsoleCommand`, except where 
 Two runners never fire one occurrence twice. The command counts every skip by asking the schedules service which one
 it was (`isSkipReasonOfMissingAgentSpace()`, `isSkipReasonOfIneligibleAgentSpace()`, `isSkipReasonOfExhaustedBudgetPot()`,
 `isSkipReasonOfPreviousRunInProgress()`, `isSkipReasonOfNothingToDo()`), so a host service that declares its own skip words is counted right; a
-reason the service does not name is counted as "other reason". The fire contract, the skip rules, the budget pot and
+reason the service does not name is counted as "other reason". The pass ends with one summary line, `Schedule
+firing: N fired, N skipped (previous run in progress), N skipped (budget pot exhausted), N skipped (agent space/account
+not eligible), N skipped (nothing to do), N skipped (other reason), N closed (no agent space), N expired, N claim-lost,
+N failed.` The fire contract, the skip rules, the budget pot and
 the run's report duty: `ddd-module-agents-autonomy-specialist`.
 
 ## 2. Sweep schedule state

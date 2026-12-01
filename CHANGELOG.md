@@ -7,8 +7,11 @@
   budget pot, before any conversation exists. False skips the occurrence with the new reason
   `AIConversationSchedulesService::OCCURRENCE_SKIP_REASON_NOTHING_TO_DO` (`isSkipReasonOfNothingToDo()`): no run
   conversation, no model call, the claimed iteration is given back (`refundClaimedOccurrence(reArmNow: false)`). A
-  one-time schedule is never asked; a check that throws counts as work (warning log). `app:agent:fire-due-schedules`
-  prints the skip and counts it under "skipped (nothing to do)" (the summary line has one count more).
+  one-time schedule is never asked; a check that throws counts as work (warning log). A manual fire of a recurring
+  schedule (`fireScheduleNow()`, `fireEvalScheduleNow()`) is asked too and returns null on the skip.
+  `app:agent:fire-due-schedules` prints `Skipped: schedule <id> — NOTHING_TO_DO …` and counts it under "skipped
+  (nothing to do)": the summary line has one count more, between "skipped (agent space/account not eligible)" and
+  "skipped (other reason)" — a host that parses the line by position adjusts.
 
 ## 0.14.3
 

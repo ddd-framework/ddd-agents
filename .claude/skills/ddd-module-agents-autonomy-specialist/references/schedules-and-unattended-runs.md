@@ -62,7 +62,7 @@ line, every minute to every five minutes (the entry skill's host duties). A host
 | the agent space is gone (or a schedule without one is not allowed: `AgentSpacesService::isScheduleWithoutAgentSpaceAllowed()`, default allowed — see the agent-space reference of the entry skill `ddd-module-agents-specialist`) | the schedule is closed CANCELLED with `AGENT_SPACE_ENDED`; `OCCURRENCE_SKIP_REASON_AGENT_SPACE_MISSING` |
 | eligibility, read fresh, refuses `scheduleFire` | recurring: the occurrence is refunded; `OCCURRENCE_SKIP_REASON_AGENT_SPACE_NOT_ELIGIBLE` |
 | the budget pot is exhausted | one notice per month to the owner; one-time: EXPIRED, recurring: refunded; `OCCURRENCE_SKIP_REASON_BUDGET_POT_EXHAUSTED` |
-| a recurring schedule whose run purpose answers `hasWorkForRun()` with false (see "A run purpose that may have nothing to do") | no conversation, no model call, no failure streak; the occurrence is refunded (`reArmNow: false`, `iterationsUsed` unchanged); `OCCURRENCE_SKIP_REASON_NOTHING_TO_DO` |
+| a recurring schedule whose run purpose answers `hasWorkForRun()` with false (see "A run purpose that may have nothing to do") | no conversation, no model call, no failure streak; the occurrence is refunded (`reArmNow: false`: the claim's `iterationsUsed` count is taken back, the anchor stays on the next slot, `lastFiredAt` keeps the claim's stamp); `OCCURRENCE_SKIP_REASON_NOTHING_TO_DO` |
 | otherwise | the run conversation is started asynchronously |
 
 The package does not catch an exception of the spawn: the command catches per schedule and goes on with the next.
@@ -83,7 +83,9 @@ class SupportRoundPurpose extends ScheduleRunPurpose
 {
     public function hasWorkForRun(AIConversationSchedule $schedule): bool
     {
-        return $this->getRequestsService()->hasRequestChangedSinceLastReview();
+        /** @var SupportRequestsService $supportRequestsService */
+        $supportRequestsService = DDDService::instance()->getService(SupportRequestsService::class);
+        return $supportRequestsService->hasRequestChangedSinceLastReview();
     }
 }
 ```
@@ -92,9 +94,15 @@ class SupportRoundPurpose extends ScheduleRunPurpose
   run conversation, no model call, no usage row; the claimed iteration is given back, the anchor stays on the next
   slot. The fire command prints `Skipped: schedule <id> — NOTHING_TO_DO …` and counts it under "skipped (nothing to
   do)" — no failure, nothing for the issues log.
-- A one-time schedule is never asked: its single run is the task.
-- A check that throws counts as work (fail open, a warning in the log): a broken check never silences a schedule.
-- A purpose that is no `ScheduleRunPurpose` always has work.
+- A one-time schedule is never asked: its single run is the task (`startScheduleNow()` included).
+- A check that throws counts as work (fail open, a warning `[Schedules] the run purpose's work check failed; the run
+  starts` in the log): a broken check never silences a schedule.
+- A purpose that is no `ScheduleRunPurpose`, or a name the purposes service does not find, always has work.
+- The skip keeps the claim's `lastFiredAt` stamp, like every skip after the claim: the once-per-hour rule of a manual
+  fire counts from it, so a schedule that found nothing to do in the last hour is not fired by hand until the hour is
+  over.
+- A manual fire of a recurring schedule (`fireScheduleNow()`, `fireEvalScheduleNow()`) is asked too: nothing to do →
+  the occurrence is refunded and the method returns null, like any guardrail skip.
 
 Manual fires go through the same tail: `fireScheduleNow()` (a recurring schedule, at most once per hour),
 `startScheduleNow()` (a due one-time schedule that never fired), `fireEvalScheduleNow()` (eval schedules only; without the hour, but every other run-now rule is checked before the
