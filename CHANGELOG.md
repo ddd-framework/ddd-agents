@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.4
 
 - **Added: a run purpose may answer that a due occurrence has nothing to do.** `ScheduleRunPurpose::hasWorkForRun()`
   (default `true`) is asked in code for each due occurrence of a recurring schedule, after the eligibility and the
