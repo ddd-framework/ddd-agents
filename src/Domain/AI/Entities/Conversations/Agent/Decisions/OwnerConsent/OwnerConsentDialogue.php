@@ -41,6 +41,17 @@ class OwnerConsentDialogue extends ObjectSet
         return $newestOwnerMessageIndex;
     }
 
+    /** Puts the lines into conversation order (by message index). */
+    public function sortByMessageIndex(): void
+    {
+        $this->sort([static::class, 'compareLinesByMessageIndex']);
+    }
+
+    public static function compareLinesByMessageIndex(OwnerConsentDialogueLine $first, OwnerConsentDialogueLine $second): int
+    {
+        return $first->messageIndex <=> $second->messageIndex;
+    }
+
     /** @return array<int, array{speaker: string, text: string}> the lines as the decision's state carries them */
     public function toDecisionState(): array
     {

@@ -64,6 +64,12 @@ class AgentConnectionDriveItem extends ValueObject
         return $this->kind === self::KIND_FOLDER;
     }
 
+    /** Whether the item is the top folder of a shared drive: its id is the drive's id */
+    public function isSharedDriveRoot(): bool
+    {
+        return $this->driveId !== null && $this->driveId !== '' && $this->driveId === $this->itemId;
+    }
+
     public function isNativeDocument(): bool
     {
         return in_array($this->kind, [self::KIND_GOOGLE_DOC, self::KIND_GOOGLE_SHEET, self::KIND_GOOGLE_SLIDES], true);

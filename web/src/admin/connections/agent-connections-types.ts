@@ -44,6 +44,8 @@ export interface AgentConnectionSummary {
   status?: string | null;
   /** Per capability the level the asking account may use: `"MAIL=DRAFT (draft); CALENDAR=READ (read, free/busy)"`. */
   levels?: string | null;
+  /** Why a level here is lower than the connection's own and what would help; null when nothing is lower. */
+  lowerLevelNote?: string | null;
   scopeBoundaries?: AdminWireSet<AgentConnectionScopeBoundary> | null;
   isDefault?: boolean;
   lastErrorText?: string | null;

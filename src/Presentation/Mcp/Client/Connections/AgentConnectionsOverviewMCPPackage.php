@@ -35,7 +35,9 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
     /**
      * Every connection usable in this conversation: its name (use it as `connection` in the other tools), provider,
      * external identity, mode (the account's own or a system connection of the agent), visibility, status and per
-     * capability the level (OFF, READ, DRAFT, WRITE_WITH_APPROVAL, DELETE_WITH_APPROVAL, SEND_WITH_APPROVAL, SEND_BY_RULE). Ask this first when the owner names a mailbox,
+     * capability the level (OFF, READ, DRAFT, WRITE_WITH_APPROVAL, DELETE_WITH_APPROVAL, SEND_WITH_APPROVAL, SEND_BY_RULE) usable HERE;
+     * `lowerLevelNote` says why a level is lower here than the connection allows and what helps (tell the owner that,
+     * in their words). Ask this first when the owner names a mailbox,
      * calendar or drive, or when a tool says several connections exist. Connecting is done by a person in the
      * connection settings, never by a tool.
      *
@@ -81,6 +83,14 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
             $levelParts[] = $agentConnectionPermission->capability . '=' . $level . ' (' . AgentConnectionPermission::labelOfLevel((string)$agentConnectionPermission->capability, $level) . ')';
         }
         $summaryDto->levels = implode('; ', $levelParts);
+        $lowerLevelNotes = [];
+        foreach ($agentConnectionsService->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+            $lowerLevelNote = $agentConnectionsService->explainLowerLevel($agentConnection, (string)$agentConnectionPermission->capability, $accountId, $agentConnectionReach);
+            if ($lowerLevelNote !== null) {
+                $lowerLevelNotes[] = $lowerLevelNote;
+            }
+        }
+        $summaryDto->lowerLevelNote = $lowerLevelNotes !== [] ? implode(' ', array_values(array_unique($lowerLevelNotes))) : null;
         $summaryDto->scopeBoundaries = $agentConnection->scopeBoundaries ?? null;
         $summaryDto->isDefault = $agentConnection->isDefaultForItsCapabilities;
         $summaryDto->lastErrorText = $agentConnection->lastErrorText;

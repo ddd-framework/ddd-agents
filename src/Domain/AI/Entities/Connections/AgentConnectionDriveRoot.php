@@ -138,6 +138,18 @@ class AgentConnectionDriveRoot extends Entity
         return $this->status === self::STATUS_ACTIVE;
     }
 
+    /** @var string The name a shared drive root was stored with before its own name was read (Google's `files.get` answer for a drive's top folder) */
+    public const string GENERIC_SHARED_DRIVE_NAME = 'Drive';
+
+    /**
+     * Whether the stored name is the generic one of a shared drive's top folder, not the drive's own name: a row
+     * stored before the name came from the drive itself; read again at the provider and corrected.
+     */
+    public function hasGenericSharedDriveName(): bool
+    {
+        return ($this->rootKind ?? self::KIND_UNKNOWN) === self::KIND_SHARED_DRIVE && trim((string)($this->itemName ?? '')) === self::GENERIC_SHARED_DRIVE_NAME;
+    }
+
     /** Revoked by a person or lost at the provider: kept for the audit, never used */
     public function hasEnded(): bool
     {

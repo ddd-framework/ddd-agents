@@ -32,6 +32,12 @@ class AgentConnectionOperation
     public array $recipients = [];
     public string $approvalSummary = '';
     public string $approvalContent = '';
+    /** @var string|null The owner-consent step in the owner's terms; null = the approval summary is the step ({@see AgentConnectionOperationsService::applyFileConsentLines()}) */
+    public ?string $consentStepLine = null;
+    /** @var string|null What the step means for the owner; null = the recipients it reaches, else the approval content */
+    public ?string $consentConsequenceLine = null;
+    /** @var AgentConnectionFileTargetPlace|null Where a file step acts, read once from the provider ({@see AgentConnectionOperationsService::resolveFileTargetPlace()}) */
+    public ?AgentConnectionFileTargetPlace $fileTargetPlace = null;
     public AgentConnectionStepArguments $stepArguments;
     /** @var int|null Set when an approved request is executed: its hash must match */
     public ?int $approvedRequestId = null;

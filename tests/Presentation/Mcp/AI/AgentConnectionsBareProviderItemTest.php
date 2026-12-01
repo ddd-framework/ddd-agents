@@ -11,6 +11,7 @@ use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMounts;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Drives\AgentConnectionProviderItemResolver;
+use DDD\Domain\AI\Services\Drives\AgentConnectionItemReferenceResolver;
 use DDD\Domain\AI\Services\Drives\AgentDriveReferenceResolver;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsDocumentsMCPPackage;
@@ -47,6 +48,32 @@ class AgentConnectionsBareProviderItemTest extends UnitTestCase
     {
         self::assertSame('7', $this->resolve('sheet-twice', '7')->connection);
         self::assertNull($this->resolve('sheet-nobody-knows', null)->connection);
+    }
+
+    public function testTheReferencePrefixBeforeAProviderIdIsThatBareId(): void
+    {
+        $agentDriveStoresService = new AgentDriveStoresService();
+        $agentDriveStoresService->setAgentDriveReferenceResolvers([new class () implements AgentDriveReferenceResolver, AgentConnectionItemReferenceResolver {
+            public function getReferencePrefix(): string
+            {
+                return 'external/';
+            }
+
+            public function findMountOfReference(AgentDriveMounts $agentDriveMounts, int $itemId): ?AgentDriveMount
+            {
+                return null;
+            }
+
+            public function resolveConnectionItemReference(string $reference, AgentToolCallProvenance $callProvenance): ?AgentConnectionItemReference
+            {
+                return null;
+            }
+        }]);
+        self::assertSame('0ATeamDriveId', $agentDriveStoresService->findProviderItemIdBehindReferencePrefix('external/0ATeamDriveId'), 'the agent wrote the prefix before the root\'s provider id');
+        self::assertNull($agentDriveStoresService->findProviderItemIdBehindReferencePrefix('external/412'), 'a real reference stays a reference');
+        self::assertNull($agentDriveStoresService->findProviderItemIdBehindReferencePrefix('drivespaces/Vertrieb/Archiv'), 'a path stays a path');
+        self::assertNull($agentDriveStoresService->findProviderItemIdBehindReferencePrefix('0ATeamDriveId'), 'a bare id needs nothing');
+        self::assertNull($agentDriveStoresService->findProviderItemIdBehindReferencePrefix('external/a/b'), 'no path behind the prefix');
     }
 
     protected function resolve(string $itemId, ?string $connection): AgentConnectionSheetRangeRequestDto

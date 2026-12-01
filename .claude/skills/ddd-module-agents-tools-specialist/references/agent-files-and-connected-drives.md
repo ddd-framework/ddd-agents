@@ -50,7 +50,9 @@ answers of `findFiles` and `listFiles` print references for that reason.
 
 The connection tools resolve their `itemId` in `AgentConnectionsDriveToolsTrait::resolveItemReference()`:
 
-1. digits only → `external/<digits>` (a provider id is never digits only);
+1. digits only → `external/<digits>` (a provider id is never digits only); a resolver's prefix before a provider id
+   (`external/1AbC…`, written after a listing of the connection showed the id) → that bare id
+   (`AgentDriveStoresService::findProviderItemIdBehindReferencePrefix()`, step 3);
 2. a reference or a `drivespaces/…` path → `AgentDriveStoresService::resolveConnectionItemReference()`; the reference
    names the connection, a different `connection` argument yields to it; unknown → refused with the two accepted forms;
 3. anything else is a bare provider id (`1ShE…`): without `connection`, `resolveConnectionOfProviderItem()` asks every
@@ -111,6 +113,25 @@ the bytes are downloaded and uploaded again, opened right before the write by an
 
 All through `runDriveWrite()`: the item is checked against the released roots before the question and again when the
 step runs, then `runOutwardStep()` (level, stage guard, limits, then the owner's consent or an approval request).
+`createFile` takes its `parentFolderId` in every form of [references](#references-and-bare-provider-ids).
+
+**The owner-consent step of a file write** is named in the owner's terms, read from the provider
+(`AgentConnectionOperationsService::applyFileConsentLines()`, place `AgentConnectionFileTargetPlace`): a new text
+file → `create the text file "<name>" with the text "<text, first 300 characters>" in the drive "<drive>"` (or `the
+folder "<path>" of the drive "<drive>"`), consequence `the new file stays in that drive until someone deletes it`;
+trash, rename and move name the item by its current name with their own consequence. The approval request keeps its
+`approvalSummary` with the `Where: account … · drive … · target …` line. Any other file step uses the approval lines.
+A folder id and a "consequence" that was the file's text could never be matched by the consent check (0.09–0.68
+"step explained" on a clear explanation and yes). Evidence: a new text file (text up to 600 characters) whose name,
+whole text and drive or folder name stood in the agent's own text or in the question of its own `askOwner` widget
+before the owner's answer is the shown content (`findShownFileContentMessageIndex()`): the step counts as explained,
+the owner's yes stays the decision model's call.
+
+**Drive names.** `GoogleDriveWorkspaceClient::getDriveItem()` reads a shared drive's top folder name with
+`drives.get` (`files.get` answers the generic `Drive`); a token without that read keeps `Drive` (logged). A stored
+root with the generic name (`AgentConnectionDriveRoot::hasGenericSharedDriveName()`) is read again in the management
+view (stored by a request that writes) and by `markLostRoots()` (the check), which also takes a name renamed at the
+provider and tells the roots-changed listeners (the drive space titles follow).
 
 | Tool | Effect | Step | Refused when |
 |---|---|---|---|

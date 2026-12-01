@@ -27,6 +27,8 @@ class AgentConnectionSummaryDto extends ValueObject
     public string $status = '';
     /** @var string per capability the level the asking account may use and its label: "MAIL=DRAFT (draft); CALENDAR=READ (read, free/busy)" */
     public string $levels = '';
+    /** @var string|null why a level is lower here than in the connection settings and what helps (e.g. a connection only for its owner in a conversation others read); null = every level as set */
+    public ?string $lowerLevelNote = null;
     /** @var AgentConnectionScopeBoundaries|null the connection's own boundaries; empty = the whole granted account */
     public ?AgentConnectionScopeBoundaries $scopeBoundaries = null;
     public bool $isDefault = false;

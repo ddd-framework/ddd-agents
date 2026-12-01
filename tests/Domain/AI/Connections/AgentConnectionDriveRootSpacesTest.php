@@ -173,6 +173,35 @@ class AgentConnectionDriveRootSpacesTest extends UnitTestCase
         self::assertSame(0, $this->driveReleasesService->markLostRoots($this->agentConnection), 'a lost root is not asked again');
     }
 
+    public function testASharedDriveStoredWithTheGenericNameGetsItsOwnNameAtTheNextReadAndCheck(): void
+    {
+        $sharedDriveRoot = $this->attachRoot('drive-1');
+        $sharedDriveRoot->itemName = AgentConnectionDriveRoot::GENERIC_SHARED_DRIVE_NAME;
+        $this->attachRoot('root-a');
+        $listedRoots = $this->driveReleasesService->findRootsOfConnection($this->agentConnection, true);
+        $announcementsBefore = count($this->rootsChangedListener->folderLinesPerCall);
+
+        self::assertSame(1, $this->driveReleasesService->resolveUnknownRootKinds($this->agentConnection, $listedRoots, false), 'only the generic name is read again');
+        self::assertSame('Marketing', $sharedDriveRoot->itemName, 'the answer of a read carries the drive\'s name');
+        self::assertSame(0, $this->driveReleasesService->rootColumnWrites, 'a request that reads stores nothing');
+
+        $sharedDriveRoot->itemName = AgentConnectionDriveRoot::GENERIC_SHARED_DRIVE_NAME;
+        self::assertSame(1, $this->driveReleasesService->resolveUnknownRootKinds($this->agentConnection, $listedRoots, true));
+        self::assertSame('Marketing', $sharedDriveRoot->itemName);
+        self::assertCount($announcementsBefore + 1, $this->rootsChangedListener->folderLinesPerCall, 'the listeners rebuild what shows the name (the drive spaces)');
+        self::assertSame(0, $this->driveReleasesService->resolveUnknownRootKinds($this->agentConnection, $listedRoots, true), 'a corrected name is not asked again');
+
+        // renamed at the provider: the check takes the new name
+        FakeAgentConnectionAdapter::seed(['drive' => ['items' => [
+            ['id' => 'drive-1', 'name' => 'Marketing', 'mimeType' => 'application/vnd.google-apps.folder', 'driveId' => 'drive-1', 'version' => '2'],
+            ['id' => 'root-a', 'name' => 'Team A', 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => ['my-drive'], 'version' => '1'],
+        ]]]);
+        self::assertSame(0, $this->driveReleasesService->markLostRoots($this->agentConnection));
+        self::assertSame('Marketing', $this->driveReleasesService->findRoot($this->agentConnection, 'drive-1')?->itemName);
+        self::assertSame('Team A', $this->driveReleasesService->findRoot($this->agentConnection, 'root-a')?->itemName, 'an unchanged name stays');
+        self::assertStringContainsString('root names read at the provider: drive-1', (string)end($this->driveReleasesService->recordingActionsService->recordedActions)->outcomeText);
+    }
+
     public function testARefusalThatIsNoNotFoundLosesNoRoot(): void
     {
         $this->attachRoot('root-a');

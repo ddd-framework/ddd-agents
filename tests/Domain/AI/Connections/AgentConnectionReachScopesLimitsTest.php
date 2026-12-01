@@ -83,6 +83,27 @@ class AgentConnectionReachScopesLimitsTest extends UnitTestCase
         self::assertSame(AgentConnectionPermission::LEVEL_OFF, $agentConnectionsService->getEffectiveLevel($agentConnection, AgentConnectionPermission::CAPABILITY_MAIL, 5, AgentConnectionReach::inSpace(14)));
     }
 
+    public function testALowerLevelHereNamesItsReasonAndWhatHelps(): void
+    {
+        $agentConnectionsService = $this->buildServiceWithReleasesTo(13);
+        $agentConnectionsService->memberAgentSpaceIdsByAccountId[1] = [13];
+        $agentConnectionsService->memberAgentSpaceIdsByAccountId[5] = [13];
+        $agentConnectionsService->conversationIdsReadByOthers = [700];
+        $this->addPermission($agentConnectionsService, AgentConnectionPermission::CAPABILITY_FILES, AgentConnectionPermission::LEVEL_DELETE_WITH_APPROVAL);
+        $this->addPermission($agentConnectionsService, AgentConnectionPermission::CAPABILITY_MAIL, AgentConnectionPermission::LEVEL_SEND_WITH_APPROVAL);
+        $agentConnection = $this->buildConnection(ownerAccountId: 1);
+
+        self::assertNull($agentConnectionsService->explainLowerLevel($agentConnection, AgentConnectionPermission::CAPABILITY_FILES, 1, $this->buildCallReach(13, 600)), 'the owner\'s own conversation: every level as set');
+
+        $ownerOnlyNote = (string)$agentConnectionsService->explainLowerLevel($agentConnection, AgentConnectionPermission::CAPABILITY_FILES, 1, $this->buildCallReach(15, 700));
+        self::assertStringStartsWith('FILES is DELETE_WITH_APPROVAL in the connection settings but OFF here: the connection is "Only for me" (visibility OWNER_ONLY) and this conversation is in a shared space', $ownerOnlyNote);
+        self::assertStringContainsString('continue in their personal space, or set the connection to "For the space"', $ownerOnlyNote, 'what helps, in the application\'s names');
+        self::assertStringContainsString('Do not say that someone has to switch the access on', $ownerOnlyNote);
+
+        self::assertStringContainsString('allows MAIL at most READ', (string)$agentConnectionsService->explainLowerLevel($agentConnection, AgentConnectionPermission::CAPABILITY_MAIL, 5, AgentConnectionReach::inSpace(13)), 'the release caps it');
+        self::assertStringContainsString('not released to this space', (string)$agentConnectionsService->explainLowerLevel($agentConnection, AgentConnectionPermission::CAPABILITY_FILES, 5, AgentConnectionReach::inSpace(14)));
+    }
+
     public function testScopesAreCumulativePerLevelAndBroaderScopesImplyNarrowerOnes(): void
     {
         $googleAdapter = new GoogleAgentConnectionAdapter();

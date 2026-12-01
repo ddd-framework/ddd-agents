@@ -26,6 +26,11 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   only allow-listed recipients and internal channels; eval runs only through FAKE), limits, then the owner's consent
   (attended) or an approval request (unattended). Provider calls are invokable objects
   (`AgentConnectionProviderCall`), never closures; reads may be served from the connection-keyed read cache.
+- **A level lower here than set** (`listConnections`): `AgentConnectionSummaryDto::$lowerLevelNote`
+  (`AgentConnectionsService::explainLowerLevel()`) names the reason and what helps — a connection only for its owner
+  in a conversation others read (continue in the personal space, or the space-wide visibility), no release to this
+  space, or the release's ceiling — in the application's names of the two visibility options (`getOwnerFacingText()`
+  keys `visibility.ownerOnly`, `visibility.agentSpace`), so the agent never says "someone must switch access on".
 - **Levels** (one ordered enum): OFF, READ, DRAFT, WRITE_WITH_APPROVAL, DELETE_WITH_APPROVAL, SEND_WITH_APPROVAL,
   SEND_BY_RULE; `AgentConnectionPermission::levelNeededFor()` maps an operation. A rule never covers a removal
   (`REMOVING_OPERATIONS`: a delete, and a merge, which deletes its donor).

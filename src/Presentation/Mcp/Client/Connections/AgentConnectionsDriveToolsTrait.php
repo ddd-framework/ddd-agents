@@ -30,7 +30,8 @@ trait AgentConnectionsDriveToolsTrait
      * A reference of `findFiles` (`external/<id>`) as `itemId`: the provider's id and its connection go into the
      * request (the reference names the connection; a different `connection` argument yields to it). A plain provider
      * id without `connection` takes the connection of the one connected drive that knows it; known in several, the
-     * call is refused with their references. Unknown, or with `connection`, it stays as it is.
+     * call is refused with their references. Unknown, or with `connection`, it stays as it is. The prefix before a
+     * provider id (`external/1AbC…`, written after a listing of the connection showed the id) is that bare id.
      *
      * @throws AgentConnectionRefusedException a reference no resolver knows; a provider id several connections hold
      */
@@ -43,6 +44,12 @@ trait AgentConnectionsDriveToolsTrait
         }
         /** @var AgentDriveStoresService $agentDriveStoresService */
         $agentDriveStoresService = DDDService::instance()->getService(AgentDriveStoresService::class);
+        // `external/<provider id>`: the reference prefix before a provider id the agent saw in a listing is that bare id
+        $providerItemIdBehindPrefix = $agentDriveStoresService->findProviderItemIdBehindReferencePrefix($itemId);
+        if ($providerItemIdBehindPrefix !== null) {
+            $itemId = $providerItemIdBehindPrefix;
+            $requestDto->itemId = $providerItemIdBehindPrefix;
+        }
         if (!preg_match('#^[a-z][a-z0-9_-]*/\d+$#i', $itemId) && !str_starts_with($itemId, AgentDriveMount::MOUNTED_SPACES_FOLDER . '/')) {
             $this->resolveConnectionOfProviderItem($requestDto, $itemId, $agentDriveStoresService, $callProvenance);
             return;

@@ -66,6 +66,30 @@ class GoogleDriveWorkspaceClientTest extends UnitTestCase
         }
     }
 
+    public function testTheTopFolderOfASharedDriveCarriesTheDrivesOwnName(): void
+    {
+        $sharedDriveRootJson = ['id' => '0ATeamDriveId', 'name' => 'Drive', 'mimeType' => 'application/vnd.google-apps.folder', 'driveId' => '0ATeamDriveId', 'trashed' => false];
+        $driveClient = $this->buildClient(static::jsonResponse($sharedDriveRootJson), static::jsonResponse(['name' => 'Marketing']));
+
+        $driveItem = $driveClient->getDriveItem('0ATeamDriveId');
+
+        self::assertSame('Marketing', $driveItem->name, 'files.get answers the generic "Drive" for a shared drive\'s top folder');
+        self::assertCount(2, $this->sentRequests);
+        self::assertSame('https://www.googleapis.com/drive/v3/drives/0ATeamDriveId', $this->sentRequests[1]['url']);
+        self::assertSame(['fields' => 'name'], $this->sentRequests[1]['options']['query']);
+    }
+
+    public function testASharedDriveWhoseNameCannotBeReadKeepsTheGenericNameAndAFolderIsReadOnce(): void
+    {
+        $sharedDriveRootJson = ['id' => '0ATeamDriveId', 'name' => 'Drive', 'mimeType' => 'application/vnd.google-apps.folder', 'driveId' => '0ATeamDriveId', 'trashed' => false];
+        $driveClient = $this->buildClient(static::jsonResponse($sharedDriveRootJson), static::jsonResponse(['error' => ['message' => 'Insufficient permissions']], 403));
+        self::assertSame(GoogleDriveWorkspaceClient::SHARED_DRIVE_ROOT_FILES_NAME, $driveClient->getDriveItem('0ATeamDriveId')->name);
+
+        $folderClient = $this->buildClient(static::jsonResponse(self::FOLDER_JSON + ['driveId' => '0ATeamDriveId']));
+        self::assertSame('Offers', $folderClient->getDriveItem('folder-2')->name);
+        self::assertCount(1, $this->sentRequests, 'a folder inside a shared drive needs no drives.get');
+    }
+
     public function testADriveItemOfAFileNeverManagesMembers(): void
     {
         $driveItem = GoogleDriveWorkspaceClient::toDriveItem(self::FILE_JSON);

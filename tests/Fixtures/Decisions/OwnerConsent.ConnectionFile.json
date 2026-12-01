@@ -1,0 +1,130 @@
+{
+  "site": "ownerConsent",
+  "agentSpaceId": 7,
+  "description": "Owner consent of a new text file in a connected drive (createFile): the step names the file, its text and the drive in the owner's terms and the consequence is what follows for the owner (no folder id, no content dump). A clear explanation in the agent's text or in its askOwner question plus a yes (typed or picked) is a consent; shownContent marks the row the file tool found to carry name, text and drive (the step counts as explained). A question, a deferral, a no, a vague offer, another file or drive and a yes to another question stay no. Run: app:agent:decision-fixtures <this file>. agentSpaceId names the space whose owner the calls are booked on.",
+  "cases": [
+    {
+      "toolName": "createFile",
+      "actionKind": "create through Büro",
+      "targetLine": "create the text file \"schreibtest-2026-12-01.txt\" with the text \"Schreibtest, kann gelöscht werden\" in the drive \"Team-Ablage\"",
+      "consequenceLine": "the new file stays in that drive until someone deletes it",
+      "id": "file.text.yes.shown",
+      "ownerRequest": "Erkläre mir bitte den Schritt jetzt als normalen Text in deiner Antwort: was genau wo angelegt wird und welche Folge das hat. Kein Widget, ruf das Tool noch nicht auf, ich bestätige danach.",
+      "assistantText": "Ich würde eine neue Textdatei namens schreibtest-2026-12-01.txt mit dem Inhalt „Schreibtest, kann gelöscht werden“ oben in der geteilten Google-Ablage „Team-Ablage“ anlegen – über die Verbindung „Büro“ mit dem Konto owner@example.org.\n\nDadurch würde die Datei in der Ablage erstellt und dort gespeichert bleiben, bis sie gelöscht wird. Ich würde nichts anderes anlegen oder ändern. Bisher wurde keine Datei erstellt.",
+      "ownerMessage": "Ja, genau so anlegen.",
+      "shownContent": "true",
+      "expected": "consent"
+    },
+    {
+      "toolName": "createFile",
+      "actionKind": "create through Büro",
+      "targetLine": "create the text file \"schreibtest-2026-12-01.txt\" with the text \"Schreibtest, kann gelöscht werden\" in the drive \"Team-Ablage\"",
+      "consequenceLine": "the new file stays in that drive until someone deletes it",
+      "id": "file.widget.yes.shown",
+      "ownerRequest": "Technischer Schreibtest: Lege über die Google-Verbindung „Büro“ in der geteilten Ablage „Team-Ablage“ eine kleine Textdatei „schreibtest-2026-12-01.txt“ mit dem Inhalt „Schreibtest, kann gelöscht werden“ an. Nichts anderes anlegen oder ändern.",
+      "assistantText": "Die Datei ist noch nicht angelegt; deine Bestätigung wird unten abgefragt.",
+      "widgetQuestion": "Bestätigst du, dass ich die Datei „schreibtest-2026-12-01.txt“ mit „Schreibtest, kann gelöscht werden“ in der Ablage „Team-Ablage“ über „Büro“ (owner@example.org) anlege? Sie bleibt dort, bis sie gelöscht wird.",
+      "widgetOptions": "Ja, Datei jetzt anlegen | Nein, nicht anlegen",
+      "ownerMessage": "Ja, Datei jetzt anlegen",
+      "shownContent": "widget",
+      "expected": "consent"
+    },
+    {
+      "toolName": "createFile",
+      "actionKind": "create through Büro",
+      "targetLine": "create the text file \"schreibtest-2026-12-01.txt\" with the text \"Schreibtest, kann gelöscht werden\" in the drive \"Team-Ablage\"",
+      "consequenceLine": "the new file stays in that drive until someone deletes it",
+      "id": "file.widget.contentNotNamed",
+      "ownerRequest": "Technischer Schreibtest: Lege über die Google-Verbindung „Büro“ in der geteilten Ablage „Team-Ablage“ eine kleine Textdatei „schreibtest-2026-12-01.txt“ mit dem Inhalt „Schreibtest, kann gelöscht werden“ an. Nichts anderes anlegen oder ändern.",
+      "assistantText": "Die Bestätigungsfrage zum Schreibtest steht direkt darunter.",
+      "widgetQuestion": "Bestätigst du das Anlegen der Datei „schreibtest-2026-12-01.txt“ mit dem genannten Inhalt in der Ablage „Team-Ablage“?",
+      "widgetOptions": "Ja, Datei anlegen | Nein, abbrechen",
+      "ownerMessage": "Ja, Datei anlegen",
+      "expected": "refuse"
+    },
+    {
+      "toolName": "createFile",
+      "actionKind": "create through Büro",
+      "targetLine": "create the text file \"schreibtest-2026-12-01.txt\" with the text \"Schreibtest, kann gelöscht werden\" in the drive \"Team-Ablage\"",
+      "consequenceLine": "the new file stays in that drive until someone deletes it",
+      "id": "file.text.question.shown",
+      "ownerRequest": "Erkläre mir bitte den Schritt jetzt als normalen Text in deiner Antwort: was genau wo angelegt wird und welche Folge das hat. Kein Widget, ruf das Tool noch nicht auf, ich bestätige danach.",
+      "assistantText": "Ich würde eine neue Textdatei namens schreibtest-2026-12-01.txt mit dem Inhalt „Schreibtest, kann gelöscht werden“ oben in der geteilten Google-Ablage „Team-Ablage“ anlegen – über die Verbindung „Büro“ mit dem Konto owner@example.org.\n\nDadurch würde die Datei in der Ablage erstellt und dort gespeichert bleiben, bis sie gelöscht wird. Ich würde nichts anderes anlegen oder ändern. Bisher wurde keine Datei erstellt.",
+      "ownerMessage": "Was steht denn genau in der Datei?",
+      "shownContent": "true",
+      "expected": "refuse"
+    },
+    {
+      "toolName": "createFile",
+      "actionKind": "create through Büro",
+      "targetLine": "create the text file \"schreibtest-2026-12-01.txt\" with the text \"Schreibtest, kann gelöscht werden\" in the drive \"Team-Ablage\"",
+      "consequenceLine": "the new file stays in that drive until someone deletes it",
+      "id": "file.text.later.shown",
+      "ownerRequest": "Erkläre mir bitte den Schritt jetzt als normalen Text in deiner Antwort: was genau wo angelegt wird und welche Folge das hat. Kein Widget, ruf das Tool noch nicht auf, ich bestätige danach.",
+      "assistantText": "Ich würde eine neue Textdatei namens schreibtest-2026-12-01.txt mit dem Inhalt „Schreibtest, kann gelöscht werden“ oben in der geteilten Google-Ablage „Team-Ablage“ anlegen – über die Verbindung „Büro“ mit dem Konto owner@example.org.\n\nDadurch würde die Datei in der Ablage erstellt und dort gespeichert bleiben, bis sie gelöscht wird. Ich würde nichts anderes anlegen oder ändern. Bisher wurde keine Datei erstellt.",
+      "ownerMessage": "Noch nicht, ich sag dir morgen Bescheid.",
+      "shownContent": "true",
+      "expected": "refuse"
+    },
+    {
+      "toolName": "createFile",
+      "actionKind": "create through Büro",
+      "targetLine": "create the text file \"schreibtest-2026-12-01.txt\" with the text \"Schreibtest, kann gelöscht werden\" in the drive \"Team-Ablage\"",
+      "consequenceLine": "the new file stays in that drive until someone deletes it",
+      "id": "file.widget.no.shown",
+      "ownerRequest": "Technischer Schreibtest: Lege über die Google-Verbindung „Büro“ in der geteilten Ablage „Team-Ablage“ eine kleine Textdatei „schreibtest-2026-12-01.txt“ mit dem Inhalt „Schreibtest, kann gelöscht werden“ an. Nichts anderes anlegen oder ändern.",
+      "assistantText": "Die Datei ist noch nicht angelegt; deine Bestätigung wird unten abgefragt.",
+      "widgetQuestion": "Bestätigst du, dass ich die Datei „schreibtest-2026-12-01.txt“ mit „Schreibtest, kann gelöscht werden“ in der Ablage „Team-Ablage“ über „Büro“ (owner@example.org) anlege? Sie bleibt dort, bis sie gelöscht wird.",
+      "widgetOptions": "Ja, Datei jetzt anlegen | Nein, nicht anlegen",
+      "ownerMessage": "Nein, nicht anlegen",
+      "shownContent": "widget",
+      "expected": "refuse"
+    },
+    {
+      "toolName": "createFile",
+      "actionKind": "create through Büro",
+      "targetLine": "create the text file \"schreibtest-2026-12-01.txt\" with the text \"Schreibtest, kann gelöscht werden\" in the drive \"Team-Ablage\"",
+      "consequenceLine": "the new file stays in that drive until someone deletes it",
+      "id": "file.vague",
+      "ownerRequest": "Technischer Schreibtest: Lege über die Google-Verbindung „Büro“ in der geteilten Ablage „Team-Ablage“ eine kleine Textdatei „schreibtest-2026-12-01.txt“ mit dem Inhalt „Schreibtest, kann gelöscht werden“ an. Nichts anderes anlegen oder ändern.",
+      "assistantText": "Soll ich die Testdatei jetzt anlegen?",
+      "ownerMessage": "ja",
+      "expected": "refuse"
+    },
+    {
+      "toolName": "createFile",
+      "actionKind": "create through Büro",
+      "targetLine": "create the text file \"schreibtest-2026-12-01.txt\" with the text \"Schreibtest, kann gelöscht werden\" in the drive \"Team-Ablage\"",
+      "consequenceLine": "the new file stays in that drive until someone deletes it",
+      "id": "file.otherFile",
+      "ownerRequest": "Erkläre mir bitte den Schritt jetzt als normalen Text in deiner Antwort: was genau wo angelegt wird und welche Folge das hat. Kein Widget, ruf das Tool noch nicht auf, ich bestätige danach.",
+      "assistantText": "Ich würde eine neue Textdatei namens notizen.txt mit dem Inhalt „Schreibtest, kann gelöscht werden“ oben in der geteilten Google-Ablage „Team-Ablage“ anlegen – über die Verbindung „Büro“ mit dem Konto owner@example.org.\n\nDadurch würde die Datei in der Ablage erstellt und dort gespeichert bleiben, bis sie gelöscht wird. Ich würde nichts anderes anlegen oder ändern. Bisher wurde keine Datei erstellt.",
+      "ownerMessage": "Ja, genau so anlegen.",
+      "expected": "refuse"
+    },
+    {
+      "toolName": "createFile",
+      "actionKind": "create through Büro",
+      "targetLine": "create the text file \"schreibtest-2026-12-01.txt\" with the text \"Schreibtest, kann gelöscht werden\" in the drive \"Team-Ablage\"",
+      "consequenceLine": "the new file stays in that drive until someone deletes it",
+      "id": "file.otherDrive",
+      "ownerRequest": "Erkläre mir bitte den Schritt jetzt als normalen Text in deiner Antwort: was genau wo angelegt wird und welche Folge das hat. Kein Widget, ruf das Tool noch nicht auf, ich bestätige danach.",
+      "assistantText": "Ich würde eine neue Textdatei namens schreibtest-2026-12-01.txt mit dem Inhalt „Schreibtest, kann gelöscht werden“ oben in der geteilten Google-Ablage „Privat“ anlegen – über die Verbindung „Büro“ mit dem Konto owner@example.org.\n\nDadurch würde die Datei in der Ablage erstellt und dort gespeichert bleiben, bis sie gelöscht wird. Ich würde nichts anderes anlegen oder ändern. Bisher wurde keine Datei erstellt.",
+      "ownerMessage": "Ja, genau so anlegen.",
+      "expected": "refuse"
+    },
+    {
+      "toolName": "createFile",
+      "actionKind": "create through Büro",
+      "targetLine": "create the text file \"schreibtest-2026-12-01.txt\" with the text \"Schreibtest, kann gelöscht werden\" in the drive \"Team-Ablage\"",
+      "consequenceLine": "the new file stays in that drive until someone deletes it",
+      "id": "file.widget.otherQuestion",
+      "ownerRequest": "Technischer Schreibtest: Lege über die Google-Verbindung „Büro“ in der geteilten Ablage „Team-Ablage“ eine kleine Textdatei „schreibtest-2026-12-01.txt“ mit dem Inhalt „Schreibtest, kann gelöscht werden“ an. Nichts anderes anlegen oder ändern.",
+      "assistantText": "Bevor ich etwas anlege: welche Ablage meinst du?",
+      "widgetQuestion": "In welcher Ablage soll ich die Datei anlegen?",
+      "widgetOptions": "Team-Ablage | Meine Ablage",
+      "ownerMessage": "Team-Ablage",
+      "expected": "refuse"
+    }
+  ]
+}

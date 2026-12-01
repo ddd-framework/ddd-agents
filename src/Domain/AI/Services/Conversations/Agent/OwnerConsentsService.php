@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Conversations\Agent;
 
 use DDD\Domain\AI\Entities\Conversations\Widgets\ShownConversationWidgets;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetOrigin;
 use DDD\Domain\AI\Entities\Conversations\Widgets\MailDraftPreviewConversationWidget;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService;
 use ArrayObject;
@@ -671,7 +672,9 @@ class OwnerConsentsService extends Service
     /**
      * Adds the agent's own text row that showed the step's content ({@see OwnerConsentRequest::$shownContentMessageIndex})
      * as an assistant line read as the owner saw it, when it is an assistant text before the newest owner line. Only the
-     * agent's own text counts as shown, never a widget or tool row. True when the dialogue carries it.
+     * agent's own words count as shown: its text, the mail preview the mail tool wrote for exactly this step, or the
+     * question of its own `askOwner` widget (a WIDGET line); never another widget or a tool result. True when the
+     * dialogue carries it.
      */
     public function addShownContentLine(OwnerConsentDialogue $dialogue, AIConversationMessages $messages, OwnerConsentRequest $request): bool
     {
@@ -684,7 +687,7 @@ class OwnerConsentsService extends Service
         if ($shownPreviewText !== null) {
             $previewLine = OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_WIDGET, $shownContentMessageIndex, $shownPreviewText);
             $dialogue->add($previewLine);
-            $dialogue->sort(static fn (OwnerConsentDialogueLine $first, OwnerConsentDialogueLine $second): int => $first->messageIndex <=> $second->messageIndex);
+            $dialogue->sortByMessageIndex();
             return true;
         }
         foreach ($messages->getRowsSortedByIndex() as $row) {
@@ -701,7 +704,39 @@ class OwnerConsentsService extends Service
             }
             $shownLine = OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_ASSISTANT, $shownContentMessageIndex, $shownText);
             $dialogue->add($shownLine);
-            $dialogue->sort(static fn (OwnerConsentDialogueLine $first, OwnerConsentDialogueLine $second): int => $first->messageIndex <=> $second->messageIndex);
+            $dialogue->sortByMessageIndex();
+            return true;
+        }
+        return $this->addShownOwnerQuestionLine($dialogue, $messages, $shownContentMessageIndex);
+    }
+
+    /**
+     * The agent's own `askOwner` question at the shown row (a tool checked that it names the step's content, e.g. a new
+     * file's name, text and drive): the dialogue carries it as the WIDGET line, as the owner saw it above the options.
+     * True when the dialogue carries it; never for a widget another tool or the platform wrote.
+     */
+    protected function addShownOwnerQuestionLine(OwnerConsentDialogue $dialogue, AIConversationMessages $messages, int $shownContentMessageIndex): bool
+    {
+        foreach ($messages->buildShownWidgets()->getElements() as $shownConversationWidget) {
+            $origin = $shownConversationWidget->getOrigin();
+            if ($shownConversationWidget->hostIndexInConversation !== $shownContentMessageIndex
+                || $origin->type !== ConversationWidgetOrigin::TYPE_TOOL || $origin->toolName !== AskOwnerTool::NAME
+            ) {
+                continue;
+            }
+            $ownerQuestionWidget = $shownConversationWidget->buildWidget();
+            if (!$ownerQuestionWidget instanceof OwnerQuestionConversationWidget) {
+                continue;
+            }
+            foreach ($dialogue->getElements() as $dialogueLine) {
+                if ($dialogueLine->messageIndex === $shownContentMessageIndex) {
+                    // already the widget the owner answered
+                    return true;
+                }
+            }
+            $widgetLine = OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_WIDGET, $shownContentMessageIndex, self::composeOwnerQuestionWidgetLineText($ownerQuestionWidget));
+            $dialogue->add($widgetLine);
+            $dialogue->sortByMessageIndex();
             return true;
         }
         return false;
@@ -827,7 +862,7 @@ class OwnerConsentsService extends Service
             $ownerLine = OwnerConsentDialogueLine::create(OwnerConsentDialogueLine::SPEAKER_OWNER, $ownerRowIndex, trim((string)$ownerRow->message));
             $dialogue->add($ownerLine);
         }
-        $dialogue->sort(static fn (OwnerConsentDialogueLine $first, OwnerConsentDialogueLine $second): int => $first->messageIndex <=> $second->messageIndex);
+        $dialogue->sortByMessageIndex();
         return $dialogue;
     }
 

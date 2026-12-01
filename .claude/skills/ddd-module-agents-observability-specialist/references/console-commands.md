@@ -940,8 +940,10 @@ Works as the default account for console work.
 
 ### `app:agent:decision-fixtures` — `AgentDecisionFixturesCommand`
 
-Sends synthetic decision calls from a JSON fixture to the decision model and scores each answer (the sub-skill pass, or
-`"site": "replyLanguage"`).
+Sends synthetic decision calls from a JSON fixture to the decision model and scores each answer (the sub-skill pass,
+`"site": "replyLanguage"` or `"site": "ownerConsent"`). An owner-consent case may add the `askOwner` widget the owner
+answers (`widgetQuestion`, `widgetOptions` separated by `|`) and mark the shown content (`shownContent`: `true` = the
+assistant text, `widget` = that question). Package fixtures: `tests/Fixtures/Decisions/OwnerConsent.*.json`.
 
 | Option / argument | Default | Meaning |
 |---|---|---|

@@ -11,6 +11,8 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\ShownConversationWidgets;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ExtendConnectionPermissionConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\MailDraftPreviewConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\OwnerQuestionConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AskOwnerTool;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetOrigin;
 use DDD\Domain\AI\Exceptions\Conversations\OwnerConsentMissingException;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
@@ -141,11 +143,12 @@ class AgentConnectionOperationsService
         $ownerConsentRequest = OwnerConsentRequest::forAction(
             $agentConnectionOperation->toolName,
             strtolower($agentConnectionOperation->operation) . ' through ' . $agentConnectionOperation->agentConnection->getLabel(),
-            $agentConnectionOperation->approvalSummary,
+            // a file write names its step in the owner's terms (applyFileConsentLines), every other step its approval summary
+            $agentConnectionOperation->consentStepLine ?? $agentConnectionOperation->approvalSummary,
             // what follows from the step: a send reaches its recipients (the content itself is the target the owner saw)
             $agentConnectionOperation->recipients !== []
                 ? 'It reaches ' . implode(', ', $agentConnectionOperation->recipients) . '.'
-                : $agentConnectionOperation->approvalContent,
+                : ($agentConnectionOperation->consentConsequenceLine ?? $agentConnectionOperation->approvalContent),
             $agentConnectionOperation->getContentHash()
         );
         // evidence for the consent step: the agent's own text that showed exactly this content (never a widget or tool row)
@@ -539,52 +542,112 @@ class AgentConnectionOperationsService
     public function buildFileTargetLine(AgentConnectionOperation $agentConnectionOperation): string
     {
         $agentConnection = $agentConnectionOperation->agentConnection;
+        $fileTargetPlace = $this->resolveFileTargetPlace($agentConnectionOperation);
+        $pathNames = $fileTargetPlace->folderNames;
+        if ($fileTargetPlace->targetName !== null && $fileTargetPlace->targetName !== '') {
+            $pathNames[] = $fileTargetPlace->targetName;
+        }
+        return sprintf(
+            'Where: account %s · connection %s · drive %s · target %s',
+            (string)($agentConnection->externalAddress ?? '?'),
+            $agentConnection->getLabel(),
+            $fileTargetPlace->driveName,
+            $pathNames !== [] ? implode('/', $pathNames) : '(top of the drive)'
+        );
+    }
+
+    /**
+     * The place of a file step as the provider has it ({@see AgentConnectionFileTargetPlace}): the drive, the folder
+     * path (from the step's parent folder, else from the parent of its item) and the names. Kept on the operation, so
+     * the target line and the consent lines read the provider once.
+     */
+    public function resolveFileTargetPlace(AgentConnectionOperation $agentConnectionOperation): AgentConnectionFileTargetPlace
+    {
+        if ($agentConnectionOperation->fileTargetPlace !== null) {
+            return $agentConnectionOperation->fileTargetPlace;
+        }
         $stepArguments = $agentConnectionOperation->stepArguments;
-        $driveName = static::MY_DRIVE_NAME;
-        $pathNames = [];
-        $adapter = $this->findDriveAdapterOfConnection($agentConnection);
+        $fileTargetPlace = new AgentConnectionFileTargetPlace();
+        $fileTargetPlace->targetName = $stepArguments->fileName;
+        $adapter = $this->findDriveAdapterOfConnection($agentConnectionOperation->agentConnection);
         if ($adapter instanceof DriveAgentConnectionAdapter) {
             $folderId = $stepArguments->parentFolderId;
-            $itemName = $stepArguments->fileName;
             try {
-                if (($folderId === null || $folderId === '') && $stepArguments->itemId !== null && $stepArguments->itemId !== '') {
+                if ($stepArguments->itemId !== null && $stepArguments->itemId !== '') {
                     $driveItem = $adapter->getDriveItem($stepArguments->itemId);
-                    $itemName ??= $driveItem->name;
-                    $folderId = $driveItem->parentIds[0] ?? null;
+                    $fileTargetPlace->currentItemName = $driveItem->name;
+                    $fileTargetPlace->targetName ??= $driveItem->name;
+                    if ($folderId === null || $folderId === '') {
+                        $folderId = $driveItem->parentIds[0] ?? null;
+                    }
                 }
                 $visitedIds = [];
                 for ($depth = 0; $folderId !== null && $folderId !== '' && $depth < static::MAXIMUM_TARGET_PATH_DEPTH && !in_array($folderId, $visitedIds, true); $depth++) {
                     $visitedIds[] = $folderId;
                     $folderItem = $adapter->getDriveItem($folderId);
                     if ($folderItem->driveId !== null && $folderItem->driveId === $folderItem->itemId) {
-                        $driveName = $folderItem->name;
+                        $fileTargetPlace->driveName = $folderItem->name;
                         break;
                     }
                     if (in_array($folderItem->itemId, ['root', 'my-drive'], true) || $folderItem->parentIds === []) {
                         if (!in_array($folderItem->itemId, ['root', 'my-drive'], true)) {
-                            array_unshift($pathNames, $folderItem->name);
+                            array_unshift($fileTargetPlace->folderNames, $folderItem->name);
                         }
                         break;
                     }
-                    array_unshift($pathNames, $folderItem->name);
+                    array_unshift($fileTargetPlace->folderNames, $folderItem->name);
                     $folderId = $folderItem->parentIds[0] ?? null;
                 }
             } catch (AgentConnectionRefusedException) {
                 // a parent the token cannot read: the path starts below it
             }
-        } else {
-            $itemName = $stepArguments->fileName;
         }
-        if ($itemName !== null && $itemName !== '') {
-            $pathNames[] = $itemName;
+        $agentConnectionOperation->fileTargetPlace = $fileTargetPlace;
+        return $fileTargetPlace;
+    }
+
+    /** @var int The characters of a new file's text the consent step names; a longer text is named by its start */
+    public const int CONSENT_FILE_TEXT_CHARACTERS = 300;
+
+    /**
+     * The owner-consent step of a file write in the owner's terms, from the provider's place and the step's arguments:
+     * what is done to which name in which folder of which drive, and what follows for the owner. The approval lines
+     * name an id and a dump of the content; the consent check asks whether the agent named this step and its
+     * consequence, and an id the owner never saw, a "consequence" that is the file's text or a generic drive name could
+     * never be matched (a clear explanation and a yes scored 0.09–0.68). Set for a new text file,
+     * a move to the trash, a rename and a move; every other file step keeps the approval lines.
+     */
+    public function applyFileConsentLines(AgentConnectionOperation $agentConnectionOperation): void
+    {
+        $stepArguments = $agentConnectionOperation->stepArguments;
+        $fileTargetPlace = $this->resolveFileTargetPlace($agentConnectionOperation);
+        $itemName = '"' . ($fileTargetPlace->currentItemName ?? (string)$stepArguments->itemId) . '"';
+        $stepKind = $stepArguments->stepKind;
+        if ($agentConnectionOperation->operation === AgentConnectionAction::OPERATION_CREATE && $stepKind === ''
+            && $stepArguments->fileName !== null && $stepArguments->fileText !== null
+        ) {
+            $fileText = trim($stepArguments->fileText);
+            $namedText = mb_strlen($fileText) > static::CONSENT_FILE_TEXT_CHARACTERS
+                ? mb_substr($fileText, 0, static::CONSENT_FILE_TEXT_CHARACTERS) . '…'
+                : $fileText;
+            $agentConnectionOperation->consentStepLine = 'create the text file "' . $stepArguments->fileName . '" with the text "' . $namedText . '" in ' . $fileTargetPlace->describeFolder();
+            $agentConnectionOperation->consentConsequenceLine = 'the new file stays in that drive until someone deletes it';
+            return;
         }
-        return sprintf(
-            'Where: account %s · connection %s · drive %s · target %s',
-            (string)($agentConnection->externalAddress ?? '?'),
-            $agentConnection->getLabel(),
-            $driveName,
-            $pathNames !== [] ? implode('/', $pathNames) : '(top of the drive)'
-        );
+        if ($stepKind === AgentConnectionDriveStepsService::STEP_TRASH) {
+            $agentConnectionOperation->consentStepLine = 'move ' . $itemName . ' from ' . $fileTargetPlace->describeFolder() . ' to the trash';
+            $agentConnectionOperation->consentConsequenceLine = 'it is gone from that folder; it lies in the trash of the drive, where it can still be restored';
+            return;
+        }
+        if ($stepKind === AgentConnectionDriveStepsService::STEP_RENAME && $stepArguments->fileName !== null) {
+            $agentConnectionOperation->consentStepLine = 'rename ' . $itemName . ' in ' . $fileTargetPlace->describeFolder() . ' to "' . $stepArguments->fileName . '"';
+            $agentConnectionOperation->consentConsequenceLine = 'only the name changes; the item keeps its folder and its content';
+            return;
+        }
+        if ($stepKind === AgentConnectionDriveStepsService::STEP_MOVE) {
+            $agentConnectionOperation->consentStepLine = 'move ' . $itemName . ' into ' . $fileTargetPlace->describeFolder();
+            $agentConnectionOperation->consentConsequenceLine = 'it is no longer in its current folder but in that one';
+        }
     }
 
     /**
@@ -602,6 +665,7 @@ class AgentConnectionOperationsService
         if (!str_contains($agentConnectionOperation->approvalSummary, $fileTargetLine)) {
             $agentConnectionOperation->approvalSummary = trim($agentConnectionOperation->approvalSummary . "\n" . $fileTargetLine);
         }
+        $this->applyFileConsentLines($agentConnectionOperation);
     }
 
     /** The drive adapter of the connection for the target line; null when it has none */
@@ -773,10 +837,13 @@ class AgentConnectionOperationsService
      * The index of the agent's own text row (never a widget or tool row: their text may come from outside) that showed
      * this step's whole content — every recipient, the subject and the body, as they are now — before the owner
      * message of this turn. Evidence for the consent step, never a consent of its own. Null when no such row exists or
-     * for a step without such content. Only a mail send so far.
+     * for a step without such content. A mail send, and a new text file ({@see findShownFileContentMessageIndex()}).
      */
     public function findShownContentMessageIndex(AgentConnectionOperation $agentConnectionOperation): ?int
     {
+        if ($agentConnectionOperation->stepArguments->mailDraft === null) {
+            return $this->findShownFileContentMessageIndex($agentConnectionOperation);
+        }
         $callProvenance = $agentConnectionOperation->callProvenance;
         $mailDraft = $agentConnectionOperation->stepArguments->mailDraft;
         $ownerMessageIndex = $callProvenance?->sourceUserMessage?->indexInConversation ?? null;
@@ -815,6 +882,78 @@ class AgentConnectionOperationsService
             $shownContentMessageIndex = $previewMessageIndex;
         }
         return $shownContentMessageIndex;
+    }
+
+    /** @var int The longest text of a new file whose whole text the agent's own text can show (a longer one is left to the decision model) */
+    public const int MAXIMUM_SHOWN_FILE_TEXT_CHARACTERS = 600;
+
+    /**
+     * The newest row before the owner message of this turn in which the agent showed a new text file's whole step:
+     * its name, its whole text and the drive or folder it lands in ({@see AgentConnectionFileTargetPlace::getPlaceNames()}).
+     * Read are the agent's own text rows and the questions of its own `askOwner` widgets (the agent wrote the
+     * question; the owner reads it right above the options). Null for any other step, a text longer than
+     * {@see MAXIMUM_SHOWN_FILE_TEXT_CHARACTERS}, or when no such row exists.
+     */
+    public function findShownFileContentMessageIndex(AgentConnectionOperation $agentConnectionOperation): ?int
+    {
+        $callProvenance = $agentConnectionOperation->callProvenance;
+        $stepArguments = $agentConnectionOperation->stepArguments;
+        $ownerMessageIndex = $callProvenance?->sourceUserMessage?->indexInConversation ?? null;
+        if ($callProvenance === null || $ownerMessageIndex === null || $agentConnectionOperation->capability !== AgentConnectionPermission::CAPABILITY_FILES
+            || $agentConnectionOperation->operation !== AgentConnectionAction::OPERATION_CREATE || $stepArguments->stepKind !== ''
+            || trim((string)$stepArguments->fileName) === '' || trim((string)$stepArguments->fileText) === ''
+            || mb_strlen(trim((string)$stepArguments->fileText)) > static::MAXIMUM_SHOWN_FILE_TEXT_CHARACTERS
+        ) {
+            return null;
+        }
+        $conversation = $callProvenance->conversation;
+        $messages = $callProvenance->conversationMessages ?? ($conversation instanceof AIConversation && isset($conversation->messages) ? $conversation->messages : null);
+        if (!$messages instanceof AIConversationMessages) {
+            return null;
+        }
+        $shownTexts = [];
+        foreach ($messages->getRowsSortedByIndex() as $row) {
+            $rowIndex = $row->indexInConversation ?? null;
+            if ($rowIndex !== null && $rowIndex < (int)$ownerMessageIndex && $row->isAssistantText()) {
+                $shownTexts[(int)$rowIndex] = (string)($row->message ?? '');
+            }
+        }
+        foreach (ShownConversationWidgets::buildFor($messages)->getElements() as $shownConversationWidget) {
+            $hostIndex = $shownConversationWidget->hostIndexInConversation;
+            $origin = $shownConversationWidget->getOrigin();
+            if ($hostIndex === null || $hostIndex >= (int)$ownerMessageIndex || $origin->type !== ConversationWidgetOrigin::TYPE_TOOL || $origin->toolName !== AskOwnerTool::NAME) {
+                continue;
+            }
+            $ownerQuestionWidget = $shownConversationWidget->buildWidget();
+            if ($ownerQuestionWidget instanceof OwnerQuestionConversationWidget && trim((string)$ownerQuestionWidget->question) !== '') {
+                $shownTexts[$hostIndex] = (string)$ownerQuestionWidget->question;
+            }
+        }
+        $requiredParts = [static::normalizeShownText((string)$stepArguments->fileName), static::normalizeShownText((string)$stepArguments->fileText)];
+        $placeNames = array_map([static::class, 'normalizeShownText'], $this->resolveFileTargetPlace($agentConnectionOperation)->getPlaceNames());
+        ksort($shownTexts);
+        $shownContentMessageIndex = null;
+        foreach ($shownTexts as $rowIndex => $shownText) {
+            $normalizedShownText = static::normalizeShownText(static::stripQuotationMarks($shownText));
+            $carriesAll = $normalizedShownText !== '';
+            foreach ($requiredParts as $requiredPart) {
+                $carriesAll = $carriesAll && str_contains($normalizedShownText, static::stripQuotationMarks($requiredPart));
+            }
+            $namesThePlace = false;
+            foreach ($placeNames as $placeName) {
+                $namesThePlace = $namesThePlace || str_contains($normalizedShownText, static::stripQuotationMarks($placeName));
+            }
+            if ($carriesAll && $namesThePlace) {
+                $shownContentMessageIndex = $rowIndex;
+            }
+        }
+        return $shownContentMessageIndex;
+    }
+
+    /** The text without quotation marks of any language (an agent quotes a name „so“, "so" or «so»). Pure. */
+    public static function stripQuotationMarks(string $text): string
+    {
+        return str_replace(['"', '„', '“', '”', '«', '»', '‚', '‘', '’', "'"], '', $text);
     }
 
     /**

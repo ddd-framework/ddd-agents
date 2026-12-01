@@ -299,6 +299,29 @@ class AgentDriveStoresService extends Service
         return false;
     }
 
+    /**
+     * The provider id behind a connected drive's reference prefix that is no reference: `external/1AbC…` (the prefix
+     * and a provider id, as an agent writes it after it saw the provider id in a listing of the connection) is the bare
+     * provider id `1AbC…`; null for a real reference (`external/412`, digits only), a path or any other argument.
+     */
+    public function findProviderItemIdBehindReferencePrefix(string $reference): ?string
+    {
+        foreach ($this->agentDriveReferenceResolvers as $agentDriveReferenceResolver) {
+            if (!$agentDriveReferenceResolver instanceof AgentConnectionItemReferenceResolver) {
+                continue;
+            }
+            $referencePrefix = $agentDriveReferenceResolver->getReferencePrefix();
+            if ($referencePrefix === '' || !str_starts_with($reference, $referencePrefix)) {
+                continue;
+            }
+            $providerItemId = substr($reference, strlen($referencePrefix));
+            if ($providerItemId !== '' && !ctype_digit($providerItemId) && !str_contains($providerItemId, '/')) {
+                return $providerItemId;
+            }
+        }
+        return null;
+    }
+
     /** The items of the call's connected drives that carry this bare provider id (every resolver that can tell); empty = none known */
     public function findConnectionItemsOfProviderItem(string $providerItemId, AgentToolCallProvenance $callProvenance): AgentConnectionItemReferences
     {

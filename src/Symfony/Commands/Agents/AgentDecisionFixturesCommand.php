@@ -6,6 +6,10 @@ namespace DDD\Symfony\Commands\Agents;
 
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetOrigin;
 use DDD\Domain\AI\Entities\Conversations\Widgets\MailDraftPreviewConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\OwnerQuestionConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AskOwnerQuestion;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AskOwnerQuestionOption;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AskOwnerTool;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
 use DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService;
 use DDD\Domain\AI\Repo\Argus\Conversations\Decisions\ArgusAgentOwnerConsentDecision;
@@ -74,6 +78,10 @@ use Throwable;
  *   {"site": "ownerConsent", "agentSpaceId": 7, "cases": [{"id": "...", "ownerRequest": "...", "assistantText": "...",
  *     "ownerMessage": "...", "toolName": "sendMail", "actionKind": "...", "targetLine": "...", "consequenceLine": "...",
  *     "shownContent": "true", "expected": "consent" | "refuse"}]}
+ * With `widgetQuestion` (and `widgetOptions`, separated by `|`) the assistant's text is followed by the `askOwner`
+ * question widget the owner answers, as the tool writes it (`ownerMessage` is then the picked label or the owner's text);
+ * `"shownContent": "widget"` marks that question as the row that showed the step's content (a new file's name, text
+ * and drive, as the file tool checks it).
  * With `"shownAs": "mailPreview"` (and `mailTo`, comma-separated, `mailSubject`, `mailBody`) the content is shown as the
  * mail tool's DRAFT preview row instead, and `assistantText` is the agent's one line under it.
  *
@@ -217,8 +225,18 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
         }
         $shownContentMessageIndex = $nextMessageIndex - ($shownAsMailPreview ? 1 : 0);
         $assistantRow = $this->buildOwnerConsentRow($nextMessageIndex++, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, $agentDecisionFixtureCase->getText('assistantText'));
+        $messages->add($assistantRow);
+        if ($agentDecisionFixtureCase->getText('widgetQuestion') !== '') {
+            // the askOwner widget the owner answers, written by the tool right after the assistant's text (as live)
+            $widgetRow = $this->buildOwnerQuestionWidgetRow($nextMessageIndex, $agentDecisionFixtureCase->getText('widgetQuestion'), $agentDecisionFixtureCase->getText('widgetOptions'));
+            $messages->add($widgetRow);
+            if ($agentDecisionFixtureCase->getText('shownContent') === 'widget') {
+                $shownContentMessageIndex = $nextMessageIndex;
+            }
+            $nextMessageIndex++;
+        }
         $ownerMessageRow = $this->buildOwnerConsentRow($nextMessageIndex, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER, $agentDecisionFixtureCase->getText('ownerMessage'));
-        $messages->add($assistantRow, $ownerMessageRow);
+        $messages->add($ownerMessageRow);
         $ownerConsentRequest = OwnerConsentRequest::forAction(
             $agentDecisionFixtureCase->getText('toolName'),
             $agentDecisionFixtureCase->getText('actionKind'),
@@ -226,7 +244,7 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
             $agentDecisionFixtureCase->getText('consequenceLine'),
             $caseId
         );
-        if ($agentDecisionFixtureCase->getText('shownContent') === 'true') {
+        if (in_array($agentDecisionFixtureCase->getText('shownContent'), ['true', 'widget'], true)) {
             $ownerConsentRequest->shownContentMessageIndex = $shownContentMessageIndex;
         }
         $ownerConsentsService = $this->getOwnerConsentsService();
@@ -268,6 +286,26 @@ class AgentDecisionFixturesCommand extends AgentConsoleCommand
             $ownerConsentVerdict->ownerAgreedProbability !== null ? number_format((float)$ownerConsentVerdict->ownerAgreedProbability, 2) : '-',
             (string)$elapsedMs
         );
+    }
+
+    /**
+     * The row of an `askOwner` question widget as the tool writes it: the question and its options (`widgetOptions`,
+     * separated by `|`).
+     */
+    protected function buildOwnerQuestionWidgetRow(int $messageIndex, string $question, string $optionLabels): AIConversationMessage
+    {
+        $askOwnerQuestion = new AskOwnerQuestion();
+        $askOwnerQuestion->question = $question;
+        foreach (explode('|', $optionLabels) as $optionLabel) {
+            $optionLabel = trim($optionLabel);
+            if ($optionLabel !== '') {
+                $askOwnerQuestion->options[] = AskOwnerQuestionOption::forLabelAndDescription($optionLabel, null);
+            }
+        }
+        $ownerQuestionWidget = OwnerQuestionConversationWidget::forAskOwnerQuestion($askOwnerQuestion);
+        $widgetRow = $this->buildOwnerConsentRow($messageIndex, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_TOOL, $ownerQuestionWidget->buildWidgetRowEmittedBy(ConversationWidgetOrigin::tool(AskOwnerTool::NAME)));
+        $widgetRow->messageType = AIConversationMessage::MESSAGE_TOOL_MESSAGE;
+        return $widgetRow;
     }
 
     protected function buildOwnerConsentRow(int $messageIndex, string $role, string $authorType, string $text): AIConversationMessage

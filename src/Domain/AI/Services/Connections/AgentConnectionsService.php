@@ -195,6 +195,55 @@ class AgentConnectionsService extends EntitiesService
         return AgentConnectionPermission::lowerLevel($level, $agentConnectionAccess->getCeiling($capability));
     }
 
+    /**
+     * Why `$capability` is lower here than the connection allows, as a line the model passes on to the owner; null
+     * when it is not lower. The reasons, in the order they are checked: the connection is only for its owner and this
+     * conversation is read by others (a shared space or a chat thread); no release reaches this space for this
+     * account; the release that reaches it caps the capability. Each names what helps, in the application's names of
+     * the two visibility options ({@see getOwnerFacingText()} keys `visibility.ownerOnly`, `visibility.agentSpace`),
+     * so the agent never answers "someone must switch file access on".
+     */
+    public function explainLowerLevel(AgentConnection $agentConnection, string $capability, int $accountId, AgentConnectionReach $agentConnectionReach): ?string
+    {
+        $configuredLevel = AgentConnectionPermission::LEVEL_OFF;
+        foreach ($this->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+            if ($agentConnectionPermission->capability === $capability) {
+                $configuredLevel = (string)$agentConnectionPermission->level;
+            }
+        }
+        $effectiveLevel = $this->getEffectiveLevel($agentConnection, $capability, $accountId, $agentConnectionReach);
+        if (AgentConnectionPermission::rankOfLevel($effectiveLevel) >= AgentConnectionPermission::rankOfLevel($configuredLevel)) {
+            return null;
+        }
+        $gapText = sprintf('%s is %s in the connection settings but %s here: ', $capability, $configuredLevel, $effectiveLevel);
+        $ownerOnlyName = $this->getOwnerFacingText('visibility.ownerOnly', 'Only for me');
+        $agentSpaceName = $this->getOwnerFacingText('visibility.agentSpace', 'For the space');
+        $isOwnerOfConnection = !$agentConnection->isAgentOwned() && $agentConnection->accountId !== null && (int)$agentConnection->accountId === $accountId;
+        $agentConnectionAccess = $this->getAccessOfAccount($agentConnection, $accountId, $agentConnectionReach, $capability);
+        if ($agentConnectionAccess === null && $isOwnerOfConnection && $agentConnectionReach->aIConversationId !== null) {
+            $audienceDescription = $this->isSharedChatThread($agentConnectionReach->aIConversationId)
+                ? 'a chat thread others read'
+                : $this->describeConversationAudience($agentConnectionReach->aIConversationId);
+            return $gapText . sprintf(
+                'the connection is "%s" (visibility OWNER_ONLY) and this conversation is in %s. Tell the owner exactly this and what helps: continue in their personal space, or set the connection to "%s" in the connection settings. Do not say that someone has to switch the access on.',
+                $ownerOnlyName,
+                $audienceDescription,
+                $agentSpaceName
+            );
+        }
+        if ($agentConnectionAccess === null) {
+            return $gapText . sprintf(
+                'the connection is not released to this space for this account. Tell the owner exactly this: its owner sets it to "%s" in the connection settings.',
+                $agentSpaceName
+            );
+        }
+        return $gapText . sprintf(
+            'the release of the connection to this space allows %s at most %s. Tell the owner exactly this: the connection\'s owner raises that limit of the release in the connection settings.',
+            $capability,
+            $agentConnectionAccess->getCeiling($capability)
+        );
+    }
+
     public function findActiveReleasesOfConnection(AgentConnection $agentConnection): AgentConnectionReleases
     {
         DDDService::instance()->deactivateEntityRightsRestrictions();

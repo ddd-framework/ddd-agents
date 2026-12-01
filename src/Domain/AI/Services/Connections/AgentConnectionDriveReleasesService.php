@@ -210,7 +210,9 @@ class AgentConnectionDriveReleasesService
     /**
      * Asks the provider for every ACTIVE root of a usable connection and marks the ones it no longer has as LOST: the
      * item is in the trash, or the provider answers that it does not exist (404 or 410). Any other refusal (a rate
-     * limit, an expired grant, an outage) changes nothing. Answers how many roots were lost.
+     * limit, an expired grant, an outage) changes nothing. A root that is still there and carries another name at the
+     * provider (renamed there, or a shared drive stored with the generic name of its top folder) gets that name, and
+     * the listeners rebuild what shows it. Answers how many roots were lost.
      *
      * @throws AgentConnectionRefusedException the connection is no drive
      */
@@ -221,13 +223,16 @@ class AgentConnectionDriveReleasesService
         }
         $driveAdapter = $this->requireDriveAdapter($agentConnection);
         $lostCount = 0;
+        $renamedItemIds = [];
         foreach ($this->findRootsOfConnection($agentConnection)->getElements() as $agentConnectionDriveRoot) {
             // a rule has no item to lose: what it stands for is read at the provider each time
             if (!$agentConnectionDriveRoot->isActive() || AgentConnectionDriveRootRulesService::isRuleRoot($agentConnectionDriveRoot)) {
                 continue;
             }
+            $driveItem = null;
             try {
-                $isLost = $driveAdapter->getDriveItem((string)$agentConnectionDriveRoot->itemId)->isTrashed;
+                $driveItem = $driveAdapter->getDriveItem((string)$agentConnectionDriveRoot->itemId);
+                $isLost = $driveItem->isTrashed;
             } catch (AgentConnectionRefusedException $providerRefusal) {
                 // only "it does not exist" loses a root; everything else may pass and is asked again next time
                 $isLost = preg_match('/\((404|410)\)/', $providerRefusal->getMessage()) === 1;
@@ -235,7 +240,15 @@ class AgentConnectionDriveReleasesService
             if ($isLost) {
                 $this->markRootLost($agentConnection, (string)$agentConnectionDriveRoot->itemId);
                 $lostCount++;
+                continue;
             }
+            if ($driveItem !== null && $this->takeProviderName($agentConnectionDriveRoot, $driveItem)) {
+                $this->persistRoot($agentConnectionDriveRoot, 'itemName');
+                $renamedItemIds[] = (string)$agentConnectionDriveRoot->itemId;
+            }
+        }
+        if ($renamedItemIds !== []) {
+            $this->recordAndAnnounce($agentConnection, null, 'root names read at the provider: ' . implode(', ', $renamedItemIds));
         }
         return $lostCount;
     }
@@ -244,7 +257,10 @@ class AgentConnectionDriveReleasesService
      * Reads the kind of the roots that have none yet (rows from before the kind was kept) at the provider, one read
      * each, for a person's management view of a usable connection; with `$storeResolvedKinds` the kind is stored (a
      * request that writes), without it only the answer carries it (a request that reads writes nothing). A root the
-     * provider does not answer for keeps UNKNOWN and is asked again at the next view. Answers how many kinds were read.
+     * provider does not answer for keeps UNKNOWN and is asked again at the next view. A shared drive stored with the
+     * generic name of its top folder ({@see AgentConnectionDriveRoot::hasGenericSharedDriveName()}) is read the same
+     * way and gets the drive's own name (stored, and the listeners told, only by a request that writes). Answers how
+     * many roots were read.
      */
     public function resolveUnknownRootKinds(AgentConnection $agentConnection, AgentConnectionDriveRoots $agentConnectionDriveRoots, bool $storeResolvedKinds): int
     {
@@ -253,13 +269,21 @@ class AgentConnectionDriveReleasesService
         }
         $resolvedCount = 0;
         $driveAdapter = null;
+        $renamedItemIds = [];
         foreach ($agentConnectionDriveRoots->getElements() as $agentConnectionDriveRoot) {
-            if (($agentConnectionDriveRoot->rootKind ?? AgentConnectionDriveRoot::KIND_UNKNOWN) !== AgentConnectionDriveRoot::KIND_UNKNOWN || $agentConnectionDriveRoot->hasEnded()) {
+            $hasUnknownKind = ($agentConnectionDriveRoot->rootKind ?? AgentConnectionDriveRoot::KIND_UNKNOWN) === AgentConnectionDriveRoot::KIND_UNKNOWN;
+            if ((!$hasUnknownKind && !$agentConnectionDriveRoot->hasGenericSharedDriveName()) || $agentConnectionDriveRoot->hasEnded()
+                || AgentConnectionDriveRootRulesService::isRuleRoot($agentConnectionDriveRoot)
+            ) {
                 continue;
             }
             try {
                 $driveAdapter ??= $this->requireDriveAdapter($agentConnection);
-                $agentConnectionDriveRoot->rootKind = AgentConnectionDriveRoot::kindOfDriveItem($driveAdapter->getDriveItem((string)$agentConnectionDriveRoot->itemId));
+                $driveItem = $driveAdapter->getDriveItem((string)$agentConnectionDriveRoot->itemId);
+                $agentConnectionDriveRoot->rootKind = AgentConnectionDriveRoot::kindOfDriveItem($driveItem);
+                if ($this->takeProviderName($agentConnectionDriveRoot, $driveItem)) {
+                    $renamedItemIds[] = (string)$agentConnectionDriveRoot->itemId;
+                }
             } catch (AgentConnectionRefusedException $providerRefusal) {
                 DDDService::instance()->getLogger()->info('[AgentConnectionDriveRoots] kind of a root not resolved', [
                     'agentConnectionId' => $agentConnection->id ?? null,
@@ -269,11 +293,28 @@ class AgentConnectionDriveReleasesService
                 continue;
             }
             if ($storeResolvedKinds) {
-                $this->persistRoot($agentConnectionDriveRoot, 'rootKind');
+                $this->persistRoot($agentConnectionDriveRoot, 'rootKind', 'itemName');
             }
             $resolvedCount++;
         }
+        if ($storeResolvedKinds && $renamedItemIds !== []) {
+            $this->recordAndAnnounce($agentConnection, null, 'root names read at the provider: ' . implode(', ', $renamedItemIds));
+        }
         return $resolvedCount;
+    }
+
+    /**
+     * Takes the provider's name of the root's item when it differs from the stored one (and is not empty); true when
+     * the name changed.
+     */
+    protected function takeProviderName(AgentConnectionDriveRoot $agentConnectionDriveRoot, AgentConnectionDriveItem $driveItem): bool
+    {
+        $providerName = mb_substr(trim($driveItem->name), 0, 255);
+        if ($providerName === '' || $providerName === (string)($agentConnectionDriveRoot->itemName ?? '')) {
+            return false;
+        }
+        $agentConnectionDriveRoot->itemName = $providerName;
+        return true;
     }
 
     /**

@@ -19,6 +19,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Libs\Connections\Documents\GoogleDocumentStructuredReader;
 use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Services\DDDService;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Message\ResponseInterface;
@@ -37,6 +38,9 @@ class GoogleDriveWorkspaceClient
     public const string SHEETS_URL = 'https://sheets.googleapis.com/v4/spreadsheets/';
     public const string SLIDES_URL = 'https://slides.googleapis.com/v1/presentations/';
 
+    /** @var string The name `files.get` answers for the top folder of a shared drive (not the drive's name) */
+    public const string SHARED_DRIVE_ROOT_FILES_NAME = 'Drive';
+
     public const string ITEM_FIELDS = 'id,name,mimeType,parents,size,md5Checksum,headRevisionId,version,modifiedTime,webViewLink,driveId,trashed,capabilities(canEdit,canComment,canShare,canTrash),lastModifyingUser(displayName)';
 
     /** @var array<string, string> the rendition of a native document when bytes are asked without a format */
@@ -50,9 +54,30 @@ class GoogleDriveWorkspaceClient
     {
     }
 
+    /**
+     * The item. A shared drive's top folder (its id is the drive's id) carries the drive's own name: `files.get`
+     * answers the generic {@see SHARED_DRIVE_ROOT_FILES_NAME} for it, so the name comes from `drives.get`; a token
+     * without that read keeps the generic one (logged).
+     */
     public function getDriveItem(string $itemId): AgentConnectionDriveItem
     {
-        return static::toDriveItem($this->requestJson('GET', static::DRIVE_URL . 'files/' . rawurlencode($itemId), ['fields' => static::ITEM_FIELDS, 'supportsAllDrives' => 'true']));
+        $driveItem = static::toDriveItem($this->requestJson('GET', static::DRIVE_URL . 'files/' . rawurlencode($itemId), ['fields' => static::ITEM_FIELDS, 'supportsAllDrives' => 'true']));
+        if (!$driveItem->isSharedDriveRoot()) {
+            return $driveItem;
+        }
+        try {
+            $sharedDriveName = trim((string)($this->requestJson('GET', static::DRIVE_URL . 'drives/' . rawurlencode($driveItem->itemId), ['fields' => 'name'])['name'] ?? ''));
+        } catch (AgentConnectionRefusedException $driveReadRefused) {
+            DDDService::instance()->getLogger()->info('[GoogleDriveWorkspaceClient] name of a shared drive not read', [
+                'driveId' => $driveItem->itemId,
+                'reason' => mb_substr($driveReadRefused->getMessage(), 0, 300),
+            ]);
+            return $driveItem;
+        }
+        if ($sharedDriveName !== '') {
+            $driveItem->name = $sharedDriveName;
+        }
+        return $driveItem;
     }
 
     public function listFolderChildren(string $folderId, ?string $pageToken, int $pageSize): AgentConnectionDriveItems

@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: a clear explanation and the owner's yes now pass the owner-consent step of a connected-drive write.** The
+  step of `createFile` named a folder id, and its "consequence" was the file's text, so the consent check could never
+  match the agent's explanation ("step explained" 0.09–0.68 against 0.90, four refusals after a
+  typed and a picked yes). A file write now names its step in the owner's terms from the provider
+  (`AgentConnectionOperationsService::applyFileConsentLines()`, `AgentConnectionFileTargetPlace`): file, text and drive
+  or folder by name, with a real consequence; trash, rename and move name the item by its name. The approval request
+  keeps its lines. A new text file whose name, whole text and drive the agent showed — in its text or in the question
+  of its own `askOwner` widget — is the shown content (`findShownFileContentMessageIndex()`;
+  `OwnerConsentsService::addShownContentLine()` accepts the agent's own `askOwner` question). Unclear, unexplained,
+  other-target and non-yes answers stay refused (fixture `tests/Fixtures/Decisions/OwnerConsent.ConnectionFile.json`).
+- **Fixed: a shared drive is named by its own name.** `GoogleDriveWorkspaceClient::getDriveItem()` reads the name of
+  a shared drive's top folder with `drives.get` (`files.get` answers `Drive`). Roots stored with the generic name are
+  corrected in the management view (stored by a request that writes) and by `markLostRoots()`, which also takes a name
+  renamed at the provider and tells the roots-changed listeners.
+- **Fixed: `external/<provider id>` is taken as that provider id** by the connection drive tools (`createFile`'s
+  `parentFolderId`, `itemId` of rename, move, trash and the document tools;
+  `AgentDriveStoresService::findProviderItemIdBehindReferencePrefix()`).
+- **Added: `listConnections` says why a level is lower here** (`AgentConnectionSummaryDto::$lowerLevelNote`,
+  `AgentConnectionsService::explainLowerLevel()`): only for its owner in a conversation others read, not released to
+  this space, or capped by the release — with what helps, in the application's names of the visibility options
+  (`getOwnerFacingText()` keys `visibility.ownerOnly`, `visibility.agentSpace`); the web type `AgentConnectionSummary` carries the optional
+  `lowerLevelNote`).
+- **Added: owner-consent fixtures can carry the `askOwner` widget** the owner answers (`widgetQuestion`,
+  `widgetOptions`, `shownContent: "widget"`) in `app:agent:decision-fixtures`.
+
 ## 0.14.1
 
 - **Changed: the default model of the OpenAI live provider is `gpt-live-1` again** (`provider.openAiLive.model` of
