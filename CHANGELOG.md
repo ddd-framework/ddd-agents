@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.3
 
 - **Fixed: a bookkeeping model that does not exist no longer stops a writing tool call.**
   `AgentToolCallRecordChangeCapture` skips a class of `BOOKKEEPING_MODEL_CLASSES` that is not there (a dependency
