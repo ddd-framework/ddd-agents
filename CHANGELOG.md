@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.2
 
 - **Fixed: a clear explanation and the owner's yes now pass the owner-consent step of a connected-drive write.** The
   step of `createFile` named a folder id, and its "consequence" was the file's text, so the consent check could never
