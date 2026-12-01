@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCallFieldChange;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCallRecordChange;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCallRecordChanges;
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\RecordChanges\AgentToolCallRecordChangeCapture;
 use DDD\Domain\Base\Repo\DB\Dialect\PostgresDialect;
 use DDD\Tests\Agents\Support\UnitTestCase;
@@ -43,6 +44,26 @@ class AgentToolCallRecordChangeCaptureTest extends UnitTestCase
                 return array_intersect_key($storedRow, array_flip($columnNames));
             }
         };
+    }
+
+    public function testABookkeepingModelThatDoesNotExistIsSkipped(): void
+    {
+        $capture = new class extends AgentToolCallRecordChangeCapture {
+            public const array BOOKKEEPING_MODEL_CLASSES = ['DDD\\Domain\\AI\\Repo\\DB\\Missing\\DBMissingModel', DBAIConversationModel::class];
+
+            public function __construct()
+            {
+                $this->toolCallRecordChanges = new ToolCallRecordChanges();
+                $this->collectBookkeepingTableNames();
+            }
+
+            /** @return string[] */
+            public function getBookkeepingTableNames(): array
+            {
+                return array_keys($this->bookkeepingTableNames);
+            }
+        };
+        $this->assertContains(strtolower((string)DBAIConversationModel::getTableName()), $capture->getBookkeepingTableNames());
     }
 
     public function testUpsertOfAStoredRowKeepsOnlyTheChangedFields(): void

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: a bookkeeping model that does not exist no longer stops a writing tool call.**
+  `AgentToolCallRecordChangeCapture` skips a class of `BOOKKEEPING_MODEL_CLASSES` that is not there (a dependency
+  installed without its generated models, e.g. `DBAIUsageLogModel` before ddd-ai 3.9.2) instead of failing with
+  "Class not found"; that table is then captured like any other (`collectBookkeepingTableNames()`).
+
 ## 0.14.2
 
 - **Fixed: a clear explanation and the owner's yes now pass the owner-consent step of a connected-drive write.** The

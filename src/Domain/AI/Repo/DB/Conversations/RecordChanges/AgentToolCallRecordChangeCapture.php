@@ -87,7 +87,20 @@ class AgentToolCallRecordChangeCapture implements SQLLogger
         protected SqlDialect $sqlDialect
     ) {
         $this->toolCallRecordChanges = new ToolCallRecordChanges();
+        $this->collectBookkeepingTableNames();
+    }
+
+    /**
+     * Fills {@see $bookkeepingTableNames} from {@see BOOKKEEPING_MODEL_CLASSES} and the application's configured tables.
+     * A model class that does not exist (a dependency installed without its generated models) is skipped: its table is
+     * then captured like any other, the tool call itself is never refused.
+     */
+    protected function collectBookkeepingTableNames(): void
+    {
         foreach (static::BOOKKEEPING_MODEL_CLASSES as $bookkeepingModelClass) {
+            if (!class_exists($bookkeepingModelClass)) {
+                continue;
+            }
             $tableName = $bookkeepingModelClass::getTableName();
             if ($tableName !== null && $tableName !== '') {
                 $this->bookkeepingTableNames[strtolower($tableName)] = true;
