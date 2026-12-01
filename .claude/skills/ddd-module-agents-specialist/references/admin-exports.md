@@ -633,7 +633,7 @@ The accounts the agent works with (one block for a page and for a dialog column)
 | `AgentConnectionRelease` | type | A release of a connection to a target (an agent space). |
 | `AgentConnectionScopeBoundary` | type | One boundary line of a connection or release (`AgentConnectionScopeBoundary`). |
 | `AgentConnectionsResponse` | type | `GET /connections`. |
-| `AgentConnectionSummary` | type | One connection as the screens see it (`AgentConnectionSummaryDto`). |
+| `AgentConnectionSummary` | type | One connection as the screens see it (`AgentConnectionSummaryDto`); `lowerLevelNote` says why a level is lower in the asking context than set, null when none is. |
 | `AgentConnectionVisibility` | type | Who sees a connection (`AgentConnectionsService::VISIBILITY_*`). |
 | `AGENT_CONNECTION_CAPABILITIES` | constant | The capabilities of a connection: MAIL, CALENDAR, CONTACTS, FILES, CHAT, MESSAGING. |
 | `AGENT_CONNECTION_CAPABILITY_CONTEXT` | constant | Translation context of the capability names. |

@@ -942,8 +942,10 @@ Works as the default account for console work.
 
 Sends synthetic decision calls from a JSON fixture to the decision model and scores each answer (the sub-skill pass,
 `"site": "replyLanguage"` or `"site": "ownerConsent"`). An owner-consent case may add the `askOwner` widget the owner
-answers (`widgetQuestion`, `widgetOptions` separated by `|`) and mark the shown content (`shownContent`: `true` = the
-assistant text, `widget` = that question). Package fixtures: `tests/Fixtures/Decisions/OwnerConsent.*.json`.
+answers (`widgetQuestion`, `widgetOptions` separated by `|`; written as the `askOwner` tool row right after the
+assistant text, `ownerMessage` is then the picked label or the owner's own text) and mark the shown content
+(`shownContent`: `true` = the assistant text, `widget` = that question). Package fixtures:
+`tests/Fixtures/Decisions/OwnerConsent.*.json`.
 
 | Option / argument | Default | Meaning |
 |---|---|---|

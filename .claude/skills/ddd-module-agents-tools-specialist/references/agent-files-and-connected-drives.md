@@ -111,26 +111,42 @@ the bytes are downloaded and uploaded again, opened right before the write by an
 
 ## Writes on a connected drive (renameFile, moveItem, trashDriveItem, createFile)
 
-All through `runDriveWrite()`: the item is checked against the released roots before the question and again when the
-step runs, then `runOutwardStep()` (level, stage guard, limits, then the owner's consent or an approval request).
-`createFile` takes its `parentFolderId` in every form of [references](#references-and-bare-provider-ids).
+`renameFile`, `moveItem` and `trashDriveItem` run through `runDriveWrite()`: the item is checked against the released
+roots before the question and again when the step runs. `createFile` checks its `parentFolderId` against the released
+folders of the connection and of its release (`findAllowedFolderIds()`) and takes it in every form of
+[references](#references-and-bare-provider-ids). All four end in `runOutwardStep()` (level, stage guard, limits, then
+the owner's consent or an approval request).
 
 **The owner-consent step of a file write** is named in the owner's terms, read from the provider
 (`AgentConnectionOperationsService::applyFileConsentLines()`, place `AgentConnectionFileTargetPlace`): a new text
 file → `create the text file "<name>" with the text "<text, first 300 characters>" in the drive "<drive>"` (or `the
 folder "<path>" of the drive "<drive>"`), consequence `the new file stays in that drive until someone deletes it`;
-trash, rename and move name the item by its current name with their own consequence. The approval request keeps its
-`approvalSummary` with the `Where: account … · drive … · target …` line. Any other file step uses the approval lines.
+trash (`move "<name>" from <folder> to the trash`), rename (`rename "<name>" in <folder> to "<new name>"`) and move
+(`move "<name>" into <target folder>`) name the item by its current name at the provider, each with its own
+consequence (restorable from the trash; only the name changes; no longer in its current folder). The lines land on
+`AgentConnectionOperation::$consentStepLine` / `$consentConsequenceLine` (null = the approval summary, and the
+recipients or the approval content, as before; a host's own connection step may set them the same way). The place is
+read from the provider once per operation (`resolveFileTargetPlace()`, kept on `AgentConnectionOperation::$fileTargetPlace`;
+`AgentConnectionFileTargetPlace::describeFolder()` and `getPlaceNames()`), also for the target line
+(`buildFileTargetLine()`). The text is named up to `CONSENT_FILE_TEXT_CHARACTERS` (300), longer with `…`. The approval
+request keeps its `approvalSummary` with the `Where: account … · drive … · target …` line. Any other file step (the
+document tools, a binary write) uses the approval lines.
 A folder id and a "consequence" that was the file's text could never be matched by the consent check (0.09–0.68
-"step explained" on a clear explanation and yes). Evidence: a new text file (text up to 600 characters) whose name,
-whole text and drive or folder name stood in the agent's own text or in the question of its own `askOwner` widget
-before the owner's answer is the shown content (`findShownFileContentMessageIndex()`): the step counts as explained,
-the owner's yes stays the decision model's call.
+"step explained" on a clear explanation and yes). Evidence: a new text file (text up to
+`MAXIMUM_SHOWN_FILE_TEXT_CHARACTERS`, 600) whose name, whole text and drive or innermost folder name stood in the
+agent's own text or in the question of its own `askOwner` widget before the owner's answer is the shown content
+(`findShownFileContentMessageIndex()`, reached through `findShownContentMessageIndex()` for every step that is no mail;
+compared lower-case with collapsed whitespace, without markdown marks and without quotation marks of any language,
+`stripQuotationMarks()`; the newest such row wins): the step counts as explained, the owner's yes stays the decision
+model's call.
 
 **Drive names.** `GoogleDriveWorkspaceClient::getDriveItem()` reads a shared drive's top folder name with
-`drives.get` (`files.get` answers the generic `Drive`); a token without that read keeps `Drive` (logged). A stored
-root with the generic name (`AgentConnectionDriveRoot::hasGenericSharedDriveName()`) is read again in the management
-view (stored by a request that writes) and by `markLostRoots()` (the check), which also takes a name renamed at the
+`drives.get` (`files.get` answers the generic `Drive`, `GoogleDriveWorkspaceClient::SHARED_DRIVE_ROOT_FILES_NAME`); the
+top folder is the item whose id is its drive's id (`AgentConnectionDriveItem::isSharedDriveRoot()`). A token the
+provider refuses that read keeps `Drive` (logged); a transport failure of that read fails the item read (`AgentConnectionProviderException`). A stored
+root of kind shared drive with the generic name (`AgentConnectionDriveRoot::hasGenericSharedDriveName()`,
+`GENERIC_SHARED_DRIVE_NAME`) is read again in the management
+view (`resolveUnknownRootKinds()`; stored by a request that writes) and by `markLostRoots()` (the check), which also takes a name renamed at the
 provider and tells the roots-changed listeners (the drive space titles follow).
 
 | Tool | Effect | Step | Refused when |

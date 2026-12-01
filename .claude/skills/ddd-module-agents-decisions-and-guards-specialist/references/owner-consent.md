@@ -179,13 +179,19 @@ those cases.
 owner's answer sets `OwnerConsentRequest::$shownContentMessageIndex`; `addShownContentLine()` puts that row into the
 dialogue and the step-explained threshold drops to 0 (the owner's yes is still the model's call). Accepted rows: the
 agent's own text, the mail tool's DRAFT preview of exactly this mail, or the question of the agent's own `askOwner`
-widget (as a WIDGET line); never another widget or a tool result. Users: the mail send, a new text file of a connected
-drive (name, text, drive; `findShownFileContentMessageIndex()`), and the host's own tools.
+widget (as a WIDGET line, `addShownOwnerQuestionLine()`; a widget the dialogue already carries as the answered
+question is not added twice); never another widget or a tool result. The lines stay in conversation order
+(`OwnerConsentDialogue::sortByMessageIndex()`). Users: the mail send, a new text file of a connected drive (name, text,
+drive; `AgentConnectionOperationsService::findShownFileContentMessageIndex()`), and the host's own tools.
 
 **Step and consequence in the owner's terms.** Both lines are what the model matches the agent's explanation against.
 A line that names an id the owner never saw, or a "consequence" that is really the content (a file's text), is never
 matched — a clear explanation and an explicit yes scored 0.09–0.68 on "step explained" until
-the file writes named file, text and drive and a real consequence. Fixture: `tests/Fixtures/Decisions/OwnerConsent.ConnectionFile.json`.
+the file writes named file, text and drive and a real consequence. A connection step carries its own lines in
+`AgentConnectionOperation::$consentStepLine` / `$consentConsequenceLine` (the file writes set them in
+`AgentConnectionOperationsService::applyFileConsentLines()`); null = the approval summary and the recipients or the
+approval content. Fixture: `tests/Fixtures/Decisions/OwnerConsent.ConnectionFile.json` (with `askOwner` widget cases:
+`widgetQuestion`, `widgetOptions`, `shownContent: "widget"` of `app:agent:decision-fixtures`).
 
 `decideDialogue()` is the decision alone over a built dialogue, without the site gate or the event: what a host's
 replay command uses to test the question on recorded conversations (it must open a usage envelope itself).
