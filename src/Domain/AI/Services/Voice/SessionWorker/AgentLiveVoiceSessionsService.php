@@ -92,7 +92,7 @@ use Throwable;
  *   {@see applyApplicationSessionEvent()}, {@see keepCompletedSentenceOutOfTheConversation()},
  *   {@see isSpeechSilenceGuardSuspendedByTheApplication()}, {@see finishApplicationPartOfTheCall()},
  *   {@see prepareTracePayload()};
- * - what the voice model is told: {@see buildSpeechSilenceCheckInstruction()},
+ * - what the voice model is told: {@see buildOpeningRequestInstruction()}, {@see buildSpeechSilenceCheckInstruction()},
  *   {@see buildSpeechSilenceGoodbyeInstruction()}, {@see buildRefusedCallGoodbyeInstruction()},
  *   {@see buildKeepTheCallLanguageClause()} (the texts are the prompts of {@see AgentVoiceSessionContextsService});
  * - where the voice log is written: {@see getVoiceLogFilePath()}; the provider's adapter:
@@ -165,11 +165,26 @@ class AgentLiveVoiceSessionsService extends Service
     protected const int FAREWELL_GOODBYE_SECONDS = 6;
 
     /**
-     * @var int Watcher tick at which the model is asked to open the call if it has not spoken yet. GPT-Live
-     * decides its own turns, and whether it greets unprompted is not documented — one appended request at ~4s is the
-     * safe way to make it open the call.
+     * @var int Watcher tick at which the model is asked to open the call if it has not spoken yet (~4 s). GPT-Live
+     * decides its own turns, and the provider says the opening row at creation does not guarantee that the model
+     * speaks: about one gpt-live-1 session in fifty stays silent until the caller says something. The request is the
+     * call's opening order again, as `session.instructions.append` ({@see sendOpeningRequest()}).
      */
     protected const int GREETING_NUDGE_AT_TICK = 2;
+
+    /**
+     * @var int Watcher tick of the second opening request (~8 s) when the first one left the line silent: the same
+     * order as `session.commentary.append`, the channel the provider describes as said aloud. Measured alone as the
+     * first request it opened gpt-live-1 in 38 of 38 sessions and gpt-live-1.1 in 31 of 32.
+     */
+    protected const int GREETING_SECOND_NUDGE_AT_TICK = 4;
+
+    /**
+     * @var int The longest the call may have run when an opening request goes out: a worker that attached late (a
+     * successor after a crash, a queue that lagged) cannot know whether the model opened the call before it listened,
+     * and an order to open it again would greet twice.
+     */
+    protected const int GREETING_LATEST_RUNNING_SECONDS = 20;
 
     /** @var int How many of the caller's completed sentences are kept for composing the next delegation's task. */
     protected const int RECENT_CALLER_SENTENCES_KEPT = 8;
@@ -233,8 +248,14 @@ class AgentLiveVoiceSessionsService extends Service
     /** @var int Output characters that count as the agent having spoken; below it the greeting request still goes out. */
     protected const int AGENT_HAS_SPOKEN_MIN_CHARACTERS = 25;
 
-    /** @var bool The greeting request was sent (at most once per call). */
+    /** @var bool The first opening request was sent (at most once per call). */
     protected bool $greetingRequestSent = false;
+
+    /** @var bool The second opening request was sent (at most once per call). */
+    protected bool $secondGreetingRequestSent = false;
+
+    /** @var bool The caller has said something: the model answers the caller, an opening request would greet over it. */
+    protected bool $callerHasSpoken = false;
 
     /** @var LiveTranscriptAssembler The delta → sentence assembler for this call. */
     protected LiveTranscriptAssembler $liveTranscriptAssembler;
@@ -554,6 +575,8 @@ class AgentLiveVoiceSessionsService extends Service
         $this->agentHasSpoken = false;
         $this->agentSpokenCharacterCount = 0;
         $this->greetingRequestSent = false;
+        $this->secondGreetingRequestSent = false;
+        $this->callerHasSpoken = false;
         $this->liveTranscriptAssembler = new LiveTranscriptAssembler();
         $this->recentCallerSentences = [];
         $this->pendingDelegationId = null;
@@ -1063,6 +1086,9 @@ class AgentLiveVoiceSessionsService extends Service
                 return;
 
             case 'session.input_transcript.delta':
+                if (trim((string)($sessionEvent['delta'] ?? '')) !== '') {
+                    $this->callerHasSpoken = true;
+                }
                 $this->appendTranscriptFragment($agentVoiceCall, AIConversationMessage::ROLE_USER, $sessionEvent);
 
                 return;
@@ -1108,7 +1134,7 @@ class AgentLiveVoiceSessionsService extends Service
     }
 
     /**
-     * The 2-second watcher: liveness, external end, admission, the one-time greeting request, idle transcript
+     * The 2-second watcher: liveness, external end, admission, the rescue of a silent opening, idle transcript
      * flush, and the delegation result once the agent task settled.
      */
     protected function runWatcherTick(AgentVoiceCall $agentVoiceCall, WebSocket $webSocketConnection): void
@@ -1190,23 +1216,7 @@ class AgentLiveVoiceSessionsService extends Service
             return;
         }
 
-        // The documented way to make the model speak first: ONE `session.instructions.append` (delegation_id
-        // null) after `session.started` — commentary may be paraphrased, instructions are followed. Sent only when
-        // no output transcript has arrived; captions lag the audio, so the tick is deliberately late. Worded
-        // conditionally: a short opening (under AGENT_HAS_SPOKEN_MIN_CHARACTERS) or one spoken before this worker
-        // attached leaves `agentHasSpoken` false although the call is already open — that must not greet twice.
-        if (!$this->greetingRequestSent && !$this->agentHasSpoken && $this->sessionStartedReceived
-            && $this->ticksSinceAttached >= static::GREETING_NUDGE_AT_TICK
-        ) {
-            $this->greetingRequestSent = true;
-            $this->sendLiveClientEvent($agentVoiceCall, $webSocketConnection, [
-                'type' => 'session.instructions.append',
-                'delegation_id' => null,
-                'content' => 'If you have NOT opened the call yet, do it now: open it exactly as your instructions say'
-                    . ' — briefly, in the call language — then listen. If you already opened it, say nothing and'
-                    . ' keep listening.',
-            ]);
-        }
+        $this->sendOpeningRequestWhenTheLineIsStillSilent($agentVoiceCall, $webSocketConnection);
 
         $this->persistCompletedSentences(
             $agentVoiceCall,
@@ -2885,6 +2895,72 @@ class AgentLiveVoiceSessionsService extends Service
         $agentName = AgentVoiceConfiguration::current()->agentName;
 
         return $agentName !== '' ? $agentName : AgentVoiceCall::DEFAULT_AGENT_LABEL;
+    }
+
+    /**
+     * The rescue of a silent opening. The opening order rides the session's creation (a `developer` seed row), and
+     * the provider says it does not guarantee that the model speaks: about one gpt-live-1 session in fifty stays
+     * silent until the caller says something. While the model has not spoken (fewer than
+     * {@see AGENT_HAS_SPOKEN_MIN_CHARACTERS} on the transcript; captions lag the audio, so the ticks are deliberately
+     * late), the caller has not spoken either and the call is young, the order is sent once more:
+     *
+     * 1. at {@see GREETING_NUDGE_AT_TICK} as `session.instructions.append` (delegation_id null);
+     * 2. at {@see GREETING_SECOND_NUDGE_AT_TICK}, when the line is still silent, as `session.commentary.append`.
+     *
+     * The text is the opening order itself, unconditional ({@see buildOpeningRequestInstruction()}). The request
+     * before it was conditional ("If you have NOT opened the call yet, do it now … If you already opened it, say
+     * nothing"): gpt-live-1 took the second half and stayed silent in 12 of 12 measured sessions. Whether the call is
+     * already open is decided here instead: the model's transcript, the caller's transcript, and the call's age (a
+     * worker that attached late cannot know what was said before it listened).
+     */
+    protected function sendOpeningRequestWhenTheLineIsStillSilent(AgentVoiceCall $agentVoiceCall, WebSocket $webSocketConnection): void
+    {
+        if ($this->secondGreetingRequestSent || $this->agentHasSpoken || $this->callerHasSpoken || !$this->sessionStartedReceived) {
+            return;
+        }
+        $isFirstRequestDue = !$this->greetingRequestSent && $this->ticksSinceAttached >= static::GREETING_NUDGE_AT_TICK;
+        $isSecondRequestDue = $this->greetingRequestSent && $this->ticksSinceAttached >= static::GREETING_SECOND_NUDGE_AT_TICK;
+        if (!$isFirstRequestDue && !$isSecondRequestDue) {
+            return;
+        }
+        if ($agentVoiceCall->startedAt !== null && $agentVoiceCall->getRunningSecondsAt(time()) > static::GREETING_LATEST_RUNNING_SECONDS) {
+            $this->greetingRequestSent = true;
+            $this->secondGreetingRequestSent = true;
+
+            return;
+        }
+        $openingRequestText = $this->buildOpeningRequestInstruction($agentVoiceCall);
+        if ($isFirstRequestDue) {
+            $this->greetingRequestSent = true;
+            $this->appendToVoiceLog("LIVE {$agentVoiceCall->providerCallId} silent opening — sending the opening order again");
+            $this->sendLiveClientEvent($agentVoiceCall, $webSocketConnection, [
+                'type' => 'session.instructions.append',
+                'delegation_id' => null,
+                'content' => $openingRequestText,
+            ]);
+
+            return;
+        }
+        $this->secondGreetingRequestSent = true;
+        $this->appendToVoiceLog("LIVE {$agentVoiceCall->providerCallId} opening still silent — sending the opening order as commentary");
+        $this->sendLiveClientEvent($agentVoiceCall, $webSocketConnection, [
+            'type' => 'session.commentary.append',
+            'delegation_id' => null,
+            'content' => $openingRequestText,
+        ]);
+    }
+
+    /** What the voice model is told when its opening stayed silent: the opening order of the call again. */
+    protected function buildOpeningRequestInstruction(AgentVoiceCall $agentVoiceCall): string
+    {
+        $attachedAiConversation = null;
+        try {
+            $attachedAiConversation = $this->findAttachedAiConversation($agentVoiceCall);
+        } catch (Throwable) {
+            // the opening of the call's voice settings without the conversation's language
+        }
+
+        return $this->voiceSessionContextsService()->buildOpeningRequestInstruction($agentVoiceCall, $attachedAiConversation);
     }
 
     /**

@@ -263,6 +263,32 @@ class AgentVoiceSessionContextsService extends Service
         return $keptLanguageClause !== '' ? ' ' . $keptLanguageClause : '';
     }
 
+    /**
+     * The opening order of the call again, for a session whose opening stayed silent: word for word the opening row
+     * the session was created with ({@see AgentVoiceSessionContext::buildLiveOpeningSeedInputMessage()}: the prompt of
+     * the call's direction, the language of the call's voice settings). The session worker sends it when the model
+     * has not spoken a few seconds into the call. Measured 2026-12-01 against a session whose opening row was left
+     * out: this form opened gpt-live-1 in 97 of 98 sessions and gpt-live-1.1 in 40 of 40; the conditional request
+     * before it ("If you have NOT opened the call yet, do it now … If you already opened it, say nothing") opened
+     * gpt-live-1 in 0 of 12.
+     *
+     * @param AgentVoiceCall $agentVoiceCall
+     * @param AIConversation|null $conversation The call's conversation when the caller already holds it
+     * @return string
+     */
+    public function buildOpeningRequestInstruction(AgentVoiceCall $agentVoiceCall, ?AIConversation $conversation = null): string
+    {
+        $voiceSessionContext = AgentVoiceSessionContext::newInstance();
+        $voiceSessionContext->callDirection = $agentVoiceCall->direction;
+        try {
+            $voiceSessionContext->languageInstruction = $this->findEffectiveVoiceSettingsOfCall($agentVoiceCall, $conversation)?->buildLanguageInstruction();
+        } catch (Throwable) {
+            // Best-effort, as at the session's creation: without settings the opening follows the caller's language.
+        }
+
+        return $voiceSessionContext->buildLiveOpeningSeedInputMessage()->text;
+    }
+
     /** The note after nobody spoke for a while: the model asks once whether the caller is still there. */
     public function buildSilenceCheckInstruction(AgentVoiceCall $agentVoiceCall): string
     {

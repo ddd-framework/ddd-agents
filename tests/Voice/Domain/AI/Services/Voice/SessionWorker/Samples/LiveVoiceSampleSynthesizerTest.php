@@ -19,7 +19,8 @@ use Psr\Http\Message\RequestInterface;
 use React\EventLoop\Loop;
 
 /**
- * The sample session on the wire: the start event (model, voice, format, the sentence, nothing stored), the sessions
+ * The sample session on the wire: the start event (model, voice, format, the sentence in the form of a call's opening,
+ * nothing stored), a silent sample spoken once more, the sessions
  * endpoint, the events a recording reads (audio, transcript, errors, close; unknown ones ignored), the end after quiet
  * frames, a handshake without `Origin`, a loop of its own per sample, and the booking of the session's seconds through
  * ddd-ai's session usage under the sample scope, priced by the live model found by its provider id.
@@ -37,6 +38,50 @@ class LiveVoiceSampleSynthesizerTest extends AgentVoiceIntegrationTestCase
         static::assertArrayNotHasKey('delegation', $sessionStartEvent['session']);
         static::assertSame('developer', $sessionStartEvent['session']['input'][0]['role']);
         static::assertStringContainsString('"Hey, ich bin Mira."', $sessionStartEvent['session']['input'][0]['content'][0]['text']);
+    }
+
+    public function testTheSentenceIsAskedForInTheFormOfACallOpening(): void
+    {
+        $sessionStartEvent = (new LiveVoiceSampleSynthesizer())->buildSessionStartEvent('gpt-live-1', 'flitz', 'Hey, ich bin Mira.');
+        static::assertCount(1, $sessionStartEvent['session']['input']);
+        $developerText = $sessionStartEvent['session']['input'][0]['content'][0]['text'];
+        static::assertStringStartsWith('Start of the call: you speak first, right now', $developerText, 'the opening form gpt-live-1 follows');
+        static::assertStringNotContainsString('Say exactly this, now', $developerText, 'the earlier form left gpt-live-1 silent in one session in three');
+    }
+
+    public function testASilentSampleIsSpokenOnceMoreInAFreshSession(): void
+    {
+        $liveVoiceSampleSynthesizer = new class extends LiveVoiceSampleSynthesizer {
+            public int $sessionCount = 0;
+
+            /** @var int Sessions that end without speech before one speaks */
+            public int $silentSessions = 1;
+
+            protected function synthesizeInOneSession(string $voiceId, string $sentence): LiveVoiceSampleRecording
+            {
+                $this->sessionCount++;
+                if ($this->sessionCount <= $this->silentSessions) {
+                    throw new InternalErrorException("The voice sample of {$voiceId} has no speech: no audio within 30 s");
+                }
+                $liveVoiceSampleRecording = new LiveVoiceSampleRecording();
+                $liveVoiceSampleRecording->pcmAudio = str_repeat(pack('v', 6000), 48000);
+                $liveVoiceSampleRecording->transcript = $sentence;
+
+                return $liveVoiceSampleRecording;
+            }
+        };
+
+        static::assertSame('Hey, ich bin Mira.', $liveVoiceSampleSynthesizer->synthesize('flitz', 'Hey, ich bin Mira.')->transcript);
+        static::assertSame(2, $liveVoiceSampleSynthesizer->sessionCount);
+
+        $liveVoiceSampleSynthesizer->sessionCount = 0;
+        $liveVoiceSampleSynthesizer->silentSessions = LiveVoiceSampleSynthesizer::MAXIMUM_ATTEMPTS;
+        $this->expectException(InternalErrorException::class);
+        try {
+            $liveVoiceSampleSynthesizer->synthesize('flitz', 'Hey, ich bin Mira.');
+        } finally {
+            static::assertSame(LiveVoiceSampleSynthesizer::MAXIMUM_ATTEMPTS, $liveVoiceSampleSynthesizer->sessionCount, 'no third session');
+        }
     }
 
     public function testTheSessionUrlIsTheSessionsEndpointOfTheAdaptersHost(): void

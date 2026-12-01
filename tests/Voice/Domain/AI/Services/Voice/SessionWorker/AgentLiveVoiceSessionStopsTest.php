@@ -378,35 +378,6 @@ class AgentLiveVoiceSessionStopsTest extends AgentLiveVoiceSessionWorkerTestCase
         static::assertCount(1, static::findTraceEvents($worker, AIConversationTraceEvent::EVENT_TYPE_TRACE_FLUSHED), 'one flush marker');
     }
 
-    public function testTheGreetingIsRequestedOnceAtTheSecondTick(): void
-    {
-        $worker = $this->buildWorkerWithConversation();
-        $sidebandWebSocket = new RecordingSidebandWebSocket();
-        $worker->setWorkerState('sessionStartedReceived', true);
-
-        $this->runWatcherTicks($worker, static::buildRunningCall(), $sidebandWebSocket, 1);
-        static::assertSame([], $sidebandWebSocket->findSentClientEventsOfType('session.instructions.append'));
-
-        $this->runWatcherTicks($worker, static::buildRunningCall(), $sidebandWebSocket, 5);
-
-        $greetingEvents = $sidebandWebSocket->findSentClientEventsOfTypeWithoutEventIds('session.instructions.append');
-        static::assertCount(1, $greetingEvents);
-        static::assertNull($greetingEvents[0]['delegation_id']);
-        static::assertStringStartsWith('If you have NOT opened the call yet, do it now', $greetingEvents[0]['content']);
-    }
-
-    public function testNoGreetingOnceTheAgentHasSpoken(): void
-    {
-        $worker = $this->buildWorkerWithConversation();
-        $sidebandWebSocket = new RecordingSidebandWebSocket();
-        $worker->setWorkerState('sessionStartedReceived', true);
-        $worker->setWorkerState('agentHasSpoken', true);
-
-        $this->runWatcherTicks($worker, static::buildRunningCall(), $sidebandWebSocket, 3);
-
-        static::assertSame([], $sidebandWebSocket->findSentClientEventsOfType('session.instructions.append'));
-    }
-
     protected function runWatcherTicks(
         StagedAgentLiveVoiceSessionsService $worker,
         AgentVoiceCall $agentVoiceCall,

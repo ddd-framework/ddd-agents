@@ -68,7 +68,28 @@ instructions append-only. The worker:
   `LiveTranscriptSentence` and answers the completed ones as the set `LiveTranscriptSentences`, in the order they
   closed; two equal sentences are two) and writes them as conversation rows;
 - books the billed seconds;
-- asks every `limits.admissionRecheckSeconds` whether the call may go on.
+- asks every `limits.admissionRecheckSeconds` whether the call may go on;
+- rescues a silent opening (below).
+
+### A silent opening
+
+The opening order rides the session's creation (the first `developer` seed row, prompt `AI.Voice.OpeningSeed` or
+`AI.Voice.OpeningSeedAgentStartedCall`), and the provider says it does not guarantee that the model speaks: about one
+gpt-live-1 session in fifty stays silent until the caller says something. While the model has not spoken
+(`AGENT_HAS_SPOKEN_MIN_CHARACTERS` on its transcript), the caller has not spoken, `session.started` has arrived and the
+call is at most `GREETING_LATEST_RUNNING_SECONDS` (20) old, `sendOpeningRequestWhenTheLineIsStillSilent()` sends the
+same order once more, unconditional (`buildOpeningRequestInstruction()` →
+`AgentVoiceSessionContextsService::buildOpeningRequestInstruction()`): at watcher tick `GREETING_NUDGE_AT_TICK` (~4 s)
+as `session.instructions.append`, at `GREETING_SECOND_NUDGE_AT_TICK` (~8 s), when the line is still silent, as
+`session.commentary.append`. Two requests per call at most; a worker that attached to an older call sends none (it
+cannot know what was said before it listened).
+
+Measured 2026-12-01 (server sessions against the provider, digital silence as input, the real briefing of a call with
+its opening row left out so that the opening stays silent): the instruction form opened gpt-live-1 in 97 of 98
+sessions and gpt-live-1.1 in 40 of 40, the commentary form alone 38/38 and 31/32. The conditional request of 0.14.1
+("If you have NOT opened the call yet, do it now … If you already opened it, say nothing") opened gpt-live-1 in 0 of
+12: the model follows the "say nothing" half. A conditional wording is therefore no option; whether the call is
+already open is decided by the worker.
 
 The worker survives its own death: the attach message is acknowledged only when the call is over, a lease in the
 shared cache keeps two workers off one session, and a successor books from the stored baseline. The fields of the
@@ -185,6 +206,7 @@ every field (`AgentVoiceValueObjectAssertionsTrait`).
 | the caller context in the published ring | `AgentVoiceRingCallerContextTest` |
 | a ring while only a polling client is open | `AgentVoiceCallStartsServiceStartRingOfAPollingClientTest`, `AgentVoiceRingReachabilityTest` |
 | a completed sentence the worker's hook keeps out of the conversation | `AgentLiveVoiceSessionSentenceHoldTest` |
+| the rescue of a silent opening (ticks, forms, when none is sent) | `AgentLiveVoiceSessionOpeningRequestTest` |
 | the voice namespaces of the module | `AgentsModuleVoiceNamespacesTest` |
 | an installation without the WebSocket library | `tests/Kernel/VoiceWithoutSessionWorkerLibraryTest.php` |
 | the sweep of the reap command | `tests/Symfony/Commands/Agents/AgentReapStaleVoiceCallsSweepTest.php`, `AgentReapStaleVoiceCallsSweepRightsTest` |

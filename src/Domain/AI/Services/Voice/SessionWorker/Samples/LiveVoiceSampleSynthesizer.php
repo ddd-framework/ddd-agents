@@ -21,7 +21,8 @@ use React\EventLoop\StreamSelectLoop;
 /**
  * Speaks one sentence with one voice of the live model and returns the speech: a short GPT-Live session over the
  * provider's server WebSocket (`wss://<apiHost>/v1/live/sessions`, the key and host of the default provider's adapter,
- * the model the calls run on), started with a developer message that asks for exactly the sentence. Input audio is
+ * the model the calls run on), started with a developer message that asks for exactly the sentence in the form of a
+ * call's opening ({@see buildSessionStartEvent()}). Input audio is
  * digital silence, paced in real time: the session timeline only moves while audio comes in. The speech ends when no
  * audio WITH SPEECH came for {@see QUIET_SECONDS_AFTER_SPEECH}: the provider sends no "audio done" and keeps streaming
  * quiet frames after the speech ({@see LiveVoiceSampleRecording::containsSpeech()}); then the session is closed.
@@ -29,8 +30,9 @@ use React\EventLoop\StreamSelectLoop;
  * Every sample runs on an event loop of its own ({@see buildEventLoop()}) in a {@see LiveVoiceSampleSession}: on the
  * process's global loop a socket of an earlier sample that closes late stops the loop of the next one. The handshake carries no `Origin`
  * ({@see OriginlessWebSocketConnector}). A recording without a transcript or shorter than
- * {@see MINIMUM_SPEECH_SECONDS} counts as cut short and is refused. The seconds of every opened session are booked
- * ({@see recordSessionSeconds()}), also those of a session that ended without speech: the provider bills them.
+ * {@see MINIMUM_SPEECH_SECONDS} counts as cut short and is refused. A sample that comes back without speech or cut
+ * short is spoken once more in a fresh session ({@see MAXIMUM_ATTEMPTS}). The seconds of every opened session are
+ * booked ({@see recordSessionSeconds()}), also those of a session that ended without speech: the provider bills them.
  *
  * Audio format: mono signed 16-bit little-endian PCM at {@see SAMPLE_RATE} Hz, the provider's default.
  *
@@ -64,15 +66,44 @@ class LiveVoiceSampleSynthesizer extends Service
     /** @var string The path of the provider's session WebSocket below its host */
     public const string SESSIONS_PATH = '/v1/live/sessions';
 
+    /** @var int Sessions per sample before the failure of the last one is thrown: a silent sample is spoken once more */
+    public const int MAXIMUM_ATTEMPTS = 2;
+
     /**
-     * Speaks `$sentence` with `$voiceId` and returns the raw PCM of the speech.
+     * Speaks `$sentence` with `$voiceId` and returns the raw PCM of the speech. A session that ends without speech or
+     * cut short is followed by a fresh one, up to {@see MAXIMUM_ATTEMPTS}; every attempt is booked.
+     *
+     * @param string $voiceId A live voice of the provider
+     * @param string $sentence The sentence, spoken exactly
+     * @return LiveVoiceSampleRecording The recording; its `pcmAudio` holds the speech
+     * @throws InternalErrorException The last attempt could not be opened, or it ended without speech
+     */
+    public function synthesize(string $voiceId, string $sentence): LiveVoiceSampleRecording
+    {
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return $this->synthesizeInOneSession($voiceId, $sentence);
+            } catch (InternalErrorException $internalErrorException) {
+                if ($attempt >= static::MAXIMUM_ATTEMPTS) {
+                    throw $internalErrorException;
+                }
+                DDDService::instance()->getLogger()->warning(
+                    "Voice sample {$voiceId}: attempt {$attempt} of " . static::MAXIMUM_ATTEMPTS
+                    . ' failed, speaking again: ' . $internalErrorException->getMessage()
+                );
+            }
+        }
+    }
+
+    /**
+     * One sample session: speaks `$sentence` with `$voiceId` and returns the raw PCM of the speech.
      *
      * @param string $voiceId A live voice of the provider
      * @param string $sentence The sentence, spoken exactly
      * @return LiveVoiceSampleRecording The recording; its `pcmAudio` holds the speech
      * @throws InternalErrorException The session could not be opened, or it ended without speech
      */
-    public function synthesize(string $voiceId, string $sentence): LiveVoiceSampleRecording
+    protected function synthesizeInOneSession(string $voiceId, string $sentence): LiveVoiceSampleRecording
     {
         $liveVoiceProviderAdapter = $this->getLiveVoiceProviderAdapter();
         $liveModel = $liveVoiceProviderAdapter->getLiveModel();
@@ -154,6 +185,13 @@ class LiveVoiceSampleSynthesizer extends Service
      * The first event of the session: the model the calls run on, the voice, the audio format, and a developer
      * message that asks for exactly the sentence. No delegation: the model answers alone.
      *
+     * The developer row asks in the form of a call's opening (the prompt `AI.Voice.OpeningSeed`: "Start of the call:
+     * you speak first, right now, …"). The earlier row ("Say exactly this, now: …") left gpt-live-1 silent in about one
+     * session in three: quiet frames for the whole 30 s, no transcript, no error. Measured 2026-12-01 over server
+     * sessions with digital silence as input: earlier row gpt-live-1 22/66 silent, gpt-live-1.1 0/30; opening form
+     * gpt-live-1 3/148 silent (side by side 1/36 against 12/36), every transcript the exact sentence. An appended
+     * instruction, noise instead of digital silence or the sentence in the instructions did not help.
+     *
      * @param string $liveModel
      * @param string $voiceId
      * @param string $sentence
@@ -165,9 +203,9 @@ class LiveVoiceSampleSynthesizer extends Service
             'type' => 'session.start',
             'session' => [
                 'model' => $liveModel,
-                'instructions' => 'You record a short voice sample. Say exactly the sentence the developer gives you, once,'
-                    . ' warmly and naturally, as if you were greeting someone on a phone call. Add nothing before or after'
-                    . ' it, then stay silent.',
+                'instructions' => 'You record a short voice sample on a phone line. Say the sentence the developer gives you'
+                    . ' exactly, once, warmly and naturally, as if you were greeting someone on a phone call. Add nothing'
+                    . ' before or after it.',
                 'audio' => [
                     'format' => ['type' => 'audio/pcm', 'rate' => static::SAMPLE_RATE],
                     'output' => ['voice' => $voiceId],
@@ -175,7 +213,11 @@ class LiveVoiceSampleSynthesizer extends Service
                 'input' => [[
                     'type' => 'message',
                     'role' => 'developer',
-                    'content' => [['type' => 'input_text', 'text' => "Say exactly this, now: \"{$sentence}\""]],
+                    'content' => [[
+                        'type' => 'input_text',
+                        'text' => 'Start of the call: you speak first, right now, before the other side says anything — say'
+                            . " exactly this sentence, once: \"{$sentence}\" Then stop and stay silent.",
+                    ]],
                 ]],
                 'store' => false,
             ],
