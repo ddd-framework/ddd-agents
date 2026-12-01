@@ -36,7 +36,8 @@ seedTaskPlanItems:
     doneCriterion: {{CRITERION_KEY}}
     customerProgressStepKey: {{STEP_KEY}}
 # Optional: allowedLoadSkillNames, requiredFeatureFlags, blockedToolNames, blockedToolsRefusalText,
-# maxStepsPerTurn, completedConversationStaysSingleton, startableViaApi, inheritsFrom.
+# maxStepsPerTurn, completedConversationStaysSingleton, startableViaApi, inheritsFrom, directiveInheritance (append:
+# the body is added after the inherited directive instead of replacing it).
 ---
 # {{TITLE}}
 

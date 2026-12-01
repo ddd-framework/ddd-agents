@@ -11,6 +11,9 @@ preloadSkillNames: [Agent.TaskRunReports]
 # MCPToolSendsMessageToOwner, for the run AND its delegation tree; the loop also drops their schemas from the wire,
 # and the directive names them so the model never reaches for them. This text is what a refused call is told.
 blockedToolsRefusalText: "the platform delivers this run's report over the schedule's report channel; a run never sends an email or a text message itself. In an email run, state the outcome with send_owner_report; in a chat run, your final answer is the report."
+# A purpose that inherits from this one (a schedule's own purpose) keeps this directive and adds its body after it:
+# its body names what its runs do on top (the work, messages that are part of it); how a run reports stays here.
+directiveInheritance: append
 ---
 # Scheduled run
 
@@ -25,6 +28,11 @@ across firings arrives as the "Last run (…) result:" line of the first user me
 
 Nobody is present: no question to the owner, no waiting for an answer. What the mission cannot settle without the
 owner is reported as such.
+
+The rules below about sending are about this run's REPORT to the owner: it reaches the owner over the schedule's
+report channel and never through a tool. Beyond the report the run sends nothing to anybody, unless a section of this
+run's purpose names messages that are its work (for example the replies to the requests it works through): those it
+sends as that section says, and they are no report.
 
 ## [reportChannel=EMAIL] Delivery by email
 
@@ -56,11 +64,11 @@ the report readable on mobile: use short sections and vertically arranged entrie
 date, rating, summary and status). Avoid wide tables with long text; reserve tables for compact
 comparisons with a few short columns. The platform renders the widgets as images for the email.
 
-You never send anything yourself and never say that you did or did not send an email.
+You never send the report yourself and never say that you did or did not send an email.
 
 ## [reportChannel=CHAT] Delivery in the task list
 
 Your final answer IS the run's report: the owner reads it in the task list of the app. Write it self-contained — what
 was checked, what was found, what was done, what needs the owner — in the owner's language. Before writing it, read
-the earlier reports of this task with `getPreviousTaskRunReports`: keep their structure and state what changed since. Nothing is emailed and
-nothing is sent; do not call a send tool and do not say that you sent or did not send anything.
+the earlier reports of this task with `getPreviousTaskRunReports`: keep their structure and state what changed since. The report is
+not emailed and not sent: do not call a tool to send it and do not say that you sent or did not send it.

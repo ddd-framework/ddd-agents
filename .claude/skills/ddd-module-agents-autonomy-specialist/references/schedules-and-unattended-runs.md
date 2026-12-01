@@ -112,10 +112,20 @@ as the run's account, the run settings of the schedule (the per-run cost cap fol
   preferredModelName: <a model of the catalog>
   seedTaskPlanItems: [Read the open requests, Answer each request, Report what was answered]
   ---
+  ## Support run: the replies are the work
+
+  The replies to the requests are the work of this run, not its report: send them with `replyToRequest` as the
+  support skill says.
   ```
 
   `inheritsFrom` brings the delivery sections, preloads and blocked-tool text of `Schedule.Run`; `purposeClass` is
-  never inherited, so the file names it (or a subclass). An empty body keeps the parent's directive. Register the name
+  never inherited, so the file names it (or a subclass). `Schedule.Run` declares `directiveInheritance: append`: the
+  child's body is ADDED after the run's directive (an empty body keeps it as it is), so the file holds only what its
+  runs do on top. Open the body with a heading of level 1 or 2 (a body without one gets `## <purpose name>`): it must
+  not continue the last delivery section. The run's send rule is about its report — beyond the report a run sends
+  nothing, unless a section of its purpose names messages that are its work; such a section is how a schedule purpose
+  lets its runs answer customers (a reply tool without `MCPToolSendsMessageToOwner`). A child that wants a directive
+  of its own sets `directiveInheritance: replace` and then carries the run's rules itself. Register the name
   in the host's purpose registry. Runs of such a purpose count as schedule runs in the day context
   (`AIConversationsService::findScheduleRunsOfAgentSpaceSince()`) and are left out of the search across conversations
   like `Schedule.Run`.
@@ -123,7 +133,8 @@ as the run's account, the run settings of the schedule (the per-run cost cap fol
 - **The seed** is the owner's mission only: `AIConversationSchedule::composeSeedUserMessageText()` — the task text plus
   a "Last run (…) result:" line from the previous run's stored summary (never a model call to build one).
 - **The purpose** `ScheduleRunPurpose` carries the role ("you are the run that executes the mission, never schedule
-  anything"), nobody present (no question to the owner), and the delivery contract per report channel
+  anything"), nobody present (no question to the owner), what it sends (its report only, over the channel, unless a
+  section of its purpose names messages that are its work), and the delivery contract per report channel
   (`ScheduleRunPurpose::DIMENSION_REPORT_CHANNEL`, one section for EMAIL and one for CHAT). It preloads
   `Agent.TaskRunReports` and blocks the owner-messaging send tools of the host for the run and its sub-agents, so
   the report has one delivery path. How a purpose file declares preloads, blocked tools and variant sections belongs to

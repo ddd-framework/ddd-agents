@@ -53,6 +53,7 @@ misspelt key is silently ignored.
 | `purposeClass` | the class; read from the file's OWN frontmatter, never inherited |
 | `description` | one line: what the conversation is for |
 | `inheritsFrom` | another purpose whose keys this file inherits (below) |
+| `directiveInheritance` | `replace` (default) or `append`: what a child's non-empty body does with the inherited directive (below); read after the merge, so a parent declares it for its children |
 | `preloadSkillNames` | skills loaded on the kickoff signal, flag- and right-filtered |
 | `pinPreloadedSkills` | default true: the preloaded skills are never evicted |
 | `allowedLoadSkillNames` | the rail: when non-empty, only these (plus the preloaded ones, so a dropped root can be reloaded) can be offered or loaded |
@@ -84,9 +85,17 @@ directive may carry marked sections like a skill body (reference [variants.md](v
 ## Inheritance
 
 `inheritsFrom: <purpose>` makes the file a thin override: every key the child does not set comes from the parent (the
-plan, the rail, the knobs), the child's body replaces the parent's only when non-empty, the overlay applies after the
-merge. One level deep. The class never inherits: each file names its own. A child reshapes the inherited plan in
-code by overriding `AIConversationPurpose::buildSeedTaskPlanDefinition()`.
+plan, the rail, the knobs), the overlay applies after the merge. One level deep. The class never inherits: each file
+names its own. A child reshapes the inherited plan in code by overriding
+`AIConversationPurpose::buildSeedTaskPlanDefinition()`.
+
+The body (`AIConversationPurposesService::combineInheritedDirective()`): an empty child body takes the parent's. A
+non-empty one replaces it under `directiveInheritance: replace` (the default: a phone intake that says the chat
+intake's rules again in spoken form), or is added after it under `directiveInheritance: append` (the child adds what
+it does on top of rules that stay; `Schedule.Run` declares it, so every schedule purpose keeps how a run reports). The
+key is read from the merged frontmatter: the parent's value holds for all its children, a child may set its own. An
+appended body opens with a heading of level 1 or 2, else it gets `## <child purpose name>`: a parent that ends with a
+marked section (`## [reportChannel=CHAT] …`) would otherwise swallow it.
 
 ## Starting a purposed conversation
 

@@ -6,6 +6,29 @@
   `AgentToolCallRecordChangeCapture` skips a class of `BOOKKEEPING_MODEL_CLASSES` that is not there (a dependency
   installed without its generated models, e.g. `DBAIUsageLogModel` before ddd-ai 3.9.2) instead of failing with
   "Class not found"; that table is then captured like any other (`collectBookkeepingTableNames()`).
+- **Fixed: a silent opening of a voice call is rescued.** The worker's request at ~4 s was conditional ("If you have
+  NOT opened the call yet, do it now … If you already opened it, say nothing"), and gpt-live-1 took the second half: 0
+  of 12 measured silent openings spoke before the caller did. The worker now sends the call's opening order itself,
+  unconditional (`AgentVoiceSessionContextsService::buildOpeningRequestInstruction()`, word for word the opening seed
+  row), at ~4 s as `session.instructions.append` and, when the line is still silent, at ~8 s as
+  `session.commentary.append` (`AgentLiveVoiceSessionsService::sendOpeningRequestWhenTheLineIsStillSilent()`, new
+  constants `GREETING_SECOND_NUDGE_AT_TICK`, `GREETING_LATEST_RUNNING_SECONDS`). Whether the call is open is decided
+  by the worker: none after the model's or the caller's first words, none from a worker that attached to a call older
+  than 20 s. Measured on silent openings: gpt-live-1 97/98 opened by the first request, gpt-live-1.1 40/40.
+- **Fixed: a voice sample is asked for in the form of a call's opening and a silent one is spoken again.**
+  `LiveVoiceSampleSynthesizer::buildSessionStartEvent()` asks "Start of the call: you speak first, right now, … say
+  exactly this sentence, once" (the earlier "Say exactly this, now" left gpt-live-1 silent in 22 of 66 sessions, the
+  opening form in 3 of 148); `synthesize()` runs a second session when the first ends without speech or cut short
+  (`MAXIMUM_ATTEMPTS`, `synthesizeInOneSession()`); every attempt is booked.
+- **Added: `directiveInheritance` on purposes; a schedule purpose adds its body after `Schedule.Run`'s.** A child's
+  non-empty body replaced the inherited directive, so a schedule purpose had to copy `Schedule.Run`'s body to keep the
+  run's rules. `directiveInheritance: append` (read after the merge; `Schedule.Run` declares it) adds the child's body
+  after the parent's (`AIConversationPurposesService::combineInheritedDirective()`; a body without a heading of level
+  1 or 2 gets `## <purpose name>`, so it never continues the parent's last marked section); `replace` stays the
+  default for every other parent. `Schedule.Run`'s send rule now names the report only: beyond the report a run sends
+  nothing, unless a section of its purpose names messages that are its work (the CHAT section said "nothing is sent;
+  do not call a send tool", which a support run read as a ban on customer replies). **Behaviour:** a schedule purpose
+  whose body was meant to replace `Schedule.Run`'s sets `directiveInheritance: replace`.
 
 ## 0.14.2
 

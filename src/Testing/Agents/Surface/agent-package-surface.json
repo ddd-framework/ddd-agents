@@ -1988,7 +1988,7 @@
             "class": "ScheduleRunPurpose",
             "blockedToolsRefusalText": "#7c5f22e97659 (235 characters)",
             "description": "#b64ae2c343ab (274 characters)",
-            "directive": "#be90ebfce035 (3985 characters)",
+            "directive": "#499df59b07aa (4387 characters)",
             "name": "Schedule.Run",
             "pinPreloadedSkills": true,
             "preloadSkillNames": [

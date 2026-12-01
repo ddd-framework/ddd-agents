@@ -43,6 +43,20 @@ class AIConversationPurposesService extends Service
     public const string FRONTMATTER_KEY_PURPOSE_CLASS = 'purposeClass';
 
     /**
+     * @var string The frontmatter key that says what a child's body does with the inherited directive:
+     *      {@see DIRECTIVE_INHERITANCE_REPLACE} (the default) or {@see DIRECTIVE_INHERITANCE_APPEND}. Read after the
+     *      `inheritsFrom` merge, so a parent declares it for all its children (`Schedule.Run`: append) and a child may
+     *      set its own. A purpose without `inheritsFrom` is not changed by it.
+     */
+    public const string FRONTMATTER_KEY_DIRECTIVE_INHERITANCE = 'directiveInheritance';
+
+    /** @var string A non-empty body of the child replaces the parent's directive */
+    public const string DIRECTIVE_INHERITANCE_REPLACE = 'replace';
+
+    /** @var string A non-empty body of the child is added after the parent's directive */
+    public const string DIRECTIVE_INHERITANCE_APPEND = 'append';
+
+    /**
      * @var string Config path of the purpose REQUIREMENT OVERLAY (`config/app/AI/purposeRequirements.php`):
      *      purpose name => {requiredFeatureFlags?: string[]} — the gates an application puts on a purpose without editing
      *      the purpose file, united with the frontmatter's at load time (after the `inheritsFrom` merge).
@@ -131,6 +145,36 @@ class AIConversationPurposesService extends Service
         return $rootPurposeName;
     }
 
+    /**
+     * The directive of a child purpose from its parent's body and its own. An empty child body takes the parent's.
+     * `replace` (the default): the child's body alone. `append`: the parent's body, then the child's — the child
+     * adds what its runs do on top of the inherited rules (a schedule child: the work its runs do, while
+     * `Schedule.Run` keeps how a run reports). The appended body must not land inside a marked section the parent ends
+     * with (`## [reportChannel=CHAT] …` runs to the next heading of its level): a child body that does not open with
+     * a heading of level 1 or 2 gets one, `## <child purpose name>`. An unknown mode reads as `replace`.
+     *
+     * @param string $purposeName The child purpose
+     * @param string $parentBody The parent's directive body
+     * @param string $childBody The child's own body
+     * @param string $directiveInheritance {@see DIRECTIVE_INHERITANCE_REPLACE} or {@see DIRECTIVE_INHERITANCE_APPEND}
+     * @return string
+     */
+    public function combineInheritedDirective(string $purposeName, string $parentBody, string $childBody, string $directiveInheritance): string
+    {
+        if (trim($childBody) === '') {
+            return $parentBody;
+        }
+        if (trim($directiveInheritance) !== self::DIRECTIVE_INHERITANCE_APPEND || trim($parentBody) === '') {
+            return $childBody;
+        }
+        $appendedBody = trim($childBody);
+        if (preg_match('/^#{1,2}\s/', $appendedBody) !== 1) {
+            $appendedBody = '## ' . $purposeName . "\n\n" . $appendedBody;
+        }
+
+        return rtrim($parentBody) . "\n\n" . $appendedBody;
+    }
+
     public function getPurposeByName(string $purposeName): ?AIConversationPurpose
     {
         $raw = Config::get(self::CONFIG_PURPOSES_PREFIX . $purposeName);
@@ -154,9 +198,10 @@ class AIConversationPurposesService extends Service
         }
         // INHERITANCE: `inheritsFrom: <purpose>` makes this config a thin OVERRIDE of another
         // purpose's config — every frontmatter key the child does not set comes from the parent (the whole seeded
-        // plan, the rail, the supervision knobs …), the child's body replaces the parent's only when non-empty. The
-        // intake by phone inherits the intake by chat this way, so the plan and its acts exist exactly once. One
-        // level deep on purpose: a parent that inherits itself is not resolved further.
+        // plan, the rail, the supervision knobs …). The child's body, when non-empty, replaces the parent's, or is
+        // added after it under `directiveInheritance: append` ({@see combineInheritedDirective()}). The intake by
+        // phone inherits the intake by chat this way, so the plan and its acts exist exactly once. One level deep on
+        // purpose: a parent that inherits itself is not resolved further.
         $inheritsFromPurposeName = trim((string)($frontmatter['inheritsFrom'] ?? ''));
         $resolvedInheritsFromPurposeName = null;
         if ($inheritsFromPurposeName !== '' && $inheritsFromPurposeName !== $purposeName) {
@@ -168,9 +213,12 @@ class AIConversationPurposesService extends Service
                 $resolvedInheritsFromPurposeName = $inheritsFromPurposeName;
                 unset($frontmatter['inheritsFrom'], $parentFrontmatter[self::FRONTMATTER_KEY_PURPOSE_CLASS]);
                 $frontmatter = array_merge($parentFrontmatter, $frontmatter);
-                if (trim($body) === '') {
-                    $body = $parentBody;
-                }
+                $body = $this->combineInheritedDirective(
+                    $purposeName,
+                    $parentBody,
+                    $body,
+                    (string)($frontmatter[self::FRONTMATTER_KEY_DIRECTIVE_INHERITANCE] ?? self::DIRECTIVE_INHERITANCE_REPLACE)
+                );
             }
         }
 
