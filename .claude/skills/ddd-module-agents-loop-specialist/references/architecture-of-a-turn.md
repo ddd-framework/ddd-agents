@@ -128,7 +128,11 @@ bookkeeping, owner-question picks, owner widget edits, the purpose widget, conti
    ([stall-and-final-text](stall-and-final-text.md)).
 8. `appendTurn()`: a final text becomes the assistant TEXT row; a tool step writes its prose head (only when not
    empty), then one PENDING call row per call, persisted before its execution, the database connection renewed
-   (`AppMessageHandler::renewDatabaseConnection()`), `AgentToolCallDispatchService::dispatchToolCall()` (or the fork-join
+   (`AppMessageHandler::renewDatabaseConnection()`) and the entities earlier calls loaded forgotten
+   (`forgetLoadedEntitiesBeforeToolCall()`: the Doctrine and virtual entity registries and every unit of work emptied,
+   stamped `forgetLoaded` in the call's `loopOverheadMs`), so each call reads rows as stored and no tool saves back a
+   copy an earlier call loaded; the loop's own conversation, run and message instances stay;
+   `AgentToolCallDispatchService::dispatchToolCall()` (or the fork-join
    of parallel-safe calls), the follow-ups, and the call row again with its result
    (`ddd-module-agents-tools-specialist`). Exactly one row per step carries the step's usage stamp: the prose head, or
    the first call row.

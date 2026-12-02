@@ -101,6 +101,9 @@ use DDD\Infrastructure\Services\AuthService;
 use DDD\Domain\AI\Exceptions\AiBudgetExceededException;
 use DDD\Domain\AI\Exceptions\AIScopeNotEligibleException;
 use DDD\Domain\Base\Entities\MessageHandlers\AppMessageHandler;
+use DDD\Domain\Base\Repo\Virtual\VirtualEntityRegistry;
+use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
+use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineEntityRegistry;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\Service;
@@ -132,6 +135,30 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
      * the structured {@see AiBudgetExceededException::ERROR_CODE} of the accompanying ERROR message.
      */
     public const string AI_BUDGET_REACHED_REPLY = "I can't work on this right now — the monthly AI budget of your plan is used up. It resets at the start of next month.";
+
+    /**
+     * Before every tool call of the loop (after the renewed database session): the process forgets the entities and
+     * virtual entities an earlier call of the turn loaded, so a tool reads every row as it is stored now. A later
+     * find() of a row an earlier call loaded handed out that call's copy: a tool decided on old values, and a full
+     * save of the copy (recursive at the default depth, with the relations loaded on it) wrote them back — a loaded
+     * message saved along ran its post-processing (a push) again, and a copy put back a status set meanwhile. The Doctrine unit of work is emptied as well: its identity map hands an already managed
+     * model back unchanged on the next query of the row, so without it the forgotten entity would be mapped again from
+     * the stale model (the framework empties it the same way before every worker job and on a memory release).
+     *
+     * What the loop itself holds (the conversation, the run, the messages, the owner's account) are its own
+     * instances, not registry entries: they stay as they are and are saved by the loop as before. Forked tool calls
+     * run in their own processes; a delegate turn run in this process forgets before each of its own calls.
+     *
+     * @return void
+     */
+    protected function forgetLoadedEntitiesBeforeToolCall(): void
+    {
+        DoctrineEntityRegistry::clear();
+        VirtualEntityRegistry::clear();
+        foreach (EntityManagerFactory::getInstantiatedScopes() as $scope) {
+            EntityManagerFactory::getExistingInstance($scope)?->clear();
+        }
+    }
 
     /**
      * Append + persist a user-facing ASSISTANT reply telling the customer we couldn't produce an answer — the graceful
@@ -3054,6 +3081,10 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             $overheadStampAt = hrtime(true);
             AppMessageHandler::renewDatabaseConnection();
             $loopOverheadMs['renew'] = (int)round((hrtime(true) - $overheadStampAt) / 1e6);
+            // ... and on the stored rows: no tool reads, or writes back, the copy an earlier call of the turn loaded
+            $overheadStampAt = hrtime(true);
+            $this->forgetLoadedEntitiesBeforeToolCall();
+            $loopOverheadMs['forgetLoaded'] = (int)round((hrtime(true) - $overheadStampAt) / 1e6);
             $overheadStampAt = hrtime(true);
             // the post-write re-sweep gate: a READ earns the sweep only when THIS call wrote a widget — counted
             // as tool-emitted rows before and after the dispatch, never by row indexes (sibling calls of a parallel

@@ -79,6 +79,8 @@ are `ddd-module-agents-context-specialist`.
   `MCPToolParallelSafe`).
 - Default query options are static per class and leak between the calls of one turn; snapshot and restore them.
 - A lazily loaded relation keeps the previous call's filter; `unset()` it before reading again.
+- Do not hand state from one tool call to the next through a loaded entity: the loop forgets every loaded entity
+  before each call; read by id.
 - The platform note and the dictated widget type are read only from a markdown-rendered response
   (`LlmMarkdownRenderable`, no `outputFormat=structured`).
 - `MCPToolRequiresOwnerConfirmation` gates nothing by itself; the tool body must call the consent service.

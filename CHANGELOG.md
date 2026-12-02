@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: a tool call reads rows as stored.** Before every tool call, right after the renewed database session, the
+  loop forgets what earlier calls of the turn loaded (`AIConversationAgentService::forgetLoadedEntitiesBeforeToolCall()`:
+  Doctrine and virtual entity registries, every unit of work); a later `find()` no longer hands out, and a save no
+  longer writes back, an earlier call's copy. Stamped as `forgetLoaded` in the call's `loopOverheadMs`. Works with
+  every supported mgamadeus/ddd version; with mgamadeus/ddd 3.52.0 a write inside one call is read back by the same
+  call as well.
+
 ## 0.14.4
 
 - **Added: a run purpose may answer that a due occurrence has nothing to do.** `ScheduleRunPurpose::hasWorkForRun()`
