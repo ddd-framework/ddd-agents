@@ -172,7 +172,9 @@ as the run's account, the run settings of the schedule (the per-run cost cap fol
   section of its purpose names messages that are its work), and the delivery contract per report channel
   (`ScheduleRunPurpose::DIMENSION_REPORT_CHANNEL`, one section for EMAIL and one for CHAT). It preloads
   `Agent.TaskRunReports` and blocks the owner-messaging send tools of the host for the run and its sub-agents, so
-  the report has one delivery path. How a purpose file declares preloads, blocked tools and variant sections belongs to
+  the report has one delivery path. A schedule's own purpose that inherits from `Schedule.Run` is offered the skills
+  bound to `Schedule.Run` (`Agent.TaskRunReports`) as well. Known limit: a fired run carries no kickoff, so the
+  purpose's `preloadSkillNames` are not preloaded there; the model loads the skills itself. How a purpose file declares preloads, blocked tools and variant sections belongs to
   the skills-and-purposes skill `ddd-module-agents-skills-and-purposes-specialist`.
 - **Tools a run blocks, and tool names in the package's purpose file.** A run blocks every tool that declares
   `MCPToolSendsMessageToOwner`, whatever the host names it (`ScheduleRunPurpose::getToolNamesBlockedByDeclaration()`);

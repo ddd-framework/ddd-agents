@@ -87,7 +87,10 @@ directive may carry marked sections like a skill body (reference [variants.md](v
 `inheritsFrom: <purpose>` makes the file a thin override: every key the child does not set comes from the parent (the
 plan, the rail, the knobs), the overlay applies after the merge. One level deep. The class never inherits: each file
 names its own. A child reshapes the inherited plan in code by overriding
-`AIConversationPurpose::buildSeedTaskPlanDefinition()`.
+`AIConversationPurpose::buildSeedTaskPlanDefinition()`. The parent's skill bindings hold for the child: a skill with
+`onlyUnderPurposeNames: [Schedule.Run]` is offered in a purpose that inherits from `Schedule.Run`, one excluded from
+the parent is excluded from the child (`AISkill::isOfferedUnderPurposeName()`); a skill bound to the child is not
+offered in the parent.
 
 The body (`AIConversationPurposesService::combineInheritedDirective()`): an empty child body takes the parent's. A
 non-empty one replaces it under `directiveInheritance: replace` (the default: a phone intake that says the chat

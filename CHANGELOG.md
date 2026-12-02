@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: the purpose binding of a skill follows `inheritsFrom`.** `AISkill::isOfferedUnderPurposeName()` judges
+  `onlyUnderPurposeNames` and `notUnderPurposeNames` against the purpose's own name and the purpose it inherits from
+  (`AIConversationPurposesService::getPurposeNameWithInheritedPurposeName()`, one level, read once per process); the
+  exclusion also against the delegation root and its parent. A schedule's own purpose that inherits from
+  `Schedule.Run` is now offered and can load `Agent.TaskRunReports` (before: "skill … is not loaded"). A skill
+  excluded from a parent purpose is excluded from its children too.
+
 ## 0.14.5
 
 - **Fixed: a tool call reads rows as stored.** Before every tool call, right after the renewed database session, the

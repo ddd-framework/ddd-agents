@@ -69,6 +69,12 @@ class AIConversationPurposesService extends Service
     /** @var string[]|null The registered purposes a schedule's runs may start with, read once per process */
     protected static ?array $scheduleRunPurposeNames = null;
 
+    /**
+     * @var array<string, string[]> Per process: a purpose's name with the name of the purpose its file inherits from
+     * ({@see getPurposeNameWithInheritedPurposeName()}).
+     */
+    protected static array $purposeNamesWithInheritedByPurposeName = [];
+
     public bool $throwErrors = false;
 
     /**
@@ -375,6 +381,45 @@ class AIConversationPurposesService extends Service
     public function isScheduleRunPurposeName(?string $purposeName): bool
     {
         return $purposeName !== null && in_array($purposeName, $this->findScheduleRunPurposeNames(), true);
+    }
+
+    /**
+     * The purpose's own name and, when its file inherits from another purpose (`inheritsFrom`), that purpose's name:
+     * the names the purpose binding of a skill ({@see \DDD\Domain\AI\Entities\Skills\AISkill::isOfferedUnderPurposeName()})
+     * is judged against. A child purpose is its parent with overrides, so a skill bound to `Schedule.Run`
+     * (`Agent.TaskRunReports`) is offered, loaded and preloaded in a schedule's own purpose that inherits from it, and a
+     * skill excluded from the parent stays excluded from the child. One level deep, like the merge of
+     * {@see getPurposeByName()}; a parent without a file is left out. Read once per purpose and process.
+     *
+     * @return string[]
+     */
+    public function getPurposeNameWithInheritedPurposeName(string $purposeName): array
+    {
+        if (isset(static::$purposeNamesWithInheritedByPurposeName[$purposeName])) {
+            return static::$purposeNamesWithInheritedByPurposeName[$purposeName];
+        }
+        $purposeNames = [$purposeName];
+        $raw = Config::get(self::CONFIG_PURPOSES_PREFIX . $purposeName);
+        if (is_string($raw) && $raw !== '') {
+            /** @var AISkillsService $aISkillsService */
+            $aISkillsService = DDDService::instance()->getService(AISkillsService::class);
+            $frontmatter = AISkillsService::splitFrontmatter($aISkillsService->substitutePersonaPlaceholders($raw))->frontmatter;
+            $inheritsFromPurposeName = trim((string)($frontmatter['inheritsFrom'] ?? ''));
+            $parentRaw = $inheritsFromPurposeName !== '' && $inheritsFromPurposeName !== $purposeName
+                ? Config::get(self::CONFIG_PURPOSES_PREFIX . $inheritsFromPurposeName)
+                : null;
+            if (is_string($parentRaw) && $parentRaw !== '') {
+                $purposeNames[] = $inheritsFromPurposeName;
+            }
+        }
+        static::$purposeNamesWithInheritedByPurposeName[$purposeName] = $purposeNames;
+        return $purposeNames;
+    }
+
+    /** Forgets the process memo of {@see getPurposeNameWithInheritedPurposeName()} (tests). */
+    public static function forgetPurposeNamesWithInheritedPurposeName(): void
+    {
+        static::$purposeNamesWithInheritedByPurposeName = [];
     }
 
     /** Forgets the process memo of {@see findScheduleRunPurposeNames()} (tests). */

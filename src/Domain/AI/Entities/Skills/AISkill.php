@@ -13,6 +13,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolEntitlement;
 use DDD\Domain\AI\Entities\MCPPackages\ToolDefinitions;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentFeatureFlagsInterface;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRightsInterface;
+use DDD\Domain\AI\Services\Conversations\Purposes\AIConversationPurposesService;
 use DDD\Domain\AI\Services\Skills\AISkillsService;
 use DDD\Domain\AI\Services\Skills\MCPPackageIdsService;
 use DDD\Domain\Base\Entities\Entity;
@@ -414,24 +415,48 @@ class AISkill extends Entity
     }
 
     /**
-     * Whether this skill may be offered, loaded or preloaded under the given conversation purpose (pure): a purpose-bound
+     * Whether this skill may be offered, loaded or preloaded under the given conversation purpose: a purpose-bound
      * skill only under its purposes ({@see $onlyUnderPurposeNames}; null purpose = open chat = general skills only),
-     * never under an excluded purpose ({@see $notUnderPurposeNames}).
+     * never under an excluded purpose ({@see $notUnderPurposeNames}). A purpose that inherits from another one
+     * (`inheritsFrom`) is judged as that one too: a skill bound to `Schedule.Run` is offered in a schedule's own purpose
+     * (`Support.Rounds`), a skill excluded from `Schedule.Run` is excluded there as well
+     * ({@see AIConversationPurposesService::getPurposeNameWithInheritedPurposeName()}).
      */
     public function isOfferedUnderPurposeName(?string $purposeName, ?string $rootPurposeName = null): bool
     {
-        if ($this->onlyUnderPurposeNames !== [] && !($purposeName !== null && in_array($purposeName, $this->onlyUnderPurposeNames, true))) {
+        if ($this->onlyUnderPurposeNames === [] && $this->notUnderPurposeNames === []) {
+            return true;
+        }
+        $purposeNames = static::getPurposeNamesJudgedForBinding($purposeName);
+        if ($this->onlyUnderPurposeNames !== [] && array_intersect($purposeNames, $this->onlyUnderPurposeNames) === []) {
             return false;
         }
-        if ($purposeName !== null && in_array($purposeName, $this->notUnderPurposeNames, true)) {
+        if (array_intersect($purposeNames, $this->notUnderPurposeNames) !== []) {
             return false;
         }
+        $rootPurposeNames = static::getPurposeNamesJudgedForBinding($rootPurposeName);
         // A delegation child carries no purpose of its own, so the
         // EXCLUSION is judged on its tree's ROOT as well — a child of a purposed run must not be
         // offered a skill that run's purpose excludes (its tools refuse a target of that run; the context is wasted
         // and the child drifts). The INCLUSION rule stays on the child's own purpose: a child never loads a purpose-bound
         // root by itself — it is seeded with it.
-        return !($rootPurposeName !== null && in_array($rootPurposeName, $this->notUnderPurposeNames, true));
+        return array_intersect($rootPurposeNames, $this->notUnderPurposeNames) === [];
+    }
+
+    /**
+     * The names a purpose binding is judged against: none for no purpose, else the purpose's own name and the name of
+     * the purpose it inherits from.
+     *
+     * @return string[]
+     */
+    protected static function getPurposeNamesJudgedForBinding(?string $purposeName): array
+    {
+        if ($purposeName === null || $purposeName === '') {
+            return [];
+        }
+        /** @var AIConversationPurposesService $aIConversationPurposesService */
+        $aIConversationPurposesService = DDDService::instance()->getService(AIConversationPurposesService::class);
+        return $aIConversationPurposesService->getPurposeNameWithInheritedPurposeName($purposeName);
     }
 
     /**

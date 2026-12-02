@@ -54,7 +54,9 @@ each recording what it dropped in `OfferedSkillCatalog::$rejectedSkillNamesBySte
 3. `budgetPolicy` — `Agent.Budget` is dropped when the exact AI budget may not be reported;
 4. `accountRights` — the rights gate (only when the host answers rights);
 5. `billingAccess` — only when the host answers that the account has NO billing access;
-6. `purposeBinding` — `onlyUnderPurposeNames` and `notUnderPurposeNames`;
+6. `purposeBinding` — `onlyUnderPurposeNames` and `notUnderPurposeNames`, judged against the purpose's own name and the
+   purpose it inherits from (`AIConversationPurposesService::getPurposeNameWithInheritedPurposeName()`), the exclusion
+   also against the delegation root and its parent;
 7. `initiatorBinding` — `onlyOnInitiatorTypes`;
 8. `purposeRail` — the purpose's `allowedLoadSkillNames` plus its `preloadSkillNames`, when the rail is set.
 
