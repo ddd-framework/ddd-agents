@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.6
 
 - **Fixed: the purpose binding of a skill follows `inheritsFrom`.** `AISkill::isOfferedUnderPurposeName()` judges
   `onlyUnderPurposeNames` and `notUnderPurposeNames` against the purpose's own name and the purpose it inherits from
