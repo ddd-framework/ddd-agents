@@ -78,9 +78,12 @@ are `ddd-module-agents-context-specialist`.
   one exception: a widget the tool writes into its own conversation does not make it a WRITE (but it bars
   `MCPToolParallelSafe`).
 - Default query options are static per class and leak between the calls of one turn; snapshot and restore them.
-- A lazily loaded relation keeps the previous call's filter; `unset()` it before reading again.
-- Do not hand state from one tool call to the next through a loaded entity: the loop forgets every loaded entity
-  before each call; read by id.
+- A lazily loaded relation stays on the instance that loaded it, with the filter of that load: within one call, and
+  across calls on what outlives the loop's reset (the conversation and the owner's account the loop holds, an instance
+  a tool keeps itself); `unset()` it before reading again.
+- Do not hand state from one tool call to the next through a loaded entity: before each call the loop empties the
+  entity registries and the units of work (`forgetLoadedEntitiesBeforeToolCall()`), so a `find()` in a later call
+  returns a new copy read from the database; pass ids.
 - The platform note and the dictated widget type are read only from a markdown-rendered response
   (`LlmMarkdownRenderable`, no `outputFormat=structured`).
 - `MCPToolRequiresOwnerConfirmation` gates nothing by itself; the tool body must call the consent service.

@@ -129,12 +129,18 @@ bookkeeping, owner-question picks, owner widget edits, the purpose widget, conti
 8. `appendTurn()`: a final text becomes the assistant TEXT row; a tool step writes its prose head (only when not
    empty), then one PENDING call row per call, persisted before its execution, the database connection renewed
    (`AppMessageHandler::renewDatabaseConnection()`) and the entities earlier calls loaded forgotten
-   (`forgetLoadedEntitiesBeforeToolCall()`: the Doctrine and virtual entity registries and every unit of work emptied,
-   stamped `forgetLoaded` in the call's `loopOverheadMs`), so each call reads rows as stored and no tool saves back a
-   copy an earlier call loaded; the loop's own conversation, run and message instances stay;
+   (`forgetLoadedEntitiesBeforeToolCall()`: the Doctrine and virtual entity registries emptied and every entity
+   manager of the process cleared, stamped `forgetLoaded` in the call's `loopOverheadMs`), so each call reads rows as
+   stored and no tool saves back a copy an earlier call loaded; what the loop holds itself (the conversation, the run,
+   the messages, the owner's account) are its own instances and stay;
    `AgentToolCallDispatchService::dispatchToolCall()` (or the fork-join
    of parallel-safe calls), the follow-ups, and the call row again with its result
-   (`ddd-module-agents-tools-specialist`). Exactly one row per step carries the step's usage stamp: the prose head, or
+   (`ddd-module-agents-tools-specialist`). A forked call executes in its own process (`AgentExecuteToolCallCommand`),
+   which starts with empty registries; the parent renews and forgets again when it reaches the forked call to join it,
+   so a forked call's `renew` and `forgetLoaded` stamps measure the parent's join, not the child. An inline (sync)
+   sub-agent turn runs this loop in the same process and forgets before each of its own calls, inside the delegating
+   call; an async sub-agent runs as its own worker job (the framework's reset before every job). Exactly one row per
+   step carries the step's usage stamp: the prose head, or
    the first call row.
 9. Background screening of the step's untrusted results; eviction under tool granularity.
 10. Exit or continue on the `AgentTurnOutcome`: final text, the text-less end of `wait_for_sub_agents`, awaiting

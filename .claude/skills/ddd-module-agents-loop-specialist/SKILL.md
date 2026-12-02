@@ -88,7 +88,8 @@ the step's rows (`appendTurn()`). The loop returns one `AgentLoopStopReason`; th
 - **PostgreSQL differs:** the message-index lock lives for one transaction, and a refused INSERT ends the transaction,
   so the free-index retry has no second attempt there. Code that depends on a retry after a duplicate breaks on it.
 - **A worker reads stale entities.** A long-lived consumer must load with `find()` and the entity registry cache off (`useEntityRegistrCache` false) —
-  the handler does; a new handler must too.
+  the handler does; a new handler must too. Within a turn the loop forgets loaded entities itself before every tool
+  call (`forgetLoadedEntitiesBeforeToolCall()`, [architecture-of-a-turn](references/architecture-of-a-turn.md) step 8).
 - **The loop never calls a model in a budget-exhausted run** after `AiBudgetExceededException`: the report is
   composed from templates only (a model call would throw again).
 

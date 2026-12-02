@@ -89,6 +89,13 @@ Each finished tool call stores `ToolCall::$durationSeconds` and, while the conve
 keep the keyed form `argusCallsMs`; `ToolCallArgusEndpointTimings::buildObjectFormFromStoredKeyedForm()` reads it.
 The conversation metrics sum durations per tool ([metrics-and-cost](metrics-and-cost.md)).
 
+`ToolCall::$loopOverheadMs` (never on the wire) holds the loop's own milliseconds around one call, by part:
+`persistBefore` (the PENDING row), `renew` (the database connection renewal), `forgetLoaded` (the entity registries
+and units of work emptied before the call), `dispatchExtra` (the dispatch minus the tool's own execution), `reSweep`,
+`planNote`, `persistAfter` (the row with its result) and `previousPersistAfter` (the previous call's result persist,
+carried here); the `…Breakdown` keys split a persist into its phases. A forked call has no `persistBefore`, and its
+`renew` / `forgetLoaded` are the parent's at the join.
+
 ## The integrity report
 
 `AIConversationIntegrityReport::buildFromRecords($rows, $records, $runState)` with

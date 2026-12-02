@@ -5,7 +5,9 @@
 - **Fixed: a tool call reads rows as stored.** Before every tool call, right after the renewed database session, the
   loop forgets what earlier calls of the turn loaded (`AIConversationAgentService::forgetLoadedEntitiesBeforeToolCall()`:
   Doctrine and virtual entity registries, every unit of work); a later `find()` no longer hands out, and a save no
-  longer writes back, an earlier call's copy. Stamped as `forgetLoaded` in the call's `loopOverheadMs`. Works with
+  longer writes back, an earlier call's copy. Stamped as `forgetLoaded` in the call's `loopOverheadMs`. An inline
+  sub-agent turn forgets before each of its own calls; a forked call runs in its own process and starts empty. A host
+  tool that kept a loaded entity for a later call of the turn gets a new copy from `find()` there: pass ids. Works with
   every supported mgamadeus/ddd version; with mgamadeus/ddd 3.52.0 a write inside one call is read back by the same
   call as well.
 

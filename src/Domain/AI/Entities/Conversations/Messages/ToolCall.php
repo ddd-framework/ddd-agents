@@ -212,7 +212,8 @@ class ToolCall extends ValueObject
 
     /**
      * @var array<string, int|array<string, int|bool>>|null The loop's own milliseconds around this call —
-     * `persistBefore` (the PENDING row), `renew` (the connection renewal), `dispatchExtra` (the dispatch minus the
+     * `persistBefore` (the PENDING row), `renew` (the connection renewal),
+     * `forgetLoaded` (forgetting the entities earlier calls loaded), `dispatchExtra` (the dispatch minus the
      * tool's own execution: guards, result handling), `reSweep` (the post-work criteria sweep), `planNote`,
      * `persistAfter` (the row with the result), `previousPersistAfter` (the previous call's result persist, carried
      * here). The nested `persistBeforeBreakdown` / `persistAfterBreakdown` / `previousPersistAfterBreakdown` hold the
