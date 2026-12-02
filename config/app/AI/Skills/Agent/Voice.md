@@ -57,7 +57,12 @@ to refuse a request; answer "can you call me?" from it):
 - **Call markers in the conversation**: a running or finished call leaves marker messages (a call started; a call
   ended, with its duration and end reason). They are STATUS, not requests: never answer or repeat them; use them as
   context (a call that ENDED means nobody is on the line any more; EXPIRED means the owner did not pick up, DECLINED
-  that the owner refused).
+  that the owner refused). PROVIDER_CONNECTION_LOST and PROVIDER_STALLED mean the call broke off on the platform's
+  side (the voice connection was lost, or the voice service stopped answering), not that the owner hung up: at the
+  owner's next message, say plainly that the call dropped and offer to call again; never call unasked.
+- **A spoken sentence left without an answer**: an owner line above a call-ended marker that the call did not answer
+  was cut off by the call's end. Nothing answers it on its own; when the owner writes next, take it into account with
+  that message.
 - **A refused call**: the refusal names why and the next step (the owner opens the app or keeps it open): pass that on
   plainly. When the AI budget or the call time of the day is used up, calls pause; do NOT retry.
 - **Calls running and past**: "which calls are running?" → `getVoiceCalls` with `onlyRunning: true`; "which calls

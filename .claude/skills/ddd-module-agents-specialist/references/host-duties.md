@@ -261,7 +261,7 @@ assistant text that says so, and the owner's next message starts a turn. A **can
 | Account | the account that may act on the conversation (load it under the read rights) |
 | Envelope | none, no model call |
 | Returns | true when this call stopped a turn. A conversation at rest, a closed one and the conversation of a sub-agent are left as they are |
-| The host supplies | a translation of `AIConversationRunClaimsService::STOPPED_BY_OWNER_REPLY` (the text the conversation shows after a stop), of `STOPPED_BEFORE_ANY_STEP_REPLY` (`Stopped.`, the text of a stop before the turn did any step) and of `AIConversationScheduleRunSummary::STOPPED_RUN_OUTCOME` (the outcome line of a stopped run of a schedule) in its languages, through `AgentOwnerFacingTextTranslationService`; without one both are English |
+| The host supplies | a translation of `AIConversationRunClaimsService::STOPPED_BY_OWNER_REPLY` (the text the conversation shows after a stop), of `STOPPED_BEFORE_ANY_STEP_REPLY` (`Stopped.`, the text of a stop before the turn did any step) and of `AIConversationScheduleRunSummary::STOPPED_RUN_OUTCOME` (the outcome line of a stopped run of a schedule) in its languages, through `AgentOwnerFacingTextTranslationService`; without one all three are English |
 | Without it | the owner waits for a turn to end on its own |
 
 | | |

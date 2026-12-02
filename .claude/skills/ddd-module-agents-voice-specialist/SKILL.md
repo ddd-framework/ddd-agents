@@ -136,6 +136,7 @@ refusal's end reason (`LIMIT_REACHED` for every refusal the package ships).
 | The agent stays silent at the start of a call until the caller speaks; the opening request at ~4 s / ~8 s | [call life and the session worker](references/call-life-and-session-worker.md) (A silent opening) |
 | Size the worker pool; a deploy cuts calls; a call stays running after its worker died; seconds are not booked | [call life and the session worker](references/call-life-and-session-worker.md) |
 | A call ended `PROVIDER_STALLED` or `PROVIDER_CONNECTION_LOST` (admin: "Provider stalled", "Connection lost"; band: "stopped answering", "Connection … lost"); the model does not answer the caller; tune `limits.sidebandStallSeconds` / `limits.providerAnswerStallSeconds`; read the minute line of the voice log and the `provider.*` trace events | [call life and the session worker](references/call-life-and-session-worker.md) (A lost connection, a model that does not answer) |
+| After a call the chat shows a working line or a Stop button under a spoken sentence; the call heard `{preCallMessage}` or a "loading …" status line as the answer of a delegation | [call life and the session worker](references/call-life-and-session-worker.md) |
 | Add a condition for a call start, another payer, a store of the application's own, a provider adapter, a further ring target or medium, a worker of the application's own | [override points](references/override-points.md) |
 
 ### Package maintainer

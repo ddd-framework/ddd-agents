@@ -372,6 +372,8 @@ Pass one stable component (what changes comes through a context of the host), or
 - **While the turn runs** (`phase="live"`): the group stands open, steps arrive one line each, `RunStatusLine` shows
   the clock and Stop, the task plan stands above (its items when the trace names them). A host that also shows an
   activity ticker keeps one source of live step rows: the trace in `normal` and `verbose`, the ticker in `summary`.
+  A spoken sentence a voice call left without an answer (an owner row with a `PHONE_CALL_ENDED` marker above it) is
+  no turn in flight: no working line, no live trace, no Stop — only the server's run status shows a turn then.
 - **Reads.** All traces of a conversation share one `ConversationTraceLoader` (`getConversationTraceLoader`): the
   turns on screen are read in windows, a live turn is followed with `afterMessageIndex`, a new message reads again.
   A failed read renders nothing; the chat is never broken by its trace. `useConversationTraces` gives a pane beside
