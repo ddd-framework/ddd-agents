@@ -21,6 +21,8 @@ describe("endedAgentVoiceCallTitleTextKey", () => {
   it("names the agent ending the call, a limit, and every other end as an ended voice chat", () => {
     expect(endedAgentVoiceCallTitleTextKey({ endReason: "ENDED_BY_AGENT" })).toBe("%agentName% ended the voice chat");
     expect(endedAgentVoiceCallTitleTextKey({ endReason: "LIMIT_REACHED" })).toBe("Voice chat limit reached");
+    expect(endedAgentVoiceCallTitleTextKey({ endReason: "PROVIDER_CONNECTION_LOST" })).toBe("Connection to %agentName% lost");
+    expect(endedAgentVoiceCallTitleTextKey({ endReason: "PROVIDER_STALLED" })).toBe("%agentName% stopped answering");
     for (const endReason of [undefined, "PROVIDER_CLOSED", "COMPLETED", "reaped_stale", ""]) {
       expect(endedAgentVoiceCallTitleTextKey({ endReason })).toBe("Voice chat ended");
     }
@@ -37,6 +39,8 @@ describe("agentVoiceCallOutcomeTitleTextKey", () => {
     expect(outcomeTitle({ phase: "ended", connectedAtMs: CONNECTED_AT_MS, endReason: "ENDED_BY_AGENT" })).toBe("%agentName% ended the voice chat");
     expect(outcomeTitle({ phase: "ended", connectedAtMs: CONNECTED_AT_MS, endReason: "LIMIT_REACHED" })).toBe("Voice chat limit reached");
     expect(outcomeTitle({ phase: "ended", connectedAtMs: CONNECTED_AT_MS, endReason: "PROVIDER_CLOSED" })).toBe("Voice chat ended");
+    expect(outcomeTitle({ phase: "ended", connectedAtMs: CONNECTED_AT_MS, endReason: "PROVIDER_CONNECTION_LOST" })).toBe("Connection to %agentName% lost");
+    expect(outcomeTitle({ phase: "ended", connectedAtMs: CONNECTED_AT_MS, endReason: "PROVIDER_STALLED" })).toBe("%agentName% stopped answering");
     expect(outcomeTitle({ phase: "ended", connectedAtMs: CONNECTED_AT_MS })).toBe("Voice chat ended");
     expect(outcomeTitle({ phase: "ended", connectedAtMs: CONNECTED_AT_MS, endReason: "reaped_stale" })).toBe("Voice chat ended");
   });

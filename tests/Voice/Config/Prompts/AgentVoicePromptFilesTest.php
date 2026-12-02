@@ -48,6 +48,7 @@ class AgentVoicePromptFilesTest extends AgentVoiceUnitTestCase
         AgentVoiceAIPromptNames::APP_AI_VOICE_SEED_PRODUCT_SCOPE => ['PRODUCT_SCOPE'],
         AgentVoiceAIPromptNames::APP_AI_VOICE_SILENCE_CHECK => [],
         AgentVoiceAIPromptNames::APP_AI_VOICE_QUESTION_REPEAT => [],
+        AgentVoiceAIPromptNames::APP_AI_VOICE_PROVIDER_ANSWER_STALLED => [],
         AgentVoiceAIPromptNames::APP_AI_VOICE_GOODBYE => [],
         AgentVoiceAIPromptNames::APP_AI_VOICE_GOODBYE_AFTER_SILENCE_CHECKS => [],
         AgentVoiceAIPromptNames::APP_AI_VOICE_BUDGET_END => [],
@@ -113,7 +114,7 @@ class AgentVoicePromptFilesTest extends AgentVoiceUnitTestCase
         sort($promptNames);
 
         static::assertSame($promptNames, $promptNamesOfTheFiles);
-        static::assertCount(31, $promptNames);
+        static::assertCount(32, $promptNames);
     }
 
     public function testEveryReaderIsKnownForEveryPromptName(): void

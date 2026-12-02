@@ -213,13 +213,15 @@ class OpenAILiveVoiceProviderAdapter extends RealtimeVoiceProviderAdapter
     /**
      * GPT-Live's `session.closed.reason` as the end reason of the call. The documented values map to the call's
      * constants; anything undocumented is a failure, not a diagnostic string outside the schema. `connection_lost` is
-     * what a client that dropped its WebRTC connection arrives as: the transport went away because the other side
-     * ended the call, which is a completed call, not a failed one.
+     * what a client whose WebRTC connection broke arrives as: nobody hung up (a hang-up arrives as `remote_hangup` or
+     * `close_requested`), so the call did not complete — it lost its connection
+     * ({@see AgentVoiceCall::END_REASON_PROVIDER_CONNECTION_LOST}), visible as such to the device and the admin.
      */
     public function mapSessionCloseReasonToEndReason(string $sessionCloseReason): string
     {
         return match ($sessionCloseReason) {
-            'remote_hangup', 'close_requested', 'connection_lost' => AgentVoiceCall::END_REASON_COMPLETED,
+            'remote_hangup', 'close_requested' => AgentVoiceCall::END_REASON_COMPLETED,
+            'connection_lost' => AgentVoiceCall::END_REASON_PROVIDER_CONNECTION_LOST,
             'expired' => AgentVoiceCall::END_REASON_LIMIT_REACHED,
             default => AgentVoiceCall::END_REASON_FAILED,
         };

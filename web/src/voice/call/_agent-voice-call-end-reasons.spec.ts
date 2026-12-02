@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { installFakeBrowser } from "./agent-voice-call-store.spec-helper";
-import { AGENT_VOICE_CALL_END_REASON_ENDED_BY_AGENT, AGENT_VOICE_CALL_END_REASON_LIMIT_REACHED } from "./agent-voice-call-end-reasons";
+import {
+  AGENT_VOICE_CALL_END_REASON_ENDED_BY_AGENT,
+  AGENT_VOICE_CALL_END_REASON_LIMIT_REACHED,
+  AGENT_VOICE_CALL_END_REASON_PROVIDER_CONNECTION_LOST,
+  AGENT_VOICE_CALL_END_REASON_PROVIDER_STALLED,
+} from "./agent-voice-call-end-reasons";
 
 // The store modules import React at runtime; the stand-in of the spec helper replaces it.
 vi.mock("react", async () => (await import("./agent-voice-call-store.spec-helper")).createFakeReactModule());
@@ -10,6 +15,8 @@ describe("the end reasons the band words differently", () => {
   it("are the call's end reasons of the backend", () => {
     expect(AGENT_VOICE_CALL_END_REASON_ENDED_BY_AGENT).toBe("ENDED_BY_AGENT");
     expect(AGENT_VOICE_CALL_END_REASON_LIMIT_REACHED).toBe("LIMIT_REACHED");
+    expect(AGENT_VOICE_CALL_END_REASON_PROVIDER_CONNECTION_LOST).toBe("PROVIDER_CONNECTION_LOST");
+    expect(AGENT_VOICE_CALL_END_REASON_PROVIDER_STALLED).toBe("PROVIDER_STALLED");
   });
 
   it("are still exported by the call store, with the same values", async () => {

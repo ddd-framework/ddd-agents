@@ -77,6 +77,19 @@ class AgentVoiceConfiguration extends ValueObject
     /** @var int No event from the provider for this long: the call is gone */
     public int $sessionSilentSeconds = 300;
 
+    /**
+     * @var int No event on the event channel for this long, from a provider that reported usage before (GPT-Live reports
+     * it every 15 s, speech or not): the channel is stalled. The worker re-attaches once; a channel that stays gone ends
+     * the call as {@see \DDD\Domain\AI\Entities\Voice\Calls\AgentVoiceCall::END_REASON_PROVIDER_CONNECTION_LOST}
+     */
+    public int $sidebandStallSeconds = 40;
+
+    /**
+     * @var int The caller spoke and the voice model answered nothing (no words, no delegation) for this long: the model
+     * is reminded once to answer or to ask for a repeat, instead of the caller being asked whether they are still there
+     */
+    public int $providerAnswerStallSeconds = 20;
+
     /** @var int How often the session worker asks whether the running call may go on */
     public int $admissionRecheckSeconds = 30;
 
@@ -177,7 +190,7 @@ class AgentVoiceConfiguration extends ValueObject
         if (!is_array($limitEntries)) {
             return;
         }
-        foreach (['maximumCallSeconds', 'ringSeconds', 'speechSilentNudgeSeconds', 'speechSilentHangUpSeconds', 'sessionSilentSeconds', 'admissionRecheckSeconds', 'usageBookingMinimumSeconds'] as $limitName) {
+        foreach (['maximumCallSeconds', 'ringSeconds', 'speechSilentNudgeSeconds', 'speechSilentHangUpSeconds', 'sessionSilentSeconds', 'sidebandStallSeconds', 'providerAnswerStallSeconds', 'admissionRecheckSeconds', 'usageBookingMinimumSeconds'] as $limitName) {
             if (is_int($limitEntries[$limitName] ?? null) && $limitEntries[$limitName] > 0) {
                 $this->$limitName = $limitEntries[$limitName];
             }

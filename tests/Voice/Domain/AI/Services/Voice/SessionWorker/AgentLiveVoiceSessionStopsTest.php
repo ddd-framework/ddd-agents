@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Voice\Calls\AgentVoiceCall;
 use DDD\Domain\AI\Entities\Voice\Calls\AgentVoiceCallRefusal;
 use DDD\Domain\AI\Entities\Voice\Calls\LiveTranscriptBacklogSentence;
 use DDD\Domain\AI\Entities\Voice\Prompts\AgentVoicePromptText;
+use DDD\Domain\AI\Services\Voice\SessionWorker\AgentLiveVoiceSessionsService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Tests\Agents\Voice\Support\AgentVoiceCallFixtures;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -192,10 +193,174 @@ class AgentLiveVoiceSessionStopsTest extends AgentLiveVoiceSessionWorkerTestCase
         static::assertSame(1, $worker->getWorkerState('speechSilenceNudgeCount'));
 
         $worker->receiveSessionEvent($agentVoiceCall, $sidebandWebSocket, static::buildTranscriptDelta('user', 'Yes', 0, 200));
+        $worker->receiveSessionEvent($agentVoiceCall, $sidebandWebSocket, static::buildTranscriptDelta('assistant', 'Great, what can I do?', 400, 1600));
         $worker->setWorkerState('lastSpeechAtUnixTime', time() - 50);
         $this->runWatcherTicks($worker, $agentVoiceCall, $sidebandWebSocket, 1);
 
         static::assertSame(2, $worker->getWorkerState('speechSilenceNudgeCount'));
+    }
+
+    /**
+     * Call 32 (2026-12-02): the caller asked, the voice model answered nothing, and the guard said "nobody spoke for
+     * 46s" — to a caller who had spoken last. The silence is the model's: the model is reminded once to answer (or to
+     * ask for a repeat), traced, and the caller is never asked whether they are still there.
+     */
+    public function testACallerWhoGotNoAnswerIsNotCheckedForSilenceButTheModelIsRemindedOnce(): void
+    {
+        $worker = $this->buildWorkerWithConversation();
+        $agentVoiceCall = static::buildRunningCall();
+        $sidebandWebSocket = new RecordingSidebandWebSocket();
+        $worker->receiveSessionEvent($agentVoiceCall, $sidebandWebSocket, static::buildTranscriptDelta('assistant', 'Hi, what is it about?', 0, 1500));
+        $worker->receiveSessionEvent($agentVoiceCall, $sidebandWebSocket, static::buildTranscriptDelta('user', 'Analyse the spring campaign', 2000, 4000));
+        $callerTurnAtUnixMs = AIConversationTraceEvent::nowUnixMs() - 50_000;
+        $worker->setWorkerState('lastCallerTranscriptAtUnixMs', $callerTurnAtUnixMs);
+        $worker->setWorkerState('lastAgentSpeechAtUnixMs', $callerTurnAtUnixMs - 3000);
+        $worker->setWorkerState('lastSpeechAtUnixTime', time() - 50);
+        $worker->setWorkerState('lastSessionEventReceivedAtUnixTime', time() - 4);
+
+        $this->runWatcherTicks($worker, $agentVoiceCall, $sidebandWebSocket, 3);
+
+        static::assertSame(
+            [RecordingAgentVoiceSessionContextsService::PROVIDER_ANSWER_STALLED],
+            array_column($sidebandWebSocket->findSentClientEventsOfType('session.instructions.append'), 'content'),
+            'one reminder, no silence check'
+        );
+        static::assertSame(0, $worker->getWorkerState('speechSilenceNudgeCount'));
+        static::assertSame($callerTurnAtUnixMs, $worker->getWorkerState('providerAnswerStallRemindedForCallerTurnAtUnixMs'));
+        static::assertSame([], $worker->findVoiceLogLinesContaining('nobody spoke'));
+        static::assertSame(
+            ['LIVE live_session_seven the caller got no answer for 50s (last provider event 4s ago) — reminding the model once'],
+            $worker->findVoiceLogLinesContaining('got no answer')
+        );
+        $stallEvents = static::findTraceEvents($worker, AgentLiveVoiceSessionsService::TRACE_EVENT_TYPE_PROVIDER_ANSWER_STALLED);
+        static::assertCount(1, $stallEvents);
+        static::assertSame(50, $stallEvents[0]->getPayloadArray()['unansweredSeconds']);
+        static::assertSame([], $worker->agentVoiceCallsService->persistedCallEnds);
+    }
+
+    public function testNoReminderBeforeTheStallTimeAndNoneAfterTheModelAnswered(): void
+    {
+        $worker = $this->buildWorkerWithConversation();
+        $agentVoiceCall = static::buildRunningCall();
+        $sidebandWebSocket = new RecordingSidebandWebSocket();
+        $worker->receiveSessionEvent($agentVoiceCall, $sidebandWebSocket, static::buildTranscriptDelta('user', 'Analyse the spring campaign', 0, 2000));
+        $worker->setWorkerState('lastCallerTranscriptAtUnixMs', AIConversationTraceEvent::nowUnixMs() - 15_000);
+
+        $this->runWatcherTicks($worker, $agentVoiceCall, $sidebandWebSocket, 2);
+        static::assertSame([], $sidebandWebSocket->findSentClientEventsOfType('session.instructions.append'), 'inside providerAnswerStallSeconds');
+
+        $worker->receiveSessionEvent($agentVoiceCall, $sidebandWebSocket, static::buildTranscriptDelta('assistant', 'On it.', 2500, 3000));
+        $worker->setWorkerState('lastCallerTranscriptAtUnixMs', AIConversationTraceEvent::nowUnixMs() - 30_000);
+        $worker->setWorkerState('lastAgentSpeechAtUnixMs', AIConversationTraceEvent::nowUnixMs() - 25_000);
+        $this->runWatcherTicks($worker, $agentVoiceCall, $sidebandWebSocket, 2);
+
+        static::assertSame([], $sidebandWebSocket->findSentClientEventsOfType('session.instructions.append'), 'the model answered');
+    }
+
+    public function testNoReminderAfterTheModelDelegatedTheRequest(): void
+    {
+        $worker = $this->buildWorkerWithConversation();
+        $sidebandWebSocket = new RecordingSidebandWebSocket();
+        $worker->setWorkerState('lastCallerTranscriptAtUnixMs', AIConversationTraceEvent::nowUnixMs() - 30_000);
+        $worker->setWorkerState('lastDelegationAtUnixMs', AIConversationTraceEvent::nowUnixMs() - 29_000);
+        $worker->setWorkerState('lastSpeechAtUnixTime', time() - 30);
+
+        $this->runWatcherTicks($worker, static::buildRunningCall(), $sidebandWebSocket, 2);
+
+        static::assertSame([], $sidebandWebSocket->findSentClientEventsOfType('session.instructions.append'));
+        static::assertSame([], static::findTraceEvents($worker, AgentLiveVoiceSessionsService::TRACE_EVENT_TYPE_PROVIDER_ANSWER_STALLED));
+    }
+
+    public function testAModelStillSilentAfterTheReminderIsHungUpAsStalled(): void
+    {
+        $worker = $this->buildWorkerWithConversation();
+        $sidebandWebSocket = new RecordingSidebandWebSocket();
+        $callerTurnAtUnixMs = AIConversationTraceEvent::nowUnixMs() - 95_000;
+        $worker->setWorkerState('lastCallerTranscriptAtUnixMs', $callerTurnAtUnixMs);
+        $worker->setWorkerState('providerAnswerStallRemindedForCallerTurnAtUnixMs', $callerTurnAtUnixMs);
+        $worker->setWorkerState('lastSpeechAtUnixTime', time() - 95);
+
+        $this->runWatcherTicks($worker, static::buildRunningCall(), $sidebandWebSocket, 1);
+
+        static::assertSame([], $sidebandWebSocket->findSentClientEventsOfType('session.instructions.append'), 'no goodbye nobody would speak');
+        static::assertSame([static::PROVIDER_SESSION_ID], $worker->voiceProviderAdapter->hungUpProviderSessionIds);
+        static::assertSame([AgentVoiceCall::END_REASON_PROVIDER_STALLED], array_column($worker->agentVoiceCallsService->persistedCallEnds, 'endReason'));
+        static::assertCount(1, static::findTraceEvents($worker, AgentLiveVoiceSessionsService::TRACE_EVENT_TYPE_PROVIDER_UNRESPONSIVE));
+        static::assertSame(1, $this->scriptedEventLoop->stopCount);
+    }
+
+    public function testAnAudibleCallerMicrophoneKeepsTheLineFromCountingAsSilent(): void
+    {
+        $worker = $this->buildWorkerWithConversation();
+        $agentVoiceCall = static::buildRunningCall();
+        $sidebandWebSocket = new RecordingSidebandWebSocket();
+        $worker->setWorkerState('lastSpeechAtUnixTime', time() - 50);
+
+        $worker->receiveSessionEvent($agentVoiceCall, $sidebandWebSocket, static::buildReflectedInputAudio(2000));
+        $this->runWatcherTicks($worker, $agentVoiceCall, $sidebandWebSocket, 2);
+
+        static::assertSame([], $sidebandWebSocket->findSentClientEventsOfType('session.instructions.append'), 'the caller talks: no silence check');
+        static::assertSame([], $worker->findVoiceLogLinesContaining('audio'), 'no audio in the voice log');
+        static::assertSame([], static::findTraceEvents($worker, 'session.input_audio.append'), 'no audio in the trace');
+    }
+
+    public function testAQuietCallerMicrophoneLeavesTheSilenceCheck(): void
+    {
+        $worker = $this->buildWorkerWithConversation();
+        $agentVoiceCall = static::buildRunningCall();
+        $sidebandWebSocket = new RecordingSidebandWebSocket();
+        $worker->setWorkerState('lastSpeechAtUnixTime', time() - 50);
+
+        $worker->receiveSessionEvent($agentVoiceCall, $sidebandWebSocket, static::buildReflectedInputAudio(80));
+        $this->runWatcherTicks($worker, $agentVoiceCall, $sidebandWebSocket, 1);
+
+        static::assertSame(
+            [RecordingAgentVoiceSessionContextsService::SILENCE_CHECK],
+            array_column($sidebandWebSocket->findSentClientEventsOfType('session.instructions.append'), 'content')
+        );
+    }
+
+    public function testSpeechThatWokeTheModelKeepsTheLineFromCountingAsSilent(): void
+    {
+        $worker = $this->buildWorkerWithConversation();
+        $agentVoiceCall = static::buildRunningCall();
+        $sidebandWebSocket = new RecordingSidebandWebSocket();
+        $worker->setWorkerState('lastSpeechAtUnixTime', time() - 50);
+
+        $worker->receiveSessionEvent($agentVoiceCall, $sidebandWebSocket, ['type' => 'session.resumed', 'event_id' => 'event_resumed_1']);
+        $this->runWatcherTicks($worker, $agentVoiceCall, $sidebandWebSocket, 1);
+
+        static::assertSame([], $sidebandWebSocket->findSentClientEventsOfType('session.instructions.append'));
+    }
+
+    public function testTheMinuteLineCountsTheReceivedEventTypes(): void
+    {
+        $worker = $this->buildWorkerWithConversation();
+        $agentVoiceCall = static::buildRunningCall();
+        $sidebandWebSocket = new RecordingSidebandWebSocket();
+        $worker->receiveSessionEvent($agentVoiceCall, $sidebandWebSocket, ['type' => 'session.usage.updated', 'event_id' => 'event_usage_1', 'usage' => ['seconds' => 15]]);
+        $worker->receiveSessionEvent($agentVoiceCall, $sidebandWebSocket, static::buildReflectedInputAudio(80));
+        $worker->receiveSessionEvent($agentVoiceCall, $sidebandWebSocket, static::buildReflectedInputAudio(80));
+
+        $this->runWatcherTicks($worker, $agentVoiceCall, $sidebandWebSocket, 30);
+
+        static::assertSame(
+            ['LIVE live_session_seven received events since the last line: session.usage.updated=1, session.input_audio.append=2'],
+            $worker->findVoiceLogLinesContaining('received events since')
+        );
+        $this->runWatcherTicks($worker, $agentVoiceCall, $sidebandWebSocket, 30);
+        static::assertSame('LIVE live_session_seven received events since the last line: none', $worker->findVoiceLogLinesContaining('received events since')[1]);
+    }
+
+    /** @return array<string, string> A reflected input-audio chunk (20 ms of mono PCM16LE at 24 kHz) of one constant level */
+    protected static function buildReflectedInputAudio(int $sampleLevel): array
+    {
+        $pcmBytes = '';
+        for ($sampleIndex = 0; $sampleIndex < 480; $sampleIndex++) {
+            $pcmBytes .= pack('v', ($sampleIndex % 2 === 0 ? $sampleLevel : -$sampleLevel) & 0xFFFF);
+        }
+
+        return ['type' => 'session.input_audio.append', 'audio' => base64_encode($pcmBytes)];
     }
 
     public function testASilentLineAfterThreeChecksIsSaidGoodbyeToAndHungUp(): void

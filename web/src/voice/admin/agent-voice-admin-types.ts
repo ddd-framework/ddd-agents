@@ -8,7 +8,16 @@ export type AgentVoiceAdminCallDirection = "INBOUND" | "OUTBOUND";
 
 /** The end reasons the call writes itself; the teardown paths write diagnostic values of their own beside them. */
 export type AgentVoiceAdminCallEndReason =
-  "COMPLETED" | "LIMIT_REACHED" | "FAILED" | "NOT_ANSWERED" | "DECLINED" | "EXPIRED" | "CANCELED" | "ENDED_BY_AGENT";
+  | "COMPLETED"
+  | "LIMIT_REACHED"
+  | "FAILED"
+  | "NOT_ANSWERED"
+  | "DECLINED"
+  | "EXPIRED"
+  | "CANCELED"
+  | "ENDED_BY_AGENT"
+  | "PROVIDER_CONNECTION_LOST"
+  | "PROVIDER_STALLED";
 
 /**
  * Where a call stands: it rings, it was answered and runs, or it is over. The server's reading at the time it answers:

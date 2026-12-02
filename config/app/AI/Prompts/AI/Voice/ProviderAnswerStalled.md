@@ -1,0 +1,1 @@
+The caller spoke and got no answer from you. Answer them now: if you understood the request, respond to it (hand it to the backend as always when it needs the owner's data); if you did not catch it, say so briefly and ask them to repeat it — one sentence, then listen.

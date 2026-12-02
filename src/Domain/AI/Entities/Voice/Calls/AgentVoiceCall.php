@@ -80,6 +80,19 @@ class AgentVoiceCall extends Entity implements LlmMarkdownRenderable
     /** @var string The agent ended the call with its `endVoiceCall` tool: a running call hung up, or a ringing one withdrawn */
     public const string END_REASON_ENDED_BY_AGENT = 'ENDED_BY_AGENT';
 
+    /**
+     * @var string The connection to the provider broke while the call ran: the worker's event channel closed abnormally
+     * (no close event of the provider, e.g. WebSocket code 1006) or fell silent, and one re-attach did not bring it back;
+     * or the provider reported that the caller's media connection was lost (`connection_lost`). Nobody hung up.
+     */
+    public const string END_REASON_PROVIDER_CONNECTION_LOST = 'PROVIDER_CONNECTION_LOST';
+
+    /**
+     * @var string The provider's session stayed connected but the voice model gave the caller no answer: the caller
+     * spoke, a reminder went out, and nothing came back until the hang-up time of the line.
+     */
+    public const string END_REASON_PROVIDER_STALLED = 'PROVIDER_STALLED';
+
     /** @var string The call rings and nobody has answered yet ({@see getCallStateAt()}) */
     public const string CALL_STATE_RINGING = 'RINGING';
 

@@ -52,6 +52,11 @@ return [
         'speechSilentHangUpSeconds' => 90,
         // no event from the provider: the call is gone
         'sessionSilentSeconds' => 300,
+        // no event at all from a provider that reports usage every 15 s: the event channel is stalled — one re-attach,
+        // then the call ends as PROVIDER_CONNECTION_LOST
+        'sidebandStallSeconds' => 40,
+        // the caller spoke and the model answered nothing: one reminder to answer (or to ask for a repeat)
+        'providerAnswerStallSeconds' => 20,
         'admissionRecheckSeconds' => 30,
         'usageBookingMinimumSeconds' => 30,
     ],

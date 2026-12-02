@@ -51,6 +51,8 @@ describe("the status maps of the admin call screens", () => {
       "FAILED",
       "LIMIT_REACHED",
       "NOT_ANSWERED",
+      "PROVIDER_CONNECTION_LOST",
+      "PROVIDER_STALLED",
     ]);
     expect(Object.keys(format.AGENT_VOICE_CALL_DIRECTION).sort()).toStrictEqual(["INBOUND", "OUTBOUND"]);
     expect([...format.AGENT_VOICE_CALL_END_REASONS].sort()).toStrictEqual(Object.keys(format.AGENT_VOICE_CALL_END_REASON).sort());

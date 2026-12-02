@@ -86,6 +86,12 @@ class AgentVoiceAIPromptNames
     /** @var string The caller left the agent's last question unanswered: the model asks it once more. */
     public const string APP_AI_VOICE_QUESTION_REPEAT = 'AI.Voice.QuestionRepeat';
 
+    /**
+     * @var string The caller spoke and the voice model answered nothing: the model is reminded once to answer, or to say
+     * briefly that it did not catch the request and ask for a repeat.
+     */
+    public const string APP_AI_VOICE_PROVIDER_ANSWER_STALLED = 'AI.Voice.ProviderAnswerStalled';
+
     /** @var string Nobody spoke for a long time: a short goodbye before the call is hung up. */
     public const string APP_AI_VOICE_GOODBYE = 'AI.Voice.Goodbye';
 

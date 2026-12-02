@@ -20,6 +20,8 @@ class RecordingAgentVoiceSessionContextsService extends AgentVoiceSessionContext
 
     public const string QUESTION_REPEAT = 'QUESTION REPEAT';
 
+    public const string PROVIDER_ANSWER_STALLED = 'PROVIDER ANSWER STALLED';
+
     public const string GOODBYE_AFTER_SILENCE_CHECKS = 'GOODBYE AFTER THE SILENCE CHECKS';
 
     public const string GOODBYE_AFTER_THE_HANG_UP_TIME = 'GOODBYE AFTER THE HANG-UP TIME';
@@ -44,6 +46,11 @@ class RecordingAgentVoiceSessionContextsService extends AgentVoiceSessionContext
     public function buildQuestionRepeatInstruction(AgentVoiceCall $agentVoiceCall): string
     {
         return static::QUESTION_REPEAT;
+    }
+
+    public function buildProviderAnswerStalledInstruction(AgentVoiceCall $agentVoiceCall): string
+    {
+        return static::PROVIDER_ANSWER_STALLED;
     }
 
     public function buildGoodbyeInstruction(AgentVoiceCall $agentVoiceCall, bool $afterSilenceChecks = false): string

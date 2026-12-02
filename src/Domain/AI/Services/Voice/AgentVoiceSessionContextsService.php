@@ -46,7 +46,7 @@ use Throwable;
  *   {@see findMemoryDirectivesBlockOfConversation()}, {@see findProductCapabilitiesOfConversation()};
  * - the application's own memories in the standing directives: no override here; the briefing reads them through the
  *   chat's memory port ({@see AgentMemoriesService}), which the application binds once for chat and call;
- * - the prompts of the notes sent while the call runs: {@see getSilenceCheckPromptName()},
+ * - the prompts of the notes sent while the call runs: {@see getSilenceCheckPromptName()}, {@see getProviderAnswerStalledPromptName()},
  *   {@see getQuestionRepeatPromptName()}, {@see getGoodbyePromptName()},
  *   {@see getGoodbyeAfterSilenceChecksPromptName()}, {@see getBudgetEndPromptName()},
  *   {@see getKeptLanguagePromptName()}.
@@ -302,6 +302,15 @@ class AgentVoiceSessionContextsService extends Service
     }
 
     /**
+     * The note after the caller spoke and the voice model answered nothing: the model answers now, or says briefly that
+     * it did not catch the request and asks for a repeat.
+     */
+    public function buildProviderAnswerStalledInstruction(AgentVoiceCall $agentVoiceCall): string
+    {
+        return AgentVoicePromptText::forName($this->getProviderAnswerStalledPromptName()) . $this->buildCallLanguageClause($agentVoiceCall);
+    }
+
+    /**
      * The note before a silent call is hung up: one short goodbye.
      *
      * @param AgentVoiceCall $agentVoiceCall
@@ -428,6 +437,12 @@ class AgentVoiceSessionContextsService extends Service
     protected function getQuestionRepeatPromptName(): string
     {
         return AgentVoiceAIPromptNames::APP_AI_VOICE_QUESTION_REPEAT;
+    }
+
+    /** The prompt of the reminder after the caller got no answer. */
+    protected function getProviderAnswerStalledPromptName(): string
+    {
+        return AgentVoiceAIPromptNames::APP_AI_VOICE_PROVIDER_ANSWER_STALLED;
     }
 
     /** The prompt of the goodbye after nobody spoke for the whole hang-up time. */

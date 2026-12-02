@@ -257,11 +257,14 @@ class AIConversationTraceEvent extends Entity
         if (strlen($encoded) > self::PAYLOAD_MAX_BYTES) {
             $this->truncated = true;
             $this->originalLength = strlen($encoded);
+            // Every attempt cuts the ORIGINAL text: cutting the previous attempt's document would nest the cut document
+            // in itself, one escaping level deeper per attempt.
+            $originalEncoded = $encoded;
             $cutDocument = ['correlationIds' => $correlationIds, 'cut' => ''];
             $room = self::PAYLOAD_MAX_BYTES - strlen((string)json_encode($cutDocument, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) - 64;
             // The escaping of quotes and backslashes can grow the cut text; shrink until the document fits.
             do {
-                $cutDocument['cut'] = mb_strcut($encoded, 0, max(0, $room), 'UTF-8');
+                $cutDocument['cut'] = mb_strcut($originalEncoded, 0, max(0, $room), 'UTF-8');
                 $encoded = (string)json_encode($cutDocument, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
                 $room -= 512;
             } while (strlen($encoded) > self::PAYLOAD_MAX_BYTES && $room > 0);

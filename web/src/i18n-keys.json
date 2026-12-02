@@ -243,6 +243,17 @@
       ]
     },
     {
+      "key": "%agentName% stopped answering",
+      "defaultText": "%agentName% stopped answering",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/voice/AgentVoiceCallBand/agent-voice-call-outcome-title-text-key.ts"
+      ]
+    },
+    {
       "key": "%agentName% stopped asking to talk.",
       "defaultText": "%agentName% stopped asking to talk.",
       "placeholders": [
@@ -3751,12 +3762,34 @@
       ]
     },
     {
+      "key": "Connection lost",
+      "defaultText": "Connection lost",
+      "placeholders": [],
+      "contexts": [
+        "agent-voice-call-end-reason"
+      ],
+      "usedIn": [
+        "src/voice/admin/agent-voice-admin-format.ts"
+      ]
+    },
+    {
       "key": "Connection saved",
       "defaultText": "Connection saved",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionLevelsDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Connection to %agentName% lost",
+      "defaultText": "Connection to %agentName% lost",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/voice/AgentVoiceCallBand/agent-voice-call-outcome-title-text-key.ts"
       ]
     },
     {
@@ -10108,6 +10141,17 @@
       ]
     },
     {
+      "key": "Provider stalled",
+      "defaultText": "Provider stalled",
+      "placeholders": [],
+      "contexts": [
+        "agent-voice-call-end-reason"
+      ],
+      "usedIn": [
+        "src/voice/admin/agent-voice-admin-format.ts"
+      ]
+    },
+    {
       "key": "Provider time",
       "defaultText": "Provider time",
       "placeholders": [],
@@ -13775,6 +13819,17 @@
       ]
     },
     {
+      "key": "The connection to the voice provider broke while the call ran; nobody hung up",
+      "defaultText": "The connection to the voice provider broke while the call ran; nobody hung up",
+      "placeholders": [],
+      "contexts": [
+        "agent-voice-call-end-reason"
+      ],
+      "usedIn": [
+        "src/voice/admin/agent-voice-admin-format.ts"
+      ]
+    },
+    {
       "key": "The connections could not be loaded",
       "defaultText": "The connections could not be loaded",
       "placeholders": [],
@@ -15203,6 +15258,17 @@
       "contexts": [],
       "usedIn": [
         "src/voice/admin/AgentVoiceCallsScreen/AgentVoiceCallsScreen.tsx"
+      ]
+    },
+    {
+      "key": "The voice model gave the caller no answer, also after a reminder",
+      "defaultText": "The voice model gave the caller no answer, also after a reminder",
+      "placeholders": [],
+      "contexts": [
+        "agent-voice-call-end-reason"
+      ],
+      "usedIn": [
+        "src/voice/admin/agent-voice-admin-format.ts"
       ]
     },
     {

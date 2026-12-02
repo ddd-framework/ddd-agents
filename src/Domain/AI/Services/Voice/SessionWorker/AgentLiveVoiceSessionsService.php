@@ -71,10 +71,17 @@ use Throwable;
  * - ask every `admissionRecheckSeconds` whether the call may go on ({@see AgentVoiceCallAdmissionService}), and end
  *   the call when it is refused (an allowance is used up, or the call has lasted the longest a call may last), when
  *   nobody speaks, when the agent or the owner hung up, when the call was ended from outside, or when the event
- *   channel died silently.
+ *   channel died silently;
+ * - tell a LOST channel from a completed call: a close without the provider's `session.closed` (code 1006 …) or a
+ *   channel silent for `limits.sidebandStallSeconds` is re-attached once ({@see recoverLostSideband()}), then ends the
+ *   call as {@see AgentVoiceCall::END_REASON_PROVIDER_CONNECTION_LOST};
+ * - tell a caller who waits for an answer from a silent line: when the caller spoke and the voice model answered
+ *   nothing, the model is reminded once ({@see remindTheModelWhenTheCallerGetsNoAnswer()}) and never asked whether the
+ *   caller is still there; the caller's audible microphone (reflected input audio) counts as speech.
  *
- * The audio stays on the device's primary connection; the sideband carries events only. Audio-typed events are still
- * dropped before logging — a call's worth of PCM must never land in the voice log, whatever a future dialect sends.
+ * The audio stays on the device's primary connection; the provider may reflect it to the sideband
+ * (`session.input_audio.append`), where only its level is measured. Audio-typed events are dropped before logging and
+ * tracing — a call's worth of PCM must never land in the voice log, whatever a future dialect sends.
  *
  * The fields of this service are the state of the ONE call the process accompanies;
  * {@see resetStateOfThePreviousCall()} puts them back at the start of every attach, so a worker process of the
@@ -93,6 +100,7 @@ use Throwable;
  *   {@see isSpeechSilenceGuardSuspendedByTheApplication()}, {@see finishApplicationPartOfTheCall()},
  *   {@see prepareTracePayload()};
  * - what the voice model is told: {@see buildOpeningRequestInstruction()}, {@see buildSpeechSilenceCheckInstruction()},
+ *   {@see buildProviderAnswerStalledInstruction()},
  *   {@see buildSpeechSilenceGoodbyeInstruction()}, {@see buildRefusedCallGoodbyeInstruction()},
  *   {@see buildKeepTheCallLanguageClause()} (the texts are the prompts of {@see AgentVoiceSessionContextsService});
  * - where the voice log is written: {@see getVoiceLogFilePath()}; the provider's adapter:
@@ -149,6 +157,37 @@ class AgentLiveVoiceSessionsService extends Service
 
     /** `kind`: the generic "still working" bridge (`session.instructions.append`). */
     public const string TASK_PROGRESS_KIND_BRIDGE = 'bridge';
+
+    /** The trace event of an event channel that closed without the provider's `session.closed` (e.g. code 1006). */
+    public const string TRACE_EVENT_TYPE_PROVIDER_SIDEBAND_CLOSED = 'provider.sideband_closed';
+
+    /** The trace event of an event channel that sent nothing for `limits.sidebandStallSeconds` although the provider reports usage regularly. */
+    public const string TRACE_EVENT_TYPE_PROVIDER_SIDEBAND_STALLED = 'provider.sideband_stalled';
+
+    /** The trace event of the one re-attach after a lost event channel. */
+    public const string TRACE_EVENT_TYPE_PROVIDER_RECONNECTING = 'provider.reconnecting';
+
+    /** The trace event of a re-attach that brought the event channel back. */
+    public const string TRACE_EVENT_TYPE_PROVIDER_RECONNECTED = 'provider.reconnected';
+
+    /** The trace event of a call ended because the connection to the provider was lost for good. */
+    public const string TRACE_EVENT_TYPE_PROVIDER_CONNECTION_LOST = 'provider.connection_lost';
+
+    /** The trace event of a caller turn the voice model answered nothing to (the model is reminded once). */
+    public const string TRACE_EVENT_TYPE_PROVIDER_ANSWER_STALLED = 'provider.answer_stalled';
+
+    /** The trace event of a call ended because the voice model stayed silent after the caller spoke and the reminder. */
+    public const string TRACE_EVENT_TYPE_PROVIDER_UNRESPONSIVE = 'provider.unresponsive';
+
+    /**
+     * @var int Mean absolute sample value (PCM16, of 32768) from which a reflected input-audio chunk counts as the caller
+     * making themselves heard — about -35 dBFS: speech through a browser's gain control lies well above, room noise
+     * behind its noise suppression below.
+     */
+    protected const int CALLER_AUDIO_AUDIBLE_MEAN_AMPLITUDE = 600;
+
+    /** @var int Every n-th sample of a reflected input-audio chunk is read for its level — enough for a mean, cheap per chunk. */
+    protected const int CALLER_AUDIO_LEVEL_SAMPLE_STRIDE = 4;
 
     /**
      * @var float Seconds between two runs of the fast check ({@see runGoodbyeAndTaskOutcomeCheck()}): the goodbye
@@ -360,6 +399,38 @@ class AgentLiveVoiceSessionsService extends Service
 
     /** @var int Nudges sent so far on this call. */
     protected int $speechSilenceNudgeCount = 0;
+
+    /**
+     * @var int|null Unix time the caller's microphone last carried audible sound: a reflected input-audio chunk above
+     * {@see CALLER_AUDIO_AUDIBLE_MEAN_AMPLITUDE}, or the provider's `session.resumed` (speech woke inference). The
+     * captions trail the speech and come only once a phrase is recognised; this clock tells the speech-silence guard
+     * that the caller is talking although no caption has come yet.
+     */
+    protected ?int $lastCallerAudioAtUnixTime = null;
+
+    /** @var int|null Unix milliseconds of the caller's last caption fragment — the start of a caller turn that awaits an answer. */
+    protected ?int $lastCallerTranscriptAtUnixMs = null;
+
+    /** @var int|null Unix milliseconds the voice model last delegated a request — an answer to the caller in the making. */
+    protected ?int $lastDelegationAtUnixMs = null;
+
+    /**
+     * @var int|null The caller turn ({@see $lastCallerTranscriptAtUnixMs}) the voice model was reminded of because it
+     * answered nothing — one reminder per caller turn.
+     */
+    protected ?int $providerAnswerStallRemindedForCallerTurnAtUnixMs = null;
+
+    /** @var bool The event channel was re-attached once after it broke or stalled — a second loss ends the call. */
+    protected bool $sidebandReconnectAttempted = false;
+
+    /** @var bool A re-attach after a lost event channel is under way: a failed connect ends the call, it does not throw. */
+    protected bool $sidebandReconnecting = false;
+
+    /**
+     * @var array<string, int> Event types received since the last memory line of the voice log, with their counts —
+     * logged once a minute, so a log shows whether the provider still sent anything (usage, reflected audio).
+     */
+    protected array $receivedEventTypeCounts = [];
 
     /** @var int|null Unix time the pending delegated task was started (or re-driven) — the lost-task clock. */
     protected ?int $pendingAgentTaskStartedAtUnixTime = null;
@@ -598,6 +669,13 @@ class AgentLiveVoiceSessionsService extends Service
         $this->progressCommentarySentAtSessionMs = null;
         $this->speechSilenceNudgeSent = false;
         $this->speechSilenceNudgeCount = 0;
+        $this->lastCallerAudioAtUnixTime = null;
+        $this->lastCallerTranscriptAtUnixMs = null;
+        $this->lastDelegationAtUnixMs = null;
+        $this->providerAnswerStallRemindedForCallerTurnAtUnixMs = null;
+        $this->sidebandReconnectAttempted = false;
+        $this->sidebandReconnecting = false;
+        $this->receivedEventTypeCounts = [];
         $this->pendingAgentTaskStartedAtUnixTime = null;
         $this->pendingAgentTaskRedriven = false;
         $this->foreignTurnObservedRunning = false;
@@ -772,6 +850,20 @@ class AgentLiveVoiceSessionsService extends Service
         if ($this->attachedAgentVoiceCall === null) {
             return;
         }
+        if ($this->sidebandReconnecting) {
+            // The provider replays the last seconds of the session on attach: what was said meanwhile is not lost
+            // beyond them, and the answer-stall reminder covers a caller request that got no answer.
+            $this->sidebandReconnecting = false;
+            $this->appendToVoiceLog(
+                "LIVE {$this->attachedAgentVoiceCall->providerCallId} sideband re-attached after the lost connection"
+            );
+            $this->bufferTraceEvent(
+                $this->attachedAgentVoiceCall,
+                AIConversationTraceEvent::SOURCE_VOICE_WORKER,
+                static::TRACE_EVENT_TYPE_PROVIDER_RECONNECTED,
+                'event channel re-attached after the lost connection'
+            );
+        }
         $this->runAttachedSideband($this->attachedAgentVoiceCall, $webSocketConnection);
     }
 
@@ -793,6 +885,17 @@ class AgentLiveVoiceSessionsService extends Service
                 . ' — retrying'
             );
             Loop::get()->addTimer(1.0, [$this, 'connectToSideband']);
+
+            return;
+        }
+        if ($this->sidebandReconnecting && $this->attachedAgentVoiceCall !== null) {
+            // The call ran and lost its channel: a failed re-attach ends it as a lost connection. No connect failure
+            // is kept — the call is over, Messenger has nothing to retry.
+            $this->sidebandReconnecting = false;
+            $this->endCallWithLostProviderConnection(
+                $this->attachedAgentVoiceCall,
+                're-attach failed: ' . $webSocketConnectThrowable->getMessage()
+            );
 
             return;
         }
@@ -997,7 +1100,10 @@ class AgentLiveVoiceSessionsService extends Service
 
     /**
      * The sideband closed. That does NOT end the device's session — the provider is asked to hang up, so a call
-     * nobody books any more does not keep billing. Public only because the socket calls it.
+     * nobody books any more does not keep billing. A close nobody asked for (the call is not finished, the provider
+     * sent no `session.closed`, the close is not a normal one: {@see isLostSidebandClose()}) is a LOST connection, not
+     * a completed call: the worker re-attaches once ({@see recoverLostSideband()}). Public only because the socket
+     * calls it.
      */
     public function finishCallAfterSidebandClosed(mixed $closeCode = null): void
     {
@@ -1008,8 +1114,126 @@ class AgentLiveVoiceSessionsService extends Service
             "LIVE {$this->attachedAgentVoiceCall->providerCallId} sideband closed (code "
             . ($closeCode ?? '?') . ')'
         );
+        if ($this->isLostSidebandClose($closeCode)) {
+            $this->bufferTraceEvent(
+                $this->attachedAgentVoiceCall,
+                AIConversationTraceEvent::SOURCE_VOICE_WORKER,
+                static::TRACE_EVENT_TYPE_PROVIDER_SIDEBAND_CLOSED,
+                'event channel closed without the provider ending the session (code ' . ($closeCode ?? '?') . ')',
+                payload: ['closeCode' => is_scalar($closeCode) ? $closeCode : null]
+            );
+            $this->recoverLostSideband($this->attachedAgentVoiceCall, 'closed with code ' . ($closeCode ?? '?'));
+
+            return;
+        }
         $this->hangUpSessionBestEffort($this->attachedAgentVoiceCall);
         $this->finishCall($this->attachedAgentVoiceCall, AgentVoiceCall::END_REASON_COMPLETED);
+        $this->flushTraceEvents();
+        $this->stopEventLoopOfTheCall();
+    }
+
+    /**
+     * Whether a close of the sideband means the connection was LOST: the call is not finished (no `session.closed`, no
+     * hang-up of the worker) and the close is not the normal closure 1000 the provider sends with the end of a session.
+     * 1006 (no close frame: the TCP connection died), 1001 (going away), 1011 (server error) and a missing code are lost.
+     */
+    protected function isLostSidebandClose(mixed $closeCode): bool
+    {
+        if ($this->callFinished) {
+            return false;
+        }
+
+        return !is_numeric($closeCode) || (int)$closeCode !== 1000;
+    }
+
+    /**
+     * The event channel of a running call broke or stalled. A call ended meanwhile from outside (the owner's hang-up
+     * route) is finished with its stored reason. Otherwise the worker re-attaches ONCE — the session may live on at the
+     * provider, the device's media leg does not pass the worker — and a channel that is lost again, or a re-attach that
+     * fails, ends the call as {@see AgentVoiceCall::END_REASON_PROVIDER_CONNECTION_LOST}.
+     */
+    protected function recoverLostSideband(AgentVoiceCall $agentVoiceCall, string $lossDescription): void
+    {
+        if ($this->callFinished) {
+            return;
+        }
+        $freshAgentVoiceCall = $this->getAgentVoiceCallStoreService()->findCall((int)$agentVoiceCall->id);
+        if ($freshAgentVoiceCall !== null && $freshAgentVoiceCall->endedAt !== null) {
+            // ended by the route that hangs up: the channel went with the session — finished with the stored reason
+            $this->finishCall($agentVoiceCall, AgentVoiceCall::END_REASON_COMPLETED);
+            $this->flushTraceEvents();
+            $this->stopEventLoopOfTheCall();
+
+            return;
+        }
+        if ($this->sidebandReconnectAttempted || $this->sidebandWebSocketConnector === null) {
+            $this->endCallWithLostProviderConnection($agentVoiceCall, $lossDescription . ' after the re-attach');
+
+            return;
+        }
+        $this->sidebandReconnectAttempted = true;
+        $this->sidebandReconnecting = true;
+        $this->appendToVoiceLog(
+            "LIVE {$agentVoiceCall->providerCallId} connection to the provider lost ({$lossDescription}) — re-attaching once"
+        );
+        $this->bufferTraceEvent(
+            $agentVoiceCall,
+            AIConversationTraceEvent::SOURCE_VOICE_WORKER,
+            static::TRACE_EVENT_TYPE_PROVIDER_RECONNECTING,
+            'connection to the provider lost (' . $lossDescription . ') — re-attaching once'
+        );
+        $this->flushTraceEvents();
+        $this->detachLostSideband();
+        // one attempt: a re-attach that fails ends the call ({@see retryOrGiveUpSidebandConnect()})
+        $this->sidebandConnectAttemptCount = static::SIDEBAND_CONNECT_ATTEMPTS - 1;
+        Loop::get()->addTimer(1.0, [$this, 'connectToSideband']);
+    }
+
+    /**
+     * Takes the lost socket off the call: its handlers (its close event must not end the call), the fast check's and the
+     * watcher's timers — {@see runAttachedSideband()} adds them again for the re-attached channel. Never throws.
+     */
+    protected function detachLostSideband(): void
+    {
+        $this->cancelGoodbyeAndTaskOutcomeTimer();
+        try {
+            if ($this->watcherTimer !== null) {
+                Loop::get()->cancelTimer($this->watcherTimer);
+            }
+            if ($this->sidebandWebSocketConnection !== null) {
+                $this->sidebandWebSocketConnection->removeAllListeners();
+                $this->sidebandWebSocketConnection->close();
+            }
+        } catch (Throwable) {
+            // a socket that is already gone has nothing left to release
+        } finally {
+            $this->watcherTimer = null;
+            $this->sidebandWebSocketConnection = null;
+        }
+    }
+
+    /**
+     * The connection to the provider is lost for good: the session is hung up (best effort — it may be gone), the call
+     * ends as {@see AgentVoiceCall::END_REASON_PROVIDER_CONNECTION_LOST}, which the device and the admin show as such, and
+     * the loop stops.
+     */
+    protected function endCallWithLostProviderConnection(AgentVoiceCall $agentVoiceCall, string $lossDescription): void
+    {
+        if ($this->callFinished) {
+            return;
+        }
+        $this->appendToVoiceLog(
+            "LIVE {$agentVoiceCall->providerCallId} connection to the provider lost for good ({$lossDescription}) — ending the call"
+        );
+        $this->bufferTraceEvent(
+            $agentVoiceCall,
+            AIConversationTraceEvent::SOURCE_VOICE_WORKER,
+            static::TRACE_EVENT_TYPE_PROVIDER_CONNECTION_LOST,
+            'connection to the provider lost for good (' . $lossDescription . ')'
+        );
+        $this->detachLostSideband();
+        $this->hangUpSessionBestEffort($agentVoiceCall);
+        $this->finishCall($agentVoiceCall, AgentVoiceCall::END_REASON_PROVIDER_CONNECTION_LOST);
         $this->flushTraceEvents();
         $this->stopEventLoopOfTheCall();
     }
@@ -1046,8 +1270,16 @@ class AgentLiveVoiceSessionsService extends Service
             return;
         }
         $sessionEventType = (string)($sessionEvent['type'] ?? '');
+        $this->countReceivedEventType($sessionEventType);
         $this->logLiveSessionTraffic($agentVoiceCall, 'received', $sessionEventType, $rawSessionEvent);
         $this->bufferReceivedProviderEvent($agentVoiceCall, $sessionEventType, $sessionEvent);
+        if ($sessionEventType === 'session.input_audio.append' && $this->isCallerAudioAudible($sessionEvent)) {
+            // the caller's microphone, reflected to the sideband: sound above the level means the caller talks
+            $this->lastCallerAudioAtUnixTime = time();
+        } elseif ($sessionEventType === 'session.resumed') {
+            // speech woke the model's inference: the caller talks
+            $this->lastCallerAudioAtUnixTime = time();
+        }
 
         switch ($sessionEventType) {
             case 'error':
@@ -1119,6 +1351,7 @@ class AgentLiveVoiceSessionsService extends Service
                 return;
 
             case 'session.delegation.created':
+                $this->lastDelegationAtUnixMs = AIConversationTraceEvent::nowUnixMs();
                 if ($this->answerDelegationWithoutTheAgent($agentVoiceCall, $webSocketConnection, $sessionEvent)) {
                     return;
                 }
@@ -1154,6 +1387,25 @@ class AgentLiveVoiceSessionsService extends Service
                 . round(memory_get_usage(true) / 1048576) . ' MB (peak '
                 . round(memory_get_peak_usage(true) / 1048576) . ' MB) after ' . ($this->ticksSinceAttached * static::WATCHER_TICK_SECONDS) . 's'
             );
+            $this->logReceivedEventTypeCounts($agentVoiceCall);
+        }
+
+        if ($this->isSidebandStalled()) {
+            $stalledSeconds = time() - (int)$this->lastSessionEventReceivedAtUnixTime;
+            $this->appendToVoiceLog(
+                "LIVE {$agentVoiceCall->providerCallId} sideband stalled — no event for {$stalledSeconds}s although the"
+                . ' provider reports usage regularly'
+            );
+            $this->bufferTraceEvent(
+                $agentVoiceCall,
+                AIConversationTraceEvent::SOURCE_VOICE_WORKER,
+                static::TRACE_EVENT_TYPE_PROVIDER_SIDEBAND_STALLED,
+                "event channel stalled: no event for {$stalledSeconds}s",
+                payload: ['silentSeconds' => $stalledSeconds]
+            );
+            $this->recoverLostSideband($agentVoiceCall, "stalled for {$stalledSeconds}s");
+
+            return;
         }
 
         if ($this->lastSessionEventReceivedAtUnixTime !== null
@@ -1212,6 +1464,7 @@ class AgentLiveVoiceSessionsService extends Service
         if ($this->endCallWhenItIsRefused($agentVoiceCall, $webSocketConnection)) {
             return;
         }
+        $this->remindTheModelWhenTheCallerGetsNoAnswer($agentVoiceCall, $webSocketConnection);
         if ($this->endCallWhenNobodySpeaks($agentVoiceCall, $webSocketConnection)) {
             return;
         }
@@ -1286,6 +1539,10 @@ class AgentLiveVoiceSessionsService extends Service
         $this->speechSilenceNudgeSent = false;
         if ($role === AIConversationMessage::ROLE_USER) {
             $this->callerAnswerAwaitedSinceUnixTime = null;
+            if (trim($fragmentText) !== '') {
+                // a caller turn that awaits an answer of the voice model ({@see remindTheModelWhenTheCallerGetsNoAnswer()})
+                $this->lastCallerTranscriptAtUnixMs = $this->lastSpeechAtUnixMs;
+            }
         }
         $completedSentences = $this->liveTranscriptAssembler->appendFragment(
             $role,
@@ -2343,7 +2600,22 @@ class AgentLiveVoiceSessionsService extends Service
         if ($this->isSpeechSilenceGuardSuspendedByTheApplication()) {
             return false;
         }
-        $silentSeconds = time() - $this->lastSpeechAtUnixTime;
+        // the caller's audible microphone counts as speech: a caller who talks is never "silent" because the captions lag
+        $silentSeconds = time() - max($this->lastSpeechAtUnixTime, $this->lastCallerAudioAtUnixTime ?? 0);
+        if ($this->isCallerAwaitingAnAnswer()) {
+            // The caller spoke last and the voice model has said nothing since: the silence is the model's, not the
+            // caller's — never "are you still there". The model was reminded ({@see remindTheModelWhenTheCallerGetsNoAnswer()});
+            // a model still silent at the hang-up time has stalled: the call ends without a goodbye nobody would speak.
+            if ($silentSeconds >= AgentVoiceConfiguration::current()->speechSilentHangUpSeconds
+                && $this->providerAnswerStallRemindedForCallerTurnAtUnixMs === $this->lastCallerTranscriptAtUnixMs
+            ) {
+                $this->endCallWithUnresponsiveProvider($agentVoiceCall, $webSocketConnection, $silentSeconds);
+
+                return true;
+            }
+
+            return false;
+        }
         if ($this->callerAnswerAwaitedSinceUnixTime !== null && !$this->unansweredQuestionReasked
             && $this->pendingAgentTaskAfterMessageIndex === null
             && (time() - $this->callerAnswerAwaitedSinceUnixTime) >= static::UNANSWERED_QUESTION_REASK_SECONDS
@@ -2408,6 +2680,160 @@ class AgentLiveVoiceSessionsService extends Service
         }
 
         return false;
+    }
+
+    /**
+     * Whether the caller spoke last and the voice model has answered nothing since: no word of its own and no
+     * delegation after the caller's last caption, no task of the agent running or queued, no goodbye under way.
+     */
+    protected function isCallerAwaitingAnAnswer(): bool
+    {
+        if ($this->lastCallerTranscriptAtUnixMs === null || $this->callFinished || $this->farewellHangUpArmed
+            || $this->requestedGoodbyeHangUp !== null || $this->pendingAgentTaskAfterMessageIndex !== null
+            || $this->queuedDelegation !== null
+        ) {
+            return false;
+        }
+        if ($this->lastAgentSpeechAtUnixMs !== null && $this->lastAgentSpeechAtUnixMs >= $this->lastCallerTranscriptAtUnixMs) {
+            return false;
+        }
+
+        return $this->lastDelegationAtUnixMs === null || $this->lastDelegationAtUnixMs < $this->lastCallerTranscriptAtUnixMs;
+    }
+
+    /**
+     * The provider stall of a running session: the caller spoke, then stopped (caption and audible microphone), and the
+     * voice model answered nothing for `limits.providerAnswerStallSeconds` — no word, no delegation. Traced, logged, and
+     * the model is reminded ONCE per caller turn to answer, or to say it did not catch the request and ask for a repeat
+     * ({@see AgentVoiceSessionContextsService::buildProviderAnswerStalledInstruction()}). The caller hears that instead of
+     * an "are you still there".
+     */
+    protected function remindTheModelWhenTheCallerGetsNoAnswer(AgentVoiceCall $agentVoiceCall, WebSocket $webSocketConnection): void
+    {
+        if (!$this->isCallerAwaitingAnAnswer()
+            || $this->providerAnswerStallRemindedForCallerTurnAtUnixMs === $this->lastCallerTranscriptAtUnixMs
+            || $this->isSpeechSilenceGuardSuspendedByTheApplication()
+        ) {
+            return;
+        }
+        $callerQuietSinceUnixMs = max((int)$this->lastCallerTranscriptAtUnixMs, ($this->lastCallerAudioAtUnixTime ?? 0) * 1000);
+        $unansweredMilliseconds = AIConversationTraceEvent::nowUnixMs() - $callerQuietSinceUnixMs;
+        if ($unansweredMilliseconds < AgentVoiceConfiguration::current()->providerAnswerStallSeconds * 1000) {
+            return;
+        }
+        $this->providerAnswerStallRemindedForCallerTurnAtUnixMs = $this->lastCallerTranscriptAtUnixMs;
+        $unansweredSeconds = intdiv($unansweredMilliseconds, 1000);
+        $lastEventSecondsAgo = $this->lastSessionEventReceivedAtUnixTime !== null ? time() - $this->lastSessionEventReceivedAtUnixTime : null;
+        $this->appendToVoiceLog(
+            "LIVE {$agentVoiceCall->providerCallId} the caller got no answer for {$unansweredSeconds}s (last provider event "
+            . ($lastEventSecondsAgo ?? '?') . 's ago) — reminding the model once'
+        );
+        $this->bufferTraceEvent(
+            $agentVoiceCall,
+            AIConversationTraceEvent::SOURCE_VOICE_WORKER,
+            static::TRACE_EVENT_TYPE_PROVIDER_ANSWER_STALLED,
+            "the voice model answered the caller nothing for {$unansweredSeconds}s — reminded once",
+            payload: ['unansweredSeconds' => $unansweredSeconds, 'lastProviderEventSecondsAgo' => $lastEventSecondsAgo]
+        );
+        $this->sendLiveClientEvent($agentVoiceCall, $webSocketConnection, [
+            'type' => 'session.instructions.append',
+            'delegation_id' => null,
+            'content' => $this->buildProviderAnswerStalledInstruction($agentVoiceCall),
+        ]);
+    }
+
+    /** What the voice model is told when the caller got no answer: answer now, or ask for a repeat. */
+    protected function buildProviderAnswerStalledInstruction(AgentVoiceCall $agentVoiceCall): string
+    {
+        return $this->voiceSessionContextsService()->buildProviderAnswerStalledInstruction($agentVoiceCall);
+    }
+
+    /**
+     * The voice model stayed silent after the caller spoke and after the reminder, until the hang-up time of the line:
+     * the provider has stalled. No goodbye (nobody would speak it): the session is hung up and the call ends as
+     * {@see AgentVoiceCall::END_REASON_PROVIDER_STALLED}, which the device and the admin show as such.
+     */
+    protected function endCallWithUnresponsiveProvider(AgentVoiceCall $agentVoiceCall, WebSocket $webSocketConnection, int $silentSeconds): void
+    {
+        $this->appendToVoiceLog(
+            "LIVE {$agentVoiceCall->providerCallId} the voice model answered the caller nothing for {$silentSeconds}s"
+            . ' despite the reminder — hanging up'
+        );
+        $this->bufferTraceEvent(
+            $agentVoiceCall,
+            AIConversationTraceEvent::SOURCE_VOICE_WORKER,
+            static::TRACE_EVENT_TYPE_PROVIDER_UNRESPONSIVE,
+            "the voice model answered the caller nothing for {$silentSeconds}s despite the reminder",
+            payload: ['silentSeconds' => $silentSeconds]
+        );
+        $this->hangUpSessionBestEffort($agentVoiceCall, $webSocketConnection);
+        $this->finishCall($agentVoiceCall, AgentVoiceCall::END_REASON_PROVIDER_STALLED);
+        $this->flushTraceEvents();
+        $this->stopEventLoopOfTheCall();
+    }
+
+    /**
+     * Whether the event channel stalled: the provider reported usage before (GPT-Live does every 15 s, speech or not, so
+     * its silence is no quiet line) and nothing at all came for `limits.sidebandStallSeconds`. A provider that never
+     * reported usage is left to `limits.sessionSilentSeconds`.
+     */
+    protected function isSidebandStalled(): bool
+    {
+        return $this->usageEventReceived && !$this->callFinished && $this->lastSessionEventReceivedAtUnixTime !== null
+            && (time() - $this->lastSessionEventReceivedAtUnixTime) > AgentVoiceConfiguration::current()->sidebandStallSeconds;
+    }
+
+    /**
+     * Whether a reflected input-audio chunk (`session.input_audio.append`, base64 mono PCM16LE) carries audible sound:
+     * the mean absolute value of every {@see CALLER_AUDIO_LEVEL_SAMPLE_STRIDE}-th sample reaches
+     * {@see CALLER_AUDIO_AUDIBLE_MEAN_AMPLITUDE}. The audio is measured in memory only, never logged or stored.
+     *
+     * @param array<string, mixed> $sessionEvent
+     */
+    protected function isCallerAudioAudible(array $sessionEvent): bool
+    {
+        $encodedAudio = $sessionEvent['audio'] ?? null;
+        if (!is_string($encodedAudio) || $encodedAudio === '') {
+            return false;
+        }
+        $pcmBytes = base64_decode($encodedAudio, true);
+        if ($pcmBytes === false || strlen($pcmBytes) < 2) {
+            return false;
+        }
+        $sampleCount = intdiv(strlen($pcmBytes), 2);
+        $amplitudeSum = 0;
+        $readSamples = 0;
+        for ($sampleIndex = 0; $sampleIndex < $sampleCount; $sampleIndex += static::CALLER_AUDIO_LEVEL_SAMPLE_STRIDE) {
+            $sampleValue = ord($pcmBytes[2 * $sampleIndex]) | (ord($pcmBytes[2 * $sampleIndex + 1]) << 8);
+            $amplitudeSum += abs($sampleValue >= 0x8000 ? $sampleValue - 0x10000 : $sampleValue);
+            $readSamples++;
+        }
+
+        return $readSamples > 0 && intdiv($amplitudeSum, $readSamples) >= static::CALLER_AUDIO_AUDIBLE_MEAN_AMPLITUDE;
+    }
+
+    /** Counts one received event by its type for the minute line of the voice log ({@see logReceivedEventTypeCounts()}). */
+    protected function countReceivedEventType(string $sessionEventType): void
+    {
+        $countedType = $sessionEventType !== '' ? $sessionEventType : '(untyped)';
+        $this->receivedEventTypeCounts[$countedType] = ($this->receivedEventTypeCounts[$countedType] ?? 0) + 1;
+    }
+
+    /**
+     * One line of the voice log with the event types received since the last such line and their counts — what the
+     * provider still sent (usage reports, reflected audio, captions); `none` for a channel that sent nothing.
+     */
+    protected function logReceivedEventTypeCounts(AgentVoiceCall $agentVoiceCall): void
+    {
+        $countParts = [];
+        foreach ($this->receivedEventTypeCounts as $eventType => $eventCount) {
+            $countParts[] = $eventType . '=' . $eventCount;
+        }
+        $this->receivedEventTypeCounts = [];
+        $this->appendToVoiceLog(
+            "LIVE {$agentVoiceCall->providerCallId} received events since the last line: "
+            . ($countParts !== [] ? implode(', ', $countParts) : 'none')
+        );
     }
 
     /**

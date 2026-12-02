@@ -282,7 +282,7 @@ class OpenAILiveVoiceProviderAdapterPayloadTest extends AgentVoiceUnitTestCase
         return [
             'the owner hung up' => ['remote_hangup', AgentVoiceCall::END_REASON_COMPLETED],
             'a hang-up was requested' => ['close_requested', AgentVoiceCall::END_REASON_COMPLETED],
-            'the client dropped its connection' => ['connection_lost', AgentVoiceCall::END_REASON_COMPLETED],
+            'the client lost its connection: no hang-up, no completed call' => ['connection_lost', AgentVoiceCall::END_REASON_PROVIDER_CONNECTION_LOST],
             'the session ran out of time' => ['expired', AgentVoiceCall::END_REASON_LIMIT_REACHED],
             'an undocumented reason' => ['content_filter', AgentVoiceCall::END_REASON_FAILED],
             'an empty reason' => ['', AgentVoiceCall::END_REASON_FAILED],

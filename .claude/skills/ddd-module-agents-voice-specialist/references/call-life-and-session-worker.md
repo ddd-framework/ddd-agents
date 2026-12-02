@@ -10,7 +10,7 @@ ends · stale calls · the gated part · trace events · tests.
 A call is the entity `AgentVoiceCall`: whose it is, the conversation it runs on, the provider's session, the
 direction (`INBOUND`: the owner called the agent; `OUTBOUND`: the agent rang the owner), ringing until, answered at,
 ended at, the end reason (`COMPLETED`, `ENDED_BY_AGENT`, `LIMIT_REACHED`, `FAILED`, `NOT_ANSWERED`, `DECLINED`,
-`EXPIRED`, `CANCELED`), the task the agent was given and the booked seconds. Its state (`RINGING`, `IN_PROGRESS`,
+`EXPIRED`, `CANCELED`, `PROVIDER_CONNECTION_LOST`, `PROVIDER_STALLED`), the task the agent was given and the booked seconds. Its state (`RINGING`, `IN_PROGRESS`,
 `ENDED`) is derived (`getCallStateAt()`). A call has no agent space of its own: its space is the space of its
 conversation, and a call is read under the read rights of its conversation.
 
@@ -69,7 +69,30 @@ instructions append-only. The worker:
   closed; two equal sentences are two) and writes them as conversation rows;
 - books the billed seconds;
 - asks every `limits.admissionRecheckSeconds` whether the call may go on;
-- rescues a silent opening (below).
+- rescues a silent opening (below);
+- tells a lost provider connection and a model that does not answer from a quiet line (below).
+
+### A lost connection, a model that does not answer
+
+GPT-Live reports usage on the event channel every 15 s, speech or not. A close of the channel without the provider's
+`session.closed` (code 1006: the TCP connection died; 1001, 1011, no code) while the call runs, or a channel that sent
+nothing for `limits.sidebandStallSeconds` (40) after the provider reported usage, is a LOST connection
+(`isLostSidebandClose()`, `isSidebandStalled()`): `recoverLostSideband()` re-attaches ONCE (the provider replays the
+last 3 s on attach); a second loss or a failed re-attach ends the call as `PROVIDER_CONNECTION_LOST`
+(`endCallWithLostProviderConnection()`), never as `COMPLETED`, and the attach does not throw (nothing for Messenger to
+retry). A call the owner's hang-up route ended meanwhile keeps its stored end. Trace events
+`provider.sideband_closed`, `provider.sideband_stalled`, `provider.reconnecting`, `provider.reconnected`,
+`provider.connection_lost` (constants `TRACE_EVENT_TYPE_PROVIDER_*` of the worker).
+
+When the caller spoke last and the model said nothing and delegated nothing since (`isCallerAwaitingAnAnswer()`), the
+silence is the model's: the speech-silence guard never asks "are you still there"; after
+`limits.providerAnswerStallSeconds` (20) of quiet caller the model is reminded once per caller turn
+(`remindTheModelWhenTheCallerGetsNoAnswer()`, prompt `AI.Voice.ProviderAnswerStalled`, trace
+`provider.answer_stalled`); a model still silent at `limits.speechSilentHangUpSeconds` is hung up without a goodbye as
+`PROVIDER_STALLED` (trace `provider.unresponsive`). The caller's microphone counts as speech for the guard: a reflected
+`session.input_audio.append` chunk above `CALLER_AUDIO_AUDIBLE_MEAN_AMPLITUDE` (only its level is measured, the audio
+is never logged or traced) or a `session.resumed`. The voice log carries a line a minute with the event types received
+(`logReceivedEventTypeCounts()`), so a log shows whether the provider still sent anything.
 
 ### A silent opening
 
@@ -138,10 +161,12 @@ usage scope, the usage envelope and the prompt are methods of the admission serv
 | Cause | What the worker does | End reason |
 |---|---|---|
 | the owner hung up (the route `hangUp`) | the route ends the call | `COMPLETED`; `FAILED` when the client reports that its media connection failed |
-| the provider closed the session | ends the call with the adapter's reading of the close reason (`mapSessionCloseReasonToEndReason()`) | `COMPLETED` for a hang-up or a lost connection, `LIMIT_REACHED` for a session the provider let expire, else `FAILED` |
+| the provider closed the session | ends the call with the adapter's reading of the close reason (`mapSessionCloseReasonToEndReason()`) | `COMPLETED` for a hang-up, `PROVIDER_CONNECTION_LOST` for `connection_lost`, `LIMIT_REACHED` for a session the provider let expire, else `FAILED` |
+| the event channel closed without `session.closed`, or stalled for `limits.sidebandStallSeconds` | re-attaches once; lost again or the re-attach fails: hangs up and ends the call | `PROVIDER_CONNECTION_LOST` |
+| the caller spoke, the model answered nothing despite the reminder until `limits.speechSilentHangUpSeconds` | hangs up without a goodbye | `PROVIDER_STALLED` |
 | the agent ended it (the tool `endVoiceCall`, or a goodbye of the agent) | lets the model say its sentence, then hangs up | `ENDED_BY_AGENT` |
 | the admission refused the running call | one short goodbye (a used-up budget or daily limit is named; any other refusal, also the longest length, without a reason), then the end | the refusal's, `LIMIT_REACHED` for the shipped ones |
-| nobody spoke for `limits.speechSilentNudgeSeconds` | the model asks once; after `limits.speechSilentHangUpSeconds` a short goodbye, then the end | `COMPLETED` |
+| nobody spoke for `limits.speechSilentNudgeSeconds` (the caller's audible microphone counts as speech; a caller who awaits an answer is never asked) | the model asks once; after `limits.speechSilentHangUpSeconds` a short goodbye, then the end | `COMPLETED` |
 | no event from the provider for `limits.sessionSilentSeconds`, or the session is gone when the worker attaches | hangs up and ends the call | `FAILED` |
 | the worker of a running call is gone for good | the stale-call sweep (below) | `reaped_stale` (`AgentVoiceCallsService::END_REASON_REAPED_STALE`) |
 | the provider did not create the session at `open` | the route ends the call | `FAILED` |
@@ -213,6 +238,9 @@ every field (`AgentVoiceValueObjectAssertionsTrait`).
 | a ring while only a polling client is open | `AgentVoiceCallStartsServiceStartRingOfAPollingClientTest`, `AgentVoiceRingReachabilityTest` |
 | a completed sentence the worker's hook keeps out of the conversation | `AgentLiveVoiceSessionSentenceHoldTest` |
 | the rescue of a silent opening (ticks, forms, when none is sent) | `AgentLiveVoiceSessionOpeningRequestTest` |
+| a lost or stalled event channel, the one re-attach | `AgentLiveVoiceSessionConnectionTest` |
+| the reminder of a model that did not answer, the caller's microphone as speech | `AgentLiveVoiceSessionStopsTest` |
+| the cut of an oversized trace payload | `AIConversationTraceEventPayloadTest` |
 | the voice namespaces of the module | `AgentsModuleVoiceNamespacesTest` |
 | an installation without the WebSocket library | `tests/Kernel/VoiceWithoutSessionWorkerLibraryTest.php` |
 | the sweep of the reap command | `tests/Symfony/Commands/Agents/AgentReapStaleVoiceCallsSweepTest.php`, `AgentReapStaleVoiceCallsSweepRightsTest` |

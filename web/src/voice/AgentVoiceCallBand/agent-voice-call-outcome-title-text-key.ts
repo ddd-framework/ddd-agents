@@ -1,14 +1,21 @@
 import {
   AGENT_VOICE_CALL_END_REASON_ENDED_BY_AGENT,
   AGENT_VOICE_CALL_END_REASON_LIMIT_REACHED,
+  AGENT_VOICE_CALL_END_REASON_PROVIDER_CONNECTION_LOST,
+  AGENT_VOICE_CALL_END_REASON_PROVIDER_STALLED,
 } from "../call/agent-voice-call-end-reasons";
 import type { AgentVoiceCallSnapshot } from "../call/agent-voice-call-store";
 import { textKey } from "../../provider/text-key";
 
-/** An ended voice chat that was connected: who or what ended it (the call's end reason, when the server ended it). */
+/**
+ * An ended voice chat that was connected: who or what ended it (the call's end reason, when the server ended it). A lost
+ * connection to the voice provider and a voice model that stopped answering are said as such, never as an ended chat.
+ */
 export const endedAgentVoiceCallTitleTextKey = (call: Pick<AgentVoiceCallSnapshot, "endReason">): string => {
   if (call.endReason === AGENT_VOICE_CALL_END_REASON_ENDED_BY_AGENT) return textKey("%agentName% ended the voice chat");
   if (call.endReason === AGENT_VOICE_CALL_END_REASON_LIMIT_REACHED) return textKey("Voice chat limit reached");
+  if (call.endReason === AGENT_VOICE_CALL_END_REASON_PROVIDER_CONNECTION_LOST) return textKey("Connection to %agentName% lost");
+  if (call.endReason === AGENT_VOICE_CALL_END_REASON_PROVIDER_STALLED) return textKey("%agentName% stopped answering");
   return textKey("Voice chat ended");
 };
 

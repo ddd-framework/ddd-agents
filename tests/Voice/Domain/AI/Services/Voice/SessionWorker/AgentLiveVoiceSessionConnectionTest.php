@@ -7,6 +7,9 @@ namespace DDD\Tests\Agents\Voice\Domain\AI\Services\Voice\SessionWorker;
 use DDD\Domain\AI\Entities\Conversations\TraceEvents\AIConversationTraceEvent;
 use DDD\Domain\AI\Entities\Voice\Calls\AgentVoiceCall;
 use DDD\Domain\AI\Exceptions\Voice\LiveSessionGoneException;
+use DDD\Domain\AI\Services\Voice\SessionWorker\AgentLiveVoiceSessionsService;
+use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Tests\Agents\Voice\Support\AgentVoiceCallFixtures;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use LogicException;
 use RuntimeException;
@@ -15,7 +18,9 @@ use RuntimeException;
  * The sideband connection: three connect attempts one second apart, then the call ends FAILED and the attach throws
  * (so Messenger retries visibly); a session the provider reports as gone is not tried again and ends with
  * {@see LiveSessionGoneException}; an opened sideband gets the fast check, the watcher and the two socket handlers; a
- * close of the socket, the provider's `session.closed` and a silent sideband end the call.
+ * normal close of the socket, the provider's `session.closed` and a silent sideband end the call; a LOST socket (a close
+ * without `session.closed`, e.g. 1006) or a stalled one is re-attached once, then the call ends as
+ * {@see AgentVoiceCall::END_REASON_PROVIDER_CONNECTION_LOST} — never as a completed call.
  *
  * The connect itself is the WebSocket client's real connector ({@see \DDD\Domain\AI\Services\Voice\SessionWorker\AgentLiveVoiceSessionsService::buildSidebandWebSocketConnector()}
  * is not replaced): the scripted adapter gives an address the client refuses at once, without a network. A connect
@@ -150,7 +155,67 @@ class AgentLiveVoiceSessionConnectionTest extends AgentLiveVoiceSessionWorkerTes
         static::assertSame(AIConversationTraceEvent::SOURCE_VOICE_WORKER, $attachedEvents[0]->source);
     }
 
-    public function testAClosedSocketHangsUpAndEndsTheCallCompleted(): void
+    public function testANormalCloseOfTheSocketHangsUpAndEndsTheCallCompleted(): void
+    {
+        $worker = $this->buildWorkerWithConversation();
+        $worker->setWorkerState('usageEventReceived', true);
+        $worker->setWorkerState('attachedAgentVoiceCall', static::buildRunningCall());
+
+        $worker->finishCallAfterSidebandClosed(1000);
+
+        static::assertSame([static::PROVIDER_SESSION_ID], $worker->voiceProviderAdapter->hungUpProviderSessionIds);
+        static::assertSame([['callId' => static::CALL_ID, 'endReason' => AgentVoiceCall::END_REASON_COMPLETED]], $worker->agentVoiceCallsService->persistedCallEnds);
+        static::assertSame(['LIVE live_session_seven sideband closed (code 1000)'], $worker->findVoiceLogLinesContaining('sideband closed'));
+        static::assertSame([], static::findTraceEvents($worker, AgentLiveVoiceSessionsService::TRACE_EVENT_TYPE_PROVIDER_SIDEBAND_CLOSED));
+        static::assertSame(1, $this->scriptedEventLoop->stopCount);
+    }
+
+    /**
+     * The incident of call 32 (2026-12-02): the socket died with 1006 right after the silence guard wrote to it. A
+     * close without `session.closed` is a LOST connection — re-attached once, never a completed call.
+     */
+    public function testALostSocketIsReattachedOnceInsteadOfEndingTheCall(): void
+    {
+        $worker = $this->buildWorkerWithConversation();
+        $worker->setWorkerState('attachedAgentVoiceCall', static::buildRunningCall());
+        $worker->setWorkerState('sidebandWebSocketConnector', $worker->runWorkerStep('buildSidebandWebSocketConnector', $this->scriptedEventLoop));
+        $lostSidebandWebSocket = new RecordingSidebandWebSocket();
+        $worker->continueWithConnectedSideband($lostSidebandWebSocket);
+
+        $worker->finishCallAfterSidebandClosed(1006);
+
+        static::assertSame([], $worker->agentVoiceCallsService->persistedCallEnds, 'the call goes on');
+        static::assertSame([], $worker->voiceProviderAdapter->hungUpProviderSessionIds);
+        static::assertSame(0, $this->scriptedEventLoop->stopCount);
+        static::assertSame([1.0], $this->scriptedEventLoop->getWaitingOneShotTimerIntervals(), 'one re-attach a second later');
+        static::assertTrue($worker->getWorkerState('sidebandReconnecting'));
+        static::assertTrue($worker->getWorkerState('sidebandReconnectAttempted'));
+        static::assertSame(2, $worker->getWorkerState('sidebandConnectAttemptCount'), 'one attempt left');
+        static::assertNull($worker->getWorkerState('sidebandWebSocketConnection'));
+        static::assertNull($worker->getWorkerState('watcherTimer'));
+        static::assertSame(0, $lostSidebandWebSocket->countListeners('close'), 'the lost socket ends nothing any more');
+        static::assertSame(['LIVE live_session_seven connection to the provider lost (closed with code 1006) — re-attaching once'], $worker->findVoiceLogLinesContaining('connection to the provider lost'));
+        static::assertCount(1, static::findTraceEvents($worker, AgentLiveVoiceSessionsService::TRACE_EVENT_TYPE_PROVIDER_SIDEBAND_CLOSED));
+        static::assertCount(1, static::findTraceEvents($worker, AgentLiveVoiceSessionsService::TRACE_EVENT_TYPE_PROVIDER_RECONNECTING));
+
+        $reattachedSidebandWebSocket = new RecordingSidebandWebSocket();
+        $worker->continueWithConnectedSideband($reattachedSidebandWebSocket);
+
+        static::assertFalse($worker->getWorkerState('sidebandReconnecting'));
+        static::assertSame($reattachedSidebandWebSocket, $worker->getWorkerState('sidebandWebSocketConnection'));
+        static::assertSame(1, $reattachedSidebandWebSocket->countListeners('close'));
+        static::assertSame(['LIVE live_session_seven sideband re-attached after the lost connection'], $worker->findVoiceLogLinesContaining('re-attached'));
+        static::assertCount(1, static::findTraceEvents($worker, AgentLiveVoiceSessionsService::TRACE_EVENT_TYPE_PROVIDER_RECONNECTED));
+
+        $worker->finishCallAfterSidebandClosed(1006);
+
+        static::assertSame([['callId' => static::CALL_ID, 'endReason' => AgentVoiceCall::END_REASON_PROVIDER_CONNECTION_LOST]], $worker->agentVoiceCallsService->persistedCallEnds, 'lost twice: the call ends');
+        static::assertSame([static::PROVIDER_SESSION_ID], $worker->voiceProviderAdapter->hungUpProviderSessionIds);
+        static::assertCount(1, static::findTraceEvents($worker, AgentLiveVoiceSessionsService::TRACE_EVENT_TYPE_PROVIDER_CONNECTION_LOST));
+        static::assertSame(1, $this->scriptedEventLoop->stopCount);
+    }
+
+    public function testALostSocketWithoutAConnectorEndsTheCallAsAConnectionLost(): void
     {
         $worker = $this->buildWorkerWithConversation();
         $worker->setWorkerState('usageEventReceived', true);
@@ -159,8 +224,41 @@ class AgentLiveVoiceSessionConnectionTest extends AgentLiveVoiceSessionWorkerTes
         $worker->finishCallAfterSidebandClosed(1006);
 
         static::assertSame([static::PROVIDER_SESSION_ID], $worker->voiceProviderAdapter->hungUpProviderSessionIds);
-        static::assertSame([['callId' => static::CALL_ID, 'endReason' => AgentVoiceCall::END_REASON_COMPLETED]], $worker->agentVoiceCallsService->persistedCallEnds);
+        static::assertSame([['callId' => static::CALL_ID, 'endReason' => AgentVoiceCall::END_REASON_PROVIDER_CONNECTION_LOST]], $worker->agentVoiceCallsService->persistedCallEnds);
         static::assertSame(['LIVE live_session_seven sideband closed (code 1006)'], $worker->findVoiceLogLinesContaining('sideband closed'));
+        static::assertSame(1, $this->scriptedEventLoop->stopCount);
+    }
+
+    public function testAReattachThatFailsEndsTheCallAsAConnectionLostWithoutAThrow(): void
+    {
+        $worker = $this->buildWorkerWithConversation();
+        $worker->setWorkerState('attachedAgentVoiceCall', static::buildRunningCall());
+        $worker->setWorkerState('sidebandReconnecting', true);
+        $worker->setWorkerState('sidebandReconnectAttempted', true);
+        $worker->setWorkerState('sidebandConnectAttemptCount', 3);
+
+        $worker->retryOrGiveUpSidebandConnect(new RuntimeException('connection refused'));
+
+        static::assertNull($worker->getWorkerState('sidebandConnectFailure'), 'no connect failure: the attach must not throw for Messenger to retry an ended call');
+        static::assertFalse($worker->getWorkerState('sidebandReconnecting'));
+        static::assertSame([['callId' => static::CALL_ID, 'endReason' => AgentVoiceCall::END_REASON_PROVIDER_CONNECTION_LOST]], $worker->agentVoiceCallsService->persistedCallEnds);
+        static::assertSame(['LIVE live_session_seven connection to the provider lost for good (re-attach failed: connection refused) — ending the call'], $worker->findVoiceLogLinesContaining('lost for good'));
+        static::assertSame(1, $this->scriptedEventLoop->stopCount);
+    }
+
+    public function testALostSocketOfACallTheOwnerHungUpKeepsTheStoredEnd(): void
+    {
+        $worker = $this->buildWorkerWithConversation();
+        $worker->setWorkerState('attachedAgentVoiceCall', static::buildRunningCall());
+        $endedAgentVoiceCall = static::buildRunningCall();
+        $endedAgentVoiceCall->endedAt = DateTime::fromTimestamp(AgentVoiceCallFixtures::NOW_UNIX_TIME);
+        $endedAgentVoiceCall->endReason = AgentVoiceCall::END_REASON_COMPLETED;
+        $worker->agentVoiceCallStoreService->storedCallsById[static::CALL_ID] = $endedAgentVoiceCall;
+
+        $worker->finishCallAfterSidebandClosed(1006);
+
+        static::assertSame([], $worker->agentVoiceCallsService->persistedCallEnds, 'no second end stamp');
+        static::assertSame([], $this->scriptedEventLoop->getWaitingOneShotTimerIntervals(), 'no re-attach to a call that is over');
         static::assertSame(1, $this->scriptedEventLoop->stopCount);
     }
 
@@ -183,11 +281,11 @@ class AgentLiveVoiceSessionConnectionTest extends AgentLiveVoiceSessionWorkerTes
         static::assertSame(1, $this->scriptedEventLoop->stopCount);
     }
 
-    public function testASilentSidebandEndsTheCallFailed(): void
+    public function testASilentSidebandOfAProviderWithoutUsageReportsEndsTheCallFailed(): void
     {
         $this->declareAgentVoiceConfiguration(static::buildShippedAgentVoiceConfigurationWith(['limits' => ['sessionSilentSeconds' => 100]]));
         $worker = $this->buildWorkerWithConversation();
-        $worker->setWorkerState('usageEventReceived', true);
+        $worker->setWorkerState('usageEventReceived', false);
         $worker->setWorkerState('lastSessionEventReceivedAtUnixTime', time() - 101);
         $sidebandWebSocket = new RecordingSidebandWebSocket();
 
@@ -208,6 +306,55 @@ class AgentLiveVoiceSessionConnectionTest extends AgentLiveVoiceSessionWorkerTes
 
         $worker->runWatcherTickOn(static::buildRunningCall(), new RecordingSidebandWebSocket());
 
+        static::assertSame([], $worker->agentVoiceCallsService->persistedCallEnds);
+        static::assertSame(0, $this->scriptedEventLoop->stopCount);
+    }
+
+    /**
+     * Call 32: one usage report at 15 s, then nothing — no report at 30, 45, 60 s although GPT-Live reports every 15 s,
+     * speech or not. A provider that reported usage and then sends nothing for `sidebandStallSeconds` has a stalled
+     * channel: re-attached once (and without a connector, the call ends as a lost connection).
+     */
+    public function testAStalledSidebandOfAProviderThatReportsUsageIsTreatedAsALostConnection(): void
+    {
+        $worker = $this->buildWorkerWithConversation();
+        $worker->setWorkerState('usageEventReceived', true);
+        $worker->setWorkerState('lastSessionEventReceivedAtUnixTime', time() - 41);
+        $sidebandWebSocket = new RecordingSidebandWebSocket();
+
+        $worker->runWatcherTickOn(static::buildRunningCall(), $sidebandWebSocket);
+
+        static::assertSame(['LIVE live_session_seven sideband stalled — no event for 41s although the provider reports usage regularly'], $worker->findVoiceLogLinesContaining('sideband stalled'));
+        static::assertCount(1, static::findTraceEvents($worker, AgentLiveVoiceSessionsService::TRACE_EVENT_TYPE_PROVIDER_SIDEBAND_STALLED));
+        static::assertSame([['callId' => static::CALL_ID, 'endReason' => AgentVoiceCall::END_REASON_PROVIDER_CONNECTION_LOST]], $worker->agentVoiceCallsService->persistedCallEnds);
+        static::assertSame(1, $this->scriptedEventLoop->stopCount);
+    }
+
+    public function testAStalledSidebandWithAConnectorIsReattached(): void
+    {
+        $worker = $this->buildWorkerWithConversation();
+        $agentVoiceCall = static::buildRunningCall();
+        $worker->setWorkerState('attachedAgentVoiceCall', $agentVoiceCall);
+        $worker->setWorkerState('sidebandWebSocketConnector', $worker->runWorkerStep('buildSidebandWebSocketConnector', $this->scriptedEventLoop));
+        $worker->setWorkerState('usageEventReceived', true);
+        $worker->setWorkerState('lastSessionEventReceivedAtUnixTime', time() - 41);
+
+        $worker->runWatcherTickOn($agentVoiceCall, new RecordingSidebandWebSocket());
+
+        static::assertSame([], $worker->agentVoiceCallsService->persistedCallEnds);
+        static::assertSame([1.0], $this->scriptedEventLoop->getWaitingOneShotTimerIntervals());
+        static::assertSame(['LIVE live_session_seven connection to the provider lost (stalled for 41s) — re-attaching once'], $worker->findVoiceLogLinesContaining('connection to the provider lost'));
+    }
+
+    public function testASidebandQuietInsideTheStallLimitStays(): void
+    {
+        $worker = $this->buildWorkerWithConversation();
+        $worker->setWorkerState('usageEventReceived', true);
+        $worker->setWorkerState('lastSessionEventReceivedAtUnixTime', time() - 30);
+
+        $worker->runWatcherTickOn(static::buildRunningCall(), new RecordingSidebandWebSocket());
+
+        static::assertSame([], $worker->findVoiceLogLinesContaining('sideband stalled'));
         static::assertSame([], $worker->agentVoiceCallsService->persistedCallEnds);
         static::assertSame(0, $this->scriptedEventLoop->stopCount);
     }

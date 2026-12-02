@@ -10,9 +10,11 @@ import {
   CircleStop,
   CircleX,
   Gauge,
+  Hourglass,
   TimerOff,
   Undo2,
   UserRound,
+  WifiOff,
 } from "lucide-react";
 
 import { formatUiNumber, m } from "@mgamadeus/ddd-admin-ui/i18n";
@@ -99,6 +101,22 @@ export const AGENT_VOICE_CALL_END_REASON = defineStatusMap<AgentVoiceAdminCallEn
       icon: TimerOff,
       description: m("Nobody answered before the ringing stopped", { context: "agent-voice-call-end-reason" }),
     },
+    PROVIDER_CONNECTION_LOST: {
+      label: m("Connection lost", { context: "agent-voice-call-end-reason" }),
+      tone: "danger",
+      icon: WifiOff,
+      description: m("The connection to the voice provider broke while the call ran; nobody hung up", {
+        context: "agent-voice-call-end-reason",
+      }),
+    },
+    PROVIDER_STALLED: {
+      label: m("Provider stalled", { context: "agent-voice-call-end-reason" }),
+      tone: "danger",
+      icon: Hourglass,
+      description: m("The voice model gave the caller no answer, also after a reminder", {
+        context: "agent-voice-call-end-reason",
+      }),
+    },
     CANCELED: {
       label: m("Canceled", { context: "agent-voice-call-end-reason" }),
       tone: "neutral",
@@ -121,6 +139,8 @@ export const AGENT_VOICE_CALL_END_REASONS = [
   "DECLINED",
   "EXPIRED",
   "CANCELED",
+  "PROVIDER_CONNECTION_LOST",
+  "PROVIDER_STALLED",
 ] as const satisfies readonly AgentVoiceAdminCallEndReason[];
 
 /** `AgentVoiceCall.direction`: who started the call. */
