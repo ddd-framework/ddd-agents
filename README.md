@@ -229,6 +229,13 @@ other refusal ends the call without a reason), then the worker ends the call wit
 are booked by the worker, in slices of at least `limits.usageBookingMinimumSeconds`, through the session usage service
 of `mgamadeus/ddd-ai`, and the same seconds onto the call.
 
+A broken provider connection is no completed call: the worker's event channel closing without the provider's close
+event, or silent for `limits.sidebandStallSeconds` (40), is re-attached once, then the call ends
+`PROVIDER_CONNECTION_LOST`. A model that leaves the caller without an answer is reminded once after
+`limits.providerAnswerStallSeconds` (20, prompt `AI.Voice.ProviderAnswerStalled`); still silent at
+`limits.speechSilentHangUpSeconds`, the call ends `PROVIDER_STALLED`. The voice log writes a line a minute with the
+event types received; the trace carries `provider.*` events. A host that reads `endReason` knows both values.
+
 Details: the developer skill `ddd-module-agents-voice-specialist` (adopting voice with the configuration table;
 routes, ring, tools and admin; call life and the session worker; override points).
 

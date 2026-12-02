@@ -98,6 +98,8 @@ An application whose calls are carried by a worker of its own, without the packa
 | `limits.speechSilentNudgeSeconds` | `45` | nobody spoke: the model asks once |
 | `limits.speechSilentHangUpSeconds` | `90` | still nobody: a short goodbye, then the call ends |
 | `limits.sessionSilentSeconds` | `300` | no event from the provider: the call is gone |
+| `limits.sidebandStallSeconds` | `40` | no event on the worker's event channel although the provider reported usage before (GPT-Live does every 15 s): the channel is stalled, one re-attach, then the call ends `PROVIDER_CONNECTION_LOST` |
+| `limits.providerAnswerStallSeconds` | `20` | the caller spoke and the model answered nothing: one reminder (`AI.Voice.ProviderAnswerStalled`); still nothing at `speechSilentHangUpSeconds`: the call ends `PROVIDER_STALLED` |
 | `limits.admissionRecheckSeconds` | `30` | how often a running call is asked whether it may go on |
 | `limits.usageBookingMinimumSeconds` | `30` | the smallest slice of seconds that is booked |
 

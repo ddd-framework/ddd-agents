@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: a lost or stalled provider connection no longer ends a voice call as `COMPLETED`.** Two new end reasons of
+  `AgentVoiceCall`: `PROVIDER_CONNECTION_LOST` (`END_REASON_PROVIDER_CONNECTION_LOST`) and `PROVIDER_STALLED`
+  (`END_REASON_PROVIDER_STALLED`). The session worker's event channel closing without the provider's `session.closed`
+  (WebSocket 1006, 1001, 1011, no code), or sending nothing for the new `limits.sidebandStallSeconds` (default 40)
+  after the provider reported usage, is re-attached once; a second loss or a failed re-attach hangs up and ends the
+  call `PROVIDER_CONNECTION_LOST`. The GPT-Live close reason `connection_lost` maps to `PROVIDER_CONNECTION_LOST` too
+  (before: `COMPLETED`). A host that reads `endReason` (reports, follow-ups, its own screens) adds the two values.
+- **Fixed: a model that does not answer is no longer taken for a quiet caller.** When the caller spoke last and the
+  model said and delegated nothing since, the silence guard never asks "are you still there": after the new
+  `limits.providerAnswerStallSeconds` (default 20) the model is reminded once per caller turn with the prompt
+  `AI.Voice.ProviderAnswerStalled` (`AgentVoiceAIPromptNames::APP_AI_VOICE_PROVIDER_ANSWER_STALLED`,
+  `AgentVoiceSessionContextsService::buildProviderAnswerStalledInstruction()`, prompt name override
+  `getProviderAnswerStalledPromptName()`); a model still silent at `limits.speechSilentHangUpSeconds` is hung up
+  without a goodbye as `PROVIDER_STALLED`. Audible microphone audio of the caller and `session.resumed` count as
+  speech for the guard (only the level is measured; audio is never logged or traced).
+- **Added: diagnostics of the provider connection.** The voice log (`voice-<date>.log` in the kernel's log directory)
+  writes once a minute `LIVE <providerCallId> received events since the last line: <type>=<count>, …` (or `none`).
+  New trace events of the worker (`AgentLiveVoiceSessionsService::TRACE_EVENT_TYPE_PROVIDER_*`):
+  `provider.sideband_closed`, `provider.sideband_stalled`, `provider.reconnecting`, `provider.reconnected`,
+  `provider.connection_lost`, `provider.answer_stalled`, `provider.unresponsive`.
+- **Added (web):** the band names the two ends (`Connection to %agentName% lost`, `%agentName% stopped answering`);
+  the admin call screens show and filter them (`Connection lost`, `Provider stalled`, context
+  `agent-voice-call-end-reason`). Six new keys in `i18n-keys.json`: an application with its own translations adds them.
+- **Fixed: an oversized trace payload is cut once.** `AIConversationTraceEvent::setPayloadArray()` cuts the original
+  text on every shrink attempt instead of nesting the previous cut document in itself.
+
 ## 0.14.6
 
 - **Fixed: the purpose binding of a skill follows `inheritsFrom`.** `AISkill::isOfferedUnderPurposeName()` judges

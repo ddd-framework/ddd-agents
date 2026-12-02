@@ -91,8 +91,21 @@ silence is the model's: the speech-silence guard never asks "are you still there
 `provider.answer_stalled`); a model still silent at `limits.speechSilentHangUpSeconds` is hung up without a goodbye as
 `PROVIDER_STALLED` (trace `provider.unresponsive`). The caller's microphone counts as speech for the guard: a reflected
 `session.input_audio.append` chunk above `CALLER_AUDIO_AUDIBLE_MEAN_AMPLITUDE` (only its level is measured, the audio
-is never logged or traced) or a `session.resumed`. The voice log carries a line a minute with the event types received
-(`logReceivedEventTypeCounts()`), so a log shows whether the provider still sent anything.
+is never logged or traced) or a `session.resumed`. The voice log (`voice-<Y-m-d>.log` in the kernel's log directory,
+`getVoiceLogFilePath()`) carries a line a minute with the event types received
+(`logReceivedEventTypeCounts()`): `LIVE <providerCallId> received events since the last line: session.usage.updated=4, …`,
+or `none` — so a log shows whether the provider still sent anything; a stall writes
+`LIVE <providerCallId> sideband stalled — no event for <n>s …`.
+
+**Reading such an end.** The admin call screens show `Connection lost` / `Provider stalled` and filter by them (end
+reason filter of `AgentVoiceCallsScreen`; `endReason` in the query options of `AdminAgentVoiceCallsTrait`); the
+device's band says `Connection to %agentName% lost` / `%agentName% stopped answering`. Then: the call's trace events
+(`provider.*` above, source `VOICE_WORKER`) give the order — closed or stalled, re-attach tried, re-attached or lost;
+reminder sent, model still silent — and the minute lines of the voice log show which events still arrived (only
+`session.usage.updated` and no transcript: the model is not answering; nothing at all: the connection). A run of
+`PROVIDER_STALLED` points at the provider or the model (its status, the model id in `provider.openAiLive.model`), a
+run of `PROVIDER_CONNECTION_LOST` at the network path of the worker pool (outbound WebSocket, proxies with idle
+timeouts) or the client's network.
 
 ### A silent opening
 

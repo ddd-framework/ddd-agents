@@ -134,7 +134,9 @@ never the same class under a second name.
 subclass of `AgentVoiceSessionContext`), a source of its own for one block (`findCallTask()`,
 `findCharacterCoreOfConversation()`, `findMemoryDirectivesBlockOfConversation()`,
 `findProductCapabilitiesOfConversation()`), and the prompt names of the notes sent while a call runs
-(`getSilenceCheckPromptName()`, `getGoodbyePromptName()`, `getBudgetEndPromptName()` and their siblings).
+(`getSilenceCheckPromptName()`, `getGoodbyePromptName()`, `getBudgetEndPromptName()`,
+`getProviderAnswerStalledPromptName()` — the reminder of a model that left the caller without an answer, built by
+`buildProviderAnswerStalledInstruction()` — and their siblings).
 
 The standing directives are read through the chat's memory port
 (`AgentMemoriesService::findStandingDirectivesForAgentSpace()`), the same read as the chat's model input: an

@@ -176,7 +176,9 @@ options) and one call.
   the plain switch, not `canVoiceRunHere()`: an installation without the library still reads the calls it has.
 - **Filter and sort** through the query options: `accountId`, `startedAt`, `bookedSeconds`, `endReason` (also `id`,
   `direction`, `endedAt`, `aiConversationId`, `voiceProvider`). Neither the duration nor the costs is a column: both
-  are filtered and sorted through `bookedSeconds`.
+  are filtered and sorted through `bookedSeconds`. `endReason` takes every stored value, also
+  `PROVIDER_CONNECTION_LOST` and `PROVIDER_STALLED` (the provider's connection broke / the model gave no answer; the
+  screens label them `Connection lost` and `Provider stalled`; reading such an end: call life reference).
 - **What the server derives:** the list answers `agentVoiceCallDerivedValues` beside `agentVoiceCalls` (one entry per
   call, same order), the detail `callState` and `bookedCosts`. Both fields of the list are object sets, so each is an
   object with `elements` on the wire; an entry of `AdminAgentVoiceCallsDerivedValues` is held under its call's id
