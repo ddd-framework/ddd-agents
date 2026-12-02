@@ -123,7 +123,10 @@ conversation only) takes a drive scope, an `AgentSpace` and the name:
 What turn one runs with is declared by the purpose: the kickoff skills in the frontmatter key `preloadSkillNames`
 (`AIConversationPurpose::$preloadSkillNames`, pinned unless `pinPreloadedSkills` is false) and the kickoff signal in
 `kickoffSignalText` (`AIConversationPurpose::$kickoffSignalText`; without it the default text above). The signal is
-written as the start signal, so the agent speaks first. The singleton is kept per space. A purposed conversation at account level (no space) keeps none; its caller drives
+written as the start signal, so the agent speaks first. Only a start with a kickoff signal applies the preloads: a
+`driveConversation()` call without `startSignalText` (a fired schedule run) starts without them. The preload is
+filtered by flags and rights (`AIConversation::findPermittedSkillNames()`), not by the skills' purpose binding; an
+eval run (`AgentEvalRunnerService`) preloads on its anchor message, filtered by the feature flags only. The singleton is kept per space. A purposed conversation at account level (no space) keeps none; its caller drives
 it with `AIConversationAgentService::driveConversation()` and the purpose name. Which route a host exposes and how a
 start is scoped is the entry skill's (`ddd-module-agents-specialist`).
 
@@ -413,8 +416,8 @@ unattended run's purpose: the seed message is the owner's mission only; the dire
 never administer a schedule; nobody is present); the delivery contract is chosen by the variant dimension
 `reportChannel` (`## [reportChannel=EMAIL]` and `## [reportChannel=CHAT]` sections, resolved by `ScheduleRunPurpose`);
 every tool that declares `MCPToolSendsMessageToOwner` is blocked (`ScheduleRunPurpose::getToolNamesBlockedByDeclaration()`),
-so the report has one delivery path; `Agent.TaskRunReports` is
-preloaded; `ScheduleRunPurpose::shouldCloseConversationAfterSettledTurn()` closes the run once the report reached its
+so the report has one delivery path; `Agent.TaskRunReports` is offered (bound to it) and named in
+`preloadSkillNames`, which a fired run does not apply (no kickoff signal); `ScheduleRunPurpose::shouldCloseConversationAfterSettledTurn()` closes the run once the report reached its
 channel. A schedule may name another purpose for its runs (a pinned model, a seeded plan): its class must be
 `ScheduleRunPurpose` or extend it, usually with `inheritsFrom: Schedule.Run`. How a schedule fires, chooses that
 purpose and delivers belongs to `ddd-module-agents-autonomy-specialist` (schedules reference, "A purpose of the

@@ -121,7 +121,8 @@ the marked report, else the final text, else the template — `BODY_SOURCE_*`).
 
 ## Earlier reports of a task
 
-`AgentTaskRunReportsMCPPackage` (skill `Agent.TaskRunReports`, only under `Schedule.Run`, preloaded by it):
+`AgentTaskRunReportsMCPPackage` (skill `Agent.TaskRunReports`, only under `Schedule.Run` and a purpose that inherits from it; listed in its
+`preloadSkillNames`, which a fired run does not apply — the run loads it, schedules reference):
 `getPreviousTaskRunReports` returns the reports the earlier runs of the same schedule wrote — model-written ones only
 (`findModelWrittenOwnerReportOfRun()`), newest first, each with its widget blocks and whether the task changed since
 (`AIConversationEarlierRunReport`; the comparison of the run's seed with the current task is

@@ -1,56 +1,60 @@
-# Knowledge check 0.14.5
+# Knowledge check 0.14.6
 
-Version: 0.14.5
-Since: v0.14.4
+Version: 0.14.6
+Since: v0.14.5
 
 ## Changelog entries
 
-- **Fixed: a tool call reads rows as stored** — .claude/skills/ddd-module-agents-loop-specialist/references/architecture-of-a-turn.md (5. step 8: the reset after the renewal, forked calls, inline and async sub-agents); .claude/skills/ddd-module-agents-tools-specialist/SKILL.md (Traps: lazily loaded relations, no state through a loaded entity); .claude/skills/ddd-module-agents-loop-specialist/SKILL.md (trap "A worker reads stale entities"); .claude/skills/ddd-module-agents-observability-specialist/references/debugging-a-turn.md (Tool timings: the parts of `ToolCall::$loopOverheadMs`)
+- **Fixed: the purpose binding of a skill follows `inheritsFrom`** — .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/skill-file-format.md (`onlyUnderPurposeNames`, `notUnderPurposeNames`); .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/hierarchy-and-loading.md (offer step 6 `purposeBinding`, purpose preload row, delegation children); .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/purposes-seeded-plan-done-criteria.md (`inheritsFrom`, preloads only on a kickoff, `Schedule.Run`); .claude/skills/ddd-module-agents-autonomy-specialist/references/schedules-and-unattended-runs.md (the purpose of a run); .claude/skills/ddd-module-agents-autonomy-specialist/references/owner-reports.md (earlier reports of a task)
 
 ## New symbols
 
-- `AIConversationAgentService::forgetLoadedEntitiesBeforeToolCall()` (protected) — architecture-of-a-turn.md step 8,
-  tools SKILL.md traps, loop SKILL.md traps, CHANGELOG.
-- `ToolCall::$loopOverheadMs` part `forgetLoaded` — architecture-of-a-turn.md step 8, debugging-a-turn.md (Tool
-  timings), CHANGELOG.
+- `AIConversationPurposesService::getPurposeNameWithInheritedPurposeName()` — hierarchy-and-loading.md step 6,
+  CHANGELOG.
+- `AIConversationPurposesService::forgetPurposeNamesWithInheritedPurposeName()` (test reset of the process memo) —
+  CHANGELOG.
+- `AISkill::getPurposeNamesJudgedForBinding()` (protected) — behaviour documented through
+  `AISkill::isOfferedUnderPurposeName()` in purposes-seeded-plan-done-criteria.md.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Checked by a session that did not build the 0.14.5 change: the `## Unreleased` entry and the touched references read
-against `git diff v0.14.4..HEAD` (one commit) and the code they name
-(`AIConversationAgentService::forgetLoadedEntitiesBeforeToolCall()`, the tool-call loop of `appendTurn()` with its
-fork-join branch, `AgentToolCallForkJoinService` and `AgentExecuteToolCallCommand`, `AIConversationDelegationSpawnService`
-(inline vs async sub-agents), `ToolCall::$loopOverheadMs`, `AIConversationTurnTimings`, and in mgamadeus/ddd
-`AppMessageHandler::resetWorkerStateForNewJob()` / `renewDatabaseConnection()`,
-`EntityManagerFactory::getInstantiatedScopes()` / `getExistingInstance()`, present since the package's floor 3.48.0);
+Checked by a session that did not build the 0.14.6 change: the `## Unreleased` entry and the touched references read
+against `git diff v0.14.5..HEAD` (one commit) and the code they name (`AISkill::isOfferedUnderPurposeName()`,
+`AIConversationPurposesService::getPurposeNameWithInheritedPurposeName()`, the callers `AISkills::filterByPurposeName()`,
+`OfferedSkillCatalog` step `purposeBinding`, `AISkillOfferRestrictions`, `AISkillLoadRefusals`, the structural preloads
+of `AgentSkillPreloadDecisionsService`; the purpose preload paths `AIConversationPurposeRunsService::buildPurposeKickoffCapabilities()`,
+`AIConversationAgentService::driveConversation()` (start signal), the schedule fire path in
+`AIConversationSchedulesService`, and `AgentEvalRunnerService::preloadEntitledPurposeSkills()`);
 `ddd-knowledge-check check` run after the pass.
 
-- Skills new or updated, their `description` triggers: no description changed; the loop description already routes
-  "adding a loop step" and the tools description the tool traps.
-- References and READMEs updated: architecture-of-a-turn.md, debugging-a-turn.md; tools and loop SKILL.md traps;
-  CHANGELOG completed (below).
-- Stale knowledge removed: the tools trap "a lazily loaded relation keeps the previous call's filter" was only still
-  true for instances that outlive the reset; reworded (within one call, and on the loop's own conversation and
-  account or an instance a tool keeps). The trap "default query options leak between the calls of one turn" stays
-  true (the reset does not touch them). No skill listed the parts of a tool call's `loopOverheadMs`; the list was
-  added to debugging-a-turn.md.
+- Skills new or updated, their `description` triggers: no description changed; the skills-and-purposes description
+  already routes skill bindings and purposes, the autonomy description schedules.
+- References and READMEs updated: skill-file-format.md, hierarchy-and-loading.md,
+  purposes-seeded-plan-done-criteria.md, schedules-and-unattended-runs.md, owner-reports.md; CHANGELOG completed.
+- Stale knowledge removed:
+  - "`Schedule.Run` preloads `Agent.TaskRunReports`" (purposes-seeded-plan-done-criteria.md, schedules reference,
+    owner-reports.md): the purpose declares it, but the fire path calls `driveConversation()` without
+    `startSignalText`, and purpose preloads ride only on the kickoff signal, so no fired run gets them — not only a
+    schedule's own purpose (the commit's "known limit" named that case only). Reworded in all three places.
+  - The delegation-children paragraph judged the exclusion on the root's purpose only; now also on the purpose the
+    root inherits from.
+  - No skill claimed that the binding compares the exact purpose name beyond the two table rows already updated.
 - Trigger questions:
-  - "A tool reads an old value another call of the same turn changed / saves a stale copy back" → tools SKILL.md
-    Traps; architecture-of-a-turn.md step 8.
-  - "What is `forgetLoaded` in a tool call's loop overhead?" → debugging-a-turn.md (Tool timings).
-  - "Does a parallel (forked) call or a sub-agent get the reset?" → architecture-of-a-turn.md step 8.
+  - "My schedule purpose inherits from `Schedule.Run`; why can it (not) load `Agent.TaskRunReports`?" →
+    skill-file-format.md rows; purposes-seeded-plan-done-criteria.md (`inheritsFrom`).
+  - "Why is the purpose's preload missing in a scheduled run?" → schedules-and-unattended-runs.md (the purpose);
+    hierarchy-and-loading.md (purpose preload row).
+  - "Is a purpose preload checked against `onlyUnderPurposeNames`?" → hierarchy-and-loading.md (purpose preload row);
+    purposes-seeded-plan-done-criteria.md (kickoff paragraph).
 - Findings and fixes:
-  - Forked calls: the child process (`app:agent:execute-tool-call`) starts with empty registries and does not run
-    the reset itself; the parent runs renewal and reset when it reaches the forked call at the join, so the stamps of
-    a forked call measure the parent's join. Documented in step 8 and debugging-a-turn.md.
-  - Delegates: an inline (sync) sub-agent turn runs the same loop and resets before each of its calls, inside the
-    delegating call; async sub-agents run as their own worker jobs. Documented in step 8 and the CHANGELOG.
-  - CHANGELOG: the forked and inline-sub-agent behaviour and the host action (pass ids, not entities kept across
-    calls) added.
-- Open points:
-  - The `ToolCall::$loopOverheadMs` docblock in src lists the parts without `forgetLoaded` (code comment, not changed
-    in this docs pass).
-  - Unlike the connection renewal, the reset is not skipped while a transaction is open on a connection; harmless as
-    long as no transaction spans tool calls (the loop's comment says none is expected to).
-  - The CHANGELOG names mgamadeus/ddd 3.52.0 for read-your-own-writes inside one call; that version is not tagged yet,
-    the name must match the Core release.
+  - Purpose preload vs. binding: the live kickoff filters by flags and rights (`AIConversation::findPermittedSkillNames()`),
+    the eval runner by the feature flags only; neither judges the purpose binding. Documented in hierarchy-and-loading.md
+    and purposes-seeded-plan-done-criteria.md.
+  - CHANGELOG: the fired-run preload limit added, so a host does not expect the 0.14.6 fix to preload the skill.
+- Open points (code, not changed in this docs pass):
+  - A fired schedule run never applies its purpose's `preloadSkillNames` (`Schedule.Run`'s `Agent.TaskRunReports`
+    included): the purpose file and its comment promise a preload that the fire path does not deliver.
+  - The eval runner's purpose preload skips the rights filter the live kickoff applies.
+  - The docblock of `AISkills::filterByPurposeName()` still says the conversation's purpose name must be one of the
+    bound names (no mention of `inheritsFrom`); the admin catalog grouping (`AISkillCatalog`) lists a skill only
+    under the purposes it names, not under their children.

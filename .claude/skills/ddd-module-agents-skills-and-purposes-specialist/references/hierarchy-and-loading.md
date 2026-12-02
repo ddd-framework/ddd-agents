@@ -102,7 +102,7 @@ Sources, recorded on the loaded capability (`LoadedCapability::SOURCE_STRUCTURAL
 
 | Source | Declared by | Note |
 |---|---|---|
-| purpose preload | the purpose's `preloadSkillNames` | on the kickoff signal, flag- and right-filtered (`AIConversation::findPermittedSkillNames()`), pinned when `pinPreloadedSkills` is true |
+| purpose preload | the purpose's `preloadSkillNames` | on the kickoff signal only (a start without one, e.g. a fired schedule run, gets none), flag- and right-filtered (`AIConversation::findPermittedSkillNames()`), not judged by the purpose binding, pinned when `pinPreloadedSkills` is true; an eval run preloads on its anchor message, flag-filtered only |
 | initiator binding | the skill's `onlyOnInitiatorTypes` | a call conversation gets its call skill from turn one |
 | base skill | config `AI.baseSkills` (`config/app/AI/baseSkills.php`, replaced whole, package default `[]`) | every turn of every conversation, delegation children included (`preloadBaseSkills()`): on turn one in the first loaded set, later as one load when missing; pinned body AND tools, no catalog line, never a pick of the decision model; gates and the purpose rail hold, so a rail with `allowedLoadSkillNames` must name the base skills it wants |
 | an earlier tool picture in the messages | the skill's `preloadedOnImagePlaceholder` (`Agent.Images`) | loaded with the base skills (`preloadBaseSkills()`) in a turn whose messages hold a picture placeholder; no catalog line, never a pick of the decision model |
@@ -133,7 +133,7 @@ own answers over those first. The lint reports a bound candidate of any bound ro
 
 A child conversation carries no purpose of its own. Its offer keeps the inclusion rule on its own (empty) purpose, so
 it never loads a purpose-bound root by itself; it is seeded with the skills its delegation names. The EXCLUSION
-(`notUnderPurposeNames`) is judged on the tree root's purpose too. Delegation itself belongs to
+(`notUnderPurposeNames`) is judged on the tree root's purpose and the purpose that one inherits from too. Delegation itself belongs to
 `ddd-module-agents-autonomy-specialist`.
 
 ## A skill called as a tool

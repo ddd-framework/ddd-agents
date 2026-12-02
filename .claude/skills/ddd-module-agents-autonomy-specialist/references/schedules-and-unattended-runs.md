@@ -170,12 +170,15 @@ as the run's account, the run settings of the schedule (the per-run cost cap fol
 - **The purpose** `ScheduleRunPurpose` carries the role ("you are the run that executes the mission, never schedule
   anything"), nobody present (no question to the owner), what it sends (its report only, over the channel, unless a
   section of its purpose names messages that are its work), and the delivery contract per report channel
-  (`ScheduleRunPurpose::DIMENSION_REPORT_CHANNEL`, one section for EMAIL and one for CHAT). It preloads
-  `Agent.TaskRunReports` and blocks the owner-messaging send tools of the host for the run and its sub-agents, so
-  the report has one delivery path. A schedule's own purpose that inherits from `Schedule.Run` is offered the skills
-  bound to `Schedule.Run` (`Agent.TaskRunReports`) as well. Known limit: a fired run carries no kickoff, so the
-  purpose's `preloadSkillNames` are not preloaded there; the model loads the skills itself. How a purpose file declares preloads, blocked tools and variant sections belongs to
-  the skills-and-purposes skill `ddd-module-agents-skills-and-purposes-specialist`.
+  (`ScheduleRunPurpose::DIMENSION_REPORT_CHANNEL`, one section for EMAIL and one for CHAT). It blocks the
+  owner-messaging send tools of the host for the run and its sub-agents, so the report has one delivery path. Its file
+  declares `preloadSkillNames: [Agent.TaskRunReports]`, but a fired run starts with the seed as its user message and
+  no kickoff signal (`driveConversation()` without `startSignalText`), and purpose preloads ride on the kickoff
+  (`AIConversationPurposeRunsService::buildPurposeKickoffCapabilities()`): a fired run, of `Schedule.Run` or of a
+  schedule's own purpose, starts without them. `Agent.TaskRunReports` is offered there (bound to `Schedule.Run`; a
+  purpose that inherits from `Schedule.Run` counts as it) and is loaded by the model or the preload decision. How a
+  purpose file declares preloads, blocked tools and variant sections belongs to the skills-and-purposes skill
+  `ddd-module-agents-skills-and-purposes-specialist`.
 - **Tools a run blocks, and tool names in the package's purpose file.** A run blocks every tool that declares
   `MCPToolSendsMessageToOwner`, whatever the host names it (`ScheduleRunPurpose::getToolNamesBlockedByDeclaration()`);
   a host send tool without the declaration stays callable inside a run and is a second delivery path. The text of

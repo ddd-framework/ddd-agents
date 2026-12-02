@@ -7,7 +7,8 @@
   (`AIConversationPurposesService::getPurposeNameWithInheritedPurposeName()`, one level, read once per process); the
   exclusion also against the delegation root and its parent. A schedule's own purpose that inherits from
   `Schedule.Run` is now offered and can load `Agent.TaskRunReports` (before: "skill … is not loaded"). A skill
-  excluded from a parent purpose is excluded from its children too.
+  excluded from a parent purpose is excluded from its children too. A fired schedule run still starts without the
+  purpose's `preloadSkillNames` (it carries no kickoff signal, `Schedule.Run` included): the run loads the skill.
 
 ## 0.14.5
 
