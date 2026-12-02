@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.8
 
 - **Fixed: a delegation's status line never reaches the call as its answer.** `AgentCallTasksService::findAgentTaskOutcome()`
   skips a status-only `{preCallMessage}` line (a turn that ended after its announcement reads as working or failed,
