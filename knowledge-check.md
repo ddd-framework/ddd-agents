@@ -1,60 +1,79 @@
-# Knowledge check 0.14.6
+# Knowledge check 0.14.7
 
-Version: 0.14.6
-Since: v0.14.5
+Version: 0.14.7
+Since: v0.14.6
 
 ## Changelog entries
 
-- **Fixed: the purpose binding of a skill follows `inheritsFrom`** — .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/skill-file-format.md (`onlyUnderPurposeNames`, `notUnderPurposeNames`); .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/hierarchy-and-loading.md (offer step 6 `purposeBinding`, purpose preload row, delegation children); .claude/skills/ddd-module-agents-skills-and-purposes-specialist/references/purposes-seeded-plan-done-criteria.md (`inheritsFrom`, preloads only on a kickoff, `Schedule.Run`); .claude/skills/ddd-module-agents-autonomy-specialist/references/schedules-and-unattended-runs.md (the purpose of a run); .claude/skills/ddd-module-agents-autonomy-specialist/references/owner-reports.md (earlier reports of a task)
+- **Fixed: a lost or stalled provider connection no longer ends a voice call as `COMPLETED`** —
+  .claude/skills/ddd-module-agents-voice-specialist/references/call-life-and-session-worker.md (the call's end
+  reasons; "A lost connection, a model that does not answer"; "When a call ends" table rows);
+  .claude/skills/ddd-module-agents-voice-specialist/references/adopting-voice.md (`limits.sidebandStallSeconds`);
+  README.md (Voice); config/app/AI/agentVoice.php (comments)
+- **Fixed: a model that does not answer is no longer taken for a quiet caller** —
+  call-life-and-session-worker.md (same section; the `speechSilentNudgeSeconds` row); adopting-voice.md
+  (`limits.providerAnswerStallSeconds`); .claude/skills/ddd-module-agents-voice-specialist/references/override-points.md
+  (`getProviderAnswerStalledPromptName()`, `buildProviderAnswerStalledInstruction()`); README.md (Voice)
+- **Added: diagnostics of the provider connection** — call-life-and-session-worker.md (the minute line of the voice
+  log, its file, the `provider.*` trace events, "Reading such an end"); SKILL.md troubleshooting row
+- **Added (web)** — web/README.md (band titles of an ended call; the admin list's end reason filter);
+  .claude/skills/ddd-module-agents-voice-specialist/references/routes-ring-tools-and-admin.md (admin filter
+  `endReason`, labels)
+- **Fixed: an oversized trace payload is cut once** — CHANGELOG; call-life-and-session-worker.md tests table
+  (`AIConversationTraceEventPayloadTest`); behaviour internal to `AIConversationTraceEvent::setPayloadArray()`
 
 ## New symbols
 
-- `AIConversationPurposesService::getPurposeNameWithInheritedPurposeName()` — hierarchy-and-loading.md step 6,
-  CHANGELOG.
-- `AIConversationPurposesService::forgetPurposeNamesWithInheritedPurposeName()` (test reset of the process memo) —
-  CHANGELOG.
-- `AISkill::getPurposeNamesJudgedForBinding()` (protected) — behaviour documented through
-  `AISkill::isOfferedUnderPurposeName()` in purposes-seeded-plan-done-criteria.md.
+No new class or file-level public symbol (`ddd-knowledge-check coverage --since v0.14.6`: 0). New public members,
+named by the knowledge:
+
+- `AgentVoiceCall::END_REASON_PROVIDER_CONNECTION_LOST`, `AgentVoiceCall::END_REASON_PROVIDER_STALLED` — CHANGELOG,
+  call-life-and-session-worker.md (values).
+- `AgentVoiceConfiguration::$sidebandStallSeconds`, `$providerAnswerStallSeconds` — adopting-voice.md config table.
+- `AgentVoiceAIPromptNames::APP_AI_VOICE_PROVIDER_ANSWER_STALLED` (`AI.Voice.ProviderAnswerStalled`) — CHANGELOG,
+  call-life-and-session-worker.md.
+- `AgentVoiceSessionContextsService::buildProviderAnswerStalledInstruction()` (public), override point
+  `getProviderAnswerStalledPromptName()` (protected) — override-points.md, CHANGELOG.
+- `AgentLiveVoiceSessionsService::TRACE_EVENT_TYPE_PROVIDER_*` (seven) — call-life-and-session-worker.md, CHANGELOG.
+- Protected worker hooks (`isLostSidebandClose()`, `isSidebandStalled()`, `recoverLostSideband()`,
+  `endCallWithLostProviderConnection()`, `isCallerAwaitingAnAnswer()`, `remindTheModelWhenTheCallerGetsNoAnswer()`,
+  `endCallWithUnresponsiveProvider()`, `logReceivedEventTypeCounts()`) — the named ones in
+  call-life-and-session-worker.md; the rest are internal steps of the worker.
+- web: `AGENT_VOICE_CALL_END_REASON_PROVIDER_CONNECTION_LOST`, `AGENT_VOICE_CALL_END_REASON_PROVIDER_STALLED`
+  (module constants, not exported by `./voice`); six i18n keys — CHANGELOG, web/README.md.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Checked by a session that did not build the 0.14.6 change: the `## Unreleased` entry and the touched references read
-against `git diff v0.14.5..HEAD` (one commit) and the code they name (`AISkill::isOfferedUnderPurposeName()`,
-`AIConversationPurposesService::getPurposeNameWithInheritedPurposeName()`, the callers `AISkills::filterByPurposeName()`,
-`OfferedSkillCatalog` step `purposeBinding`, `AISkillOfferRestrictions`, `AISkillLoadRefusals`, the structural preloads
-of `AgentSkillPreloadDecisionsService`; the purpose preload paths `AIConversationPurposeRunsService::buildPurposeKickoffCapabilities()`,
-`AIConversationAgentService::driveConversation()` (start signal), the schedule fire path in
-`AIConversationSchedulesService`, and `AgentEvalRunnerService::preloadEntitledPurposeSkills()`);
+Checked by a session that did not build the change: the commit 44eb274 (the only one since v0.14.6) read against the
+voice skill, its references, README.md, web/README.md and the config comments; the code read where the documentation
+names it (`AgentLiveVoiceSessionsService` tick order, `appendToVoiceLog()` / `getVoiceLogFilePath()`, the received
+event names, `OpenAILiveVoiceProviderAdapter::mapSessionCloseReasonToEndReason()`, `./voice` entry exports).
 `ddd-knowledge-check check` run after the pass.
 
-- Skills new or updated, their `description` triggers: no description changed; the skills-and-purposes description
-  already routes skill bindings and purposes, the autonomy description schedules.
-- References and READMEs updated: skill-file-format.md, hierarchy-and-loading.md,
-  purposes-seeded-plan-done-criteria.md, schedules-and-unattended-runs.md, owner-reports.md; CHANGELOG completed.
-- Stale knowledge removed:
-  - "`Schedule.Run` preloads `Agent.TaskRunReports`" (purposes-seeded-plan-done-criteria.md, schedules reference,
-    owner-reports.md): the purpose declares it, but the fire path calls `driveConversation()` without
-    `startSignalText`, and purpose preloads ride only on the kickoff signal, so no fired run gets them — not only a
-    schedule's own purpose (the commit's "known limit" named that case only). Reworded in all three places.
-  - The delegation-children paragraph judged the exclusion on the root's purpose only; now also on the purpose the
-    root inherits from.
-  - No skill claimed that the binding compares the exact purpose name beyond the two table rows already updated.
+- Skills new or updated, their `description` triggers: ddd-module-agents-voice-specialist — trigger "a call ended
+  PROVIDER_STALLED / PROVIDER_CONNECTION_LOST" added (description shortened elsewhere to stay below 1,024 characters,
+  double-quoted, no `#`); new troubleshooting row for the two end reasons, the two limits, the voice log and the trace.
+- References and READMEs updated: adopting-voice.md (two limits with defaults), call-life-and-session-worker.md (log
+  file and line form, "Reading such an end": admin label and filter, band title, trace order, what a run of each end
+  points at), routes-ring-tools-and-admin.md (admin filter values), override-points.md (prompt hook),
+  README.md (Voice paragraph), web/README.md (band titles, admin filter); CHANGELOG `## Unreleased` written (none
+  existed for 44eb274); config/app/AI/agentVoice.php comment of `providerAnswerStallSeconds` names the prompt and the end.
+- Stale knowledge removed: the "provider closed the session" row no longer says `COMPLETED` for a lost connection
+  (already fixed in the commit); no other place claimed that `connection_lost` completes a call.
 - Trigger questions:
-  - "My schedule purpose inherits from `Schedule.Run`; why can it (not) load `Agent.TaskRunReports`?" →
-    skill-file-format.md rows; purposes-seeded-plan-done-criteria.md (`inheritsFrom`).
-  - "Why is the purpose's preload missing in a scheduled run?" → schedules-and-unattended-runs.md (the purpose);
-    hierarchy-and-loading.md (purpose preload row).
-  - "Is a purpose preload checked against `onlyUnderPurposeNames`?" → hierarchy-and-loading.md (purpose preload row);
-    purposes-seeded-plan-done-criteria.md (kickoff paragraph).
+  - "Our voice calls end with PROVIDER_STALLED — what does that mean and which setting changes it?" →
+    ddd-module-agents-voice-specialist → call-life-and-session-worker.md (A lost connection, a model that does not
+    answer); adopting-voice.md (`limits.providerAnswerStallSeconds`).
+  - "The admin list shows 'Connection lost' for many calls; how do I find out whether the provider still sent
+    anything?" → ddd-module-agents-voice-specialist troubleshooting row → the minute line of the voice log and the
+    `provider.*` trace events.
 - Findings and fixes:
-  - Purpose preload vs. binding: the live kickoff filters by flags and rights (`AIConversation::findPermittedSkillNames()`),
-    the eval runner by the feature flags only; neither judges the purpose binding. Documented in hierarchy-and-loading.md
-    and purposes-seeded-plan-done-criteria.md.
-  - CHANGELOG: the fired-run preload limit added, so a host does not expect the 0.14.6 fix to preload the skill.
-- Open points (code, not changed in this docs pass):
-  - A fired schedule run never applies its purpose's `preloadSkillNames` (`Schedule.Run`'s `Agent.TaskRunReports`
-    included): the purpose file and its comment promise a preload that the fire path does not deliver.
-  - The eval runner's purpose preload skips the rights filter the live kickoff applies.
-  - The docblock of `AISkills::filterByPurposeName()` still says the conversation's purpose name must be one of the
-    bound names (no mention of `inheritsFrom`); the admin catalog grouping (`AISkillCatalog`) lists a skill only
-    under the purposes it names, not under their children.
+  - CHANGELOG had no entry for 44eb274: written.
+  - The documented voice log line used the event name `session.usage`; the provider's event is
+    `session.usage.updated`: written so.
+  - web/README.md would have implied the new end-reason constants are exported: `./voice` exports only the two older
+    ones; documented as such.
+- Open points (code or model-facing text, not changed in this docs pass):
+  - `./voice` does not export `AGENT_VOICE_CALL_END_REASON_PROVIDER_CONNECTION_LOST` / `_PROVIDER_STALLED`.
+  - The agent skill `config/app/AI/Skills/Agent/Voice.md` explains ENDED / EXPIRED / DECLINED to the agent but not the
+    two new end reasons (e.g. that a lost connection may warrant a call back).

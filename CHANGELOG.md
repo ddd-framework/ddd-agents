@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.7
 
 - **Fixed: a lost or stalled provider connection no longer ends a voice call as `COMPLETED`.** Two new end reasons of
   `AgentVoiceCall`: `PROVIDER_CONNECTION_LOST` (`END_REASON_PROVIDER_CONNECTION_LOST`) and `PROVIDER_STALLED`
