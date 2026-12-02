@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.5
 
 - **Fixed: a tool call reads rows as stored.** Before every tool call, right after the renewed database session, the
   loop forgets what earlier calls of the turn loaded (`AIConversationAgentService::forgetLoadedEntitiesBeforeToolCall()`:
