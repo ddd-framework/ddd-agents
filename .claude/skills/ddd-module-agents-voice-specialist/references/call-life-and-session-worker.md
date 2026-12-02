@@ -69,7 +69,9 @@ instructions append-only. The worker:
   the worker);
 - answers a delegation of the voice model by running the agent on the call's conversation (`AgentCallTasksService`:
   `startAgentTaskOnTranscript()` answers an `AgentCallTaskStart`, `findAgentTaskOutcome()` an `AgentCallTaskOutcome`),
-  returns the answer to the session, and says what the agent does while the turn runs
+  returns the answer to the session (the newest assistant text of the turn; a status-only `{preCallMessage}` line
+  is no answer, and the marker of an answer is removed — `AgentVoiceSpokenAnswer::fromAnswerText()` removes it too),
+  and says what the agent does while the turn runs
   (`AgentVoiceTaskProgressSchedule::decideUpdateAt()` answers an `AgentVoiceTaskProgressUpdate`);
 - assembles the transcript deltas into sentences (`LiveTranscriptAssembler` completes each as a
   `LiveTranscriptSentence` and answers the completed ones as the set `LiveTranscriptSentences`, in the order they

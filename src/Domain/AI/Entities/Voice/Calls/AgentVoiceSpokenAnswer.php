@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Voice\Calls;
 
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlocks;
 use DDD\Domain\AI\Entities\Voice\Prompts\AgentVoiceAIPromptNames;
 use DDD\Domain\AI\Entities\Voice\Prompts\AgentVoicePromptText;
@@ -39,12 +40,13 @@ class AgentVoiceSpokenAnswer extends ValueObject
     }
 
     /**
-     * The spoken answer of a backend answer text: its widget blocks removed, or the "shown in the chat" sentence when
+     * The spoken answer of a backend answer text: its {@see AIConversationMessage::PRE_CALL_MESSAGE_MARKER} and widget blocks removed, or the "shown in the chat" sentence when
      * nothing or only lead-in lines remain once they are gone.
      */
     public static function fromAnswerText(string $answerText, string $channelType): static
     {
-        $answerWidgetBlocks = WidgetBlocks::fromMarkdown($answerText);
+        // the loop's status marker is protocol, never speech
+        $answerWidgetBlocks = WidgetBlocks::fromMarkdown(AIConversationMessage::stripPreCallMessageMarker($answerText));
         $spokenText = trim($answerWidgetBlocks->buildMarkdownWithoutBlocks());
         $leadInLines = $answerWidgetBlocks->getLeadInLinesWhenTheBlocksCarryTheContent();
         if ($answerWidgetBlocks->getWidgetJsons() !== [] && ($spokenText === '' || $leadInLines !== [])) {

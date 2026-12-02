@@ -165,6 +165,29 @@ class AgentCallTasksServiceTest extends AgentVoiceUnitTestCase
         static::assertSame([['afterIndex' => 4, 'useEntityRegistrCache' => false]], $freshConversation->tailReads, 'read after the task index, fresh');
     }
 
+    public function testAStatusLineIsNoAnswerAndTheMarkerOfAnAnswerIsNeverHeard(): void
+    {
+        $agentCallTasksService = new StagedAgentCallTasksService();
+        $agentCallTasksService->freshConversation = static::buildTailScriptedConversation(AIConversationRunState::IDLE, ['{preCallMessage} Pulling the campaign numbers now.']);
+        static::assertSame(
+            ['status' => 'working', 'answerText' => null],
+            static::describeTaskOutcome($agentCallTasksService->findAgentTaskOutcome(static::buildConversation(AIConversationRunState::IDLE), 4)),
+            'a status line announces a step, it is no answer'
+        );
+
+        $agentCallTasksService->freshConversation = static::buildTailScriptedConversation(AIConversationRunState::FAILED, ['{preCallMessage} Pulling the campaign numbers now.']);
+        static::assertSame(
+            ['status' => 'failed', 'answerText' => null],
+            static::describeTaskOutcome($agentCallTasksService->findAgentTaskOutcome(static::buildConversation(AIConversationRunState::IDLE), 4))
+        );
+
+        $agentCallTasksService->freshConversation = static::buildTailScriptedConversation(AIConversationRunState::IDLE, ["{preCallMessage} Pulling the numbers.\nThe campaign has 412 clicks."]);
+        static::assertSame(
+            ['status' => 'completed', 'answerText' => "Pulling the numbers.\nThe campaign has 412 clicks."],
+            static::describeTaskOutcome($agentCallTasksService->findAgentTaskOutcome(static::buildConversation(AIConversationRunState::IDLE), 4))
+        );
+    }
+
     public function testTheOutcomeOfAFailedRunCarriesItsLastText(): void
     {
         $agentCallTasksService = new StagedAgentCallTasksService();

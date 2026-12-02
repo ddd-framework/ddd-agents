@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed: a delegation's status line never reaches the call as its answer.** `AgentCallTasksService::findAgentTaskOutcome()`
+  skips a status-only `{preCallMessage}` line (a turn that ended after its announcement reads as working or failed,
+  not as answered with "loading the numbers …") and removes the marker from the answer; `AgentVoiceSpokenAnswer::fromAnswerText()`
+  removes it as well. Before, the voice model could read the marker back and the transcript stored it.
 - **Fixed: a sentence a voice call left unanswered no longer shows a running turn.** A caller's spoken sentence with
   no answer when the call ended (the line broke, the caller hung up) is a record of the call: the package answers
   spoken requests only in the call or by the voice model's delegation, never by a text turn afterwards. The chat's

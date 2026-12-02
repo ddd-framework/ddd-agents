@@ -19,6 +19,13 @@ class AgentVoiceSpokenAnswerTest extends AgentVoiceUnitTestCase
 
     protected const string SHOWN_IN_THE_CHAT_TAIL = ' — it is shown in the chat on your screen. Say that in one sentence; do not list or guess what it shows.';
 
+    public function testTheStatusMarkerIsNeverSpoken(): void
+    {
+        $agentVoiceSpokenAnswer = AgentVoiceSpokenAnswer::fromAnswerText('{preCallMessage} The campaign has 412 clicks.', AgentVoiceCall::CHANNEL_TYPE_APP);
+        static::assertSame('The campaign has 412 clicks.', $agentVoiceSpokenAnswer->spokenText);
+        static::assertFalse($agentVoiceSpokenAnswer->isShownOnlyInTheChat);
+    }
+
     public function testAWidgetOnlyAnswerSaysItIsShownInTheChatWithTheDefaultLeadIn(): void
     {
         $agentVoiceSpokenAnswer = AgentVoiceSpokenAnswer::fromAnswerText(static::FORECAST_WIDGET_BLOCK, AgentVoiceCall::CHANNEL_TYPE_APP);

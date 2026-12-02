@@ -99,8 +99,9 @@ class AgentCallTasksService extends Service
      * (the turn runs in another worker): the conversation's run state plus the ASSISTANT TEXT rows after that index.
      * IDLE without an answer counts as working — the dispatched resume has not started yet. The run state is read
      * first: while the turn runs, the poll is that one row read — the message tail is read only once the run is
-     * terminal (the session worker polls every 0.5 s while a task runs).
-     *
+     * terminal (the session worker polls every 0.5 s while a task runs). A status-only line
+     * ({@see AIConversationMessage::isStatusOnlyAnnouncementLine()}) is never the answer, and the
+     * {@see AIConversationMessage::PRE_CALL_MESSAGE_MARKER} of an answer is removed before the call hears it.
      */
     public function findAgentTaskOutcome(AIConversation $aiConversation, int $taskAfterMessageIndex): AgentCallTaskOutcome
     {
@@ -118,10 +119,15 @@ class AgentCallTasksService extends Service
             useEntityRegistrCache: false
         );
         foreach ($tailMessages?->getElements() ?? [] as $tailMessage) {
+            // a status line ({preCallMessage} "loading the numbers …") announces a step, it is no answer; the marker
+            // of an answer that carries it is removed: the text is read to the caller
             if ($tailMessage->isAssistantText()
                 && trim((string)($tailMessage->message ?? '')) !== ''
+                && !$tailMessage->isStatusOnlyAnnouncementLine()
             ) {
-                $latestAssistantAnswerText = WidgetBlocks::buildModelFacingText((string)$tailMessage->message);
+                $latestAssistantAnswerText = WidgetBlocks::buildModelFacingText(
+                    AIConversationMessage::stripPreCallMessageMarker((string)$tailMessage->message)
+                );
             }
         }
 
