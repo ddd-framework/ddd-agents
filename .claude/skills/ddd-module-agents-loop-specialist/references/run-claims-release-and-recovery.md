@@ -262,6 +262,12 @@ never stopped on its own (the conversation that started it is).
 - **The stop text is the platform's.** `STOPPED_BY_OWNER_REPLY` is written in the language the stopped turn answers in:
   the reply-language decision of that turn when one was applied, else the configured language of the conversation. The
   application supplies the translation (`AgentOwnerFacingTextTranslationService`); without one the text is English.
+  A stop before the turn did any step (no row after the newest owner text with booked input tokens, a tool call or
+  another assistant row) writes the neutral `STOPPED_BEFORE_ANY_STEP_REPLY` (`Stopped.`) instead: nothing ran that
+  "at your request" could refer to. It is still the final row with the stop marker, so a second stop stays a no-op.
+- **A sentence a phone call left behind is no turn.** An IDLE row whose newest owner text has a `PHONE_CALL_ENDED`
+  marker above it (`isNewestOwnerTextLeftBehindByEndedCall()`) is neither stoppable nor cancellable: the spoken
+  sentence was the call's, no text turn is owed for it.
 - **The stopped worker ends without a release and without an error.** Its claim is gone with the stop's commit, so its
   next heartbeat or fenced write throws `AgentRunClaimLostException`. The resume asks
   `wasTurnStoppedByOwnerBetweenMessageIndexes()` for the rows above the turn's start: the stop's final row there means

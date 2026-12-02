@@ -29,6 +29,13 @@ The life after creation is `AgentVoiceCallsService`: answered, the ONE end path 
 `persistCallEnd()`, for an unanswered call `persistUnansweredCallEndOnce()` over the store's atomic claim), the call
 markers and the transcript rows in the call's conversation, the conversation a call without one runs on.
 
+A spoken sentence of the caller is an owner text row that starts no text turn (no inbound activity is recorded): the
+voice model answers it in the call or hands it on by a delegation. A sentence still without an answer when the call
+ends stays a record of the call — nothing answers it by text afterwards, no turn is owed for it. The stop guard
+(`AIConversationRunClaimsService::isNewestOwnerTextLeftBehindByEndedCall()`: a `PHONE_CALL_ENDED` marker above the
+newest owner text) and the chat's activity derive (`derive-agent-activity.ts`) read it so: no live turn, no Stop
+button, no stop text. The owner's next message starts a turn like any other and the model reads the sentence with it.
+
 ## Admission
 
 `AgentVoiceCallAdmissionService` answers whether a call may start (`findRefusalOfCallStart()`) and whether a running

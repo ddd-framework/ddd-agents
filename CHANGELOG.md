@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: a sentence a voice call left unanswered no longer shows a running turn.** A caller's spoken sentence with
+  no answer when the call ended (the line broke, the caller hung up) is a record of the call: the package answers
+  spoken requests only in the call or by the voice model's delegation, never by a text turn afterwards. The chat's
+  activity derive no longer takes such an owner row (a `PHONE_CALL_ENDED` marker above it) for a turn in flight — no
+  "working" line, no live trace, no Stop button — and the stop and cancel guards leave the conversation as it is
+  (`AIConversationRunClaimsService::isNewestOwnerTextLeftBehindByEndedCall()`). Before, a stop wrote "I stopped here
+  at your request" under a turn that never ran.
+- **Changed: a stop before the turn did any step writes `Stopped.`** (`AIConversationRunClaimsService::STOPPED_BEFORE_ANY_STEP_REPLY`)
+  instead of `STOPPED_BY_OWNER_REPLY` when no row of the stopped turn shows a model call, a tool call or another
+  assistant row. An application with its own translations adds the key.
+- **Fixed (web):** `./voice` exports `AGENT_VOICE_CALL_END_REASON_PROVIDER_CONNECTION_LOST` and
+  `AGENT_VOICE_CALL_END_REASON_PROVIDER_STALLED` (0.14.7 added the end reasons but not the exports).
+
 ## 0.14.7
 
 - **Fixed: a lost or stalled provider connection no longer ends a voice call as `COMPLETED`.** Two new end reasons of

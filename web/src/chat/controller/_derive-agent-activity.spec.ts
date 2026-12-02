@@ -165,3 +165,33 @@ describe("deriveAgentActivity — rows that owe no work never keep the line on u
     expect(deriveAgentActivity(messages, "idle")).toEqual({ active: true, label: "" });
   });
 });
+
+describe("deriveAgentActivity — a sentence a phone call left behind", () => {
+  const row = (overrides: Partial<AgentsConversationMessage>): AgentsConversationMessage =>
+    ({ role: "USER", messageType: "TEXT", authorType: "USER", ...overrides }) as unknown as AgentsConversationMessage;
+  const spokenSentence = row({ id: 181688, indexInConversation: 2, message: "Rudi, analysier doch mal die Kampagne" });
+  const callEnded = row({ id: 181689, indexInConversation: 3, messageType: "SIGNAL", signalSource: "PHONE_CALL_ENDED" });
+  const callStarted = row({ id: 181687, indexInConversation: 1, messageType: "SIGNAL", signalSource: "PHONE_CALL_STARTED" });
+
+  it("owes no turn after the call ended: no working line, so no live trace and no Stop", () => {
+    expect(deriveAgentActivity([callStarted, spokenSentence, callEnded], "idle")).toEqual({ active: false, label: "" });
+    expect(deriveAgentActivity([callStarted, spokenSentence, callEnded], null)).toEqual({ active: false, label: "" });
+  });
+
+  it("still shows a turn the server runs (the running signal decides)", () => {
+    expect(deriveAgentActivity([callStarted, spokenSentence, callEnded], "running")).toEqual({ active: true, label: "" });
+  });
+
+  it("keeps the sentence of a call that still runs, and an owner text written after the call, active at once", () => {
+    expect(deriveAgentActivity([callStarted, spokenSentence], "idle")).toEqual({ active: true, label: "" });
+    const typedAfterTheCall = row({ id: 181700, indexInConversation: 4, message: "und jetzt?" });
+    expect(deriveAgentActivity([callStarted, spokenSentence, callEnded, typedAfterTheCall], "idle")).toEqual({ active: true, label: "" });
+    const optimistic = row({ id: undefined, indexInConversation: undefined, message: "noch was" });
+    expect(deriveAgentActivity([callStarted, spokenSentence, callEnded, optimistic], "idle")).toEqual({ active: true, label: "" });
+  });
+
+  it("leaves an owed signal before the call end waiting for its turn", () => {
+    const click = row({ id: 181686, indexInConversation: 2, messageType: "SIGNAL", signalSource: "FRONTEND_WIDGET_CLICK" });
+    expect(deriveAgentActivity([callStarted, click, callEnded], "idle")).toEqual({ active: true, label: "" });
+  });
+});

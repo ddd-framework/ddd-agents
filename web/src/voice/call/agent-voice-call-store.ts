@@ -78,6 +78,8 @@ const DATA_CHANNEL_LABEL = "oai-events";
 export {
   AGENT_VOICE_CALL_END_REASON_ENDED_BY_AGENT,
   AGENT_VOICE_CALL_END_REASON_LIMIT_REACHED,
+  AGENT_VOICE_CALL_END_REASON_PROVIDER_CONNECTION_LOST,
+  AGENT_VOICE_CALL_END_REASON_PROVIDER_STALLED,
 } from "./agent-voice-call-end-reasons";
 const AGENT_VOICE_CALL_END_REASON_FAILED = "FAILED";
 /** The provider closed the session (`session.closed`) and the call did not name a reason yet. */

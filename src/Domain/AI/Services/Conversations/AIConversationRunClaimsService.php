@@ -17,6 +17,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\AgentSubAgentLiveAc
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\AgentSubAgentLiveStep;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecords;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRun;
+use DDD\Domain\AI\Entities\Conversations\SignalSources\PhoneConversationSignalSource;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Exceptions\Conversations\MessageIndexLockUnavailableException;
 use DDD\Domain\AI\Repo\DB\Conversations\Agent\DBAIConversationDelegationBatchModel;
@@ -541,6 +542,15 @@ class AIConversationRunClaimsService extends Service
      */
     public const string STOPPED_BY_OWNER_REPLY = 'I stopped here at your request. A step that was already running may still have taken effect. Tell me if I should continue or do something else.';
 
+    /**
+     * The text of a stop that came before the turn did any step: no row of the stopped turn shows a model call or a
+     * tool call ({@see hasTurnStepSinceNewestOwnerText()}) — a turn not yet claimed, an owed turn no worker had taken, a
+     * first model call still under way. Neutral: nothing was done that the owner could have asked to stop, so
+     * {@see STOPPED_BY_OWNER_REPLY} ("at your request", "a step may still have taken effect") would claim more than
+     * happened. Translated like that text ({@see AgentOwnerFacingTextTranslationService}).
+     */
+    public const string STOPPED_BEFORE_ANY_STEP_REPLY = 'Stopped.';
+
     /** The result a tool call of a stopped turn takes when it had none yet ({@see stopLiveTurn()}) — read by the model only. */
     public const string STOPPED_TOOL_CALL_RESULT = '[stopped by the owner before this call returned a result: it may or may not have taken effect — check before you repeat it]';
 
@@ -555,7 +565,8 @@ class AIConversationRunClaimsService extends Service
      * ({@see isRunCancellableUnderRowLock()}), asked under the lock ({@see isTurnStoppableUnderRowLock()}):
      *  - QUEUED / RUNNING / AWAITING_DELEGATES are stopped;
      *  - IDLE is stopped only while its latest turn is not over (an owed or not yet claimed turn, a sub-agent whose end
-     *    would resume it, a run-end notification waiting for its turn, an owner text without an answer);
+     *    would resume it, a run-end notification waiting for its turn, an owner text without an answer — not one a phone
+     *    call left behind, {@see isNewestOwnerTextLeftBehindByEndedCall()});
      *  - a terminal row, an answered IDLE row, an IDLE row without any message, a row that is gone and the conversation
      *    of a sub-agent are left as they are: no write, no publish, false. A sub-agent's run must end with a recorded
      *    run end for its parent — the conversation that started it is the one to stop.
@@ -578,7 +589,8 @@ class AIConversationRunClaimsService extends Service
      *    ({@see AIConversationMessagesService::cancelUnresolvedToolCalls()}), so the next model call reads a complete
      *    transcript;
      *  - the final row: one assistant text ({@see STOPPED_BY_OWNER_REPLY} in the language the turn answers in —
-     *    {@see resolveLanguageCodeOfStoppedTurn()} —, written by
+     *    {@see resolveLanguageCodeOfStoppedTurn()} —; the neutral {@see STOPPED_BEFORE_ANY_STEP_REPLY} when no row of
+     *    the stopped turn shows a model call or a tool call, {@see hasTurnStepSinceNewestOwnerText()}), written by
      *    {@see AIConversationMessagesService::persistTurnStoppedByOwnerText()} with the marker
      *    {@see AIConversationMessage::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER}). With an assistant text at the tail no
      *    reader of "is a turn owed" finds work: the resume derive, {@see AIConversationsService::retryUnansweredTurn()},
@@ -626,8 +638,12 @@ class AIConversationRunClaimsService extends Service
         $endedToolCallCount = 0;
         $closesReportObligation = false;
         $stoppedTextMessage = null;
-        // translated before any lock is held: the lookup may read the application's translations
+        // translated before any lock is held: the lookup may read the application's translations. A step of the turn
+        // seen now is never undone, so only a turn without a step needs both texts: the decision is taken under the lock.
         $stoppedText = $this->buildStoppedByOwnerText($conversation);
+        $stoppedBeforeAnyStepText = $this->hasTurnStepSinceNewestOwnerText($conversation)
+            ? null
+            : $this->buildStoppedByOwnerText($conversation, self::STOPPED_BEFORE_ANY_STEP_REPLY);
         $messageIndexLock = $messagesService->lockMessageIndex($conversation);
         try {
             // READ COMMITTED like the cancel; on an engine whose index lock lives in a transaction that one is open already
@@ -656,7 +672,11 @@ class AIConversationRunClaimsService extends Service
                 $this->markSubAgentGroupsOfStoppedParentEndedAndRead($conversation, $stoppedAt);
                 $messagesService->markSignalsWaitingForRunningTurnReadOfStoppedTurn($conversation);
                 $endedToolCallCount = $messagesService->cancelUnresolvedToolCalls($conversation, self::STOPPED_TOOL_CALL_RESULT);
-                $stoppedTextMessage = $messagesService->persistTurnStoppedByOwnerText($conversation, $stoppedText);
+                $hadTurnStep = $stoppedBeforeAnyStepText === null || $this->hasTurnStepSinceNewestOwnerText($conversation);
+                $stoppedTextMessage = $messagesService->persistTurnStoppedByOwnerText(
+                    $conversation,
+                    $hadTurnStep ? $stoppedText : $stoppedBeforeAnyStepText
+                );
                 $connection->commit();
             } catch (Throwable $stopError) {
                 if ($connection->isTransactionActive()) {
@@ -682,6 +702,7 @@ class AIConversationRunClaimsService extends Service
             'conversationId' => $conversation->id,
             'runStateBefore' => $lockedRunState,
             'stoppedTextMessageId' => $stoppedTextMessage?->id ?? null,
+            'stoppedBeforeAnyStep' => $stoppedTextMessage !== null && $stoppedTextMessage->message === $stoppedBeforeAnyStepText,
             'endedToolCalls' => $endedToolCallCount,
             'cancelledSubAgentChildIds' => $cancelledSubAgentChildIds,
         ]);
@@ -711,11 +732,11 @@ class AIConversationRunClaimsService extends Service
     }
 
     /**
-     * {@see STOPPED_BY_OWNER_REPLY} in the language the stopped turn answers in
-     * ({@see resolveLanguageCodeOfStoppedTurn()}). The translation never throws; a language that cannot be resolved (a
-     * space or an account that does not load) answers the current language.
+     * {@see STOPPED_BY_OWNER_REPLY} (or the other stop text `$englishSourceText`, {@see STOPPED_BEFORE_ANY_STEP_REPLY})
+     * in the language the stopped turn answers in ({@see resolveLanguageCodeOfStoppedTurn()}). The translation never
+     * throws; a language that cannot be resolved (a space or an account that does not load) answers the current language.
      */
-    protected function buildStoppedByOwnerText(AIConversation $conversation): string
+    protected function buildStoppedByOwnerText(AIConversation $conversation, string $englishSourceText = self::STOPPED_BY_OWNER_REPLY): string
     {
         $languageCode = null;
         try {
@@ -725,7 +746,7 @@ class AIConversationRunClaimsService extends Service
         }
         /** @var AgentOwnerFacingTextTranslationService $agentOwnerFacingTextTranslationService */
         $agentOwnerFacingTextTranslationService = DDDService::instance()->getService(AgentOwnerFacingTextTranslationService::class);
-        return $agentOwnerFacingTextTranslationService->translateOwnerFacingText(self::STOPPED_BY_OWNER_REPLY, $languageCode);
+        return $agentOwnerFacingTextTranslationService->translateOwnerFacingText($englishSourceText, $languageCode);
     }
 
     /**
@@ -895,7 +916,10 @@ class AIConversationRunClaimsService extends Service
 
     /**
      * The guard of {@see cancelLiveRun()}, asked while the conversation row is locked: a live run state is cancellable,
-     * an IDLE row only while its latest turn is not over, a terminal or unknown row never.
+     * an IDLE row only while its latest turn is not over, a terminal or unknown row never. An owner text without an
+     * answer keeps an IDLE row's turn open — except one a phone call left behind
+     * ({@see isNewestOwnerTextLeftBehindByEndedCall()}): a sentence the caller spoke is answered in the call, never by a
+     * text turn after it, so nothing runs that a stop could end.
      *
      * @throws Exception
      */
@@ -907,7 +931,91 @@ class AIConversationRunClaimsService extends Service
         if ($lockedRunState !== AIConversationRunState::IDLE) {
             return false;
         }
-        return $this->isTurnStillUnderwayWhileIdle($conversation) || !$this->hasAssistantTextAfterNewestOwnerText($conversation);
+        if ($this->isTurnStillUnderwayWhileIdle($conversation)) {
+            return true;
+        }
+        return !$this->hasAssistantTextAfterNewestOwnerText($conversation) && !$this->isNewestOwnerTextLeftBehindByEndedCall($conversation);
+    }
+
+    /**
+     * Whether a phone call ended after the conversation's newest owner text: a {@see PhoneConversationSignalSource::PHONE_CALL_ENDED}
+     * marker stands above it. The voice session writes the caller's spoken sentences as owner texts
+     * ({@see \DDD\Domain\AI\Services\Voice\AgentVoiceCallsService::persistTranscriptMessage()}) without recording
+     * inbound activity: such a row starts no text turn, the voice model answers it in the call or hands it on by a
+     * delegation, which is a turn of its own. A sentence still without an answer when the call ended is a record of the
+     * call — the package has no step that answers it by text afterwards (the caller hung up on it, or the line broke).
+     * A text the owner TYPED during the call recorded inbound activity and ran its own turn (live run state or the
+     * owed-turn marker, both read before this). Clients read the same rule off the messages (the chat's activity
+     * derive: an owner row with a call-ended marker above it is not a turn in flight).
+     *
+     * @throws Exception
+     */
+    public function isNewestOwnerTextLeftBehindByEndedCall(AIConversation $conversation): bool
+    {
+        if (!isset($conversation->id)) {
+            return false;
+        }
+        $messageTableName = DBAIConversationMessageModel::getTableName();
+        return EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            "SELECT `callEnded`.`id` FROM `{$messageTableName}` `callEnded`"
+            . ' WHERE `callEnded`.`aiConversationId` = :conversationId AND `callEnded`.`messageType` = :signalType'
+            . ' AND `callEnded`.`signalSource` = :callEndedSource AND `callEnded`.`truncatedAt` IS NULL'
+            . ' AND `callEnded`.`indexInConversation` > ' . $this->buildNewestOwnerTextIndexSubquery('ownerText')
+            . ' LIMIT 1',
+            [
+                'conversationId' => (int)$conversation->id,
+                'signalType' => AIConversationMessage::MESSAGE_SIGNAL,
+                'callEndedSource' => PhoneConversationSignalSource::PHONE_CALL_ENDED->value,
+                'userRole' => AIConversationMessage::ROLE_USER,
+                'textType' => AIConversationMessage::MESSAGE_TEXT,
+                'userAuthor' => AIConversationMessage::AUTHOR_USER,
+            ]
+        ) !== false;
+    }
+
+    /**
+     * Whether a row after the conversation's newest owner text shows a step of the agent: a model call (input tokens
+     * booked on the row), a tool call, or any other assistant row except the final row of an earlier stop. False for a
+     * turn that was asked and never worked on — what {@see stopLiveTurn()} answers with
+     * {@see STOPPED_BEFORE_ANY_STEP_REPLY}. A model call still under way has written no row yet and counts as no step:
+     * a model call alone changes nothing outside the conversation.
+     *
+     * @throws Exception
+     */
+    protected function hasTurnStepSinceNewestOwnerText(AIConversation $conversation): bool
+    {
+        if (!isset($conversation->id)) {
+            return false;
+        }
+        $messageTableName = DBAIConversationMessageModel::getTableName();
+        return EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            "SELECT `step`.`id` FROM `{$messageTableName}` `step`"
+            . ' WHERE `step`.`aiConversationId` = :conversationId AND `step`.`truncatedAt` IS NULL'
+            . ' AND `step`.`indexInConversation` > ' . $this->buildNewestOwnerTextIndexSubquery('ownerText')
+            . ' AND (`step`.`inputTokens` > 0 OR `step`.`messageType` = :toolCallType'
+            . ' OR (`step`.`role` = :assistantRole AND (`step`.`signalSource` IS NULL OR `step`.`signalSource` <> :stoppedSource)))'
+            . ' LIMIT 1',
+            [
+                'conversationId' => (int)$conversation->id,
+                'toolCallType' => AIConversationMessage::MESSAGE_TOOL_CALL,
+                'assistantRole' => AIConversationMessage::ROLE_ASSISTANT,
+                'stoppedSource' => AIConversationMessage::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER,
+                'userRole' => AIConversationMessage::ROLE_USER,
+                'textType' => AIConversationMessage::MESSAGE_TEXT,
+                'userAuthor' => AIConversationMessage::AUTHOR_USER,
+            ]
+        ) !== false;
+    }
+
+    /**
+     * The subquery of the newest owner text's message index (-1 while the owner wrote none) over the conversation of
+     * the parameter `:conversationId`; it binds `:userRole`, `:textType` and `:userAuthor`.
+     */
+    protected function buildNewestOwnerTextIndexSubquery(string $alias): string
+    {
+        return "(SELECT COALESCE(MAX(`{$alias}`.`indexInConversation`), -1) FROM `" . DBAIConversationMessageModel::getTableName() . "` `{$alias}`"
+            . " WHERE `{$alias}`.`aiConversationId` = :conversationId AND `{$alias}`.`role` = :userRole AND `{$alias}`.`messageType` = :textType"
+            . " AND `{$alias}`.`authorType` = :userAuthor AND `{$alias}`.`truncatedAt` IS NULL)";
     }
 
     /**

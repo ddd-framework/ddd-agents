@@ -33,6 +33,29 @@ const isRowThatOwesNoWork = (message: ChatMessage): boolean =>
   message.messageType === "CHECKPOINT" ||
   (message.messageType === "SIGNAL" && SIGNAL_SOURCES_THAT_OWE_NO_WORK.includes(message.signalSource ?? ""));
 
+/** The marker the voice session writes when a phone call ends — mirrors PhoneConversationSignalSource::PHONE_CALL_ENDED. */
+const PHONE_CALL_ENDED_SIGNAL_SOURCE = "PHONE_CALL_ENDED";
+
+/**
+ * Whether a phone call ended after this owner row: a call-ended marker stands above it. The caller's spoken sentences
+ * are stored as owner rows; the voice model answers them in the call or hands them on by a delegation, and nothing
+ * answers one by text after the call — a sentence still without an answer at the hang-up is a record of the call, not a
+ * turn the agent owes (the backend's `isNewestOwnerTextLeftBehindByEndedCall`). Such a row is not "just sent" either:
+ * whether a turn runs is then the run status's word alone. An optimistic row (no index yet) is never left behind.
+ */
+const isOwnerRowLeftBehindByEndedCall = (ownerRow: ChatMessage, sortedMessages: ChatMessage[]): boolean => {
+  const ownerRowIndex = ownerRow.indexInConversation;
+  // Only the owner's text: a click or another owed signal waits for its turn as before.
+  if (ownerRowIndex == null || ownerRow.messageType === "SIGNAL") return false;
+  return sortedMessages.some(
+    (message) =>
+      message.messageType === "SIGNAL" &&
+      message.signalSource === PHONE_CALL_ENDED_SIGNAL_SOURCE &&
+      message.indexInConversation != null &&
+      message.indexInConversation > ownerRowIndex,
+  );
+};
+
 const isEffectivelyResolved = (message: ChatMessage | undefined): boolean => {
   if (message == null) return false;
   if (isResolved(message.toolCall?.status)) return true;
@@ -112,16 +135,18 @@ export const deriveAgentActivity = (
 
   // An optimistic (just-sent, not yet server-assigned) row carries no index — it belongs at the TAIL, the newest
   // thing in the conversation, never at the front, where `?? 0` would park it ahead of every real message.
-  const sorted = [...(messages ?? [])].filter((message) => !isRowThatOwesNoWork(message)).sort(
+  const allSorted = [...(messages ?? [])].sort(
     (a, b) => (a.indexInConversation ?? Number.POSITIVE_INFINITY) - (b.indexInConversation ?? Number.POSITIVE_INFINITY),
   );
+  const sorted = allSorted.filter((message) => !isRowThatOwesNoWork(message));
   const lastMessage = sorted[sorted.length - 1];
 
   // The owner just sent — the optimistic bubble, or a saved row still awaiting the first response — starts the face
   // thinking immediately, before the server's "running" ping arrives (which can lag the send by about a second);
   // checked before the `idle` short-circuit below, whose `runStatus` can still report the PREVIOUS turn's rest state.
   // A rejected POST resets `aiThinking` itself (conversations-message-post.case.ts), so no separate reset is needed.
-  if (lastMessage?.role === "USER") {
+  // A sentence a phone call left behind is neither: no turn is owed for it (no Stop button, no "working" line).
+  if (lastMessage?.role === "USER" && !isOwnerRowLeftBehindByEndedCall(lastMessage, allSorted)) {
     return { active: true, label: "" };
   }
 
@@ -157,7 +182,8 @@ export const deriveAgentActivity = (
     };
   }
 
-  // The model is producing a turn (signal running) — a trailing owner row was already caught above.
+  // The model is producing a turn (signal running) — a trailing owner row was already caught above, unless a call
+  // left it behind: then only the running signal shows a turn.
   if (runStatus === "running") {
     return { active: true, label: "" };
   }

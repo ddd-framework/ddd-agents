@@ -115,8 +115,12 @@ class AIConversationStoppedTurnFactsDatabaseTest extends DatabaseTestCase
 
         self::assertTrue($this->getRunClaimsService()->stopLiveTurn($this->findConversation(self::CONVERSATION_ID)));
 
-        self::assertSame([[AIConversationRunClaimsService::STOPPED_BY_OWNER_REPLY, 'de']], $recordingTranslationService->translatedTexts);
-        self::assertSame('[de] ' . AIConversationRunClaimsService::STOPPED_BY_OWNER_REPLY, $this->findStoredMessageRowsInOrder(self::CONVERSATION_ID)[3]['message']);
+        // no step of the turn yet: both stop texts are ready in German, the neutral one is written
+        self::assertSame(
+            [[AIConversationRunClaimsService::STOPPED_BY_OWNER_REPLY, 'de'], [AIConversationRunClaimsService::STOPPED_BEFORE_ANY_STEP_REPLY, 'de']],
+            $recordingTranslationService->translatedTexts
+        );
+        self::assertSame('[de] ' . AIConversationRunClaimsService::STOPPED_BEFORE_ANY_STEP_REPLY, $this->findStoredMessageRowsInOrder(self::CONVERSATION_ID)[3]['message']);
     }
 
     public function testADecisionOfAnEarlierTurnDoesNotNameTheLanguageOfTheStoppedTurn(): void
@@ -138,7 +142,11 @@ class AIConversationStoppedTurnFactsDatabaseTest extends DatabaseTestCase
 
         self::assertTrue($this->getRunClaimsService()->stopLiveTurn($conversation));
 
-        self::assertSame([[AIConversationRunClaimsService::STOPPED_BY_OWNER_REPLY, $configuredLanguageCode]], $recordingTranslationService->translatedTexts, 'the configured language of the conversation');
+        self::assertSame(
+            [[AIConversationRunClaimsService::STOPPED_BY_OWNER_REPLY, $configuredLanguageCode], [AIConversationRunClaimsService::STOPPED_BEFORE_ANY_STEP_REPLY, $configuredLanguageCode]],
+            $recordingTranslationService->translatedTexts,
+            'the configured language of the conversation'
+        );
     }
 
     public function testAStoppedRunOfAScheduleShowsTheStopInTheRunHistoryAndCountsAsNeitherFailureNorSuccess(): void

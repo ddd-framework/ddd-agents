@@ -486,8 +486,8 @@ not.
   (`ENDED_BY_AGENT`), `Voice chat limit reached` (`LIMIT_REACHED`), `Connection to %agentName% lost`
   (`PROVIDER_CONNECTION_LOST`), `%agentName% stopped answering` (`PROVIDER_STALLED`), else `Voice chat ended`
   (`useAgentVoiceCall().endReason` carries the stored value; `./voice` exports
-  `AGENT_VOICE_CALL_END_REASON_ENDED_BY_AGENT` and `AGENT_VOICE_CALL_END_REASON_LIMIT_REACHED`, an application compares
-  the two provider values as strings).
+  `AGENT_VOICE_CALL_END_REASON_ENDED_BY_AGENT`, `AGENT_VOICE_CALL_END_REASON_LIMIT_REACHED`,
+  `AGENT_VOICE_CALL_END_REASON_PROVIDER_CONNECTION_LOST` and `AGENT_VOICE_CALL_END_REASON_PROVIDER_STALLED`).
 - The band also shows the agent's ring while a chat is in sight (`isPresented`); the incoming call then keeps its own
   card away. A surface that covers the chats reports it with `useAgentVoiceRingCover(true)`.
 - The server-side end of a call is read after the change signal of the call's conversation

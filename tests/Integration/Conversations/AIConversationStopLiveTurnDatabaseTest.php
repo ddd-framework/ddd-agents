@@ -10,6 +10,7 @@ use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\Diagnostics\AIConversationResumeDiagnosis;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRun;
+use DDD\Domain\AI\Entities\Conversations\SignalSources\PhoneConversationSignalSource;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Repo\DB\Conversations\Agent\DBAIConversationDelegationBatchModel;
@@ -251,11 +252,11 @@ class AIConversationStopLiveTurnDatabaseTest extends DatabaseTestCase
         self::assertSame(
             [
                 AIConversationMessage::ROLE_USER . ': text of row 9000',
-                AIConversationMessage::ROLE_ASSISTANT . ': ' . AIConversationRunClaimsService::STOPPED_BY_OWNER_REPLY,
+                AIConversationMessage::ROLE_ASSISTANT . ': ' . AIConversationRunClaimsService::STOPPED_BEFORE_ANY_STEP_REPLY,
                 AIConversationMessage::ROLE_USER . ': go on with the second half',
             ],
             $wireTexts,
-            'the model reads that the turn before was stopped'
+            'the model reads that the turn before was stopped — neutrally: no step of it had run'
         );
         self::assertTrue($runClaimsService->claimRun($this->buildConversation(self::ROOT_CONVERSATION_ID), 'token-of-the-next-turn'));
     }
@@ -313,6 +314,76 @@ class AIConversationStopLiveTurnDatabaseTest extends DatabaseTestCase
         self::assertFalse($runClaimsService->isTurnStillUnderwayWhileIdle($this->buildConversation(self::ROOT_CONVERSATION_ID)));
         self::assertFalse($runClaimsService->stopLiveTurn($this->buildConversation(self::ROOT_CONVERSATION_ID)), 'nothing is left to stop');
         self::assertSame([AIConversationRealtimeSignalService::STATUS_IDLE], $this->recordingRealtimeSignalService->publishedRunStatuses);
+    }
+
+    public function testASentenceAPhoneCallLeftBehindIsNoTurnAStopCouldEnd(): void
+    {
+        // conversation 32871: the caller spoke, the line broke before the voice model handed the request on
+        $this->insertConversationOfThisEnvironment(['id' => self::ROOT_CONVERSATION_ID, 'runState' => AIConversationRunState::IDLE]);
+        $this->insertTextRow(9000, self::ROOT_CONVERSATION_ID, 0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER);
+        $this->insertTextRow(9001, self::ROOT_CONVERSATION_ID, 1, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT);
+        $this->insertSignalRow(9002, 2, PhoneConversationSignalSource::PHONE_CALL_STARTED->value, AIConversationMessage::STATUS_COMPLETED);
+        $this->insertTextRow(9003, self::ROOT_CONVERSATION_ID, 3, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER);
+        $this->insertSignalRow(9004, 4, PhoneConversationSignalSource::PHONE_CALL_ENDED->value, AIConversationMessage::STATUS_COMPLETED);
+        $runClaimsService = $this->getRunClaimsService();
+        $storedBefore = $this->findStoredConversation(self::ROOT_CONVERSATION_ID);
+
+        self::assertTrue($runClaimsService->isNewestOwnerTextLeftBehindByEndedCall($this->buildConversation(self::ROOT_CONVERSATION_ID)));
+        self::assertFalse($runClaimsService->stopLiveTurn($this->buildConversation(self::ROOT_CONVERSATION_ID)), 'nothing runs');
+        self::assertFalse($runClaimsService->cancelLiveRun($this->buildConversation(self::ROOT_CONVERSATION_ID)), 'nothing runs that a cancel could end');
+
+        self::assertSame($storedBefore, $this->findStoredConversation(self::ROOT_CONVERSATION_ID));
+        self::assertCount(5, $this->findStoredMessageRowsInOrder(self::ROOT_CONVERSATION_ID), 'no "stopped at your request" row');
+        self::assertSame([], $this->findStoredTurnEndEvents(self::ROOT_CONVERSATION_ID));
+        self::assertSame([], $this->recordingRealtimeSignalService->publishedRunStatuses);
+        self::assertSame([], $this->getConversationsService()->findConversationIdsOwingContinuations(0), 'no recovery pass answers it either');
+        self::assertSame([], $this->getConversationsService()->findConversationIdsWithInboundLeftIdle(60, 50, 3600));
+    }
+
+    public function testATextTypedAfterTheCallIsAnOwnerTextLikeAnyOther(): void
+    {
+        $this->insertConversationOfThisEnvironment(['id' => self::ROOT_CONVERSATION_ID, 'runState' => AIConversationRunState::IDLE]);
+        $this->insertSignalRow(9000, 0, PhoneConversationSignalSource::PHONE_CALL_STARTED->value, AIConversationMessage::STATUS_COMPLETED);
+        $this->insertTextRow(9001, self::ROOT_CONVERSATION_ID, 1, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER);
+        $this->insertSignalRow(9002, 2, PhoneConversationSignalSource::PHONE_CALL_ENDED->value, AIConversationMessage::STATUS_COMPLETED);
+        $this->insertTextRow(9003, self::ROOT_CONVERSATION_ID, 3, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER);
+        $runClaimsService = $this->getRunClaimsService();
+
+        self::assertFalse($runClaimsService->isNewestOwnerTextLeftBehindByEndedCall($this->buildConversation(self::ROOT_CONVERSATION_ID)));
+        self::assertTrue($runClaimsService->stopLiveTurn($this->buildConversation(self::ROOT_CONVERSATION_ID)));
+
+        $storedRows = $this->findStoredMessageRowsInOrder(self::ROOT_CONVERSATION_ID);
+        self::assertCount(5, $storedRows);
+        self::assertSame(AIConversationRunClaimsService::STOPPED_BEFORE_ANY_STEP_REPLY, $storedRows[4]['message'], 'stopped before any step: no "at your request"');
+        self::assertSame(AIConversationMessage::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER, $storedRows[4]['signalSource']);
+        self::assertFalse($runClaimsService->stopLiveTurn($this->buildConversation(self::ROOT_CONVERSATION_ID)), 'a second stop finds the turn ended');
+    }
+
+    public function testAStopOfATurnThatOnlyCalledTheModelKeepsTheTextOfAStoppedStep(): void
+    {
+        $this->insertConversationOfThisEnvironment([
+            'id' => self::ROOT_CONVERSATION_ID,
+            'runState' => AIConversationRunState::RUNNING,
+            'runToken' => self::RUN_TOKEN_OF_THE_WORKER,
+            'runHeartbeatAt' => $this->formatMomentSecondsAgo(5),
+        ]);
+        $this->insertTextRow(9000, self::ROOT_CONVERSATION_ID, 0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER);
+        // a model call booked on a row of its own (a reasoning step without a tool call)
+        $this->insertRow(DBAIConversationMessageModel::getTableName(), [
+            'id' => 9001,
+            'aiConversationId' => self::ROOT_CONVERSATION_ID,
+            'indexInConversation' => 1,
+            'messageType' => AIConversationMessage::MESSAGE_SIGNAL,
+            'role' => AIConversationMessage::ROLE_SYSTEM,
+            'message' => 'a nudge of the loop',
+            'signalSource' => AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME,
+            'status' => AIConversationMessage::STATUS_COMPLETED,
+            'inputTokens' => 1200,
+        ]);
+
+        self::assertTrue($this->getRunClaimsService()->stopLiveTurn($this->buildConversation(self::ROOT_CONVERSATION_ID)));
+
+        self::assertSame(AIConversationRunClaimsService::STOPPED_BY_OWNER_REPLY, $this->findStoredMessageRowsInOrder(self::ROOT_CONVERSATION_ID)[2]['message']);
     }
 
     protected function getRunClaimsService(): AIConversationRunClaimsService
