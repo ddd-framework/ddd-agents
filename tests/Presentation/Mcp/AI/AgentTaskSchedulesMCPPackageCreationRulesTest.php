@@ -491,8 +491,10 @@ class AgentTaskSchedulesMCPPackageCreationRulesTest extends UnitTestCase
             ['schedules of space 17', 'creations of space 17', 'monthly cost of space 17'],
             $schedulesService->scopeReads
         );
+        // a task of a space carries the account of the conversation too: its run purpose and its rhythm's limits are
+        // decided by that account (also in a worker without a signed-in account); createSchedule() names the owner
         self::assertSame(
-            array_merge(static::describeBaseRecurringSchedule(), ['accountId' => null, 'agentSpaceId' => static::AGENT_SPACE_ID]),
+            array_merge(static::describeBaseRecurringSchedule(), ['accountId' => 3, 'agentSpaceId' => static::AGENT_SPACE_ID]),
             static::describeSchedule($schedulesService->lastCreatedSchedule)
         );
     }

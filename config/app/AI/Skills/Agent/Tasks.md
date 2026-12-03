@@ -47,7 +47,8 @@ previous run's outcome line and continues from it.
   call, with `reportChannel: "CHAT"` (the call itself is the delivery).
 - **Repeatedly → `createRecurringTaskSchedule`**: a cron whose digits are LOCAL time of day (`"0 7 * * 1"` = Mondays
   07:00 local time; the schedule carries its own zone — never convert). Pass `timezoneIdentifier` only when the user
-  names another zone. At most four firings per day — an hourly cron is refused. A recurring run that finds nothing
+  names another zone. The firings per day are capped per account (the tool names the cap when a cron exceeds it; for
+  most accounts a few a day, so an hourly cron is refused). A recurring run that finds nothing
   worth reporting sends no mail.
 - **Changing an existing task → `updateTaskSchedule`**: task text, title, timing, cron, report channel — in place,
   NEVER delete and recreate (that orphans the run history). A one-time task moves only while it has not run; a new

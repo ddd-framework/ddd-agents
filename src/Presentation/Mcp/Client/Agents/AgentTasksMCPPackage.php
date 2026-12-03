@@ -7,6 +7,7 @@ namespace DDD\Presentation\Mcp\Client\Agents;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceTimezone;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\Purposes\ScheduleRunPurpose;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversations;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
@@ -31,6 +32,7 @@ use DDD\Infrastructure\Libs\Config;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationOwnerReportDeliveryService;
 use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
+use DDD\Domain\AI\Services\Conversations\Purposes\AIConversationPurposesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\Base\Entities\QueryOptions\FiltersOptions;
 use DDD\Domain\Base\Entities\QueryOptions\OrderByOptions;
@@ -112,6 +114,18 @@ class AgentTasksMCPPackage extends MCPPackage
 {
     public static ?string $name = 'agent.tasks';
 
+    /** @var string[] The tools that set up a new task whose argument {@see ARGUMENT_RUN_PURPOSE_NAME} picks its run purpose (with the purpose's schedule offer) */
+    public const array TOOL_NAMES_SETTING_UP_A_TASK = ['startBackgroundTask', 'scheduleOneTimeTask', 'createRecurringTaskSchedule'];
+
+    /** @var string The tool that changes an existing task; its {@see ARGUMENT_RUN_PURPOSE_NAME} brings none of the offer's defaults */
+    public const string TOOL_NAME_UPDATING_A_TASK = 'updateTaskSchedule';
+
+    /** @var string[] Every tool whose argument {@see ARGUMENT_RUN_PURPOSE_NAME} picks the run purpose of a task */
+    public const array TOOL_NAMES_WITH_RUN_PURPOSE = [...self::TOOL_NAMES_SETTING_UP_A_TASK, self::TOOL_NAME_UPDATING_A_TASK];
+
+    /** @var string The argument that picks the run purpose; the turn's schema lists the purposes with an offer after it */
+    public const string ARGUMENT_RUN_PURPOSE_NAME = 'purposeName';
+
     public static ?string $description = 'Scheduled tasks: start a one-off background task now, schedule a one-time task at a moment (local time), set up recurring tasks on a cron, read the schedules and the runs that executed (filters, sorting, paging), read a run\'s report, change schedules in place, pause, resume and delete them (archive policy).';
 
     /** @var int Rows `getTaskSchedules` returns when the call names no `top` */
@@ -183,7 +197,7 @@ class AgentTasksMCPPackage extends MCPPackage
         // approval) — the run never starts from the model's call alone
         $schedule->runSettings ??= RunSettings::newInstance();
         $schedule->runSettings->startsOnApproval = true;
-        $schedule->setProposedOrderConstraints($this->buildProposedOrderConstraints($requestDto->permissions, $actingAccount));
+        $schedule->setProposedOrderConstraints($this->buildProposedOrderConstraintsOfCall($requestDto->permissions, $actingAccount, $schedule, $callProvenance));
         $schedule = $aIConversationSchedulesService->createSchedule($schedule);
         $backgroundRunConversation = null;
         if (!$schedule->isPendingApproval()) {
@@ -203,6 +217,7 @@ class AgentTasksMCPPackage extends MCPPackage
             : null;
         if ($schedule->isPendingApproval()) {
             $responseDto->note = $this->showOrderApprovalOfSchedule($schedule, $callProvenance)
+                . $this->composeRunPurposeOfferNote($schedule, $callProvenance)
                 . 'Tell the user in ONE short sentence what the task will do and that it starts as soon as they approve it; the report arrives '
                 . ($schedule->reportChannel === AIConversationSchedule::REPORT_CHANNEL_EMAIL ? 'by email' : 'in the task list') . ' when the work is done.';
         } elseif ($backgroundRunConversation !== null) {
@@ -289,13 +304,14 @@ class AgentTasksMCPPackage extends MCPPackage
             $schedule->timezone = $scheduleTimezoneIdentifier;
             $schedule->timezoneUnverified = $scheduleTimezoneUnverified;
         }
-        $schedule->setProposedOrderConstraints($this->buildProposedOrderConstraints($requestDto->permissions, $actingAccount));
+        $schedule->setProposedOrderConstraints($this->buildProposedOrderConstraintsOfCall($requestDto->permissions, $actingAccount, $schedule, $callProvenance));
         $schedule = $aIConversationSchedulesService->createSchedule($schedule);
 
         $responseDto = new TaskScheduleCreateMcpResponseDto();
         $responseDto->scheduleId = isset($schedule->id) ? (int)$schedule->id : null;
         $responseDto->nextRunAt = $schedule->nextRunAt ?? null;
         $responseDto->note = $this->showOrderApprovalOfSchedule($schedule, $callProvenance)
+            . $this->composeRunPurposeOfferNote($schedule, $callProvenance)
             . static::composeOneTimeMomentNote($oneTimeAt, $schedule->timezone ?? 'UTC', $now)
             . static::composeNextFiringNote($schedule)
             . 'VERIFY this matches what the user asked (wrong day → fix it with updateTaskSchedule), then confirm in ONE short sentence what runs and when.';
@@ -314,8 +330,9 @@ class AgentTasksMCPPackage extends MCPPackage
      * another zone. `doneCriteria` (plain language) closes the schedule once fulfilled; `maxRuns` caps the firings.
      * Confirm to the user WHAT will run and WHEN. Deleting it later archives it (its history stays).
      *
-     * FREQUENCY LIMITS (every firing is a full agent run that costs budget): at most 4 firings per day — hourly or more
-     * frequent crons are REFUSED; prefer specific times of day ("0 8 * * *") or a weekly rhythm. At most 5 new recurring
+     * FREQUENCY LIMITS (every firing is a full agent run that costs budget): the account's firing cap per day (the tool
+     * names it when a cron exceeds it; for most accounts a few firings, so hourly crons are refused); prefer specific
+     * times of day ("0 8 * * *") or a weekly rhythm unless the user asks for a tighter one. At most 5 new recurring
      * schedules per day. The response states the projected monthly load of the active recurring schedules — relay it.
      * MISSION-ONLY task text: the schedule fields own the WHEN — never write time or recurrence wording into `task`.
      *
@@ -325,7 +342,7 @@ class AgentTasksMCPPackage extends MCPPackage
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::WRITE)]
     #[MCPHiddenQueryOptions('noCache')]
-    #[MCPToolSummary('Set up a RECURRING background task on a cron (max 4 firings/day — hourly crons are refused) — each run reports to the owner by email (default). One-off now → startBackgroundTask; one-time at a moment → scheduleOneTimeTask; changing an EXISTING task → updateTaskSchedule.')]
+    #[MCPToolSummary('Set up a RECURRING background task on a cron (firings per day capped per account — the tool names the cap when a cron exceeds it) — each run reports to the owner by email (default). One-off now → startBackgroundTask; one-time at a moment → scheduleOneTimeTask; changing an EXISTING task → updateTaskSchedule.')]
     #[MCPRequiresAccountRights(AgentAccountRights::SCHEDULE_AGENT_TASKS)]
     public function createRecurringTaskSchedule(
         RecurringTaskScheduleCreateRequestDto $requestDto,
@@ -342,7 +359,7 @@ class AgentTasksMCPPackage extends MCPPackage
             $agentSpace,
             $actingAccount,
             (string)$requestDto->task,
-            cronSchedule: trim((string)$requestDto->cronSchedule),
+            cronSchedule: $this->findCronScheduleOfCall($requestDto->cronSchedule, $requestDto->purposeName, $callProvenance),
             reportChannel: $requestDto->reportChannel,
             title: $requestDto->title,
             purposeName: $requestDto->purposeName
@@ -353,7 +370,7 @@ class AgentTasksMCPPackage extends MCPPackage
             $schedule->timezone = $scheduleTimezoneIdentifier;
             $schedule->timezoneUnverified = $validatedOverride === null && $this->isTimezoneOfCallUnverified($callProvenance, $agentSpace);
         }
-        $this->refuseCronAboveTheFiringsPerDay($schedule);
+        $this->refuseCronAboveTheFiringsPerDay($schedule, $actingAccount);
         $recurringSchedulesCreatedToday = $agentSpace !== null
             ? $aIConversationSchedulesService->countAgentRecurringSchedulesCreatedForAgentSpaceSince(
                 $agentSpace,
@@ -384,13 +401,14 @@ class AgentTasksMCPPackage extends MCPPackage
             }
             $schedule->maxIterations = $requestDto->maxRuns;
         }
-        $schedule->setProposedOrderConstraints($this->buildProposedOrderConstraints($requestDto->permissions, $actingAccount));
+        $schedule->setProposedOrderConstraints($this->buildProposedOrderConstraintsOfCall($requestDto->permissions, $actingAccount, $schedule, $callProvenance));
         $schedule = $aIConversationSchedulesService->createSchedule($schedule);
 
         $responseDto = new TaskScheduleCreateMcpResponseDto();
         $responseDto->scheduleId = isset($schedule->id) ? (int)$schedule->id : null;
         $responseDto->nextRunAt = $schedule->nextRunAt ?? null;
         $responseDto->note = $this->showOrderApprovalOfSchedule($schedule, $callProvenance)
+            . $this->composeRunPurposeOfferNote($schedule, $callProvenance)
             . static::composeNextFiringNote($schedule)
             . 'Schedule created — confirm to the user in ONE short sentence what will run and when the first firing is (once approved).';
         foreach ([
@@ -730,7 +748,7 @@ class AgentTasksMCPPackage extends MCPPackage
      * Changes an EXISTING task schedule IN PLACE — NEVER delete + recreate for a change (that orphans the run history;
      * the id and its runs stay). Only the sent fields change. The moment moves only on ONE-TIME tasks that have not run
      * yet — exactly one of `runInMinutes` / `runAtLocalTime`, same rules as `scheduleOneTimeTask`. A new cron only on
-     * RECURRING schedules — at most 4 firings per day, as at creation. Only an ACTIVE or PAUSED schedule changes; a
+     * RECURRING schedules — within the account's firing cap per day, as at creation. Only an ACTIVE or PAUSED schedule changes; a
      * finished one (DONE, CANCELLED, EXPIRED, ARCHIVED) is refused. Find the id via `getTaskSchedules` first; taking a
      * task back entirely is `deleteTaskSchedule`. Only for a change the owner asks for to THAT task: an order for another
      * report or another rhythm is a NEW schedule beside the existing ones, and a task the owner did not mention is never
@@ -743,7 +761,7 @@ class AgentTasksMCPPackage extends MCPPackage
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::WRITE)]
     #[MCPHiddenQueryOptions('noCache')]
-    #[MCPToolSummary('Change an EXISTING task schedule in place (task text, title, timing, cron, report channel, done criteria, run purpose) — NEVER delete + recreate for a change. An order for another report or rhythm is a NEW schedule. Moment: one-time tasks that have not run; cron: recurring only (max 4 firings/day).')]
+    #[MCPToolSummary('Change an EXISTING task schedule in place (task text, title, timing, cron, report channel, done criteria, run purpose) — NEVER delete + recreate for a change. An order for another report or rhythm is a NEW schedule. Moment: one-time tasks that have not run; cron: recurring only (the per-account firing cap per day, as at creation).')]
     #[MCPRequiresAccountRights(AgentAccountRights::SCHEDULE_AGENT_TASKS)]
     public function updateTaskSchedule(
         TaskScheduleUpdateRequestDto $requestDto,
@@ -782,9 +800,13 @@ class AgentTasksMCPPackage extends MCPPackage
         }
         if ($requestDto->purposeName !== null) {
             $aIConversationSchedulesService->applyRunPurposeToStoredSchedule($schedule, $requestDto->purposeName);
+            $aIConversationSchedulesService->refuseSecondScheduleOfSingleActivePurpose(
+                $schedule,
+                $aIConversationSchedulesService->findSchedulesInScopeOfStoredSchedule($schedule)
+            );
             $editedColumnNames[] = 'runSettings';
         }
-        $editedColumnNames = [...$editedColumnNames, ...$this->applyTimingEditsToSchedule($schedule, $requestDto, $now)];
+        $editedColumnNames = [...$editedColumnNames, ...$this->applyTimingEditsToSchedule($schedule, $requestDto, $now, $this->requireActingAccount($callProvenance))];
 
         if ($editedColumnNames === [] && $requestDto->permissions === null) {
             throw new BadRequestException('Nothing to change — pass at least one field besides scheduleId.');
@@ -1142,7 +1164,11 @@ class AgentTasksMCPPackage extends MCPPackage
         ?string $title = null,
         ?string $purposeName = null
     ): AIConversationSchedule {
-        $task = trim($task);
+        // a purpose with a schedule offer brings its own instruction: the call's text is an addition to it
+        $offeredRunPurpose = $this->findOfferedRunPurposeOfCall($purposeName, $callProvenance);
+        $task = $offeredRunPurpose !== null
+            ? $aIConversationSchedulesService->composeTaskOfScheduleRunOffer($offeredRunPurpose, $task)
+            : trim($task);
         if ($task === '') {
             throw new BadRequestException('The task mission must not be empty.');
         }
@@ -1167,10 +1193,11 @@ class AgentTasksMCPPackage extends MCPPackage
         if ($agentSpace !== null) {
             $schedule->agentSpaceId = (int)$agentSpace->id;
             $schedule->agentSpace = $agentSpace;
-        } else {
-            $schedule->accountId = (int)$actingAccount->id;
-            $schedule->account = $actingAccount;
         }
+        // the account of the conversation, also for a task of a space: the run purpose's rights and the rhythm's limits
+        // are this account's (a worker has no signed-in account to fall back to); createSchedule() names the owner
+        $schedule->accountId = (int)$actingAccount->id;
+        $schedule->account = $actingAccount;
         $schedule->initiatorType = AIConversationSchedule::INITIATOR_TYPE_AGENT;
         $createdByConversationId = $callProvenance->rootConversationId ?? $callProvenance->conversationId;
         if ($createdByConversationId !== null) {
@@ -1188,27 +1215,160 @@ class AgentTasksMCPPackage extends MCPPackage
         }
         $schedule->reportChannel = $normalizedReportChannel;
         $aIConversationSchedulesService->applyRunPurposeToSchedule($schedule, $purposeName, $agentSpace);
+        // a purpose of one task at a time is refused while its scope holds one (with the way to change that one)
+        $aIConversationSchedulesService->refuseSecondScheduleOfSingleActivePurpose($schedule, $schedulesInScope);
         return $schedule;
     }
 
     /**
-     * Refuses a cron that fires more often per day than allowed. An unparseable expression passes: the create or the
-     * edit answers it with its own corrective message.
+     * The run purpose a create call picks when it has a schedule offer ({@see ScheduleRunPurpose::$scheduleOffer}) and
+     * the call applies offers ({@see AgentToolCallProvenance::$appliesScheduleRunOfferDefaults}: the agent's call, not
+     * the owner's form, which sends the defaults itself); null otherwise. Whether the account may pick it is checked
+     * where the purpose is set ({@see AIConversationSchedulesService::applyRunPurposeToSchedule()}).
      *
-     * @param AIConversationSchedule $schedule its cron and zone set
+     * @param string|null $purposeName
+     * @param AgentToolCallProvenance $callProvenance
+     * @return ScheduleRunPurpose|null
+     */
+    protected function findOfferedRunPurposeOfCall(?string $purposeName, AgentToolCallProvenance $callProvenance): ?ScheduleRunPurpose
+    {
+        $purposeName = trim((string)$purposeName);
+        if ($purposeName === '' || !$callProvenance->appliesScheduleRunOfferDefaults) {
+            return null;
+        }
+        /** @var AIConversationPurposesService $aIConversationPurposesService */
+        $aIConversationPurposesService = DDDService::instance()->getService(AIConversationPurposesService::class);
+        if (!$aIConversationPurposesService->isScheduleRunPurposeName($purposeName)) {
+            return null;
+        }
+        $aIConversationPurpose = $aIConversationPurposesService->getPurposeByName($purposeName);
+        return $aIConversationPurpose instanceof ScheduleRunPurpose && $aIConversationPurpose->scheduleOffer !== null ? $aIConversationPurpose : null;
+    }
+
+    /**
+     * The cron of a new recurring task: the call's, else the default rhythm of the offered purpose it picks.
+     *
+     * @param string|null $cronSchedule
+     * @param string|null $purposeName
+     * @param AgentToolCallProvenance $callProvenance
+     * @return string
+     * @throws BadRequestException without either
+     */
+    protected function findCronScheduleOfCall(?string $cronSchedule, ?string $purposeName, AgentToolCallProvenance $callProvenance): string
+    {
+        $cronSchedule = trim((string)$cronSchedule);
+        if ($cronSchedule !== '') {
+            return $cronSchedule;
+        }
+        $defaultCron = trim((string)($this->findOfferedRunPurposeOfCall($purposeName, $callProvenance)?->scheduleOffer?->defaultCron ?? ''));
+        if ($defaultCron === '') {
+            throw new BadRequestException('cronSchedule is required: the firing times of the recurring task as a cron expression (e.g. "0 7 * * 1").');
+        }
+        return $defaultCron;
+    }
+
+    /**
+     * The permissions a create call proposes: the call's own and, for an offered purpose the call picks, the default
+     * permissions of its offer whose action class the call does not name itself
+     * ({@see ScheduleRunPurpose::proposeScheduleOfferPermissions()}). A proposal: nothing counts before the approval.
+     *
+     * @param ScheduleOrderPermissionProposal[]|null $permissionProposals
+     * @param Account $actingAccount
+     * @param AIConversationSchedule $schedule its run purpose set
+     * @param AgentToolCallProvenance $callProvenance
+     * @return AgentMandateConstraints[]
+     * @throws BadRequestException
+     */
+    protected function buildProposedOrderConstraintsOfCall(?array $permissionProposals, Account $actingAccount, AIConversationSchedule $schedule, AgentToolCallProvenance $callProvenance): array
+    {
+        $proposedOrderConstraints = $this->buildProposedOrderConstraints($permissionProposals, $actingAccount);
+        $offeredRunPurpose = $this->findOfferedRunPurposeOfCall($schedule->getRunPurposeName(), $callProvenance);
+        if ($offeredRunPurpose === null) {
+            return $proposedOrderConstraints;
+        }
+        $proposedActionClasses = array_map(static fn(AgentMandateConstraints $agentMandateConstraints): ?string => $agentMandateConstraints::ACTION_CLASS, $proposedOrderConstraints);
+        foreach ($offeredRunPurpose->proposeOrderConstraints($schedule) as $offeredConstraints) {
+            if (!in_array($offeredConstraints::ACTION_CLASS, $proposedActionClasses, true)) {
+                $proposedOrderConstraints[] = $offeredConstraints;
+            }
+        }
+        return $proposedOrderConstraints;
+    }
+
+    /**
+     * "Set up as <title> (purpose <name>) …" for a task whose offered purpose the call picked; '' otherwise.
+     *
+     * @param AIConversationSchedule $schedule
+     * @param AgentToolCallProvenance $callProvenance
+     * @return string
+     */
+    protected function composeRunPurposeOfferNote(AIConversationSchedule $schedule, AgentToolCallProvenance $callProvenance): string
+    {
+        $offeredRunPurpose = $this->findOfferedRunPurposeOfCall($schedule->getRunPurposeName(), $callProvenance);
+        if ($offeredRunPurpose === null) {
+            return '';
+        }
+        return 'Set up as "' . $offeredRunPurpose->getScheduleOfferTitle() . '" (purpose ' . $offeredRunPurpose->name . ') with its own instruction'
+            . ($offeredRunPurpose->scheduleOffer?->defaultPermissions !== [] ? ' and its permissions' : '')
+            . ' — name it so to the user; it waits for their approval. ';
+    }
+
+    /**
+     * Refuses a cron that fires more often per day than the schedule's account may
+     * ({@see AIConversationSchedulesService::findMaxCronFiringsPerDayForAccount()}), or whose firings come closer than the
+     * account's least time between two firings ({@see AIConversationSchedulesService::findMinSecondsBetweenFiringsForAccount()},
+     * checked over the cron's next firings: a cap of a few hundred a day does not let `* 8-11 * * *` fire every minute).
+     * The account is the schedule's own ({@see AIConversationSchedulesService::findAccountOfScheduleLimits()}), else
+     * the acting one. An unparseable expression passes: the create or the edit answers it with its own corrective message.
+     *
+     * @param AIConversationSchedule $schedule
+     * @param Account|null $actingAccount the account the call acts for, when the schedule names none
      * @return void
      * @throws BadRequestException
      */
-    protected function refuseCronAboveTheFiringsPerDay(AIConversationSchedule $schedule): void
+    protected function refuseCronAboveTheFiringsPerDay(AIConversationSchedule $schedule, ?Account $actingAccount = null): void
     {
-        $cronFiringsPerDay = AIConversationScheduleCreationLimits::countCronFiringsPerDay($schedule, new DateTime());
-        if (AIConversationScheduleCreationLimits::exceedsCronFiringsPerDay($cronFiringsPerDay)) {
+        /** @var AIConversationSchedulesService $aIConversationSchedulesService */
+        $aIConversationSchedulesService = DDDService::instance()->getService(AIConversationSchedulesService::class);
+        $actingAccount ??= AuthService::instance()->getAccount();
+        $account = $aIConversationSchedulesService->findAccountOfScheduleLimits($schedule, $actingAccount) ?? $actingAccount;
+        $maxCronFiringsPerDay = $account instanceof Account
+            ? $aIConversationSchedulesService->findMaxCronFiringsPerDayForAccount($account)
+            : AIConversationScheduleCreationLimits::MAX_CRON_FIRINGS_PER_DAY;
+        $now = new DateTime();
+        $cronFiringsPerDay = AIConversationScheduleCreationLimits::countCronFiringsPerDay($schedule, $now, $maxCronFiringsPerDay);
+        if (AIConversationScheduleCreationLimits::exceedsCronFiringsPerDay($cronFiringsPerDay, $maxCronFiringsPerDay)) {
             throw new BadRequestException(
                 "The cron '{$schedule->schedule}' fires {$cronFiringsPerDay}× per day — at most "
-                . AIConversationScheduleCreationLimits::MAX_CRON_FIRINGS_PER_DAY . ' firings per day are allowed (every firing is a full agent run'
+                . $maxCronFiringsPerDay . ' firings per day are allowed (every firing is a full agent run'
                 . ' that costs budget). Choose specific times of day (e.g. "0 8 * * *") or a weekly rhythm, and explain the limit to the user.'
             );
         }
+        $minSecondsBetweenFirings = $account instanceof Account
+            ? $aIConversationSchedulesService->findMinSecondsBetweenFiringsForAccount($account)
+            : AIConversationScheduleCreationLimits::MIN_SECONDS_BETWEEN_FIRINGS;
+        if ($minSecondsBetweenFirings <= 0) {
+            return;
+        }
+        $shortestSecondsBetweenFirings = AIConversationScheduleCreationLimits::findShortestSecondsBetweenCronFirings($schedule, $now);
+        if (AIConversationScheduleCreationLimits::isBelowMinSecondsBetweenFirings($shortestSecondsBetweenFirings, $minSecondsBetweenFirings)) {
+            throw new BadRequestException(
+                "The cron '{$schedule->schedule}' fires " . static::formatSecondsForModel((int)$shortestSecondsBetweenFirings)
+                . ' after a firing — at least ' . static::formatSecondsForModel($minSecondsBetweenFirings)
+                . ' must lie between two firings (every firing is a full agent run). Choose a wider step (e.g. "*/'
+                . max(1, intdiv($minSecondsBetweenFirings + 59, 60)) . ' 8-18 * * 1-5") and explain the limit to the user.'
+            );
+        }
+    }
+
+    /** "5 minutes", "90 seconds": a time span as the refusals name it. */
+    protected static function formatSecondsForModel(int $seconds): string
+    {
+        if ($seconds % 60 === 0) {
+            $minutes = intdiv($seconds, 60);
+            return $minutes . ($minutes === 1 ? ' minute' : ' minutes');
+        }
+        return $seconds . ($seconds === 1 ? ' second' : ' seconds');
     }
 
     /**
@@ -1605,10 +1765,14 @@ class AgentTasksMCPPackage extends MCPPackage
      * is read in the zone of its space without storing it ({@see findTimezoneIdentifierForMomentEdit()}). Any other
      * edit (title, task, report channel, done criteria, pause) leaves the zone and the next firing untouched.
      *
+     * @param AIConversationSchedule $schedule
+     * @param TaskScheduleUpdateRequestDto $requestDto
+     * @param DateTime $now
+     * @param Account|null $actingAccount the account the call acts for (its firing cap); null = the signed-in one
      * @return string[]
      * @throws BadRequestException
      */
-    protected function applyTimingEditsToSchedule(AIConversationSchedule $schedule, TaskScheduleUpdateRequestDto $requestDto, DateTime $now): array
+    protected function applyTimingEditsToSchedule(AIConversationSchedule $schedule, TaskScheduleUpdateRequestDto $requestDto, DateTime $now, ?Account $actingAccount = null): array
     {
         $editedColumnNames = [];
         // 0 / negative minutes and an empty string mean "not set", as at creation
@@ -1644,7 +1808,7 @@ class AgentTasksMCPPackage extends MCPPackage
                 $editedColumnNames = [...$editedColumnNames, ...$this->applyTimezoneOnCronEditToScheduleWithoutZone($schedule, $requestDto)];
             }
             $schedule->schedule = $editedCronExpression;
-            $this->refuseCronAboveTheFiringsPerDay($schedule);
+            $this->refuseCronAboveTheFiringsPerDay($schedule, $actingAccount);
             $editedColumnNames[] = 'schedule';
         }
 

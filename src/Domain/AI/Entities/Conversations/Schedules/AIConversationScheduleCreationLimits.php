@@ -25,7 +25,8 @@ class AIConversationScheduleCreationLimits extends ValueObject
 
     /**
      * @var int Cron frequency floor: a recurring schedule fires at most this often per
-     * day — every firing is a full agent run that costs real budget.
+     * day — every firing is a full agent run that costs real budget. The default of every account; an application
+     * answers another cap per account ({@see \DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService::findMaxCronFiringsPerDayForAccount()}).
      */
     public const int MAX_CRON_FIRINGS_PER_DAY = 4;
 
@@ -43,6 +44,18 @@ class AIConversationScheduleCreationLimits extends ValueObject
 
     /** @var int How many occurrences the frequency floor counts at most within one day. */
     public const int CRON_FIRINGS_COUNT_CAP = 50;
+
+    /**
+     * @var int How many occurrences the frequency floor counts at most within one day when the account's cap is
+     * {@see CRON_FIRINGS_COUNT_CAP} or more: every minute of a day, so the count is exact (a cron fires at most once a minute).
+     */
+    public const int CRON_FIRINGS_COUNT_CAP_OF_HIGH_CAPS = 1440;
+
+    /** @var int The default least time in seconds between two firings: none (the cap per day is the only floor) */
+    public const int MIN_SECONDS_BETWEEN_FIRINGS = 0;
+
+    /** @var int The days whose firings show the shortest gap of a cron ({@see findShortestSecondsBetweenCronFirings()}) */
+    public const int MIN_GAP_WINDOW_DAYS = 8;
 
     /** The title as stored: an already trimmed title cut to {@see TITLE_MAX_CHARS}. */
     public static function cutTitle(string $trimmedTitle): string
@@ -85,19 +98,67 @@ class AIConversationScheduleCreationLimits extends ValueObject
      * in the schedule's zone (24 wall-clock hours, {@see AIConversationSchedule::computeWallClockWindowEnd()}), so a
      * cron with N fixed times of day counts N on the two days of a summer-time change as on any other day. An
      * unparseable expression counts 0 — the cron validation of the create / edit answers it with its own message.
+     * Counted up to {@see CRON_FIRINGS_COUNT_CAP}; for an account whose cap (`$maxCronFiringsPerDay`) reaches that,
+     * up to {@see CRON_FIRINGS_COUNT_CAP_OF_HIGH_CAPS} — a count that stops below the cap would let any cron pass.
      */
-    public static function countCronFiringsPerDay(AIConversationSchedule $schedule, DateTime $now): int
+    public static function countCronFiringsPerDay(AIConversationSchedule $schedule, DateTime $now, int $maxCronFiringsPerDay = self::MAX_CRON_FIRINGS_PER_DAY): int
     {
+        $countCap = $maxCronFiringsPerDay < self::CRON_FIRINGS_COUNT_CAP ? self::CRON_FIRINGS_COUNT_CAP : self::CRON_FIRINGS_COUNT_CAP_OF_HIGH_CAPS;
         try {
-            return $schedule->countCronFiringsWithinDays($now, 1, countCap: self::CRON_FIRINGS_COUNT_CAP);
+            return $schedule->countCronFiringsWithinDays($now, 1, countCap: $countCap);
         } catch (Throwable) {
             return 0;
         }
     }
 
-    public static function exceedsCronFiringsPerDay(int $cronFiringsPerDay): bool
+    /**
+     * Whether `$cronFiringsPerDay` is above the cap: `$maxCronFiringsPerDay` (the account's,
+     * {@see \DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService::findMaxCronFiringsPerDayForAccount()}),
+     * {@see MAX_CRON_FIRINGS_PER_DAY} when none is named.
+     */
+    public static function exceedsCronFiringsPerDay(int $cronFiringsPerDay, int $maxCronFiringsPerDay = self::MAX_CRON_FIRINGS_PER_DAY): bool
     {
-        return $cronFiringsPerDay > self::MAX_CRON_FIRINGS_PER_DAY;
+        return $cronFiringsPerDay > $maxCronFiringsPerDay;
+    }
+
+    /**
+     * The shortest time in seconds between two firings of the schedule's cron, read over its firings within the next
+     * {@see MIN_GAP_WINDOW_DAYS} days from `$now` (at most {@see CRON_FIRINGS_COUNT_CAP_OF_HIGH_CAPS} of them, enough for
+     * any rhythm of a day to show its shortest gap). Null for a one-time task, a cron with fewer than two firings in
+     * the window, or an unparseable expression (the create / edit answers that with its own message).
+     *
+     * @param AIConversationSchedule $schedule
+     * @param DateTime $now
+     * @return int|null
+     */
+    public static function findShortestSecondsBetweenCronFirings(AIConversationSchedule $schedule, DateTime $now): ?int
+    {
+        try {
+            $firings = $schedule->computeCronOccurrencesWithinDays($now, self::MIN_GAP_WINDOW_DAYS, self::CRON_FIRINGS_COUNT_CAP_OF_HIGH_CAPS);
+        } catch (Throwable) {
+            return null;
+        }
+        $shortestSeconds = null;
+        $previousTimestamp = null;
+        foreach ($firings as $firing) {
+            $timestamp = $firing->getTimestamp();
+            if ($previousTimestamp !== null) {
+                $gapSeconds = $timestamp - $previousTimestamp;
+                $shortestSeconds = $shortestSeconds === null ? $gapSeconds : min($shortestSeconds, $gapSeconds);
+            }
+            $previousTimestamp = $timestamp;
+        }
+        return $shortestSeconds;
+    }
+
+    /**
+     * Whether firings `$shortestSecondsBetweenFirings` apart come closer than `$minSecondsBetweenFirings` (the account's,
+     * {@see \DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService::findMinSecondsBetweenFiringsForAccount()};
+     * 0 = no minimum).
+     */
+    public static function isBelowMinSecondsBetweenFirings(?int $shortestSecondsBetweenFirings, int $minSecondsBetweenFirings = self::MIN_SECONDS_BETWEEN_FIRINGS): bool
+    {
+        return $minSecondsBetweenFirings > 0 && $shortestSecondsBetweenFirings !== null && $shortestSecondsBetweenFirings < $minSecondsBetweenFirings;
     }
 
     public static function isActiveScheduleCapReached(int $activeScheduleCount): bool

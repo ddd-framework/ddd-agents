@@ -49,7 +49,7 @@ mounted trait without the override answers 403 on every route. The hook compleme
 | `AdminAgentConversationsInspectTrait` | `GET /list`, `GET /metrics`, one conversation, its trace, delegations, file changes and their diff, sandbox, compaction nodes, a message's context composition, sent payload, text, a tool call's result | `throwForbiddenUnlessAgentInspectAllowed()`; the debug level `throwForbiddenUnlessInspectDebugLevel()` |
 | `AdminAgentConversationsDriveTrait` | `POST /{id}/drive`, `/truncate`, `/runSettings`, `/toolCalls/{messageId}/replay`, `/stop`, `/cancel` | `throwForbiddenUnlessAgentDriveAllowed()` |
 | `AdminAgentQualityTrait` | `GET /summary`, `GET /failures`, `GET /evalRuns`, `GET /evalRuns/{evalRunId}`, `POST /evalCases` | `throwForbiddenUnlessAgentQualityAllowed()` (refuses) |
-| `AdminAgentSchedulesTrait` | `GET /list` (`scope=all`), `POST /create`, `GET /{scheduleId}/runs`, `GET /{scheduleId}/draft`, `POST /{scheduleId}/draftOrder`, `POST /{scheduleId}/approve`, `POST /{scheduleId}/pause`, `/resume`, `/runNow`, `/update`, `DELETE /{scheduleId}` | `throwForbiddenUnlessAgentSchedulesAllowed()` (refuses); fleet view `isAgentSchedulesFleetViewAllowed()` (false); a new schedule's agent space `findAgentSpaceIdOfNewAgentSchedule()` (null = none), its last word `prepareAgentScheduleCreation()` |
+| `AdminAgentSchedulesTrait` | `GET /list` (`scope=all`), `POST /create`, `GET /runPurposes`, `GET /{scheduleId}/runs`, `GET /{scheduleId}/draft`, `POST /{scheduleId}/draftOrder`, `POST /{scheduleId}/approve`, `POST /{scheduleId}/pause`, `/resume`, `/runNow`, `/update`, `DELETE /{scheduleId}` | `throwForbiddenUnlessAgentSchedulesAllowed()` (refuses); fleet view `isAgentSchedulesFleetViewAllowed()` (false); a new schedule's agent space `findAgentSpaceIdOfNewAgentSchedule()` (null = none), its last word `prepareAgentScheduleCreation()` |
 | `AdminAgentMandatesTrait` | `GET /list` (`scope=all`, QueryOptions `filters`/`orderBy`), `POST /{mandateId}/revoke` | `throwForbiddenUnlessAgentMandatesAllowed()` (refuses); fleet view `isAgentMandatesFleetViewAllowed()` (false) |
 | `AdminAgentSkillCatalogTrait` | `GET /skills`, `GET /tools/{toolName}`, `GET /sharedBlocks`, `GET /purposes`, `GET /skillLoadCounts`, `GET /skillLoadSources` | `throwForbiddenUnlessAgentSkillCatalogAllowed()` (refuses) |
 | `AdminAgentConnectionsTrait`, `AdminAgentConnectionDrivesTrait` | the connections, connect flows, approvals; drive roots and their releases | `throwForbiddenUnlessConnectionsAccessAllowed()`; details: `ddd-module-agents-tools-specialist`, agent-connections reference |
@@ -141,13 +141,18 @@ its filter from `doesAgentSchedulePlaceMatchFilter()`. Firing and the schedule c
 **Creating and changing a schedule by hand.** `POST /create` takes a title, the task (`task`), done criteria, exactly
 one of `cronSchedule` and `runAtLocalTime` (local wall-clock time, e.g. `2026-12-24T09:00`), the time zone, the report
 channel, a cost cap per run (`perRunCostCapUsd`, 0 = none), `maxRuns`, the place (`placeKind`, `recordId`) and the
-permissions (`ScheduleOrderPermissionProposal[]`). It goes through the same schedule tools as the agent (provenance of
+permissions (`ScheduleOrderPermissionProposal[]`) and the run purpose (`purposeName`, checked like the tool's: a name
+of `GET /runPurposes`, else 400; omitted, empty or `Schedule.Run` = the default). It goes through the same schedule tools as the agent (provenance of
 a settings call), so the new schedule is a DRAFT (`PENDING_APPROVAL`) with its order mandate PROPOSED: nothing runs
 before the owner approves it. The host names the agent space (`findAgentSpaceIdOfNewAgentSchedule()`) and may set
 fields the request does not carry (`prepareAgentScheduleCreation()`, e.g. the report channel). `/update` also takes
-`doneCriteria`, `timezoneIdentifier`, `perRunCostCapUsd` and `permissions` (null = unchanged, [] = none); a change of
-the task, timing, zone or permissions ends the order in force and leaves a draft (the answer's status
-`PENDING_APPROVAL`), a change of the title or the cost cap alone does not.
+`doneCriteria`, `timezoneIdentifier`, `perRunCostCapUsd`, `purposeName` and `permissions` (null = unchanged, [] =
+none); a change of the task, timing, zone, run purpose or permissions ends the order in force and leaves a draft (the
+answer's status `PENDING_APPROVAL`), a change of the title or the cost cap alone does not. `GET /runPurposes`
+(`?scheduleId=` for a stored task) lists the run purposes the signed-in account may choose (`Schedule.Run` first,
+`AIConversationSchedulesService::findPurposesAllowedForScheduleRuns()`, the host's `isPurposeAllowedForSchedule()`
+decides), each an `AgentScheduleRunPurposeOption` with `proposedPermissions` (`ScheduleRunPurpose::proposeOrderConstraints()`):
+a form fills them in when the owner picks the purpose; the owner still sees and approves them in the draft.
 
 **The approval.** `GET /{scheduleId}/draft` answers the `ScheduleOrderDraft` (what the order says, `draftHash`,
 `permissions` — each a `ScheduleOrderDraftPermission`: the stored row's `mandateId`, `actionClass`, `description` in

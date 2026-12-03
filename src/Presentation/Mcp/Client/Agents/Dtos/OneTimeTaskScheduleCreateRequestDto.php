@@ -7,7 +7,6 @@ namespace DDD\Presentation\Mcp\Client\Agents\Dtos;
 use DDD\Domain\AI\Entities\Mandates\ScheduleOrders\ScheduleOrderPermissionProposal;
 use DDD\Presentation\Base\Dtos\RequestDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
-use Symfony\Component\Validator\Constraints\NotNull;
 
 /**
  * Input of `scheduleOneTimeTask`: a ONE-TIME task at a specific moment — relative via `runInMinutes`, absolute via
@@ -15,9 +14,8 @@ use Symfony\Component\Validator\Constraints\NotNull;
  */
 class OneTimeTaskScheduleCreateRequestDto extends RequestDto
 {
-    /** @var string|null The task's COMPLETE mission — write it like a full user request (the action and the result the owner wants from it); it becomes the background run's first message and the run cannot see this chat */
-    #[Parameter(in: Parameter::BODY, required: true)]
-    #[NotNull]
+    /** @var string|null The task's COMPLETE mission — write it like a full user request (the action and the result the owner wants from it); it becomes the background run's first message and the run cannot see this chat. Required — except with a purpose listed below, which brings its own instruction: then write only what the owner added or narrowed, or omit it */
+    #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $task = null;
 
     /** @var string|null 3-6 word label in the user's language shown in the owner's task list — ALWAYS provide it */
@@ -40,7 +38,7 @@ class OneTimeTaskScheduleCreateRequestDto extends RequestDto
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $timezoneIdentifier = null;
 
-    /** @var string|null The purpose every run starts with (its model, skills, seeded plan) — ONLY when the owner or a loaded skill names one; omit for the default */
+    /** @var string|null The purpose every run starts with (its model, skills, seeded plan): pick one of the purposes listed below when the request fits its criteria, ask the owner when unsure; omit for the default */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $purposeName = null;
 

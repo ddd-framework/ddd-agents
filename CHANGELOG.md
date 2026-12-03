@@ -1,5 +1,55 @@
 # Changelog
 
+## Unreleased
+
+- **Added: the owner's schedule form chooses the run purpose.** `AdminAgentSchedulesTrait`: `POST /create` and
+  `POST /{scheduleId}/update` take `purposeName` (`AdminAgentScheduleCreatePostRequestDto::$purposeName`,
+  `AdminAgentScheduleUpdatePostRequestDto::$purposeName`) and hand it to the agent's schedule tools, so it is checked
+  and stored exactly as the tool's `purposeName` (`applyRunPurposeToSchedule()`, 400 for a purpose the account may not
+  give the task; on an update the run purpose is part of the order: a change asks for a new approval). An update with
+  only `purposeName: ""` is a change (back to `Schedule.Run`). New `GET /runPurposes` (`?scheduleId=` for a stored task;
+  `AdminAgentScheduleRunPurposesGetResponseDto`): the run purposes the signed-in account may choose, `Schedule.Run`
+  first, each as `AgentScheduleRunPurposeOption` with the permissions it proposes (`ScheduleRunPurpose::proposeOrderConstraints()`
+  as `ScheduleOrderPermissionProposal`), which a form fills in when the owner picks the purpose.
+  `AIConversationSchedulesService::findPurposesAllowedForScheduleRuns()` / `findPurposesAllowedForRunsOfStoredSchedule()`
+  apply the checks of `findPurposeAllowedForScheduleRuns()` without throwing (the plan check is now
+  `isPurposeIncludedInPlanOfAgentSpace()`, unchanged in effect); `AgentScheduleAdministrationService::findRunPurposeOptions()`.
+- **Added: the firing cap of a recurring task is per account.** `AIConversationSchedulesService::findMaxCronFiringsPerDayForAccount()`
+  (default `AIConversationScheduleCreationLimits::MAX_CRON_FIRINGS_PER_DAY`, 4) decides the cap of the account the
+  task belongs to (`findAccountOfScheduleLimits()`: never the operator who changes another account's task; a new task
+  of a space now carries the account of the conversation that sets it up, also for the run purpose check);
+  `createRecurringTaskSchedule` and `updateTaskSchedule` refuse above it and name that number (the admin form goes
+  through the same tools). `countCronFiringsPerDay()` and `exceedsCronFiringsPerDay()` take the cap; for a cap of 50
+  or more the count goes up to 1440 a day, so `*/2 * * * *` counts 720. The tool texts no longer name "4".
+  New hook `findMinSecondsBetweenFiringsForAccount()` (default `MIN_SECONDS_BETWEEN_FIRINGS` = 0, no check): the least
+  time between two firings, read over the cron's next firings
+  (`AIConversationScheduleCreationLimits::findShortestSecondsBetweenCronFirings()`, `isBelowMinSecondsBetweenFirings()`),
+  so a high cap does not let `* 8-11 * * *` fire every minute.
+- **Added: schedule offers of run purposes.** A `ScheduleRunPurpose` file may carry `scheduleOffer` (`title`,
+  `decisionCriteria`, `defaultTask`, `defaultCron`, `singleActiveSchedule`, `defaultPermissions[actionClass, scope,
+  scopeRecordId]`; `ScheduleRunOffer`, `ScheduleRunPurpose::$scheduleOffer`, linted by `AISkillFilesLintService`). The
+  tools that set up a task (`AgentTasksMCPPackage::TOOL_NAMES_SETTING_UP_A_TASK`) list the offered purposes the
+  account may pick after their argument `purposeName`, per conversation; `updateTaskSchedule`
+  (`TOOL_NAME_UPDATING_A_TASK`) lists them with its own rule (`RUN_PURPOSE_OFFER_NOTE_RULE_OF_UPDATE`: a new purpose of
+  an existing task brings none of the offer's defaults and needs a new approval). New value object
+  `ToolArgumentDescriptionSuffix` and set `ToolArgumentDescriptionSuffixes`
+  (`AIConversationSchedulesService::findDescriptionSuffixesOfToolArgumentsOfConversation()`,
+  `AIConversation::getToolArgumentDescriptionSuffixes()`, `AgentOfferedToolsInputs::$toolArgumentDescriptionSuffixes`),
+  third parameter of `ToolDefinition::toOpenAiToolSchema()` (by argument name, like its prefixes); the `purposeName`
+  field text no longer says "ONLY when the owner or a loaded skill names one". `singleActiveSchedule: true` refuses a
+  second ACTIVE, PAUSED or PENDING_APPROVAL task of the purpose in its scope (space, or account without a space),
+  naming the existing one (`refuseSecondScheduleOfSingleActivePurpose()`, `findScheduleHoldingTheSingleActivePurpose()`,
+  `findSchedulesInScopeOfStoredSchedule()`; hook `ScheduleRunPurpose::countsTowardsSingleActiveSchedule()`). A pick by the agent sets the offer's task text (the agent's own text only as
+  an addition, `composeTaskOfScheduleRunOffer()`), its rhythm when the call names none (`cronSchedule` of
+  `createRecurringTaskSchedule` is no longer required by the schema; without both the tool answers 400) and its
+  permissions for every action class the call does not name (`ScheduleRunPurpose::proposeScheduleOfferPermissions()`;
+  `proposeOrderConstraints()` now builds from it); the answer names the purpose by its title. `task` of the three
+  create tools is no longer required by the schema (an empty task without an offered purpose stays a 400).
+  `AgentToolCallProvenance::$appliesScheduleRunOfferDefaults` (false for the owner's settings form,
+  `AgentScheduleAdministrationService::buildProvenanceOfSettingsCall()`); `AgentScheduleRunPurposeOption` carries
+  `title`, `decisionCriteria`, `defaultTask`, `defaultCron`, `existingScheduleId` and `existingScheduleLabel` for the
+  form.
+
 ## 0.15.0
 
 - **Added: the agent finds places by name.** `findFiles` / `listFiles` take the own drive also as

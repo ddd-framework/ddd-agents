@@ -48,6 +48,7 @@ class AdminAgentOversightTraitsRefuseByDefaultTest extends IntegrationTestCase
                 [
                     '/list', '/{scheduleId}/runs', '/{scheduleId}/pause', '/{scheduleId}/resume', '/{scheduleId}/runNow', '/{scheduleId}/update',
                     '/create', '/{scheduleId}/draft', '/{scheduleId}/draftOrder', '/{scheduleId}/approve', '/{scheduleId}',
+                    '/runPurposes',
                 ],
             ],
             'mandates' => [

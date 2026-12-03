@@ -25,6 +25,8 @@ use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Api\Admin\Schedules\Dtos\AdminAgentScheduleActionPostResponseDto;
 use DDD\Presentation\Api\Admin\Schedules\Dtos\AdminAgentScheduleIdRequestDto;
+use DDD\Presentation\Api\Admin\Schedules\Dtos\AdminAgentScheduleRunPurposesGetRequestDto;
+use DDD\Presentation\Api\Admin\Schedules\Dtos\AdminAgentScheduleRunPurposesGetResponseDto;
 use DDD\Presentation\Api\Admin\Schedules\Dtos\AdminAgentScheduleRunsGetRequestDto;
 use DDD\Presentation\Api\Admin\Schedules\Dtos\AdminAgentScheduleRunsGetResponseDto;
 use DDD\Presentation\Api\Admin\Schedules\Dtos\AdminAgentSchedulesGetRequestDto;
@@ -42,8 +44,8 @@ use ReflectionException;
 
 /**
  * The schedule endpoints of an admin API: the signed-in account lists its own scheduled tasks with their newest run,
- * reads the runs of one, pauses, resumes, runs now, changes and deletes them. An application mounts them with one
- * controller of its own, which sets the path prefix, the tag and the access:
+ * reads the runs of one, pauses, resumes, runs now, changes and deletes them, and reads the run purposes its form
+ * offers. An application mounts them with one controller of its own, which sets the path prefix, the tag and the access:
  *
  *     #[Route('/ai/agentSchedules')]
  *     #[Tag(group: 'AI', name: 'AgentSchedules', description: 'The scheduled tasks of the agent of the signed-in account')]
@@ -228,9 +230,10 @@ trait AdminAgentSchedulesTrait
     }
 
     /**
-     * Changes title, task, done criteria, timing, time zone, permissions and the cost cap of a schedule in place. A
-     * change of what an approved order binds (task, done criteria, timing, zone, permissions) ends the order: the
-     * schedule waits for its owner's approval of the new draft (PENDING_APPROVAL), the answer shows that status.
+     * Changes title, task, done criteria, timing, time zone, run purpose, permissions and the cost cap of a schedule in
+     * place. A change of what an approved order binds (task, done criteria, timing, zone, run purpose, permissions) ends
+     * the order: the schedule waits for its owner's approval of the new draft (PENDING_APPROVAL), the answer shows that
+     * status. A run purpose the account may not give the task is refused ({@see self::listAgentScheduleRunPurposes()}).
      *
      * @param AdminAgentScheduleUpdatePostRequestDto $requestDto
      * @return AdminAgentScheduleActionPostResponseDto
@@ -257,6 +260,7 @@ trait AdminAgentSchedulesTrait
         $taskScheduleUpdateRequestDto->doneCriteria = $requestDto->doneCriteria;
         $taskScheduleUpdateRequestDto->timezoneIdentifier = $requestDto->timezoneIdentifier;
         $taskScheduleUpdateRequestDto->permissions = $requestDto->permissions;
+        $taskScheduleUpdateRequestDto->purposeName = $requestDto->purposeName;
         $this->prepareAgentScheduleUpdate($taskScheduleUpdateRequestDto);
         $agentScheduleAdministrationService = $this->getAgentScheduleAdministrationServiceOfEndpoints();
         $changesTheTask = $this->doesAgentScheduleUpdateChangeTheTask($taskScheduleUpdateRequestDto);
@@ -275,8 +279,9 @@ trait AdminAgentSchedulesTrait
     /**
      * A new scheduled task of the signed-in account from the owner's form: saved as a DRAFT of its order
      * (PENDING_APPROVAL; the permissions as proposed rows) through the agent's own schedule tool, so the same limits
-     * and validation apply. It runs only after the owner approved exactly the draft the screen shows
-     * (`GET /{scheduleId}/draft`, then `POST /{scheduleId}/approve` with its hash) — never unseen.
+     * and validation apply; `purposeName` is checked like the tool's (only a run purpose of
+     * {@see self::listAgentScheduleRunPurposes()}, else 400). It runs only after the owner approved exactly the draft
+     * the screen shows (`GET /{scheduleId}/draft`, then `POST /{scheduleId}/approve` with its hash) — never unseen.
      *
      * @param AdminAgentScheduleCreatePostRequestDto $requestDto
      * @return AdminAgentScheduleActionPostResponseDto the new task as the list shows it
@@ -312,6 +317,7 @@ trait AdminAgentSchedulesTrait
             $recurringTaskScheduleCreateRequestDto->timezoneIdentifier = $requestDto->timezoneIdentifier;
             $recurringTaskScheduleCreateRequestDto->agentSpaceId = $agentSpaceId;
             $recurringTaskScheduleCreateRequestDto->permissions = $requestDto->permissions;
+            $recurringTaskScheduleCreateRequestDto->purposeName = $requestDto->purposeName;
             $this->prepareAgentScheduleCreation($recurringTaskScheduleCreateRequestDto);
             $taskScheduleCreateMcpResponseDto = $agentScheduleAdministrationService->createRecurringSchedule($recurringTaskScheduleCreateRequestDto);
         } else {
@@ -323,6 +329,7 @@ trait AdminAgentSchedulesTrait
             $oneTimeTaskScheduleCreateRequestDto->timezoneIdentifier = $requestDto->timezoneIdentifier;
             $oneTimeTaskScheduleCreateRequestDto->agentSpaceId = $agentSpaceId;
             $oneTimeTaskScheduleCreateRequestDto->permissions = $requestDto->permissions;
+            $oneTimeTaskScheduleCreateRequestDto->purposeName = $requestDto->purposeName;
             $this->prepareAgentScheduleCreation($oneTimeTaskScheduleCreateRequestDto);
             $taskScheduleCreateMcpResponseDto = $agentScheduleAdministrationService->createOneTimeSchedule($oneTimeTaskScheduleCreateRequestDto);
         }
@@ -334,6 +341,36 @@ trait AdminAgentSchedulesTrait
             $agentScheduleAdministrationService->setPerRunCostCapOfSchedule($account, $scheduleId, $requestDto->perRunCostCapUsd);
         }
         return $this->buildAgentScheduleActionResponse($account, $scheduleId);
+    }
+
+    /**
+     * The ways the runs of a task may work that the signed-in account may choose (the run purposes of
+     * {@see \DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService::findPurposesAllowedForScheduleRuns()},
+     * the default `Schedule.Run` first), each with the permissions it proposes for the task's order — what the form
+     * fills in when the owner picks it. For a new task, or with `scheduleId` for the change of one stored task.
+     *
+     * @param AdminAgentScheduleRunPurposesGetRequestDto $requestDto
+     * @return AdminAgentScheduleRunPurposesGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/runPurposes')]
+    #[Summary('AgentSchedule Run Purposes')]
+    public function listAgentScheduleRunPurposes(AdminAgentScheduleRunPurposesGetRequestDto $requestDto): AdminAgentScheduleRunPurposesGetResponseDto
+    {
+        $this->throwForbiddenUnlessAgentSchedulesAllowed();
+        $account = $this->findAccountOfAdministeredAgentSchedules();
+        $responseDto = new AdminAgentScheduleRunPurposesGetResponseDto();
+        $responseDto->runPurposes = $this->getAgentScheduleAdministrationServiceOfEndpoints()->findRunPurposeOptions(
+            $account,
+            $requestDto->scheduleId,
+            $this->isAgentSchedulesFleetViewAllowed()
+        );
+        return $responseDto;
     }
 
     /**
@@ -581,7 +618,10 @@ trait AdminAgentSchedulesTrait
                 return true;
             }
         }
-        return $taskScheduleUpdateRequestDto->doneCriteria !== null || $taskScheduleUpdateRequestDto->permissions !== null;
+        // an empty purpose name is a change too: back to the default run of a task
+        return $taskScheduleUpdateRequestDto->doneCriteria !== null
+            || $taskScheduleUpdateRequestDto->permissions !== null
+            || $taskScheduleUpdateRequestDto->purposeName !== null;
     }
 
     /**

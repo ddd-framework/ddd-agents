@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
 use DDD\Domain\AI\Entities\Conversations\Messages\ContextRetentionSettings;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
+use DDD\Domain\AI\Entities\Conversations\Purposes\ScheduleRunOffer;
 use DDD\Domain\AI\Entities\Conversations\Purposes\ScheduleRunPurpose;
 use DDD\Domain\AI\Entities\Conversations\Agent\Wire\AgentWireConfiguration;
 use DDD\Domain\AI\Entities\Models\AIModel;
@@ -41,6 +42,9 @@ class AIConversationPurposesService extends Service
      * name extending {@see AIConversationPurpose}. Read from a file's OWN frontmatter only, never inherited.
      */
     public const string FRONTMATTER_KEY_PURPOSE_CLASS = 'purposeClass';
+
+    /** @var string The schedule offer of a schedule-run purpose ({@see ScheduleRunOffer}) */
+    public const string FRONTMATTER_KEY_SCHEDULE_OFFER = 'scheduleOffer';
 
     /**
      * @var string The frontmatter key that says what a child's body does with the inherited directive:
@@ -262,6 +266,10 @@ class AIConversationPurposesService extends Service
             ? (int)$frontmatter['maxStepsPerTurn']
             : null;
         $aIConversationPurpose->blockedToolNames = array_map('strval', (array)($frontmatter['blockedToolNames'] ?? []));
+        // the schedule offer of a schedule-run purpose (`scheduleOffer`): when the agent picks it, and its defaults
+        if ($aIConversationPurpose instanceof ScheduleRunPurpose) {
+            $aIConversationPurpose->scheduleOffer = ScheduleRunOffer::fromFrontmatter($frontmatter[self::FRONTMATTER_KEY_SCHEDULE_OFFER] ?? null);
+        }
         $blockedToolsRefusalText = trim((string)($frontmatter['blockedToolsRefusalText'] ?? ''));
         $aIConversationPurpose->blockedToolsRefusalText = $blockedToolsRefusalText !== '' ? $blockedToolsRefusalText : null;
         $aIConversationPurpose->maxTurnCostUsd = isset($frontmatter['maxTurnCostUsd']) && is_numeric($frontmatter['maxTurnCostUsd']) && (float)$frontmatter['maxTurnCostUsd'] > 0

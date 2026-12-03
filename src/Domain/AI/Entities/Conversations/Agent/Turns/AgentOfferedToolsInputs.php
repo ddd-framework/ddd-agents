@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Agent\Turns;
 
+use DDD\Domain\AI\Entities\MCPPackages\ToolArgumentDescriptionSuffixes;
 use DDD\Domain\AI\Entities\Conversations\Agent\LoadableSubSkillTools;
 use DDD\Domain\AI\Entities\MCPPackages\ToolDefinitions;
 use DDD\Domain\Base\Entities\ValueObject;
@@ -100,6 +101,14 @@ class AgentOfferedToolsInputs extends ValueObject
      * ({@see \DDD\Domain\AI\Entities\Conversations\AIConversation::getDescriptionPrefixesOfToolArgumentsFilledFromAgentSpace()}).
      */
     public array $descriptionPrefixesOfToolArgumentsFilledFromAgentSpace = [];
+
+    /**
+     * @var ToolArgumentDescriptionSuffixes|null What the model reads after the description of a tool argument, per tool
+     * and argument: facts of this conversation's account the static schema cannot know (the run purposes a schedule
+     * tool may pick, {@see \DDD\Domain\AI\Entities\Conversations\AIConversation::getToolArgumentDescriptionSuffixes()});
+     * null = none
+     */
+    public ?ToolArgumentDescriptionSuffixes $toolArgumentDescriptionSuffixes = null;
 
     /** The tools of the loaded roots' not yet loaded sub-skills, each with its sub-skill and one-line summary. */
     public LoadableSubSkillTools $loadableSubSkillTools;

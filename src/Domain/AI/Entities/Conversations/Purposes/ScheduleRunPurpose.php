@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Conversations\Variants\AIConversationVariant;
 use DDD\Domain\AI\Entities\Conversations\Variants\AIConversationVariantDimension;
 use DDD\Domain\AI\Entities\Conversations\Variants\AIConversationVariantDimensions;
 use DDD\Domain\AI\Entities\Conversations\Variants\AIConversationVariants;
+use DDD\Domain\AI\Entities\Mandates\ScheduleOrders\ScheduleOrderPermissionProposal;
 
 /**
  * The `Schedule.Run` purpose: one firing of an {@see AIConversationSchedule} — the unattended run
@@ -30,6 +31,12 @@ class ScheduleRunPurpose extends AIConversationPurpose
 {
     /** The variant dimension selecting the delivery section of the directive. */
     public const string DIMENSION_REPORT_CHANNEL = 'reportChannel';
+
+    /**
+     * @var ScheduleRunOffer|null The schedule offer of the purpose (frontmatter `scheduleOffer`): when the agent picks
+     * it for a new task and what such a task gets by default; null = the purpose is chosen only by its name
+     */
+    public ?ScheduleRunOffer $scheduleOffer = null;
 
     /**
      * The pre-check of a due occurrence of a RECURRING schedule, asked in code before any conversation exists
@@ -52,15 +59,68 @@ class ScheduleRunPurpose extends AIConversationPurpose
      * The permissions this run purpose proposes for the approved order of a schedule that runs it, when no other
      * proposal exists: the draft of a schedule that was approved before the orders (a legacy schedule the owner
      * approves now, {@see \DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService::draftOrderOfLegacySchedule()}).
-     * A proposal only: the owner sees each row in the approval and nothing counts before the click. Default: none (the
-     * runs only report).
+     * A proposal only: the owner sees each row in the approval and nothing counts before the click. Default: the
+     * permissions of the schedule offer ({@see proposeScheduleOfferPermissions()}); none without an offer (the runs only
+     * report).
      *
      * @param AIConversationSchedule $schedule
      * @return \DDD\Domain\AI\Entities\Mandates\Constraints\AgentMandateConstraints[]
+     * @throws \DDD\Infrastructure\Exceptions\BadRequestException for a default permission the application cannot bound
      */
     public function proposeOrderConstraints(AIConversationSchedule $schedule): array
     {
-        return [];
+        $agentMandateConstraintsList = [];
+        foreach ($this->proposeScheduleOfferPermissions($schedule) as $scheduleOrderPermissionProposal) {
+            $agentMandateConstraintsList[] = $scheduleOrderPermissionProposal->toConstraints();
+        }
+        return $agentMandateConstraintsList;
+    }
+
+    /**
+     * The permissions the schedule offer proposes for the order of `$schedule` (copies; kind ACTION_CLASS). An
+     * application's class narrows them by the schedule (e.g. the records its task names). Default: the offer's
+     * `defaultPermissions` as they are; none without an offer.
+     *
+     * @param AIConversationSchedule $schedule
+     * @return ScheduleOrderPermissionProposal[]
+     */
+    public function proposeScheduleOfferPermissions(AIConversationSchedule $schedule): array
+    {
+        return $this->scheduleOffer?->copyDefaultPermissions() ?? [];
+    }
+
+    /**
+     * The task text a new task of the purpose gets ({@see ScheduleRunOffer::$defaultTask}); null = none, the agent's
+     * own text. An application's class may fill values of its own into the text.
+     *
+     * @return string|null
+     */
+    public function buildScheduleOfferDefaultTask(): ?string
+    {
+        return $this->scheduleOffer?->defaultTask;
+    }
+
+    /**
+     * Whether `$schedule` (a task of this purpose) counts for {@see ScheduleRunOffer::$singleActiveSchedule}. Default:
+     * every task. An application's class leaves out a task that does not do the purpose's whole work (e.g. a test round
+     * on named records), so it may run beside the regular one.
+     *
+     * @param AIConversationSchedule $schedule
+     * @return bool
+     */
+    public function countsTowardsSingleActiveSchedule(AIConversationSchedule $schedule): bool
+    {
+        return true;
+    }
+
+    /**
+     * The owner-facing name of the way the runs of the purpose work: the offer's title, else the purpose name.
+     *
+     * @return string
+     */
+    public function getScheduleOfferTitle(): string
+    {
+        return $this->scheduleOffer?->title ?? (string)$this->name;
     }
 
     /**

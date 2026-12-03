@@ -25,6 +25,7 @@ use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleDueAgen
 use DDD\Domain\AI\Entities\Conversations\Scopes\AgentApplicationSqlFilter;
 use DDD\Domain\AI\Entities\Evals\OutboundRecipients\EvalRunOutboundScope;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleOccurrenceSpawn;
+use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleCreationLimits;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedules;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleStatus;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleTransition;
@@ -55,6 +56,9 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
+use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
+use DDD\Domain\AI\Entities\MCPPackages\ToolArgumentDescriptionSuffix;
+use DDD\Domain\AI\Entities\MCPPackages\ToolArgumentDescriptionSuffixes;
 use Doctrine\DBAL\ArrayParameterType;
 
 /**
@@ -73,6 +77,24 @@ use Doctrine\DBAL\ArrayParameterType;
 class AIConversationSchedulesService extends EntitiesService
 {
     use AITraceLogTrait;
+
+    /** @var string Leads the purposes with an offer in the argument `purposeName` of the schedule tools */
+    public const string RUN_PURPOSE_OFFER_NOTE_HEADER = 'Fixed ways of running a task that this account may set up (pick one by its name when the request matches what it says, even when the owner names no purpose):';
+
+    /** @var string Closes that list in the tools that set up a new task: what a pick does and when to ask */
+    public const string RUN_PURPOSE_OFFER_NOTE_RULE = 'A pick sets up the task with that purpose\'s own instruction, permissions and (when the request names no rhythm) rhythm; your `task` text is then only an addition or narrowing (e.g. a set of records), or empty. A purpose marked "one task at a time" is refused while such a task exists: change that task with updateTaskSchedule instead (e.g. its rhythm). When it is unclear whether the request means one of them, ask the owner instead of setting up a regular task. Omit it for any other task.';
+
+    /** @var string Closes that list in updateTaskSchedule: a new purpose of an existing task brings none of its defaults */
+    public const string RUN_PURPOSE_OFFER_NOTE_RULE_OF_UPDATE = 'A new purpose of an EXISTING task only changes how its future runs work and needs the owner\'s approval again; the task keeps its own instruction and permissions — the purpose\'s instruction, permissions and rhythm do NOT come with it. Tell the owner so, and for the full way of running suggest setting up a task with that purpose instead (createRecurringTaskSchedule with purposeName; a purpose marked "one task at a time" only after the old task of it is removed).';
+
+    /** @var string[] The statuses of a task that holds a purpose of one task at a time ({@see findScheduleHoldingTheSingleActivePurpose()}) */
+    public const array SCHEDULE_STATUSES_HOLDING_A_SINGLE_ACTIVE_PURPOSE = [AIConversationScheduleStatus::ACTIVE, AIConversationScheduleStatus::PAUSED, AIConversationScheduleStatus::PENDING_APPROVAL];
+
+    /** @var string Marks a purpose of which a scope holds one task at a time ({@see ScheduleRunOffer::$singleActiveSchedule}) */
+    public const string RUN_PURPOSE_OFFER_SINGLE_ACTIVE_MARK = ' (one task at a time)';
+
+    /** @var string Leads the agent's own text after the default task of an offered purpose */
+    public const string RUN_PURPOSE_OFFER_TASK_ADDITION_LEAD = 'In addition, as the owner asked:';
 
     /** @var string The operation prefix of the state sweep's question to the application; the target status follows (`scheduleStateSweep:PAUSED`). */
     public const string STATE_SWEEP_REFUSAL_OPERATION_PREFIX = 'scheduleStateSweep:';
@@ -1540,19 +1562,320 @@ class AIConversationSchedulesService extends EntitiesService
                 . implode(', ', $scheduleRunPurposeNames) . '.'
             );
         }
-        if ($agentSpace !== null && $aIConversationPurpose->requiredFeatureFlags !== []) {
-            /** @var AIConversationEntitlementsService $aIConversationEntitlementsService */
-            $aIConversationEntitlementsService = DDDService::instance()->getService(AIConversationEntitlementsService::class);
-            $featureFlagsOfAgentSpace = $aIConversationEntitlementsService->findFeatureFlagsOfAgentSpace($agentSpace);
-            if ($featureFlagsOfAgentSpace !== null
-                && !$featureFlagsOfAgentSpace->hasAllAvailableFeatureFlags($aIConversationPurpose->requiredFeatureFlags)) {
-                throw new BadRequestException("The purpose '{$purposeName}' is not included in this customer's plan.");
-            }
+        if (!$this->isPurposeIncludedInPlanOfAgentSpace($aIConversationPurpose, $agentSpace)) {
+            throw new BadRequestException("The purpose '{$purposeName}' is not included in this customer's plan.");
         }
         if (!$this->isPurposeAllowedForSchedule($aIConversationPurpose, $schedule, $agentSpace)) {
             throw new BadRequestException("The purpose '{$purposeName}' is not allowed for this task schedule.");
         }
         return $aIConversationPurpose;
+    }
+
+    /**
+     * The purposes the runs of `$schedule` may start with, `Schedule.Run` first: every name of
+     * {@see AIConversationPurposesService::findScheduleRunPurposeNames()} that passes the same checks as
+     * {@see findPurposeAllowedForScheduleRuns()} (it loads, the space's plan includes it, {@see isPurposeAllowedForSchedule()}).
+     * What a screen offers to choose; a new schedule passes an unsaved one (its account set, or the account of the
+     * request is read).
+     *
+     * @param AIConversationSchedule $schedule
+     * @param AgentSpace|null $agentSpace
+     * @return AIConversationPurpose[]
+     */
+    public function findPurposesAllowedForScheduleRuns(AIConversationSchedule $schedule, ?AgentSpace $agentSpace): array
+    {
+        /** @var AIConversationPurposesService $aIConversationPurposesService */
+        $aIConversationPurposesService = DDDService::instance()->getService(AIConversationPurposesService::class);
+        $allowedPurposes = [];
+        foreach ($aIConversationPurposesService->findScheduleRunPurposeNames() as $scheduleRunPurposeName) {
+            $aIConversationPurpose = $aIConversationPurposesService->getPurposeByName($scheduleRunPurposeName);
+            if (!$aIConversationPurpose instanceof AIConversationPurpose
+                || !$this->isPurposeIncludedInPlanOfAgentSpace($aIConversationPurpose, $agentSpace)
+                || !$this->isPurposeAllowedForSchedule($aIConversationPurpose, $schedule, $agentSpace)
+            ) {
+                continue;
+            }
+            $allowedPurposes[] = $aIConversationPurpose;
+        }
+        return $allowedPurposes;
+    }
+
+    /**
+     * Hook: how often a recurring schedule of `$account` may fire per day — the frequency floor of the agent's schedule
+     * tools (create and cron edit, also from the owner's form). Default {@see AIConversationScheduleCreationLimits::MAX_CRON_FIRINGS_PER_DAY}
+     * for every account. An application answers more for its own operators (every firing is a full agent run that costs
+     * budget: a high cap only for accounts that pay for it knowingly), and with it a least time between two firings
+     * ({@see findMinSecondsBetweenFiringsForAccount()}), else a high cap lets a cron fire every minute for some hours.
+     *
+     * @param Account $account the account the schedule belongs to ({@see findAccountOfScheduleLimits()})
+     * @return int
+     */
+    public function findMaxCronFiringsPerDayForAccount(Account $account): int
+    {
+        return AIConversationScheduleCreationLimits::MAX_CRON_FIRINGS_PER_DAY;
+    }
+
+    /**
+     * Hook: the least time in seconds between two firings of a recurring schedule of `$account`, checked over the
+     * cron's next firings ({@see AIConversationScheduleCreationLimits::findShortestSecondsBetweenCronFirings()}). Default
+     * {@see AIConversationScheduleCreationLimits::MIN_SECONDS_BETWEEN_FIRINGS} (0: no minimum; the cap per day is the
+     * floor). An application that raises the cap answers a minimum with it (e.g. 300 for a cap of 288).
+     *
+     * @param Account $account the account the schedule belongs to ({@see findAccountOfScheduleLimits()})
+     * @return int
+     */
+    public function findMinSecondsBetweenFiringsForAccount(Account $account): int
+    {
+        return AIConversationScheduleCreationLimits::MIN_SECONDS_BETWEEN_FIRINGS;
+    }
+
+    /**
+     * The account whose limits a schedule's rhythm keeps: the account the schedule belongs to — set on a new one by its
+     * creator, read with the rights lifted for a stored one (an operator who changes another account's task never
+     * lends it the operator's own limits). Null without an account; the caller falls back to the acting account.
+     *
+     * @param AIConversationSchedule $schedule
+     * @param Account|null $knownAccount an account at hand (the acting one): taken without a read when it is the schedule's
+     * @return Account|null
+     */
+    public function findAccountOfScheduleLimits(AIConversationSchedule $schedule, ?Account $knownAccount = null): ?Account
+    {
+        // isset() never triggers the lazy load: an account the creator set is taken as it is
+        if (isset($schedule->account) && $schedule->account instanceof Account && isset($schedule->account->id)) {
+            return $schedule->account;
+        }
+        if (($schedule->accountId ?? null) === null) {
+            return null;
+        }
+        if ($knownAccount !== null && isset($knownAccount->id) && (int)$knownAccount->id === (int)$schedule->accountId) {
+            return $knownAccount;
+        }
+        $dddService = DDDService::instance();
+        $dddService->deactivateEntityRightsRestrictions();
+        try {
+            $account = $schedule->account ?? null;
+        } finally {
+            $dddService->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $account instanceof Account ? $account : null;
+    }
+
+    /**
+     * The schedule-run purposes with a schedule offer ({@see ScheduleRunPurpose::$scheduleOffer}) that the runs of
+     * `$schedule` may start with ({@see findPurposesAllowedForScheduleRuns()}): what the agent may pick for a task
+     * without the owner naming the purpose.
+     *
+     * @param AIConversationSchedule $schedule a stored one, or an unsaved probe of a new task
+     * @param AgentSpace|null $agentSpace
+     * @return ScheduleRunPurpose[]
+     */
+    public function findOfferedScheduleRunPurposes(AIConversationSchedule $schedule, ?AgentSpace $agentSpace): array
+    {
+        $offeredPurposes = [];
+        foreach ($this->findPurposesAllowedForScheduleRuns($schedule, $agentSpace) as $aIConversationPurpose) {
+            if ($aIConversationPurpose instanceof ScheduleRunPurpose && $aIConversationPurpose->scheduleOffer !== null) {
+                $offeredPurposes[] = $aIConversationPurpose;
+            }
+        }
+        return $offeredPurposes;
+    }
+
+    /**
+     * What the schedule tools add to their argument `purposeName` in `$conversation` (the tool schemas of the turn,
+     * {@see \DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentOfferedToolsInputs::$toolArgumentDescriptionSuffixes}):
+     * the purposes with an offer that a new task of the conversation's account and space may run with, each with its
+     * name, title and when to pick it. '' when there is none (an account that may give a task no such purpose sees
+     * nothing). Stable for a conversation as long as the account's rights do not change (the prompt cache).
+     *
+     * @param AIConversation $conversation
+     * @return string
+     */
+    public function buildRunPurposeOfferNoteOfConversation(AIConversation $conversation, bool $isNoteOfUpdate = false): string
+    {
+        $probeSchedule = AIConversationSchedule::newInstance();
+        if (isset($conversation->accountId)) {
+            $probeSchedule->accountId = (int)$conversation->accountId;
+        }
+        if (isset($conversation->agentSpaceId)) {
+            $probeSchedule->agentSpaceId = (int)$conversation->agentSpaceId;
+        }
+        // the space as far as it is loaded: isset() never triggers the lazy load
+        $agentSpace = isset($conversation->agentSpace) && $conversation->agentSpace instanceof AgentSpace ? $conversation->agentSpace : null;
+        $offerLines = [];
+        foreach ($this->findOfferedScheduleRunPurposes($probeSchedule, $agentSpace) as $scheduleRunPurpose) {
+            $offerLines[] = '- `' . $scheduleRunPurpose->name . '` (' . $scheduleRunPurpose->getScheduleOfferTitle() . ')'
+                . ($scheduleRunPurpose->scheduleOffer->singleActiveSchedule ? static::RUN_PURPOSE_OFFER_SINGLE_ACTIVE_MARK : '')
+                . ': ' . $scheduleRunPurpose->scheduleOffer->decisionCriteria;
+        }
+        if ($offerLines === []) {
+            return '';
+        }
+        return static::RUN_PURPOSE_OFFER_NOTE_HEADER . "\n" . implode("\n", $offerLines) . "\n"
+            . ($isNoteOfUpdate ? static::RUN_PURPOSE_OFFER_NOTE_RULE_OF_UPDATE : static::RUN_PURPOSE_OFFER_NOTE_RULE);
+    }
+
+    /**
+     * The suffixes of tool arguments the turn's tool schemas carry in `$conversation`
+     * ({@see AIConversation::getToolArgumentDescriptionSuffixes()}): the run purposes with an offer after `purposeName`
+     * of every tool that sets up a task ({@see AgentTasksMCPPackage::TOOL_NAMES_SETTING_UP_A_TASK}), and the same list
+     * with the honest rule of an edit after `purposeName` of {@see AgentTasksMCPPackage::TOOL_NAME_UPDATING_A_TASK} (a new
+     * purpose of an existing task brings none of its defaults). None in a scheduled run or a delegated run (they
+     * administer no schedule) and none without an offered purpose.
+     *
+     * @param AIConversation $conversation
+     * @return ToolArgumentDescriptionSuffixes
+     */
+    public function findDescriptionSuffixesOfToolArgumentsOfConversation(AIConversation $conversation): ToolArgumentDescriptionSuffixes
+    {
+        $toolArgumentDescriptionSuffixes = new ToolArgumentDescriptionSuffixes();
+        if (isset($conversation->scheduleId) || $conversation->isDelegation()) {
+            return $toolArgumentDescriptionSuffixes;
+        }
+        $runPurposeOfferNote = $this->buildRunPurposeOfferNoteOfConversation($conversation);
+        if ($runPurposeOfferNote === '') {
+            return $toolArgumentDescriptionSuffixes;
+        }
+        foreach (AgentTasksMCPPackage::TOOL_NAMES_SETTING_UP_A_TASK as $toolName) {
+            $toolArgumentDescriptionSuffix = ToolArgumentDescriptionSuffix::create($toolName, AgentTasksMCPPackage::ARGUMENT_RUN_PURPOSE_NAME, $runPurposeOfferNote);
+            $toolArgumentDescriptionSuffixes->add($toolArgumentDescriptionSuffix);
+        }
+        $toolArgumentDescriptionSuffixOfUpdate = ToolArgumentDescriptionSuffix::create(
+            AgentTasksMCPPackage::TOOL_NAME_UPDATING_A_TASK,
+            AgentTasksMCPPackage::ARGUMENT_RUN_PURPOSE_NAME,
+            $this->buildRunPurposeOfferNoteOfConversation($conversation, true)
+        );
+        $toolArgumentDescriptionSuffixes->add($toolArgumentDescriptionSuffixOfUpdate);
+        return $toolArgumentDescriptionSuffixes;
+    }
+
+    /**
+     * The task of `$schedule`'s run purpose that already holds its scope when the purpose's schedule offer allows one
+     * task at a time ({@see ScheduleRunOffer::$singleActiveSchedule}); null when the purpose allows several, when
+     * `$schedule` itself does not count ({@see ScheduleRunPurpose::countsTowardsSingleActiveSchedule()}) or when no
+     * other ACTIVE, PAUSED or PENDING_APPROVAL task of the purpose counts.
+     *
+     * @param AIConversationSchedule $schedule the new task, or a stored one that is changed to the purpose
+     * @param AIConversationSchedules $schedulesInScope the tasks of its scope (its space, or its account without a space)
+     * @param string|null $runPurposeName the purpose asked about; null = the one set on `$schedule`
+     * @return AIConversationSchedule|null
+     */
+    public function findScheduleHoldingTheSingleActivePurpose(AIConversationSchedule $schedule, AIConversationSchedules $schedulesInScope, ?string $runPurposeName = null): ?AIConversationSchedule
+    {
+        $runPurposeName ??= $schedule->getRunPurposeName();
+        /** @var AIConversationPurposesService $aIConversationPurposesService */
+        $aIConversationPurposesService = DDDService::instance()->getService(AIConversationPurposesService::class);
+        $scheduleRunPurpose = $aIConversationPurposesService->getPurposeByName($runPurposeName);
+        if (!$scheduleRunPurpose instanceof ScheduleRunPurpose || !($scheduleRunPurpose->scheduleOffer?->singleActiveSchedule ?? false)
+            || !$scheduleRunPurpose->countsTowardsSingleActiveSchedule($schedule)
+        ) {
+            return null;
+        }
+        foreach ($schedulesInScope->getElements() as $existingSchedule) {
+            if (isset($schedule->id) && isset($existingSchedule->id) && (int)$existingSchedule->id === (int)$schedule->id) {
+                continue;
+            }
+            if (!in_array($existingSchedule->status, static::SCHEDULE_STATUSES_HOLDING_A_SINGLE_ACTIVE_PURPOSE, true)
+                || $existingSchedule->getRunPurposeName() !== $runPurposeName
+                || !$scheduleRunPurpose->countsTowardsSingleActiveSchedule($existingSchedule)
+            ) {
+                continue;
+            }
+            return $existingSchedule;
+        }
+        return null;
+    }
+
+    /**
+     * The tasks of the scope of a stored schedule for {@see findScheduleHoldingTheSingleActivePurpose()}: those of its
+     * space, else those of its account without a space; empty when neither is known.
+     *
+     * @param AIConversationSchedule $schedule
+     * @return AIConversationSchedules
+     */
+    public function findSchedulesInScopeOfStoredSchedule(AIConversationSchedule $schedule): AIConversationSchedules
+    {
+        $agentSpace = $this->findAgentSpaceOfSchedule($schedule);
+        if ($agentSpace !== null) {
+            return $this->findSchedulesOfAgentSpace($agentSpace);
+        }
+        $account = $this->findAccountOfScheduleLimits($schedule);
+        return $account !== null ? $this->findSchedulesOfAccountWithoutAgentSpace($account) : AIConversationSchedules::newInstance();
+    }
+
+    /**
+     * Refuses a second task of a run purpose that allows one task at a time
+     * ({@see findScheduleHoldingTheSingleActivePurpose()}), naming the existing one and the way to change it.
+     *
+     * @param AIConversationSchedule $schedule
+     * @param AIConversationSchedules $schedulesInScope
+     * @return void
+     * @throws BadRequestException
+     */
+    public function refuseSecondScheduleOfSingleActivePurpose(AIConversationSchedule $schedule, AIConversationSchedules $schedulesInScope): void
+    {
+        $existingSchedule = $this->findScheduleHoldingTheSingleActivePurpose($schedule, $schedulesInScope);
+        if ($existingSchedule === null) {
+            return;
+        }
+        $rhythm = $existingSchedule->isOneTime()
+            ? 'one-time'
+            : trim((string)($existingSchedule->schedule ?? '')) . ' ' . $existingSchedule->getCronTimezoneIdentifier();
+        throw new BadRequestException(
+            'Not set up: the purpose ' . $schedule->getRunPurposeName() . ' runs as one task at a time, and schedule #'
+            . (int)$existingSchedule->id . ' "' . $existingSchedule->getOwnerFacingLabel() . '" (' . $rhythm . ', '
+            . $existingSchedule->status . ') already does that work here — a second one would do it twice. Change that task'
+            . ' instead (updateTaskSchedule with scheduleId ' . (int)$existingSchedule->id . ', e.g. a new cronSchedule) and tell the owner.'
+        );
+    }
+
+    /**
+     * The task text of a new task of an offered purpose: the offer's default task, with the agent's own text added as a
+     * narrowing (a set of records, a focus) unless it is empty or already carries the default (a form sent it
+     * prefilled). Without a default task the own text as it is.
+     *
+     * @param ScheduleRunPurpose $scheduleRunPurpose
+     * @param string|null $ownTask the text of the call
+     * @return string
+     */
+    public function composeTaskOfScheduleRunOffer(ScheduleRunPurpose $scheduleRunPurpose, ?string $ownTask): string
+    {
+        $ownTask = trim((string)$ownTask);
+        $defaultTask = trim((string)$scheduleRunPurpose->buildScheduleOfferDefaultTask());
+        if ($defaultTask === '' || str_contains($ownTask, $defaultTask)) {
+            return $ownTask;
+        }
+        if ($ownTask === '') {
+            return $defaultTask;
+        }
+        return $defaultTask . "\n\n" . static::RUN_PURPOSE_OFFER_TASK_ADDITION_LEAD . ' ' . $ownTask;
+    }
+
+    /**
+     * {@see findPurposesAllowedForScheduleRuns()} for a STORED schedule: the space is the schedule's own, read with the
+     * rights lifted (as {@see applyRunPurposeToStoredSchedule()}).
+     *
+     * @param AIConversationSchedule $schedule
+     * @return AIConversationPurpose[]
+     */
+    public function findPurposesAllowedForRunsOfStoredSchedule(AIConversationSchedule $schedule): array
+    {
+        return $this->findPurposesAllowedForScheduleRuns($schedule, $this->findAgentSpaceOfSchedule($schedule));
+    }
+
+    /**
+     * Whether the plan of `$agentSpace` includes the `requiredFeatureFlags` of `$aIConversationPurpose`. A schedule
+     * without a space, a purpose without flags and a space whose flags cannot be read are not gated (as a purposed start).
+     */
+    protected function isPurposeIncludedInPlanOfAgentSpace(AIConversationPurpose $aIConversationPurpose, ?AgentSpace $agentSpace): bool
+    {
+        if ($agentSpace === null || $aIConversationPurpose->requiredFeatureFlags === []) {
+            return true;
+        }
+        /** @var AIConversationEntitlementsService $aIConversationEntitlementsService */
+        $aIConversationEntitlementsService = DDDService::instance()->getService(AIConversationEntitlementsService::class);
+        $featureFlagsOfAgentSpace = $aIConversationEntitlementsService->findFeatureFlagsOfAgentSpace($agentSpace);
+        return $featureFlagsOfAgentSpace === null
+            || $featureFlagsOfAgentSpace->hasAllAvailableFeatureFlags($aIConversationPurpose->requiredFeatureFlags);
     }
 
     /**

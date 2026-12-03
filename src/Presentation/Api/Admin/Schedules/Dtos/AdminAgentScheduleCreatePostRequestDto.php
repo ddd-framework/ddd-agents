@@ -32,7 +32,7 @@ class AdminAgentScheduleCreatePostRequestDto extends RequestDto
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $doneCriteria = null;
 
-    /** @var string|null The cron expression of a recurring task, in `timezoneIdentifier` (at most 4 firings a day) */
+    /** @var string|null The cron expression of a recurring task, in `timezoneIdentifier` (within the account's firing cap per day) */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $cronSchedule = null;
 
@@ -64,6 +64,13 @@ class AdminAgentScheduleCreatePostRequestDto extends RequestDto
     /** @var int|null With `placeKind`: the record of the application the place belongs to */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?int $recordId = null;
+
+    /**
+     * @var string|null How the runs work: a run purpose of `GET /runPurposes` (e.g. `Stock.Reorder`); omitted, empty
+     * or `Schedule.Run` = the default run of a task. A purpose the account may not give a task is refused (400).
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $purposeName = null;
 
     /**
      * @var ScheduleOrderPermissionProposal[] What the runs may do WITHOUT asking once the owner approved the task:

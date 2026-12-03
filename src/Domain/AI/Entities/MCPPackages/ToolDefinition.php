@@ -151,9 +151,12 @@ class ToolDefinition extends ValueObject
      *        back to, so every property keeps its declared required semantics.
      * @param bool $ownerIsOnThePhoneLine renders the description's `[surface=phone]` sections instead of the screen
      *        ones
+     * @param string[] $descriptionSuffixesOfArguments By argument name: what the model reads after the argument's own
+     *        description — facts of the conversation's account (the run purposes a schedule tool may pick). An
+     *        argument the tool does not have is ignored.
      * @return array<string, mixed> The OpenAI tool-schema envelope.
      */
-    public function toOpenAiToolSchema(array $descriptionPrefixesOfToolArgumentsFilledFromAgentSpace = [], bool $ownerIsOnThePhoneLine = false): array
+    public function toOpenAiToolSchema(array $descriptionPrefixesOfToolArgumentsFilledFromAgentSpace = [], bool $ownerIsOnThePhoneLine = false, array $descriptionSuffixesOfArguments = []): array
     {
         // The class discriminator of the schema objects (`objectType`: "App\\…\\MCPSchema") is no JSON Schema and means
         // nothing to the model — and whether it is serialized at all depends on process state: a tool that hides
@@ -187,6 +190,17 @@ class ToolDefinition extends ValueObject
                 if (is_array($parameters['required'] ?? null)) {
                     $parameters['required'] = array_values(array_diff($parameters['required'], [$filledArgumentName]));
                 }
+            }
+        }
+        // FACTS OF THE CONVERSATION'S ACCOUNT after an argument's description (the emitted copy only, like the prefixes)
+        if (is_array($parameters) && is_array($parameters['properties'] ?? null)) {
+            foreach ($descriptionSuffixesOfArguments as $argumentName => $descriptionSuffix) {
+                if (!isset($parameters['properties'][$argumentName]) || trim((string)$descriptionSuffix) === '') {
+                    continue;
+                }
+                $argumentProperty = (array)$parameters['properties'][$argumentName];
+                $argumentProperty['description'] = trim((string)($argumentProperty['description'] ?? '') . "\n" . trim((string)$descriptionSuffix));
+                $parameters['properties'][$argumentName] = $argumentProperty;
             }
         }
         // THE CALLING CONVERSATION'S ID: a tool that reads the conversation it is called from gets the id from the loop,

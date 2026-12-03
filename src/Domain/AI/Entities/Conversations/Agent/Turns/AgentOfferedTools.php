@@ -135,12 +135,20 @@ class AgentOfferedTools extends ValueObject
         if ($agentOfferedToolsInputs->appendOnlyReachableToolDefinitions !== null) {
             // the epoch's whole reachable domain tool set (the purpose's blocked tools already removed)
             foreach ($agentOfferedToolsInputs->appendOnlyReachableToolDefinitions->getElements() as $toolDefinition) {
-                $toolSchemas[] = $toolDefinition->toOpenAiToolSchema($agentOfferedToolsInputs->descriptionPrefixesOfToolArgumentsFilledFromAgentSpace, $agentOfferedToolsInputs->ownerIsOnThePhoneLine);
+                $toolSchemas[] = $toolDefinition->toOpenAiToolSchema(
+                    $agentOfferedToolsInputs->descriptionPrefixesOfToolArgumentsFilledFromAgentSpace,
+                    $agentOfferedToolsInputs->ownerIsOnThePhoneLine,
+                    $agentOfferedToolsInputs->toolArgumentDescriptionSuffixes?->findTextsOfToolByArgumentName((string)$toolDefinition->name) ?? []
+                );
             }
         } else {
             foreach ($loadedSkillToolDefinitions->getElements() as $toolDefinition) {
                 if (in_array($toolDefinition->name, $residentToolNames, true)) {
-                    $toolSchemas[] = $toolDefinition->toOpenAiToolSchema($agentOfferedToolsInputs->descriptionPrefixesOfToolArgumentsFilledFromAgentSpace, $agentOfferedToolsInputs->ownerIsOnThePhoneLine);
+                    $toolSchemas[] = $toolDefinition->toOpenAiToolSchema(
+                        $agentOfferedToolsInputs->descriptionPrefixesOfToolArgumentsFilledFromAgentSpace,
+                        $agentOfferedToolsInputs->ownerIsOnThePhoneLine,
+                        $agentOfferedToolsInputs->toolArgumentDescriptionSuffixes?->findTextsOfToolByArgumentName((string)$toolDefinition->name) ?? []
+                    );
                 }
             }
         }

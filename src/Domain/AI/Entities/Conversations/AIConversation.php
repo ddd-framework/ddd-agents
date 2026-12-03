@@ -83,6 +83,8 @@ use DDD\Domain\AI\Entities\Skills\AISkillOfferRestrictions;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversation;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
+use DDD\Domain\AI\Entities\MCPPackages\ToolArgumentDescriptionSuffixes;
+use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationOwnerReportDeliveryService;
 use DDD\Domain\AI\Entities\Conversations\Reports\AIConversationOwnerReport;
@@ -1036,6 +1038,24 @@ class AIConversation extends Entity
     }
 
     /**
+     * What the model reads after the description of a tool argument in this conversation, per tool and argument
+     * ({@see AIConversationSchedulesService::findDescriptionSuffixesOfToolArgumentsOfConversation()}: the run purposes
+     * the schedule tools may pick for this account). Read once per instance: the tool schemas of every step of a turn
+     * carry the same bytes.
+     *
+     * @return ToolArgumentDescriptionSuffixes
+     */
+    public function getToolArgumentDescriptionSuffixes(): ToolArgumentDescriptionSuffixes
+    {
+        if ($this->toolArgumentDescriptionSuffixes === null) {
+            /** @var AIConversationSchedulesService $aIConversationSchedulesService */
+            $aIConversationSchedulesService = DDDService::instance()->getService(AIConversationSchedulesService::class);
+            $this->toolArgumentDescriptionSuffixes = $aIConversationSchedulesService->findDescriptionSuffixesOfToolArgumentsOfConversation($this);
+        }
+        return $this->toolArgumentDescriptionSuffixes;
+    }
+
+    /**
      * Copies the account and the space OBJECTS of `$sourceConversation` onto this conversation — only those already
      * loaded or assigned on the source (`isset()` never triggers a lazy load); the scalar ids are copied by the
      * callers.
@@ -1463,6 +1483,7 @@ class AIConversation extends Entity
         // only a conversation WITH a space has arguments the executor fills from it — a conversation at account
         // level keeps every argument as declared, the model must name the target
         $agentOfferedToolsInputs->descriptionPrefixesOfToolArgumentsFilledFromAgentSpace = $this->getDescriptionPrefixesOfToolArgumentsFilledFromAgentSpace();
+        $agentOfferedToolsInputs->toolArgumentDescriptionSuffixes = $this->getToolArgumentDescriptionSuffixes();
         $agentOfferedToolsInputs->loadableSubSkillTools = $this->buildLoadableSubSkillTools($offeredSkillCatalog, $anchorLoadedCapabilities);
         $agentOfferedToolsInputs->listsSubSkillToolsByNameOnly = SubSkillToolDiscovery::listsSubSkillToolsByNameOnly();
         $agentOfferedToolsInputs->loadsSkillsAppendOnly = $loadsSkillsAppendOnly;
@@ -4669,6 +4690,13 @@ class AIConversation extends Entity
      */
     #[DontPersistProperty]
     protected ?array $storedOpeningMetaToolNames = null;
+
+    /**
+     * @var ToolArgumentDescriptionSuffixes|null The suffixes of tool arguments of this conversation
+     *      ({@see getToolArgumentDescriptionSuffixes()}); null = not read yet. In-memory only.
+     */
+    #[DontPersistProperty]
+    protected ?ToolArgumentDescriptionSuffixes $toolArgumentDescriptionSuffixes = null;
 
     /**
      * Stash the resolved image bytes a COMPLETED tool call produced THIS turn (keyed by tool_call_id) for the

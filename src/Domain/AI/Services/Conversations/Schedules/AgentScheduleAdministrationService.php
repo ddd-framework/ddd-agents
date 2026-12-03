@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Services\Conversations\Schedules;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
+use DDD\Domain\AI\Entities\Conversations\Schedules\AgentScheduleRunPurposeOption;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleNewestRuns;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleRunSummaries;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedules;
@@ -417,6 +418,49 @@ class AgentScheduleAdministrationService extends Service
     }
 
     /**
+     * The run purposes the owner's form offers, the default (`Schedule.Run`) first, each with the permissions it
+     * proposes: for a new task of `$account` (no `$scheduleId`; the space of the new task is not known yet, so the
+     * plan of a space is checked again when the task is created), or for one stored task (its own space and owner).
+     *
+     * @param Account $account the signed-in account
+     * @param int|null $scheduleId the stored task; null = a new task
+     * @param bool $includesSchedulesOfOtherAccounts true = also a schedule of another account (see the class)
+     * @return AgentScheduleRunPurposeOption[]
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    public function findRunPurposeOptions(Account $account, ?int $scheduleId, bool $includesSchedulesOfOtherAccounts = false): array
+    {
+        $schedulesService = $this->getSchedulesService();
+        if ($scheduleId !== null) {
+            $schedule = $this->findScheduleOfAccount($account, $scheduleId, true, $includesSchedulesOfOtherAccounts);
+            $allowedPurposes = $schedulesService->findPurposesAllowedForRunsOfStoredSchedule($schedule);
+        } else {
+            $schedule = AIConversationSchedule::newInstance();
+            $schedule->accountId = (int)$account->id;
+            $allowedPurposes = $schedulesService->findPurposesAllowedForScheduleRuns($schedule, null);
+        }
+        // the tasks a purpose of one task at a time is checked against: the scope of a stored task, else the account's own
+        $schedulesInScope = $scheduleId !== null
+            ? $schedulesService->findSchedulesInScopeOfStoredSchedule($schedule)
+            : $this->findSchedulesOfAccount($account);
+        $runPurposeOptions = [];
+        foreach ($allowedPurposes as $aIConversationPurpose) {
+            $agentScheduleRunPurposeOption = AgentScheduleRunPurposeOption::forPurpose($aIConversationPurpose, $schedule);
+            $existingSchedule = $schedulesService->findScheduleHoldingTheSingleActivePurpose($schedule, $schedulesInScope, (string)$aIConversationPurpose->name);
+            if ($existingSchedule !== null) {
+                $agentScheduleRunPurposeOption->existingScheduleId = (int)$existingSchedule->id;
+                $agentScheduleRunPurposeOption->existingScheduleLabel = $existingSchedule->getOwnerFacingLabel();
+            }
+            $runPurposeOptions[] = $agentScheduleRunPurposeOption;
+        }
+        return $runPurposeOptions;
+    }
+
+    /**
      * Whether a schedule is one the account handles here: its own, and not archived.
      *
      * @param AIConversationSchedule $schedule
@@ -507,7 +551,10 @@ class AgentScheduleAdministrationService extends Service
      */
     protected function buildProvenanceOfSettingsCall(): AgentToolCallProvenance
     {
-        return new AgentToolCallProvenance();
+        $agentToolCallProvenance = new AgentToolCallProvenance();
+        // the form shows the defaults of a purpose's schedule offer and sends what the owner kept: the tool adds none
+        $agentToolCallProvenance->appliesScheduleRunOfferDefaults = false;
+        return $agentToolCallProvenance;
     }
 
     protected function buildScheduleIdRequest(int $scheduleId): TaskScheduleIdRequestDto

@@ -84,7 +84,7 @@
             "isLoadable": true,
             "decisionCriteria": "Work outside this turn: a deep job in the background now, something at a set time, or recurring checks.",
             "description": "#4a42df8e0a24 (289 characters)",
-            "instruction": "#4d7d8fc2c63a (7103 characters)",
+            "instruction": "#b27914cf0d1b (7200 characters)",
             "name": "Agent.Tasks",
             "shortDescription": "runs tasks for you: background work now, one-time at a set moment, recurring",
             "toolNames": [
@@ -626,14 +626,14 @@
                     "summary": "#f37129392639 (179 characters)",
                     "title": "startBackgroundTask",
                     "parameters": {
-                        "task": "#25af3ac1937e (317 characters)",
+                        "task": "#8429cc993897 (460 characters)",
                         "title": {
                             "description": "3-6 word label in the user's language shown in the owner's task list — ALWAYS provide it",
                             "name": "title",
                             "type": "string"
                         },
                         "reportChannel": "#2b282c930613 (287 characters)",
-                        "purposeName": "#8e221dc19d1f (277 characters)",
+                        "purposeName": "#8ce654ed1f25 (328 characters)",
                         "agentSpaceId": {
                             "description": "The space the task works for; omit it for the space this conversation works for",
                             "name": "agentSpaceId",
@@ -658,10 +658,10 @@
                     "wire": {
                         "description": "#3a1730c244e1 (553 characters)",
                         "parameters": {
-                            "task": "#4dada8b91c23 (219 characters)",
+                            "task": "#1a16c710aa81 (362 characters)",
                             "title": "#9c1266888302 (122 characters)",
                             "reportChannel": "#f3b8b3d7d882 (180 characters)",
-                            "purposeName": "#2f87e56991e8 (172 characters)",
+                            "purposeName": "#b5a0135e3b2c (223 characters)",
                             "agentSpaceId": "#1e2c96c982c3 (114 characters)",
                             "permissions": "#a9fcbfab40c0 (2397 characters)"
                         },
@@ -682,7 +682,7 @@
                     "summary": "#f0e3c421dddf (258 characters)",
                     "title": "scheduleOneTimeTask",
                     "parameters": {
-                        "task": "#ff88ccf26c97 (327 characters)",
+                        "task": "#06382ebe603f (470 characters)",
                         "title": {
                             "description": "3-6 word label in the user's language shown in the owner's task list — ALWAYS provide it",
                             "name": "title",
@@ -692,7 +692,7 @@
                         "runAtLocalTime": "#c5d4cea2ed48 (356 characters)",
                         "reportChannel": "#8266869ba5ee (278 characters)",
                         "timezoneIdentifier": "#b7e2247f3ea9 (300 characters)",
-                        "purposeName": "#8e221dc19d1f (277 characters)",
+                        "purposeName": "#8ce654ed1f25 (328 characters)",
                         "agentSpaceId": {
                             "description": "The space the task works for; omit it for the space this conversation works for",
                             "name": "agentSpaceId",
@@ -717,13 +717,13 @@
                     "wire": {
                         "description": "#b09401582575 (950 characters)",
                         "parameters": {
-                            "task": "#2c468bda1f8e (229 characters)",
+                            "task": "#1f67cd7d5dbe (372 characters)",
                             "title": "#9c1266888302 (122 characters)",
                             "runInMinutes": "#1bf62d41495f (210 characters)",
                             "runAtLocalTime": "#22d4d47d2b26 (248 characters)",
                             "reportChannel": "#9b38ff1aa30b (171 characters)",
                             "timezoneIdentifier": "#f29282306637 (188 characters)",
-                            "purposeName": "#2f87e56991e8 (172 characters)",
+                            "purposeName": "#b5a0135e3b2c (223 characters)",
                             "agentSpaceId": "#1e2c96c982c3 (114 characters)",
                             "permissions": "#a9fcbfab40c0 (2397 characters)"
                         },
@@ -734,7 +734,7 @@
                     "annotations": {
                         "idempotentHint": true
                     },
-                    "description": "#8093c74f0121 (1101 characters)",
+                    "description": "#936d597eaa35 (1208 characters)",
                     "effect": {
                         "effect": "WRITE",
                         "resultIsReusedWithinTurn": true
@@ -742,16 +742,16 @@
                     "requiredAccountRightNames": [
                         "scheduleAgentTasks"
                     ],
-                    "summary": "#807b2556a0ca (270 characters)",
+                    "summary": "#2e11b30dfaa7 (308 characters)",
                     "title": "createRecurringTaskSchedule",
                     "parameters": {
-                        "task": "#23dbd4133ef0 (283 characters)",
+                        "task": "#46cdff4851b3 (426 characters)",
                         "title": {
                             "description": "3-6 word label, ALWAYS provide it",
                             "name": "title",
                             "type": "string"
                         },
-                        "cronSchedule": "#3be00ea216ac (253 characters)",
+                        "cronSchedule": "#755fa7b973a5 (356 characters)",
                         "doneCriteria": "#7b2eb0906261 (262 characters)",
                         "maxRuns": "#a489d2ede2fa (254 characters)",
                         "reportChannel": {
@@ -765,7 +765,7 @@
                             "type": "string"
                         },
                         "purposeName": {
-                            "description": "As for scheduleOneTimeTask",
+                            "description": "The purpose every run starts with, picked as for scheduleOneTimeTask (the purposes below)",
                             "name": "purposeName",
                             "type": "string"
                         },
@@ -787,19 +787,19 @@
                         "MCPToolEffect": [
                             "WRITE"
                         ],
-                        "MCPToolSummary": "#e39bc3147567 (274 characters)"
+                        "MCPToolSummary": "#7da8fce2f4d7 (312 characters)"
                     },
                     "wire": {
-                        "description": "#8093c74f0121 (1101 characters)",
+                        "description": "#936d597eaa35 (1208 characters)",
                         "parameters": {
-                            "task": "#d3155287cad6 (185 characters)",
+                            "task": "#5d70238ba711 (328 characters)",
                             "title": "#fb1922fa4790 (67 characters)",
-                            "cronSchedule": "#04b4b96ee1dc (147 characters)",
+                            "cronSchedule": "#e41e5000fa7f (250 characters)",
                             "doneCriteria": "#3f309e79748e (156 characters)",
                             "maxRuns": "#88dafd173c0a (153 characters)",
                             "reportChannel": "#c7a81d50f8d7 (85 characters)",
                             "timezoneIdentifier": "#16f1414ba61b (71 characters)",
-                            "purposeName": "#be6226c13411 (60 characters)",
+                            "purposeName": "#eba9653e4876 (123 characters)",
                             "agentSpaceId": "#1e2c96c982c3 (114 characters)",
                             "permissions": "#a9fcbfab40c0 (2397 characters)"
                         },
@@ -1126,7 +1126,7 @@
                     "annotations": {
                         "idempotentHint": true
                     },
-                    "description": "#40b9a59a984b (847 characters)",
+                    "description": "#012e71a4e26d (861 characters)",
                     "effect": {
                         "effect": "WRITE",
                         "resultIsReusedWithinTurn": true
@@ -1134,7 +1134,7 @@
                     "requiredAccountRightNames": [
                         "scheduleAgentTasks"
                     ],
-                    "summary": "#bad4f210928c (299 characters)",
+                    "summary": "#583a6a91371b (332 characters)",
                     "title": "updateTaskSchedule",
                     "parameters": {
                         "scheduleId": {
@@ -1148,11 +1148,7 @@
                             "name": "title",
                             "type": "string"
                         },
-                        "cronSchedule": {
-                            "description": "New cron expression (e.g. \"0 8 * * 5\") — RECURRING schedules only; at most 4 firings per day",
-                            "name": "cronSchedule",
-                            "type": "string"
-                        },
+                        "cronSchedule": "#e0bbdda0e296 (282 characters)",
                         "runAtLocalTime": {
                             "description": "ONE-TIME, not run yet: new LOCAL time \"YYYY-MM-DD HH:MM\"; or runInMinutes",
                             "name": "runAtLocalTime",
@@ -1174,11 +1170,7 @@
                             "name": "timezoneIdentifier",
                             "type": "string"
                         },
-                        "purposeName": {
-                            "description": "New purpose of the future runs, as for scheduleOneTimeTask; \"Schedule.Run\" = the default",
-                            "name": "purposeName",
-                            "type": "string"
-                        },
+                        "purposeName": "#856c7868baf2 (257 characters)",
                         "permissions": "#e11dfe7488c8 (4476 characters)"
                     },
                     "inputSchemaWithoutParameters": "#b2a22207bbd8 (404 characters)",
@@ -1192,21 +1184,21 @@
                         "MCPToolEffect": [
                             "WRITE"
                         ],
-                        "MCPToolSummary": "#8715e069acb1 (303 characters)"
+                        "MCPToolSummary": "#523d8287138b (336 characters)"
                     },
                     "wire": {
-                        "description": "#40b9a59a984b (847 characters)",
+                        "description": "#012e71a4e26d (861 characters)",
                         "parameters": {
                             "scheduleId": "#1831eb1efb90 (84 characters)",
                             "task": "#3510705905b2 (158 characters)",
                             "title": "#84a409aeab78 (52 characters)",
-                            "cronSchedule": "#97048383157e (128 characters)",
+                            "cronSchedule": "#9fafceb6d280 (176 characters)",
                             "runAtLocalTime": "#5411b0854643 (109 characters)",
                             "runInMinutes": "#2e594a266b84 (106 characters)",
                             "doneCriteria": "#29ca1ce7d860 (176 characters)",
                             "reportChannel": "#f329b1215569 (80 characters)",
                             "timezoneIdentifier": "#16f1414ba61b (71 characters)",
-                            "purposeName": "#04fc09a9bba6 (124 characters)",
+                            "purposeName": "#143b44b73bc3 (152 characters)",
                             "permissions": "#60bd84b35b5c (2458 characters)"
                         },
                         "rest": "#0600a8ae6170 (331 characters)"

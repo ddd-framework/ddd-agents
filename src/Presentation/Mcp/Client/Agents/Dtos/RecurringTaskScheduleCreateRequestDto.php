@@ -7,23 +7,20 @@ namespace DDD\Presentation\Mcp\Client\Agents\Dtos;
 use DDD\Domain\AI\Entities\Mandates\ScheduleOrders\ScheduleOrderPermissionProposal;
 use DDD\Presentation\Base\Dtos\RequestDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
-use Symfony\Component\Validator\Constraints\NotNull;
 
 /** Input of `createRecurringTaskSchedule`: a recurring background task on a cron. */
 class RecurringTaskScheduleCreateRequestDto extends RequestDto
 {
-    /** @var string|null The task's COMPLETE mission for EVERY run — write it like a full user request; each firing spawns a fresh background run with this as its first message */
-    #[Parameter(in: Parameter::BODY, required: true)]
-    #[NotNull]
+    /** @var string|null The task's COMPLETE mission for EVERY run — write it like a full user request; each firing spawns a fresh background run with this as its first message. Required — except with a purpose listed below, which brings its own instruction: then write only what the owner added or narrowed, or omit it */
+    #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $task = null;
 
     /** @var string|null 3-6 word label, ALWAYS provide it */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $title = null;
 
-    /** @var string|null Standard cron expression for the firing times (e.g. "0 7 * * 1" = every Monday 07:00), digits in the local time */
-    #[Parameter(in: Parameter::BODY, required: true)]
-    #[NotNull]
+    /** @var string|null Standard cron expression for the firing times (e.g. "0 7 * * 1" = every Monday 07:00), digits in the local time. Required — except with a purpose listed below that has a default rhythm and a request that names none */
+    #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $cronSchedule = null;
 
     /** @var string|null When the schedule counts as DONE and stops (plain language, judged after each run) — omit for an open-ended recurring task */
@@ -42,7 +39,7 @@ class RecurringTaskScheduleCreateRequestDto extends RequestDto
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $timezoneIdentifier = null;
 
-    /** @var string|null As for scheduleOneTimeTask */
+    /** @var string|null The purpose every run starts with, picked as for scheduleOneTimeTask (the purposes below) */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $purposeName = null;
 

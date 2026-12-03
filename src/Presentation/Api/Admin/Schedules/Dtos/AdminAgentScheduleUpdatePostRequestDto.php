@@ -12,7 +12,7 @@ use Symfony\Component\Validator\Constraints\Regex;
 
 /**
  * The change of one schedule: only what is sent is changed. A change of what the order binds (task, done criteria,
- * timing, zone) or of the permissions ends an approved order: the schedule waits for its owner's approval of the new
+ * timing, zone, run purpose) or of the permissions ends an approved order: the schedule waits for its owner's approval of the new
  * draft (PENDING_APPROVAL). Title and cost cap are no part of the order.
  */
 class AdminAgentScheduleUpdatePostRequestDto extends RequestDto
@@ -46,6 +46,13 @@ class AdminAgentScheduleUpdatePostRequestDto extends RequestDto
     /** @var string|null The new IANA time zone the schedule fires in */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $timezoneIdentifier = null;
+
+    /**
+     * @var string|null The new run purpose (a name of `GET /runPurposes`); empty or `Schedule.Run` = the default run of
+     * a task; omitted = unchanged. It is part of the order: a change asks the owner for a new approval.
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $purposeName = null;
 
     /** @var float|null The new cost cap of each run in US dollars; 0 removes it; omitted = unchanged */
     #[Parameter(in: Parameter::BODY, required: false)]

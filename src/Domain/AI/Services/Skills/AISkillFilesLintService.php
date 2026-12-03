@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Skills;
 
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
+use DDD\Domain\AI\Entities\Conversations\Purposes\ScheduleRunOffer;
+use DDD\Domain\AI\Entities\Conversations\Purposes\ScheduleRunPurpose;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\Skills\AISkill;
@@ -429,6 +431,15 @@ class AISkillFilesLintService extends Service
                 $purposeClass = $frontmatter[AIConversationPurposesService::FRONTMATTER_KEY_PURPOSE_CLASS] ?? null;
                 if (!is_string($purposeClass) || !class_exists(trim($purposeClass)) || !is_a(trim($purposeClass), AIConversationPurpose::class, true)) {
                     $problems[] = "$purposeFile: no valid purposeClass (the purpose would not load)";
+                }
+                if (array_key_exists(AIConversationPurposesService::FRONTMATTER_KEY_SCHEDULE_OFFER, $frontmatter)) {
+                    // an offer is read only on a schedule-run purpose (a child that inherits it names a class of its own)
+                    if (is_string($purposeClass) && class_exists(trim($purposeClass)) && !is_a(trim($purposeClass), ScheduleRunPurpose::class, true)) {
+                        $problems[] = "$purposeFile: scheduleOffer on a purpose whose class is no ScheduleRunPurpose (it is never read)";
+                    }
+                    foreach (ScheduleRunOffer::findProblemsOfFrontmatter($frontmatter[AIConversationPurposesService::FRONTMATTER_KEY_SCHEDULE_OFFER]) as $offerProblem) {
+                        $problems[] = "$purposeFile: $offerProblem";
+                    }
                 }
             }
         }

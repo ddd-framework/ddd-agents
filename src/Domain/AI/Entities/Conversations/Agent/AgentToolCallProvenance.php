@@ -120,6 +120,14 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
     public bool $isDirectCallWithoutAgent = false;
 
     /**
+     * Whether a schedule tool applies the schedule offer of the run purpose the call picks
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Purposes\ScheduleRunOffer}: its task text, permissions and rhythm).
+     * True for the agent and an MCP client; false for the owner's settings form, which shows the offer's defaults
+     * itself and sends what the owner kept ({@see \DDD\Domain\AI\Services\Conversations\Schedules\AgentScheduleAdministrationService}).
+     */
+    public bool $appliesScheduleRunOfferDefaults = true;
+
+    /**
      * The provenance of a call a person makes directly, without an agent (an operator's console call on one space):
      * {@see $isDirectCallWithoutAgent}.
      */

@@ -320,6 +320,24 @@ model belongs to the context skill `ddd-module-agents-context-specialist`.
 - `AIConversationScheduleCreationLimits` holds the limits a schedule-creating tool applies (active schedules per space,
   cron firings per day, recurring schedules created per day, runs per schedule, title length). `createSchedule()` does
   not enforce them; the tool does.
+- **The firing cap is per account.** `MAX_CRON_FIRINGS_PER_DAY` (4) is the default; the tools ask
+  `AIConversationSchedulesService::findMaxCronFiringsPerDayForAccount()` (create and cron edit, also from the admin
+  form) and name that number in the refusal. The account is the one the task belongs to
+  (`findAccountOfScheduleLimits()`), never an operator who changes another account's task; a new task of a space carries
+  the account of the conversation that sets it up. A host answers more for its operators (e.g. 288 = every 5 minutes
+  for its own staff). From a cap of `CRON_FIRINGS_COUNT_CAP` (50) on the count runs up to
+  `CRON_FIRINGS_COUNT_CAP_OF_HIGH_CAPS` (1440), so it never stops below the cap.
+- **A high cap comes with a least time between two firings.** `findMinSecondsBetweenFiringsForAccount()` (default
+  `MIN_SECONDS_BETWEEN_FIRINGS` = 0, no check) is read over the cron's next firings
+  (`AIConversationScheduleCreationLimits::findShortestSecondsBetweenCronFirings()`, 8 days, at most 1440 firings): with a
+  cap of 288 and a minimum of 300, `* 8-11 * * *` (240 a day, every minute) and `*/2 8-16 * * *` are refused,
+  `*/5 8-18 * * 1-5` passes.
+- **A purpose of one task at a time.** `scheduleOffer.singleActiveSchedule: true`: a second ACTIVE, PAUSED or
+  PENDING_APPROVAL task of the purpose in the same scope (the space, or the account without a space) is refused, naming
+  the existing one and `updateTaskSchedule` (`refuseSecondScheduleOfSingleActivePurpose()`, on create and on a change of
+  the purpose). `ScheduleRunPurpose::countsTowardsSingleActiveSchedule()` leaves out a task that does not do the whole
+  work (e.g. a test round on named records). The form option names the existing task
+  (`AgentScheduleRunPurposeOption::$existingScheduleId`, `$existingScheduleLabel`).
 - **The frequency floor counts per wall-clock day.** `countCronFiringsPerDay()` counts the firings from now to the
   same local time the next day in the schedule's zone (`AIConversationSchedule::computeWallClockWindowEnd()`): 24
   elapsed hours on a normal day, 23 on the day of the change to summer time, 25 on the day back. A cron with N fixed

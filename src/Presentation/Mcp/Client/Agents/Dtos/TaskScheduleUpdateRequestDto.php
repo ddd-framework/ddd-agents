@@ -26,7 +26,7 @@ class TaskScheduleUpdateRequestDto extends RequestDto
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $title = null;
 
-    /** @var string|null New cron expression (e.g. "0 8 * * 5") — RECURRING schedules only; at most 4 firings per day */
+    /** @var string|null New cron expression (e.g. "0 8 * * 5") — RECURRING schedules only; within the account's firing cap per day (the tool names it when exceeded) */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $cronSchedule = null;
 
@@ -51,7 +51,7 @@ class TaskScheduleUpdateRequestDto extends RequestDto
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $timezoneIdentifier = null;
 
-    /** @var string|null New purpose of the future runs, as for scheduleOneTimeTask; "Schedule.Run" = the default */
+    /** @var string|null New purpose of the future runs, picked as for scheduleOneTimeTask (the purposes below); "Schedule.Run" = the default */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $purposeName = null;
 

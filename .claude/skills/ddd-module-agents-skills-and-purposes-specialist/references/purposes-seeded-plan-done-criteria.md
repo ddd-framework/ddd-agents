@@ -77,6 +77,7 @@ misspelt key is silently ignored.
 | `usesSynthesizedOwnerText`, `loadsEarlierSessionsItself`, `readsLocalSituation` | what the context build may assume about the user rows and the history |
 | `commonPitfalls`, `supervisorCadence`, `supervisorRunCap` | supervision (autonomy skill) |
 | `analysisPromptName`, `analysisModelName`, `doneCriteria` | the analysis of a finished conversation and the human-readable completion definition |
+| `scheduleOffer` | only on a `ScheduleRunPurpose`: the purpose is offered to the agent's schedule tools and the owner's form (below, "The schedule offer"); linted by `AISkillFilesLintService` |
 
 The body is the directive. `AIConversationPurpose::getDirectiveBlock()` renders it under
 `# Conversation purpose: <name>` and appends the blocked tools with the refusal text, rendered from the list. The
@@ -422,3 +423,44 @@ channel. A schedule may name another purpose for its runs (a pinned model, a see
 `ScheduleRunPurpose` or extend it, usually with `inheritsFrom: Schedule.Run`. How a schedule fires, chooses that
 purpose and delivers belongs to `ddd-module-agents-autonomy-specialist` (schedules reference, "A purpose of the
 schedule's own").
+
+### The schedule offer
+
+A schedule-run purpose with a `scheduleOffer` block is one the agent picks for a task without the owner naming it
+(`ScheduleRunOffer`, parsed into `ScheduleRunPurpose::$scheduleOffer`):
+
+```yaml
+scheduleOffer:
+  title: Daily stock check                     # owner-facing name; empty = the purpose name
+  decisionCriteria: >-                         # required: when the request means this purpose
+    The owner wants the stock levels of the warehouses checked and reordered on a rhythm without a person.
+  defaultTask: >-                              # the task text of a new task (the class may fill in values)
+    Check the stock levels of every warehouse and reorder what is below its minimum …
+  defaultCron: "0 6 * * 1-5"                   # the rhythm when the request names none
+  singleActiveSchedule: true                   # one task of the purpose per scope (a second is refused)
+  defaultPermissions:                          # kind ACTION_CLASS proposals of the task's order
+    - { actionClass: STOCK_REORDER, scope: WAREHOUSES_OF_THE_ACCOUNT }
+```
+
+- The schedule tools (`AgentTasksMCPPackage::TOOL_NAMES_WITH_RUN_PURPOSE`: the three that set up a task and `updateTaskSchedule`) list the offered purposes the account may
+  give a task after their argument `purposeName`, per conversation
+  (`AIConversationSchedulesService::findDescriptionSuffixesOfToolArgumentsOfConversation()` →
+  `ToolArgumentDescriptionSuffixes` on `AgentOfferedToolsInputs::$toolArgumentDescriptionSuffixes` →
+  `ToolDefinition::toOpenAiToolSchema()`).
+  The host's `isPurposeAllowedForSchedule()` decides, so an account that may not pick the purpose never sees it. None
+  in a scheduled or delegated run.
+- A pick by the agent (`AgentToolCallProvenance::$appliesScheduleRunOfferDefaults`, true) sets the task text
+  (`composeTaskOfScheduleRunOffer()`: the agent's own text only as an addition), the default rhythm when the call
+  names none, and the default permissions for every action class the call does not name
+  (`ScheduleRunPurpose::proposeScheduleOfferPermissions()`, which a class overrides to narrow them by the schedule);
+  the answer says "Set up as <title> (purpose <name>)". `updateTaskSchedule` lists the same purposes with its own rule:
+  a new purpose of an existing task only changes how its runs work (new approval) and brings none of the defaults; the
+  agent says so and suggests setting up a task with the purpose for the full way. The owner's settings form calls with the flag false: it shows
+  the defaults from `GET /runPurposes` (`AgentScheduleRunPurposeOption`: `title`, `decisionCriteria`, `defaultTask`,
+  `defaultCron`, `proposedPermissions`) and sends what the owner kept.
+- One source: a host command that installs such a task reads the same offer (`buildScheduleOfferDefaultTask()`,
+  `ScheduleRunOffer::$defaultCron`, `proposeOrderConstraints()`), never a copy of the text.
+- A child purpose inherits the block through `inheritsFrom` like any key; a child that should not be offered
+  overrides it.
+- `singleActiveSchedule: true` keeps one ACTIVE, PAUSED or PENDING_APPROVAL task of the purpose per scope; a second
+  is refused with the existing task named (autonomy skill, schedules reference).
