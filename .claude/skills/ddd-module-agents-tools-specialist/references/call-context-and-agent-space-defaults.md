@@ -63,6 +63,14 @@ The package's tools name the space with the argument `agentSpaceId`
 
 In a conversation without a space and on the HTTP path nothing is filled and the schema stays as declared.
 
+**Description suffixes of an argument, per conversation.** The same schema path also appends text AFTER an argument's
+description: `AgentOfferedToolsInputs::$toolArgumentDescriptionSuffixes` is a `ToolArgumentDescriptionSuffixes` set of
+`ToolArgumentDescriptionSuffix` value objects (`toolName`, `argumentName`, `text`), read by
+`ToolDefinition::toOpenAiToolSchema()` as its third parameter (by argument name, like the prefixes) and filled per
+conversation by `AIConversation::getToolArgumentDescriptionSuffixes()`. The schedule tools use it to list the run
+purposes an account may pick after `purposeName` (skills-and-purposes skill, "The schedule offer"). A tool of the host
+that needs a conversation-dependent hint on one argument returns its suffixes the same way.
+
 **A host whose tools name the space by an id of its own entity** overrides, in its subclass of
 `AgentSpacesService`, `applyAgentSpaceDefaultsToToolArguments()` (fill its argument from the space),
 `getDescriptionPrefixesOfToolArgumentsFilledFromAgentSpace()` (name its argument; per conversation and space:
