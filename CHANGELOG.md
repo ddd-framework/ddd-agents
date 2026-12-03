@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.0
 
 - **Added: the agent finds places by name.** `findFiles` / `listFiles` take the own drive also as
   `drivespaces/<its title>` (the whole title or its last part after ` · `, `AgentDriveStoresService::isTitleOfMount()`;
