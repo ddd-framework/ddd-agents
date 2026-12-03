@@ -133,9 +133,11 @@ export const readTraceStateOfStatus = (status: string | null | undefined): Trace
   return "done";
 };
 
-/** Where a step stands: held for the owner's consent waits, an error step failed, else its status says. */
-export const readTraceStepState = (step: Pick<TraceStep, "kind" | "status" | "isHeldForConsent" | "isRefused" | "terminal">): TraceStepState => {
-  if (step.isHeldForConsent) return "waiting";
+/** Where a step stands: held for the owner's consent or click waits, an error step failed, else its status says. */
+export const readTraceStepState = (
+  step: Pick<TraceStep, "kind" | "status" | "isHeldForConsent" | "isAwaitingOwnerClick" | "isRefused" | "terminal">,
+): TraceStepState => {
+  if (step.isHeldForConsent || step.isAwaitingOwnerClick) return "waiting";
   if (step.kind === "ERROR") return "failed";
   // a call the loop refused by design (`REFUSED`, e.g. a wait while the turn answers its owner) is quiet, never red
   if (step.isRefused || (step.status ?? "").toUpperCase() === "REFUSED") return "cancelled";

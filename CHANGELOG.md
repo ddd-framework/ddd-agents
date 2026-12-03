@@ -1,5 +1,158 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: a managed run ran writes without a gate unchecked (review M1).** In an owner-absent run of a schedule under
+  an approved order, `MCPToolExecutorService::refuseUngatedWriteInManagedRun()` refuses every WRITE or DELETE (and every
+  tool without a declared effect) that no gate of the order decides: not `MCPToolRequiresMandate`, not
+  `MCPToolRequiresOwnerConfirmation`, no connection step (`AgentConnectionsBaseMCPPackage`), not memory-only
+  (`MCPToolWritesAgentMemoryOnly`). New attribute `MCPToolAllowedInManagedRun(reason)` names the internal writes a run
+  needs. A legacy schedule, a run a person wrote into, a call outside a schedule, the harness's own calls and the
+  owner's click on a stored step keep their rules (`AgentMandateStepDecision::keepsTheRulesBeforeOrders()`).
+  `MCPToolExecutorService::isUngatedWriteForManagedRun()` (static, for an application's tests),
+  `getAgentMandatesService()`. The package's own `addGoal` / `updateGoalStatus`, the task-schedule tools,
+  `grantMandate` / `revokeMandate` and the voice tools stay refused in such a run.
+- **Fixed: a revoke changes only the order in force.** `AgentMandatesService::revokeMandate()` revokes a row of a
+  scheduled task's order (`AgentMandate::SCOPE_SCHEDULE`) only while it is ACTIVE: a draft (PROPOSED) or an ended row
+  is refused with a `BadRequestException`, so no permission of a draft is left behind and a revoked draft no longer
+  sends a running schedule back to the approval. `AgentScheduleApprovalsService::endOrderAfterRevoke()` ends the
+  revoked order's rows and touches the schedule (draft as the way back, PENDING_APPROVAL) only when no other ACTIVE
+  order of the schedule is in force.
+- **Fixed: a closed schedule ends its order.** Every final status of a managed schedule (ARCHIVED, CANCELLED, EXPIRED,
+  DONE; written by `AIConversationSchedulesService::transitionStatus()` or `transitionStatusForAutomationState()`, the
+  archive of `deleteScheduleFollowingArchivePolicy()` included) calls the new
+  `AgentScheduleApprovalsService::endOrderOfClosedSchedule()`: the order in force and its permissions end as EXPIRED and
+  a waiting draft is removed. `AgentMandatesService::decideScheduleStep()` answers NOT_COVERED for a step of a run still
+  in progress under a closed schedule (also for an order a closing before this release left ACTIVE).
+- **Changed: a mandate is written only by the package's services.** `DBAgentMandate` refuses every create, update and
+  delete while the entity rights are on (`applyCreateRightsQuery()`, `applyUpdateRightsQuery()`,
+  `applyDeleteRightsQuery()`); the services write through the new `AgentMandatesService::persistWithoutEntityRights()`
+  after their own check (grant, supersede, revoke, the evaluation's tear-down). An application that writes mandates
+  itself calls `persistWithoutEntityRights()` instead of `update()`.
+- **Fixed:** the approval note of the task tools (`AgentTasksMCPPackage::buildApprovalWaitsLine()`) no longer tells a
+  paused task that its runs keep the version approved before: a paused task does not run and stays paused after the
+  approval until the owner resumes it; a managed task's change ended its order (no run uses the new version before
+  the approval); only a legacy task keeps running as before.
+- **Fixed (review of stages 4–5): the owner's click.** A newer step replaces an open one only for the same target
+  (`AgentStepConfirmation::$targetKey`, `AgentStepConfirmationsService::supersedeOpenOfTarget()`); the click runs the
+  stored step only while the tool, building its consent request again, describes it as the owner saw it
+  (`AgentStepConfirmation::$linesHash`, `computeLinesHash()`, `OwnerConsentVerdict::FAILURE_STEP_CHANGED_SINCE_SHOWN`,
+  `AgentToolCallProvenance::$changedStepConsentRequest`): else the step is SUPERSEDED and the agent shows it anew. The
+  run carries the conversation and the model's tool call of the step (`buildStoredStepProvenance()`), so an
+  application's records of the call belong to the conversation. A RUNNING step past
+  `AgentStepConfirmation::RUNNING_TIMEOUT_MINUTES` turns FAILED on read and in the reaper's new pass
+  (`sweepSteps()`, `failInterruptedRuns()`); `expireOpenSteps()` runs there too. A failure in our code reaches the
+  owner and the agent as `INTERNAL_FAILURE_TEXT` and is thrown on. Nullable fields of `AgentStepConfirmation` stay
+  unset. Additive DDL on `AgentStepConfirmations` (`targetKey`, `linesHash`).
+- **Added:** `ScheduleOrderPermissionProposal::$scopeRecordIds` (the records an application's scope is limited to, e.g.
+  the tickets of a test round).
+- **Added: the lines of a step as text keys.** `OwnerConsentLine` (`template` with `%name%` placeholders,
+  `replacements`; `of()`, `render()`): `OwnerConsentRequest::forAction()` takes a target and a consequence line as a free
+  string or as an `OwnerConsentLine`; the decision model and `targetLine` / `consequenceLine` keep the English line, the
+  text keys go to `OwnerConsentRequest::$targetText` / `$consequenceText` and to the new JSON columns
+  `AgentStepConfirmation::$targetText` / `$consequenceText` (additive DDL on `AgentStepConfirmations`), so the owner's
+  screen translates the template as a server message key and fills in the values. The package's own steps (write
+  after an untrusted read, `copyFiles`, `setIssueGroupStatus`) use the templates of `OwnerConsentStepTexts`, listed in
+  the new `i18n/server-messages.json` (scan directory `…/OwnerConsent/StepTexts` only), so `ddd-server-messages
+  collect` hands them to an application's text export. `AgentStepConfirmationsService::applyRequestLines()`.
+- **Fixed: the agent asked "Shall I …?" beside the step's button.** `OwnerConsentReservation::isAwaitingOwnerClick()`
+  tells a tool that the stored step waits for the owner's click, so it adds no question of its own; the text of
+  `OwnerConsentVerdict::awaitingOwnerClick()` says the button is the question (no "Shall I …?" in any language) and
+  asks for one statement.
+- **Fixed: a stored step showed a second approval card in the chat.** A write held as a step that waits for the
+  owner's click (`OwnerConsentReservation::isAwaitingOwnerClick()`) marks the call
+  (`AgentToolCallProvenance::$isWriteAwaitingOwnerClick` → `ToolCall::$wasHeldForOwnerClick`); the trace sends it as
+  `AgentTraceStep::$isAwaitingOwnerClick` without `wasHeldForOwnerConsent`, so the chat shows only the step's widget
+  (no "Approve: …?" card whose yes would ask a second time and stayed after the click). The answer contract still
+  treats the call as held. Web: `ConversationTraceStep.isAwaitingOwnerClick`, the step reads as waiting.
+- **Added: approved orders, stage 5 — the owner's click on one step.** With
+  `AI.ownerConsent.stepConfirmation.byButtonInChat` (default `false`; `openHours`, default 24) a gated step in the
+  owner's own chat conversation no longer goes through the decision model: the consent step stores the exact call
+  (`AgentStepConfirmation`, table `AgentStepConfirmations`: tool, package class, arguments, content hash over tool and
+  arguments with sorted keys, target and consequence line, status OPEN / RUNNING / EXECUTED / FAILED / DISCARDED /
+  EXPIRED / SUPERSEDED) and answers `OwnerConsentVerdict::FAILURE_AWAITING_OWNER_CLICK`
+  (`OwnerConsentVerdict::awaitingOwnerClick()`: nothing done yet, do not ask for a yes, do not call again). The tool
+  writes the widget `OwnerStepConfirmation` (`OwnerStepConfirmationConversationWidget`, tools only). The owner's click
+  (`AgentConversationStepConfirmationsTrait`: `GET …/{aiConversationId}/stepConfirmations/{stepConfirmationId}`,
+  `POST …/execute` with `contentHash`, `POST …/discard`) claims the row OPEN → RUNNING (compare-and-set), checks the
+  hash again and runs the stored call through `MCPToolExecutorService::execute()` as the owner's direct call
+  (`AgentToolCallProvenance::$stepConfirmationId`; the consent step and the mandate gate let exactly that call pass);
+  the outcome reaches the conversation as a signal `AIConversationMessage::SIGNAL_SOURCE_STEP_CONFIRMATION` and the
+  agent continues. A newer step of the same tool supersedes an older open one; an open step expires after `openHours`.
+  The phone line, transient eval conversations and a host without the setting keep the decision model
+  (`OwnerConsentsService::isStepConfirmedByButton()`). New `AgentToolCallProvenance::$toolPackageClass`, set by the
+  executor. Purge: `AgentStepConfirmations.aiConversationId` is removed by its FK cascade.
+- **Added: approved orders, stage 4 — permissions of an application's own action classes.** Kind
+  `ScheduleOrderPermissionProposal::KIND_ACTION_CLASS` (`actionClass`, `scope`, `scopeRecordId`) maps to the
+  constraints class a host registers in `AgentMandate::CONSTRAINTS_CLASSES_OF_ACTION_CLASSES`
+  (`AgentMandate::findConstraintsClassOfActionClass()`, `AgentMandateConstraints::fromPermissionProposal()` /
+  `toPermissionProposal()`); such a permission names no connection. `AgentMandateStepDecision::covered()` carries the
+  covering row (`$coveringMandate`), the owner-consent step builds the step of a run under an order through the hook
+  `OwnerConsentsService::buildScheduleStepForConsent()`, and the eval harness hook of `AgentMandatesService` may answer
+  with unstored fixture rows (negative ids). A run purpose proposes the order of a schedule it runs
+  (`ScheduleRunPurpose::proposeOrderConstraints()`, `AgentScheduleApprovalsService::findConstraintsProposedByRunPurpose()`).
+- **Added: approving a legacy schedule.** `POST …/{scheduleId}/draftOrder` (`AdminAgentSchedulesTrait::draftAgentScheduleOrder()`,
+  `AgentScheduleApprovalsService::draftOrderOfLegacySchedule()`) writes the draft of an order for a schedule stored
+  before stage 1 (the task as it stands, the permissions the run purpose proposes); approving it makes the schedule
+  managed. Without that click a legacy schedule runs as before.
+- **Fixed:** `AgentsModule` owns `DDD\Presentation\Api\Admin\Mandates\` (stage 3); the transition tools name
+  `PENDING_APPROVAL` among the schedules that can be changed.
+
+- **Added: approved orders, stage 3 — the admin surface.** `AdminAgentMandatesTrait` (`GET /list` with `scope=all`
+  and QueryOptions, `POST /{mandateId}/revoke`; access hooks refuse by default) over the new
+  `AgentMandateAdministrationService` and the value objects `AgentMandateListItem` / `AgentMandateListItems` (kind
+  ORDER / PERMISSION / STANDING, bounds in words, the permission as `ScheduleOrderPermissionProposal` via the new
+  `ScheduleOrderPermissionProposal::fromConstraints()`, schedule and connection labels, `lastUsedAt` from the DONE
+  connection steps, `canBeRevoked`). `AdminAgentSchedulesTrait` gains `POST /create`
+  (`AdminAgentScheduleCreatePostRequestDto`; hooks `findAgentSpaceIdOfNewAgentSchedule()`,
+  `prepareAgentScheduleCreation()`) and `/update` takes `doneCriteria`, `timezoneIdentifier`, `perRunCostCapUsd` and
+  `permissions`; `AgentScheduleAdministrationService::createRecurringSchedule()`, `createOneTimeSchedule()`,
+  `setPerRunCostCapOfSchedule()`.
+- **Fixed: a skipped occurrence no longer counts as a fire.** `refundClaimedOccurrence()` puts `lastFiredAt` back to the
+  value before the claim (compare-and-set on the claim's stamp, seams `writeOccurrenceClaim()`,
+  `writeLastFiredAtOfRefundedClaim()`, `writeOccurrenceRefund()`): a NOTHING_TO_DO or budget-pot skip kept the claim's
+  stamp, so the hourly manual-fire rule refused "Run now" for an hour after a slot that never ran.
+- **Fixed: an eval fire is never skipped for lack of work.** `fireEvalScheduleNow()` and the fire tail no longer ask
+  `hasWorkForRun()` for an eval schedule (`AIConversationSchedulesService::isEvalSchedule()`).
+
+- **Added: approved orders of schedules** (stages 1 and 2: model, approval, gate). A schedule created from now on runs
+  only under an order its owner approved: the task and what its runs may do without asking (mail to named recipients,
+  a file write into a named folder, a post into named channels).
+  - Mandates: scope `AgentMandate::SCOPE_SCHEDULE` (stored only), classes `ACTION_SCHEDULED_ORDER` and
+    `SCHEDULE_ONLY_ACTION_CLASSES`, status `STATUS_PROPOSED`, columns `scheduleId` (FK cascade), `orderMandateId`
+    (index), `constraints` (typed JSON, `Entities/Mandates/Constraints/`), `agentConnectionId` (FK set null),
+    `grantSource`, `grantedByAccountId`, `approvedContentHash`, `draftHash`. The account lookups never return these
+    rows (`findMandatesForAccount(…, includeScheduleBoundRows: true)` for a screen); `grantMandate` refuses their classes.
+  - `AgentScheduleApprovalsService`: drafts, the owner's approval as a compare-and-set on the draft hash
+    (`approveDraft()`, owner only), `grantOrderByConsole()` for installers, the end of an order on an edit of the
+    hashed fields, on new permissions and on a revoke (a draft as the way back).
+  - Schedules: status `PENDING_APPROVAL` (live, never fires), column `requiresApprovedOrder`, transitions
+    `OPERATION_APPROVE` and `OPERATION_REQUIRE_APPROVAL`, refusal `REFUSAL_NO_APPROVED_ORDER`; a schedule with approval
+    evidence is archived instead of removed; a waiting one-time draft whose moment passed expires
+    (`app:agent:fire-due-schedules`); the spawn stamps `RunSettings::$orderMandateId` and lists the permissions in the
+    seed, or skips with `OCCURRENCE_SKIP_REASON_NO_APPROVED_ORDER`.
+  - The gate: `AgentMandatesService::decideScheduleStep()`, asked by the connection gate before the level rule (an
+    uncovered step opens an approval request, also under SEND_BY_RULE; a covered one is audited with
+    `AgentConnectionAction::$agentMandateId`), by the owner-consent step
+    (`OwnerConsentVerdict::FAILURE_NOT_COVERED_BY_ORDER`) and by the mandate gate of the executor.
+  - Tools: `permissions` on the task tools (`ScheduleOrderPermissionProposal`), the widget `ScheduleOrderApproval`
+    (written by tools only; a block of it in the model's text is removed, `ConversationWidget::IS_WRITTEN_BY_TOOLS_ONLY`);
+    admin routes `GET …/{scheduleId}/draft` and `POST …/{scheduleId}/approve`.
+  - **Adoption:** the new columns (DDL), then the regenerated models. Schedules stored before stay legacy and run as
+    before. A host installer that creates a schedule approves it with `grantOrderByConsole()`, or the schedule waits in
+    `PENDING_APPROVAL`. A host query of its own over the mandate table excludes `scopeType = 'SCHEDULE'`. The React
+    component of the widget is not part of this change.
+- **Added: the provider's HTTP status on the connection exceptions.** `AgentConnectionRefusedException` and
+  `AgentConnectionProviderException` carry it as a typed field (`AgentConnectionProviderStatusTrait`:
+  `getProviderStatus()`, `::withProviderStatus()`, `::findProviderStatusOf()` through the gate's wrapping), set by
+  `GoogleDriveWorkspaceClient`, the Google adapter's download and the fake drive adapter. Callers (ddd-clouddrive's
+  connected drives: folder gone, access denied) decide by it instead of the sentence. Not part of error JSON.
+- **Fixed: a provider's failure through the gate is an `AgentConnectionProviderException` again.**
+  `AgentConnectionOperationsService::callProvider()`, the Google token refresh and the Slack adapter passed `0` as the
+  second constructor argument, which the DDD exception takes by reference: PHP threw an `Error` instead (every provider
+  5xx or transport failure through the gate answered 500 after it was counted and audited). They pass `previous:` by
+  name now.
+
 ## 0.14.8
 
 - **Fixed: a delegation's status line never reaches the call as its answer.** `AgentCallTasksService::findAgentTaskOutcome()`

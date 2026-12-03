@@ -307,8 +307,14 @@ class AgentTraceStep extends ValueObject
      */
     public ?ToolCallRecordChanges $recordChanges = null;
 
-    /** @var bool Whether the owner-consent check held a write of the call back */
+    /**
+     * @var bool Whether the owner-consent check held a write of the call back and the owner answers in the chat (the
+     *      approval card); false for a step stored for the owner's click ({@see $isAwaitingOwnerClick})
+     */
     public bool $wasHeldForOwnerConsent = false;
+
+    /** @var bool Whether the held write of the call waits for the owner's click on its step widget (no approval card) */
+    public bool $isAwaitingOwnerClick = false;
 
     /** @var bool Whether a gate (a mandate, an owner confirmation) refused the call before it ran */
     public bool $wasRefusedByGate = false;

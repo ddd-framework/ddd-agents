@@ -7,6 +7,7 @@ namespace DDD\Symfony\Commands\Agents;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\MessageHandlers\AIConversationResumeMessage;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationDelegationNotificationsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationDelegationBatchesService;
@@ -41,7 +42,8 @@ use Throwable;
  * channels ({@see closeStaleChannelSessions()}: the voice calls that lost their session worker, while the voice
  * channel is switched on; an application adds the sessions of its own channels); the settle pass over idle purposed
  * conversations whose goal is reached; settled batches whose parent never folded the result; sub-agent runs that
- * ended without their notification. A pass that fails is reported and the next one runs.
+ * ended without their notification; the steps waiting for the owner's click (expired, interrupted runs). A pass that
+ * fails is reported and the next one runs.
  *
  * Every resume carries the conversation's OWN account, so the worker restores the right rights context: the command
  * acts as that account around each dispatch ({@see actAsAccount()}) and skips a conversation whose account it cannot
@@ -160,6 +162,7 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
         $this->runPurposedConversationsSettlePass($aIConversationsService, $output);
         $this->wakeSettledUnfoldedParents($settledUnfoldedParentIds, $aIConversationsService, $output);
         $this->notifyUnreportedSubAgentRunEnds($aIConversationDelegationBatchesService, $aIConversationsService, $output);
+        $this->runStepConfirmationsSweepPass($output);
 
         $output->writeln(sprintf(
             'Reaper: dispatched %d resume(s); stuck=%d, timed-out batches=%d, settled-unfolded=%d, expired=%d.',
@@ -330,6 +333,32 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
      * @param OutputInterface $output
      * @return void
      */
+    /**
+     * The steps waiting for the owner's click ({@see AgentStepConfirmationsService::sweepSteps()}): open steps past their
+     * expiry become EXPIRED, runs that stopped without an outcome become FAILED.
+     *
+     * @param OutputInterface $output
+     * @return void
+     */
+    protected function runStepConfirmationsSweepPass(OutputInterface $output): void
+    {
+        try {
+            [$expiredStepCount, $failedStepCount] = $this->getAgentStepConfirmationsService()->sweepSteps();
+            if ($expiredStepCount > 0 || $failedStepCount > 0) {
+                $output->writeln("Reaper: step confirmations expired={$expiredStepCount}, interrupted runs failed={$failedStepCount}.");
+            }
+        } catch (Throwable $reapError) {
+            $output->writeln("<error>Reaper: step-confirmation sweep failed: {$reapError->getMessage()}</error>");
+        }
+    }
+
+    protected function getAgentStepConfirmationsService(): AgentStepConfirmationsService
+    {
+        /** @var AgentStepConfirmationsService $agentStepConfirmationsService */
+        $agentStepConfirmationsService = DDDService::instance()->getService(AgentStepConfirmationsService::class);
+        return $agentStepConfirmationsService;
+    }
+
     protected function runStaleChannelSessionsPass(AIConversationsService $aIConversationsService, OutputInterface $output): void
     {
         try {

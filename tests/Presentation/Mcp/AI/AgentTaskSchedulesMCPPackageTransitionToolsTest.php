@@ -114,10 +114,10 @@ class AgentTaskSchedulesMCPPackageTransitionToolsTest extends IntegrationTestCas
     ];
 
     protected const array UPDATE_REFUSAL_BY_STATUS = [
-        AIConversationScheduleStatus::EXPIRED => 'Schedule 4430 is EXPIRED — only an ACTIVE or PAUSED schedule can be changed. Create a new one with scheduleOneTimeTask or createRecurringTaskSchedule.',
-        AIConversationScheduleStatus::DONE => 'Schedule 4430 is DONE — only an ACTIVE or PAUSED schedule can be changed. Create a new one with scheduleOneTimeTask or createRecurringTaskSchedule.',
-        AIConversationScheduleStatus::CANCELLED => 'Schedule 4430 is CANCELLED — only an ACTIVE or PAUSED schedule can be changed. Create a new one with scheduleOneTimeTask or createRecurringTaskSchedule.',
-        AIConversationScheduleStatus::ARCHIVED => 'Schedule 4430 is ARCHIVED — only an ACTIVE or PAUSED schedule can be changed. Create a new one with scheduleOneTimeTask or createRecurringTaskSchedule.',
+        AIConversationScheduleStatus::EXPIRED => 'Schedule 4430 is EXPIRED — only an ACTIVE, PAUSED or PENDING_APPROVAL schedule can be changed. Create a new one with scheduleOneTimeTask or createRecurringTaskSchedule.',
+        AIConversationScheduleStatus::DONE => 'Schedule 4430 is DONE — only an ACTIVE, PAUSED or PENDING_APPROVAL schedule can be changed. Create a new one with scheduleOneTimeTask or createRecurringTaskSchedule.',
+        AIConversationScheduleStatus::CANCELLED => 'Schedule 4430 is CANCELLED — only an ACTIVE, PAUSED or PENDING_APPROVAL schedule can be changed. Create a new one with scheduleOneTimeTask or createRecurringTaskSchedule.',
+        AIConversationScheduleStatus::ARCHIVED => 'Schedule 4430 is ARCHIVED — only an ACTIVE, PAUSED or PENDING_APPROVAL schedule can be changed. Create a new one with scheduleOneTimeTask or createRecurringTaskSchedule.',
     ];
 
     protected const string NOTE_UPDATED = 'Schedule updated IN PLACE (same id, run history preserved). ';

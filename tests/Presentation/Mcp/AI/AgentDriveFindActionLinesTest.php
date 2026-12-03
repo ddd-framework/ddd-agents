@@ -101,6 +101,26 @@ class AgentDriveFindActionLinesTest extends UnitTestCase
         self::assertNull(AgentFilesMCPPackage::findPlaceInQuery('Preisblatt Einkauf', $agentDriveMounts));
     }
 
+    public function testTheOwnDrivesTitleIsAPlaceToo(): void
+    {
+        $agentDriveMounts = new \DDD\Domain\AI\Entities\Drives\AgentDriveMounts();
+        $ownDrive = new \DDD\Domain\AI\Entities\Drives\AgentDriveMount();
+        $ownDrive->storeName = 'cloudDrive';
+        $ownDrive->isOwnDrive = true;
+        $ownDrive->title = 'Admin-Team';
+        $agentDriveMounts->add($ownDrive);
+        $library = new \DDD\Domain\AI\Entities\Drives\AgentDriveMount();
+        $library->storeName = 'cloudDrive';
+        $library->mountName = 'library';
+        $library->title = 'Library';
+        $agentDriveMounts->add($library);
+
+        $agentDriveFindPlace = AgentFilesMCPPackage::findPlaceInQuery('JSON admin-team', $agentDriveMounts);
+        self::assertSame('JSON', $agentDriveFindPlace?->query);
+        self::assertSame('drivespaces/Admin-Team', $agentDriveFindPlace?->inArgument);
+        self::assertStringContainsString('listFiles {"path": "drivespaces/Admin-Team"}', (string)AgentFilesMCPPackage::buildMountNameHint('Admin-Team', $agentDriveMounts));
+    }
+
     protected function buildHit(string $path, string $reference, bool $isFolder): AgentDriveFile
     {
         $agentDriveFile = new AgentDriveFile();

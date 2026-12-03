@@ -324,6 +324,7 @@ export interface WireTraceStep {
   recordChanges?: WireTraceRecordChanges | null;
   wasHeldForOwnerConsent?: boolean | null;
   isHeldForConsent?: boolean | null;
+  isAwaitingOwnerClick?: boolean | null;
   wasRefusedByGate?: boolean | null;
   wasRefusedAsDuplicate?: boolean | null;
   wasRefusedAsFinal?: boolean | null;

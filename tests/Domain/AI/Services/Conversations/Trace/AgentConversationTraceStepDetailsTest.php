@@ -825,6 +825,29 @@ class AgentConversationTraceStepDetailsTest extends UnitTestCase
         return $stepIds;
     }
 
+    public function testAStepStoredForTheOwnersClickWaitsWithoutTheApprovalCard(): void
+    {
+        $traceService = new AgentConversationTraceServiceWithFixtureReads();
+        $clickStepMessage = $this->buildToolCallMessage(2, 1, 'setSupportTicketStatus', ['supportTicketId' => 13390, 'status' => 'SOLVED'], 'NOT DONE YET');
+        $clickStepMessage->toolCall->wasHeldForOwnerConsent = true;
+        $clickStepMessage->toolCall->wasHeldForOwnerClick = true;
+        $chatConsentMessage = $this->buildToolCallMessage(3, 2, 'deleteActivity', ['activityId' => 5], 'NOT DONE');
+        $chatConsentMessage->toolCall->wasHeldForOwnerConsent = true;
+        $traceService->fixtureMessages = [$this->buildOwnerMessage(1, 0, 'Set #13390 to solved'), $clickStepMessage, $chatConsentMessage, $this->buildAssistantAnswer(4, 3, 'Waits for your click')];
+
+        $steps = [];
+        foreach ($traceService->buildTurnTraces($this->buildConversation(), AgentTraceOptions::of(AgentTraceOptions::DETAIL_LEVEL_STEPS))->getElements()[0]->steps as $step) {
+            if ($step->toolName !== null) {
+                $steps[$step->toolName] = $step;
+            }
+        }
+
+        self::assertTrue($steps['setSupportTicketStatus']->isAwaitingOwnerClick, 'the widget holds the buttons');
+        self::assertFalse($steps['setSupportTicketStatus']->wasHeldForOwnerConsent, 'no approval card beside the widget');
+        self::assertTrue($steps['deleteActivity']->wasHeldForOwnerConsent, 'a write the owner answers in the chat keeps its card');
+        self::assertFalse($steps['deleteActivity']->isAwaitingOwnerClick);
+    }
+
     protected function buildConversation(): AIConversation
     {
         $conversation = AIConversation::newInstance();

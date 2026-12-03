@@ -43,7 +43,7 @@ trait FakeDriveAgentConnectionAdapterTrait
                 return (array)$itemJson;
             }
         }
-        throw new AgentConnectionRefusedException("No drive item $itemId.");
+        throw AgentConnectionRefusedException::withProviderStatus("No drive item $itemId.", 404);
     }
 
     protected function bumpDriveRevision(string $itemId): void
@@ -65,7 +65,7 @@ trait FakeDriveAgentConnectionAdapterTrait
     {
         $currentRevision = GoogleDriveWorkspaceClient::toDriveItem($this->requireDriveItemJson($itemId))->getRevisionKey();
         if ($currentRevision !== $requiredRevisionId) {
-            throw new AgentConnectionRefusedException(sprintf('The drive provider refused (400): the document changed since revision %s (now %s).', $requiredRevisionId, $currentRevision));
+            throw AgentConnectionRefusedException::withProviderStatus(sprintf('The drive provider refused (400): the document changed since revision %s (now %s).', $requiredRevisionId, $currentRevision), 400);
         }
     }
 
@@ -389,7 +389,7 @@ trait FakeDriveAgentConnectionAdapterTrait
     {
         $sourceJson = $this->requireDriveItemJson($itemId);
         if ((string)($sourceJson['mimeType'] ?? '') === 'application/vnd.google-apps.folder') {
-            throw new AgentConnectionRefusedException('The drive provider refused (403): a folder cannot be copied, only files.');
+            throw AgentConnectionRefusedException::withProviderStatus('The drive provider refused (403): a folder cannot be copied, only files.', 403);
         }
         $copyJson = array_intersect_key($sourceJson, array_flip(['mimeType', 'size', 'content', 'fullText']));
         return $this->addFakeDriveItem('FILES:COPY_FILE', $parentFolderId, ['name' => $name, 'headRevisionId' => '1', 'version' => '1'] + $copyJson);
@@ -403,7 +403,7 @@ trait FakeDriveAgentConnectionAdapterTrait
         $ancestorId = $newParentFolderId;
         for ($depth = 0; $depth < 40 && $ancestorId !== null; $depth++) {
             if ($ancestorId === $itemId) {
-                throw new AgentConnectionRefusedException('The drive provider refused (403): a folder cannot be moved into itself.');
+                throw AgentConnectionRefusedException::withProviderStatus('The drive provider refused (403): a folder cannot be moved into itself.', 403);
             }
             $parentOfAncestorId = null;
             foreach ((array)(static::driveWorld()['items'] ?? []) as $itemJson) {
@@ -458,7 +458,7 @@ trait FakeDriveAgentConnectionAdapterTrait
     {
         $folderJson = $this->requireDriveItemJson($folderId);
         if ((string)($folderJson['mimeType'] ?? '') !== 'application/vnd.google-apps.folder') {
-            throw new AgentConnectionRefusedException("The drive provider refused (400): $folderId is no folder.");
+            throw AgentConnectionRefusedException::withProviderStatus("The drive provider refused (400): $folderId is no folder.", 400);
         }
         return $folderJson;
     }

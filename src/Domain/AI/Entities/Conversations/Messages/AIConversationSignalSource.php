@@ -44,6 +44,11 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
      * the run reads at its next turn; it starts no turn of its own and is no owner statement.
      */
     case CONNECTION_APPROVAL = 'CONNECTION_APPROVAL';
+    /**
+     * The outcome of a step the owner confirmed (or discarded) by its button in an attended chat: a platform statement
+     * the agent reads to continue; a running turn picks it up at its next model call.
+     */
+    case STEP_CONFIRMATION = 'STEP_CONFIRMATION';
     /** A MARKER on an assistant TEXT row (the unattended run's report), not a signal. */
     case OWNER_REPORT = 'OWNER_REPORT';
     case SUPERVISOR_STEERING = 'SUPERVISOR_STEERING';
@@ -139,7 +144,7 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
             self::INJECTION_REMOVED, self::MEMORY_CONFLICT, self::MEMORY_CLARIFY,
             self::PURPOSE_CONSEQUENCE, self::FRONTEND_WIDGET_INVALID, self::FRONTEND_WIDGET_RENDER_REPORT, self::DASHBOARD_WIDGET_CONTEXT,
             self::PURPOSE_KICKOFF, self::OWNER_WIDGET_EDIT_APPLIED, self::LEGACY_OWNER_CARD_EDIT_APPLIED,
-            self::PLATFORM_WIDGET_EMITTED, self::CONNECTION_APPROVAL, self::TURN_STOPPED_BY_OWNER => ConversationSignalSpeaker::PLATFORM,
+            self::PLATFORM_WIDGET_EMITTED, self::CONNECTION_APPROVAL, self::STEP_CONFIRMATION, self::TURN_STOPPED_BY_OWNER => ConversationSignalSpeaker::PLATFORM,
         };
     }
 
@@ -150,7 +155,7 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
     }
 
     /**
-     * The owner's click, channel connection and confirm (the owner's own action during a
+     * The owner's click, channel connection, confirm and step confirmation (the owner's own action during a
      * running turn reaches the model at its next step instead of being asked for again) — not a form widget's submit,
      * which starts a turn of its own (an application's work result is its own enum's). A sub-agent's run end and the
      * orchestrator's message reach a running turn the same way.
@@ -161,6 +166,7 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
             self::FRONTEND_WIDGET_CLICK,
             self::FRONTEND_CHANNEL_CONNECTION,
             self::OWNER_ACTION_CONFIRM,
+            self::STEP_CONFIRMATION,
             self::SUB_AGENT_RUN_ENDED,
             self::SUB_AGENT_RUN_ENDED_WITHOUT_RESUME,
             self::ORCHESTRATOR_MESSAGE,
@@ -189,6 +195,7 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
         return in_array($this, [
             self::FRONTEND_WIDGET_CLICK,
             self::OWNER_ACTION_CONFIRM,
+            self::STEP_CONFIRMATION,
             self::FRONTEND_CHANNEL_CONNECTION,
             self::DELEGATIONS_SETTLED,
             self::BACKGROUND_WORK_FINISHED,

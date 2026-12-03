@@ -71,6 +71,9 @@ class AgentEvalToolsRunSettings extends ValueObject
     /** @var bool Keep every case's eval workspace after its run (`--keepWorkspace`) */
     public bool $keepsWorkspace = false;
 
+    /** @var string|null The run token of the case's workspace key (`--workspace-token`, passed by its parent); null = random */
+    public ?string $workspaceRunToken = null;
+
     /** @var string|null The file the whole result is also written to (the file a parent reads); null = none */
     public ?string $resultFile = null;
 

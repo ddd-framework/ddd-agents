@@ -638,7 +638,8 @@
                             "description": "The space the task works for; omit it for the space this conversation works for",
                             "name": "agentSpaceId",
                             "type": "integer"
-                        }
+                        },
+                        "permissions": "#9ae281716481 (4415 characters)"
                     },
                     "inputSchemaWithoutParameters": "#a19a41ec5454 (556 characters)",
                     "declarations": {
@@ -661,7 +662,8 @@
                             "title": "#9c1266888302 (122 characters)",
                             "reportChannel": "#f3b8b3d7d882 (180 characters)",
                             "purposeName": "#2f87e56991e8 (172 characters)",
-                            "agentSpaceId": "#1e2c96c982c3 (114 characters)"
+                            "agentSpaceId": "#1e2c96c982c3 (114 characters)",
+                            "permissions": "#a9fcbfab40c0 (2397 characters)"
                         },
                         "rest": "#6371ede770a4 (484 characters)"
                     }
@@ -695,7 +697,8 @@
                             "description": "The space the task works for; omit it for the space this conversation works for",
                             "name": "agentSpaceId",
                             "type": "integer"
-                        }
+                        },
+                        "permissions": "#9ae281716481 (4415 characters)"
                     },
                     "inputSchemaWithoutParameters": "#b5a41e9cb40a (514 characters)",
                     "declarations": {
@@ -721,7 +724,8 @@
                             "reportChannel": "#9b38ff1aa30b (171 characters)",
                             "timezoneIdentifier": "#f29282306637 (188 characters)",
                             "purposeName": "#2f87e56991e8 (172 characters)",
-                            "agentSpaceId": "#1e2c96c982c3 (114 characters)"
+                            "agentSpaceId": "#1e2c96c982c3 (114 characters)",
+                            "permissions": "#a9fcbfab40c0 (2397 characters)"
                         },
                         "rest": "#e396931916a8 (442 characters)"
                     }
@@ -769,7 +773,8 @@
                             "description": "The space the task works for; omit it for the space this conversation works for",
                             "name": "agentSpaceId",
                             "type": "integer"
-                        }
+                        },
+                        "permissions": "#9ae281716481 (4415 characters)"
                     },
                     "inputSchemaWithoutParameters": "#d8a1b4d61671 (515 characters)",
                     "declarations": {
@@ -795,7 +800,8 @@
                             "reportChannel": "#c7a81d50f8d7 (85 characters)",
                             "timezoneIdentifier": "#16f1414ba61b (71 characters)",
                             "purposeName": "#be6226c13411 (60 characters)",
-                            "agentSpaceId": "#1e2c96c982c3 (114 characters)"
+                            "agentSpaceId": "#1e2c96c982c3 (114 characters)",
+                            "permissions": "#a9fcbfab40c0 (2397 characters)"
                         },
                         "rest": "#289ae02c218e (451 characters)"
                     }
@@ -834,7 +840,7 @@
                             "type": "integer"
                         },
                         "orderBy": "#28d4cd407e2b (268 characters)",
-                        "filters": "#cd36c51a7843 (767 characters)"
+                        "filters": "#4c9437a3e9a3 (787 characters)"
                     },
                     "inputSchemaWithoutParameters": "#043431512fa6 (498 characters)",
                     "declarations": {
@@ -872,7 +878,7 @@
                             "skip": "#4df23f6fcb2f (18 characters)",
                             "top": "#4df23f6fcb2f (18 characters)",
                             "orderBy": "#fb17914387fb (167 characters)",
-                            "filters": "#c4997e7d4126 (666 characters)"
+                            "filters": "#249d20df31d2 (686 characters)"
                         },
                         "rest": "#9cf19c03d5d1 (425 characters)"
                     }
@@ -1172,7 +1178,8 @@
                             "description": "New purpose of the future runs, as for scheduleOneTimeTask; \"Schedule.Run\" = the default",
                             "name": "purposeName",
                             "type": "string"
-                        }
+                        },
+                        "permissions": "#e11dfe7488c8 (4476 characters)"
                     },
                     "inputSchemaWithoutParameters": "#b2a22207bbd8 (404 characters)",
                     "declarations": {
@@ -1199,7 +1206,8 @@
                             "doneCriteria": "#29ca1ce7d860 (176 characters)",
                             "reportChannel": "#f329b1215569 (80 characters)",
                             "timezoneIdentifier": "#16f1414ba61b (71 characters)",
-                            "purposeName": "#04fc09a9bba6 (124 characters)"
+                            "purposeName": "#04fc09a9bba6 (124 characters)",
+                            "permissions": "#60bd84b35b5c (2458 characters)"
                         },
                         "rest": "#0600a8ae6170 (331 characters)"
                     }
@@ -1988,7 +1996,7 @@
             "class": "ScheduleRunPurpose",
             "blockedToolsRefusalText": "#7c5f22e97659 (235 characters)",
             "description": "#b64ae2c343ab (274 characters)",
-            "directive": "#499df59b07aa (4387 characters)",
+            "directive": "#e163fb7c2262 (4921 characters)",
             "name": "Schedule.Run",
             "pinPreloadedSkills": true,
             "preloadSkillNames": [

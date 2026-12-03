@@ -109,6 +109,7 @@ class AgentToolCallExecutionService extends Service
         $this->findToolCallImageStoreService()->storeInlineToolResultImages($toolResult, $conversation);
         $toolCall->applyExecutionOutcome($toolResult);
         $toolCall->wasHeldForOwnerConsent = $provenance->isWriteHeldForOwnerConsent;
+        $toolCall->wasHeldForOwnerClick = $provenance->isWriteAwaitingOwnerClick;
         return $toolResult;
     }
 

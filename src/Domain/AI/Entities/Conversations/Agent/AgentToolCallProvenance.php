@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Agent;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -218,11 +219,42 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
     public bool $isWriteHeldForOwnerConsent = false;
 
     /**
+     * Set with {@see $isWriteHeldForOwnerConsent} when the held write was stored as a step that waits for the owner's
+     * click on its widget ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentReservation::isAwaitingOwnerClick()}):
+     * the widget is the question, so the chat shows no second approval card for the call
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::$wasHeldForOwnerClick}).
+     */
+    #[HideProperty]
+    public bool $isWriteAwaitingOwnerClick = false;
+
+    /**
      * Set by the executor from the tool's {@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolRequiresOwnerConfirmation::$coveredByMandateActionClass}:
      * the action class whose standing mandate covers this call's owner-consent step; null = none.
      */
     #[HideProperty]
     public ?string $ownerConsentCoveringMandateActionClass = null;
+
+    /**
+     * Set by the executor: the MCP package class whose tool this call runs. A step held for the owner's click
+     * ({@see \DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation}) is run later through it.
+     */
+    #[HideProperty]
+    public ?string $toolPackageClass = null;
+
+    /**
+     * Set only by {@see \DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService} when the owner's
+     * click runs a stored step: the call IS the step the owner confirmed (its id). Never set from a model's call.
+     */
+    #[HideProperty]
+    public ?int $stepConfirmationId = null;
+
+    /**
+     * Set by the owner-consent step when the owner's click runs a stored step that the tool, building its consent
+     * request again, now describes differently (another target, another consequence): the request as it reads now. The
+     * step is not run; {@see \DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService} shows it anew.
+     */
+    #[HideProperty]
+    public ?OwnerConsentRequest $changedStepConsentRequest = null;
 
     public function getSourceUserMessageId(): ?int
     {

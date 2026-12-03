@@ -553,6 +553,14 @@ class AIConversationMessage extends Entity
     public const string SIGNAL_SOURCE_CONNECTION_APPROVAL = 'CONNECTION_APPROVAL';
 
     /**
+     * @var string The owner clicked "Ausführen" (or discarded) on the confirmation of ONE step a tool stored in an
+     * attended chat ({@see \DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation}): the platform
+     * ran exactly the stored step and tells the agent the outcome. A platform statement, never an owner statement
+     * the model could copy: the click itself is the consent, the text only reports what ran.
+     */
+    public const string SIGNAL_SOURCE_STEP_CONFIRMATION = 'STEP_CONFIRMATION';
+
+    /**
      * @var string The owner NAVIGATED — opened or left a flow the chat cannot be read behind (an external sign-in
      * flow opened from the `ChannelConnections` widget). The frontend posts it PROGRAMMATICALLY
      * from a store transition, so it is deliberately NOT {@see self::SIGNAL_SOURCE_FRONTEND_WIDGET_CLICK}: a

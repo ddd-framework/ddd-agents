@@ -25,6 +25,7 @@ use DDD\Domain\AI\Repo\DB\Conversations\A2A\DBAIConversationTaskPushNotification
 use DDD\Domain\AI\Repo\DB\Conversations\Agent\DBAIConversationDelegationBatchModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Agent\DBAIConversationToolCallBatchModel;
 use DDD\Domain\AI\Repo\DB\Conversations\FileChanges\DBAIConversationFileChangeModel;
+use DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations\DBAgentStepConfirmationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Compaction\DBAIConversationCompactionNodeModel;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
@@ -235,6 +236,7 @@ class AIConversationEvalPurgeService extends Service
             DBAIConversationTraceEventModel::getTableName() . '.agentVoiceCallId' => 'the trace event goes with its conversation',
             DBAIConversationSubjectBindingModel::getTableName() . '.aiConversationId' => 'the subject row goes with its conversation through the foreign key (ON DELETE CASCADE); the table may not exist yet in a host before the DDL, so no statement names it',
             DBAIConversationFileChangeModel::getTableName() . '.aiConversationId' => 'the file change goes with its conversation through the foreign key (ON DELETE CASCADE); the table may not exist yet in a host before the DDL, so no statement names it',
+            DBAgentStepConfirmationModel::getTableName() . '.aiConversationId' => 'the stored step goes with its conversation through the foreign key (ON DELETE CASCADE); the table may not exist yet in a host before the DDL, so no statement names it',
             DBAIConversationFileChangeModel::getTableName() . '.rootConversationId' => 'inside the tree: the file change goes with its conversation',
             DBAIConversationFileChangeModel::getTableName() . '.aiConversationMessageId' => 'the file change goes with its conversation, like the tool-call row it names',
             DBAgentEvalSuiteCaseModel::getTableName() . '.aiConversationId' => 'the stored case of a suite run keeps the id of the conversation it ran as a plain number; the record outlives the conversation',

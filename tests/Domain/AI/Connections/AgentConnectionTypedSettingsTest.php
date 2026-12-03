@@ -31,10 +31,13 @@ class AgentConnectionTypedSettingsTest extends UnitTestCase
         $storedJson = (string)json_encode($scopeBoundaries->toObject(false));
         // the form the DDL conversion of the former text column writes (no object types): it must hydrate as well
         $convertedBoundaries = AgentConnectionScopeBoundaries::newInstance();
-        $convertedBoundaries->setPropertiesFromObject(json_decode('{"elements":[{"kind":"FOLDER","value":"f9"}]}'), false);
+        // setPropertiesFromObject() takes its object by reference: a variable, never a call's result
+        $convertedObject = json_decode('{"elements":[{"kind":"FOLDER","value":"f9"}]}');
+        $convertedBoundaries->setPropertiesFromObject($convertedObject, false);
         self::assertSame(['f9'], $convertedBoundaries->getValuesOfKind(AgentConnectionScopeBoundary::KIND_FOLDER));
         $restoredBoundaries = AgentConnectionScopeBoundaries::newInstance();
-        $restoredBoundaries->setPropertiesFromObject(json_decode($storedJson), false);
+        $storedObject = json_decode($storedJson);
+        $restoredBoundaries->setPropertiesFromObject($storedObject, false);
         self::assertSame(['Team'], $restoredBoundaries->getValuesOfKind(AgentConnectionScopeBoundary::KIND_LABEL));
 
         $withFolder = $restoredBoundaries->withBoundary(AgentConnectionScopeBoundary::KIND_FOLDER, 'f1', true);
@@ -51,7 +54,8 @@ class AgentConnectionTypedSettingsTest extends UnitTestCase
         ]);
         self::assertCount(1, $capabilityCeilings->getElements());
         $restoredCeilings = AgentConnectionCapabilityCeilings::newInstance();
-        $restoredCeilings->setPropertiesFromObject(json_decode((string)json_encode($capabilityCeilings->toObject(false))), false);
+        $storedCeilingsObject = json_decode((string)json_encode($capabilityCeilings->toObject(false)));
+        $restoredCeilings->setPropertiesFromObject($storedCeilingsObject, false);
         self::assertSame(AgentConnectionPermission::LEVEL_DRAFT, $restoredCeilings->getLevelOf(AgentConnectionPermission::CAPABILITY_MAIL));
         self::assertSame(AgentConnectionPermission::LEVEL_OFF, $restoredCeilings->getLevelOf(AgentConnectionPermission::CAPABILITY_FILES));
     }

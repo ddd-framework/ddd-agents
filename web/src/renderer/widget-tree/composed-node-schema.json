@@ -3424,7 +3424,9 @@
         "ImageGallery",
         "MailDraftPreview",
         "MultiChoice",
+        "OwnerStepConfirmation",
         "QuickReplies",
+        "ScheduleOrderApproval",
         "SuggestedActions",
         "ToolTrace",
         "WebSearchResults"

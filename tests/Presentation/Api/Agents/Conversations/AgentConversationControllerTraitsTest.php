@@ -10,6 +10,7 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Presentation\Api\Agents\Conversations\Controller\AgentConversationPurposeStartTrait;
 use DDD\Presentation\Api\Agents\Conversations\Controller\AgentConversationReadsTrait;
 use DDD\Presentation\Api\Agents\Conversations\Controller\AgentConversationSubjectsTrait;
+use DDD\Presentation\Api\Agents\Conversations\Controller\AgentConversationStepConfirmationsTrait;
 use DDD\Presentation\Api\Agents\Conversations\Controller\AgentConversationWritesTrait;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationRunStateGetResponseDto;
 use DDD\Presentation\Base\Router\Routes\Delete;
@@ -59,6 +60,29 @@ class AgentConversationControllerTraitsTest extends TestCase
         );
         self::assertNotContains('startPurpose', $writesTraitMethodNames, 'an update must not mount a new client route in a controller that uses the write routes');
         self::assertTrue((new ReflectionClass(AgentConversationPurposeStartTrait::class))->hasMethod('startPurpose'));
+    }
+
+    public function testTheStepConfirmationRoutesComeOnlyWithTheirOwnTrait(): void
+    {
+        $writesTraitMethodNames = array_map(
+            static fn (ReflectionMethod $reflectionMethod): string => $reflectionMethod->getName(),
+            (new ReflectionClass(AgentConversationWritesTrait::class))->getMethods()
+        );
+        self::assertNotContains('executeStepConfirmation', $writesTraitMethodNames, 'an update must not mount a new client route in a controller that uses the write routes');
+        $stepConfirmationRoutes = [];
+        foreach ((new ReflectionClass(AgentConversationStepConfirmationsTrait::class))->getMethods() as $reflectionMethod) {
+            foreach ($reflectionMethod->getAttributes() as $routeAttribute) {
+                $routeArguments = $routeAttribute->getArguments();
+                if (isset($routeArguments[0]) && is_string($routeArguments[0]) && str_contains($routeArguments[0], 'stepConfirmations')) {
+                    $stepConfirmationRoutes[$reflectionMethod->getName()] = $routeArguments[0];
+                }
+            }
+        }
+        self::assertSame([
+            'getStepConfirmation' => '/{aiConversationId}/stepConfirmations/{stepConfirmationId}',
+            'executeStepConfirmation' => '/{aiConversationId}/stepConfirmations/{stepConfirmationId}/execute',
+            'discardStepConfirmation' => '/{aiConversationId}/stepConfirmations/{stepConfirmationId}/discard',
+        ], $stepConfirmationRoutes);
     }
 
     public function testTheRoutesOfARecordsConversationsComeOnlyWithTheirOwnTrait(): void

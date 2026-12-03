@@ -63,6 +63,14 @@ use Psr\Cache\InvalidArgumentException;
 use ReflectionException;
 use Throwable;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsTrustedContent;
+use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
+use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ScheduleOrderApprovalConversationWidget;
+use DDD\Domain\AI\Entities\Mandates\Constraints\AgentMandateConstraints;
+use DDD\Domain\AI\Entities\Mandates\ScheduleOrders\ScheduleOrderPermissionProposal;
+use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
+use DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService;
 
 /**
  * Scheduled tasks the agent sets up for the owner: a one-off task that runs in the background now, a one-time task at
@@ -171,14 +179,21 @@ class AgentTasksMCPPackage extends MCPPackage
             title: $requestDto->title,
             purposeName: $requestDto->purposeName
         );
+        // approved orders: the task is stored as a draft and starts once the owner approves it (its moment is the
+        // approval) — the run never starts from the model's call alone
+        $schedule->runSettings ??= RunSettings::newInstance();
+        $schedule->runSettings->startsOnApproval = true;
+        $schedule->setProposedOrderConstraints($this->buildProposedOrderConstraints($requestDto->permissions, $actingAccount));
         $schedule = $aIConversationSchedulesService->createSchedule($schedule);
         $backgroundRunConversation = null;
-        try {
-            $backgroundRunConversation = $aIConversationSchedulesService->startScheduleNow($schedule);
-        } catch (Throwable) {
-            // the dispatch infrastructure is unavailable: re-arm the occurrence the claim consumed, the due-schedules
-            // command fires it once the infrastructure is back
-            $aIConversationSchedulesService->refundClaimedOccurrence($schedule, reArmNow: true);
+        if (!$schedule->isPendingApproval()) {
+            try {
+                $backgroundRunConversation = $aIConversationSchedulesService->startScheduleNow($schedule);
+            } catch (Throwable) {
+                // the dispatch infrastructure is unavailable: re-arm the occurrence the claim consumed, the due-schedules
+                // command fires it once the infrastructure is back
+                $aIConversationSchedulesService->refundClaimedOccurrence($schedule, reArmNow: true);
+            }
         }
 
         $responseDto = new TaskScheduleCreateMcpResponseDto();
@@ -186,7 +201,11 @@ class AgentTasksMCPPackage extends MCPPackage
         $responseDto->conversationId = $backgroundRunConversation !== null && isset($backgroundRunConversation->id)
             ? (int)$backgroundRunConversation->id
             : null;
-        if ($backgroundRunConversation !== null) {
+        if ($schedule->isPendingApproval()) {
+            $responseDto->note = $this->showOrderApprovalOfSchedule($schedule, $callProvenance)
+                . 'Tell the user in ONE short sentence what the task will do and that it starts as soon as they approve it; the report arrives '
+                . ($schedule->reportChannel === AIConversationSchedule::REPORT_CHANNEL_EMAIL ? 'by email' : 'in the task list') . ' when the work is done.';
+        } elseif ($backgroundRunConversation !== null) {
             $responseDto->note = 'Background run started — tell the user in ONE short sentence that the report will arrive '
                 . ($schedule->reportChannel === AIConversationSchedule::REPORT_CHANNEL_EMAIL ? 'by email' : 'in the task list')
                 . ' when the work is done.';
@@ -270,12 +289,14 @@ class AgentTasksMCPPackage extends MCPPackage
             $schedule->timezone = $scheduleTimezoneIdentifier;
             $schedule->timezoneUnverified = $scheduleTimezoneUnverified;
         }
+        $schedule->setProposedOrderConstraints($this->buildProposedOrderConstraints($requestDto->permissions, $actingAccount));
         $schedule = $aIConversationSchedulesService->createSchedule($schedule);
 
         $responseDto = new TaskScheduleCreateMcpResponseDto();
         $responseDto->scheduleId = isset($schedule->id) ? (int)$schedule->id : null;
         $responseDto->nextRunAt = $schedule->nextRunAt ?? null;
-        $responseDto->note = static::composeOneTimeMomentNote($oneTimeAt, $schedule->timezone ?? 'UTC', $now)
+        $responseDto->note = $this->showOrderApprovalOfSchedule($schedule, $callProvenance)
+            . static::composeOneTimeMomentNote($oneTimeAt, $schedule->timezone ?? 'UTC', $now)
             . static::composeNextFiringNote($schedule)
             . 'VERIFY this matches what the user asked (wrong day → fix it with updateTaskSchedule), then confirm in ONE short sentence what runs and when.';
         $scheduleBudgetPotNote = $this->composeScheduleBudgetPotNoteOfCall($aIConversationSchedulesService, $agentSpace, $actingAccount, $callProvenance);
@@ -363,13 +384,15 @@ class AgentTasksMCPPackage extends MCPPackage
             }
             $schedule->maxIterations = $requestDto->maxRuns;
         }
+        $schedule->setProposedOrderConstraints($this->buildProposedOrderConstraints($requestDto->permissions, $actingAccount));
         $schedule = $aIConversationSchedulesService->createSchedule($schedule);
 
         $responseDto = new TaskScheduleCreateMcpResponseDto();
         $responseDto->scheduleId = isset($schedule->id) ? (int)$schedule->id : null;
         $responseDto->nextRunAt = $schedule->nextRunAt ?? null;
-        $responseDto->note = static::composeNextFiringNote($schedule)
-            . 'Schedule created — confirm to the user in ONE short sentence what will run and when the first firing is.';
+        $responseDto->note = $this->showOrderApprovalOfSchedule($schedule, $callProvenance)
+            . static::composeNextFiringNote($schedule)
+            . 'Schedule created — confirm to the user in ONE short sentence what will run and when the first firing is (once approved).';
         foreach ([
             $this->composeMonthlyCostNote($aIConversationSchedulesService, $agentSpace, $actingAccount),
             $this->composeScheduleBudgetPotNoteOfCall($aIConversationSchedulesService, $agentSpace, $actingAccount, $callProvenance),
@@ -763,10 +786,18 @@ class AgentTasksMCPPackage extends MCPPackage
         }
         $editedColumnNames = [...$editedColumnNames, ...$this->applyTimingEditsToSchedule($schedule, $requestDto, $now)];
 
-        if ($editedColumnNames === []) {
+        if ($editedColumnNames === [] && $requestDto->permissions === null) {
             throw new BadRequestException('Nothing to change — pass at least one field besides scheduleId.');
         }
-        $aIConversationSchedulesService->persistScheduleEdit($schedule, $editedColumnNames);
+        if ($editedColumnNames !== []) {
+            $aIConversationSchedulesService->persistScheduleEdit($schedule, $editedColumnNames);
+        }
+        if ($requestDto->permissions !== null) {
+            $this->getScheduleApprovalsService()->proposeNewPermissions(
+                $schedule,
+                $this->buildProposedOrderConstraints($requestDto->permissions, $this->requireActingAccount($callProvenance))
+            );
+        }
 
         $responseDto = new TaskScheduleUpdateMcpResponseDto();
         $responseDto->scheduleId = (int)$schedule->id;
@@ -781,6 +812,10 @@ class AgentTasksMCPPackage extends MCPPackage
         if (in_array('oneTimeAt', $editedColumnNames, true)) {
             $responseDto->note .= static::composeOneTimeMomentNote($schedule->oneTimeAt, $this->findTimezoneIdentifierForMomentEdit($schedule, $requestDto), $now)
                 . 'VERIFY this matches what the user asked (wrong day → fix it with updateTaskSchedule). ';
+        }
+        $orderApprovalNote = $this->showOrderApprovalOfSchedule($schedule, $callProvenance, $requestDto->permissions !== null);
+        if ($orderApprovalNote !== '') {
+            $responseDto->note = $orderApprovalNote . $responseDto->note;
         }
         $responseDto->note .= 'Confirm to the user in ONE short sentence what changed.';
         return $responseDto;
@@ -1000,6 +1035,101 @@ class AgentTasksMCPPackage extends MCPPackage
      * @throws InvalidArgumentException
      * @throws ReflectionException
      */
+    /**
+     * The typed bounds of the permissions the call proposes. A connection must be one the acting account may use; a
+     * permission of an application's own action class (kind ACTION_CLASS) names none.
+     *
+     * @param ScheduleOrderPermissionProposal[]|null $permissionProposals
+     * @param Account $actingAccount
+     * @return AgentMandateConstraints[]
+     * @throws BadRequestException
+     */
+    protected function buildProposedOrderConstraints(?array $permissionProposals, Account $actingAccount): array
+    {
+        $proposedOrderConstraints = [];
+        $internalEmailDomains = (array)(Config::get(AgentConnectionsConfiguration::CONFIG_KEY . '.internalEmailDomains') ?? []);
+        foreach ($permissionProposals ?? [] as $permissionProposal) {
+            if (!$permissionProposal instanceof ScheduleOrderPermissionProposal) {
+                continue;
+            }
+            $agentMandateConstraints = $permissionProposal->toConstraints($internalEmailDomains);
+            // a permission of an application's own action class goes through no connection
+            if ($agentMandateConstraints->getAgentConnectionId() !== null) {
+                $this->requireConnectionOfAccount($agentMandateConstraints->getAgentConnectionId());
+            }
+            $proposedOrderConstraints[] = $agentMandateConstraints;
+        }
+        return $proposedOrderConstraints;
+    }
+
+    /**
+     * Refuses a connection the caller cannot read (the read rights of the connections decide).
+     *
+     * @throws BadRequestException
+     */
+    protected function requireConnectionOfAccount(int $agentConnectionId): void
+    {
+        $agentConnection = AgentConnection::getService()->find($agentConnectionId);
+        if (!$agentConnection instanceof AgentConnection) {
+            throw new BadRequestException('Connection ' . $agentConnectionId . ' is not one of this account (listConnections names them).');
+        }
+    }
+
+    /**
+     * Shows the approval of a schedule that waits for its owner (the widget from the stored draft) and returns the note
+     * for the model; '' when nothing waits.
+     */
+    protected function showOrderApprovalOfSchedule(AIConversationSchedule $schedule, AgentToolCallProvenance $callProvenance, bool $permissionsProposed = false): string
+    {
+        // a legacy schedule without new permissions has no draft (its edits change nothing about its approval)
+        if (!isset($schedule->id) || (!$schedule->isManagedByApprovedOrder() && !$schedule->isPendingApproval() && !$permissionsProposed)) {
+            return '';
+        }
+        $proposedOrder = $this->getScheduleApprovalsService()->findProposedOrderOfSchedule((int)$schedule->id);
+        if ($proposedOrder === null || ($proposedOrder->draftHash ?? '') === '') {
+            return '';
+        }
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        $conversationWidgetDelivery = $aIConversationMessagesService->appendWidget(
+            $callProvenance,
+            ScheduleOrderApprovalConversationWidget::forDraft((int)$schedule->id, (string)$proposedOrder->draftHash)
+        );
+        $waitsLine = static::buildApprovalWaitsLine($schedule);
+        if ($conversationWidgetDelivery->hostMessage !== null) {
+            return $waitsLine . 'The approval (what runs, when, and what the runs may do without asking) is shown to the owner now — '
+                . 'do NOT repeat it, do not write an approval widget yourself, never say it is approved. ';
+        }
+        return $waitsLine . 'The owner approves it in the task list (scheduled tasks) — tell them so; never say it is approved. ';
+    }
+
+    /**
+     * What the waiting approval means for the runs, by the schedule's status: a draft does not run; a paused task does
+     * not run either and stays paused after the approval until the owner resumes it; a managed task's changed version
+     * ended the order before (no run uses it until the approval); only a legacy task keeps running as before.
+     */
+    public static function buildApprovalWaitsLine(AIConversationSchedule $schedule): string
+    {
+        if ($schedule->isPendingApproval()) {
+            return 'Saved as a DRAFT: it does NOT run until the owner approves it. ';
+        }
+        if ($schedule->status === AIConversationScheduleStatus::PAUSED) {
+            return 'Saved: the task is PAUSED and does not run. This version waits for the owner\'s approval; after the approval '
+                . 'it stays paused until the owner resumes it. ';
+        }
+        if ($schedule->isManagedByApprovedOrder()) {
+            return 'This version waits for the owner\'s approval; no run uses it before. ';
+        }
+        return 'The changed version waits for the owner\'s approval; until then the task keeps running as it was before. ';
+    }
+
+    protected function getScheduleApprovalsService(): AgentScheduleApprovalsService
+    {
+        /** @var AgentScheduleApprovalsService $agentScheduleApprovalsService */
+        $agentScheduleApprovalsService = DDDService::instance()->getService(AgentScheduleApprovalsService::class);
+        return $agentScheduleApprovalsService;
+    }
+
     protected function buildAgentSchedule(
         AgentToolCallProvenance $callProvenance,
         AIConversationSchedulesService $aIConversationSchedulesService,
@@ -1022,7 +1152,7 @@ class AgentTasksMCPPackage extends MCPPackage
             : $aIConversationSchedulesService->findSchedulesOfAccountWithoutAgentSpace($actingAccount);
         $activeScheduleCount = 0;
         foreach ($schedulesInScope->getElements() as $existingSchedule) {
-            if ($existingSchedule->status === AIConversationScheduleStatus::ACTIVE) {
+            if ($existingSchedule->status === AIConversationScheduleStatus::ACTIVE || $existingSchedule->status === AIConversationScheduleStatus::PENDING_APPROVAL) {
                 $activeScheduleCount++;
             }
         }

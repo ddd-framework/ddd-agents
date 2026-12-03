@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Agents\Dtos;
 
+use DDD\Domain\AI\Entities\Mandates\ScheduleOrders\ScheduleOrderPermissionProposal;
 use DDD\Presentation\Base\Dtos\RequestDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 use Symfony\Component\Validator\Constraints\NotNull;
@@ -48,4 +49,14 @@ class RecurringTaskScheduleCreateRequestDto extends RequestDto
     /** @var int|null The space the task works for; omit it for the space this conversation works for */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?int $agentSpaceId = null;
+
+    /**
+     * @var ScheduleOrderPermissionProposal[] What the runs may do WITHOUT asking once the owner approves the task:
+     * MAIL_SEND to named addresses, FILE_WRITE into ONE folder (its id), CHAT_POST into named channels (ids) — each
+     * through one connection (listConnections); ACTION_CLASS for an action class of this application (actionClass +
+     * scope, no connection). Only what the task needs; everything else a run wants waits for a
+     * person. Omit it for a task that only reports.
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public array $permissions = [];
 }

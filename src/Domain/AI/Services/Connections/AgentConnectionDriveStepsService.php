@@ -63,7 +63,8 @@ class AgentConnectionDriveStepsService
 
     /**
      * @var string a copy of many files into `parentFolderId` with their folder structure (`copyPartsJson`), ONE step
-     * and so one approval for the whole copy; each part is checked and written on its own and refused on its own
+     * and so one approval for the whole copy; each part is checked and written on its own and refused on its own; a
+     * part with `isFolder` makes an (empty) folder of the source
      */
     public const string STEP_COPY_BATCH = 'COPY_BATCH';
 
@@ -344,7 +345,9 @@ class AgentConnectionDriveStepsService
     /** The result of a file step: the item's id and the revision the step left it at */
     /**
      * The batch copy: every part on its own, in the order of the plan. A part's folder below the target is created
-     * when missing (and reused by the next part); a name taken in its folder is refused, never overwritten. A source of
+     * when missing (and reused by the next part); a name taken in its folder is refused, never overwritten. A folder
+     * part (`isFolder`, an empty folder of the source) is made, or found when a folder of that name lies there
+     * (`folderLines`); a file of that name refuses it. A source of
      * this connection is checked against the roots and its revision of the plan (moved since → refused), then copied
      * by the provider where the adapter can ({@see CopyingDriveAgentConnectionAdapter}), else downloaded and uploaded.
      * Bytes from elsewhere come as a `contentReference` (the snapshot the owner approved).
@@ -370,6 +373,10 @@ class AgentConnectionDriveStepsService
             try {
                 if ($name === '' || str_contains($name, '/')) {
                     throw new AgentConnectionRefusedException('no valid file name');
+                }
+                if (($copyPart['isFolder'] ?? false) === true) {
+                    $sendResult->folderLines[] = $partPath . '/ → ' . $this->findOrCreateFolderPath($driveAdapter, $agentConnectionDriveFolderPaths, $partPath);
+                    continue;
                 }
                 $folderId = $this->findOrCreateFolderPath($driveAdapter, $agentConnectionDriveFolderPaths, $folderPath);
                 if ($this->findChildByName($driveAdapter, $folderId, $name) !== null) {

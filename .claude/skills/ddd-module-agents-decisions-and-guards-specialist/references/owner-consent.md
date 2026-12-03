@@ -206,6 +206,41 @@ runs, the host's reason as the model's text). A ONE_INSTRUCTION mandate never co
 `decidedBy` `mandate` / `mandate:refused` with the mandate's id and class. The rules, the hook and unattended runs:
 `ddd-module-agents-autonomy-specialist` › mandates, "Covered consent steps".
 
+## Steps of a scheduled run under an approved order
+
+In a run of a managed schedule `OwnerConsentsService::decideScheduleStepForConsent()` first asks
+`AgentMandatesService::decideScheduleStep()` about the tool call: COVERED → the step runs as covered by the order's permission row (the
+host's `decideMandateCoverage()` hook still narrows it); NOT_COVERED → refused with
+`OwnerConsentVerdict::FAILURE_NOT_COVERED_BY_ORDER` (the model reads that the order does not cover the step and that a
+person must approve it; no account mandate is looked up); NOT_APPLICABLE or LEGACY → the rules above. A
+NOT_COVERED step is never "held" for a later yes in the same run. The rules: `ddd-module-agents-autonomy-specialist` ›
+mandates, "Approved orders of schedules".
+
+A host whose permission rows need more facts than the tool call builds the step itself in
+`buildScheduleStepForConsent()` (default `AgentMandateStep::forToolCall()`); the covering row reaches
+`decideMandateCoverage()` from `AgentMandateStepDecision::$coveringMandate`.
+
+## Confirmation by the owner's click (chat)
+
+With `AI.ownerConsent.stepConfirmation.byButtonInChat` true (package default false; `openHours`, default 24) the
+decision model no longer reads a "yes" from the chat. In an attended chat whose conversation is stored, a step that
+reaches the decision path (no mandate or order decided it) is stored as asked — tool, package
+(`AgentToolCallProvenance::$toolPackageClass`, set by the executor), arguments and their hash
+(`AgentStepConfirmation`, table `AgentStepConfirmations`) — and the tool writes the widget `OwnerStepConfirmation`
+(tools only). The call changes nothing: `OwnerConsentVerdict::FAILURE_AWAITING_OWNER_CLICK`, the model reads "NOT DONE
+YET … waits for the owner's click" and must not ask for a yes in its text or call the tool again. The same step still
+open is reused; an older open step of the same tool in the conversation becomes SUPERSEDED.
+
+The click (`AgentConversationStepConfirmationsTrait`: `GET …/{aiConversationId}/stepConfirmations/{id}`,
+`POST …/execute` with the widget's `contentHash`, `POST …/discard`; mount it in the chat controller) is accepted only
+from the conversation's owner, for an OPEN step that has not expired and whose hash still matches the stored arguments;
+a compare-and-set OPEN → RUNNING makes it run once. `AgentStepConfirmationsService::execute()` runs the STORED step
+through its package as the owner's direct call (`forDirectCallWithoutAgent()` with `stepConfirmationId`; the consent
+step is ungated for it and the executor's mandate gate lets exactly this call pass), stores EXECUTED or FAILED with the
+first lines of the result and signals the conversation (`AIConversationSignalSource::STEP_CONFIRMATION`, a platform
+statement; the agent continues). The phone line keeps the decision model (no button there); a transient eval
+conversation, a call without a tool call id or package keep it too. Hook: `isStepConfirmedByButton()`.
+
 ## The use record
 
 One owner row authorises **one** successful execution of one tool. The state lives in the conversation's working

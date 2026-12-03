@@ -41,7 +41,7 @@ class GoogleDriveWorkspaceClient
     /** @var string The name `files.get` answers for the top folder of a shared drive (not the drive's name) */
     public const string SHARED_DRIVE_ROOT_FILES_NAME = 'Drive';
 
-    public const string ITEM_FIELDS = 'id,name,mimeType,parents,size,md5Checksum,headRevisionId,version,modifiedTime,webViewLink,driveId,trashed,capabilities(canEdit,canComment,canShare,canTrash),lastModifyingUser(displayName)';
+    public const string ITEM_FIELDS = 'id,name,mimeType,parents,size,md5Checksum,headRevisionId,version,modifiedTime,webViewLink,driveId,trashed,ownedByMe,capabilities(canEdit,canComment,canShare,canTrash),lastModifyingUser(displayName)';
 
     /** @var array<string, string> the rendition of a native document when bytes are asked without a format */
     public const array DEFAULT_EXPORT_MIME_TYPES = [
@@ -378,6 +378,8 @@ class GoogleDriveWorkspaceClient
         $driveItem->webViewLink = isset($fileJson['webViewLink']) ? (string)$fileJson['webViewLink'] : null;
         $driveItem->driveId = isset($fileJson['driveId']) ? (string)$fileJson['driveId'] : null;
         $driveItem->isTrashed = !empty($fileJson['trashed']);
+        // absent in a shared drive (its items belong to the drive) and in answers asked without the field
+        $driveItem->isOwnedByConnectedAccount = array_key_exists('ownedByMe', $fileJson) ? (bool)$fileJson['ownedByMe'] : null;
         // Google answers the user of the last change only where the caller may see it (missing for anonymous edits)
         $modifiedByName = trim((string)($fileJson['lastModifyingUser']['displayName'] ?? ''));
         $driveItem->modifiedByName = $modifiedByName !== '' ? $modifiedByName : null;
@@ -479,9 +481,9 @@ class GoogleDriveWorkspaceClient
         $errorJson = json_decode((string)$response->getBody(), true);
         $reason = is_array($errorJson) ? (string)($errorJson['error']['message'] ?? '') : '';
         if (in_array($statusCode, [400, 403, 404, 409, 412], true)) {
-            throw new AgentConnectionRefusedException(sprintf('The drive provider refused (%d): %s', $statusCode, mb_substr($reason, 0, 300)));
+            throw AgentConnectionRefusedException::withProviderStatus(sprintf('The drive provider refused (%d): %s', $statusCode, mb_substr($reason, 0, 300)), $statusCode);
         }
-        throw new AgentConnectionProviderException(sprintf('The drive provider failed (%d): %s', $statusCode, mb_substr($reason, 0, 300)));
+        throw AgentConnectionProviderException::withProviderStatus(sprintf('The drive provider failed (%d): %s', $statusCode, mb_substr($reason, 0, 300)), $statusCode);
     }
 
     /** Creates a folder in `$parentFolderId` (`files.create` with the folder mime type) */
@@ -694,9 +696,9 @@ class GoogleDriveWorkspaceClient
         $errorJson = json_decode((string)$response->getBody(), true);
         $reason = is_array($errorJson) ? (string)($errorJson['error']['message'] ?? '') : '';
         if (in_array($statusCode, [400, 403, 404, 409, 412], true)) {
-            throw new AgentConnectionRefusedException(sprintf('The drive provider refused (%d): %s', $statusCode, mb_substr($reason, 0, 300)));
+            throw AgentConnectionRefusedException::withProviderStatus(sprintf('The drive provider refused (%d): %s', $statusCode, mb_substr($reason, 0, 300)), $statusCode);
         }
-        throw new AgentConnectionProviderException(sprintf('The drive provider failed (%d): %s', $statusCode, mb_substr($reason, 0, 300)));
+        throw AgentConnectionProviderException::withProviderStatus(sprintf('The drive provider failed (%d): %s', $statusCode, mb_substr($reason, 0, 300)), $statusCode);
     }
 
     /**

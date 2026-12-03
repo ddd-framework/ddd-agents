@@ -23,4 +23,7 @@ class AgentConnectionSendResult extends ValueObject
 
     /** @var string[] A batch step: one line per part that was refused, with the reason */
     public array $refusedLines = [];
+
+    /** @var string[] A batch step: one line per folder part that was made or found there (`<path>/ → <item id>`) */
+    public array $folderLines = [];
 }

@@ -1,0 +1,240 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Domain\AI\Entities\Conversations\StepConfirmations;
+
+use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations\DBAgentStepConfirmation;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
+use DDD\Domain\Base\Entities\ChangeHistory\ChangeHistoryTrait;
+use DDD\Domain\Base\Entities\Entity;
+use DDD\Domain\Base\Entities\LazyLoad\LazyLoad;
+use DDD\Domain\Base\Entities\LazyLoad\LazyLoadRepo;
+use DDD\Domain\Base\Entities\QueryOptions\QueryOptions;
+use DDD\Domain\Base\Entities\QueryOptions\QueryOptionsTrait;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentLine;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
+use DDD\Domain\Base\Repo\DB\Database\DatabaseColumn;
+use DDD\Domain\Base\Repo\DB\Database\DatabaseForeignKey;
+use DDD\Domain\Base\Repo\DB\Database\DatabaseIndex;
+use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Traits\Serializer\Attributes\HideProperty;
+use DDD\Infrastructure\Validation\Constraints\Choice;
+use Symfony\Component\Validator\Constraints\Length;
+
+/**
+ * One step of an attended chat that waits for the owner's click (plan agent-approvals/01, section 7, owner decision
+ * D3): a tool that needs the owner's confirmation stores exactly the call it was asked to make — tool, arguments, their
+ * hash — and the chat shows it in a tool-built widget with "Ausführen". The click runs the STORED step, once, after a
+ * compare-and-set on the row; nothing the model writes afterwards can change what runs. Replaces the decision model's
+ * reading of the chat for the chat channel; a phone call keeps the decision model.
+ *
+ * @property AgentStepConfirmations $parent
+ * @method AgentStepConfirmations getParent()
+ * @method static AgentStepConfirmationsService getService()
+ */
+#[QueryOptions]
+#[DatabaseIndex(DatabaseIndex::TYPE_INDEX, ['aiConversationId', 'status'])]
+#[DatabaseIndex(DatabaseIndex::TYPE_INDEX, ['accountId', 'status'])]
+#[LazyLoadRepo(LazyLoadRepo::DB, DBAgentStepConfirmation::class)]
+class AgentStepConfirmation extends Entity
+{
+    use ChangeHistoryTrait, QueryOptionsTrait;
+
+    /** @var string Waits for the owner's click */
+    public const string STATUS_OPEN = 'OPEN';
+
+    /** @var string Clicked: the stored step is running */
+    public const string STATUS_RUNNING = 'RUNNING';
+
+    /** @var string Clicked and run */
+    public const string STATUS_EXECUTED = 'EXECUTED';
+
+    /** @var string Clicked, but the step failed when it ran */
+    public const string STATUS_FAILED = 'FAILED';
+
+    /** @var string The owner discarded it */
+    public const string STATUS_DISCARDED = 'DISCARDED';
+
+    /** @var string Not clicked in time */
+    public const string STATUS_EXPIRED = 'EXPIRED';
+
+    /** @var string A later call of the same tool in the conversation asked again; this one no longer runs */
+    public const string STATUS_SUPERSEDED = 'SUPERSEDED';
+
+    /** @var int Minutes after which a RUNNING step without an outcome counts as failed (a run of one tool call is far shorter) */
+    public const int RUNNING_TIMEOUT_MINUTES = 15;
+
+    public const array STATUSES = [
+        self::STATUS_OPEN, self::STATUS_RUNNING, self::STATUS_EXECUTED, self::STATUS_FAILED, self::STATUS_DISCARDED,
+        self::STATUS_EXPIRED, self::STATUS_SUPERSEDED,
+    ];
+
+    /** @var int|null The owner of the conversation: the only account whose click runs the step */
+    public ?int $accountId;
+
+    /** @var int|null The conversation the step was asked in */
+    public ?int $aiConversationId;
+
+    #[LazyLoad(repoType: LazyLoadRepo::DB)]
+    #[DatabaseForeignKey(onDeleteAction: DatabaseForeignKey::ACTION_CASCADE)]
+    public ?AIConversation $aiConversation;
+
+    /** @var string|null The tool call that asked (the model's call id) */
+    #[Length(max: 120)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $toolCallId;
+
+    #[Length(max: 120)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $toolName;
+
+    /** @var string|null The package class the tool belongs to (the click runs it through this package only) */
+    #[HideProperty]
+    #[Length(max: 255)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $toolPackageClass;
+
+    /** @var string|null The exact arguments the step runs with, JSON */
+    #[HideProperty]
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_MEDIUMTEXT)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $toolArgumentsJson;
+
+    /** @var string|null sha256 over the tool and its canonical arguments: the click sends it back */
+    #[Length(max: 64)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $contentHash;
+
+    /** @var string|null What the step does, in one line (the tool's consent request) */
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $targetLine;
+
+    /** @var string|null What follows from it (the tool's consent request) */
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $consequenceLine;
+
+    /**
+     * @var OwnerConsentLine|null The target line as a text key for the owner's screen (the tool's consent request);
+     *     null = the tool passed a free line, the screen shows {@see $targetLine}
+     */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?OwnerConsentLine $targetText;
+
+    /** @var OwnerConsentLine|null The consequence line as a text key for the owner's screen; null = a free line */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?OwnerConsentLine $consequenceText;
+
+    /**
+     * @var string|null The stable key of the step's target (the consent request's `targetKey`: the record ids, the new
+     *     value): a newer step of the same tool replaces an open one only when it means the same target
+     */
+    #[Length(max: 255)]
+    #[HideProperty]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $targetKey;
+
+    /**
+     * @var string|null sha256 over the target key and the two lines the owner saw ({@see computeLinesHash()}): the click
+     *     runs the step only while the tool, building its consent request again, still describes it the same way
+     */
+    #[Length(max: 64)]
+    #[HideProperty]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $linesHash;
+
+    #[Length(max: 16)]
+    #[Choice(choices: self::STATUSES)]
+    public string $status = self::STATUS_OPEN;
+
+    public ?DateTime $expiresAt;
+
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?int $answeredByAccountId;
+
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?DateTime $answeredAt;
+
+    /** @var string|null The first lines of the step's result (or its failure), as the owner and the agent read them */
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $resultExcerpt;
+
+    public function isOpen(): bool
+    {
+        return $this->status === self::STATUS_OPEN && !$this->isExpired();
+    }
+
+    public function isExpired(): bool
+    {
+        $expiresAt = $this->expiresAt ?? null;
+        return $expiresAt !== null && $expiresAt < new DateTime();
+    }
+
+    /**
+     * Whether a RUNNING step stopped without an outcome (the worker or the request died during the run): its claim is
+     * older than {@see RUNNING_TIMEOUT_MINUTES}.
+     */
+    public function isRunningPastTimeout(): bool
+    {
+        $answeredAt = $this->answeredAt ?? null;
+        return $this->status === self::STATUS_RUNNING
+            && $answeredAt !== null
+            && $answeredAt < (new DateTime())->modify('-' . static::RUNNING_TIMEOUT_MINUTES . ' minutes');
+    }
+
+    /**
+     * The hash of what the owner saw: the target key and the two English lines of the consent request.
+     *
+     * @param OwnerConsentRequest $ownerConsentRequest
+     * @return string
+     */
+    public static function computeLinesHash(OwnerConsentRequest $ownerConsentRequest): string
+    {
+        return hash('sha256', $ownerConsentRequest->targetKey . "\n" . $ownerConsentRequest->targetLine . "\n" . $ownerConsentRequest->consequenceLine);
+    }
+
+    /**
+     * The hash of a step: the tool and its arguments with the keys sorted at every level.
+     *
+     * @param string $toolName
+     * @param array<array-key, mixed> $toolArguments
+     * @return string
+     */
+    public static function computeContentHash(string $toolName, array $toolArguments): string
+    {
+        return hash('sha256', $toolName . "\n" . (string)json_encode(static::sortKeysDeep($toolArguments), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    /**
+     * @param array<array-key, mixed> $toolArguments
+     * @return array<array-key, mixed>
+     */
+    protected static function sortKeysDeep(array $toolArguments): array
+    {
+        if (!array_is_list($toolArguments)) {
+            ksort($toolArguments);
+        }
+        foreach ($toolArguments as $key => $value) {
+            if (is_array($value)) {
+                $toolArguments[$key] = static::sortKeysDeep($value);
+            }
+        }
+        return $toolArguments;
+    }
+
+    /** @return array<array-key, mixed> The stored arguments */
+    public function getToolArguments(): array
+    {
+        $decoded = json_decode($this->toolArgumentsJson ?? '', true);
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    public function uniqueKey(): string
+    {
+        return static::uniqueKeyStatic($this->id ?? spl_object_id($this));
+    }
+}

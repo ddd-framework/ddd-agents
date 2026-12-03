@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Schedules;
 
+use DDD\Domain\AI\Entities\Mandates\Constraints\AgentMandateConstraints;
+use DDD\Infrastructure\Traits\Serializer\Attributes\DontPersistProperty;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
@@ -183,9 +185,59 @@ class AIConversationSchedule extends Entity
         AIConversationScheduleStatus::DONE,
         AIConversationScheduleStatus::CANCELLED,
         AIConversationScheduleStatus::ARCHIVED,
+        AIConversationScheduleStatus::PENDING_APPROVAL,
     ])]
     #[Length(max: 16)]
     public string $status = AIConversationScheduleStatus::ACTIVE;
+
+    /**
+     * @var bool Whether the schedule fires only under an ACTIVE approved order (an {@see \DDD\Domain\AI\Entities\Mandates\AgentMandate}
+     * of class SCHEDULED_ORDER on this schedule whose content hash matches the stored fields). Every schedule created
+     * after the approved orders is managed ({@see \DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService::createSchedule()});
+     * the migration sets the existing rows false (legacy: they behave as before, the account's mandates and
+     * `SEND_BY_RULE` included). An approval of a legacy schedule makes it managed for good.
+     */
+    public bool $requiresApprovedOrder = false;
+
+    /**
+     * @var bool|null Whether the schedule ever had an approved order (evidence that must stay): set by the service
+     * before the delete rule is asked ({@see AIConversationScheduleTransition::OPERATION_DELETE}). Never persisted.
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    #[DontPersistProperty]
+    public ?bool $hasOrderApprovalEvidence = null;
+
+    /**
+     * @var bool|null Whether the schedule has an ACTIVE approved order right now: set by the service before the resume
+     * rule is asked. Never persisted; null = not known (the rule does not refuse on it).
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    #[DontPersistProperty]
+    public ?bool $hasActiveApprovedOrder = null;
+
+    /**
+     * @var AgentMandateConstraints[] The permissions a NEW schedule proposes for its first order (the agent's tool, an
+     * installer): {@see \DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService::createSchedule()}
+     * writes them as the draft. Never persisted on the schedule (they are mandate rows).
+     */
+    #[DontPersistProperty]
+    protected array $proposedOrderConstraints = [];
+
+    /**
+     * The permissions a new schedule proposes for its first order ({@see $proposedOrderConstraints}).
+     *
+     * @param AgentMandateConstraints[] $proposedOrderConstraints
+     */
+    public function setProposedOrderConstraints(array $proposedOrderConstraints): void
+    {
+        $this->proposedOrderConstraints = $proposedOrderConstraints;
+    }
+
+    /** @return AgentMandateConstraints[] */
+    public function getProposedOrderConstraints(): array
+    {
+        return $this->proposedOrderConstraints;
+    }
 
     /** @var DateTime|null The next fire anchor — advanced by the claim UPDATE itself (claim-by-UPDATE, no double fire). */
     public ?DateTime $nextRunAt;
@@ -427,6 +479,50 @@ class AIConversationSchedule extends Entity
     {
         $currentTask = trim((string)($this->task ?? ''));
         return $currentTask !== '' && str_starts_with(trim($runSeedText), $currentTask);
+    }
+
+    /** @var string The timing value of the content hash of a one-time task that starts once it is approved. */
+    public const string ORDER_HASH_TIMING_ON_APPROVAL = 'ON_APPROVAL';
+
+    /**
+     * The fields of the schedule an approved order binds, in a stable form: task, done criteria, the cron or the
+     * one-time moment, the zone, the run purpose and the report channel. Title, run limits and costs are not part of it
+     * (they change no step the run may make).
+     *
+     * @return array<string, string|null>
+     */
+    public function buildOrderContentFields(): array
+    {
+        $startsOnApproval = isset($this->runSettings) && $this->runSettings->startsOnApproval === true;
+        return [
+            'task' => trim((string)($this->task ?? '')),
+            'doneCriteria' => ($this->doneCriteria ?? null) !== null ? trim((string)$this->doneCriteria) : null,
+            'schedule' => ($this->schedule ?? null) !== null ? trim((string)$this->schedule) : null,
+            'oneTimeAt' => $startsOnApproval
+                ? self::ORDER_HASH_TIMING_ON_APPROVAL
+                : (isset($this->oneTimeAt) ? (string)$this->oneTimeAt->getTimestamp() : null),
+            'timezone' => $this->timezone ?? null,
+            'runPurpose' => $this->getRunPurposeName(),
+            'reportChannel' => $this->reportChannel,
+        ];
+    }
+
+    /** sha256 over {@see buildOrderContentFields()} — the `approvedContentHash` of an order of this schedule. */
+    public function computeOrderContentHash(): string
+    {
+        return hash('sha256', (string)json_encode($this->buildOrderContentFields(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    /** Whether the schedule fires only under an approved order ({@see $requiresApprovedOrder}). */
+    public function isManagedByApprovedOrder(): bool
+    {
+        return $this->requiresApprovedOrder === true;
+    }
+
+    /** Whether the schedule waits for the owner's approval of its order. */
+    public function isPendingApproval(): bool
+    {
+        return $this->status === AIConversationScheduleStatus::PENDING_APPROVAL;
     }
 
     /** Whether this is a ONE-TIME schedule (fires exactly once at {@see $oneTimeAt}) vs a recurring cron. */

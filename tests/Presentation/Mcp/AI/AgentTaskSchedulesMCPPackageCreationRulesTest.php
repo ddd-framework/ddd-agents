@@ -85,7 +85,7 @@ class AgentTaskSchedulesMCPPackageCreationRulesTest extends UnitTestCase
             static::describeSchedule($schedulesService->lastCreatedSchedule)
         );
         self::assertSame(CreationRecordingSchedulesServiceDouble::CREATED_SCHEDULE_ID, $responseDto->scheduleId);
-        self::assertSame('Schedule created — confirm to the user in ONE short sentence what will run and when the first firing is.', $responseDto->note);
+        self::assertSame('Schedule created — confirm to the user in ONE short sentence what will run and when the first firing is (once approved).', $responseDto->note);
     }
 
     /**

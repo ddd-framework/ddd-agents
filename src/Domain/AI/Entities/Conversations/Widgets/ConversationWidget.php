@@ -67,6 +67,14 @@ abstract class ConversationWidget extends ValueObject
     public const bool IS_WRITABLE_WITHOUT_A_SKILL = false;
 
     /**
+     * @var bool Only a tool or the platform writes this widget, from stored rows (an approval of an order): a block of
+     * this type in the MODEL's own text is removed before the row is stored
+     * ({@see \DDD\Domain\AI\Services\Conversations\AIConversationMessagesService::persistMessageUnderRun()}), so a
+     * model can never show the owner a button over content it wrote itself.
+     */
+    public const bool IS_WRITTEN_BY_TOOLS_ONLY = false;
+
+    /**
      * @var bool An application's widget that takes the place of the PACKAGE's widget of the same wire name without
      * extending it (an application that used the name before the package shipped a widget of that name, with fields,
      * answer rules and reaction sentences of its own). The registry keeps the declaring class and drops the package's;

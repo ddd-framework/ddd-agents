@@ -45,6 +45,12 @@ class AgentConnectionDriveItem extends ValueObject
     public ?string $webViewLink = null;
     public ?string $driveId = null;
     public bool $isTrashed = false;
+
+    /**
+     * @var bool|null Whether the connected account owns the item (Google `ownedByMe`): false for a folder shared with
+     * it by someone else; null when the provider does not say (an item of a shared drive, an older answer)
+     */
+    public ?bool $isOwnedByConnectedAccount = null;
     public bool $canEdit = false;
     public bool $canComment = false;
     public bool $canShare = false;
@@ -68,6 +74,22 @@ class AgentConnectionDriveItem extends ValueObject
     public function isSharedDriveRoot(): bool
     {
         return $this->driveId !== null && $this->driveId !== '' && $this->driveId === $this->itemId;
+    }
+
+    /**
+     * Whether the item is the top folder of the connected account's own drive (Google "My Drive"): a folder outside
+     * any shared drive, owned by the account, with no parent
+     */
+    public function isMyDriveRoot(): bool
+    {
+        return $this->isFolder() && ($this->driveId === null || $this->driveId === '') && $this->parentIds === []
+            && $this->isOwnedByConnectedAccount === true;
+    }
+
+    /** Whether the item is a folder someone else shared with the connected account (outside any shared drive) */
+    public function isFolderSharedWithConnectedAccount(): bool
+    {
+        return $this->isFolder() && ($this->driveId === null || $this->driveId === '') && $this->isOwnedByConnectedAccount === false;
     }
 
     public function isNativeDocument(): bool

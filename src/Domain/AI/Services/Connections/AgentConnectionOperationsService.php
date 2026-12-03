@@ -45,6 +45,10 @@ use DDD\Domain\AI\Services\Connections\Adapters\MailAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService;
 use DDD\Domain\AI\Services\Eval\EvalOutboundRecipientsService;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Entities\Mandates\AgentMandate;
+use DDD\Domain\AI\Entities\Mandates\AgentMandateStep;
+use DDD\Domain\AI\Entities\Mandates\AgentMandateStepDecision;
+use DDD\Domain\AI\Services\Mandates\AgentMandatesService;
 use Throwable;
 
 /**
@@ -122,6 +126,17 @@ class AgentConnectionOperationsService
         if ($agentConnectionOperation->approvedRequestId !== null) {
             return $this->callProvider($agentConnectionOperation, AgentConnectionProviderCall::of($this, 'executeStep', $agentConnectionOperation), $target, $agentConnectionOperation->approvedRequestId);
         }
+        // the approved order of a managed schedule decides before the level's rule: a covered step runs (the audit names
+        // the permission row), an uncovered one always waits for a person — SEND_BY_RULE included, never the account's
+        // mandates. A step outside such a run keeps the rules below.
+        $scheduleStepDecision = $this->decideScheduleStepOfOperation($agentConnectionOperation);
+        if ($scheduleStepDecision->isCovered()) {
+            $agentConnectionOperation->coveringMandateId = $scheduleStepDecision->mandateId;
+            return $this->callProvider($agentConnectionOperation, AgentConnectionProviderCall::of($this, 'executeStep', $agentConnectionOperation), $target);
+        }
+        if ($scheduleStepDecision->isNotCovered()) {
+            return $this->openApprovalRequestAndWait($agentConnectionOperation, $target);
+        }
         // a removal (a delete, a merge that deletes its donor) always needs a yes; a rule covers sends and writes towards internal targets only
         $needsApproval = $level !== AgentConnectionPermission::LEVEL_SEND_BY_RULE
             || in_array($agentConnectionOperation->operation, AgentConnectionPermission::REMOVING_OPERATIONS, true)
@@ -132,10 +147,7 @@ class AgentConnectionOperationsService
             return $sendResult;
         }
         if ($this->isRunUnattended($agentConnectionOperation)) {
-            $agentConnectionApprovalRequest = $this->getApprovalRequestsService()->openRequest($agentConnectionOperation);
-            $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_AWAITING_APPROVAL, $target, null, (int)$agentConnectionApprovalRequest->id);
-            $postedWhere = $agentConnectionApprovalRequest->postedExternalReference !== null ? ' and posted to the team\'s approval channel' : ' (shown in the approval list of the admin)';
-            throw new AgentConnectionApprovalPendingException(sprintf(static::APPROVAL_PENDING, (int)$agentConnectionApprovalRequest->id, $postedWhere));
+            return $this->openApprovalRequestAndWait($agentConnectionOperation, $target);
         }
         // attended: the owner is in the conversation; the package's consent step reads their yes to exactly this step
         /** @var OwnerConsentsService $ownerConsentsService */
@@ -167,6 +179,102 @@ class AgentConnectionOperationsService
         $ownerConsentsService->markConsentUsed($agentConnectionOperation->callProvenance, $ownerConsentReservation);
         $this->showMailPreview($agentConnectionOperation, MailDraftPreviewConversationWidget::STATUS_SENT);
         return $sendResult;
+    }
+
+    /**
+     * An owner-absent step that needs a person: the approval request with the exact content, the audit row, and the
+     * pending answer for the run.
+     *
+     * @throws AgentConnectionApprovalPendingException always
+     */
+    protected function openApprovalRequestAndWait(AgentConnectionOperation $agentConnectionOperation, string $target): never
+    {
+        $agentConnectionApprovalRequest = $this->getApprovalRequestsService()->openRequest($agentConnectionOperation);
+        $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_AWAITING_APPROVAL, $target, null, (int)$agentConnectionApprovalRequest->id);
+        $postedWhere = $agentConnectionApprovalRequest->postedExternalReference !== null ? ' and posted to the team\'s approval channel' : ' (shown in the approval list of the admin)';
+        throw new AgentConnectionApprovalPendingException(sprintf(static::APPROVAL_PENDING, (int)$agentConnectionApprovalRequest->id, $postedWhere));
+    }
+
+    /**
+     * The schedule gate for a connection step ({@see AgentMandatesService::decideScheduleStep()}): the step's class
+     * (mail send, chat post, file create/update — every other step has none and is never covered) and its ids.
+     */
+    public function decideScheduleStepOfOperation(AgentConnectionOperation $agentConnectionOperation): AgentMandateStepDecision
+    {
+        $callProvenance = $agentConnectionOperation->callProvenance;
+        if ($callProvenance === null || $callProvenance->scheduleId === null) {
+            return AgentMandateStepDecision::notApplicable('no scheduled run');
+        }
+        /** @var AgentMandatesService $agentMandatesService */
+        $agentMandatesService = DDDService::instance()->getService(AgentMandatesService::class);
+        return $agentMandatesService->decideScheduleStep($callProvenance, $this->buildScheduleStepOfOperation($agentConnectionOperation));
+    }
+
+    /**
+     * The step as the permission rows of an order read it. A removal (delete, merge, trash) and a move are never
+     * covered; a file step names its target folder and the folders above it, read from the drive.
+     */
+    public function buildScheduleStepOfOperation(AgentConnectionOperation $agentConnectionOperation): AgentMandateStep
+    {
+        $capability = $agentConnectionOperation->capability;
+        $operation = $agentConnectionOperation->operation;
+        $stepKind = $agentConnectionOperation->stepArguments->stepKind ?? null;
+        $actionClass = match (true) {
+            $capability === AgentConnectionPermission::CAPABILITY_MAIL && $operation === AgentConnectionAction::OPERATION_SEND => AgentMandate::ACTION_CONNECTION_MAIL_SEND,
+            $capability === AgentConnectionPermission::CAPABILITY_CHAT && $operation === AgentConnectionAction::OPERATION_SEND => AgentMandate::ACTION_CONNECTION_CHAT_POST,
+            $capability === AgentConnectionPermission::CAPABILITY_FILES
+                && in_array($operation, [AgentConnectionAction::OPERATION_CREATE, AgentConnectionAction::OPERATION_UPDATE], true) => AgentMandate::ACTION_CONNECTION_FILE_WRITE,
+            default => null,
+        };
+        $agentMandateStep = AgentMandateStep::forConnectionStep($actionClass, $agentConnectionOperation->toolName, $operation, (int)$agentConnectionOperation->agentConnection->id);
+        $agentMandateStep->isRemoval = in_array($operation, AgentConnectionPermission::REMOVING_OPERATIONS, true)
+            || in_array($stepKind, [AgentConnectionDriveStepsService::STEP_TRASH, AgentConnectionDriveStepsService::STEP_MOVE], true);
+        if ($actionClass === AgentMandate::ACTION_CONNECTION_MAIL_SEND) {
+            $agentMandateStep->recipients = $agentConnectionOperation->recipients;
+        }
+        if ($actionClass === AgentMandate::ACTION_CONNECTION_CHAT_POST) {
+            $chatPost = $agentConnectionOperation->stepArguments->chatPost ?? null;
+            $agentMandateStep->channelIds = $chatPost !== null && $chatPost->channelId !== '' ? [$chatPost->channelId] : $agentConnectionOperation->recipients;
+        }
+        if ($actionClass === AgentMandate::ACTION_CONNECTION_FILE_WRITE) {
+            $this->addFolderIdChainToScheduleStep($agentConnectionOperation, $agentMandateStep);
+        }
+        return $agentMandateStep;
+    }
+
+    /**
+     * The target folder of a file step and its parents (ids, nearest first) and the drive id, read through the drive
+     * adapter. A folder the token cannot read ends the chain (a shorter chain covers less, never more).
+     */
+    protected function addFolderIdChainToScheduleStep(AgentConnectionOperation $agentConnectionOperation, AgentMandateStep $agentMandateStep): void
+    {
+        $adapter = $this->findDriveAdapterOfConnection($agentConnectionOperation->agentConnection);
+        $stepArguments = $agentConnectionOperation->stepArguments;
+        $folderId = $stepArguments->parentFolderId;
+        if (!$adapter instanceof DriveAgentConnectionAdapter) {
+            if ($folderId !== null && $folderId !== '') {
+                $agentMandateStep->folderIdChain = [$folderId];
+            }
+            return;
+        }
+        try {
+            if (($folderId === null || $folderId === '') && $stepArguments->itemId !== null && $stepArguments->itemId !== '') {
+                $driveItem = $adapter->getDriveItem($stepArguments->itemId);
+                $folderId = $driveItem->parentIds[0] ?? null;
+                $agentMandateStep->driveId = $driveItem->driveId;
+            }
+            for ($depth = 0; $folderId !== null && $folderId !== '' && $depth < static::MAXIMUM_TARGET_PATH_DEPTH && !in_array($folderId, $agentMandateStep->folderIdChain, true); $depth++) {
+                $agentMandateStep->folderIdChain[] = $folderId;
+                $folderItem = $adapter->getDriveItem($folderId);
+                $agentMandateStep->driveId ??= $folderItem->driveId;
+                if (($folderItem->driveId !== null && $folderItem->driveId === $folderItem->itemId) || $folderItem->parentIds === []) {
+                    break;
+                }
+                $folderId = $folderItem->parentIds[0] ?? null;
+            }
+        } catch (AgentConnectionRefusedException) {
+            // a parent the token cannot read: the chain ends there
+        }
     }
 
     /**
@@ -1031,7 +1139,7 @@ class AgentConnectionOperationsService
         } catch (Throwable $providerFailure) {
             $agentConnectionsService->recordProviderError($agentConnectionOperation->agentConnection, $providerFailure->getMessage());
             $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_FAILED, $target, $providerFailure->getMessage(), $approvalRequestId);
-            throw new AgentConnectionProviderException("The provider of \"{$agentConnectionOperation->agentConnection->getLabel()}\" answered with an error: " . mb_substr($providerFailure->getMessage(), 0, 300), 0, $providerFailure);
+            throw new AgentConnectionProviderException("The provider of \"{$agentConnectionOperation->agentConnection->getLabel()}\" answered with an error: " . mb_substr($providerFailure->getMessage(), 0, 300), previous: $providerFailure);
         }
         $agentConnectionsService->recordProviderSuccess($agentConnectionOperation->agentConnection);
         $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_DONE, $target, null, $approvalRequestId);

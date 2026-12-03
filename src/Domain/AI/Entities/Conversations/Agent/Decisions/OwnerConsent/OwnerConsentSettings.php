@@ -12,6 +12,11 @@ use DDD\Infrastructure\Libs\Config;
  * A step is consented only when the decision model's probability that the agent EXPLAINED the step reaches
  * {@see $minimumStepExplainedProbability} AND its probability that the owner AGREED reaches
  * {@see $minimumOwnerAgreedProbability}. Both default to {@see OwnerConsentRequest::MINIMUM_PROBABILITY} (0.90).
+ *
+ * `stepConfirmation.byButtonInChat` (plan agent-approvals/01, section 7): in an attended CHAT the owner confirms a step
+ * by the button of a tool-written widget that runs exactly the stored step; the decision model then decides only on
+ * the phone. Default false (the decision model reads the chat as before). `stepConfirmation.openHours`: how long a
+ * stored step waits for the click (default 24).
  */
 class OwnerConsentSettings extends ValueObject
 {
@@ -22,6 +27,12 @@ class OwnerConsentSettings extends ValueObject
 
     /** @var float The probability that the owner agreed to that step must reach this */
     public float $minimumOwnerAgreedProbability = OwnerConsentRequest::MINIMUM_PROBABILITY;
+
+    /** @var bool Whether an attended chat confirms a step by the button of a stored step instead of the decision model */
+    public bool $confirmsStepsByButtonInChat = false;
+
+    /** @var int How long a stored step waits for the owner's click, in hours */
+    public int $stepConfirmationOpenHours = 24;
 
     /** @var OwnerConsentSettings|null A test seam: the settings {@see current()} answers with in this process */
     protected static ?OwnerConsentSettings $forCurrentProcess = null;
@@ -56,6 +67,12 @@ class OwnerConsentSettings extends ValueObject
             $minimumProbabilityNode['ownerAgreed'] ?? null,
             $ownerConsentSettings->minimumOwnerAgreedProbability
         );
+        $stepConfirmationNode = is_array($configNode['stepConfirmation'] ?? null) ? $configNode['stepConfirmation'] : [];
+        $ownerConsentSettings->confirmsStepsByButtonInChat = ($stepConfirmationNode['byButtonInChat'] ?? false) === true;
+        $openHours = $stepConfirmationNode['openHours'] ?? null;
+        if (is_int($openHours) && $openHours > 0) {
+            $ownerConsentSettings->stepConfirmationOpenHours = $openHours;
+        }
         return $ownerConsentSettings;
     }
 

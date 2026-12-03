@@ -54,6 +54,9 @@ class DBAIConversationScheduleModel extends DoctrineModel
 	#[ORM\Column(type: 'string')]
 	public ?string $status = 'ACTIVE';
 
+	#[ORM\Column(type: 'boolean')]
+	public ?bool $requiresApprovedOrder = false;
+
 	#[ORM\Column(type: 'datetime')]
 	public ?DateTime $nextRunAt;
 

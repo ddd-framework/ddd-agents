@@ -6,7 +6,10 @@ namespace DDD\Domain\AI\Entities\Mandates;
 
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceSqlCondition;
+use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentClock;
+use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
+use DDD\Domain\AI\Entities\Mandates\Constraints\AgentMandateConstraints;
 use DDD\Domain\AI\Repo\DB\Mandates\DBAgentMandate;
 use DDD\Domain\AI\Services\Mandates\AgentMandatesService;
 use DDD\Domain\Base\Entities\ChangeHistory\ChangeHistoryTrait;
@@ -17,6 +20,7 @@ use DDD\Domain\Base\Entities\LlmMarkdownRenderable;
 use DDD\Domain\Base\Entities\QueryOptions\QueryOptionsTrait;
 use DDD\Domain\Base\Repo\DB\Database\DatabaseColumn;
 use DDD\Domain\Base\Repo\DB\Database\DatabaseForeignKey;
+use DDD\Domain\Base\Repo\DB\Database\DatabaseIndex;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Traits\Serializer\Attributes\HidePropertyOnSystemSerialization;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -105,6 +109,81 @@ class AgentMandate extends Entity implements LlmMarkdownRenderable
 
     public const array SCOPE_TYPES = [self::SCOPE_ONE_INSTRUCTION, self::SCOPE_TIME_WINDOW, self::SCOPE_UNLIMITED];
 
+    /**
+     * @var string Valid only for the runs of ONE schedule ({@see $scheduleId}): a row of an approved order. Never granted
+     * from a dialogue (`grantMandate` refuses it, {@see SCOPE_TYPES} does not list it); written only by
+     * {@see \DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService}. Invisible to every lookup that is not
+     * given the order ({@see \DDD\Domain\AI\Services\Mandates\AgentMandatesService::decideScheduleStep()}).
+     */
+    public const string SCOPE_SCHEDULE = 'SCHEDULE';
+
+    /** @var string[] Every stored scope value: the grantable ones and {@see SCOPE_SCHEDULE}. */
+    public const array STORED_SCOPE_TYPES = [self::SCOPE_ONE_INSTRUCTION, self::SCOPE_TIME_WINDOW, self::SCOPE_UNLIMITED, self::SCOPE_SCHEDULE];
+
+    // ---- schedule-bound classes (approved orders) ----
+
+    /**
+     * @var string The approved ORDER of a schedule: the task text bound by {@see $approvedContentHash}; one ACTIVE per
+     * schedule. Not {@see ACTION_STANDING_AUTOMATION} (which `grantMandate` grants account-wide from a model verdict):
+     * this class is never grantable by `grantMandate` or any tool.
+     */
+    public const string ACTION_SCHEDULED_ORDER = 'SCHEDULED_ORDER';
+
+    /** @var string A permission row of an order: create or update files in one folder of one connected drive. */
+    public const string ACTION_CONNECTION_FILE_WRITE = 'CONNECTION_FILE_WRITE';
+
+    /** @var string A permission row of an order: send mail through one connection to named recipients. */
+    public const string ACTION_CONNECTION_MAIL_SEND = 'CONNECTION_MAIL_SEND';
+
+    /** @var string A permission row of an order: post into named channels of one chat connection. */
+    public const string ACTION_CONNECTION_CHAT_POST = 'CONNECTION_CHAT_POST';
+
+    /**
+     * @var string[] The classes that exist only on rows of an approved order ({@see SCOPE_SCHEDULE}). Stored next to the
+     * application's {@see ACTION_CLASSES} ({@see getStoredActionClasses()}), never offered to `grantMandate`.
+     */
+    public const array SCHEDULE_ONLY_ACTION_CLASSES = [
+        self::ACTION_SCHEDULED_ORDER,
+        self::ACTION_CONNECTION_FILE_WRITE,
+        self::ACTION_CONNECTION_MAIL_SEND,
+        self::ACTION_CONNECTION_CHAT_POST,
+    ];
+
+    /** @var array<string, string> Plain-language description of the schedule-only classes. */
+    public const array SCHEDULE_ONLY_ACTION_CLASS_DESCRIPTIONS = [
+        self::ACTION_SCHEDULED_ORDER => 'The approved order of a scheduled task: its exact task text and timing.',
+        self::ACTION_CONNECTION_FILE_WRITE => 'Create or update files in one folder of one connected drive.',
+        self::ACTION_CONNECTION_MAIL_SEND => 'Send mail through one connection to the named recipients.',
+        self::ACTION_CONNECTION_CHAT_POST => 'Post into the named channels of one chat connection.',
+    ];
+
+    /**
+     * @var array<string, class-string<AgentMandateConstraints>> The constraints class that bounds a permission row of an
+     * approved order, per action class: the package's three connection classes. An application that lets the owner
+     * approve permissions of its OWN action classes for scheduled tasks (e.g. answering support tickets) repeats this
+     * list on its same-path mandate class and adds its classes; a proposal of kind
+     * {@see \DDD\Domain\AI\Entities\Mandates\ScheduleOrders\ScheduleOrderPermissionProposal::KIND_ACTION_CLASS}
+     * is built by the class named here ({@see AgentMandateConstraints::fromPermissionProposal()}).
+     */
+    public const array CONSTRAINTS_CLASSES_OF_ACTION_CLASSES = [
+        self::ACTION_CONNECTION_FILE_WRITE => Constraints\ConnectionFileWriteMandateConstraints::class,
+        self::ACTION_CONNECTION_MAIL_SEND => Constraints\ConnectionMailSendMandateConstraints::class,
+        self::ACTION_CONNECTION_CHAT_POST => Constraints\ConnectionChatPostMandateConstraints::class,
+    ];
+
+    // ---- grant sources ----
+
+    /** @var string Granted after the server-side check of the dialogue (`grantMandate`, a request mandate of the host). */
+    public const string GRANT_SOURCE_DIALOGUE_CHECK = 'DIALOGUE_CHECK';
+
+    /** @var string Granted by the click of the signed-in owner ({@see $grantedByAccountId}): the approval of an order. */
+    public const string GRANT_SOURCE_OWNER_CLICK = 'OWNER_CLICK';
+
+    /** @var string Written by a console installer with the go of {@see $grantedByAccountId} (`--approvedByAccountId`). */
+    public const string GRANT_SOURCE_CONSOLE_INSTALL = 'CONSOLE_INSTALL';
+
+    public const array GRANT_SOURCES = [self::GRANT_SOURCE_DIALOGUE_CHECK, self::GRANT_SOURCE_OWNER_CLICK, self::GRANT_SOURCE_CONSOLE_INSTALL];
+
     // ---- statuses ----
 
     public const string STATUS_ACTIVE = 'ACTIVE';
@@ -124,6 +203,12 @@ class AgentMandate extends Entity implements LlmMarkdownRenderable
      * (the memory-DIRECTIVE-supersede pattern made deterministic): the row stays forever as
      * evidence, {@see $supersededByMandateId} points to the successor — the chain is a first-class fact. */
     public const string STATUS_SUPERSEDED = 'SUPERSEDED';
+
+    /**
+     * @var string A draft row of an order ({@see SCOPE_SCHEDULE}) the owner has not approved yet: it never counts
+     * anywhere. The approval turns it ACTIVE ({@see \DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService::approveDraft()}).
+     */
+    public const string STATUS_PROPOSED = 'PROPOSED';
 
     /**
      * @var int|null The granting owner's account. ALWAYS set (the mandate is the OWNER's authorization);
@@ -163,13 +248,13 @@ class AgentMandate extends Entity implements LlmMarkdownRenderable
 
     /** @var string The authorized action CLASS — one of the ACTION_* constants. */
     #[NotNull]
-    #[Choice(callback: [self::class, 'getActionClasses'])]
+    #[Choice(callback: [self::class, 'getStoredActionClasses'])]
     #[Length(max: 64)]
     public ?string $actionClass = null;
 
-    /** @var string ONE_INSTRUCTION / TIME_WINDOW / UNLIMITED. NEVER quantity-based — no count field exists by design. */
+    /** @var string ONE_INSTRUCTION / TIME_WINDOW / UNLIMITED / SCHEDULE. NEVER quantity-based — no count field exists by design. */
     #[NotNull]
-    #[Choice(choices: self::SCOPE_TYPES)]
+    #[Choice(choices: self::STORED_SCOPE_TYPES)]
     #[Length(max: 16)]
     public ?string $scopeType = null;
 
@@ -180,7 +265,7 @@ class AgentMandate extends Entity implements LlmMarkdownRenderable
     public ?DateTime $validUntil = null;
 
     #[NotNull]
-    #[Choice(choices: [self::STATUS_ACTIVE, self::STATUS_CONSUMED, self::STATUS_EXPIRED, self::STATUS_REVOKED, self::STATUS_SUPERSEDED])]
+    #[Choice(choices: [self::STATUS_ACTIVE, self::STATUS_CONSUMED, self::STATUS_EXPIRED, self::STATUS_REVOKED, self::STATUS_SUPERSEDED, self::STATUS_PROPOSED])]
     #[Length(max: 16)]
     public ?string $status = self::STATUS_ACTIVE;
 
@@ -236,6 +321,66 @@ class AgentMandate extends Entity implements LlmMarkdownRenderable
     public ?int $revokedByMessageId = null;
 
     /**
+     * @var int|null The schedule a {@see SCOPE_SCHEDULE} row belongs to (its runs alone may use it); null on every other
+     * row. Deleting the schedule deletes its rows — which only happens to a draft without approval evidence: a
+     * schedule that ever had an approved order is archived, never removed
+     * ({@see \DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService::deleteScheduleFollowingArchivePolicy()}).
+     */
+    public ?int $scheduleId = null;
+
+    /** @var AIConversationSchedule|null The schedule of a {@see SCOPE_SCHEDULE} row. */
+    #[LazyLoad(repoType: LazyLoadRepo::DB)]
+    #[DatabaseForeignKey(onDeleteAction: DatabaseForeignKey::ACTION_CASCADE)]
+    public ?AIConversationSchedule $schedule;
+
+    /**
+     * @var int|null On a permission row of an order: the order row ({@see ACTION_SCHEDULED_ORDER}) it was approved
+     * with. One approval = the order row and its permission rows; the next approval supersedes all of them together.
+     * Null on the order row itself and on every row outside an order. An indexed column, no foreign key: the rows of
+     * one order are written, ended and removed together by their schedule
+     * ({@see \DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService}).
+     */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_INDEX)]
+    public ?int $orderMandateId = null;
+
+    /**
+     * @var AgentMandateConstraints|null The typed bounds of a permission row, as ids ({@see AgentMandateConstraints::covers()}).
+     * Null on rows of the dialogue ({@see $constraintsNote} stays their prose) and on the order row.
+     */
+    public ?AgentMandateConstraints $constraints = null;
+
+    /** @var int|null The connection a permission row is bound to — "which mandates use this connection". */
+    public ?int $agentConnectionId = null;
+
+    /** @var AgentConnection|null The connection of {@see $agentConnectionId}; deleting it keeps the row as evidence. */
+    #[LazyLoad(repoType: LazyLoadRepo::DB)]
+    #[DatabaseForeignKey(onDeleteAction: DatabaseForeignKey::ACTION_SET_NULL)]
+    public ?AgentConnection $agentConnection;
+
+    /** @var string|null How the row arose: one of {@see GRANT_SOURCES}; null on rows written before the column. */
+    #[Choice(choices: self::GRANT_SOURCES)]
+    #[Length(max: 16)]
+    public ?string $grantSource = null;
+
+    /** @var int|null The real session account whose click (or whose console go) approved the row. */
+    public ?int $grantedByAccountId = null;
+
+    /**
+     * @var string|null On an order row: sha256 over the schedule's hashed fields as they were approved
+     * ({@see AIConversationSchedule::computeOrderContentHash()}). A schedule whose stored fields hash otherwise has no
+     * valid order.
+     */
+    #[Length(max: 64)]
+    public ?string $approvedContentHash = null;
+
+    /**
+     * @var string|null On an order row: sha256 over the hashed fields plus the proposed permission rows — what the
+     * approval widget showed. The approval is a compare-and-set on it.
+     */
+    #[Length(max: 64)]
+    public ?string $draftHash = null;
+
+    /**
      * The mandate class of the running application: its same-path subclass when it has one, else this class. The
      * action classes, their descriptions and the standing-grant list are constants of THAT class.
      *
@@ -260,6 +405,36 @@ class AgentMandate extends Entity implements LlmMarkdownRenderable
     }
 
     /**
+     * Every action class a stored row may carry: the application's grantable ones ({@see getActionClasses()}) and the
+     * schedule-only classes of an approved order ({@see SCHEDULE_ONLY_ACTION_CLASSES}).
+     *
+     * @return string[]
+     */
+    public static function getStoredActionClasses(): array
+    {
+        return array_values(array_unique([...self::getActionClasses(), ...(self::getMandateClassOfTheApplication())::SCHEDULE_ONLY_ACTION_CLASSES]));
+    }
+
+    /**
+     * The constraints class of the running application that bounds a permission row of `$actionClass`
+     * ({@see CONSTRAINTS_CLASSES_OF_ACTION_CLASSES} of its mandate class); null when the application bounds none.
+     *
+     * @param string $actionClass
+     * @return class-string<AgentMandateConstraints>|null
+     */
+    public static function findConstraintsClassOfActionClass(string $actionClass): ?string
+    {
+        $constraintsClass = (self::getMandateClassOfTheApplication())::CONSTRAINTS_CLASSES_OF_ACTION_CLASSES[$actionClass] ?? null;
+        return is_string($constraintsClass) && is_a($constraintsClass, AgentMandateConstraints::class, true) ? $constraintsClass : null;
+    }
+
+    /** Whether `$actionClass` exists only on rows of an approved order (never grantable from a dialogue). */
+    public static function isScheduleOnlyActionClass(string $actionClass): bool
+    {
+        return in_array($actionClass, (self::getMandateClassOfTheApplication())::SCHEDULE_ONLY_ACTION_CLASSES, true);
+    }
+
+    /**
      * The plain-language description of an action class in the running application; the class's own name when the
      * application describes none.
      *
@@ -268,7 +443,10 @@ class AgentMandate extends Entity implements LlmMarkdownRenderable
      */
     public static function getActionClassDescription(string $actionClass): string
     {
-        return (self::getMandateClassOfTheApplication())::ACTION_CLASS_DESCRIPTIONS[$actionClass] ?? $actionClass;
+        $mandateClassOfTheApplication = self::getMandateClassOfTheApplication();
+        return $mandateClassOfTheApplication::ACTION_CLASS_DESCRIPTIONS[$actionClass]
+            ?? $mandateClassOfTheApplication::SCHEDULE_ONLY_ACTION_CLASS_DESCRIPTIONS[$actionClass]
+            ?? $actionClass;
     }
 
     /**
@@ -313,6 +491,10 @@ class AgentMandate extends Entity implements LlmMarkdownRenderable
      */
     public function isSupersededBy(AgentMandate $newerMandate): bool
     {
+        // a row of an approved order is replaced by the next approval of its own schedule only, never by class
+        if ($this->isScheduleBound() || $newerMandate->isScheduleBound()) {
+            return false;
+        }
         if ($this->actionClass !== $newerMandate->actionClass) {
             return false;
         }
@@ -335,6 +517,33 @@ class AgentMandate extends Entity implements LlmMarkdownRenderable
     public function hasOneInstructionScope(): bool
     {
         return $this->scopeType === self::SCOPE_ONE_INSTRUCTION || $this->scopeType === self::LEGACY_SCOPE_ONE_SHOT;
+    }
+
+    /** Whether this row belongs to an approved order of a schedule ({@see SCOPE_SCHEDULE}). */
+    public function isScheduleBound(): bool
+    {
+        return $this->scopeType === self::SCOPE_SCHEDULE;
+    }
+
+    /** Whether this row is the order row of a schedule (not one of its permission rows). */
+    public function isOrderRow(): bool
+    {
+        return $this->isScheduleBound() && $this->actionClass === self::ACTION_SCHEDULED_ORDER;
+    }
+
+    /**
+     * Whether this ACTIVE permission row of an order covers `$agentMandateStep`: its class is the step's and its typed
+     * constraints cover the step. A removal is never covered; a row without constraints never covers.
+     */
+    public function coversScheduleStep(AgentMandateStep $agentMandateStep): bool
+    {
+        if (!$this->isScheduleBound() || $this->isOrderRow() || $this->status !== self::STATUS_ACTIVE) {
+            return false;
+        }
+        if ($agentMandateStep->isRemoval || $agentMandateStep->actionClass === null || $agentMandateStep->actionClass !== $this->actionClass) {
+            return false;
+        }
+        return $this->constraints instanceof AgentMandateConstraints && $this->constraints->covers($agentMandateStep);
     }
 
     public function authorizesRequest(

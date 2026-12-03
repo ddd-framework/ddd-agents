@@ -531,8 +531,10 @@ export interface ConversationTraceStep {
   recordChanges?: ConversationTraceRecordChange[];
   /** Changed records left out beyond the server's cap. */
   omittedRecordChangeCount?: number;
-  /** The owner-consent check held a write of the call back. */
+  /** The owner-consent check held a write of the call back; the owner answers in the chat (the approval card). */
   isHeldForConsent: boolean;
+  /** The held write was stored as a step that waits for the owner's click on its widget: waiting, no approval card. */
+  isAwaitingOwnerClick?: boolean;
   /** A gate refused the call before it ran, or it was dropped as a repeat. */
   isRefused: boolean;
   /** The start of the text of an `ERROR` step. */

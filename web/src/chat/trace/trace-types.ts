@@ -310,6 +310,8 @@ export interface TraceStep {
   line?: string | null;
   entityReferences?: TraceEntityReference[];
   isHeldForConsent?: boolean;
+  /** The held write waits for the owner's click on its step widget (no approval card). */
+  isAwaitingOwnerClick?: boolean;
   isRefused?: boolean;
   errorText?: string | null;
   errorCode?: string | null;

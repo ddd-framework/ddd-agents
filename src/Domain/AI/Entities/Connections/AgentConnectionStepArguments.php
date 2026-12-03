@@ -94,7 +94,8 @@ class AgentConnectionStepArguments extends ValueObject
 
     /**
      * @var string|null A batch copy (STEP_COPY_BATCH): the parts as JSON, each `{name, folderPath, sourceItemId?,
-     * sourceRevisionId?, contentReference?}`; `folderPath` is below `parentFolderId` (created when missing). Hashed and
+     * sourceRevisionId?, contentReference?, isFolder?}`; `folderPath` is below `parentFolderId` (created when missing);
+     * a part with `isFolder` true is the folder `folderPath/name` itself (an empty folder of the source). Hashed and
      * stored like every argument: an approval covers exactly these parts
      */
     public ?string $copyPartsJson = null;

@@ -91,7 +91,7 @@ class AgentEvalToolsProbeCommand extends AgentEvalToolsCommand
         return $this->buildChildProcessArguments($agentEvalSuiteTask, $input, $runSettings);
     }
 
-    protected function buildChildProcessOfTask(AgentEvalSuiteTask $agentEvalSuiteTask, InputInterface $input, AgentEvalToolsRunSettings $runSettings): Process
+    protected function buildChildProcessOfTask(AgentEvalSuiteTask $agentEvalSuiteTask, InputInterface $input, AgentEvalToolsRunSettings $runSettings, ?string $workspaceRunToken = null): Process
     {
         $childBehaviour = $this->childBehaviourByCaseId[$agentEvalSuiteTask->caseId] ?? self::CHILD_PRINTS_DOCUMENT;
         $childCode = match ($childBehaviour) {

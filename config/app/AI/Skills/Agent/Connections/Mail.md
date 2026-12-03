@@ -34,7 +34,7 @@ description: >-
 - **Reply:** pass `threadId` and `inReplyToInternetMessageId` from `readMailThread`, keep the subject (with "Re:").
 - **Recipients:** only addresses the owner named or that come from the thread or from `findContacts`; never guess.
 - **Heard addresses:** an address that reached you only through speech recognition (a voice call's transcript: "marius
-  at gerdan punkt net") and is neither a known contact, nor in the thread, nor on the stage list of `listConnections`,
+  at example punkt net") and is neither a known contact, nor in the thread, nor on the stage list of `listConnections`,
   is read back ONCE before the send, spelled out ("m-a-r-i-u-s at g-e-r-d-a-n dot net — stimmt das?"). That read-back
   is the one allowed confirmation: after the owner's yes call `sendMail` at once, never ask again. A known or listed
   address is used as it is, without a read-back.

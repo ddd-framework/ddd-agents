@@ -233,6 +233,18 @@ class AgentDriveStoresService extends Service
                 ));
                 $agentDriveMount = count($caseInsensitiveMatches) === 1 ? $caseInsensitiveMatches[0] : null;
             }
+            if ($agentDriveMount === null && $mountName !== '') {
+                // the own drive named by its title ("drivespaces/Admin-Team"): it has no mount name, its paths have no prefix
+                $ownDrive = $agentDriveMounts->findOwnDrive();
+                $agentDriveMount = $ownDrive !== null && static::isTitleOfMount($ownDrive, $mountName) ? $ownDrive : null;
+            }
+            if ($agentDriveMount === null && $mountName === '') {
+                throw new BadRequestException(sprintf(
+                    '"%s" holds the mounted spaces, it is no file or folder: name one of them. Mounted: %s. listFiles and findFiles take "drivespaces" alone for all of them.',
+                    $argument,
+                    $this->buildMountNameList($agentDriveMounts)
+                ));
+            }
             if ($agentDriveMount === null) {
                 throw new BadRequestException(sprintf(
                     '"%s" names no mounted space. Mounted: %s.',
@@ -409,11 +421,28 @@ class AgentDriveStoresService extends Service
         return $fileSourcesAgentDriveStoreService;
     }
 
+    /**
+     * Whether a name is the title of a mount without case: the whole title or its last part (`Acme · Admin-Team`
+     * → `Admin-Team`)
+     */
+    public static function isTitleOfMount(AgentDriveMount $agentDriveMount, string $name): bool
+    {
+        $name = trim($name);
+        if ($name === '' || trim($agentDriveMount->title) === '') {
+            return false;
+        }
+        $titleParts = explode(' · ', $agentDriveMount->title);
+        return mb_strtolower($name) === mb_strtolower(trim($agentDriveMount->title))
+            || mb_strtolower($name) === mb_strtolower(trim((string)end($titleParts)));
+    }
+
     protected function buildMountNameList(AgentDriveMounts $agentDriveMounts): string
     {
         $mountNames = [];
         foreach ($agentDriveMounts->getElements() as $agentDriveMount) {
-            $mountNames[] = $agentDriveMount->isOwnDrive ? 'the own drive (paths without prefix)' : rtrim($agentDriveMount->getPathPrefix(), '/');
+            $mountNames[] = $agentDriveMount->isOwnDrive
+                ? ($agentDriveMount->title !== '' ? sprintf('the own drive "%s" (paths without prefix)', $agentDriveMount->title) : 'the own drive (paths without prefix)')
+                : rtrim($agentDriveMount->getPathPrefix(), '/');
         }
         return $mountNames === [] ? 'none' : implode(', ', $mountNames);
     }

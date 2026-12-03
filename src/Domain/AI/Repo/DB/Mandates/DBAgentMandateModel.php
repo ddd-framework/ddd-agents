@@ -10,6 +10,8 @@ use Doctrine\ORM\PersistentCollection;
 use DateTime;
 use DDD\Domain\Common\Repo\DB\Accounts\DBAccountModel;
 use DDD\Domain\AI\Repo\DB\AgentSpaces\DBAgentSpaceModel;
+use DDD\Domain\AI\Repo\DB\Conversations\Schedules\DBAIConversationScheduleModel;
+use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionModel;
 use DDD\Domain\Base\Repo\DB\Database\DatabaseColumn;
 
 #[ORM\Entity]
@@ -67,6 +69,30 @@ class DBAgentMandateModel extends DoctrineModel
 	public ?int $revokedByMessageId;
 
 	#[ORM\Column(type: 'integer')]
+	public ?int $scheduleId;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $orderMandateId;
+
+	#[ORM\Column(type: 'json')]
+	public mixed $constraints;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $agentConnectionId;
+
+	#[ORM\Column(type: 'string')]
+	public ?string $grantSource;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $grantedByAccountId;
+
+	#[ORM\Column(type: 'string')]
+	public ?string $approvedContentHash;
+
+	#[ORM\Column(type: 'string')]
+	public ?string $draftHash;
+
+	#[ORM\Column(type: 'integer')]
 	public ?int $supersededByMandateId;
 
 	#[ORM\Id]
@@ -87,5 +113,13 @@ class DBAgentMandateModel extends DoctrineModel
 	#[ORM\ManyToOne(targetEntity: DBAgentSpaceModel::class)]
 	#[ORM\JoinColumn(name: 'agentSpaceId', referencedColumnName: 'id')]
 	public ?DBAgentSpaceModel $agentSpace;
+
+	#[ORM\ManyToOne(targetEntity: DBAIConversationScheduleModel::class)]
+	#[ORM\JoinColumn(name: 'scheduleId', referencedColumnName: 'id')]
+	public ?DBAIConversationScheduleModel $schedule;
+
+	#[ORM\ManyToOne(targetEntity: DBAgentConnectionModel::class)]
+	#[ORM\JoinColumn(name: 'agentConnectionId', referencedColumnName: 'id')]
+	public ?DBAgentConnectionModel $agentConnection;
 
 }

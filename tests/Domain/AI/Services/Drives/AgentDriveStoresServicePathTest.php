@@ -40,8 +40,29 @@ class AgentDriveStoresServicePathTest extends UnitTestCase
         $agentDriveMounts = $agentDriveStoresService->findMountsOfCall(AgentToolCallProvenance::forEvalHarness(null));
 
         $this->expectException(BadRequestException::class);
-        $this->expectExceptionMessage('Mounted: the own drive (paths without prefix), drivespaces/library.');
+        $this->expectExceptionMessage('Mounted: the own drive "World "Sommer"" (paths without prefix), drivespaces/library.');
         $agentDriveStoresService->resolveDrivePath($agentDriveMounts, 'drivespaces/world-31/Reports');
+    }
+
+    public function testTheOwnDriveByItsTitleBelowDrivespaces(): void
+    {
+        $agentDriveStoresService = $this->createAgentDriveStoresService();
+        $agentDriveMounts = $agentDriveStoresService->findMountsOfCall(AgentToolCallProvenance::forEvalHarness(null));
+
+        $ownDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, 'drivespaces/world "sommer"/reports');
+        self::assertTrue($ownDrivePath->agentDriveMount->isOwnDrive, 'the title without case names the own drive');
+        self::assertSame('reports', $ownDrivePath->pathInMount);
+        self::assertSame('reports', $ownDrivePath->getWorkspacePath(), 'its paths keep no prefix');
+    }
+
+    public function testDrivespacesAloneNamesTheMountsToChooseFrom(): void
+    {
+        $agentDriveStoresService = $this->createAgentDriveStoresService();
+        $agentDriveMounts = $agentDriveStoresService->findMountsOfCall(AgentToolCallProvenance::forEvalHarness(null));
+
+        $this->expectException(BadRequestException::class);
+        $this->expectExceptionMessage('"drivespaces" holds the mounted spaces, it is no file or folder: name one of them.');
+        $agentDriveStoresService->resolveDrivePath($agentDriveMounts, 'drivespaces');
     }
 
     public function testAPathLeavingItsFolderIsRefused(): void

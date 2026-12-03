@@ -25,6 +25,11 @@ class SchedulesServiceWithScriptedFirePathsDouble extends SchedulesServiceWithOw
     /** @var int[] Schedules whose spawn throws */
     public array $scheduleIdsWhoseSpawnThrows = [];
 
+    public function expirePendingDraftsPastTheirMoment(int $limit = self::DUE_SCHEDULES_BATCH_LIMIT): int
+    {
+        return 0;
+    }
+
     public function findDueScheduleIds(int $limit = self::DUE_SCHEDULES_BATCH_LIMIT): array
     {
         $dueScheduleIds = array_merge($this->dueScheduleIdsWithoutARow, array_keys($this->dueSchedulesById));

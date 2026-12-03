@@ -219,7 +219,9 @@ export const TraceStepRow = (props: TraceStepRowProps) => {
     .filter((chip) => chip !== null);
 
   const metaParts: ReactNode[] = [];
-  if (step.isHeldForConsent) {
+  // a step stored for the owner's click waits too; its widget holds the buttons
+  const isWaitingForOwner = step.isHeldForConsent === true || step.isAwaitingOwnerClick === true;
+  if (isWaitingForOwner) {
     metaParts.push(
       <span key="consent" className={classNames(styles.badge, styles.badgeWarning)}>
         {translateText("waits for approval")}
@@ -227,7 +229,7 @@ export const TraceStepRow = (props: TraceStepRowProps) => {
     );
   }
   // a call held for the owner's approval has not run yet by design: its "waits for approval" says it all
-  if (!step.isHeldForConsent && (step.isRefused || (step.status ?? "").toUpperCase() === "REFUSED")) {
+  if (!isWaitingForOwner && (step.isRefused || (step.status ?? "").toUpperCase() === "REFUSED")) {
     metaParts.push(
       <span key="refused" className={styles.badge}>
         {translateText("not run")}

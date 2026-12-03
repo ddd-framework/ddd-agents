@@ -94,6 +94,11 @@ class AgentFireDueSchedulesCommand extends AgentConsoleCommand
             'failed' => 0,
         ];
         try {
+            if (!$dryRun) {
+                // drafts of approved orders that can no longer be approved into a run (a one-time moment passed, a ttl
+                // over) close as EXPIRED: a draft never fires late
+                $this->outcomeCounts['expired'] += $aIConversationSchedulesService->expirePendingDraftsPastTheirMoment($batchLimit);
+            }
             foreach ($aIConversationSchedulesService->findDueScheduleIds($batchLimit) as $dueScheduleId) {
                 try {
                     $this->fireDueSchedule((int)$dueScheduleId, $dryRun, $aIConversationSchedulesService, $output);

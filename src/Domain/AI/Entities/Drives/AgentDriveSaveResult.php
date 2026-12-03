@@ -17,6 +17,9 @@ class AgentDriveSaveResult extends ValueObject
     /** @var string[] One line per file that was not written: path and reason */
     public array $refusedLines = [];
 
+    /** @var string[] Workspace paths of the empty folders a transfer made (or found there) */
+    public array $createdFolderPaths = [];
+
     public function hasSavedFiles(): bool
     {
         return $this->savedFiles !== null && $this->savedFiles->count() > 0;

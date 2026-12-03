@@ -134,6 +134,7 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             ->addOption('model', null, InputOption::VALUE_OPTIONAL, 'Override the agent model by catalog name; default = the conversation default')
             ->addOption('repeat', null, InputOption::VALUE_OPTIONAL, 'Run every selected case N times (each repetition = its own child process, file <caseId>.rep<k>.json) and report per case how many of the N runs passed (metrics.repetitions). Works with --case too. Default 1.', '1')
             ->addOption('keepWorkspace', null, InputOption::VALUE_NONE, 'Keep each case\'s eval workspace (and a module\'s scratch state, e.g. its drive) after the run, for debugging; the report names the key.')
+            ->addOption('workspace-token', null, InputOption::VALUE_REQUIRED, 'Internal: the run token of the case\'s eval workspace key (set by its parent, which cleans the workspace up when it ends the child).')
             ->addOption('repetition', null, InputOption::VALUE_REQUIRED, 'Internal: the repetition a child process runs (set by its parent for --repeat); it names the case\'s eval workspace.')
             ->addOption('parallel', null, InputOption::VALUE_OPTIONAL, 'Run cases in child processes, N at a time: reads beside reads, a case that writes in the write lane of its resource. Default 10; pass --parallel=1 to run the cases one after the other in this process.', '10')
             ->addOption('no-save', null, InputOption::VALUE_NONE, 'Do not write the run into the results folder and store no record (a child process: its parent writes the case files).')
@@ -234,6 +235,8 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
         $repetitionOption = $input->getOption('repetition');
         $runSettings->repetition = is_numeric($repetitionOption) && (int)$repetitionOption >= 1 ? (int)$repetitionOption : null;
         $runSettings->keepsWorkspace = (bool)$input->getOption('keepWorkspace');
+        $workspaceTokenOption = $this->readNonEmptyStringOption($input, 'workspace-token');
+        $runSettings->workspaceRunToken = $workspaceTokenOption !== null && preg_match('/^[a-z0-9]{1,32}$/', $workspaceTokenOption) === 1 ? $workspaceTokenOption : null;
         $runSettings->includeAsyncOnlyCases = (bool)$input->getOption('include-async');
         $runSettings->evalArms = $this->resolveEvalArmOptions($input);
         $runSettings->agentEvalArms = $this->buildEvalArms($runSettings->evalArms);
@@ -410,6 +413,7 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
         $agentEvalJudgedRunOptions->aiModelName = $runSettings->modelName;
         $agentEvalJudgedRunOptions->repetition = $runSettings->repetition;
         $agentEvalJudgedRunOptions->keepsWorkspace = $runSettings->keepsWorkspace;
+        $agentEvalJudgedRunOptions->workspaceRunToken = $runSettings->workspaceRunToken;
         $agentEvalJudgedRunOptions->everyWriteToolBlocked = $everyWriteToolBlocked;
         $agentEvalJudgedRunOptions->progressReporter = $this->getProgressReporter();
         return $agentEvalJudgedRunOptions;
@@ -1079,15 +1083,27 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
     /** Starts the child process of a task and returns it as a running case. */
     protected function startChildProcessOfTask(AgentEvalSuiteTask $agentEvalSuiteTask, InputInterface $input, AgentEvalToolsRunSettings $runSettings): AgentEvalSuiteRunningCase
     {
-        $childProcess = $this->buildChildProcessOfTask($agentEvalSuiteTask, $input, $runSettings);
+        $workspaceRunToken = AgentEvalRunnerService::buildWorkspaceRunToken();
+        $childProcess = $this->buildChildProcessOfTask($agentEvalSuiteTask, $input, $runSettings, $workspaceRunToken);
         $childProcess->start();
-        return AgentEvalSuiteRunningCase::forStartedProcess($agentEvalSuiteTask, $childProcess, microtime(true), '');
+        $agentEvalSuiteRunningCase = AgentEvalSuiteRunningCase::forStartedProcess($agentEvalSuiteTask, $childProcess, microtime(true), '');
+        $agentEvalSuiteRunningCase->workspaceKey = $this->getRunnerService()->buildWorkspaceKeyOfCase(
+            $agentEvalSuiteTask->caseId,
+            $runSettings->repeat > 1 ? max(1, (int)$agentEvalSuiteTask->repetition) : null,
+            $workspaceRunToken
+        );
+        $agentEvalSuiteRunningCase->keepsWorkspace = $runSettings->keepsWorkspace;
+        return $agentEvalSuiteRunningCase;
     }
 
     /** The child process of a task, in the kernel project directory, ended at the task's ceiling. */
-    protected function buildChildProcessOfTask(AgentEvalSuiteTask $agentEvalSuiteTask, InputInterface $input, AgentEvalToolsRunSettings $runSettings): Process
+    protected function buildChildProcessOfTask(AgentEvalSuiteTask $agentEvalSuiteTask, InputInterface $input, AgentEvalToolsRunSettings $runSettings, ?string $workspaceRunToken = null): Process
     {
-        $childProcess = new Process($this->buildChildProcessArguments($agentEvalSuiteTask, $input, $runSettings), DDDService::instance()->getRootDir());
+        $childArguments = $this->buildChildProcessArguments($agentEvalSuiteTask, $input, $runSettings);
+        if ($workspaceRunToken !== null) {
+            $childArguments[] = '--workspace-token=' . $workspaceRunToken;
+        }
+        $childProcess = new Process($childArguments, DDDService::instance()->getRootDir());
         $childProcess->setTimeout((float)$agentEvalSuiteTask->timeoutSeconds);
         return $childProcess;
     }
@@ -1152,8 +1168,21 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
         } catch (ProcessTimedOutException) {
             $agentEvalCaseRow = AgentEvalCaseRow::buildForTimedOutChildProcess($agentEvalSuiteTask->caseId, $agentEvalSuiteTask->timeoutSeconds);
         }
+        $this->cleanUpWorkspaceOfEndedChild($agentEvalSuiteRunningCase);
         $agentEvalCaseRow->stampRepetition($agentEvalSuiteTask->repetition);
         return $agentEvalCaseRow;
+    }
+
+    /**
+     * A child that did not end on its own (killed at its time ceiling, stopped, crashed) skipped the clean-up of its
+     * case: its workspace is removed here with the key the parent gave it ({@see AgentEvalRunnerService::cleanUpWorkspaceOfEndedChild()}).
+     */
+    protected function cleanUpWorkspaceOfEndedChild(AgentEvalSuiteRunningCase $agentEvalSuiteRunningCase): void
+    {
+        if ($agentEvalSuiteRunningCase->workspaceKey === null || $agentEvalSuiteRunningCase->keepsWorkspace || $agentEvalSuiteRunningCase->process->getExitCode() === 0) {
+            return;
+        }
+        $this->getRunnerService()->cleanUpWorkspaceOfEndedChild($agentEvalSuiteRunningCase->workspaceKey, $this->getProgressReporter());
     }
 
     /** The first case row of a child's printed result document (anything before its first `{` is skipped); a failed row without one. */

@@ -102,6 +102,12 @@ class AgentConnectionAction extends Entity
 
     public ?int $agentConnectionApprovalRequestId = null;
 
+    /**
+     * @var int|null The permission row of an approved order that covered the step (an owner-absent run of a managed
+     * schedule): the audit names what authorized it.
+     */
+    public ?int $agentMandateId = null;
+
     public ?float $providerFeeUsd = null;
 
     public function uniqueKey(): string

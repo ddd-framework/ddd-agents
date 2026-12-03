@@ -104,6 +104,21 @@ class RunSettings extends ValueObject
      */
     public ?string $runPurposeName = null;
 
+    /**
+     * @var int|null On a run of a managed schedule: the approved order (an
+     * {@see \DDD\Domain\AI\Entities\Mandates\AgentMandate} of class SCHEDULED_ORDER) the run was spawned under,
+     * stamped at the spawn. A step of the run is covered only while THIS order is the schedule's ACTIVE one
+     * ({@see \DDD\Domain\AI\Services\Mandates\AgentMandatesService::decideScheduleStep()}): a replacement approval
+     * never authorizes a run that started under the old order. Its delegations read it from their root.
+     */
+    public ?int $orderMandateId = null;
+
+    /**
+     * @var bool|null On a ONE-TIME schedule written as a draft by `startBackgroundTask`: the task starts once its order is
+     * approved (its moment is the approval, not a stored instant). Null everywhere else.
+     */
+    public ?bool $startsOnApproval = null;
+
     public const string DECISION_MODEL_SKILL_PRELOAD_INHERIT = 'inherit';
     public const string DECISION_MODEL_SKILL_PRELOAD_ON = 'on';
     public const string DECISION_MODEL_SKILL_PRELOAD_OFF = 'off';

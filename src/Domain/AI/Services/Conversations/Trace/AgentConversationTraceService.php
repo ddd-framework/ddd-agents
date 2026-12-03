@@ -1469,7 +1469,9 @@ class AgentConversationTraceService extends Service
         }
         $agentTraceStep->entityReferences = $this->buildEntityReferences(is_array($toolCall->arguments ?? null) ? $toolCall->arguments : []);
         $agentTraceStep->recordChanges = $toolCall->recordChanges ?? null;
-        $agentTraceStep->wasHeldForOwnerConsent = (bool)($toolCall->wasHeldForOwnerConsent ?? false);
+        // a step stored for the owner's click is asked by its widget: no approval card beside it
+        $agentTraceStep->isAwaitingOwnerClick = (bool)($toolCall->wasHeldForOwnerClick ?? false);
+        $agentTraceStep->wasHeldForOwnerConsent = (bool)($toolCall->wasHeldForOwnerConsent ?? false) && !$agentTraceStep->isAwaitingOwnerClick;
         $agentTraceStep->wasRefusedByGate = (bool)($toolCall->wasRefusedByGate ?? false);
         $agentTraceStep->wasRefusedAsDuplicate = (bool)($toolCall->wasRefusedAsDuplicate ?? false);
         $agentTraceStep->wasRefusedAsFinal = $toolCall->isRefusedAsFinal();

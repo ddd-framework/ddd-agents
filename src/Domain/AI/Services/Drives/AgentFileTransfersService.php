@@ -19,8 +19,8 @@ use DDD\Infrastructure\Services\Service;
 
 /**
  * The one transfer primitive behind `copyFiles` (plan 05 section 4, R1): resolves sources and target, expands a
- * folder into its files with the folder structure kept (`Reports/2026/a.pdf` → `<to>/Reports/2026/a.pdf`), builds the
- * plan, and runs it as one store call per target folder. The caller asks the owner ONCE for the whole plan where the
+ * folder into its files with the folder structure kept (`Reports/2026/a.pdf` → `<to>/Reports/2026/a.pdf`; an empty
+ * folder is made as a folder), builds the plan, and runs it as one store call per target folder. The caller asks the owner ONCE for the whole plan where the
  * target mount needs a consent; the store decides each file (rights, flow rule, revision) and names what it refused.
  * Above the inline cap nothing is started: the refusal names the way out (fewer items, a smaller folder).
  */
@@ -72,10 +72,11 @@ class AgentFileTransfersService extends Service
                 $this->addPart($agentFileTransferPlan, $sourcePath, $targetPath->pathInMount);
             }
         }
-        if ($agentFileTransferPlan->parts->count() > static::MAXIMUM_INLINE_PARTS) {
+        $plannedEntryCount = $agentFileTransferPlan->parts->count() + count($agentFileTransferPlan->emptyFolderPaths);
+        if ($plannedEntryCount > static::MAXIMUM_INLINE_PARTS) {
             throw new BadRequestException(sprintf(
-                'These are %d files; one copy takes at most %d. Copy fewer items or a smaller folder per call.',
-                $agentFileTransferPlan->parts->count(),
+                'These are %d files and empty folders; one copy takes at most %d. Copy fewer items or a smaller folder per call.',
+                $plannedEntryCount,
                 static::MAXIMUM_INLINE_PARTS
             ));
         }
@@ -103,21 +104,44 @@ class AgentFileTransfersService extends Service
             }
             $agentDriveSaveResult->refusedLines = [...$agentDriveSaveResult->refusedLines, ...$folderResult->refusedLines];
         }
+        $this->makeEmptyFolders($agentDriveStore, $callProvenance, $agentFileTransferPlan, $agentDriveSaveResult);
         return $agentDriveSaveResult;
     }
 
-    /** The summary line of a run: counts of copied and refused files and of expanded folders */
+    /**
+     * The empty folders of the plan in a target that is no gated store: made by a store that makes folders
+     * ({@see AgentDriveFolderTarget}), else named as left out
+     */
+    protected function makeEmptyFolders(AgentDriveStore $agentDriveStore, AgentToolCallProvenance $callProvenance, AgentFileTransferPlan $agentFileTransferPlan, AgentDriveSaveResult $agentDriveSaveResult): void
+    {
+        $targetMount = $agentFileTransferPlan->targetPath->agentDriveMount;
+        foreach ($agentFileTransferPlan->emptyFolderPaths as $emptyFolderPath) {
+            if (!$agentDriveStore instanceof AgentDriveFolderTarget) {
+                $agentDriveSaveResult->refusedLines[] = $emptyFolderPath . '/: an empty folder; this drive makes folders only with a file in them';
+                continue;
+            }
+            try {
+                $agentDriveSaveResult->createdFolderPaths[] = $agentDriveStore->ensureDriveFolder($callProvenance, $targetMount, $emptyFolderPath);
+            } catch (NotFoundException|BadRequestException|ForbiddenException $folderRefusal) {
+                $agentDriveSaveResult->refusedLines[] = $emptyFolderPath . '/: ' . $folderRefusal->getMessage();
+            }
+        }
+    }
+
+    /** The summary line of a run: counts of copied and refused files, of expanded folders and of empty folders made */
     public static function buildSummaryLine(AgentFileTransferPlan $agentFileTransferPlan, AgentDriveSaveResult $agentDriveSaveResult): string
     {
         $copiedCount = $agentDriveSaveResult->savedFiles?->count() ?? 0;
-        if ($copiedCount === 0) {
+        $folderCount = count($agentDriveSaveResult->createdFolderPaths);
+        if ($copiedCount === 0 && $folderCount === 0) {
             return 'Nothing was copied.';
         }
         return sprintf(
-            'Copied %d file(s) into %s%s%s.',
+            'Copied %d file(s) into %s%s%s%s.',
             $copiedCount,
             $agentFileTransferPlan->targetPath->getWorkspacePath(),
             $agentFileTransferPlan->expandedFolderCount > 0 ? sprintf(', %d folder(s) with their structure', $agentFileTransferPlan->expandedFolderCount) : '',
+            $folderCount > 0 ? sprintf(', %d empty folder(s) made', $folderCount) : '',
             $agentDriveSaveResult->refusedLines !== [] ? sprintf('; %d refused (below)', count($agentDriveSaveResult->refusedLines)) : ''
         );
     }
@@ -144,7 +168,7 @@ class AgentFileTransfersService extends Service
         return $firstFile instanceof AgentDriveFile ? $firstFile : null;
     }
 
-    /** Every file below a folder as a part; subfolders become subfolders of the target */
+    /** Every file below a folder as a part; subfolders become subfolders of the target, an empty folder a planned folder */
     protected function expandFolder(
         AgentDriveStoresService $agentDriveStoresService,
         AgentToolCallProvenance $callProvenance,
@@ -161,9 +185,11 @@ class AgentFileTransfersService extends Service
         }
         $agentDriveStore = $agentDriveStoresService->requireDriveStoreOfPath($folderPath);
         $cursor = null;
+        $hasEntries = false;
         do {
             $agentDriveListing = $agentDriveStore->listDriveFiles($callProvenance, $folderPath, $cursor, static::LISTING_PAGE_SIZE);
             foreach (($agentDriveListing->agentDriveFiles ?? new AgentDriveFiles())->getElements() as $childFile) {
+                $hasEntries = true;
                 $childPath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $childFile->path !== '' ? $childFile->path : $childFile->reference);
                 if ($childFile->isFolder) {
                     $this->expandFolder($agentDriveStoresService, $callProvenance, $agentDriveMounts, $childPath, $childFile, static::joinFolder($targetFolderPath, $childFile->name), $agentFileTransferPlan, $depth + 1);
@@ -177,6 +203,10 @@ class AgentFileTransfersService extends Service
             }
             $cursor = $agentDriveListing->nextCursor;
         } while ($cursor !== null);
+        if (!$hasEntries) {
+            // no file part makes it: the folder itself is planned
+            $agentFileTransferPlan->emptyFolderPaths[] = trim($targetFolderPath, '/');
+        }
     }
 
     protected function addPart(AgentFileTransferPlan $agentFileTransferPlan, AgentDrivePath $sourcePath, string $targetFolderPath): void

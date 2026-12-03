@@ -61,6 +61,13 @@ class AgentEvalRunOptions implements AIConversationProgressReporterInterface
      */
     public ?string $workspaceKey = null;
 
+    /**
+     * @var string|null The run token of the case's workspace key, given by a parent process that must be able to clean
+     * the workspace up when it ends its child (timeout, stop); null = a random token
+     * ({@see \DDD\Domain\AI\Services\Eval\AgentEvalRunnerService::cleanUpWorkspaceOfEndedChild()})
+     */
+    public ?string $workspaceRunToken = null;
+
     /** @var bool Keep the case's workspace after the run (`--keepWorkspace`, for debugging): no clean-up, the key is reported */
     public bool $keepsWorkspace = false;
 

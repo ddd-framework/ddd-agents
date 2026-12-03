@@ -301,7 +301,7 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             $response = $httpClient->request($httpMethod, static::API_BASE_URL . $method, $options);
             $answer = json_decode((string)$response->getBody(), true);
         } catch (Throwable $requestFailure) {
-            throw new AgentConnectionProviderException("Slack $method failed: " . mb_substr($requestFailure->getMessage(), 0, 200), 0, $requestFailure);
+            throw new AgentConnectionProviderException("Slack $method failed: " . mb_substr($requestFailure->getMessage(), 0, 200), previous: $requestFailure);
         }
         if (!is_array($answer) || !($answer['ok'] ?? false)) {
             $error = (string)($answer['error'] ?? 'no answer');

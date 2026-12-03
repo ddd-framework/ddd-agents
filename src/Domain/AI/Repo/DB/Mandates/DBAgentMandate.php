@@ -50,4 +50,35 @@ class DBAgentMandate extends DBEntity
             ->setParameter('mandateRightsAuthAccountId', $authAccount->id);
         return true;
     }
+
+    /**
+     * A mandate is written only by the package's services after their own check (the approval of a grant, the
+     * account of a revoke, the approval of an order: {@see \DDD\Domain\AI\Services\Mandates\AgentMandatesService::persistWithoutEntityRights()});
+     * with the rights restrictions on nothing is changed — a generic write (an entity endpoint, a reader of every
+     * mandate) never grants, widens or ends an authorization.
+     */
+    public static function applyUpdateRightsQuery(DoctrineQueryBuilder &$queryBuilder): bool
+    {
+        return static::refuseWhileRightsAreActive($queryBuilder);
+    }
+
+    public static function applyDeleteRightsQuery(DoctrineQueryBuilder &$queryBuilder): bool
+    {
+        return static::refuseWhileRightsAreActive($queryBuilder);
+    }
+
+    public static function applyCreateRightsQuery(DoctrineQueryBuilder &$queryBuilder): bool
+    {
+        return static::refuseWhileRightsAreActive($queryBuilder);
+    }
+
+    /** No row qualifies while the rights restrictions are on; the services write with them switched off */
+    protected static function refuseWhileRightsAreActive(DoctrineQueryBuilder &$queryBuilder): bool
+    {
+        if (!self::$applyRightsRestrictions) {
+            return false;
+        }
+        $queryBuilder->andWhere('1 = 0');
+        return true;
+    }
 }

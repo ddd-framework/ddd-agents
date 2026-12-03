@@ -49,6 +49,21 @@ class ScheduleRunPurpose extends AIConversationPurpose
     }
 
     /**
+     * The permissions this run purpose proposes for the approved order of a schedule that runs it, when no other
+     * proposal exists: the draft of a schedule that was approved before the orders (a legacy schedule the owner
+     * approves now, {@see \DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService::draftOrderOfLegacySchedule()}).
+     * A proposal only: the owner sees each row in the approval and nothing counts before the click. Default: none (the
+     * runs only report).
+     *
+     * @param AIConversationSchedule $schedule
+     * @return \DDD\Domain\AI\Entities\Mandates\Constraints\AgentMandateConstraints[]
+     */
+    public function proposeOrderConstraints(AIConversationSchedule $schedule): array
+    {
+        return [];
+    }
+
+    /**
      * A run is over once its report has reached its channel: an EMAIL run when the
      * delivery claim is consumed (`reportDeliveredAt` — a REPORT queued for mail or a NOTHING_TO_REPORT outcome, the
      * owed-reports sweep's late delivery included), a CHAT run when its turn settled (the final answer IS the report

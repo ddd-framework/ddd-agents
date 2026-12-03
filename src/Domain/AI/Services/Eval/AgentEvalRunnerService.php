@@ -56,6 +56,7 @@ use DDD\Domain\AI\Services\Skills\AISkillsService;
 use DDD\Domain\Base\Entities\MessageHandlers\AppMessageHandler;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\AuthService;
+use DDD\Domain\AI\Interfaces\AIConversationProgressReporterInterface;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
 use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
@@ -844,7 +845,11 @@ class AgentEvalRunnerService extends Service
         if ($agentEvalRunOptions->workspaceKey !== null) {
             return;
         }
-        $agentEvalRunOptions->workspaceKey = $this->buildWorkspaceKeyOfCase($agentEvalCase->getId(), $agentEvalRunOptions->repetition, bin2hex(random_bytes(4)));
+        $agentEvalRunOptions->workspaceKey = $this->buildWorkspaceKeyOfCase(
+            $agentEvalCase->getId(),
+            $agentEvalRunOptions->repetition,
+            $agentEvalRunOptions->workspaceRunToken ?? static::buildWorkspaceRunToken()
+        );
         try {
             foreach ($this->getAgentEvalRunHooksService()->prepareWorkspaceOfCase($agentEvalScope, $agentEvalRunOptions->workspaceKey, $agentEvalCase->getScratchFiles(), $agentEvalRunOptions) as $preparedLine) {
                 $agentEvalRunOptions->reportProgress(static::WORKSPACE_REPORT_LINE_PREFIX . $preparedLine);
@@ -870,6 +875,36 @@ class AgentEvalRunnerService extends Service
         $caseKey = trim(substr($caseKey !== '' ? $caseKey : 'case', 0, 60), '-');
         $runKey = trim((string)preg_replace('/[^a-z0-9]+/', '-', strtolower($runToken)), '-');
         return 'eval-' . $caseKey . ($repetition !== null ? '-r' . max(1, $repetition) : '') . '-' . $runKey;
+    }
+
+    /** A fresh run token of a workspace key (8 hex characters) */
+    public static function buildWorkspaceRunToken(): string
+    {
+        return bin2hex(random_bytes(4));
+    }
+
+    /**
+     * Removes the workspace of a case whose child process ended without its own clean-up: a child the parent killed
+     * at its time ceiling or on a stop never reaches the `finally` of its case, so its workspace (e.g. the drive's
+     * scratch space) stayed. The parent gave the child the run token (`--workspace-token`) and cleans up with the same
+     * key. Idempotent: a workspace the child already removed is not found. Never fails the run.
+     *
+     * @return string[] the lines of the clean-up (also reported)
+     */
+    public function cleanUpWorkspaceOfEndedChild(string $workspaceKey, AIConversationProgressReporterInterface $progressReporter): array
+    {
+        /** @var AgentEvalWorkspaceParticipantsService $agentEvalWorkspaceParticipantsService */
+        $agentEvalWorkspaceParticipantsService = DDDService::instance()->getService(AgentEvalWorkspaceParticipantsService::class);
+        $removedLines = $agentEvalWorkspaceParticipantsService->cleanUpWorkspaceOfCase($workspaceKey, $progressReporter);
+        try {
+            $removedLines = [...$this->getAgentEvalRunHooksService()->cleanUpWorkspaceOfCase($workspaceKey, $progressReporter), ...$removedLines];
+        } catch (Throwable $throwable) {
+            $removedLines[] = '[ERROR] ' . $throwable->getMessage();
+        }
+        foreach ($removedLines as $removedLine) {
+            $progressReporter->reportProgress(static::WORKSPACE_REPORT_LINE_PREFIX . $workspaceKey . ': ' . $removedLine);
+        }
+        return $removedLines;
     }
 
     /** Removes the run's own workspace ({@see AgentEvalRunHooksService::cleanUpWorkspaceOfCase()}) and forgets its key; never fails the case. */
@@ -1013,7 +1048,7 @@ class AgentEvalRunnerService extends Service
                 if ($mandate->status === AgentMandate::STATUS_ACTIVE && in_array((int)($mandate->sourceConversationId ?? 0), $conversationIdsOfTree, true)) {
                     $mandate->status = AgentMandate::STATUS_REVOKED;
                     $mandate->revokedAt = new DateTime();
-                    $agentMandatesService->update($mandate);
+                    $agentMandatesService->persistWithoutEntityRights($mandate);
                     $closedLines[] = $this->reportTeardownLine($agentEvalRunOptions, 'mandate ' . (int)$mandate->id . ' ' . (string)$mandate->actionClass . ' closed', false);
                     $closedMandateIds[] = (int)$mandate->id;
                 }
@@ -1026,7 +1061,7 @@ class AgentEvalRunnerService extends Service
                 ) {
                     $mandate->status = AgentMandate::STATUS_ACTIVE;
                     $mandate->supersededByMandateId = null;
-                    $agentMandatesService->update($mandate);
+                    $agentMandatesService->persistWithoutEntityRights($mandate);
                     $closedLines[] = $this->reportTeardownLine($agentEvalRunOptions, 'mandate ' . (int)$mandate->id . ' ' . (string)$mandate->actionClass . ' active again', false);
                 }
             }

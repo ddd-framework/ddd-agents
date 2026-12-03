@@ -10,6 +10,11 @@ use DDD\Domain\AI\Entities\Conversations\Schedules\AgentSchedulePlace;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedules;
 use DDD\Domain\AI\Services\Conversations\Schedules\AgentScheduleAdministrationService;
+use DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService;
+use DDD\Presentation\Api\Admin\Schedules\Dtos\AdminAgentScheduleApprovePostRequestDto;
+use DDD\Presentation\Api\Admin\Schedules\Dtos\AdminAgentScheduleCreatePostRequestDto;
+use DDD\Presentation\Api\Admin\Schedules\Dtos\AdminAgentScheduleApprovePostResponseDto;
+use DDD\Presentation\Api\Admin\Schedules\Dtos\AdminAgentScheduleDraftGetResponseDto;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
@@ -29,6 +34,8 @@ use DDD\Presentation\Base\OpenApi\Attributes\Summary;
 use DDD\Presentation\Base\Router\Routes\Delete;
 use DDD\Presentation\Base\Router\Routes\Get;
 use DDD\Presentation\Base\Router\Routes\Post;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\OneTimeTaskScheduleCreateRequestDto;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\RecurringTaskScheduleCreateRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\TaskScheduleUpdateRequestDto;
 use Psr\Cache\InvalidArgumentException;
 use ReflectionException;
@@ -221,7 +228,9 @@ trait AdminAgentSchedulesTrait
     }
 
     /**
-     * Changes title, task and timing of a schedule in place.
+     * Changes title, task, done criteria, timing, time zone, permissions and the cost cap of a schedule in place. A
+     * change of what an approved order binds (task, done criteria, timing, zone, permissions) ends the order: the
+     * schedule waits for its owner's approval of the new draft (PENDING_APPROVAL), the answer shows that status.
      *
      * @param AdminAgentScheduleUpdatePostRequestDto $requestDto
      * @return AdminAgentScheduleActionPostResponseDto
@@ -245,9 +254,162 @@ trait AdminAgentSchedulesTrait
         $taskScheduleUpdateRequestDto->task = $requestDto->task;
         $taskScheduleUpdateRequestDto->cronSchedule = $requestDto->cronSchedule;
         $taskScheduleUpdateRequestDto->runAtLocalTime = $requestDto->runAtLocalTime;
+        $taskScheduleUpdateRequestDto->doneCriteria = $requestDto->doneCriteria;
+        $taskScheduleUpdateRequestDto->timezoneIdentifier = $requestDto->timezoneIdentifier;
+        $taskScheduleUpdateRequestDto->permissions = $requestDto->permissions;
         $this->prepareAgentScheduleUpdate($taskScheduleUpdateRequestDto);
-        $this->getAgentScheduleAdministrationServiceOfEndpoints()->updateSchedule($account, $taskScheduleUpdateRequestDto, $this->isAgentSchedulesFleetViewAllowed());
+        $agentScheduleAdministrationService = $this->getAgentScheduleAdministrationServiceOfEndpoints();
+        $changesTheTask = $this->doesAgentScheduleUpdateChangeTheTask($taskScheduleUpdateRequestDto);
+        if (!$changesTheTask && $requestDto->perRunCostCapUsd === null) {
+            throw new BadRequestException('Nothing to change: send at least one field besides the id.');
+        }
+        if ($changesTheTask) {
+            $agentScheduleAdministrationService->updateSchedule($account, $taskScheduleUpdateRequestDto, $this->isAgentSchedulesFleetViewAllowed());
+        }
+        if ($requestDto->perRunCostCapUsd !== null) {
+            $agentScheduleAdministrationService->setPerRunCostCapOfSchedule($account, $requestDto->scheduleId, $requestDto->perRunCostCapUsd, $this->isAgentSchedulesFleetViewAllowed());
+        }
         return $this->buildAgentScheduleActionResponse($account, $requestDto->scheduleId);
+    }
+
+    /**
+     * A new scheduled task of the signed-in account from the owner's form: saved as a DRAFT of its order
+     * (PENDING_APPROVAL; the permissions as proposed rows) through the agent's own schedule tool, so the same limits
+     * and validation apply. It runs only after the owner approved exactly the draft the screen shows
+     * (`GET /{scheduleId}/draft`, then `POST /{scheduleId}/approve` with its hash) — never unseen.
+     *
+     * @param AdminAgentScheduleCreatePostRequestDto $requestDto
+     * @return AdminAgentScheduleActionPostResponseDto the new task as the list shows it
+     * @throws BadRequestException without exactly one of `cronSchedule` and `runAtLocalTime`, and for every refusal of the tool
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     * @throws \Doctrine\DBAL\Exception
+     */
+    #[Post('/create')]
+    #[Summary('AgentSchedule Create')]
+    public function createAgentSchedule(AdminAgentScheduleCreatePostRequestDto $requestDto): AdminAgentScheduleActionPostResponseDto
+    {
+        $this->throwForbiddenUnlessAgentSchedulesAllowed();
+        $account = $this->findAccountOfAdministeredAgentSchedules();
+        $cronSchedule = trim((string)($requestDto->cronSchedule ?? ''));
+        $runAtLocalTime = trim((string)($requestDto->runAtLocalTime ?? ''));
+        if (($cronSchedule === '') === ($runAtLocalTime === '')) {
+            throw new BadRequestException('A scheduled task has either a cron (recurring) or a moment (one-time), exactly one of them.');
+        }
+        $agentSpaceId = $this->findAgentSpaceIdOfNewAgentSchedule($requestDto->placeKind, $requestDto->recordId);
+        $agentScheduleAdministrationService = $this->getAgentScheduleAdministrationServiceOfEndpoints();
+        if ($cronSchedule !== '') {
+            $recurringTaskScheduleCreateRequestDto = new RecurringTaskScheduleCreateRequestDto();
+            $recurringTaskScheduleCreateRequestDto->task = $requestDto->task;
+            $recurringTaskScheduleCreateRequestDto->title = $requestDto->title;
+            $recurringTaskScheduleCreateRequestDto->cronSchedule = $cronSchedule;
+            $recurringTaskScheduleCreateRequestDto->doneCriteria = $requestDto->doneCriteria;
+            $recurringTaskScheduleCreateRequestDto->maxRuns = $requestDto->maxRuns;
+            $recurringTaskScheduleCreateRequestDto->reportChannel = $requestDto->reportChannel;
+            $recurringTaskScheduleCreateRequestDto->timezoneIdentifier = $requestDto->timezoneIdentifier;
+            $recurringTaskScheduleCreateRequestDto->agentSpaceId = $agentSpaceId;
+            $recurringTaskScheduleCreateRequestDto->permissions = $requestDto->permissions;
+            $this->prepareAgentScheduleCreation($recurringTaskScheduleCreateRequestDto);
+            $taskScheduleCreateMcpResponseDto = $agentScheduleAdministrationService->createRecurringSchedule($recurringTaskScheduleCreateRequestDto);
+        } else {
+            $oneTimeTaskScheduleCreateRequestDto = new OneTimeTaskScheduleCreateRequestDto();
+            $oneTimeTaskScheduleCreateRequestDto->task = $requestDto->task;
+            $oneTimeTaskScheduleCreateRequestDto->title = $requestDto->title;
+            $oneTimeTaskScheduleCreateRequestDto->runAtLocalTime = $runAtLocalTime;
+            $oneTimeTaskScheduleCreateRequestDto->reportChannel = $requestDto->reportChannel;
+            $oneTimeTaskScheduleCreateRequestDto->timezoneIdentifier = $requestDto->timezoneIdentifier;
+            $oneTimeTaskScheduleCreateRequestDto->agentSpaceId = $agentSpaceId;
+            $oneTimeTaskScheduleCreateRequestDto->permissions = $requestDto->permissions;
+            $this->prepareAgentScheduleCreation($oneTimeTaskScheduleCreateRequestDto);
+            $taskScheduleCreateMcpResponseDto = $agentScheduleAdministrationService->createOneTimeSchedule($oneTimeTaskScheduleCreateRequestDto);
+        }
+        $scheduleId = (int)($taskScheduleCreateMcpResponseDto->scheduleId ?? 0);
+        if ($scheduleId <= 0) {
+            throw new InternalErrorException('The scheduled task was not stored.');
+        }
+        if ($requestDto->perRunCostCapUsd !== null && $requestDto->perRunCostCapUsd > 0) {
+            $agentScheduleAdministrationService->setPerRunCostCapOfSchedule($account, $scheduleId, $requestDto->perRunCostCapUsd);
+        }
+        return $this->buildAgentScheduleActionResponse($account, $scheduleId);
+    }
+
+    /**
+     * The approval view of a scheduled task's order: its hashed fields, the waiting draft with its hash and
+     * permissions, the order in force. Read by the approval widget and the schedules dialog.
+     *
+     * @param AdminAgentScheduleIdRequestDto $requestDto
+     * @return AdminAgentScheduleDraftGetResponseDto
+     * @throws ForbiddenException
+     * @throws NotFoundException
+     */
+    #[Get('/{scheduleId}/draft', requirements: ['scheduleId' => '\d+'])]
+    #[Summary('AgentSchedule Draft')]
+    public function getAgentScheduleDraft(AdminAgentScheduleIdRequestDto $requestDto): AdminAgentScheduleDraftGetResponseDto
+    {
+        $this->throwForbiddenUnlessAgentSchedulesAllowed();
+        $account = $this->findAccountOfAdministeredAgentSchedules();
+        $schedule = $this->getAgentScheduleAdministrationServiceOfEndpoints()->findScheduleOfAccount($account, $requestDto->scheduleId, false, $this->isAgentSchedulesFleetViewAllowed());
+        $responseDto = new AdminAgentScheduleDraftGetResponseDto();
+        $responseDto->draft = $this->getScheduleApprovalsServiceOfEndpoints()->buildDraftView($schedule);
+        return $responseDto;
+    }
+
+    /**
+     * Prepares the approval of a task that runs from before the approved orders (a legacy task): writes the draft of
+     * its order — the stored task, its timing and the permissions its run purpose proposes — and returns it as the
+     * approval shows it. Nothing changes for the task until its owner approves exactly this draft (`/approve` with its
+     * hash); from then on it runs only under that order. Refused for a task under an order already.
+     *
+     * @param AdminAgentScheduleIdRequestDto $requestDto
+     * @return AdminAgentScheduleDraftGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws NotFoundException
+     */
+    #[Post('/{scheduleId}/draftOrder', requirements: ['scheduleId' => '\d+'])]
+    #[Summary('AgentSchedule Draft Order')]
+    public function draftAgentScheduleOrder(AdminAgentScheduleIdRequestDto $requestDto): AdminAgentScheduleDraftGetResponseDto
+    {
+        $this->throwForbiddenUnlessAgentSchedulesAllowed();
+        $account = $this->findAccountOfAdministeredAgentSchedules();
+        $schedule = $this->getAgentScheduleAdministrationServiceOfEndpoints()->findScheduleOfAccount($account, $requestDto->scheduleId, false, $this->isAgentSchedulesFleetViewAllowed());
+        $responseDto = new AdminAgentScheduleDraftGetResponseDto();
+        $responseDto->draft = $this->getScheduleApprovalsServiceOfEndpoints()->draftOrderOfLegacySchedule($schedule);
+        return $responseDto;
+    }
+
+    /**
+     * The owner approves the draft of a scheduled task's order — the one way an order comes into force from a screen.
+     * The account is the session's own, read before anything else (never an owner another account acts as); only the
+     * schedule's owner approves, and only the draft whose hash the screen was given (a changed draft is refused and
+     * returned as it stands now).
+     *
+     * @param AdminAgentScheduleApprovePostRequestDto $requestDto
+     * @return AdminAgentScheduleApprovePostResponseDto
+     * @throws ForbiddenException when the signed-in account is not the owner
+     * @throws NotFoundException
+     */
+    #[Post('/{scheduleId}/approve', requirements: ['scheduleId' => '\d+'])]
+    #[Summary('AgentSchedule Approve')]
+    public function approveAgentScheduleDraft(AdminAgentScheduleApprovePostRequestDto $requestDto): AdminAgentScheduleApprovePostResponseDto
+    {
+        $this->throwForbiddenUnlessAgentSchedulesAllowed();
+        $sessionAccount = $this->findAccountOfAdministeredAgentSchedules();
+        $scheduleOrderApprovalOutcome = $this->getScheduleApprovalsServiceOfEndpoints()->approveDraft(
+            $requestDto->scheduleId,
+            (string)$requestDto->draftHash,
+            $sessionAccount
+        );
+        $responseDto = new AdminAgentScheduleApprovePostResponseDto();
+        $responseDto->approved = $scheduleOrderApprovalOutcome->approved;
+        $responseDto->refusalReason = $scheduleOrderApprovalOutcome->refusalReason;
+        $responseDto->refusalText = $scheduleOrderApprovalOutcome->refusalText;
+        $responseDto->orderMandateId = $scheduleOrderApprovalOutcome->orderMandateId;
+        $responseDto->draft = $scheduleOrderApprovalOutcome->draft;
+        return $responseDto;
     }
 
     /**
@@ -381,6 +543,48 @@ trait AdminAgentSchedulesTrait
     }
 
     /**
+     * The agent space a new task of the owner's form lives in, from the place the request names. Default: none — the
+     * task lives at the account itself. An application with places of its own (a personal space, a space of a record)
+     * answers the id of that space, creating it when it may.
+     *
+     * @param string|null $placeKind
+     * @param int|null $recordId
+     * @return int|null
+     */
+    protected function findAgentSpaceIdOfNewAgentSchedule(?string $placeKind, ?int $recordId): ?int
+    {
+        return null;
+    }
+
+    /**
+     * The last word on a new task of the owner's form before it is handed to the agent's create tool (a
+     * {@see RecurringTaskScheduleCreateRequestDto} or a {@see OneTimeTaskScheduleCreateRequestDto}). Default: nothing. An
+     * application that fixes a field for every schedule (its only report channel) sets it here.
+     *
+     * @param RecurringTaskScheduleCreateRequestDto|OneTimeTaskScheduleCreateRequestDto $taskScheduleCreateRequestDto
+     * @return void
+     */
+    protected function prepareAgentScheduleCreation(RecurringTaskScheduleCreateRequestDto|OneTimeTaskScheduleCreateRequestDto $taskScheduleCreateRequestDto): void
+    {
+    }
+
+    /**
+     * Whether a change sends anything the agent's update tool changes (everything but the cost cap).
+     *
+     * @param TaskScheduleUpdateRequestDto $taskScheduleUpdateRequestDto
+     * @return bool
+     */
+    protected function doesAgentScheduleUpdateChangeTheTask(TaskScheduleUpdateRequestDto $taskScheduleUpdateRequestDto): bool
+    {
+        foreach (['title', 'task', 'cronSchedule', 'runAtLocalTime', 'doneCriteria', 'reportChannel', 'timezoneIdentifier', 'purposeName'] as $fieldName) {
+            if (trim((string)($taskScheduleUpdateRequestDto->{$fieldName} ?? '')) !== '') {
+                return true;
+            }
+        }
+        return $taskScheduleUpdateRequestDto->doneCriteria !== null || $taskScheduleUpdateRequestDto->permissions !== null;
+    }
+
+    /**
      * The last word on a schedule change before it is handed to the agent's update tool. Default: nothing. An
      * application that fixes a field for every schedule (its only report channel) sets it here.
      *
@@ -419,6 +623,13 @@ trait AdminAgentSchedulesTrait
             new DateTime()
         );
         return $responseDto;
+    }
+
+    protected function getScheduleApprovalsServiceOfEndpoints(): AgentScheduleApprovalsService
+    {
+        /** @var AgentScheduleApprovalsService $agentScheduleApprovalsService */
+        $agentScheduleApprovalsService = DDDService::instance()->getService(AgentScheduleApprovalsService::class);
+        return $agentScheduleApprovalsService;
     }
 
     protected function getAgentScheduleAdministrationServiceOfEndpoints(): AgentScheduleAdministrationService

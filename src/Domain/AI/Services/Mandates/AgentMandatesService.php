@@ -11,6 +11,14 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Mandates\AgentMandate;
 use DDD\Domain\AI\Entities\Mandates\AgentMandateGrantArguments;
+use DDD\Domain\AI\Entities\Mandates\AgentMandateStep;
+use DDD\Domain\AI\Entities\Mandates\AgentMandateStepDecision;
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
+use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleTransition;
+use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
+use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSources;
+use Doctrine\DBAL\ArrayParameterType;
 use DDD\Domain\AI\Entities\Mandates\AgentMandateGrantOutcome;
 use DDD\Domain\AI\Entities\Mandates\AgentMandateSourceConversation;
 use DDD\Domain\AI\Entities\Mandates\AgentMandates;
@@ -18,6 +26,7 @@ use DDD\Domain\AI\Repo\Argus\Mandates\ArgusAgentMandateApproval;
 use DDD\Domain\AI\Repo\DB\Mandates\DBAgentMandate;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\Common\Entities\Accounts\Account;
+use DDD\Domain\Base\Repo\DatabaseRepoEntity;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Repo\DB\Mandates\DBAgentMandates;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
@@ -129,6 +138,7 @@ class AgentMandatesService extends EntitiesService
             ->setParameter('accountId', $accountId)
             ->setParameter('actionClass', $actionClass)
             ->setParameter('status', AgentMandate::STATUS_ACTIVE);
+        $this->excludeScheduleBoundRows($queryBuilder, $baseModelAlias);
         $this->applyAgentSpaceSqlCondition($queryBuilder, $agentSpaceSqlCondition, $baseModelAlias);
         // Registry cache OFF: the gate re-checks within ONE process right after a grant — a cached empty
         // result from the pre-grant refusal must not mask the just-persisted mandate (the stale-identity-map
@@ -156,6 +166,17 @@ class AgentMandatesService extends EntitiesService
     protected function buildSqlConditionOfMandatesApplyingTo(?AgentSpace $agentSpace): AgentSpaceSqlCondition
     {
         return AgentSpaceSqlCondition::forAgentSpaceOrAccountWide($agentSpace);
+    }
+
+    /**
+     * Rule 3 of the approved orders: a row of a schedule's order ({@see AgentMandate::SCOPE_SCHEDULE}) is invisible to
+     * every lookup that is not given its order — it never authorizes a chat, another schedule or a host's own lookup.
+     * The scope is NOT NULL, so the plain inequality keeps every other row.
+     */
+    protected function excludeScheduleBoundRows(DoctrineQueryBuilder $queryBuilder, string $baseModelAlias): void
+    {
+        $queryBuilder->andWhere("{$baseModelAlias}.scopeType <> :scheduleScopeType")
+            ->setParameter('scheduleScopeType', AgentMandate::SCOPE_SCHEDULE);
     }
 
     /**
@@ -274,6 +295,12 @@ class AgentMandatesService extends EntitiesService
             }
         }
         $actionClasses = AgentMandate::getActionClasses();
+        if (AgentMandate::isScheduleOnlyActionClass($actionClass)) {
+            throw new BadRequestException(
+                'The class "' . $actionClass . '" exists only on an approved order of a scheduled task: the owner approves it '
+                . 'with the approval button of the task, never in the chat. Do not call grantMandate for it.'
+            );
+        }
         if (!in_array($actionClass, $actionClasses, true)) {
             throw new BadRequestException(
                 'Unknown mandate action class "' . $actionClass . '". Allowed: '
@@ -346,7 +373,7 @@ class AgentMandatesService extends EntitiesService
         $agentMandate->sourceConversationId = $sourceConversationId;
         $agentMandate->sourceUserMessageId = $sourceUserMessage->id ?? null;
         /** @var AgentMandate $grantedAgentMandate */
-        $grantedAgentMandate = $this->update($agentMandate);
+        $grantedAgentMandate = $this->persistWithoutEntityRights($agentMandate);
         return AgentMandateGrantOutcome::forGranted($grantedAgentMandate, $this->supersedeCoveredMandates($grantedAgentMandate));
     }
 
@@ -381,6 +408,7 @@ class AgentMandatesService extends EntitiesService
             ->setParameter('actionClass', $grantedAgentMandate->actionClass)
             ->setParameter('status', AgentMandate::STATUS_ACTIVE)
             ->setParameter('grantedMandateId', $grantedAgentMandate->id);
+        $this->excludeScheduleBoundRows($queryBuilder, $baseModelAlias);
         $activeSameClassMandates = $repoClass->find($queryBuilder, false);
         $supersededMandates = [];
         foreach ($activeSameClassMandates->getElements() as $activeMandate) {
@@ -389,7 +417,7 @@ class AgentMandatesService extends EntitiesService
             }
             $activeMandate->status = AgentMandate::STATUS_SUPERSEDED;
             $activeMandate->supersededByMandateId = (int)$grantedAgentMandate->id;
-            $this->update($activeMandate);
+            $this->persistWithoutEntityRights($activeMandate);
             $supersededMandates[] = $activeMandate;
         }
         return $supersededMandates;
@@ -579,17 +607,6 @@ class AgentMandatesService extends EntitiesService
     }
 
     /**
-     * Revoke a mandate — deliberately WITHOUT any approval check (revocation is safety-directed; any
-     * customer utterance suffices, and the list widget's revoke button lands here too).
-     *
-     * @throws BadRequestException
-     * @throws InternalErrorException
-     * @throws InvalidArgumentException
-     * @throws ReflectionException
-     * @throws \Doctrine\ORM\Exception\ORMException
-     * @throws \Doctrine\ORM\OptimisticLockException
-     */
-    /**
      * The agent's revoke (`revokeMandate`): the mandate read rights-scoped (another account's reads as missing;
      * the find throws on a miss when the caller set `throwErrors`), the account re-checked — belt-and-braces against
      * a future rights-bypass caller — and revoked at once. Null when the mandate is not of `$accountId`.
@@ -610,13 +627,32 @@ class AgentMandatesService extends EntitiesService
         return $this->revokeMandate($agentMandate, $revokedByMessageId);
     }
 
+    /**
+     * Revokes a mandate at once. A row of a scheduled task's order is revoked only while it is ACTIVE: a draft
+     * (PROPOSED) is no authorization (the owner discards or replaces it by changing the task, never by a revoke, which
+     * would leave its permissions behind), an ended row stays ended. A revoked ACTIVE order revokes its permissions
+     * with it and the schedule waits for a new approval ({@see AgentScheduleApprovalsService::endOrderAfterRevoke()}).
+     *
+     * @throws BadRequestException for a row of a scheduled task's order that is not ACTIVE
+     */
     public function revokeMandate(AgentMandate $agentMandate, ?int $revokedByMessageId = null): AgentMandate
     {
+        if ($agentMandate->isScheduleBound() && $agentMandate->status !== AgentMandate::STATUS_ACTIVE) {
+            throw new BadRequestException(
+                'Mandate ' . (int)$agentMandate->id . ' belongs to a scheduled task and is ' . strtolower((string)$agentMandate->status)
+                . ': only an active order or permission is revoked. A draft is discarded or replaced by changing the task.'
+            );
+        }
         $agentMandate->status = AgentMandate::STATUS_REVOKED;
         $agentMandate->revokedAt = new DateTime();
         $agentMandate->revokedByMessageId = $revokedByMessageId;
         /** @var AgentMandate $revokedAgentMandate */
-        $revokedAgentMandate = $this->update($agentMandate);
+        $revokedAgentMandate = $this->persistWithoutEntityRights($agentMandate);
+        if ($revokedAgentMandate->isOrderRow()) {
+            // the revoked ACTIVE order of a schedule: the schedule waits for a new approval (rule 4), with a draft to
+            // approve
+            $this->getScheduleApprovalsService()->endOrderAfterRevoke($revokedAgentMandate);
+        }
         // What a revoke changes beyond the mandate itself is the application's (an application stops the standing
         // automation a revoked class authorized — the customer's withdrawal stops the
         // automation itself, not only future grants). Best-effort: an effect's failure must never block the revoke.
@@ -631,6 +667,28 @@ class AgentMandatesService extends EntitiesService
     }
 
     /**
+     * Writes a mandate with the entity rights switched off: the only way a mandate is written
+     * ({@see \DDD\Domain\AI\Repo\DB\Mandates\DBAgentMandate} refuses every write while the rights are on). The
+     * caller has checked the write before (the approval of a grant, the account of a revoke, the run of an evaluation,
+     * an application's own grant after its check of the owner's sentence).
+     *
+     * @param AgentMandate $agentMandate
+     * @param int $depth The depth of the update (0 = the mandate row alone)
+     * @return AgentMandate the written row
+     */
+    public function persistWithoutEntityRights(AgentMandate $agentMandate, int $depth = DatabaseRepoEntity::UPDATE_DEFAULT_RECURSIVE_DEPTH): AgentMandate
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            /** @var AgentMandate $persistedAgentMandate */
+            $persistedAgentMandate = $this->update($agentMandate, $depth);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $persistedAgentMandate;
+    }
+
+    /**
      * The mandates of account `$accountId`, newest first — the list surface for the agent and the widget. Every
      * status is listed. The account is always filtered.
      *
@@ -639,15 +697,20 @@ class AgentMandatesService extends EntitiesService
      *   account-wide ones — it lists, it never authorizes; the gate asks {@see self::findActiveMandateFor()}.
      * - With a space: the view of that space — the mandates bound to it and the account-wide ones.
      *
+     * The rows of approved orders ({@see AgentMandate::SCOPE_SCHEDULE}) are left out unless `$includeScheduleBoundRows`
+     * (rule 3 of the approved orders: a caller that authorizes from this list — a host's support lookup — never reads a
+     * schedule's row as an account mandate). A screen that shows them asks for them.
+     *
      * @param int $accountId
      * @param AgentSpace|null $agentSpace null = no space filter (all mandates of the account)
+     * @param bool $includeScheduleBoundRows true = also the rows of the account's approved orders
      * @return AgentMandates
      * @throws BadRequestException
      * @throws InternalErrorException
      * @throws InvalidArgumentException
      * @throws ReflectionException
      */
-    public function findMandatesForAccount(int $accountId, ?AgentSpace $agentSpace = null): AgentMandates
+    public function findMandatesForAccount(int $accountId, ?AgentSpace $agentSpace = null, bool $includeScheduleBoundRows = false): AgentMandates
     {
         $agentSpaceSqlCondition = $agentSpace !== null ? $this->buildSqlConditionOfMandatesApplyingTo($agentSpace) : null;
         $this->markExpiredMandates($accountId);
@@ -657,10 +720,222 @@ class AgentMandatesService extends EntitiesService
         $queryBuilder->andWhere("{$baseModelAlias}.accountId = :accountId")
             ->setParameter('accountId', $accountId)
             ->addOrderBy("{$baseModelAlias}.id", 'DESC');
+        if (!$includeScheduleBoundRows) {
+            $this->excludeScheduleBoundRows($queryBuilder, $baseModelAlias);
+        }
         if ($agentSpaceSqlCondition !== null) {
             $this->applyAgentSpaceSqlCondition($queryBuilder, $agentSpaceSqlCondition, $baseModelAlias);
         }
         // Registry cache OFF — the agent lists mandates right after granting/revoking in the same process.
         return $repoClass->find($queryBuilder, false);
+    }
+
+    /**
+     * THE gate of an owner-absent run (approved orders, code only — no model judges consent here): whether the run's
+     * approved order covers `$agentMandateStep`. Asked by the connection gate before its level rule
+     * ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService::runOutwardStep()}), by the
+     * owner-consent step ({@see \DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService}) and by the
+     * mandate gate of a tagged tool. Read live on every step: a revoke or a replacement approval stops the next step of
+     * a run that started under the old order.
+     *
+     * ```
+     * no scheduleId, a harness call, a turn a person started in the run, or a
+     *   schedule that is no longer live and a run that is no longer in progress  → NOT_APPLICABLE
+     * schedule not managed (requiresApprovedOrder false)                        → LEGACY
+     * schedule no longer live (its order ended) and the run still in progress   → NOT_COVERED
+     * the run's stamped orderMandateId is not the schedule's ACTIVE order       → NOT_COVERED
+     * hash of the stored schedule ≠ approvedContentHash                         → NOT_COVERED
+     * the step is a removal                                                     → NOT_COVERED
+     * an ACTIVE permission row of that order with the step's class covers it    → COVERED
+     * otherwise                                                                 → NOT_COVERED
+     * ```
+     *
+     * The transient eval run of a schedule ({@see AIConversation::EVAL_SCHEDULED_RUN_SCHEDULE_ID}) has no schedule row:
+     * its rows come from {@see findEvalFixtureOrderRowsForStep()} (the harness hook; none = NOT_APPLICABLE).
+     */
+    public function decideScheduleStep(?AgentToolCallProvenance $callProvenance, AgentMandateStep $agentMandateStep): AgentMandateStepDecision
+    {
+        $scheduleId = $callProvenance?->scheduleId;
+        if ($callProvenance === null || $scheduleId === null || $callProvenance->isEvalHarnessCall) {
+            return AgentMandateStepDecision::notApplicable('no scheduled run');
+        }
+        if ($scheduleId === AIConversation::EVAL_SCHEDULED_RUN_SCHEDULE_ID) {
+            $fixtureOrderRows = $this->findEvalFixtureOrderRowsForStep($callProvenance, $agentMandateStep);
+            if ($fixtureOrderRows === null) {
+                return AgentMandateStepDecision::notApplicable('an eval run without fixture order rows');
+            }
+            return $this->decideStepAgainstPermissionRows($agentMandateStep, $fixtureOrderRows, null);
+        }
+        $schedule = $this->findScheduleOfStep($scheduleId);
+        if (!$schedule instanceof AIConversationSchedule) {
+            return AgentMandateStepDecision::notApplicable('the schedule is gone');
+        }
+        if (!$schedule->isManagedByApprovedOrder()) {
+            return AgentMandateStepDecision::legacy();
+        }
+        $rootConversation = $this->findRootConversationOfStep($callProvenance);
+        if (!$rootConversation instanceof AIConversation) {
+            return AgentMandateStepDecision::notApplicable('the run conversation cannot be read');
+        }
+        if (!$this->isTurnOfTheRunsSeed($callProvenance, $rootConversation)) {
+            return AgentMandateStepDecision::notApplicable('a person wrote into the run: the step is no part of the approved order');
+        }
+        if (!in_array($schedule->status, AIConversationScheduleTransition::LIVE_STATUSES, true)) {
+            if (!$rootConversation->isRunInProgress()) {
+                return AgentMandateStepDecision::notApplicable('the schedule is closed and the run is over');
+            }
+            // a closed schedule (archived, cancelled, expired, done) ended its order: the run still in progress is not
+            // covered from its next step on (also for an order row a closing before this rule left ACTIVE)
+            return AgentMandateStepDecision::notCovered(
+                'the scheduled task is closed (' . strtolower($schedule->status) . '): its approved order ended',
+                isset($rootConversation->runSettings) ? $rootConversation->runSettings->orderMandateId : null
+            );
+        }
+        $stampedOrderMandateId = isset($rootConversation->runSettings) ? $rootConversation->runSettings->orderMandateId : null;
+        $scheduleApprovalsService = $this->getScheduleApprovalsService();
+        $activeOrder = $scheduleApprovalsService->findActiveOrderOfSchedule((int)$schedule->id);
+        if ($activeOrder === null || $stampedOrderMandateId === null || (int)$activeOrder->id !== (int)$stampedOrderMandateId) {
+            return AgentMandateStepDecision::notCovered(
+                $activeOrder === null
+                    ? 'the schedule has no approved order (revoked, or waiting for a new approval)'
+                    : 'the run started under another order than the one approved now',
+                $stampedOrderMandateId
+            );
+        }
+        if ($schedule->computeOrderContentHash() !== ($activeOrder->approvedContentHash ?? null)) {
+            return AgentMandateStepDecision::notCovered('the task changed since it was approved', (int)$activeOrder->id);
+        }
+        return $this->decideStepAgainstPermissionRows(
+            $agentMandateStep,
+            $scheduleApprovalsService->findActivePermissionRowsOfOrder((int)$activeOrder->id),
+            (int)$activeOrder->id
+        );
+    }
+
+    /**
+     * The last two lines of {@see decideScheduleStep()}: a removal is never covered; else the first ACTIVE row of the
+     * step's class whose constraints cover the step.
+     */
+    protected function decideStepAgainstPermissionRows(AgentMandateStep $agentMandateStep, AgentMandates $permissionRows, ?int $orderMandateId): AgentMandateStepDecision
+    {
+        if ($agentMandateStep->isRemoval) {
+            return AgentMandateStepDecision::notCovered('a removal is never covered by an approved order', $orderMandateId);
+        }
+        foreach ($permissionRows->getElements() as $permissionRow) {
+            if ($permissionRow->coversScheduleStep($agentMandateStep)) {
+                return AgentMandateStepDecision::covered((int)$permissionRow->id, $orderMandateId, $permissionRow);
+            }
+        }
+        return AgentMandateStepDecision::notCovered('no permission of the approved order covers ' . $agentMandateStep->describe(), $orderMandateId);
+    }
+
+    /**
+     * The harness hook of the eval runs of a schedule (no schedule row, scheduleId -1): the permission rows of the case's
+     * fixture order, or null when the case names none (the step then keeps today's rules). The package's default has
+     * none; an application's eval harness answers from its case (a same-path subclass of this service). The rows need
+     * not be stored: they are ACTIVE `SCHEDULE` rows with an id (a negative one for a fixture) and their constraints; a
+     * covering row reaches the consent step through {@see AgentMandateStepDecision::$coveringMandate}.
+     */
+    protected function findEvalFixtureOrderRowsForStep(AgentToolCallProvenance $callProvenance, AgentMandateStep $agentMandateStep): ?AgentMandates
+    {
+        return null;
+    }
+
+    /** The schedule of a step, read without the entity rights (the run acts as the schedule's account), never cached. */
+    protected function findScheduleOfStep(int $scheduleId): ?AIConversationSchedule
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $schedule = AIConversationSchedule::getService()->find($scheduleId, false);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $schedule instanceof AIConversationSchedule ? $schedule : null;
+    }
+
+    /** The root conversation of the call (the run; a delegation reads its root), without the entity rights. */
+    protected function findRootConversationOfStep(AgentToolCallProvenance $callProvenance): ?AIConversation
+    {
+        $rootConversationId = $callProvenance->getTreeRootConversationIdForToolCall();
+        $callingRoot = $callProvenance->getCallingConversationWhenItIsTheTreeRoot();
+        if ($callingRoot instanceof AIConversation) {
+            return $callingRoot;
+        }
+        if ($rootConversationId === null) {
+            return null;
+        }
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $rootConversation = AIConversation::getService()->find($rootConversationId, false);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $rootConversation instanceof AIConversation ? $rootConversation : null;
+    }
+
+    /**
+     * Whether the turn of the call stems from the run's seed: no person wrote into the run conversation before the turn
+     * (its only USER row up to the turn is the seed). A call in the root counts up to its source message; a call in a
+     * delegation counts up to the root's row that delegated it. When the bound cannot be read, the turn does not count
+     * as the seed's (the step keeps today's rules — never a wider permission).
+     */
+    protected function isTurnOfTheRunsSeed(AgentToolCallProvenance $callProvenance, AIConversation $rootConversation): bool
+    {
+        if (!isset($rootConversation->id)) {
+            return false;
+        }
+        if ($callProvenance->isInDelegationChild()) {
+            $delegatedFromMessageId = $callProvenance->conversation->delegatedFromMessageId ?? null;
+            if ($delegatedFromMessageId === null) {
+                return false;
+            }
+            $boundIndex = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+                'SELECT `indexInConversation` FROM `' . DBAIConversationMessageModel::getTableName() . '` WHERE `id` = :id',
+                ['id' => (int)$delegatedFromMessageId]
+            );
+        } else {
+            $sourceUserMessage = $callProvenance->sourceUserMessage;
+            if ($sourceUserMessage === null) {
+                return false;
+            }
+            $boundIndex = $sourceUserMessage->indexInConversation ?? null;
+        }
+        if (!is_numeric($boundIndex)) {
+            return false;
+        }
+        return $this->countOwnerRowsUpToIndex((int)$rootConversation->id, (int)$boundIndex) === 1;
+    }
+
+    /**
+     * The owner's rows of a conversation up to an index — the predicate of
+     * {@see \DDD\Domain\AI\Services\Conversations\AIConversationMessagesService::findOwnerTextMessagesInOrder()}:
+     * a TEXT row the owner wrote (role USER or authored by the user) and the SIGNAL rows that carry an owner statement.
+     * In a run conversation the first of them is the seed.
+     */
+    protected function countOwnerRowsUpToIndex(int $conversationId, int $boundIndex): int
+    {
+        return (int)EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM `' . DBAIConversationMessageModel::getTableName() . '`'
+            . ' WHERE `aiConversationId` = :conversationId AND `indexInConversation` <= :boundIndex'
+            . ' AND ((`messageType` = :textType AND (`role` = :userRole OR `authorType` = :userAuthor))'
+            . ' OR (`messageType` = :signalType AND `signalSource` IN (:ownerSignalSources)))',
+            [
+                'conversationId' => $conversationId,
+                'boundIndex' => $boundIndex,
+                'textType' => AIConversationMessage::MESSAGE_TEXT,
+                'userRole' => AIConversationMessage::ROLE_USER,
+                'userAuthor' => AIConversationMessage::AUTHOR_USER,
+                'signalType' => AIConversationMessage::MESSAGE_SIGNAL,
+                'ownerSignalSources' => ConversationSignalSources::getValuesThatCarryAnOwnerStatement(),
+            ],
+            ['ownerSignalSources' => ArrayParameterType::STRING]
+        );
+    }
+
+    protected function getScheduleApprovalsService(): AgentScheduleApprovalsService
+    {
+        /** @var AgentScheduleApprovalsService $agentScheduleApprovalsService */
+        $agentScheduleApprovalsService = DDDService::instance()->getService(AgentScheduleApprovalsService::class);
+        return $agentScheduleApprovalsService;
     }
 }

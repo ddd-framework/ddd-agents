@@ -35,9 +35,9 @@ use Ratchet\Client\Connector;
  *   `…\Services\WebSearch\`;
  * - `DDD\Modules\Agents\`, `DDD\Presentation\Api\Admin\Connections\` and `DDD\Presentation\Api\Public\Connections\`
  *   (the connection endpoints), `DDD\Presentation\Api\Admin\Voice\` (the admin list of calls),
- *   `DDD\Presentation\Api\Admin\ControlPanel\`, `DDD\Presentation\Api\Admin\Quality\`, `DDD\Presentation\Api\Admin\Schedules\`
- *   and `DDD\Presentation\Api\Admin\SkillCatalog\` (the admin control panel, quality view, schedule and skill catalog
- *   endpoints), `DDD\Presentation\Api\Admin\Conversations\` (the admin inspection and drive endpoints of the
+ *   `DDD\Presentation\Api\Admin\ControlPanel\`, `DDD\Presentation\Api\Admin\Quality\`, `DDD\Presentation\Api\Admin\Schedules\`,
+ *   `DDD\Presentation\Api\Admin\Mandates\` and `DDD\Presentation\Api\Admin\SkillCatalog\` (the admin control panel,
+ *   quality view, schedule, mandate and skill catalog endpoints), `DDD\Presentation\Api\Admin\Conversations\` (the admin inspection and drive endpoints of the
  *   conversations), `DDD\Presentation\Api\Agents\`,
  *   `DDD\Presentation\Mcp\` (the MCP / JSON-RPC wire DTOs, the tool executor, the console printer and the JSON-RPC
  *   base controller);
@@ -132,6 +132,7 @@ class AgentsModule extends DDDModule
         'DDD\\Presentation\\Api\\Admin\\Connections\\',
         'DDD\\Presentation\\Api\\Admin\\ControlPanel\\',
         'DDD\\Presentation\\Api\\Admin\\Conversations\\',
+        'DDD\\Presentation\\Api\\Admin\\Mandates\\',
         'DDD\\Presentation\\Api\\Admin\\Quality\\',
         'DDD\\Presentation\\Api\\Admin\\Schedules\\',
         'DDD\\Presentation\\Api\\Admin\\SkillCatalog\\',

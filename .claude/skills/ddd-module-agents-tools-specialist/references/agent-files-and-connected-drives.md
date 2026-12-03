@@ -72,6 +72,18 @@ Request (`AgentDriveFilesFindRequestDto`): `query`, `in` (a mount or folder), `k
 Drive are `AgentConnectionDriveSearchFilters` (dates and types as `q` operators, size applied to the answer, never
 `orderBy` with a fullText term).
 
+Places of `in` (`AgentDriveStoresService::resolveDrivePath()`): `drivespaces/<mount name>/…` (case-insensitive when
+one mount matches); the own drive also as `drivespaces/<its title>` (the whole title or its last part after ` · `,
+`AgentDriveStoresService::isTitleOfMount()`), its paths keep no prefix; `drivespaces` alone in `findFiles` searches every
+place (the same as no `in`, with a note), in `listFiles` it lists the mounts; elsewhere it is refused with the list of
+mounts (the own drive named by its title). `findPlaceInQuery()` takes a word naming a mount or the own drive's title as
+`in` (`buildPlaceArgument()`); a query that is only such a name answers no hit with the `listFiles` hint.
+
+Words and filters: `query` may be empty when `in` or a filter is given; kinds without words list every such file of the
+place (the finder of the ddd-clouddrive package sends the kinds to the service). `*.json` in the query is an extension
+search: the finders of the ddd-clouddrive package split such words off (its DriveNameQuery) and keep
+only files with that ending; a store without that support searches the literal word.
+
 A fruitless search answers with the stop rule in its text: search again ONCE with one word (or `listFiles` the
 folder); if that finds nothing either, the file is not there — say so and stop. Many hits of one type in a connected
 drive carry the batch hint: ONE `readDocuments` with their references, never one read each, never the sandbox
@@ -101,10 +113,15 @@ structure kept, at most `MAXIMUM_INLINE_PARTS` (50) parts and `MAXIMUM_FOLDER_DE
 starts and the refusal names the way out. One consent for the whole plan where the target mount is
 `WRITE_WITH_CONSENT` (sources a `AgentDriveSavePrecheck` refuses are never put to the owner); the consent reservation
 is marked used only when a file was saved, else released. The store decides each file (rights, flow rule, revision).
+Empty folders of a copied folder (no file part would make them) are `AgentFileTransferPlan::$emptyFolderPaths` (they
+count toward the 50): a store that implements `AgentDriveFolderTarget::ensureDriveFolder()` makes them (the answer's
+`createdFolderPaths`, the summary "N empty folder(s) made"), a store without it names them as left out; into a
+`WRITE_WITH_CONSENT` mount empty folders alone are named as left out (no yes for folders only).
 
 A gated target (a connected drive, `AgentDriveTransferTarget`) asks its own one yes in the connection gate with
 account, connection, drive and target named; the batch runs as the step `STEP_COPY_BATCH`
-(`AgentConnectionDriveStepsService`, at most `MAXIMUM_COPY_PARTS` 50). A source of the SAME connection is copied by
+(`AgentConnectionDriveStepsService`, at most `MAXIMUM_COPY_PARTS` 50); the plan's empty folders go as folder parts
+(`{name, folderPath, isFolder: true}`, made or found there, answered in `AgentConnectionSendResult::$folderLines`). A source of the SAME connection is copied by
 the provider when the adapter implements `CopyingDriveAgentConnectionAdapter` (no byte passes the server); otherwise
 the bytes are downloaded and uploaded again, opened right before the write by an `AgentConnectionStepContentSource`
 (tag `ai.connections.step_content_source`, a step carries only a `contentReference`).
@@ -139,6 +156,17 @@ agent's own text or in the question of its own `askOwner` widget before the owne
 compared lower-case with collapsed whitespace, without markdown marks and without quotation marks of any language,
 `stripQuotationMarks()`; the newest such row wins): the step counts as explained, the owner's yes stays the decision
 model's call.
+
+**Provider status.** `AgentConnectionRefusedException` (a 4xx of the provider, or a guard) and
+`AgentConnectionProviderException` (a 5xx, the network) carry the provider's HTTP status as a typed field
+(`AgentConnectionProviderStatusTrait`: `getProviderStatus()`, set with `::withProviderStatus($message, $status)` by
+`GoogleDriveWorkspaceClient` and the Google adapter's download; the fake drive adapter sets 404 / 403 / 400). Null for a
+guard's refusal and for the network. The gate wraps a provider's failure into its own `AgentConnectionProviderException`
+with the failure as `previous`; `::findProviderStatusOf($throwable)` reads the status through that chain. Callers decide
+by the field, never by the sentence (ddd-clouddrive maps 404/410 to its folder-not-found code, 401/403 to its
+access-denied code). The field is protected: no error answer's JSON shows it. Wrapping an exception of the DDD
+base class passes `previous:` by name (its second parameter is a by-reference `ExceptionDetails`; a literal there is a
+PHP `Error`).
 
 **Drive names.** `GoogleDriveWorkspaceClient::getDriveItem()` reads a shared drive's top folder name with
 `drives.get` (`files.get` answers the generic `Drive`, `GoogleDriveWorkspaceClient::SHARED_DRIVE_ROOT_FILES_NAME`); the

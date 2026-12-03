@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Symfony\Commands\Agents;
 
+use DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SendOwnerReportTool;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
@@ -197,7 +198,18 @@ class AgentEvalScheduleRunsCommand extends AgentEvalConsoleCommand
         $schedule->reportChannel = (string)$input->getOption('reportChannel');
         $schedule->runSettings = RunSettings::newInstance();
         $schedule->runSettings->evalRun = true;
-        return $this->getSchedulesService()->createSchedule($schedule);
+        $schedule = $this->getSchedulesService()->createSchedule($schedule);
+        // approved orders: the eval schedule is installed by the console like an installer — its order approved at once
+        // (CONSOLE_INSTALL, recorded for the schedule's own account), so its runs fire under that order
+        $this->getScheduleApprovalsService()->grantOrderByConsole($schedule, (int)$schedule->accountId);
+        return $schedule;
+    }
+
+    protected function getScheduleApprovalsService(): AgentScheduleApprovalsService
+    {
+        /** @var AgentScheduleApprovalsService $agentScheduleApprovalsService */
+        $agentScheduleApprovalsService = DDDService::instance()->getService(AgentScheduleApprovalsService::class);
+        return $agentScheduleApprovalsService;
     }
 
     /**

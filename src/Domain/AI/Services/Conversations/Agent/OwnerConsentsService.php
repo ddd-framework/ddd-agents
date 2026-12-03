@@ -11,15 +11,19 @@ use DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService;
 use ArrayObject;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentDecisionResult;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentDialogue;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentSettings;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentUse;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentReservation;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentVerdict;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentMandateCoverage;
 use DDD\Domain\AI\Entities\Mandates\AgentMandate;
+use DDD\Domain\AI\Entities\Mandates\AgentMandateStep;
+use DDD\Domain\AI\Entities\Mandates\AgentMandateStepDecision;
 use DDD\Domain\AI\Services\Mandates\AgentMandatesService;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkingState;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentDialogueLine;
@@ -89,9 +93,12 @@ class OwnerConsentsService extends Service
         $reservation = $this->findOwnerConsentReservationForStep($callProvenance, $request);
         if (!$reservation->isWriteAllowed() && $callProvenance !== null
             && $reservation->verdict->failure !== OwnerConsentVerdict::FAILURE_REFUSED_UNDER_MANDATE
+            && $reservation->verdict->failure !== OwnerConsentVerdict::FAILURE_NOT_COVERED_BY_ORDER
         ) {
             // the call's write was held: the answer contract asks for the confirmation, never reports it as done
             $callProvenance->isWriteHeldForOwnerConsent = true;
+            // a stored step: its widget asks, the chat adds no approval card of its own
+            $callProvenance->isWriteAwaitingOwnerClick = $reservation->isAwaitingOwnerClick();
         }
         return $reservation;
     }
@@ -105,6 +112,9 @@ class OwnerConsentsService extends Service
     {
         $verdict = OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_ERROR);
         try {
+            if ($this->isClickedStepChanged($callProvenance, $request)) {
+                return OwnerConsentReservation::notReserved($request, OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_STEP_CHANGED_SINCE_SHOWN));
+            }
             $mandateVerdict = $this->findMandateVerdictForStep($callProvenance, $request);
             if ($mandateVerdict !== null) {
                 return $mandateVerdict->consented
@@ -152,6 +162,34 @@ class OwnerConsentsService extends Service
     }
 
     /**
+     * Whether the owner's click runs a stored step that the tool, building its consent request again from what it loads
+     * now, describes differently than the step the owner saw (another target key, target or consequence line — the
+     * record changed in the meantime). Then the step does not run: the request as it reads now goes on the call
+     * ({@see AgentToolCallProvenance::$changedStepConsentRequest}) and the step is shown anew. A step stored before its
+     * lines were hashed is compared by its arguments only (the content hash of the click).
+     */
+    protected function isClickedStepChanged(?AgentToolCallProvenance $callProvenance, OwnerConsentRequest $request): bool
+    {
+        if ($callProvenance?->stepConfirmationId === null) {
+            return false;
+        }
+        $storedLinesHash = $this->findClickedStep($callProvenance->stepConfirmationId)?->linesHash ?? null;
+        if ($storedLinesHash === null || $storedLinesHash === AgentStepConfirmation::computeLinesHash($request)) {
+            return false;
+        }
+        $callProvenance->changedStepConsentRequest = $request;
+        return true;
+    }
+
+    /** The stored step the owner's click runs */
+    protected function findClickedStep(int $stepConfirmationId): ?AgentStepConfirmation
+    {
+        /** @var AgentStepConfirmationsService $agentStepConfirmationsService */
+        $agentStepConfirmationsService = DDDService::instance()->getService(AgentStepConfirmationsService::class);
+        return $agentStepConfirmationsService->findIgnoringRights($stepConfirmationId);
+    }
+
+    /**
      * The verdict of a standing mandate over the step, or null when no mandate decides it (the tool declares no covering
      * action class, no standing mandate is active, or the host says it does not apply to this call): then the consent
      * step runs as without a mandate. A covered step and a step the host refused under the mandate write one turn event
@@ -168,7 +206,16 @@ class OwnerConsentsService extends Service
             return null;
         }
         $startedAt = hrtime(true);
-        $agentMandate = $this->findStandingMandateCoveringStep($callProvenance, $actionClass);
+        // an owner-absent run of a managed schedule: its approved order decides, never the account's mandates
+        $scheduleStepDecision = $this->decideScheduleStepForConsent($callProvenance, $request, $actionClass);
+        if ($scheduleStepDecision->isNotCovered()) {
+            $verdict = OwnerConsentVerdict::notCoveredByOrder($actionClass, $scheduleStepDecision->orderMandateId, $scheduleStepDecision->reason);
+            $this->recordTurnEvent($conversation, $request, $verdict, null, null, (int)round((hrtime(true) - $startedAt) / 1e6));
+            return $verdict;
+        }
+        $agentMandate = $scheduleStepDecision->isCovered()
+            ? ($scheduleStepDecision->coveringMandate ?? $this->findOrderPermissionRow((int)$scheduleStepDecision->mandateId))
+            : $this->findStandingMandateCoveringStep($callProvenance, $actionClass);
         if ($agentMandate === null || !isset($agentMandate->id)) {
             return null;
         }
@@ -181,6 +228,43 @@ class OwnerConsentsService extends Service
             : OwnerConsentVerdict::coveredByMandate((int)$agentMandate->id, $actionClass);
         $this->recordTurnEvent($conversation, $request, $verdict, null, null, (int)round((hrtime(true) - $startedAt) / 1e6));
         return $verdict;
+    }
+
+    /**
+     * The schedule gate for a consent step ({@see AgentMandatesService::decideScheduleStep()}): the tool's covering
+     * action class and its arguments (a host's constraints of its own classes read them).
+     */
+    protected function decideScheduleStepForConsent(AgentToolCallProvenance $callProvenance, OwnerConsentRequest $request, string $actionClass): AgentMandateStepDecision
+    {
+        if ($callProvenance->scheduleId === null) {
+            return AgentMandateStepDecision::notApplicable('no scheduled run');
+        }
+        /** @var AgentMandatesService $agentMandatesService */
+        $agentMandatesService = DDDService::instance()->getService(AgentMandatesService::class);
+        return $agentMandatesService->decideScheduleStep($callProvenance, $this->buildScheduleStepForConsent($callProvenance, $request, $actionClass));
+    }
+
+    /**
+     * The step of a consent site as the permission rows of an order see it: the tool's covering action class and its
+     * arguments. An application whose constraints classes bound its own action classes by facts the arguments do not
+     * carry (the tickets of a support write, the moment the run started) builds a subclass of
+     * {@see AgentMandateStep} with those facts here (a same-path subclass of this service).
+     */
+    protected function buildScheduleStepForConsent(AgentToolCallProvenance $callProvenance, OwnerConsentRequest $request, string $actionClass): AgentMandateStep
+    {
+        return AgentMandateStep::forToolCall($actionClass, $request->toolName, $callProvenance->toolArguments ?? []);
+    }
+
+    /** The permission row of an order that covered a step, read without the entity rights (the run's gate decided). */
+    protected function findOrderPermissionRow(int $mandateId): ?AgentMandate
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $agentMandate = AgentMandate::getService()->find($mandateId, false);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $agentMandate instanceof AgentMandate ? $agentMandate : null;
     }
 
     /**
@@ -637,6 +721,10 @@ class OwnerConsentsService extends Service
         if (!$messages instanceof AIConversationMessages) {
             return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_NO_OWNER_ROW));
         }
+        $stepConfirmationVerdict = $this->holdStepForOwnerClick($callProvenance, $conversation, $request, $messages);
+        if ($stepConfirmationVerdict !== null) {
+            return OwnerConsentDecisionResult::create($stepConfirmationVerdict);
+        }
         $dialogue = $this->buildOwnerConsentDialogue($messages, $afterOwnerMessageIndex, $conversation->getAgentWorkingState());
         if ($this->addShownContentLine($dialogue, $messages, $request)) {
             // the step's exact content stood in the agent's own text before the owner's message (checked by the tool
@@ -667,6 +755,42 @@ class OwnerConsentsService extends Service
             $this->logCheckFailedInOurCode($checkError);
             return OwnerConsentDecisionResult::create(OwnerConsentVerdict::failed(OwnerConsentVerdict::FAILURE_ERROR), $dialogue);
         }
+    }
+
+    /**
+     * The chat channel with the run button (plan agent-approvals/01, section 7, `AI.ownerConsent.stepConfirmation.byButtonInChat`):
+     * the step is stored exactly as called and shown in the chat with "Ausführen"; this call changes nothing and the
+     * owner's click runs the stored step ({@see AgentStepConfirmationsService}). Null when the button does not apply —
+     * switched off, the owner is on the phone line (the decision model stays there), the conversation is not stored
+     * (an evaluation's transient run keeps the decision model), or the call names no tool call or package.
+     */
+    protected function holdStepForOwnerClick(
+        AgentToolCallProvenance $callProvenance,
+        AIConversation $conversation,
+        OwnerConsentRequest $request,
+        AIConversationMessages $messages
+    ): ?OwnerConsentVerdict {
+        if (!$this->isStepConfirmedByButton($callProvenance, $conversation, $messages)) {
+            return null;
+        }
+        /** @var AgentStepConfirmationsService $agentStepConfirmationsService */
+        $agentStepConfirmationsService = DDDService::instance()->getService(AgentStepConfirmationsService::class);
+        $agentStepConfirmation = $agentStepConfirmationsService->openForStep($callProvenance, $conversation, $request);
+        if ($agentStepConfirmation === null) {
+            return null;
+        }
+        $isShownInChat = $agentStepConfirmationsService->showInChat($callProvenance, $agentStepConfirmation);
+        return OwnerConsentVerdict::awaitingOwnerClick((int)$agentStepConfirmation->id, $isShownInChat);
+    }
+
+    /** Hook: whether this step is confirmed by the owner's click instead of the decision model reading the chat. */
+    protected function isStepConfirmedByButton(AgentToolCallProvenance $callProvenance, AIConversation $conversation, AIConversationMessages $messages): bool
+    {
+        return OwnerConsentSettings::current()->confirmsStepsByButtonInChat
+            && isset($conversation->id)
+            && $callProvenance->toolCallId !== null
+            && $callProvenance->toolPackageClass !== null
+            && !$conversation->isOwnerOnThePhoneLine($messages->getElements());
     }
 
     /**

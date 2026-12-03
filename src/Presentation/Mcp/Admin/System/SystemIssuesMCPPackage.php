@@ -19,7 +19,9 @@ use DDD\Presentation\Mcp\Admin\System\Lines\IssueEventLines;
 use DDD\Presentation\Mcp\Admin\System\Lines\IssueGroupLine;
 use DDD\Presentation\Mcp\Admin\System\Lines\SystemLineFormats;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentLine;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\StepTexts\OwnerConsentStepTexts;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
@@ -117,13 +119,13 @@ class SystemIssuesMCPPackage extends MCPPackage
      *     exception name and the old status the agent's question named less than the line, and the decision model
      *     refused the operator's agreement in every run
      */
-    public const string STATUS_CONSENT_TARGET = 'set issue group #%d in %s to %s';
+    public const string STATUS_CONSENT_TARGET = OwnerConsentStepTexts::ISSUE_GROUP_STATUS_TARGET_LINE_MESSAGE;
 
-    /** @var string[] What follows from a new status, as the owner reads it before agreeing; names group, environment and status */
+    /** @var string[] What follows from a new status, as the owner reads it before agreeing; names group and environment */
     public const array STATUS_CONSENT_CONSEQUENCES = [
-        IssueGroup::STATUS_RESOLVED => 'RESOLVED: a new event of #%d in %s reopens it and alerts again',
-        IssueGroup::STATUS_IGNORED => 'IGNORED: #%d in %s never alerts again',
-        IssueGroup::STATUS_OPEN => 'OPEN: #%d in %s alerts again on its next event',
+        IssueGroup::STATUS_RESOLVED => OwnerConsentStepTexts::ISSUE_GROUP_RESOLVED_CONSEQUENCE_LINE_MESSAGE,
+        IssueGroup::STATUS_IGNORED => OwnerConsentStepTexts::ISSUE_GROUP_IGNORED_CONSEQUENCE_LINE_MESSAGE,
+        IssueGroup::STATUS_OPEN => OwnerConsentStepTexts::ISSUE_GROUP_OPEN_CONSEQUENCE_LINE_MESSAGE,
     ];
 
     /** @var int The characters of the sample message a group's card shows */
@@ -456,8 +458,8 @@ class SystemIssuesMCPPackage extends MCPPackage
         return OwnerConsentRequest::forAction(
             'setIssueGroupStatus',
             static::STATUS_CONSENT_ACTION_KIND,
-            sprintf(static::STATUS_CONSENT_TARGET, $issueGroup->id, $environment, $status),
-            sprintf(static::STATUS_CONSENT_CONSEQUENCES[$status], $issueGroup->id, $environment),
+            OwnerConsentLine::of(static::STATUS_CONSENT_TARGET, ['issueGroupId' => $issueGroup->id, 'environment' => $environment, 'status' => $status]),
+            OwnerConsentLine::of(static::STATUS_CONSENT_CONSEQUENCES[$status], ['issueGroupId' => $issueGroup->id, 'environment' => $environment]),
             'issueGroup:' . $issueGroup->id . ':status:' . $status
         );
     }

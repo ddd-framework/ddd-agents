@@ -541,6 +541,7 @@ export const mapWireTraceStep = (wireStep: WireTraceStep, position: number): Con
       .filter((reference): reference is ConversationTraceEntityReference => reference !== null),
     ...mapWireTraceRecordChanges(wireStep.recordChanges),
     isHeldForConsent: wireStep.wasHeldForOwnerConsent === true || wireStep.isHeldForConsent === true,
+    isAwaitingOwnerClick: wireStep.isAwaitingOwnerClick === true,
     isRefused:
       wireStep.wasRefusedByGate === true || wireStep.wasRefusedAsDuplicate === true || wireStep.wasRefusedAsFinal === true,
     errorText: readStringOrNull(wireStep.errorText),

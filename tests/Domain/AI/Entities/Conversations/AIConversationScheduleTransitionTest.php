@@ -89,6 +89,8 @@ class AIConversationScheduleTransitionTest extends UnitTestCase
 
     protected const string TO_EXPIRED = 'allowed → ' . AIConversationScheduleStatus::EXPIRED;
 
+    protected const string TO_PENDING_APPROVAL = 'allowed → ' . AIConversationScheduleStatus::PENDING_APPROVAL;
+
     protected const string HARD_DELETE = 'allowed (' . AIConversationSchedule::DELETE_ACTION_HARD_DELETE . ')';
 
     protected const string KEEP_HISTORY = 'allowed (' . AIConversationSchedule::DELETE_ACTION_KEEP_HISTORY . ')';
@@ -219,6 +221,20 @@ class AIConversationScheduleTransitionTest extends UnitTestCase
         AIConversationScheduleTransition::OPERATION_DONE_BY_CRITERIA => [
             self::KIND_RECURRING_WITH_DONE_CRITERIA => [self::TO_DONE, self::NO, self::NO, self::NO, self::NO, self::NO],
             self::KIND_RECURRING => [self::NO_CRITERIA, self::NO_CRITERIA, self::NO_CRITERIA, self::NO_CRITERIA, self::NO_CRITERIA, self::NO_CRITERIA],
+        ],
+        // approved orders: the owner's approval keeps a live ACTIVE or PAUSED row in its status (a PENDING_APPROVAL row
+        // becomes ACTIVE: AIConversationScheduleTransitionApprovedOrdersTest); a one-time row whose moment passed and a row
+        // past its lifetime are refused; a final row stays final
+        AIConversationScheduleTransition::OPERATION_APPROVE => [
+            self::KIND_RECURRING => [self::ALLOWED, self::ALLOWED, self::NO, self::NO, self::NO, self::NO],
+            self::KIND_ONE_TIME => [self::ALLOWED, self::ALLOWED, self::NO, self::NO, self::NO, self::NO],
+            self::KIND_ONE_TIME_PAST => [self::NO_MOMENT_PASSED, self::NO_MOMENT_PASSED, self::NO, self::NO, self::NO, self::NO],
+            self::KIND_RECURRING_EXPIRED => [self::NO_EXPIRED, self::NO_EXPIRED, self::NO, self::NO, self::NO, self::NO],
+        ],
+        // the end of an order: an ACTIVE row waits for an approval, a PAUSED row stays paused, a final row stays final
+        AIConversationScheduleTransition::OPERATION_REQUIRE_APPROVAL => [
+            self::KIND_RECURRING => [self::TO_PENDING_APPROVAL, self::ALLOWED, self::NO, self::NO, self::NO, self::NO],
+            self::KIND_ONE_TIME => [self::TO_PENDING_APPROVAL, self::ALLOWED, self::NO, self::NO, self::NO, self::NO],
         ],
         // the single run of an ACTIVE one-time schedule closes it; a paused one stays paused
         AIConversationScheduleTransition::OPERATION_DONE_AFTER_ONE_TIME_RUN => [
@@ -474,6 +490,8 @@ class AIConversationScheduleTransitionTest extends UnitTestCase
         $expectedTransitions = [
             'refused: ' . AIConversationScheduleTransition::REFUSAL_SCOPE_NOT_ELIGIBLE,
             'refused: ' . AIConversationScheduleTransition::REFUSAL_ALREADY_FIRED,
+            // told only to a managed schedule without an order: AIConversationScheduleTransitionApprovedOrdersTest
+            'refused: ' . AIConversationScheduleTransition::REFUSAL_NO_APPROVED_ORDER,
             self::LEFT,
         ];
         foreach (static::provideCellsOfTheStatusTable() as $cell) {

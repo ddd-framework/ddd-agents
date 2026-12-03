@@ -476,6 +476,13 @@ class ToolCall extends ValueObject
     public bool $wasHeldForOwnerConsent = false;
 
     /**
+     * @var bool True when the held write of this call ({@see $wasHeldForOwnerConsent}) was stored as a step that waits
+     *           for the owner's click on its widget: the widget is the question, the trace shows the step as waiting
+     *           without the approval card ({@see \DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceStep::$isAwaitingOwnerClick})
+     */
+    public bool $wasHeldForOwnerClick = false;
+
+    /**
      * @var bool|null True when this call was refused FINALLY — the same arguments are refused again: the executor said
      *                so ({@see ToolResult::$refusalIsFinal}), the dispatch refused a tool a delegated run is never
      *                offered, or the loop answered the identical repeat of such a refusal. The dispatch answers the

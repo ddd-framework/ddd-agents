@@ -104,6 +104,7 @@ export const TRACE_SIGNAL_SOURCE_LABELS: Readonly<Record<string, string>> = {
   FRONTEND_NAVIGATION: textKey("Page change in the app"),
   OWNER_ACTION_CONFIRM: textKey("Confirmation of an action"),
   CONNECTION_APPROVAL: textKey("Approval of a connection"),
+  STEP_CONFIRMATION: textKey("Click on a step"),
   OWNER_REPORT: textKey("Report to the owner"),
   SUPERVISOR_STEERING: textKey("Steering by the supervisor"),
   SUPERVISOR_CORRECTION: textKey("Correction by the supervisor"),

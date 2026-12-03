@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Presentation\Mcp\Client\Agents\Dtos;
 
 use DDD\Domain\AI\Entities\MCPPackages\MCPEmptyStringIsValue;
+use DDD\Domain\AI\Entities\Mandates\ScheduleOrders\ScheduleOrderPermissionProposal;
 use DDD\Presentation\Base\Dtos\RequestDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 use Symfony\Component\Validator\Constraints\NotNull;
@@ -53,4 +54,14 @@ class TaskScheduleUpdateRequestDto extends RequestDto
     /** @var string|null New purpose of the future runs, as for scheduleOneTimeTask; "Schedule.Run" = the default */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $purposeName = null;
+
+    /**
+     * @var ScheduleOrderPermissionProposal[] What the runs may do WITHOUT asking once the owner approves the task:
+     * MAIL_SEND to named addresses, FILE_WRITE into ONE folder (its id), CHAT_POST into named channels (ids) — each
+     * through one connection (listConnections); ACTION_CLASS for an action class of this application (actionClass +
+     * scope, no connection). Only what the task needs; everything else a run wants waits for a
+     * person. Send it only to change them (the task then waits for a new approval); [] removes every permission.
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?array $permissions = null;
 }

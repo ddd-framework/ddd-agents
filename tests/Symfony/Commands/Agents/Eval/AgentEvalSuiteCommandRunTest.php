@@ -98,8 +98,10 @@ class AgentEvalSuiteCommandRunTest extends AgentEvalResultFilesTestCase
         $childArguments = json_decode((string)file_get_contents($runDirectory . '/.result-tools-catalog.pass.json.arguments.json'), true);
         self::assertSame(
             ['app:agent:eval-tools', '--case=catalog.pass', '--fixture=' . self::SUITE_RUN_FIXTURE_DIRECTORY . '/Catalog/Catalog.json', '--result-file=' . $runDirectory . '/.result-tools-catalog.pass.json', '--ignore-budget', '--json', '--persist-conversations', '--no-save', '--no-prune'],
-            $childArguments
+            array_slice($childArguments, 0, 9)
         );
+        self::assertCount(10, $childArguments);
+        self::assertMatchesRegularExpression('/^--workspace-token=[a-z0-9]{1,32}$/', (string)$childArguments[9], 'the parent hands each case its eval workspace run token');
     }
 
     public function testARunWithANamedBaselineComparesAndAPassingRunSucceeds(): void

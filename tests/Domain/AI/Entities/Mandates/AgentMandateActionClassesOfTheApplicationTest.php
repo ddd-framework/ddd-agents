@@ -65,20 +65,25 @@ class AgentMandateActionClassesOfTheApplicationTest extends UnitTestCase
         self::assertTrue(AgentMandate::isStandingGrantNeededForActionClass(AgentMandate::ACTION_STANDING_AUTOMATION));
     }
 
-    public function testTheAllowedValuesOfTheStoredColumnAndOfTheGrantToolAreTheApplicationsList(): void
+    public function testTheAllowedValuesOfTheGrantToolAreTheApplicationsListAndTheStoredColumnAddsTheScheduleOnlyClasses(): void
     {
         StaticRegistry::$frameworkToAppClassNames[AgentMandate::class] = AgentMandateOfAnApplicationWithItsOwnActionClasses::class;
         $expectedActionClasses = [AgentMandate::ACTION_STANDING_AUTOMATION, 'NEWSLETTER_SEND', 'NEWSLETTER_SEND_AUTO'];
 
-        foreach ([AgentMandate::class, AgentMandateOfAnApplicationWithItsOwnActionClasses::class, MandateGrantRequestDto::class] as $className) {
+        $grantChoiceAttributes = (new ReflectionProperty(MandateGrantRequestDto::class, 'actionClass'))->getAttributes(Choice::class);
+        self::assertCount(1, $grantChoiceAttributes);
+        self::assertSame($expectedActionClasses, Choice::getChoicesResolvedFromConstraint($grantChoiceAttributes[0]->newInstance()), 'the grant tool never offers a class of an approved order');
+        foreach ([AgentMandate::class, AgentMandateOfAnApplicationWithItsOwnActionClasses::class] as $className) {
             $choiceAttributes = (new ReflectionProperty($className, 'actionClass'))->getAttributes(Choice::class);
             self::assertCount(1, $choiceAttributes, $className);
             self::assertSame(
-                $expectedActionClasses,
+                [...$expectedActionClasses, ...AgentMandate::SCHEDULE_ONLY_ACTION_CLASSES],
                 Choice::getChoicesResolvedFromConstraint($choiceAttributes[0]->newInstance()),
                 $className
             );
         }
+        self::assertTrue(AgentMandate::isScheduleOnlyActionClass(AgentMandate::ACTION_SCHEDULED_ORDER));
+        self::assertFalse(AgentMandate::isScheduleOnlyActionClass('NEWSLETTER_SEND'));
     }
 }
 

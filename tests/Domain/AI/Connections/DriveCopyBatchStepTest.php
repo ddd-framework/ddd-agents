@@ -21,7 +21,7 @@ use DDD\Tests\Agents\Support\UnitTestCase;
  * The batch copy into a connected drive (copyFiles, R1): ONE step for the whole copy (one approval), each part on its
  * own: missing subfolders are created once and reused, a source of the same connection is copied by the provider and
  * refused when its revision moved since the plan, bytes from elsewhere come by content reference, a taken name is
- * refused and never overwritten, a source outside the roots is refused.
+ * refused and never overwritten, a source outside the roots is refused, a folder part makes an empty folder.
  */
 class DriveCopyBatchStepTest extends UnitTestCase
 {
@@ -78,6 +78,29 @@ class DriveCopyBatchStepTest extends UnitTestCase
         self::assertStringContainsString('FILES:COPY_FILE', (string)json_encode(FakeAgentConnectionAdapter::$recordedSteps?->toObject(false)), 'a source of the same connection is copied by the provider');
     }
 
+    public function testAFolderPartMakesItsFolderOnceAndAFileOfThatNameRefusesIt(): void
+    {
+        $sendResult = $this->stepsService->executeStep($this->buildBatch([
+            ['name' => 'Leer', 'folderPath' => 'Kopie', 'isFolder' => true],
+            ['name' => 'Innen', 'folderPath' => 'Kopie/Außen', 'isFolder' => true],
+            ['name' => 'Notes.txt', 'folderPath' => 'Kopie', 'sourceItemId' => 'file-a', 'sourceRevisionId' => '3'],
+            ['name' => 'Taken.txt', 'folderPath' => '', 'isFolder' => true],
+        ]));
+        self::assertCount(1, $sendResult->writtenLines, 'a folder part is no written file');
+        self::assertCount(2, $sendResult->folderLines);
+        self::assertStringStartsWith('Kopie/Leer/ → ', $sendResult->folderLines[0]);
+        self::assertStringStartsWith('Kopie/Außen/Innen/ → ', $sendResult->folderLines[1]);
+        self::assertCount(1, $sendResult->refusedLines);
+        self::assertStringContainsString('Taken.txt: "Taken.txt" is a file, not a folder', $sendResult->refusedLines[0]);
+
+        $fakeAdapter = new FakeAgentConnectionAdapter();
+        $copyFolders = array_values(array_filter($fakeAdapter->listFolderChildren('root-a', null, 100)->getElements(), static fn (AgentConnectionDriveItem $driveItem): bool => $driveItem->isFolder()));
+        self::assertSame(['Kopie'], array_map(static fn (AgentConnectionDriveItem $driveItem): string => $driveItem->name, $copyFolders), 'the parent made once, for the folder part and the file');
+        $kopieChildren = array_map(static fn (AgentConnectionDriveItem $driveItem): string => $driveItem->name, $fakeAdapter->listFolderChildren($copyFolders[0]->itemId, null, 100)->getElements());
+        sort($kopieChildren);
+        self::assertSame(['Außen', 'Leer', 'Notes.txt'], $kopieChildren);
+    }
+
     public function testASourceWhoseRevisionMovedSinceThePlanIsRefused(): void
     {
         $sendResult = $this->stepsService->executeStep($this->buildBatch([
@@ -108,7 +131,7 @@ class DriveCopyBatchStepTest extends UnitTestCase
         self::assertStringContainsString('lies there already', $againResult->refusedLines[0]);
     }
 
-    /** @param array<int, array<string, string>> $copyParts */
+    /** @param array<int, array<string, string|bool>> $copyParts */
     protected function buildBatch(array $copyParts): AgentConnectionOperation
     {
         $agentConnectionOperation = AgentConnectionOperation::create($this->agentConnection, AgentConnectionPermission::CAPABILITY_FILES, AgentConnectionAction::OPERATION_CREATE, 'copyFiles', 1, null);

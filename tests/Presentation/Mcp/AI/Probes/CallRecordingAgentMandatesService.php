@@ -25,7 +25,7 @@ class CallRecordingAgentMandatesService extends AgentMandatesService
     /** @var AgentMandate|null the mandate a grant reports as already covering, and a revoke returns (null = none of the account) */
     public ?AgentMandate $agentMandateTheServiceAnswers = null;
 
-    public function findMandatesForAccount(int $accountId, ?AgentSpace $agentSpace = null): AgentMandates
+    public function findMandatesForAccount(int $accountId, ?AgentSpace $agentSpace = null, bool $includeScheduleBoundRows = false): AgentMandates
     {
         $this->listReads[] = ['accountId' => $accountId, 'agentSpace' => $agentSpace];
         return new AgentMandates();

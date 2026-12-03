@@ -41,6 +41,9 @@ class AgentConnectionOperation
     public AgentConnectionStepArguments $stepArguments;
     /** @var int|null Set when an approved request is executed: its hash must match */
     public ?int $approvedRequestId = null;
+
+    /** @var int|null The permission row of an approved order that covers this step (set by the gate, written to the audit) */
+    public ?int $coveringMandateId = null;
     /** @var AgentConnectionReach|null The reach the step is checked with when it is set (a person's request); else the call's */
     public ?AgentConnectionReach $reach = null;
 

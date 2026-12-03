@@ -23,7 +23,7 @@ class AgentMandatesServiceWithKnownMandatesDouble extends AgentMandatesService
     /** @var array<int, array{id: int, status: string|null}> The writes, in order */
     public array $mandateWrites = [];
 
-    public function findMandatesForAccount(int $accountId, ?AgentSpace $agentSpace = null): AgentMandates
+    public function findMandatesForAccount(int $accountId, ?AgentSpace $agentSpace = null, bool $includeScheduleBoundRows = false): AgentMandates
     {
         $this->mandateReads++;
         $agentMandates = new AgentMandates();

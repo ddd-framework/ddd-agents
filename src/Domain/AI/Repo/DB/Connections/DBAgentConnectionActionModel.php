@@ -54,6 +54,9 @@ class DBAgentConnectionActionModel extends DoctrineModel
 	#[ORM\Column(type: 'integer')]
 	public ?int $agentConnectionApprovalRequestId;
 
+	#[ORM\Column(type: 'integer')]
+	public ?int $agentMandateId;
+
 	#[ORM\Column(type: 'float')]
 	public ?float $providerFeeUsd;
 

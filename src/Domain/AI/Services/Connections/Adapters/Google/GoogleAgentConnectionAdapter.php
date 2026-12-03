@@ -228,7 +228,7 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
         try {
             $tokenAnswer = $googleClient->fetchAccessTokenWithRefreshToken($refreshToken);
         } catch (Throwable $refreshFailure) {
-            throw new AgentConnectionProviderException('Google token refresh failed: ' . $refreshFailure->getMessage(), 0, $refreshFailure);
+            throw new AgentConnectionProviderException('Google token refresh failed: ' . $refreshFailure->getMessage(), previous: $refreshFailure);
         }
         if (isset($tokenAnswer['error'])) {
             if (in_array($tokenAnswer['error'], ['invalid_grant', 'unauthorized_client'], true)) {
@@ -902,7 +902,7 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
             'timeout' => 60,
         ]);
         if ($downloadResponse->getStatusCode() >= 400) {
-            throw new AgentConnectionProviderException(sprintf('The drive provider failed (%d) to deliver "%s".', $downloadResponse->getStatusCode(), (string)$driveFile->getName()));
+            throw AgentConnectionProviderException::withProviderStatus(sprintf('The drive provider failed (%d) to deliver "%s".', $downloadResponse->getStatusCode(), (string)$driveFile->getName()), $downloadResponse->getStatusCode());
         }
         $text = CappedStreamReader::read($downloadResponse->getBody(), static::MAXIMUM_FILE_READ_BYTES);
         if ($text === null) {

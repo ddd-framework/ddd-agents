@@ -26,14 +26,38 @@ the list (entry skill `ddd-module-agents-specialist`). Sub-agents of such a run 
 | health | `failureStreak`, `lastFailedAt`, `stateReason` |
 | delivery | `reportChannel` (`REPORT_CHANNEL_CHAT` or `REPORT_CHANNEL_EMAIL`), `runSettings`, `perRunCostCapUsd` |
 
-Statuses (`AIConversationScheduleStatus`): `ACTIVE`, `PAUSED`, `EXPIRED`, `DONE`, `CANCELLED`, `ARCHIVED`. Every
+Statuses (`AIConversationScheduleStatus`): `ACTIVE`, `PAUSED`, `PENDING_APPROVAL`, `EXPIRED`, `DONE`, `CANCELLED`,
+`ARCHIVED`. Every
 legality question — may it be paused, resumed, edited, fired now, expired, closed by the sweep — is one call,
 `AIConversationSchedule::buildTransitionTo()`, decided by `AIConversationScheduleTransition` (operations
 `OPERATION_*`, refusals `REFUSAL_*`). Use it instead of comparing statuses in host code.
 
 `AIConversationSchedulesService::createSchedule()` stamps the owner account, checks the agent space
-(`AgentSpacesService::requireAgentSpaceUsableByAccount()`), sets ACTIVE, fills the zone and computes `nextRunAt`.
-`persistScheduleEdit()` re-arms the anchor when the cron, the zone or the one-time moment changed.
+(`AgentSpacesService::requireAgentSpaceUsableByAccount()`), sets `PENDING_APPROVAL` and `requiresApprovedOrder`, writes
+the draft of its order (the proposals set with `setProposedOrderConstraints()`), fills the zone and computes `nextRunAt`.
+`persistScheduleEdit()` re-arms the anchor when the cron, the zone or the one-time moment changed, and asks
+`AgentScheduleApprovalsService::onScheduleEdited()` (a change of the hashed fields ends the order).
+
+### Approved orders
+
+A managed schedule (`isManagedByApprovedOrder()`) runs only under an approved order (mandates reference, "Approved
+orders of schedules"). The transitions (`AIConversationScheduleTransition`):
+
+| Operation | Effect |
+|---|---|
+| `OPERATION_APPROVE` | PENDING_APPROVAL → ACTIVE, anchor re-armed; ACTIVE and PAUSED keep their status; refused for a passed one-time moment (`REFUSAL_ONE_TIME_MOMENT_PASSED`, unless `RunSettings::$startsOnApproval`) and past the lifetime (`REFUSAL_EXPIRED`) |
+| `OPERATION_REQUIRE_APPROVAL` | ACTIVE → PENDING_APPROVAL; PAUSED and PENDING_APPROVAL keep their status |
+| `OPERATION_RESUME` | refused with `REFUSAL_NO_APPROVED_ORDER` for a managed row whose `hasActiveApprovedOrder` is false |
+| `OPERATION_DELETE` | ARCHIVE when `hasOrderApprovalEvidence` |
+| `OPERATION_EXPIRE` | a PENDING_APPROVAL one-time draft whose moment passed expires (`expirePendingDraftsPastTheirMoment()`, run by `app:agent:fire-due-schedules`) |
+| `OPERATION_STATE_SWEEP` | a PENDING_APPROVAL row of an ended scope is cancelled; a platform-paused managed row without an order goes back to PENDING_APPROVAL, never ACTIVE |
+
+PENDING_APPROVAL is live (edit, cancel, delete) but never fires and counts towards the active cap. The spawn of a
+managed schedule without a valid order refunds the occurrence, ends the order and skips it with
+`OCCURRENCE_SKIP_REASON_NO_APPROVED_ORDER` (`isSkipReasonOfNoApprovedOrder()`); with a valid one it stamps
+`RunSettings::$orderMandateId` on the run and appends the seed section "This run may, without asking anyone:"
+(`AgentScheduleApprovalsService::buildRunSeedSection()`, read by the `Schedule.Run` purpose). A host installer creates
+its schedule and approves it with `grantOrderByConsole()`; an eval schedule is approved the same way.
 `deleteScheduleFollowingArchivePolicy()` hard-deletes a schedule that never ran, archives a recurring one that ran and
 keeps a one-time one that ran. `AIConversationScheduleOneTimeMoment::resolveFor()` turns "in N minutes" or a local
 "YYYY-MM-DD HH:MM" into the moment, moving a day-scale wish out of the night.
@@ -62,7 +86,7 @@ line, every minute to every five minutes (the entry skill's host duties). A host
 | the agent space is gone (or a schedule without one is not allowed: `AgentSpacesService::isScheduleWithoutAgentSpaceAllowed()`, default allowed — see the agent-space reference of the entry skill `ddd-module-agents-specialist`) | the schedule is closed CANCELLED with `AGENT_SPACE_ENDED`; `OCCURRENCE_SKIP_REASON_AGENT_SPACE_MISSING` |
 | eligibility, read fresh, refuses `scheduleFire` | recurring: the occurrence is refunded; `OCCURRENCE_SKIP_REASON_AGENT_SPACE_NOT_ELIGIBLE` |
 | the budget pot is exhausted | one notice per month to the owner; one-time: EXPIRED, recurring: refunded; `OCCURRENCE_SKIP_REASON_BUDGET_POT_EXHAUSTED` |
-| a recurring schedule whose run purpose answers `hasWorkForRun()` with false (see "A run purpose that may have nothing to do") | no conversation, no model call, no failure streak; the occurrence is refunded (`reArmNow: false`: the claim's `iterationsUsed` count is taken back, the anchor stays on the next slot, `lastFiredAt` keeps the claim's stamp); `OCCURRENCE_SKIP_REASON_NOTHING_TO_DO` |
+| a recurring schedule whose run purpose answers `hasWorkForRun()` with false (see "A run purpose that may have nothing to do") | no conversation, no model call, no failure streak; the occurrence is refunded (`reArmNow: false`: the claim's `iterationsUsed` count is taken back, the anchor stays on the next slot, `lastFiredAt` goes back to the value before the claim); `OCCURRENCE_SKIP_REASON_NOTHING_TO_DO` |
 | otherwise | the run conversation is started asynchronously |
 
 The package does not catch an exception of the spawn: the command catches per schedule and goes on with the next.
@@ -98,11 +122,18 @@ class SupportRoundPurpose extends ScheduleRunPurpose
 - A check that throws counts as work (fail open, a warning `[Schedules] the run purpose's work check failed; the run
   starts` in the log): a broken check never silences a schedule.
 - A purpose that is no `ScheduleRunPurpose`, or a name the purposes service does not find, always has work.
-- The skip keeps the claim's `lastFiredAt` stamp, like every skip after the claim: the once-per-hour rule of a manual
-  fire counts from it, so a schedule that found nothing to do in the last hour is not fired by hand until the hour is
-  over.
-- A manual fire of a recurring schedule (`fireScheduleNow()`, `fireEvalScheduleNow()`) is asked too: nothing to do →
-  the occurrence is refunded and the method returns null, like any guardrail skip.
+
+`ScheduleRunPurpose::proposeOrderConstraints(AIConversationSchedule $schedule): array` (default `[]`) names the
+permissions (`AgentMandateConstraints` of the host's action classes) a run of the purpose needs; the draft of a legacy
+schedule's order proposes them (`AgentScheduleApprovalsService::draftOrderOfLegacySchedule()`, mandates › "Approved
+orders of schedules"). The purpose never grants them: only the owner's approval of the draft does.
+- The refund puts `lastFiredAt` back to the value before the claim, like every refund (the budget-pot skip too): a slot
+  without a run is no fire, so it neither blocks the once-per-hour rule of a manual fire nor counts as a last run. The
+  write is a compare-and-set on the claim's stamp (`writeLastFiredAtOfRefundedClaim()`): a fire that stamped the row in
+  between keeps its own stamp.
+- A manual fire of a recurring schedule (`fireScheduleNow()`) is asked too: nothing to do → the occurrence is refunded
+  and the method returns null, like any guardrail skip. An eval fire (`fireEvalScheduleNow()`, `isEvalSchedule()`) is
+  never asked: an eval case fires because it is run.
 
 Manual fires go through the same tail: `fireScheduleNow()` (a recurring schedule, at most once per hour),
 `startScheduleNow()` (a due one-time schedule that never fired), `fireEvalScheduleNow()` (eval schedules only; without the hour, but every other run-now rule is checked before the

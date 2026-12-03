@@ -307,6 +307,14 @@
             "owesWork": false,
             "marksAnOwnerReport": false
         },
+        "STEP_CONFIRMATION": {
+            "enum": "AIConversationSignalSource",
+            "speaker": "PLATFORM",
+            "carriesAnOwnerStatement": false,
+            "isPhoneCallLifecycle": false,
+            "owesWork": true,
+            "marksAnOwnerReport": false
+        },
         "SUB_AGENT_RUN_ENDED": {
             "enum": "AIConversationSignalSource",
             "speaker": "AGENT",

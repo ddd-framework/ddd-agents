@@ -10,12 +10,13 @@ description: >-
 ---
 # Files in every place
 
-**Places.** Own drive (no prefix), mounts below `drivespaces/<name>/` (library, a World's files, a Google Drive;
-`listFiles drivespaces` names them), other sources (`media/<id>`). Pass on the reference an answer gave
+**Places.** Own drive (no prefix; also `drivespaces/<its title>`), mounts below `drivespaces/<name>/` (library, a
+World's files, a Google Drive; `listFiles drivespaces` names them), other sources (`media/<id>`). Pass on the reference an answer gave
 (`drive/<id>`, `external/<id>`, `media/<id>`): it survives a rename, a path does not. A drive or folder named like
 a mount ("der Drive-Ordner Vertrieb"): `listFiles drivespaces/<name>` at once, no search.
 
-**Tools, never `ls`/`find`/`grep`.** Find by name, topic or content, in every place at once: `findFiles`. A folder:
+**Tools, never `ls`/`find`/`grep`.** Find by name, topic or content, in every place at once: `findFiles`. By type:
+`{"query": "*.json"}`; all files of a place: `{"in": "drivespaces/<name>", "kinds": ["FILE"]}`. A folder:
 `listFiles`. Content: `readDocument`, several in ONE parallel round; layout or scans
 `viewDocumentPages`; pictures `viewImages`. Copy: `copyFiles`. The result for the owner: `showFiles`.
 One `findFiles`, then act; search again only with another term.

@@ -10,11 +10,11 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 /** Input of `findFiles`: words and filters over every drive of the conversation, or one folder of one of them. */
 class AgentDriveFilesFindRequestDto extends RequestDto
 {
-    /** @var string|null Words of the name; an external drive also searches the content. May be empty with a filter */
+    /** @var string|null Words of the name; an external drive also searches the content. `*.json` = files ending in .json (several allowed). May be empty with a filter */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $query = null;
 
-    /** @var string|null Only below this folder or mount: a workspace path (`drivespaces/<name>/…`, `reports`) or a reference; omit for every drive */
+    /** @var string|null Only below this folder or mount: a workspace path (`drivespaces/<name>/…`, the own drive also `drivespaces/<its title>`, `reports`) or a reference; omit or `drivespaces` for every drive */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $in = null;
 

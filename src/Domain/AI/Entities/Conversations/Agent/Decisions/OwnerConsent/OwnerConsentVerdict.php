@@ -39,6 +39,13 @@ class OwnerConsentVerdict extends ValueObject
     public const string FAILURE_NO_CONVERSATION = 'noConversation';
     /** A standing mandate covered the step and the host refused it for this call (unsure, a trigger): nothing runs */
     public const string FAILURE_REFUSED_UNDER_MANDATE = 'refusedUnderMandate';
+    /** An owner-absent run of a managed schedule: the run's approved order does not cover the step (no fallback) */
+    public const string FAILURE_NOT_COVERED_BY_ORDER = 'notCoveredByOrder';
+    /** The step is stored and shown to the owner with a run button; it runs on the click, not in this call. */
+    public const string FAILURE_AWAITING_OWNER_CLICK = 'awaitingOwnerClick';
+
+    /** The owner clicked a stored step that the tool now describes differently: not run, shown anew */
+    public const string FAILURE_STEP_CHANGED_SINCE_SHOWN = 'stepChangedSinceShown';
 
     /** @var string[] The failures that mean "the confirmation could not be checked" — not "the owner did not agree". */
     public const array UNCHECKABLE_FAILURES = [self::FAILURE_SITE_OFF, self::FAILURE_BREAKER, self::FAILURE_TRANSPORT, self::FAILURE_REFUSED, self::FAILURE_UNPARSABLE, self::FAILURE_ERROR];
@@ -71,6 +78,12 @@ class OwnerConsentVerdict extends ValueObject
     /** The host's reason for the model when it refused the step under a mandate ({@see FAILURE_REFUSED_UNDER_MANDATE}) */
     public ?string $refusalReasonUnderMandate = null;
 
+    /** @var int|null The stored step the owner confirms by its button (FAILURE_AWAITING_OWNER_CLICK) */
+    public ?int $stepConfirmationId = null;
+
+    /** @var bool Whether the step's button reached the chat (false: the owner confirms it in the step list) */
+    public bool $isStepConfirmationShownInChat = false;
+
     /** The step runs under a standing mandate: no consent question was asked. */
     public static function coveredByMandate(int $mandateId, string $actionClass): static
     {
@@ -90,6 +103,25 @@ class OwnerConsentVerdict extends ValueObject
         $verdict->coveringMandateActionClass = $actionClass;
         $verdict->coveringMandateId = $mandateId;
         $verdict->refusalReasonUnderMandate = $refusalReason;
+        return $verdict;
+    }
+
+    /** The approved order of the run's schedule does not cover the step: nothing runs, a person decides. */
+    public static function notCoveredByOrder(string $actionClass, ?int $orderMandateId, ?string $reason): static
+    {
+        $verdict = static::failed(self::FAILURE_NOT_COVERED_BY_ORDER);
+        $verdict->coveringMandateActionClass = $actionClass;
+        $verdict->coveringMandateId = $orderMandateId;
+        $verdict->refusalReasonUnderMandate = $reason;
+        return $verdict;
+    }
+
+    /** The step is stored as asked and waits for the owner's click on its button (plan agent-approvals/01, section 7). */
+    public static function awaitingOwnerClick(int $stepConfirmationId, bool $isShownInChat): static
+    {
+        $verdict = static::failed(self::FAILURE_AWAITING_OWNER_CLICK);
+        $verdict->stepConfirmationId = $stepConfirmationId;
+        $verdict->isStepConfirmationShownInChat = $isShownInChat;
         return $verdict;
     }
 
@@ -165,6 +197,24 @@ class OwnerConsentVerdict extends ValueObject
         if ($this->failure === self::FAILURE_REFUSED_UNDER_MANDATE) {
             return 'NOT DONE — nothing was changed. ' . ($this->refusalReasonUnderMandate ?? 'This application does not take this step on its own here.')
                 . ' Do not retry this step in this run.';
+        }
+        if ($this->failure === self::FAILURE_NOT_COVERED_BY_ORDER) {
+            return 'NOT DONE — nothing was changed. The approved order of this scheduled task does not cover this step ('
+                . ($this->refusalReasonUnderMandate ?? 'outside its permissions') . '). Do not retry it in this run: report '
+                . 'that a person must decide about exactly this step — ' . $request->targetLine . '.';
+        }
+        if ($this->failure === self::FAILURE_AWAITING_OWNER_CLICK) {
+            return 'NOT DONE YET — nothing was changed in this call. The step is stored exactly as you called it (#'
+                . ($this->stepConfirmationId ?? 0) . ') — ' . $request->targetLine . ' — and '
+                . ($this->isStepConfirmationShownInChat ? 'the owner sees it in the chat now with a button to run it' : 'waits for the owner\'s click')
+                . '. It runs as stored only when the owner clicks it; you then get the result as a message. The button is the '
+                . 'question: do not ask for a yes in your text (no "Shall I …?", in no language), do not show the step again and '
+                . 'do not call this tool again for it. Tell the owner in one short sentence, as a statement, that the step waits '
+                . 'for their click and what follows from it: ' . $request->consequenceLine . '.';
+        }
+        if ($this->failure === self::FAILURE_STEP_CHANGED_SINCE_SHOWN) {
+            return 'NOT DONE — nothing was changed. The step the owner clicked now reads differently: ' . $request->targetLine
+                . ' — ' . $request->consequenceLine . '. It needs the owner\'s click on the step as it reads now.';
         }
         if ($this->failure === self::FAILURE_DELEGATION_CHILD) {
             return 'NOT DONE — this step needs the owner\'s explicit confirmation, which only the main conversation can obtain. '

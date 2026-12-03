@@ -49,7 +49,8 @@ mounted trait without the override answers 403 on every route. The hook compleme
 | `AdminAgentConversationsInspectTrait` | `GET /list`, `GET /metrics`, one conversation, its trace, delegations, file changes and their diff, sandbox, compaction nodes, a message's context composition, sent payload, text, a tool call's result | `throwForbiddenUnlessAgentInspectAllowed()`; the debug level `throwForbiddenUnlessInspectDebugLevel()` |
 | `AdminAgentConversationsDriveTrait` | `POST /{id}/drive`, `/truncate`, `/runSettings`, `/toolCalls/{messageId}/replay`, `/stop`, `/cancel` | `throwForbiddenUnlessAgentDriveAllowed()` |
 | `AdminAgentQualityTrait` | `GET /summary`, `GET /failures`, `GET /evalRuns`, `GET /evalRuns/{evalRunId}`, `POST /evalCases` | `throwForbiddenUnlessAgentQualityAllowed()` (refuses) |
-| `AdminAgentSchedulesTrait` | `GET /list` (`scope=all`), `GET /{scheduleId}/runs`, `POST /{scheduleId}/pause`, `/resume`, `/runNow`, `/update`, `DELETE /{scheduleId}` | `throwForbiddenUnlessAgentSchedulesAllowed()` (refuses); fleet view `isAgentSchedulesFleetViewAllowed()` (false) |
+| `AdminAgentSchedulesTrait` | `GET /list` (`scope=all`), `POST /create`, `GET /{scheduleId}/runs`, `GET /{scheduleId}/draft`, `POST /{scheduleId}/draftOrder`, `POST /{scheduleId}/approve`, `POST /{scheduleId}/pause`, `/resume`, `/runNow`, `/update`, `DELETE /{scheduleId}` | `throwForbiddenUnlessAgentSchedulesAllowed()` (refuses); fleet view `isAgentSchedulesFleetViewAllowed()` (false); a new schedule's agent space `findAgentSpaceIdOfNewAgentSchedule()` (null = none), its last word `prepareAgentScheduleCreation()` |
+| `AdminAgentMandatesTrait` | `GET /list` (`scope=all`, QueryOptions `filters`/`orderBy`), `POST /{mandateId}/revoke` | `throwForbiddenUnlessAgentMandatesAllowed()` (refuses); fleet view `isAgentMandatesFleetViewAllowed()` (false) |
 | `AdminAgentSkillCatalogTrait` | `GET /skills`, `GET /tools/{toolName}`, `GET /sharedBlocks`, `GET /purposes`, `GET /skillLoadCounts`, `GET /skillLoadSources` | `throwForbiddenUnlessAgentSkillCatalogAllowed()` (refuses) |
 | `AdminAgentConnectionsTrait`, `AdminAgentConnectionDrivesTrait` | the connections, connect flows, approvals; drive roots and their releases | `throwForbiddenUnlessConnectionsAccessAllowed()`; details: `ddd-module-agents-tools-specialist`, agent-connections reference |
 | `AdminAgentVoiceCallsTrait`, `AdminAgentVoiceSamplesTrait` | the calls and the voice samples | `ddd-module-agents-voice-specialist` |
@@ -137,6 +138,49 @@ names come from `findAgentScheduleOwnerLabels()`, the place of a schedule from `
 its filter from `doesAgentSchedulePlaceMatchFilter()`. Firing and the schedule contract:
 `ddd-module-agents-autonomy-specialist`.
 
+**Creating and changing a schedule by hand.** `POST /create` takes a title, the task (`task`), done criteria, exactly
+one of `cronSchedule` and `runAtLocalTime` (local wall-clock time, e.g. `2026-12-24T09:00`), the time zone, the report
+channel, a cost cap per run (`perRunCostCapUsd`, 0 = none), `maxRuns`, the place (`placeKind`, `recordId`) and the
+permissions (`ScheduleOrderPermissionProposal[]`). It goes through the same schedule tools as the agent (provenance of
+a settings call), so the new schedule is a DRAFT (`PENDING_APPROVAL`) with its order mandate PROPOSED: nothing runs
+before the owner approves it. The host names the agent space (`findAgentSpaceIdOfNewAgentSchedule()`) and may set
+fields the request does not carry (`prepareAgentScheduleCreation()`, e.g. the report channel). `/update` also takes
+`doneCriteria`, `timezoneIdentifier`, `perRunCostCapUsd` and `permissions` (null = unchanged, [] = none); a change of
+the task, timing, zone or permissions ends the order in force and leaves a draft (the answer's status
+`PENDING_APPROVAL`), a change of the title or the cost cap alone does not.
+
+**The approval.** `GET /{scheduleId}/draft` answers the `ScheduleOrderDraft` (what the order says, `draftHash`,
+`permissions`, `activeOrderApprovedAt`, `isApprovable`); `POST /{scheduleId}/approve` takes the `draftHash` the owner
+looked at and answers `approved`, or `refusalReason` `DRAFT_CHANGED` (the draft changed since: show the new one first),
+`NO_DRAFT` or `STATUS`. Only the owner of the schedule approves. A screen pins the hash of the draft it shows and sends
+that one — never the newest it can read. A task from before the approved orders (legacy, not managed) has no draft:
+`POST /{scheduleId}/draftOrder` writes one (its stored task and timing, the permissions its run purpose proposes) and
+answers it like `/draft`; the screen then shows it for approval. Nothing changes for the task until it is approved.
+
+**Steps that wait for the owner's click.** With `AI.ownerConsent.stepConfirmation.byButtonInChat` the chat controller
+mounts `AgentConversationStepConfirmationsTrait` (`GET /{aiConversationId}/stepConfirmations/{stepConfirmationId}`,
+`POST …/execute` with `contentHash`, `POST …/discard`); the frontend renders the widget `OwnerStepConfirmation` with them.
+
+## Mandates
+
+`AdminAgentMandatesTrait` lists the signed-in account's mandates — its standing mandates and the approved orders of its
+schedules with their permissions — as `AgentMandateListItem`s through `AgentMandateAdministrationService`: the mandate,
+its kind (`ORDER`, `PERMISSION`, `STANDING`), the action class and the bounds in words, the permission as
+`ScheduleOrderPermissionProposal` (for a screen that words it itself), the grant source, the schedule (label, status),
+the connection (name, provider), who granted it, when a connection step last used it (`lastUsedAt`, from the DONE
+`AgentConnectionAction`s) and whether it can be revoked (ACTIVE only). Expired rows are marked EXPIRED on the read.
+At most 200 rows (`MAX_LISTED_MANDATES`), filters and order through QueryOptions (`filters=status in ['ACTIVE','PROPOSED']`,
+`scheduleId eq '12'`). `POST /{mandateId}/revoke` revokes an ACTIVE row of the account (400 otherwise, 404 for another
+account's): a revoked order ends its permissions and sends its schedule back to `PENDING_APPROVAL` with a draft; a
+revoked permission leaves the order in force, and the step it covered asks the owner again (NOT_COVERED). `scope=all` needs `isAgentMandatesFleetViewAllowed()`; names of accounts come from
+`findAgentMandateAccountLabels()`, uses the package does not record from `applyLastUsesOfAgentMandates()`, a last
+change of the items from `completeAgentMandateListItems()`.
+
+A host whose same-path `AgentMandate` / `AgentMandates` subclasses the package's classes repeats `QueryOptionsTrait`
+on its `AgentMandate` (reflection reads only a class's own traits: a filter takes the entity as its reference class and
+is refused with "… has no QueryOptions trait"). Its set may go without the trait: the request DTO and the service then
+read the package set's query options and apply filters and order themselves.
+
 ## Connections and the reconnect deep link
 
 A screen that finds a connection expired links "Reconnect" to the connections page with
@@ -218,6 +262,9 @@ is never invalidated, it expires. Fail-open: an unreachable cache is logged once
 `DDD\Presentation\Api\Admin\Conversations\AdminAgentConversationsDriveTrait` ·
 `DDD\Presentation\Api\Admin\Quality\AdminAgentQualityTrait` ·
 `DDD\Presentation\Api\Admin\Schedules\AdminAgentSchedulesTrait` ·
+`DDD\Presentation\Api\Admin\Mandates\AdminAgentMandatesTrait` ·
+`DDD\Domain\AI\Services\Mandates\AgentMandateAdministrationService` ·
+`DDD\Domain\AI\Entities\Mandates\AgentMandateListItem` ·
 `DDD\Presentation\Api\Admin\SkillCatalog\AdminAgentSkillCatalogTrait` ·
 `DDD\Presentation\Api\Admin\Connections\AdminAgentConnectionsTrait` ·
 `DDD\Presentation\Api\Admin\Connections\AdminAgentConnectionDrivesTrait` ·

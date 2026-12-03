@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService;
+use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use Throwable;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
@@ -77,6 +79,12 @@ class AIConversationSchedulesService extends EntitiesService
 
     public const string DEFAULT_ENTITY_CLASS = AIConversationSchedule::class;
 
+    /**
+     * @var array<int, DateTime|null> Schedule id => the `lastFiredAt` its row had before the claim this process won
+     * ({@see claimFireOccurrence()}), for the refund of that claim ({@see refundClaimedOccurrence()})
+     */
+    protected array $lastFiredAtBeforeClaimByScheduleId = [];
+
     /** Per-pass candidate cap for the fire cron — bounded like every cron pass. */
     public const int DUE_SCHEDULES_BATCH_LIMIT = 50;
 
@@ -120,6 +128,13 @@ class AIConversationSchedulesService extends EntitiesService
      * redeclare the constant like {@see OCCURRENCE_SKIP_REASON_AGENT_SPACE_NOT_ELIGIBLE}.
      */
     public const string OCCURRENCE_SKIP_REASON_AGENT_SPACE_MISSING = 'AGENT_SPACE_MISSING';
+
+    /**
+     * @var string A managed schedule ({@see AIConversationSchedule::$requiresApprovedOrder}) without a valid approved
+     * order — none ACTIVE, or the stored fields no longer hash to it: no run; the occurrence is refunded and the
+     * schedule waits for an approval (PENDING_APPROVAL).
+     */
+    public const string OCCURRENCE_SKIP_REASON_NO_APPROVED_ORDER = 'NO_APPROVED_ORDER';
 
     /**
      * @var string The refusal when no account can be named for a new schedule: nobody is signed in, its space names
@@ -715,7 +730,11 @@ class AIConversationSchedulesService extends EntitiesService
         } else {
             $agentSpacesService->requireAgentSpaceUsableByAccount($agentSpace, $owningAccount);
         }
-        $schedule->status = AIConversationScheduleStatus::ACTIVE;
+        // Approved orders: every NEW schedule is managed and waits for its owner's approval — the draft of its order
+        // is written below, after the row exists; it never fires before the approval
+        // ({@see \DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService::approveDraft()}).
+        $schedule->status = AIConversationScheduleStatus::PENDING_APPROVAL;
+        $schedule->requiresApprovedOrder = true;
         // Every NEW row carries a zone where one is known — a caller that decided one (the agent tool's override)
         // keeps it, any other creation path (admin console, future writers) takes the zone the space resolves and
         // its provenance. Without a known zone the row stays as rows created before zones existed (null = cron in
@@ -735,6 +754,7 @@ class AIConversationSchedulesService extends EntitiesService
             $schedule->maxIterations = 1;
             $schedule->nextRunAt = $schedule->computeNextRunAt(new DateTime());
             $schedule->update();
+            $this->writeDraftOfNewSchedule($schedule);
             return $schedule;
         }
         if (($schedule->schedule ?? null) === null || trim((string)$schedule->schedule) === '') {
@@ -746,7 +766,24 @@ class AIConversationSchedulesService extends EntitiesService
             throw new BadRequestException("Invalid cron expression '{$schedule->schedule}'.");
         }
         $schedule->update();
+        $this->writeDraftOfNewSchedule($schedule);
         return $schedule;
+    }
+
+    /**
+     * The first draft of a new schedule's order, with the permissions its creator proposed
+     * ({@see AIConversationSchedule::$proposedOrderConstraints}).
+     */
+    protected function writeDraftOfNewSchedule(AIConversationSchedule $schedule): void
+    {
+        $this->getScheduleApprovalsService()->writeDraft($schedule, $schedule->getProposedOrderConstraints());
+    }
+
+    protected function getScheduleApprovalsService(): AgentScheduleApprovalsService
+    {
+        /** @var AgentScheduleApprovalsService $agentScheduleApprovalsService */
+        $agentScheduleApprovalsService = DDDService::instance()->getService(AgentScheduleApprovalsService::class);
+        return $agentScheduleApprovalsService;
     }
 
     /**
@@ -857,12 +894,22 @@ class AIConversationSchedulesService extends EntitiesService
      */
     public function deleteScheduleFollowingArchivePolicy(AIConversationSchedule $schedule): string
     {
+        if (isset($schedule->id) && $schedule->isManagedByApprovedOrder()) {
+            // an approved order is evidence: the schedule is archived, never removed (only an approval makes a
+            // schedule managed, so a legacy schedule has none)
+            $schedule->hasOrderApprovalEvidence = $this->getScheduleApprovalsService()->hasApprovalEvidence((int)$schedule->id);
+        }
         $deleteTransition = $schedule->buildTransitionTo(AIConversationScheduleTransition::OPERATION_DELETE, new DateTime());
         $deleteAction = (string)$deleteTransition->deleteAction;
         if (!isset($schedule->id)) {
             return $deleteAction;
         }
         if ($deleteAction === AIConversationSchedule::DELETE_ACTION_HARD_DELETE) {
+            // a draft without approval evidence goes with its schedule (the foreign key cascades as well, also for the
+            // draft of a legacy schedule)
+            if ($schedule->isManagedByApprovedOrder()) {
+                $this->getScheduleApprovalsService()->deleteProposedRowsOfSchedule((int)$schedule->id);
+            }
             $this->hardDeleteScheduleWithoutEntityRights($schedule);
             return $deleteAction;
         }
@@ -898,7 +945,7 @@ class AIConversationSchedulesService extends EntitiesService
     {
         if (!$schedule->buildTransitionTo(AIConversationScheduleTransition::OPERATION_EDIT, new DateTime())->isAllowed) {
             throw new BadRequestException(
-                'Schedule ' . ($schedule->id ?? '?') . " is {$schedule->status} — only an ACTIVE or PAUSED schedule can be changed."
+                'Schedule ' . ($schedule->id ?? '?') . " is {$schedule->status} — only an ACTIVE, PAUSED or PENDING_APPROVAL schedule can be changed."
             );
         }
     }
@@ -952,6 +999,40 @@ class AIConversationSchedulesService extends EntitiesService
             $editedColumnNames[] = 'nextRunAt';
         }
         $schedule->updatePartialIgnoringRights(...$editedColumnNames);
+        // rule 4 of the approved orders: a change of a hashed field ends the order in force; the schedule waits for
+        // the owner's approval of a new draft (a legacy schedule and a title edit are left as they are)
+        $this->getScheduleApprovalsService()->onScheduleEdited($schedule);
+    }
+
+    /**
+     * The drafts that can no longer be approved into a run: a PENDING_APPROVAL one-time task whose moment passed and
+     * a draft past its ttl close as EXPIRED (the EXPIRE rule) — a draft never fires late. Asked by the fire command
+     * before its due scan.
+     *
+     * @return int the number of drafts closed
+     */
+    public function expirePendingDraftsPastTheirMoment(int $limit = self::DUE_SCHEDULES_BATCH_LIMIT): int
+    {
+        $now = new DateTime();
+        $candidateIds = array_map('intval', EntityManagerFactory::getInstance()->getConnection()->fetchFirstColumn(
+            'SELECT `id` FROM `' . DBAIConversationScheduleModel::getTableName() . '`'
+            . ' WHERE `status` = :pending AND ((`oneTimeAt` IS NOT NULL AND `oneTimeAt` <= :now) OR (`ttlAt` IS NOT NULL AND `ttlAt` <= :now))'
+            . ' ORDER BY `id` ASC LIMIT ' . max(1, $limit),
+            ['pending' => AIConversationScheduleStatus::PENDING_APPROVAL, 'now' => $now->format('Y-m-d H:i:s')]
+        ));
+        $expiredCount = 0;
+        foreach ($candidateIds as $candidateId) {
+            $schedule = $this->find($candidateId, false);
+            if (!$schedule instanceof AIConversationSchedule) {
+                continue;
+            }
+            $expiryTransition = $schedule->buildTransitionTo(AIConversationScheduleTransition::OPERATION_EXPIRE, $now);
+            if ($expiryTransition->isAllowed && $expiryTransition->targetStatus !== null) {
+                $this->transitionStatus($schedule, $expiryTransition->targetStatus);
+                $expiredCount++;
+            }
+        }
+        return $expiredCount;
     }
 
     /**
@@ -1004,7 +1085,8 @@ class AIConversationSchedulesService extends EntitiesService
      * UPDATE advances the anchor to the next cron occurrence (failure backoff included), stamps `lastFiredAt`
      * and counts the iteration, guarded by `nextRunAt = :expected AND status = ACTIVE`. 0 affected rows =
      * another worker (or a concurrent pause/cancel) won — the caller skips this schedule without firing. The
-     * in-memory entity mirrors the committed state on a won claim.
+     * in-memory entity mirrors the committed state on a won claim. The `lastFiredAt` the row had before is kept for
+     * a refund of this claim ({@see refundClaimedOccurrence()}): an occurrence that never ran is no fire.
      */
     public function claimFireOccurrence(AIConversationSchedule $schedule): bool
     {
@@ -1019,25 +1101,42 @@ class AIConversationSchedulesService extends EntitiesService
             : ($schedule->failureStreak > 0
                 ? $schedule->computeNextRunAtWithFailureBackoff($now)
                 : $schedule->computeNextRunAt($now));
-        $affectedRows = (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
-            'UPDATE `' . DBAIConversationScheduleModel::getTableName() . '`'
-            . ' SET `nextRunAt` = :advanced, `lastFiredAt` = :now, `iterationsUsed` = `iterationsUsed` + 1'
-            . ' WHERE `id` = :id AND `status` = :active AND `nextRunAt` = :expected',
-            [
-                'advanced' => $advancedNextRunAt?->format('Y-m-d H:i:s'),
-                'now' => $now->format('Y-m-d H:i:s'),
-                'id' => $schedule->id,
-                'active' => AIConversationScheduleStatus::ACTIVE,
-                'expected' => $schedule->nextRunAt->format('Y-m-d H:i:s'),
-            ]
-        );
+        $lastFiredAtBeforeClaim = $schedule->lastFiredAt ?? null;
+        $affectedRows = $this->writeOccurrenceClaim((int)$schedule->id, $schedule->nextRunAt, $advancedNextRunAt, $now);
         if ($affectedRows === 0) {
             return false;
         }
         $schedule->nextRunAt = $advancedNextRunAt;
         $schedule->lastFiredAt = $now;
         $schedule->iterationsUsed++;
+        $this->lastFiredAtBeforeClaimByScheduleId[(int)$schedule->id] = $lastFiredAtBeforeClaim;
         return true;
+    }
+
+    /**
+     * The compare-and-set write of a claim ({@see claimFireOccurrence()}).
+     *
+     * @param int $scheduleId
+     * @param DateTime $expectedNextRunAt the anchor the claim was read with
+     * @param DateTime|null $advancedNextRunAt the next anchor; null for a one-time row
+     * @param DateTime $firedAt the stamp of `lastFiredAt`
+     * @return int the affected rows: 1 = the claim won, 0 = another worker or a pause won
+     * @throws \Doctrine\DBAL\Exception
+     */
+    protected function writeOccurrenceClaim(int $scheduleId, DateTime $expectedNextRunAt, ?DateTime $advancedNextRunAt, DateTime $firedAt): int
+    {
+        return (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
+            'UPDATE `' . DBAIConversationScheduleModel::getTableName() . '`'
+            . ' SET `nextRunAt` = :advanced, `lastFiredAt` = :now, `iterationsUsed` = `iterationsUsed` + 1'
+            . ' WHERE `id` = :id AND `status` = :active AND `nextRunAt` = :expected',
+            [
+                'advanced' => $advancedNextRunAt?->format('Y-m-d H:i:s'),
+                'now' => $firedAt->format('Y-m-d H:i:s'),
+                'id' => $scheduleId,
+                'active' => AIConversationScheduleStatus::ACTIVE,
+                'expected' => $expectedNextRunAt->format('Y-m-d H:i:s'),
+            ]
+        );
     }
 
     /**
@@ -1049,12 +1148,62 @@ class AIConversationSchedulesService extends EntitiesService
      * (`iterationsUsed - 1`, floored at 0) instead of writing the loaded value back absolutely: a concurrent
      * claim's `+1` must not be clobbered by an absolute write from this worker's stale in-memory count. The
      * in-memory `iterationsUsed` is resynced from the committed row afterwards.
+     *
+     * The occurrence never ran, so it is no fire: `lastFiredAt` goes back to the value before the claim of this
+     * process — only while the row still carries this claim's stamp (a later claim's stamp stays). Otherwise the
+     * once-per-hour rule of a manual fire would count from an occurrence that did nothing (a schedule every five minutes without
+     * work could never be fired by hand) and `lastFiredAt` would no longer be the last run. A refund without a claim
+     * of this process leaves `lastFiredAt` as it is.
      */
     public function refundClaimedOccurrence(AIConversationSchedule $schedule, bool $reArmNow): void
     {
         if (!isset($schedule->id)) {
             return;
         }
+        $scheduleId = (int)$schedule->id;
+        if (array_key_exists($scheduleId, $this->lastFiredAtBeforeClaimByScheduleId) && isset($schedule->lastFiredAt)) {
+            $lastFiredAtBeforeClaim = $this->lastFiredAtBeforeClaimByScheduleId[$scheduleId];
+            unset($this->lastFiredAtBeforeClaimByScheduleId[$scheduleId]);
+            if ($this->writeLastFiredAtOfRefundedClaim($scheduleId, $schedule->lastFiredAt, $lastFiredAtBeforeClaim) > 0) {
+                $schedule->lastFiredAt = $lastFiredAtBeforeClaim;
+            }
+        }
+        $this->writeOccurrenceRefund($schedule, $reArmNow);
+    }
+
+    /**
+     * Puts `lastFiredAt` of a refunded claim back, guarded by the claim's own stamp.
+     *
+     * @param int $scheduleId
+     * @param DateTime $claimedFiredAt the stamp the refunded claim wrote
+     * @param DateTime|null $lastFiredAtBeforeClaim the value before the claim (null = the row had never fired)
+     * @return int the affected rows: 0 = a later claim stamped the row meanwhile
+     * @throws \Doctrine\DBAL\Exception
+     */
+    protected function writeLastFiredAtOfRefundedClaim(int $scheduleId, DateTime $claimedFiredAt, ?DateTime $lastFiredAtBeforeClaim): int
+    {
+        return (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
+            'UPDATE `' . DBAIConversationScheduleModel::getTableName() . '`'
+            . ' SET `lastFiredAt` = :lastFiredAtBeforeClaim WHERE `id` = :id AND `lastFiredAt` = :claimedFiredAt',
+            [
+                'lastFiredAtBeforeClaim' => $lastFiredAtBeforeClaim?->format('Y-m-d H:i:s'),
+                'claimedFiredAt' => $claimedFiredAt->format('Y-m-d H:i:s'),
+                'id' => $scheduleId,
+            ]
+        );
+    }
+
+    /**
+     * The relative write of a refund ({@see refundClaimedOccurrence()}): one iteration back, the anchor re-armed to now
+     * when asked; the in-memory count is resynced from the committed row.
+     *
+     * @param AIConversationSchedule $schedule
+     * @param bool $reArmNow
+     * @return void
+     * @throws \Doctrine\DBAL\Exception
+     */
+    protected function writeOccurrenceRefund(AIConversationSchedule $schedule, bool $reArmNow): void
+    {
         $connection = EntityManagerFactory::getInstance()->getConnection();
         $refundSql = 'UPDATE `' . DBAIConversationScheduleModel::getTableName() . '`'
             . ' SET `iterationsUsed` = GREATEST(0, `iterationsUsed` - 1)';
@@ -1219,8 +1368,7 @@ class AIConversationSchedulesService extends EntitiesService
         // NOT a failure of the task — no failureStreak. The claim already advanced the anchor (recurring) /
         // consumed the single occurrence (one-time), so: recurring → refund the iteration and wait for the next
         // occurrence; one-time → EXPIRED (a timed task a month late is worthless — the owner notice says so).
-        // A pot-skipped occurrence keeps the claim's lastFiredAt stamp (accepted — the manual fire is
-        // pot-blocked too, so the stamp never blocks a fire that could have run).
+        // The refund puts the claim's lastFiredAt stamp back like every refund: a skipped occurrence is no fire.
         // Direct property read on purpose — the lazy-load is wanted (the fire cron runs rights-deactivated).
         $owningAccount = $schedule->account;
         // the pot is the payer's ({@see findBudgetPayerOfSchedule()}, default the schedule's account); the run below
@@ -1248,10 +1396,23 @@ class AIConversationSchedulesService extends EntitiesService
         }
         // NOTHING TO DO — after eligibility and the pot, before any conversation: the run purpose answers in code
         // whether this occurrence has work (no model call). A recurring row gets its occurrence back and waits for
-        // the next slot; a one-time row is not asked (its single run is the task).
-        if (!$schedule->isOneTime() && !$this->hasRunPurposeWorkForRun($schedule, $agentSpace)) {
+        // the next slot; a one-time row is not asked (its single run is the task), nor is an eval schedule (an
+        // evaluation measures the runs it fires: they always run).
+        if (!$schedule->isOneTime() && !$this->isEvalSchedule($schedule) && !$this->hasRunPurposeWorkForRun($schedule, $agentSpace)) {
             $this->refundClaimedOccurrence($schedule, reArmNow: false);
             return AIConversationScheduleOccurrenceSpawn::skipped(static::OCCURRENCE_SKIP_REASON_NOTHING_TO_DO);
+        }
+        // APPROVED ORDER — a managed schedule runs only under its ACTIVE order whose content hash matches the stored
+        // fields (rule 1). Without one: no run, the occurrence back, the schedule waits for an approval.
+        $orderMandateIdOfRun = null;
+        if ($schedule->isManagedByApprovedOrder()) {
+            $orderMandateIdOfRun = $this->findValidOrderMandateIdOfSchedule($schedule);
+            if ($orderMandateIdOfRun === null) {
+                $this->refundClaimedOccurrence($schedule, reArmNow: false);
+                $this->getScheduleApprovalsService()->onScheduleEdited($schedule);
+                $this->getScheduleApprovalsService()->requireApprovalOfSchedule($schedule);
+                return AIConversationScheduleOccurrenceSpawn::skipped(static::OCCURRENCE_SKIP_REASON_NO_APPROVED_ORDER);
+            }
         }
         // isset-guarded summary read: accessing an UNSET `summary` would FIRE the Argus summary GENERATOR
         // (lazy-load) — the fire path must never spend a model call on the previous run.
@@ -1262,6 +1423,13 @@ class AIConversationSchedulesService extends EntitiesService
             $previousRunOutcome,
             $previousRunConversation?->getCreatedTime()
         );
+        $runSettingsOfRun = $schedule->buildRunSettingsForRun($this->isScheduleCreatedByAnEvalRun($schedule));
+        if ($orderMandateIdOfRun !== null) {
+            // the run carries the order it was spawned under; its steps are covered only while that order is in force
+            $runSettingsOfRun ??= RunSettings::newInstance();
+            $runSettingsOfRun->orderMandateId = $orderMandateIdOfRun;
+            $seedUserMessageText .= "\n\n" . $this->getScheduleApprovalsService()->buildRunSeedSection($orderMandateIdOfRun);
+        }
         // a schedule may name its own purpose (a pinned model, a seeded plan) — checked again here, else Schedule.Run
         $runPurposeName = $this->resolveRunPurposeNameOfSchedule($schedule, $agentSpace);
         /** @var AIConversationPurposesService $aIConversationPurposesService */
@@ -1284,7 +1452,7 @@ class AIConversationSchedulesService extends EntitiesService
             // without a space has no owner to derive at all: this account is the one it runs as.
             runAsAccount: $owningAccount,
             // A schedule created inside an eval run fires eval runs: the marker keeps their sends on the test sinks.
-            runSettings: $schedule->buildRunSettingsForRun($this->isScheduleCreatedByAnEvalRun($schedule)),
+            runSettings: $runSettingsOfRun,
             // The run's purpose: the role statement (execute, never administer), the delivery contract per report
             // channel and the blocked owner-messaging send tools — one place for every instant, timed and recurring run.
             purposeName: $runPurposeName,
@@ -1295,6 +1463,30 @@ class AIConversationSchedulesService extends EntitiesService
             reportChannel: $schedule->reportChannel
         );
         return AIConversationScheduleOccurrenceSpawn::spawned($runConversation);
+    }
+
+    /**
+     * The id of the order a run of the managed `$schedule` may start under: its ACTIVE order, when the stored fields
+     * still hash to the approved ones; null = none (no run).
+     */
+    protected function findValidOrderMandateIdOfSchedule(AIConversationSchedule $schedule): ?int
+    {
+        $activeOrder = $this->getScheduleApprovalsService()->findActiveOrderOfSchedule((int)$schedule->id);
+        if ($activeOrder === null || $schedule->computeOrderContentHash() !== ($activeOrder->approvedContentHash ?? null)) {
+            return null;
+        }
+        return (int)$activeOrder->id;
+    }
+
+    /**
+     * Whether `$skipReason` says the managed schedule has no valid approved order.
+     *
+     * @param string $skipReason
+     * @return bool
+     */
+    public function isSkipReasonOfNoApprovedOrder(string $skipReason): bool
+    {
+        return $skipReason === static::OCCURRENCE_SKIP_REASON_NO_APPROVED_ORDER;
     }
 
     /**
@@ -1808,14 +2000,15 @@ class AIConversationSchedulesService extends EntitiesService
      * settings mark it an eval schedule (`evalRun` — its runs mail nothing) bypasses the once-per-hour rule of a manual
      * fire; every other rule of a manual fire holds ({@see AIConversationScheduleTransition::OPERATION_RUN_NOW}: ACTIVE,
      * recurring, not expired), checked before anything is written — a refused schedule keeps its fire anchor. The arm,
-     * claim and spawn are the cron's ({@see armClaimAndSpawnNow()}).
+     * claim and spawn are the cron's ({@see armClaimAndSpawnNow()}), except that the run purpose is not asked whether
+     * there is work: an eval run always runs.
      *
      * @throws BadRequestException the schedule is no eval schedule, or the run-now rule refuses it (its words:
      *     {@see assertScheduleMayRunNow()})
      */
     public function fireEvalScheduleNow(AIConversationSchedule $schedule): ?AIConversation
     {
-        if (!isset($schedule->id) || !(isset($schedule->runSettings) && $schedule->runSettings->evalRun === true)) {
+        if (!isset($schedule->id) || !$this->isEvalSchedule($schedule)) {
             throw new BadRequestException('Only an eval schedule (runSettings.evalRun) fires without the manual fire interval.');
         }
         $runNowTransition = $schedule->buildTransitionTo(AIConversationScheduleTransition::OPERATION_RUN_NOW, new DateTime());
@@ -1823,6 +2016,18 @@ class AIConversationSchedulesService extends EntitiesService
             $this->assertScheduleMayRunNow($schedule);
         }
         return $this->armClaimAndSpawnNow($schedule);
+    }
+
+    /**
+     * Whether a schedule is an eval schedule: its run settings mark it (`evalRun` — its runs mail nothing, they fire as
+     * often as the evaluation asks and always run).
+     *
+     * @param AIConversationSchedule $schedule
+     * @return bool
+     */
+    public function isEvalSchedule(AIConversationSchedule $schedule): bool
+    {
+        return isset($schedule->runSettings) && $schedule->runSettings->evalRun === true;
     }
 
     /**
@@ -1877,6 +2082,8 @@ class AIConversationSchedulesService extends EntitiesService
             $writtenColumnNames[] = 'stateReason';
         }
         $schedule->updatePartialIgnoringRights(...$writtenColumnNames);
+        // a final status ends the approved order of the schedule (a live one changes nothing there)
+        $this->getScheduleApprovalsService()->endOrderOfClosedSchedule($schedule);
     }
 
     /**
@@ -1895,7 +2102,7 @@ class AIConversationSchedulesService extends EntitiesService
             $this->buildAutomationStateSweepSql($automationStateSweepSqlFilter, $limit),
             array_merge(
                 $automationStateSweepSqlFilter->parameters,
-                ['sweptStatuses' => [AIConversationScheduleStatus::ACTIVE, AIConversationScheduleStatus::PAUSED]]
+                ['sweptStatuses' => [AIConversationScheduleStatus::ACTIVE, AIConversationScheduleStatus::PAUSED, AIConversationScheduleStatus::PENDING_APPROVAL]]
             ),
             ['sweptStatuses' => ArrayParameterType::STRING]
         ));
@@ -1967,6 +2174,7 @@ class AIConversationSchedulesService extends EntitiesService
         /** @var AgentAutomationEligibilityService $agentAutomationEligibilityService */
         $agentAutomationEligibilityService = DDDService::instance()->getService(AgentAutomationEligibilityService::class);
         $eligibility = $this->findEligibilityOfSchedule($schedule, $this->findAgentSpaceOfSchedule($schedule));
+        $this->stampOrderStateOnSchedule($schedule);
         $stateSweepTransition = $schedule->decideTransitionForAutomationState($eligibility);
         if ($stateSweepTransition === null) {
             return null;
@@ -2014,6 +2222,20 @@ class AIConversationSchedulesService extends EntitiesService
             return;
         }
         $schedule->updatePartialIgnoringRights('status', 'stateReason');
+        // CANCELLED for an ended space or account ends the approved order of the schedule ({@see transitionStatus()})
+        $this->getScheduleApprovalsService()->endOrderOfClosedSchedule($schedule);
+    }
+
+    /**
+     * Sets the transient order state the transition rules read on a managed schedule
+     * ({@see AIConversationSchedule::$hasActiveApprovedOrder}); a legacy schedule keeps null (no rule reads it).
+     */
+    protected function stampOrderStateOnSchedule(AIConversationSchedule $schedule): void
+    {
+        if (!isset($schedule->id) || !$schedule->isManagedByApprovedOrder()) {
+            return;
+        }
+        $schedule->hasActiveApprovedOrder = $this->findValidOrderMandateIdOfSchedule($schedule) !== null;
     }
 
     /**
@@ -2044,6 +2266,7 @@ class AIConversationSchedulesService extends EntitiesService
     public function assertScheduleMayBeResumed(AIConversationSchedule $schedule): void
     {
         $now = new DateTime();
+        $this->stampOrderStateOnSchedule($schedule);
         $resumeTransition = $schedule->buildTransitionTo(AIConversationScheduleTransition::OPERATION_RESUME, $now);
         if (!$resumeTransition->isAllowed) {
             if ($resumeTransition->refusalReason === AIConversationScheduleTransition::REFUSAL_CLOSED_BY_PLATFORM_STATE) {
@@ -2067,6 +2290,12 @@ class AIConversationSchedulesService extends EntitiesService
                     . 'never fires again. Once the ' . AgentApplicationWording::current()->billingEntityName
                     . ' or account is active again, a new schedule is needed.',
                     placeholders: $refusalPlaceholders
+                ));
+            }
+            if ($resumeTransition->refusalReason === AIConversationScheduleTransition::REFUSAL_NO_APPROVED_ORDER) {
+                throw new BadRequestException($this->translateScheduleRefusalText(
+                    'Schedule %scheduleId% cannot be resumed: its order is not approved (it changed or was revoked). The owner approves the current version first.',
+                    placeholders: ['scheduleId' => (string)($schedule->id ?? '?')]
                 ));
             }
             if ($resumeTransition->refusalReason === AIConversationScheduleTransition::REFUSAL_ONE_TIME_MOMENT_PASSED) {

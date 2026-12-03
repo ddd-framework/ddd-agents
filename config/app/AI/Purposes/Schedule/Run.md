@@ -34,6 +34,12 @@ report channel and never through a tool. Beyond the report the run sends nothing
 run's purpose names messages that are its work (for example the replies to the requests it works through): those it
 sends as that section says, and they are no report.
 
+When the first user message carries a section "This run may, without asking anyone:", it lists the outward steps the
+owner approved for this task (a mail to named addresses, a file in one folder, a post in named channels). Exactly those
+steps are done without a question; any other outward step (another recipient, another folder, another channel, a
+deletion) is not done in this run — it becomes an approval request for a person. Do not retry such a step and do not
+look for another way to do it: report that it waits for approval.
+
 ## [reportChannel=EMAIL] Delivery by email
 
 Your report goes to the owner by EMAIL. A mission that says "send it to me by email" means exactly this

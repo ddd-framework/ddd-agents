@@ -70,6 +70,15 @@ class OwnerConsentReservation extends ValueObject
     }
 
     /**
+     * Whether the step was stored and waits for the owner's click on its widget: the widget is the question, so a tool
+     * adds no question of its own to {@see buildModelFacingText()} (a "Shall I …?" beside the button asks twice).
+     */
+    public function isAwaitingOwnerClick(): bool
+    {
+        return !$this->isWriteAllowed() && $this->verdict->failure === OwnerConsentVerdict::FAILURE_AWAITING_OWNER_CLICK;
+    }
+
+    /**
      * The text the model reads when the tool wrote nothing: the verdict's text, or — when the owner did agree but
      * another call of this tool already used that agreement — the same "ask the owner" text, since this call needs an
      * agreement of its own. '' when the write is allowed.

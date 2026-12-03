@@ -22,6 +22,9 @@ use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
 use DDD\Presentation\Mcp\Client\Agents\AgentTasksMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\OneTimeTaskScheduleCreateRequestDto;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\RecurringTaskScheduleCreateRequestDto;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\TaskScheduleCreateMcpResponseDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\TaskScheduleDeleteMcpResponseDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\TaskScheduleIdRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\TaskScheduleUpdateMcpResponseDto;
@@ -344,6 +347,73 @@ class AgentScheduleAdministrationService extends Service
         $schedulesService = $this->getSchedulesService();
         $schedulesService->assertScheduleMayRunNow($schedule);
         return $schedulesService->fireScheduleNow($schedule);
+    }
+
+    /**
+     * Creates a RECURRING scheduled task of the signed-in account from a settings screen (the owner's form): the
+     * agent's own tool with a provenance without a conversation, so the same limits, validation and texts apply. Like
+     * every new task it is saved as a DRAFT of its order (PENDING_APPROVAL, the proposed permissions as PROPOSED rows)
+     * and runs only after its owner approved exactly that draft (`approve` with the draft hash the screen showed).
+     *
+     * @param RecurringTaskScheduleCreateRequestDto $recurringTaskScheduleCreateRequestDto task, title, cron, zone,
+     *                                                                                    done criteria, limit, place
+     *                                                                                    (`agentSpaceId`) and permissions
+     * @return TaskScheduleCreateMcpResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     */
+    public function createRecurringSchedule(RecurringTaskScheduleCreateRequestDto $recurringTaskScheduleCreateRequestDto): TaskScheduleCreateMcpResponseDto
+    {
+        return $this->getScheduleTools()->createRecurringTaskSchedule(
+            $recurringTaskScheduleCreateRequestDto,
+            $this->getSchedulesService(),
+            $this->buildProvenanceOfSettingsCall()
+        );
+    }
+
+    /**
+     * Creates a ONE-TIME scheduled task of the signed-in account from a settings screen; saved as a draft of its order
+     * like {@see self::createRecurringSchedule()}.
+     *
+     * @param OneTimeTaskScheduleCreateRequestDto $oneTimeTaskScheduleCreateRequestDto
+     * @return TaskScheduleCreateMcpResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     */
+    public function createOneTimeSchedule(OneTimeTaskScheduleCreateRequestDto $oneTimeTaskScheduleCreateRequestDto): TaskScheduleCreateMcpResponseDto
+    {
+        return $this->getScheduleTools()->scheduleOneTimeTask(
+            $oneTimeTaskScheduleCreateRequestDto,
+            $this->getSchedulesService(),
+            $this->buildProvenanceOfSettingsCall()
+        );
+    }
+
+    /**
+     * Sets or removes the cost cap of each run of a schedule of the account ({@see AIConversationSchedule::$perRunCostCapUsd}).
+     * The cap is no part of the approved order (it only narrows what a run may spend), so it changes no approval.
+     *
+     * @param Account $account the signed-in account
+     * @param int $scheduleId
+     * @param float|null $perRunCostCapUsd the cap in US dollars; null or 0 = no cap of its own (the plan-adaptive default)
+     * @param bool $includesSchedulesOfOtherAccounts true = also a schedule of another account (see the class)
+     * @return void
+     * @throws BadRequestException for a negative cap or a schedule that can no longer be changed
+     * @throws NotFoundException
+     */
+    public function setPerRunCostCapOfSchedule(Account $account, int $scheduleId, ?float $perRunCostCapUsd, bool $includesSchedulesOfOtherAccounts = false): void
+    {
+        if ($perRunCostCapUsd !== null && $perRunCostCapUsd < 0) {
+            throw new BadRequestException('The cost cap of a run is 0 (none) or more.');
+        }
+        $schedule = $this->findScheduleOfAccount($account, $scheduleId, false, $includesSchedulesOfOtherAccounts);
+        $schedulesService = $this->getSchedulesService();
+        $schedulesService->assertScheduleMayBeEdited($schedule);
+        if ($includesSchedulesOfOtherAccounts && !$this->isListableScheduleOfAccount($schedule, $account)) {
+            $this->logAdministrationOfScheduleOfOtherAccount($schedule, $account, 'cost cap');
+        }
+        $schedule->perRunCostCapUsd = $perRunCostCapUsd !== null && $perRunCostCapUsd > 0 ? round($perRunCostCapUsd, 2) : null;
+        $schedule->updatePartialIgnoringRights('perRunCostCapUsd');
     }
 
     /**

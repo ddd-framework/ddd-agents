@@ -6,6 +6,7 @@ namespace DDD\Tests\Agents\Presentation\Api\Admin;
 
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Presentation\Api\Admin\ControlPanel\AdminAgentControlPanelTrait;
+use DDD\Presentation\Api\Admin\Mandates\AdminAgentMandatesTrait;
 use DDD\Presentation\Api\Admin\Quality\AdminAgentQualityTrait;
 use DDD\Presentation\Api\Admin\Schedules\AdminAgentSchedulesTrait;
 use DDD\Presentation\Api\Admin\SkillCatalog\AdminAgentSkillCatalogTrait;
@@ -18,7 +19,7 @@ use ReflectionMethod;
 use ReflectionNamedType;
 
 /**
- * The admin endpoint traits of the control panel, the skill catalog, the schedules and the quality view answer no
+ * The admin endpoint traits of the control panel, the skill catalog, the schedules, the mandates and the quality view answer no
  * account until the application says who may: every route of a controller that mounts a trait without overriding its
  * access hook refuses, before anything is read.
  */
@@ -44,7 +45,16 @@ class AdminAgentOversightTraitsRefuseByDefaultTest extends IntegrationTestCase
                 new class {
                     use AdminAgentSchedulesTrait;
                 },
-                ['/list', '/{scheduleId}/runs', '/{scheduleId}/pause', '/{scheduleId}/resume', '/{scheduleId}/runNow', '/{scheduleId}/update', '/{scheduleId}'],
+                [
+                    '/list', '/{scheduleId}/runs', '/{scheduleId}/pause', '/{scheduleId}/resume', '/{scheduleId}/runNow', '/{scheduleId}/update',
+                    '/create', '/{scheduleId}/draft', '/{scheduleId}/draftOrder', '/{scheduleId}/approve', '/{scheduleId}',
+                ],
+            ],
+            'mandates' => [
+                new class {
+                    use AdminAgentMandatesTrait;
+                },
+                ['/list', '/{mandateId}/revoke'],
             ],
             'quality' => [
                 new class {

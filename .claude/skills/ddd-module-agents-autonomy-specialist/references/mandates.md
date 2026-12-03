@@ -154,6 +154,86 @@ running schedule at its next gated call. Nothing re-checks a mandate when a sche
 revoke speaks of a fire-time re-validation that has no code. A worker of the host that acts outward without the agent
 loop must ask `findActiveMandateFor()` itself.
 
+## Approved orders of schedules
+
+A schedule created from now on is **managed** (`AIConversationSchedule::$requiresApprovedOrder`, set for good by its
+first approval): it runs only under an approved **order** — the owner's approval of exactly this task and of what its
+runs may do without asking. The rows live in the same table, scope `AgentMandate::SCOPE_SCHEDULE` (stored only, never
+offered by `grantMandate`):
+
+| Row | Fields |
+|---|---|
+| order row | `actionClass` `ACTION_SCHEDULED_ORDER`, `scheduleId` (FK, cascade), `draftHash` (what the screen showed), `approvedContentHash` (the schedule's hashed fields at approval), `grantSource` (`GRANT_SOURCE_OWNER_CLICK`, `GRANT_SOURCE_CONSOLE_INSTALL`, `GRANT_SOURCE_DIALOGUE_CHECK`), `grantedByAccountId` |
+| permission row | `actionClass` one of `SCHEDULE_ONLY_ACTION_CLASSES` (`ACTION_CONNECTION_FILE_WRITE`, `ACTION_CONNECTION_MAIL_SEND`, `ACTION_CONNECTION_CHAT_POST`), `orderMandateId` (the order row; indexed, no foreign key), `agentConnectionId` (FK, set null), `constraints` (typed JSON: `ConnectionFileWriteMandateConstraints`, `ConnectionMailSendMandateConstraints`, `ConnectionChatPostMandateConstraints`) |
+
+Lifecycle, all in `AgentScheduleApprovalsService`:
+
+- **Draft.** Creating or changing a schedule writes a draft (`writeDraft()`: the order row and one PROPOSED row per
+  permission; a new draft replaces a waiting one) and the schedule waits in `PENDING_APPROVAL`. The task tools take the
+  permissions as `permissions` (`ScheduleOrderPermissionProposal`: `MAIL_SEND` with recipients, `FILE_WRITE` with a
+  folder — never a drive root —, `CHAT_POST` with channels) and show the widget `ScheduleOrderApproval`.
+- **Approval.** `approveDraft(scheduleId, draftHash, signedInAccount)`: only the schedule's owner (`ForbiddenException`
+  otherwise, the session's account — never one another account acts as); a compare-and-set on the draft hash inside one
+  transaction (`commitApproval()`), so an old widget never approves a draft its owner did not see
+  (`ScheduleOrderApprovalOutcome::REFUSAL_DRAFT_CHANGED`, with the current draft). On success the rows are ACTIVE, the
+  previous order SUPERSEDED, the schedule managed and ACTIVE (a PAUSED one stays PAUSED; a task that starts on approval
+  gets its moment now). A console installer records the owner's go with `grantOrderByConsole()`.
+- **Edit (rule 4).** `onScheduleEdited()` after every persisted edit: when the hashed fields
+  (`AIConversationSchedule::buildOrderContentFields()`: task, done criteria, timing, zone, run purpose, report
+  channel — not the title or the limits) no longer hash to the order, the order ends (SUPERSEDED), its permissions are
+  proposed again and the schedule waits.
+- **Revoke.** `revokeMandate` of an order row ends the order and its permission rows (REVOKED), leaves a draft with
+  the same permissions as the way back and makes the schedule wait (`endOrderAfterRevoke()`).
+- **Delete.** A schedule with approval evidence (`hasApprovalEvidence()`: any of its rows left PROPOSED) is archived,
+  never removed; a draft without evidence goes with its schedule.
+
+**Rule 3 — never an account mandate.** `findActiveMandateFor()`, `supersedeCoveredMandates()` and
+`findMandatesForAccount()` leave the SCHEDULE rows out (`findMandatesForAccount(…, includeScheduleBoundRows: true)` for
+a screen that shows them); `isSupersededBy()` is false for them; `grantMandateFromDialogue()` refuses their classes.
+A host lookup that authorizes from the account's list (a support lookup) is safe without a change.
+
+**The gate of a run.** `AgentMandatesService::decideScheduleStep(?AgentToolCallProvenance, AgentMandateStep)` answers
+`AgentMandateStepDecision` (`OUTCOME_NOT_APPLICABLE`, `OUTCOME_LEGACY`, `OUTCOME_COVERED`, `OUTCOME_NOT_COVERED`), read
+live on every step:
+
+| Case | Outcome |
+|---|---|
+| no `scheduleId`, an eval-harness call, a closed schedule, a turn a person started in the run | NOT_APPLICABLE (the rules before) |
+| a schedule that is not managed | LEGACY (the rules before) |
+| no ACTIVE order, the run's stamped `RunSettings::$orderMandateId` is not the order in force (a replacement approval or a revoke after the spawn), the hashed fields changed | NOT_COVERED |
+| a removal (`isRemoval`), a step without a class, no permission row whose `coversScheduleStep()` holds | NOT_COVERED |
+| a permission row covers it | COVERED (`mandateId` = the row, audited on `AgentConnectionAction::$agentMandateId`) |
+
+It is asked by the connection gate before the level rule (NOT_COVERED opens an approval request even under
+SEND_BY_RULE), by the owner-consent step (NOT_COVERED = `OwnerConsentVerdict::FAILURE_NOT_COVERED_BY_ORDER`) and by the
+executor's mandate gate for a tagged tool of a run. An eval run of a schedule (`scheduleId` -1) reads the rows of its
+case through the hook `findEvalFixtureOrderRowsForStep()` (default: none → NOT_APPLICABLE).
+
+Legacy schedules (stored before, `requiresApprovedOrder` false) run as before until their owner approves a draft.
+`AgentScheduleApprovalsService::draftOrderOfLegacySchedule()` (admin route `POST /{scheduleId}/draftOrder` of
+`AdminAgentSchedulesTrait`) writes that draft for a live legacy schedule: the stored task, its timing and the
+permissions its run purpose proposes (`ScheduleRunPurpose::proposeOrderConstraints()`, default none), or those of a
+draft that already waits. It changes nothing for the schedule; the owner's `/approve` of exactly that draft makes it
+managed. A managed schedule is refused (its draft stands with the task).
+
+**Permissions of the host's own action classes.** A permission row may also carry a host class (support replies,
+ticket status …): the proposal kind `ScheduleOrderPermissionProposal::KIND_ACTION_CLASS` names it (`actionClass`, an
+optional `scope` and `scopeRecordId`), and the host lists the constraints class of each such class on its same-path
+mandate class (`AgentMandate::CONSTRAINTS_CLASSES_OF_ACTION_CLASSES`, repeat the package's three connection entries and
+add yours; `AgentMandate::findConstraintsClassOfActionClass()` reads it). The constraints class builds itself from the
+proposal (`AgentMandateConstraints::fromPermissionProposal()`, default: refused) and back
+(`toPermissionProposal()`, default: none), so the screens and the task tools show and round-trip it. Its
+`coversScheduleStep()`/`covers()` decides a step; a host that needs more facts than the tool call (the tickets of the
+write, when the run started) builds its own step in `OwnerConsentsService::buildScheduleStepForConsent()` (default:
+`AgentMandateStep::forToolCall()`). The covering row comes back on `AgentMandateStepDecision::$coveringMandate`, which
+the consent step hands to the host's `decideMandateCoverage()` — the host still decides each covered call (a covered
+class is a ceiling, not a yes). A host class gets no connection (`agentConnectionId` null): the task tools skip the
+connection check for such a proposal.
+
+**Evaluation fixture.** A host's eval runner sets the rows of an eval case (`scheduleId` -1) through
+`findEvalFixtureOrderRowsForStep()`; give them negative ids (the order -1, the permissions -2, -3, …) so nothing reads
+them as stored rows.
+
 ## The grant path
 
 `AgentMandatesService::grantMandateFromDialogue()`, used by `grantMandate` and by the per-request auto-grant:
@@ -208,9 +288,14 @@ Full class names of what a host extends or calls here: `DDD\Domain\AI\Entities\M
 - Its action classes and descriptions on its same-path `AgentMandate`.
 - `MCPToolRequiresMandate` on each tool that needs one, with shared binding keys where one intent spans tools.
 - `AgentMandateRevocationEffectsService` when a revoke must stop something.
-- A screen to list and revoke mandates, if the owner should see them outside the chat.
+- A screen to list and revoke mandates, if the owner should see them outside the chat: mount `AdminAgentMandatesTrait`
+  (list with kinds, bounds, binding, last use; revoke) next to `AdminAgentSchedulesTrait` (create, draft, approve) —
+  `ddd-module-agents-specialist`, admin-views reference.
 
 ## Traps
+
+- Reading the SCHEDULE rows as account mandates: a host's own query over the table must exclude
+  `scopeType = SCHEDULE` itself (the service's lookups do).
 
 - A tool tagged with an action class the host did not declare: the grant refuses the class.
 - Expecting a scheduled run to ride the owner's one-instruction grant: it never does — and its gated call closes that

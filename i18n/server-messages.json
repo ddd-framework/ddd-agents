@@ -1,0 +1,83 @@
+{
+    "generatedBy": "ddd-server-messages build — keys generated from src/, hints written by hand and kept",
+    "format": 1,
+    "package": "mgamadeus/ddd-agents",
+    "scanDirectories": [
+        "src/Domain/AI/Entities/Conversations/Agent/Decisions/OwnerConsent/StepTexts"
+    ],
+    "excludedFiles": [],
+    "keys": [
+        {
+            "key": "IGNORED: #%issueGroupId% in %environment% never alerts again",
+            "text": "IGNORED: #%issueGroupId% in %environment% never alerts again",
+            "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): consequence line when an error group of the system's issue log is set to IGNORED: that group never raises an alert again. Keep IGNORED as the status code, %placeholders% stay.",
+            "origins": [
+                "OwnerConsentStepTexts"
+            ]
+        },
+        {
+            "key": "OPEN: #%issueGroupId% in %environment% alerts again on its next event",
+            "text": "OPEN: #%issueGroupId% in %environment% alerts again on its next event",
+            "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): consequence line when an error group of the system's issue log is opened again: its next event raises an alert. Keep OPEN as the status code, %placeholders% stay.",
+            "origins": [
+                "OwnerConsentStepTexts"
+            ]
+        },
+        {
+            "key": "RESOLVED: a new event of #%issueGroupId% in %environment% reopens it and alerts again",
+            "text": "RESOLVED: a new event of #%issueGroupId% in %environment% reopens it and alerts again",
+            "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): consequence line when an error group of the system's issue log is set to RESOLVED: a new event reopens it and alerts again. Keep RESOLVED as the status code, %placeholders% stay.",
+            "origins": [
+                "OwnerConsentStepTexts"
+            ]
+        },
+        {
+            "key": "afterwards %audience% can open and download the files",
+            "text": "afterwards %audience% can open and download the files",
+            "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): consequence line of copying files into a shared drive space; %audience% names who reads that space (e.g. the admin team). %placeholders% stay.",
+            "origins": [
+                "OwnerConsentStepTexts"
+            ]
+        },
+        {
+            "key": "afterwards the people of that space can open and download the files",
+            "text": "afterwards the people of that space can open and download the files",
+            "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): consequence line of copying files into a shared drive space whose readers are not described: its people can open and download the files.",
+            "origins": [
+                "OwnerConsentStepTexts"
+            ]
+        },
+        {
+            "key": "copy %sourcePaths% into %targetPath% (%spaceTitle%)",
+            "text": "copy %sourcePaths% into %targetPath% (%spaceTitle%)",
+            "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): target line: the agent copies the listed files into a folder of a shared drive space (space title in brackets). %placeholders% (paths, titles) stay.",
+            "origins": [
+                "OwnerConsentStepTexts"
+            ]
+        },
+        {
+            "key": "run %toolName% with %arguments%",
+            "text": "run %toolName% with %arguments%",
+            "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): target line of a write the agent wants to run after it read text written by third parties (e-mails, web pages): the tool's technical name and its arguments as JSON, both stay as they are.",
+            "origins": [
+                "OwnerConsentStepTexts"
+            ]
+        },
+        {
+            "key": "set issue group #%issueGroupId% in %environment% to %status%",
+            "text": "set issue group #%issueGroupId% in %environment% to %status%",
+            "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): target line: the agent changes the status of an error group of the system's issue log (environment like production, status code like RESOLVED). %placeholders% stay.",
+            "origins": [
+                "OwnerConsentStepTexts"
+            ]
+        },
+        {
+            "key": "the agent read text written by third parties in this turn (%readToolNames%); the step runs only because the owner asked for it",
+            "text": "the agent read text written by third parties in this turn (%readToolNames%); the step runs only because the owner asked for it",
+            "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): consequence line of a write after the agent read text written by third parties (tool names in brackets stay): the step runs only because the owner asked for it.",
+            "origins": [
+                "OwnerConsentStepTexts"
+            ]
+        }
+    ]
+}

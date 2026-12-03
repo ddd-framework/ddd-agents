@@ -34,6 +34,11 @@ class SchedulesServiceWithOwnSkipWordsDouble extends AIConversationSchedulesServ
     /** @var int[] The schedules the command asked to spawn a run for, in order */
     public array $spawnedScheduleIds = [];
 
+    public function expirePendingDraftsPastTheirMoment(int $limit = self::DUE_SCHEDULES_BATCH_LIMIT): int
+    {
+        return 0;
+    }
+
     public function findDueScheduleIds(int $limit = self::DUE_SCHEDULES_BATCH_LIMIT): array
     {
         return array_slice(array_keys($this->dueSchedulesById), 0, $limit);

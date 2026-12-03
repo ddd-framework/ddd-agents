@@ -8,6 +8,7 @@ use DDD\Domain\AI\Services\Conversations\Agent\AIConversationDelegationNotificat
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationDelegationBatchesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Domain\AI\Services\Voice\AgentVoiceCallsService;
 use DDD\Symfony\Commands\Agents\AgentReapStuckConversationsCommand;
 use RuntimeException;
@@ -65,6 +66,17 @@ class AgentReapStuckConversationsProbeCommand extends AgentReapStuckConversation
     protected function getPurposeNamesClosedWithoutAnOwnerTurn(): array
     {
         return $this->purposeNamesClosedWithoutAnOwnerTurn;
+    }
+
+    protected function getAgentStepConfirmationsService(): AgentStepConfirmationsService
+    {
+        // no database in the probe: the step sweep finds nothing to expire
+        return new class extends AgentStepConfirmationsService {
+            public function sweepSteps(): array
+            {
+                return [0, 0];
+            }
+        };
     }
 
     protected function getAIConversationsService(): AIConversationsService

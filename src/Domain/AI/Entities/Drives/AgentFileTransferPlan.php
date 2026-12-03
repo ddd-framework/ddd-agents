@@ -8,7 +8,7 @@ use DDD\Domain\Base\Entities\ValueObject;
 
 /**
  * A planned transfer ({@see \DDD\Domain\AI\Services\Drives\AgentFileTransfersService}): the target, every file as a
- * part (folders expanded with their structure), and what was refused while planning.
+ * part (folders expanded with their structure, empty folders as `emptyFolderPaths`), and what was refused while planning.
  */
 class AgentFileTransferPlan extends ValueObject
 {
@@ -21,6 +21,12 @@ class AgentFileTransferPlan extends ValueObject
 
     /** @var int Folders expanded into their files */
     public int $expandedFolderCount = 0;
+
+    /**
+     * @var string[] Target folder paths (inside the target mount) of the source's EMPTY folders, in the order planned:
+     * made as folders, since no file part would make them
+     */
+    public array $emptyFolderPaths = [];
 
     /**
      * @var bool The target's store runs the whole plan through its own gate ({@see \DDD\Domain\AI\Services\Drives\AgentDriveTransferTarget}):

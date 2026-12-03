@@ -60,17 +60,34 @@ class OwnerConsentRequest extends ValueObject
     public ?int $shownContentMessageIndex = null;
 
     /**
-     * The request for one step from free lines — the replay command's entry (the probe corpus). The tools build theirs
-     * from what they loaded through their package's own factory (a method of the application's tool package,
-     * outside the AI core).
+     * @var OwnerConsentLine|null The target line as a text key for the owner's screen (the step-confirmation widget);
+     *     null = the tool passed a free line, the screen shows {@see $targetLine} as it is
      */
-    public static function forAction(string $toolName, string $actionKind, string $targetLine, string $consequenceLine, string $targetKey): static
-    {
+    public ?OwnerConsentLine $targetText = null;
+
+    /** @var OwnerConsentLine|null The consequence line as a text key for the owner's screen; null = a free line */
+    public ?OwnerConsentLine $consequenceText = null;
+
+    /**
+     * The request for one step — the replay command's entry (the probe corpus). The tools build theirs from what they
+     * loaded through their package's own factory (a method of the application's tool package, outside the AI core).
+     * A line is a free English line or an {@see OwnerConsentLine} (a text key with its values): the decision model reads
+     * the English line either way; the owner's screen translates a text key into the owner's language.
+     */
+    public static function forAction(
+        string $toolName,
+        string $actionKind,
+        string|OwnerConsentLine $targetLine,
+        string|OwnerConsentLine $consequenceLine,
+        string $targetKey
+    ): static {
         $request = new static();
         $request->toolName = $toolName;
         $request->actionKind = $actionKind;
-        $request->targetLine = $targetLine;
-        $request->consequenceLine = $consequenceLine;
+        $request->targetLine = $targetLine instanceof OwnerConsentLine ? $targetLine->render() : $targetLine;
+        $request->consequenceLine = $consequenceLine instanceof OwnerConsentLine ? $consequenceLine->render() : $consequenceLine;
+        $request->targetText = $targetLine instanceof OwnerConsentLine ? $targetLine : null;
+        $request->consequenceText = $consequenceLine instanceof OwnerConsentLine ? $consequenceLine : null;
         $request->targetKey = $targetKey;
         $request->applyOwnerConsentSettings(OwnerConsentSettings::current());
         return $request;

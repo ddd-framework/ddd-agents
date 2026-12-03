@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace DDD\Presentation\Mcp\Client\Agents;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentLine;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\StepTexts\OwnerConsentStepTexts;
 use DDD\Domain\AI\Entities\Conversations\Widgets\DriveFilesConversationWidget;
 use DDD\Domain\AI\Entities\Documents\AgentDocumentSettings;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFileContent;
@@ -217,19 +219,23 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
      * Finds files and folders in every drive of the conversation at once: the own drive, the mounted spaces and the
      * connected external drives (Google Drive: name and content). Each hit is a workspace path and a reference, under
      * the line that names its place (drive, connection, account). Filters work without words: `in` (a mount or a
-     * folder of one), `kinds`, `changedSince`. One call is enough to act: a folder hit shows its first level, a single
-     * file hit its first page, and the answer names the next calls with the references. It says when more exist
-     * (`continuation`) and when there are none: then do not search again with the same words.
+     * folder of one; `drivespaces` alone = every place; the own drive also as `drivespaces/<its title>`), `kinds`,
+     * `changedSince`; kinds without words list every such file there (`{"kinds": ["FILE"]}` = all files). `*.json`
+     * in the query searches by extension (several: `*.pdf *.docx`; with words: `Angebot *.pdf`). One call is enough
+     * to act: a folder hit shows its first level, a single file hit its first page, and the answer names the next
+     * calls with the references. It says when more exist (`continuation`) and when there are none: then do not
+     * search again with the same words.
      *
      * @example {"query": "Rahmenvertrag"}
      * @example {"query": "Kündigungsfrist", "in": "drivespaces/vertrieb"}
+     * @example {"query": "*.json", "in": "drivespaces/Admin-Team"}
      * @example {"in": "drivespaces/library/Testdaten", "kinds": ["SPREADSHEET"]}
      * @example {"query": "Angebot", "kinds": ["GOOGLE_DOC"], "changedSince": "2026-11-01"}
      */
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolParallelSafe('reads of the drive stores and the connected drives')]
-    #[MCPToolSummary('Finds files in every drive at once (own drive, mounted spaces, connected Google Drives: name and content); filters in, kinds, changedSince.')]
+    #[MCPToolSummary('Finds files in every drive at once (own drive, mounted spaces, connected Google Drives: name and content); `*.json` searches by extension; filters in, kinds (alone: lists all such files), changedSince.')]
     public function findFiles(
         AgentDriveFilesFindRequestDto $requestDto,
         AgentDriveStoresService $agentDriveStoresService,
@@ -294,12 +300,17 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
                 $placeNote = sprintf('Searched in %s (named in the words).', $inArgument);
             }
         }
+        if (trim(str_replace('\\', '/', $inArgument), '/') === AgentDriveMount::MOUNTED_SPACES_FOLDER) {
+            // `drivespaces` alone: every place listFiles {"path": "drivespaces"} shows, the same as no `in`
+            $inArgument = '';
+            $placeNote = 'drivespaces: searched every mounted place (the own drive included).';
+        }
         if ($inArgument !== '') {
             $inPath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $inArgument);
             $inMount = $inPath->agentDriveMount;
             $agentDriveFindRequest->pathInMount = $inPath->reference ?? $inPath->pathInMount;
         }
-        if ($agentDriveFindRequest->query === '' && !$agentDriveFindRequest->hasFilters()) {
+        if ($agentDriveFindRequest->query === '' && !$agentDriveFindRequest->hasFilters() && $inMount === null && $placeNote === null) {
             throw new BadRequestException('findFiles needs words (`query`) or a filter (`in`, `kinds`, `changedSince`, `changedUntil`, `minSizeBytes`, `maxSizeBytes`, `tags`).');
         }
         $agentDriveFindAnswer = $agentDriveFindService->findAcrossMounts(
@@ -326,10 +337,10 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
 
     /**
      * Copies files AND folders into a folder of a drive space on the server, a folder with its whole structure
-     * (`Reports/2026/a.pdf` lands in `<to>/Reports/2026/a.pdf`): no byte passes the workspace. Sources are paths or
+     * (`Reports/2026/a.pdf` lands in `<to>/Reports/2026/a.pdf`, empty folders too): no byte passes the workspace. Sources are paths or
      * references of any place (`drive/<id>`, `images/901`). One yes covers the whole copy where the target asks for one
      * (ask once, naming the target space and who sees it); a read-only target refuses, a file that must not lie in the
-     * target is refused with the reason, and the answer counts what was copied and refused. At most 50 files per call.
+     * target is refused with the reason, and the answer counts what was copied and refused. At most 50 files and empty folders per call.
      *
      * @example {"paths": ["drivespaces/library/Vorlagen"], "to": "projects/offer"}
      * @example {"paths": ["reports/Assignments.xlsx", "images/901"], "to": "drivespaces/team-docs/Reports"}
@@ -367,11 +378,19 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
                 $ownerConsentReservation = $ownerConsentsService->requireOwnerConsentForStep($callProvenance, $this->buildConsentRequest($agentFileTransferPlan->findSourcePaths(), $targetPath, 'copyFiles'));
             }
         }
-        $agentDriveSaveResult = !$agentFileTransferPlan->parts->isEmpty()
+        if (!$agentFileTransferPlan->isGatedTarget && $targetMount->getEffectiveWriteMode() === AgentDriveMount::MODE_WRITE_WITH_CONSENT && $agentFileTransferPlan->parts->isEmpty()) {
+            // empty folders alone never pass the owner's yes: named as left out
+            foreach ($agentFileTransferPlan->emptyFolderPaths as $emptyFolderPath) {
+                $agentFileTransferPlan->refusedLines[] = $emptyFolderPath . '/: an empty folder alone is not copied into a place that needs the owner\'s yes';
+            }
+            $agentFileTransferPlan->emptyFolderPaths = [];
+        }
+        $hasPlannedEntries = !$agentFileTransferPlan->parts->isEmpty() || $agentFileTransferPlan->emptyFolderPaths !== [];
+        $agentDriveSaveResult = $hasPlannedEntries
             ? $agentFileTransfersService->executeTransfer($agentDriveStoresService, $callProvenance, $agentFileTransferPlan)
             : null;
         $agentDriveSaveResult ??= new \DDD\Domain\AI\Entities\Drives\AgentDriveSaveResult();
-        if ($agentFileTransferPlan->parts->isEmpty()) {
+        if (!$hasPlannedEntries) {
             $agentDriveSaveResult->refusedLines = $agentFileTransferPlan->refusedLines;
         }
         if ($ownerConsentReservation !== null) {
@@ -809,7 +828,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
                 unset($words[$wordIndex]);
                 $agentDriveFindPlace = new AgentDriveFindPlace();
                 $agentDriveFindPlace->query = implode(' ', $words);
-                $agentDriveFindPlace->inArgument = rtrim($matchingMounts->first()->getPathPrefix(), '/');
+                $agentDriveFindPlace->inArgument = static::buildPlaceArgument($matchingMounts->first());
                 return $agentDriveFindPlace;
             }
         }
@@ -860,7 +879,23 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         return $lines;
     }
 
-    /** The mounted spaces (not the own drive) a word names: their mount name or the last part of their title, without case */
+    /**
+     * The `in` of a mount: `drivespaces/<mount name>`, for the own drive `drivespaces/<last part of its title>` (which
+     * {@see AgentDriveStoresService::resolveDrivePath()} resolves to the own drive)
+     */
+    public static function buildPlaceArgument(AgentDriveMount $agentDriveMount): string
+    {
+        if (!$agentDriveMount->isOwnDrive) {
+            return rtrim($agentDriveMount->getPathPrefix(), '/');
+        }
+        $titleParts = explode(' · ', $agentDriveMount->title);
+        return AgentDriveMount::MOUNTED_SPACES_FOLDER . '/' . trim((string)end($titleParts));
+    }
+
+    /**
+     * The places a word names: a mounted space by its mount name or the last part of its title, the own drive by its
+     * title (`Admin-Team`); without case
+     */
     public static function findMountsNamedBy(string $word, AgentDriveMounts $agentDriveMounts): AgentDriveMounts
     {
         $placeWord = mb_strtolower(trim($word, " \t.,;:!?\"'„“/"));
@@ -869,7 +904,14 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             return $matchingMounts;
         }
         foreach ($agentDriveMounts->getElements() as $agentDriveMount) {
-            if ($agentDriveMount->isOwnDrive || $agentDriveMount->mountName === '') {
+            if ($agentDriveMount->isOwnDrive) {
+                // a title holding a slash cannot stand in a path
+                if (!str_contains($agentDriveMount->title, '/') && AgentDriveStoresService::isTitleOfMount($agentDriveMount, $placeWord)) {
+                    $matchingMounts->add($agentDriveMount);
+                }
+                continue;
+            }
+            if ($agentDriveMount->mountName === '') {
                 continue;
             }
             $titleParts = explode(' · ', $agentDriveMount->title);
@@ -890,7 +932,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $mountPaths = [];
         $placeLines = [];
         foreach (static::findMountsNamedBy($query, $agentDriveMounts)->getElements() as $agentDriveMount) {
-            $mountPath = rtrim($agentDriveMount->getPathPrefix(), '/');
+            $mountPath = static::buildPlaceArgument($agentDriveMount);
             $mountPaths[] = $mountPath;
             $agentDrivePlaceLine = $agentDrivePlaceLines?->findByMountPath($mountPath);
             if ($agentDrivePlaceLine !== null) {
@@ -1034,15 +1076,14 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         }
         sort($sourceWorkspacePaths);
         $targetMount = $targetPath->agentDriveMount;
-        $targetLine = sprintf(
-            'copy %s into %s (%s)',
-            implode(', ', $sourceWorkspacePaths),
-            $targetPath->getWorkspacePath(),
-            $targetMount?->title ?? ''
-        );
+        $targetLine = OwnerConsentLine::of(OwnerConsentStepTexts::COPY_FILES_TARGET_LINE_MESSAGE, [
+            'sourcePaths' => implode(', ', $sourceWorkspacePaths),
+            'targetPath' => $targetPath->getWorkspacePath(),
+            'spaceTitle' => $targetMount?->title ?? '',
+        ]);
         $consequenceLine = $targetMount?->audienceDescription !== null
-            ? 'afterwards ' . $targetMount->audienceDescription . ' can open and download the files'
-            : 'afterwards the people of that space can open and download the files';
+            ? OwnerConsentLine::of(OwnerConsentStepTexts::COPY_FILES_AUDIENCE_CONSEQUENCE_LINE_MESSAGE, ['audience' => $targetMount->audienceDescription])
+            : OwnerConsentLine::of(OwnerConsentStepTexts::COPY_FILES_CONSEQUENCE_LINE_MESSAGE);
         return OwnerConsentRequest::forAction(
             $toolName,
             self::CONSENT_ACTION_KIND,

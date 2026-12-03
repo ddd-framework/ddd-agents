@@ -24,6 +24,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\DelegateTool;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlocks;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ToolOnlyWidgetBlockRemoval;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetDelivery;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetOrigin;
@@ -3052,6 +3053,30 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
+     * Removes from the MODEL's own text every block of a widget only a tool writes
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidget::IS_WRITTEN_BY_TOOLS_ONLY}): a tool's row
+     * and every other row are left as they are.
+     */
+    public function removeToolOnlyWidgetBlocksFromModelText(AIConversationMessage $message): void
+    {
+        $messageText = $message->message ?? null;
+        if (!is_string($messageText) || $messageText === '' || ($message->authorType ?? null) === AIConversationMessage::AUTHOR_TOOL
+            || ($message->messageType ?? null) !== AIConversationMessage::MESSAGE_TEXT
+            || ($message->role ?? null) !== AIConversationMessage::ROLE_ASSISTANT
+        ) {
+            return;
+        }
+        $widgetBlocks = WidgetBlocks::fromMarkdown($messageText);
+        if ($widgetBlocks->count() === 0) {
+            return;
+        }
+        $textWithoutToolOnlyBlocks = $widgetBlocks->buildMarkdownWithBlocksReplaced(new ToolOnlyWidgetBlockRemoval());
+        if ($textWithoutToolOnlyBlocks !== $messageText) {
+            $message->message = trim($textWithoutToolOnlyBlocks);
+        }
+    }
+
+    /**
      * Persist a fully-built message of a conversation under the run that writes it (the body of the
      * loop's former `persistMessage`): ONE claim-fenced write when the conversation is persisted (the index lock, the
      * conversation row locked with the claim check, the row, the delegate-status merge, the capability-chain re-encode of
@@ -3072,6 +3097,8 @@ class AIConversationMessagesService extends EntitiesService
         // (AIConversationMessagesService::bindLoadedMessagesToConversation); a lazily hydrated copy would carry a stale
         // runToken (the claim guard skipped) and no loaded messages (the capability chain bypassed)
         $conversation = isset($message->aiConversation) ? $message->aiConversation : null;
+        // a widget only a tool writes (an order approval) never comes from the model's own text
+        $this->removeToolOnlyWidgetBlocksFromModelText($message);
         // the `$from` bindings of a ComposedView block are resolved right before the row is written
         $this->composedViewBindingResolutionService()->resolveBindingsOfRowBeforePersist($message);
         // Per-tool-call persist timing: the breakdown of THIS persist, stamped phase by phase (complete as far as it

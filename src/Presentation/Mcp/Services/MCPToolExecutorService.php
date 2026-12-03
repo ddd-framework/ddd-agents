@@ -29,8 +29,13 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolRequiresMandate;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolContentTrust;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolFetchesModelChosenUrl;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolRequiresOwnerConfirmation;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolAllowedInManagedRun;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolWritesAgentMemoryOnly;
+use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsBaseMCPPackage;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentLine;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentReservation;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\StepTexts\OwnerConsentStepTexts;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\MCPPackages\MCPExposedFilterProperties;
@@ -46,6 +51,7 @@ use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Domain\AI\Entities\Mandates\AgentMandateGrantArguments;
 use DDD\Domain\AI\Services\Mandates\AgentMandatesService;
+use DDD\Domain\AI\Entities\Mandates\AgentMandateStep;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResult;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolResponsePlatformNoteProvider;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultUntrustedSegments;
@@ -903,6 +909,14 @@ class MCPToolExecutorService extends Service
                     return $mandateRefusal;
                 }
 
+                // THE ORDER OF A MANAGED SCHEDULE for a write without a gate of its own: an owner-absent run under an
+                // approved order runs no WRITE or DELETE that no permission of the order can cover
+                // (#[MCPToolAllowedInManagedRun] names the internal writes a run needs)
+                $managedRunRefusal = $this->refuseUngatedWriteInManagedRun($toolName, $reflection, $method, $serverProvidedInput);
+                if ($managedRunRefusal !== null) {
+                    return $managedRunRefusal;
+                }
+
                 // THE WRITE AFTER AN UNTRUSTED READ: once the current turn read content the platform does not vouch for
                 // ({@see MCPToolContentTrust}), a WRITE or DELETE waits for the owner's consent (or is refused, per
                 // `AI.untrustedContent.writeAfterUntrustedRead`, off by default), and a fetch of a model-built URL is refused
@@ -918,6 +932,10 @@ class MCPToolExecutorService extends Service
                 // a missing consent comes back as OwnerConsentMissingException → the gate refusal in the catch below.
                 // A standing mandate of the attribute's `coveredByMandateActionClass` covers that step.
                 $this->passOwnerConsentCoveringMandateActionClass($method, $serverProvidedInput);
+                if ($serverProvidedInput instanceof AgentToolCallProvenance) {
+                    // the package of the call: a step held for the owner's click is run later through the same package
+                    $serverProvidedInput->toolPackageClass = $packageClass;
+                }
 
                 // Prefer Symfony DI to create the package (so constructor DI works), fallback to plain instantiation.
                 $package = $this->resolveFromContainer($packageClass) ?? $reflection->newInstance();
@@ -1385,6 +1403,84 @@ class MCPToolExecutorService extends Service
     }
 
     /**
+     * THE ORDER OF A MANAGED SCHEDULE for a write without a gate of its own. In an owner-absent run of a schedule under
+     * an approved order the order decides every step: a tool with {@see MCPToolRequiresMandate} through the mandate
+     * gate, a tool with {@see MCPToolRequiresOwnerConfirmation} through its consent step, a write of a connected
+     * service ({@see AgentConnectionsBaseMCPPackage}) through the order's connection rows. A WRITE or DELETE without any
+     * of these would run unchecked, so it is refused here, unless it is an internal write the run needs
+     * ({@see MCPToolAllowedInManagedRun}, with its reason) or changes only the agent's memory
+     * ({@see MCPToolWritesAgentMemoryOnly}); READ and WORKSPACE tools pass, a tool without a declared effect counts as a
+     * write. A legacy schedule, a run a person wrote into, a call outside a schedule, the eval harness's own calls and
+     * the owner's click on a stored step keep the rules they had
+     * ({@see \DDD\Domain\AI\Entities\Mandates\AgentMandateStepDecision::keepsTheRulesBeforeOrders()}).
+     *
+     * @param string $toolName
+     * @param ReflectionClass $packageReflection The package class the tool is bound on
+     * @param ReflectionMethod $method
+     * @param MCPServerProvidedInput|null $serverProvidedInput
+     * @return MCPToolResponse|null null = the call goes on
+     */
+    protected function refuseUngatedWriteInManagedRun(
+        string $toolName,
+        ReflectionClass $packageReflection,
+        ReflectionMethod $method,
+        ?MCPServerProvidedInput $serverProvidedInput
+    ): ?MCPToolResponse {
+        if (!$serverProvidedInput instanceof AgentToolCallProvenance || $serverProvidedInput->scheduleId === null || $serverProvidedInput->isEvalHarnessCall) {
+            return null;
+        }
+        // the owner's click on the stored step (AgentStepConfirmationsService): the owner approved exactly this call
+        if ($serverProvidedInput->stepConfirmationId !== null && $serverProvidedInput->isDirectCallWithoutAgent) {
+            return null;
+        }
+        if (!static::isUngatedWriteForManagedRun($packageReflection, $method)) {
+            return null;
+        }
+        // a step no class can cover: under an approved order it is never covered, outside one the rules stay
+        $scheduleStepDecision = $this->getAgentMandatesService()->decideScheduleStep(
+            $serverProvidedInput,
+            AgentMandateStep::forToolCall(null, $toolName, $serverProvidedInput->toolArguments ?? [])
+        );
+        if ($scheduleStepDecision->keepsTheRulesBeforeOrders()) {
+            return null;
+        }
+        return MCPToolResponse::finalRefusal(
+            "NOT DONE — tool '{$toolName}' changes data, and no permission of the approved order of this scheduled task can cover it "
+            . '(the tool has no gate the order decides). Do not retry it in this run: report that a person must decide about this step.'
+        );
+    }
+
+    /** The service that decides a step of a scheduled run (a test hands in its double). */
+    protected function getAgentMandatesService(): AgentMandatesService
+    {
+        /** @var AgentMandatesService $agentMandatesService */
+        $agentMandatesService = DDDService::instance()->getService(AgentMandatesService::class);
+        return $agentMandatesService;
+    }
+
+    /**
+     * Whether a tool is a write that no gate of an approved order decides ({@see refuseUngatedWriteInManagedRun()}):
+     * a WRITE or DELETE (or a tool without a declared effect) without a mandate gate, a consent step, a connection
+     * step, the allowance for managed runs or the memory-only mark.
+     */
+    public static function isUngatedWriteForManagedRun(ReflectionClass $packageReflection, ReflectionMethod $method): bool
+    {
+        $effectAttributes = $method->getAttributes(MCPToolEffect::class);
+        $toolEffect = $effectAttributes !== [] ? $effectAttributes[0]->newInstance() : null;
+        if ($toolEffect instanceof MCPToolEffect && !in_array($toolEffect->effect, [MCPToolEffect::WRITE, MCPToolEffect::DELETE], true)) {
+            return false;
+        }
+        foreach ([MCPToolRequiresMandate::class, MCPToolRequiresOwnerConfirmation::class, MCPToolAllowedInManagedRun::class, MCPToolWritesAgentMemoryOnly::class] as $gateAttributeClass) {
+            if ($method->getAttributes($gateAttributeClass) !== []) {
+                return false;
+            }
+        }
+        // every write of a connected service runs through AgentConnectionOperationsService, whose schedule gate the
+        // order's connection rows decide
+        return !$packageReflection->isSubclassOf(AgentConnectionsBaseMCPPackage::class);
+    }
+
+    /**
      * THE MANDATE GATE: a tool
      * marked `#[MCPToolRequiresMandate(actionClass)]` executes in the AGENT LOOP only when an ACTIVE, time-valid
      * {@see AgentMandate} covers (account, target space, action class): a mandate bound to the space the call targets
@@ -1433,6 +1529,10 @@ class MCPToolExecutorService extends Service
         if (!$serverProvidedInput instanceof AgentToolCallProvenance || $serverProvidedInput->isEvalHarnessCall) {
             return null;
         }
+        // the owner's click on the stored step (AgentStepConfirmationsService): the owner approved exactly this call
+        if ($serverProvidedInput->stepConfirmationId !== null && $serverProvidedInput->isDirectCallWithoutAgent) {
+            return null;
+        }
         /** @var MCPToolRequiresMandate $mandateAttribute */
         $mandateAttribute = $mandateAttributes[0]->newInstance();
         $actionClass = $mandateAttribute->actionClass;
@@ -1452,6 +1552,23 @@ class MCPToolExecutorService extends Service
         }
         /** @var AgentMandatesService $agentMandatesService */
         $agentMandatesService = DDDService::instance()->getService(AgentMandatesService::class);
+        // an owner-absent run of a managed schedule: its approved order decides — covered passes, anything else is
+        // refused (no fallback to the account's mandates); a legacy schedule and every other call keep the rules below
+        if (($serverProvidedInput->scheduleId ?? null) !== null) {
+            $scheduleStepDecision = $agentMandatesService->decideScheduleStep(
+                $serverProvidedInput,
+                AgentMandateStep::forToolCall($actionClass, $toolName, $serverProvidedInput->toolArguments ?? [])
+            );
+            if ($scheduleStepDecision->isCovered()) {
+                return null;
+            }
+            if ($scheduleStepDecision->isNotCovered()) {
+                return MCPToolResponse::finalRefusal(
+                    "NOT DONE — tool '{$toolName}' ({$actionClass}) is not covered by the approved order of this scheduled task ("
+                    . ($scheduleStepDecision->reason ?? 'outside its permissions') . '). Do not retry it in this run: report that a person must decide about this step.'
+                );
+            }
+        }
         // with a target space: its own mandates and the account-wide ones; without: the account-wide ones only
         $activeAgentMandate = $agentMandatesService->findActiveMandateFor((int)$authAccountId, $targetAgentSpace, $actionClass);
         // The platform checks the customer's consent itself — the model never has to obtain a
@@ -1764,9 +1881,13 @@ class MCPToolExecutorService extends Service
         $ownerConsentRequest = OwnerConsentRequest::forAction(
             $toolName,
             'WRITE_AFTER_UNTRUSTED_READ',
-            'run ' . $toolName . ' with ' . mb_substr($argumentsJson, 0, static::UNTRUSTED_READ_CONSENT_ARGUMENTS_CHARS),
-            'the agent read text written by third parties in this turn (' . implode(', ', $untrustedReadToolNames)
-                . '); the step runs only because the owner asked for it',
+            OwnerConsentLine::of(OwnerConsentStepTexts::WRITE_AFTER_UNTRUSTED_READ_TARGET_LINE_MESSAGE, [
+                'toolName' => $toolName,
+                'arguments' => mb_substr($argumentsJson, 0, static::UNTRUSTED_READ_CONSENT_ARGUMENTS_CHARS),
+            ]),
+            OwnerConsentLine::of(OwnerConsentStepTexts::WRITE_AFTER_UNTRUSTED_READ_CONSEQUENCE_LINE_MESSAGE, [
+                'readToolNames' => implode(', ', $untrustedReadToolNames),
+            ]),
             $toolName . ':' . md5($argumentsJson)
         );
         $ownerConsentReservation = $this->getOwnerConsentsService()->reserveOwnerConsentForStep($serverProvidedInput, $ownerConsentRequest);

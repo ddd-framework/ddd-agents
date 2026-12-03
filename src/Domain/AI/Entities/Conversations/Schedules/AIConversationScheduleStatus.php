@@ -14,6 +14,13 @@ class AIConversationScheduleStatus
     /** Fires on its cron occurrences ({@see AIConversationSchedule::$nextRunAt} is the queried anchor). */
     public const string ACTIVE = 'ACTIVE';
 
+    /**
+     * A managed schedule ({@see AIConversationSchedule::$requiresApprovedOrder}) whose order waits for the owner's
+     * approval: stored, never fires. Editable, cancellable, deletable; a one-time draft whose moment passed expires
+     * instead of firing late. Leaves by APPROVE (→ ACTIVE).
+     */
+    public const string PENDING_APPROVAL = 'PENDING_APPROVAL';
+
     /** Temporarily stopped by user/admin — keeps its state; RESUME recomputes nextRunAt and returns to ACTIVE. */
     public const string PAUSED = 'PAUSED';
 

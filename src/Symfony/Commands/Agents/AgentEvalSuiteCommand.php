@@ -30,6 +30,7 @@ use DDD\Domain\AI\Services\AIModelsService;
 use DDD\Domain\AI\Services\Eval\AgentEvalResultFilesService;
 use DDD\Domain\AI\Services\Eval\AgentEvalSuitePlanService;
 use DDD\Domain\AI\Services\Eval\AgentEvalSuiteRunsService;
+use DDD\Domain\AI\Services\Eval\AgentEvalRunnerService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Symfony\Commands\Agents\Eval\AgentEvalSuiteRetriedCase;
 use DDD\Symfony\Commands\Agents\Eval\AgentEvalSuiteRunningCase;
@@ -662,6 +663,12 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     {
         $agentEvalResultFilesService = $this->getResultFilesService();
         $agentEvalSuiteTask = $agentEvalSuiteRunningCase->task;
+        // a child that did not end on its own (killed at its ceiling, stopped, crashed) skipped its case's clean-up
+        if ($agentEvalSuiteRunningCase->workspaceKey !== null && ($timedOut || $agentEvalSuiteRunningCase->process->getExitCode() !== 0)) {
+            /** @var AgentEvalRunnerService $agentEvalRunnerService */
+            $agentEvalRunnerService = DDDService::instance()->getService(AgentEvalRunnerService::class);
+            $agentEvalRunnerService->cleanUpWorkspaceOfEndedChild($agentEvalSuiteRunningCase->workspaceKey, $this->getProgressReporter());
+        }
         $agentEvalCaseRow = $agentEvalResultFilesService->findCaseRowOfChildResultFile($agentEvalSuiteRunningCase->resultFile)
             ?? AgentEvalCaseRow::buildFailedWithError([], $this->describeMissingResult($agentEvalSuiteRunningCase, $timedOut));
         $agentEvalCaseRow->removeEmptyError();
@@ -811,10 +818,22 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     protected function startCase(InputInterface $input, AgentEvalSuiteRunState $agentEvalSuiteRunState, AgentEvalSuiteTask $agentEvalSuiteTask): void
     {
         $resultFile = $this->getResultFilesService()->prepareChildResultFileOfSuiteTask($agentEvalSuiteRunState->suiteDirectory, $agentEvalSuiteTask);
-        $process = new Process($this->buildProcessArguments($agentEvalSuiteTask, $input, $resultFile, $agentEvalSuiteRunState->arms), DDDService::instance()->getRootDir());
+        $processArguments = $this->buildProcessArguments($agentEvalSuiteTask, $input, $resultFile, $agentEvalSuiteRunState->arms);
+        // a tools case runs in its own eval workspace: the key's run token comes from here, so a child killed at its
+        // ceiling or on a stop can be cleaned up after it (collectRow())
+        $workspaceRunToken = $agentEvalSuiteTask->kind === AgentEvalSuiteTask::KIND_TOOLS_CASE ? AgentEvalRunnerService::buildWorkspaceRunToken() : null;
+        if ($workspaceRunToken !== null) {
+            $processArguments[] = '--workspace-token=' . $workspaceRunToken;
+        }
+        $process = new Process($processArguments, DDDService::instance()->getRootDir());
         $process->setTimeout((float)$agentEvalSuiteTask->timeoutSeconds);
         $process->start();
         $agentEvalSuiteRunningCase = AgentEvalSuiteRunningCase::forStartedProcess($agentEvalSuiteTask, $process, microtime(true), $resultFile);
+        if ($workspaceRunToken !== null) {
+            /** @var AgentEvalRunnerService $agentEvalRunnerService */
+            $agentEvalRunnerService = DDDService::instance()->getService(AgentEvalRunnerService::class);
+            $agentEvalSuiteRunningCase->workspaceKey = $agentEvalRunnerService->buildWorkspaceKeyOfCase($agentEvalSuiteTask->caseId, null, $workspaceRunToken);
+        }
         $agentEvalSuiteRunState->runningCases->add($agentEvalSuiteRunningCase);
         $agentEvalSuiteRunState->queue->removeTask($agentEvalSuiteTask);
         $agentEvalSuiteRunState->recordStart(microtime(true));

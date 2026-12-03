@@ -32,6 +32,11 @@ use InvalidArgumentException;
  *   {@see MANUAL_FIRE_MINIMUM_INTERVAL_SECONDS}; start now (the first firing of a row created to run at once): ACTIVE,
  *   not expired, one-time with its moment due, never ran;
  * - expire: ACTIVE only, past its ttl or its maximum firings (a paused or final row never expires);
+ * - approved orders: APPROVE takes a PENDING_APPROVAL row to ACTIVE (a PAUSED or ACTIVE row keeps its status; a
+ *   one-time draft whose moment passed or a row past its ttl is refused); REQUIRE_APPROVAL takes an ACTIVE row to
+ *   PENDING_APPROVAL (a PAUSED row stays PAUSED); PENDING_APPROVAL is live (edited, cancelled, deleted) and expires
+ *   (a one-time draft whose moment passed, a row past its ttl) — it never fires; a managed row without an ACTIVE
+ *   order does not resume; a row that ever had an approved order is archived, never removed;
  * - EXPIRED, DONE and the state sweep's statuses are reached through the service's status transitions only; the
  *   sweep closes a platform-paused one-time row whose moment passed as EXPIRED instead of re-arming it.
  *
@@ -80,6 +85,12 @@ class AIConversationScheduleTransition extends ValueObject
 
     /** @var string The single execution of a one-time row terminated → DONE. */
     public const string OPERATION_DONE_AFTER_ONE_TIME_RUN = 'DONE_AFTER_ONE_TIME_RUN';
+
+    /** @var string The owner approves the draft of the schedule's order: PENDING_APPROVAL → ACTIVE. */
+    public const string OPERATION_APPROVE = 'APPROVE';
+
+    /** @var string The order of a managed schedule ended (a change, a revoke): ACTIVE → PENDING_APPROVAL. */
+    public const string OPERATION_REQUIRE_APPROVAL = 'REQUIRE_APPROVAL';
 
     /** @var string The platform's transition for the scope's automation state (the four-row table). */
     public const string OPERATION_STATE_SWEEP = 'STATE_SWEEP';
@@ -135,11 +146,14 @@ class AIConversationScheduleTransition extends ValueObject
     /** @var string The state sweep leaves the row exactly as it is. */
     public const string REFUSAL_STATE_SWEEP_LEAVES_ROW = 'STATE_SWEEP_LEAVES_ROW';
 
+    /** @var string A resume of a managed schedule that has no ACTIVE approved order: it waits for an approval instead. */
+    public const string REFUSAL_NO_APPROVED_ORDER = 'NO_APPROVED_ORDER';
+
     /** @var int The floor between two firings of the same schedule when one is fired by hand ("Jetzt ausführen", the admin fire-now). */
     public const int MANUAL_FIRE_MINIMUM_INTERVAL_SECONDS = 3600;
 
     /** @var string[] The live statuses — a schedule is edited or cancelled only in these; every other status is final. Run-now and start-now need ACTIVE. */
-    public const array LIVE_STATUSES = [AIConversationScheduleStatus::ACTIVE, AIConversationScheduleStatus::PAUSED];
+    public const array LIVE_STATUSES = [AIConversationScheduleStatus::ACTIVE, AIConversationScheduleStatus::PAUSED, AIConversationScheduleStatus::PENDING_APPROVAL];
 
     /** @var string One of the OPERATION_* constants. */
     public string $operation = self::OPERATION_PAUSE;
@@ -200,6 +214,8 @@ class AIConversationScheduleTransition extends ValueObject
             self::OPERATION_DONE_BY_CRITERIA => $transition->decideDoneByCriteria($schedule),
             self::OPERATION_DONE_AFTER_ONE_TIME_RUN => $transition->decideDoneAfterOneTimeRun($schedule),
             self::OPERATION_STATE_SWEEP => $transition->decideStateSweep($schedule, $eligibility, $now),
+            self::OPERATION_APPROVE => $transition->decideApprove($schedule, $now),
+            self::OPERATION_REQUIRE_APPROVAL => $transition->decideRequireApproval($schedule),
             default => throw new InvalidArgumentException("Unknown schedule operation '{$operation}'."),
         };
         return $transition;
@@ -264,6 +280,11 @@ class AIConversationScheduleTransition extends ValueObject
             $this->allowTo(AIConversationScheduleStatus::EXPIRED);
             return;
         }
+        if ($schedule->isManagedByApprovedOrder() && $schedule->hasActiveApprovedOrder === false) {
+            // a managed schedule fires only under an approved order: a resume would arm a row that never fires
+            $this->refuseFor(self::REFUSAL_NO_APPROVED_ORDER);
+            return;
+        }
         if ($eligibility !== null && !$eligibility->isEligible()) {
             $this->refuseFor(self::REFUSAL_SCOPE_NOT_ELIGIBLE);
             return;
@@ -288,6 +309,12 @@ class AIConversationScheduleTransition extends ValueObject
      */
     protected function decideDelete(AIConversationSchedule $schedule): void
     {
+        if ($schedule->hasOrderApprovalEvidence === true) {
+            // an approved order is evidence: the schedule and its mandates stay, archived — also before its first run
+            $this->deleteAction = AIConversationSchedule::DELETE_ACTION_ARCHIVE;
+            $this->allowTo($schedule->status === AIConversationScheduleStatus::ARCHIVED ? null : AIConversationScheduleStatus::ARCHIVED);
+            return;
+        }
         if ($schedule->iterationsUsed === 0) {
             $this->deleteAction = AIConversationSchedule::DELETE_ACTION_HARD_DELETE;
             $this->allowTo(null);
@@ -423,6 +450,19 @@ class AIConversationScheduleTransition extends ValueObject
      */
     protected function decideExpiry(AIConversationSchedule $schedule, DateTime $now): void
     {
+        if ($schedule->isPendingApproval()) {
+            // a draft never fires late: a one-time draft whose moment passed (one that starts on approval has no
+            // moment of its own) or a draft past its ttl closes as EXPIRED
+            $startsOnApproval = isset($schedule->runSettings) && $schedule->runSettings->startsOnApproval === true;
+            if (($schedule->isOneTime() && !$startsOnApproval && $schedule->oneTimeAt->getTimestamp() <= $now->getTimestamp())
+                || $schedule->isExpired($now)
+            ) {
+                $this->allowTo(AIConversationScheduleStatus::EXPIRED);
+                return;
+            }
+            $this->refuseFor(self::REFUSAL_NOT_EXPIRED);
+            return;
+        }
         if (!$schedule->isActive()) {
             $this->refuseFor(self::REFUSAL_STATUS);
             return;
@@ -463,6 +503,49 @@ class AIConversationScheduleTransition extends ValueObject
     }
 
     /**
+     * The owner approves the draft of the order: a PENDING_APPROVAL row becomes ACTIVE (its fire anchor armed from now);
+     * an ACTIVE row (a legacy schedule, a replacement of a running order) and a PAUSED row keep their status. Refused: a
+     * final row, a one-time draft whose moment passed (it would fire late; one that starts on approval has no moment),
+     * a row past its ttl or its runs.
+     */
+    protected function decideApprove(AIConversationSchedule $schedule, DateTime $now): void
+    {
+        if (!self::isLive($schedule)) {
+            $this->refuseFor(self::REFUSAL_STATUS);
+            return;
+        }
+        $startsOnApproval = isset($schedule->runSettings) && $schedule->runSettings->startsOnApproval === true;
+        if ($schedule->isOneTime() && !$startsOnApproval && $schedule->iterationsUsed === 0 && $schedule->oneTimeAt->getTimestamp() <= $now->getTimestamp()) {
+            $this->refuseFor(self::REFUSAL_ONE_TIME_MOMENT_PASSED);
+            return;
+        }
+        if ($schedule->isExpired($now)) {
+            $this->refuseFor(self::REFUSAL_EXPIRED);
+            return;
+        }
+        if ($schedule->isPendingApproval()) {
+            $this->allowTo(AIConversationScheduleStatus::ACTIVE);
+            $this->reArmsFireAnchor = true;
+            return;
+        }
+        $this->allowTo(null);
+    }
+
+    /**
+     * The order of a managed schedule ended (a change by anyone but the owner's form, a revoke of the order): an
+     * ACTIVE row waits for a new approval (PENDING_APPROVAL), a PAUSED or PENDING_APPROVAL row keeps its status (the
+     * owner's pause stands; the resume is refused until an order is approved). A final row stays final.
+     */
+    protected function decideRequireApproval(AIConversationSchedule $schedule): void
+    {
+        if (!self::isLive($schedule)) {
+            $this->refuseFor(self::REFUSAL_STATUS);
+            return;
+        }
+        $this->allowTo($schedule->isActive() ? AIConversationScheduleStatus::PENDING_APPROVAL : null);
+    }
+
+    /**
      * THE four-row rule table of the state sweep:
      *
      *   ACTIVE          + ENDED / ERASED      → CANCELLED, reason          (terminal; the agent space is gone)
@@ -495,6 +578,15 @@ class AIConversationScheduleTransition extends ValueObject
             }
             return;
         }
+        if ($schedule->isPendingApproval()) {
+            // a draft of an ended or erased scope can never be approved into a run: it closes like an ACTIVE row
+            if ($eligibility->isEnded() || $eligibility->isErased()) {
+                $this->allowTo(AIConversationScheduleStatus::CANCELLED);
+                $this->stateReason = $terminalReason;
+                $this->appliesOnlyWhenTheApplicationRefuses = true;
+            }
+            return;
+        }
         if ($schedule->status !== AIConversationScheduleStatus::PAUSED) {
             return;
         }
@@ -509,6 +601,12 @@ class AIConversationScheduleTransition extends ValueObject
                 // The resume rule: a one-time row whose moment passed is never re-armed onto it — it would fire
                 // late. Closed as EXPIRED, reason cleared; left PAUSED it would stay a sweep candidate forever.
                 $this->allowTo(AIConversationScheduleStatus::EXPIRED);
+                $this->stateReason = null;
+                return;
+            }
+            if ($schedule->isManagedByApprovedOrder() && $schedule->hasActiveApprovedOrder === false) {
+                // a managed row whose order ended while the platform held it: it waits for an approval, never fires
+                $this->allowTo(AIConversationScheduleStatus::PENDING_APPROVAL);
                 $this->stateReason = null;
                 return;
             }

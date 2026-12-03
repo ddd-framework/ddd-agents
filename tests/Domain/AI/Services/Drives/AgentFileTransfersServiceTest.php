@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Drives\AgentDriveFiles;
 use DDD\Domain\AI\Entities\Drives\AgentDriveListing;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
 use DDD\Domain\AI\Entities\Drives\AgentDrivePath;
+use DDD\Domain\AI\Services\Drives\AgentDriveFolderTarget;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Domain\AI\Services\Drives\AgentFileTransfersService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
@@ -18,8 +19,9 @@ use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
  * The transfer primitive behind copyFiles (R1): a folder with subfolders keeps its structure in the target (today's
- * copyFiles copies files only, flat), files and folders mix in one call, the inline cap refuses the whole plan
- * before anything is written, and a read-only target refuses.
+ * copyFiles copies files only, flat), files and folders mix in one call, empty folders are made by a store that makes
+ * folders (named as left out by one that does not), the inline cap refuses the whole plan before anything is written,
+ * and a read-only target refuses.
  */
 class AgentFileTransfersServiceTest extends UnitTestCase
 {
@@ -78,6 +80,66 @@ class AgentFileTransfersServiceTest extends UnitTestCase
             'reports/Plan.md -> offer/Plan.md',
         ], $this->agentDriveStore->savedLines, 'three store calls for three folders, the files below their own subfolder');
         self::assertSame('Copied 4 file(s) into offer, 1 folder(s) with their structure.', AgentFileTransfersService::buildSummaryLine($agentFileTransferPlan, $agentDriveSaveResult));
+    }
+
+    public function testEmptyFoldersAreMadeByAStoreThatMakesFolders(): void
+    {
+        $folderStore = new class () extends InMemoryAgentDriveStore implements AgentDriveFolderTarget {
+            /** @var string[] */
+            public array $madeFolders = [];
+
+            public function listDriveFiles(AgentToolCallProvenance $callProvenance, AgentDrivePath $agentDrivePath, ?string $cursor, int $limit): AgentDriveListing
+            {
+                $agentDriveListing = new AgentDriveListing();
+                $agentDriveListing->agentDriveMount = $agentDrivePath->agentDriveMount;
+                $agentDriveListing->path = $agentDrivePath->getWorkspacePath();
+                $agentDriveListing->agentDriveFiles = new AgentDriveFiles();
+                foreach ($this->referencesByPath as $path => $reference) {
+                    if (dirname($path) === $agentDriveListing->path) {
+                        $agentDriveFile = $this->buildFile($path, $reference);
+                        $agentDriveListing->agentDriveFiles->add($agentDriveFile);
+                    }
+                }
+                return $agentDriveListing;
+            }
+
+            public function ensureDriveFolder(AgentToolCallProvenance $callProvenance, AgentDriveMount $targetMount, string $folderPath): string
+            {
+                $this->madeFolders[] = $folderPath;
+                return $targetMount->getPathPrefix() . $folderPath;
+            }
+        };
+        $folderStore->referencesByPath = [
+            'drivespaces/library/Vorlagen' => 'drive/10',
+            'drivespaces/library/Vorlagen/Deck.pptx' => 'drive/11',
+            'drivespaces/library/Vorlagen/Leer' => 'drive/15',
+            'drivespaces/library/Vorlagen/Außen' => 'drive/16',
+            'drivespaces/library/Vorlagen/Außen/Innen' => 'drive/17',
+            'drivespaces/library/Archiv' => 'drive/20',
+        ];
+        $folderStore->folderPaths = ['drivespaces/library/Vorlagen', 'drivespaces/library/Vorlagen/Leer', 'drivespaces/library/Vorlagen/Außen', 'drivespaces/library/Vorlagen/Außen/Innen', 'drivespaces/library/Archiv'];
+        $agentDriveStoresService = new AgentDriveStoresService();
+        $agentDriveStoresService->setAgentDriveStores([$folderStore]);
+        $agentFileTransfersService = new AgentFileTransfersService();
+        $callProvenance = AgentToolCallProvenance::forEvalHarness(null);
+        $agentDriveMounts = $agentDriveStoresService->findMountsOfCall($callProvenance);
+
+        $agentFileTransferPlan = $agentFileTransfersService->planTransfer($agentDriveStoresService, $callProvenance, $agentDriveMounts, ['drivespaces/library/Vorlagen', 'drivespaces/library/Archiv'], 'offer');
+        self::assertSame(['offer/Vorlagen/Leer', 'offer/Vorlagen/Außen/Innen', 'offer/Archiv'], $agentFileTransferPlan->emptyFolderPaths, 'only the folders no file part makes; a selected empty folder too');
+        $agentDriveSaveResult = $agentFileTransfersService->executeTransfer($agentDriveStoresService, $callProvenance, $agentFileTransferPlan);
+        self::assertSame(['offer/Vorlagen/Leer', 'offer/Vorlagen/Außen/Innen', 'offer/Archiv'], $folderStore->madeFolders);
+        self::assertSame(['offer/Vorlagen/Leer', 'offer/Vorlagen/Außen/Innen', 'offer/Archiv'], $agentDriveSaveResult->createdFolderPaths);
+        self::assertSame([], $agentDriveSaveResult->refusedLines);
+        self::assertSame('Copied 1 file(s) into offer, 2 folder(s) with their structure, 3 empty folder(s) made.', AgentFileTransfersService::buildSummaryLine($agentFileTransferPlan, $agentDriveSaveResult));
+
+        // a store that makes no folders: the empty folders are named as left out, the files are copied
+        $this->agentDriveStore->referencesByPath['drivespaces/library/Vorlagen/Leer'] = 'drive/15';
+        $this->agentDriveStore->folderPaths[] = 'drivespaces/library/Vorlagen/Leer';
+        $plainPlan = $agentFileTransfersService->planTransfer($this->agentDriveStoresService, $callProvenance, $this->agentDriveStoresService->findMountsOfCall($callProvenance), ['drivespaces/library/Vorlagen'], 'offer');
+        $plainResult = $agentFileTransfersService->executeTransfer($this->agentDriveStoresService, $callProvenance, $plainPlan);
+        self::assertSame([], $plainResult->createdFolderPaths);
+        self::assertSame(['offer/Vorlagen/Leer/: an empty folder; this drive makes folders only with a file in them'], $plainResult->refusedLines);
+        self::assertCount(3, $this->agentDriveStore->savedLines);
     }
 
     public function testAboveTheInlineCapNothingIsWritten(): void

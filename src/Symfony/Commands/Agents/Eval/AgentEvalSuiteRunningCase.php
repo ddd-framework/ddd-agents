@@ -34,6 +34,15 @@ class AgentEvalSuiteRunningCase extends ValueObject
     public string $resultFile = '';
 
     /**
+     * @var string|null The eval workspace key the child runs its case in (its run token given by the parent): the parent
+     * removes the workspace when the child ended without its own clean-up; null = not known
+     */
+    public ?string $workspaceKey = null;
+
+    /** @var bool The child keeps its workspace (`--keepWorkspace`): the parent removes nothing */
+    public bool $keepsWorkspace = false;
+
+    /**
      * The running case of `$agentEvalSuiteTask`, its child process `$process` started at `$startedAtMicrotime`.
      */
     public static function forStartedProcess(AgentEvalSuiteTask $agentEvalSuiteTask, Process $process, float $startedAtMicrotime, string $resultFile): static

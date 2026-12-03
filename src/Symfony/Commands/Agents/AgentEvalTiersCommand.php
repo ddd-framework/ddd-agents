@@ -133,10 +133,10 @@ class AgentEvalTiersCommand extends AgentEvalConsoleCommand
     protected function runCaseUnderTier(AgentEvalCase $agentEvalCase, AgentEvalTiersResult $agentEvalTiersResult, ?int $fallbackAgentSpaceId): void
     {
         $caseId = (string)($agentEvalCase->getApplicationValue('id') ?? '');
+        $agentEvalRunOptions = AgentEvalRunOptions::forArms();
         try {
             $startedAtMicrotime = microtime(true);
             $runCase = $this->buildRunCaseOfFixtureCase($agentEvalCase);
-            $agentEvalRunOptions = AgentEvalRunOptions::forArms();
             $agentEvalRunOptions->aiModelName = $agentEvalTiersResult->modelName;
             $agentEvalRunOptions->progressReporter = $this->getProgressReporter();
             $agentEvalRunnerService = $this->getAgentEvalRunnerService();
@@ -158,6 +158,9 @@ class AgentEvalTiersCommand extends AgentEvalConsoleCommand
         } catch (Throwable $throwable) {
             $agentEvalTiersResult->countFailedCase($caseId . ' (error: ' . $throwable->getMessage() . ')');
             return;
+        } finally {
+            // what the case's conversation left and its own workspace (e.g. the drive's scratch space), also after an error
+            $this->getAgentEvalRunnerService()->tearDownResidueOfRun($agentEvalRunOptions);
         }
         if ($passed) {
             $agentEvalTiersResult->countPassedCase();
