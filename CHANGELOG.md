@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.2
 
 - **Added (web, `./admin`): tab "Worked records" in `AgentConversationDetailScreen`** (`WorkedRecordsPanel`): every
   record a writing call of the conversation changed or held, with kind, the describer's name and link, changed/held
