@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.1
 
 - **Added: the owner's schedule form chooses the run purpose.** `AdminAgentSchedulesTrait`: `POST /create` and
   `POST /{scheduleId}/update` take `purposeName` (`AdminAgentScheduleCreatePostRequestDto::$purposeName`,
