@@ -67,6 +67,7 @@ and checks its tree there; `EntityMentionConversationWidget` validates its id).
 | `READS_WIDGET_SELF_HYDRATION_KEY` | false | the field line the model is taught names the space key as a field |
 | `PROPOSES_IDENTITY_OR_CLASS` | false | the owner's next words may reject what the widget proposes |
 | `EMBEDDABLE`, `EMBEDDED_SIZE_CLASS` | false, `regular` | the widget may sit in a `ComposedView` slot as a `Widget` node, in a slot of at least that size class |
+| `IS_WRITTEN_BY_TOOLS_ONLY` | false | only a tool or the platform writes it, from stored rows (an approval with a button): a block of this type in the MODEL's own text is removed before the row is stored (`ToolOnlyWidgetBlockRemoval`, the replacement `AIConversationMessagesService::persistMessageUnderRun()` passes to `WidgetBlocks::buildMarkdownWithBlocksReplaced()`), so the model can never show a button over content it wrote itself |
 | `EMAIL_RENDERABLE` | false | the host's report mail captures it as an image (`ConversationWidgetClasses::getEmailRenderableWidgetTypes()` is the one list) |
 
 Two behaviours are static methods a class overrides only when it needs to:
@@ -140,6 +141,8 @@ package's embeddable entry of that type when it adds the part.
 | `SuggestedActions` | `SuggestedActionsConversationWidget` | suggested next owner messages; read as a leaf attribute, a fence of it renders nothing |
 | `ImageGallery` | `ImageGalleryConversationWidget` | pictures of any file source by reference (`images/901`, `drive/812`, at most 12, letters A–L), inline or on the canvas, selection none / one / many; answerable (`readAnswer()` → `ImageGalleryPick`, a letter counts only under the reference the gallery shows); pick sentences pinned by `image-gallery-widget-contract.json`; the web reads pictures only through the host's `FilePreviewSource` |
 | `AttachedFiles` | `AttachedFilesConversationWidget` | the files the owner attached to a message, by reference; written by the owner's composer (`buildAttachedFilesComposerWidget()`, the host uploads), never by the agent |
+| `ScheduleOrderApproval` | `ScheduleOrderApprovalConversationWidget` | the approval of a scheduled task's order (`scheduleId`, `draftHash`); written by the task tools only (`IS_WRITTEN_BY_TOOLS_ONLY`); the screen reads `GET …/schedules/{scheduleId}/draft` and approves with the hash it was given (approve, change, discard) — `ddd-module-agents-autonomy-specialist` › mandates |
+| `OwnerStepConfirmation` | `OwnerStepConfirmationConversationWidget` | the owner's click on ONE stored step (`stepConfirmationId`, `contentHash`); written by a tool's consent step only (`IS_WRITTEN_BY_TOOLS_ONLY`); the screen reads `GET …/{aiConversationId}/stepConfirmations/{id}` and runs or discards it — `ddd-module-agents-decisions-and-guards-specialist` › owner-consent |
 
 `QuickReplies` and `MultiChoice` share the abstract `OwnerQuestionConversationWidget` and carry no wire name of their
 own there.
@@ -165,7 +168,9 @@ the generated widget parts (`config/app/AI/agentModelInputOptions.php`, context 
 
 ## The frontend half
 
-The package's web half is not released yet; its Composer release ships no frontend code. The frontend that renders
-blocks must register a component under exactly the class's `WIDGET_TYPE`, parse the payload the class's
-`getWidgetFields()` writes, and send back reactions in the shapes of the interaction-contracts reference. The web half
-gets its own skill when it is released.
+The Composer release ships no frontend code; the web half is the npm package `@mgamadeus/ddd-agents` (its
+`web/README.md`). The frontend that renders blocks must register a component under exactly the class's `WIDGET_TYPE`,
+parse the payload the class's `getWidgetFields()` writes, and send back reactions in the shapes of the
+interaction-contracts reference. The npm package ships no component for `ScheduleOrderApproval` and
+`OwnerStepConfirmation`: a host that turns the approved orders or the click on a step on renders them itself (their
+routes: `ddd-module-agents-specialist` › host-duties, section 11).

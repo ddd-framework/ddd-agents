@@ -55,7 +55,7 @@ previous run's outcome line and continues from it.
   rhythm is a NEW schedule beside the existing ones.
 - **What is set up → `getTaskSchedules`**: id, one-time or recurring, status, next firing and task — the id source
   for changing, pausing, resuming and deleting. Only ACTIVE schedules still fire; PAUSED ones wait for
-  `resumeTaskSchedule`; DONE / CANCELLED / EXPIRED are history. Narrow with `filters`; the header states how many
+  `resumeTaskSchedule`; PENDING_APPROVAL ones wait for the owner's approval; DONE / CANCELLED / EXPIRED are history. Narrow with `filters`; the header states how many
   match. Recurring or one-time is a filter on `oneTimeAt`: `oneTimeAt eq null` = recurring tasks, `oneTimeAt ne null`
   = one-time tasks.
 - **What ran → `getTaskRuns`**: the executions across ALL schedules, archived ones included. A period is a filter on
@@ -73,10 +73,20 @@ previous run's outcome line and continues from it.
   re-schedule or just acknowledge: list, find it, delete it (never ran → gone; recurring that ran → archived, its runs
   stay readable; one-time that ran → stays as history — say so).
 
+## The owner approves every new task
+
+A new task — background, one-time or recurring — and a change of its mission, timing or permissions is stored as a
+draft and shown to the owner as an approval (the tool writes it; never write it yourself). It runs only once the owner
+approves it there. Say in ONE sentence what it will do and that it starts once approved; never claim it runs already,
+never ask for a yes in your text. A run's outward steps need a permission of the approved task: pass `permissions` with
+exactly what the runs must do without asking (`MAIL_SEND` to the named addresses, `FILE_WRITE` into one folder,
+`CHAT_POST` into named channels, each through one connection from `listConnections`). Any other outward step of a run
+waits for a person. A task that only reports needs none.
+
 ## Working rules
 
 - After creating or changing a task, confirm in ONE short sentence WHAT runs and WHEN (repeat the resolved time from
-  the tool response).
+  the tool response) — and, when the tool says so, that it waits for the owner's approval.
 - After a delete, confirm the outcome the tool reports.
 - Name ONLY schedules, runs and times from the CURRENT tool result — never from memory of earlier turns. Runs happen
   in the background: read again when the owner asks again.

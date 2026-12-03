@@ -16,7 +16,7 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
- * The owner's click on one step (plan agent-approvals/01, section 7): the stored step is identified by a hash over the
+ * The owner's click on one step: the stored step is identified by a hash over the
  * tool and its arguments that does not depend on the order of their keys; only an open step that has not expired runs;
  * the model reads that nothing happened yet and the step waits for the click; the widget carries only the step and its
  * hash and is written by tools only.

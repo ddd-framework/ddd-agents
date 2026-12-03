@@ -14,7 +14,7 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
- * The transitions of the approved orders (plan agent-approvals/01, section 1): the status PENDING_APPROVAL is live
+ * The transitions of the approved orders: the status PENDING_APPROVAL is live
  * (edited, cancelled, deleted, expired) and never fires; APPROVE takes it to ACTIVE; REQUIRE_APPROVAL takes an ACTIVE row
  * back to it; a managed row without an order does not resume and is not re-armed by the sweep; a row with an approved
  * order is archived, never removed. Legacy rows (not managed) answer as before.

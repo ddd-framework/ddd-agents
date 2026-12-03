@@ -150,7 +150,9 @@ the task, timing, zone or permissions ends the order in force and leaves a draft
 `PENDING_APPROVAL`), a change of the title or the cost cap alone does not.
 
 **The approval.** `GET /{scheduleId}/draft` answers the `ScheduleOrderDraft` (what the order says, `draftHash`,
-`permissions`, `activeOrderApprovedAt`, `isApprovable`); `POST /{scheduleId}/approve` takes the `draftHash` the owner
+`permissions` — each a `ScheduleOrderDraftPermission`: the stored row's `mandateId`, `actionClass`, `description` in
+the owner's terms, `agentConnectionId`, `containsExternalRecipients` as a warning; rendered from the stored rows, never
+from model text —, `activeOrderApprovedAt`, `isApprovable`); `POST /{scheduleId}/approve` takes the `draftHash` the owner
 looked at and answers `approved`, or `refusalReason` `DRAFT_CHANGED` (the draft changed since: show the new one first),
 `NO_DRAFT` or `STATUS`. Only the owner of the schedule approves. A screen pins the hash of the draft it shows and sends
 that one — never the newest it can read. A task from before the approved orders (legacy, not managed) has no draft:
@@ -164,7 +166,8 @@ mounts `AgentConversationStepConfirmationsTrait` (`GET /{aiConversationId}/stepC
 ## Mandates
 
 `AdminAgentMandatesTrait` lists the signed-in account's mandates — its standing mandates and the approved orders of its
-schedules with their permissions — as `AgentMandateListItem`s through `AgentMandateAdministrationService`: the mandate,
+schedules with their permissions — as `AgentMandateListItem`s (the set `AgentMandateListItems`, `{"elements": […]}` on
+the wire) through `AgentMandateAdministrationService`: the mandate,
 its kind (`ORDER`, `PERMISSION`, `STANDING`), the action class and the bounds in words, the permission as
 `ScheduleOrderPermissionProposal` (for a screen that words it itself), the grant source, the schedule (label, status),
 the connection (name, provider), who granted it, when a connection step last used it (`lastUsedAt`, from the DONE

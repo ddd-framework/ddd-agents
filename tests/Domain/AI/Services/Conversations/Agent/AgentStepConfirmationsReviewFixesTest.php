@@ -20,7 +20,7 @@ use ReflectionProperty;
 use RuntimeException;
 
 /**
- * The owner's click on a stored step after the review of stages 4–5: a newer step replaces an open one only for the
+ * The owner's click on a stored step: a newer step replaces an open one only for the
  * same target; the click runs the step only while the tool still describes it as the owner saw it; the run belongs to
  * the conversation and the tool call that asked; a run that stops without a result fails after a timeout; a failure
  * in our code reaches the owner as a plain sentence and goes on to the error handling; nullable fields stay unset.

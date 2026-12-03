@@ -151,7 +151,8 @@ mandate by the platform. The gate does not read the initiator type: an owner-abs
 A deferred order ("do it tonight at eight") needs a TIME_WINDOW mandate granted while the owner is present, in the
 same turn that creates the schedule. Every gated call of a scheduled run passes the live gate, so a revoke stops a
 running schedule at its next gated call. Nothing re-checks a mandate when a schedule fires — the docblock of the
-revoke speaks of a fire-time re-validation that has no code. A worker of the host that acts outward without the agent
+revoke speaks of a fire-time re-validation that has no code. A managed schedule (created from approved orders on) runs
+under its approved order instead, checked at the spawn and on every step (next section). A worker of the host that acts outward without the agent
 loop must ask `findActiveMandateFor()` itself.
 
 ## Approved orders of schedules
@@ -182,8 +183,17 @@ Lifecycle, all in `AgentScheduleApprovalsService`:
   (`AIConversationSchedule::buildOrderContentFields()`: task, done criteria, timing, zone, run purpose, report
   channel — not the title or the limits) no longer hash to the order, the order ends (SUPERSEDED), its permissions are
   proposed again and the schedule waits.
-- **Revoke.** `revokeMandate` of an order row ends the order and its permission rows (REVOKED), leaves a draft with
-  the same permissions as the way back and makes the schedule wait (`endOrderAfterRevoke()`).
+- **Revoke.** `AgentMandatesService::revokeMandate()` revokes a SCHEDULE row only while it is ACTIVE: a draft row
+  (PROPOSED) or an ended one is refused with a `BadRequestException`, so a revoked draft never leaves a permission
+  behind. A revoked order row ends the order and its permission rows (REVOKED); `endOrderAfterRevoke()` then leaves a
+  draft with the same permissions as the way back and makes the schedule wait (`PENDING_APPROVAL`) — only when no other
+  ACTIVE order of the schedule is in force. A revoked permission row leaves the order in force; the step it covered is
+  NOT_COVERED from then on.
+- **Close.** Every final status of a managed schedule (ARCHIVED, CANCELLED, EXPIRED, DONE — written by
+  `AIConversationSchedulesService::transitionStatus()` or `transitionStatusForAutomationState()`, the archive of
+  `deleteScheduleFollowingArchivePolicy()` included) calls `endOrderOfClosedSchedule()`: the order in force and its
+  permissions end as EXPIRED, a waiting draft is removed. A step of a run still in progress under a closed schedule is
+  NOT_COVERED (also for an order a closing before this rule left ACTIVE).
 - **Delete.** A schedule with approval evidence (`hasApprovalEvidence()`: any of its rows left PROPOSED) is archived,
   never removed; a draft without evidence goes with its schedule.
 
@@ -229,6 +239,27 @@ write, when the run started) builds its own step in `OwnerConsentsService::build
 the consent step hands to the host's `decideMandateCoverage()` — the host still decides each covered call (a covered
 class is a ceiling, not a yes). A host class gets no connection (`agentConnectionId` null): the task tools skip the
 connection check for such a proposal.
+
+A permission of a host class may also be limited to records: `ScheduleOrderPermissionProposal::$scopeRecordIds` (the
+tickets of a test round, for example; empty = no such limit) reaches the host's constraints class beside `scope` and
+`scopeRecordId`, and its bounds read it.
+
+**Writes without a gate in a run under an order.** A run of a managed schedule that no person wrote into is decided by
+its order step by step; a WRITE or DELETE tool that carries no gate of its own (no `MCPToolRequiresMandate`, no
+`MCPToolRequiresOwnerConfirmation`, no connection step, not `MCPToolWritesAgentMemoryOnly`; a tool without a declared
+effect counts as a write) would run unchecked, so `MCPToolExecutorService::refuseUngatedWriteInManagedRun()` refuses it.
+A host marks the internal writes its runs need (the task plan, the run's own notes on a record) with
+`MCPToolAllowedInManagedRun(reason)` and checks its tools in a test with `MCPToolExecutorService::isUngatedWriteForManagedRun()`.
+A legacy schedule, a run a person wrote into, a call outside a schedule, the eval harness's calls and the owner's click
+on a stored step keep the rules before the orders (`AgentMandateStepDecision::keepsTheRulesBeforeOrders()`). The
+package's own `addGoal` / `updateGoalStatus`, the task-schedule tools, `grantMandate` / `revokeMandate` and the voice
+tools are refused in such a run.
+
+**Only the package's services write a mandate.** `DBAgentMandate` refuses every create, update and delete while the
+entity rights are on (`applyCreateRightsQuery()`, `applyUpdateRightsQuery()`, `applyDeleteRightsQuery()`); the
+services write through `AgentMandatesService::persistWithoutEntityRights()` after their own check (grant, supersede,
+revoke, the evaluation's tear-down). A host that writes mandates itself calls `persistWithoutEntityRights()`, never
+`update()`.
 
 **Evaluation fixture.** A host's eval runner sets the rows of an eval case (`scheduleId` -1) through
 `findEvalFixtureOrderRowsForStep()`; give them negative ids (the order -1, the permissions -2, -3, …) so nothing reads
@@ -296,7 +327,9 @@ Full class names of what a host extends or calls here: `DDD\Domain\AI\Entities\M
 
 - Reading the SCHEDULE rows as account mandates: a host's own query over the table must exclude
   `scopeType = SCHEDULE` itself (the service's lookups do).
-
+- Writing a mandate with `update()`: refused by the repository's rights; use `persistWithoutEntityRights()`.
+- A host write tool without a gate that a scheduled run needs: refused in a run under an approved order until it
+  carries `MCPToolAllowedInManagedRun` (or a real gate).
 - A tool tagged with an action class the host did not declare: the grant refuses the class.
 - Expecting a scheduled run to ride the owner's one-instruction grant: it never does — and its gated call closes that
   grant (see the gate chain).

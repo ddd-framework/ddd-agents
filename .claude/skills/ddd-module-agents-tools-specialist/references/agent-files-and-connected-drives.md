@@ -175,7 +175,10 @@ provider refuses that read keeps `Drive` (logged); a transport failure of that r
 root of kind shared drive with the generic name (`AgentConnectionDriveRoot::hasGenericSharedDriveName()`,
 `GENERIC_SHARED_DRIVE_NAME`) is read again in the management
 view (`resolveUnknownRootKinds()`; stored by a request that writes) and by `markLostRoots()` (the check), which also takes a name renamed at the
-provider and tells the roots-changed listeners (the drive space titles follow).
+provider and tells the roots-changed listeners (the drive space titles follow). Ownership: the item reads Google's
+`ownedByMe` into `AgentConnectionDriveItem::$isOwnedByConnectedAccount` (null in a shared drive and when the provider
+does not say); `isMyDriveRoot()` is the top folder of the account's own drive, `isFolderSharedWithConnectedAccount()` a
+folder someone else shared with it (outside any shared drive) — for a caller that names a place by kind.
 
 | Tool | Effect | Step | Refused when |
 |---|---|---|---|

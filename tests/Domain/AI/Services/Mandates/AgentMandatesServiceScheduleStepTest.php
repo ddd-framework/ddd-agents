@@ -22,8 +22,7 @@ use DDD\Tests\Agents\Support\UnitTestCase;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
- * THE gate of an owner-absent run of a managed schedule ({@see \DDD\Domain\AI\Services\Mandates\AgentMandatesService::decideScheduleStep()},
- * plan agent-approvals/01 section 4), row by row: the run's order covers exactly the steps of its permission rows;
+ * THE gate of an owner-absent run of a managed schedule ({@see \DDD\Domain\AI\Services\Mandates\AgentMandatesService::decideScheduleStep()}), row by row: the run's order covers exactly the steps of its permission rows;
  * a replacement approval, a revoke or a changed task stop the next step of a run that is already running; a removal
  * is never covered; a legacy schedule keeps the rules before the orders; a turn a person started is no step of the
  * order; the eval run of a schedule reads the rows of its case.

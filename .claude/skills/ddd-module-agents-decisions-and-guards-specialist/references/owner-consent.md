@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: what it protects · the attribute is a marker · who is gated · what the tool must call · building the request · what the call returns and stores · the decision · the use record · what the model reads · consent and standing permissions · checklist
+Contents: what it protects · the attribute is a marker · who is gated · what the tool must call · building the request · what the call returns and stores · the decision · the use record · what the model reads · consent and standing permissions · steps under an approved order · the owner's click · the lines as text keys · checklist
 
 ## What it protects
 
@@ -229,7 +229,13 @@ reaches the decision path (no mandate or order decided it) is stored as asked �
 (`AgentStepConfirmation`, table `AgentStepConfirmations`) — and the tool writes the widget `OwnerStepConfirmation`
 (tools only). The call changes nothing: `OwnerConsentVerdict::FAILURE_AWAITING_OWNER_CLICK`, the model reads "NOT DONE
 YET … waits for the owner's click" and must not ask for a yes in its text or call the tool again. The same step still
-open is reused; an older open step of the same tool in the conversation becomes SUPERSEDED.
+open is reused; a newer step replaces an open step of the same tool only when it means the same target
+(`AgentStepConfirmation::$targetKey`, the request's `targetKey`; `AgentStepConfirmationsService::supersedeOpenOfTarget()`
+marks the older one SUPERSEDED) — open steps on different records stand side by side. A tool asks
+`OwnerConsentReservation::isAwaitingOwnerClick()` and then adds no question of its own to its answer: the button is the
+question (no "Shall I …?" in any language). Such a call is marked on the trace (`AgentToolCallProvenance::$isWriteAwaitingOwnerClick`
+→ `ToolCall::$wasHeldForOwnerClick` → `AgentTraceStep::$isAwaitingOwnerClick`, without `wasHeldForOwnerConsent`), so the
+chat shows only the step's widget and no second approval card; the answer contract still treats the call as held.
 
 The click (`AgentConversationStepConfirmationsTrait`: `GET …/{aiConversationId}/stepConfirmations/{id}`,
 `POST …/execute` with the widget's `contentHash`, `POST …/discard`; mount it in the chat controller) is accepted only
@@ -238,8 +244,36 @@ a compare-and-set OPEN → RUNNING makes it run once. `AgentStepConfirmationsSer
 through its package as the owner's direct call (`forDirectCallWithoutAgent()` with `stepConfirmationId`; the consent
 step is ungated for it and the executor's mandate gate lets exactly this call pass), stores EXECUTED or FAILED with the
 first lines of the result and signals the conversation (`AIConversationSignalSource::STEP_CONFIRMATION`, a platform
-statement; the agent continues). The phone line keeps the decision model (no button there); a transient eval
-conversation, a call without a tool call id or package keep it too. Hook: `isStepConfirmedByButton()`.
+statement; the agent continues). The click runs the step only while the tool, building its consent request again from
+the stored arguments, still describes it as the owner saw it (`AgentStepConfirmation::$linesHash`,
+`AgentStepConfirmation::computeLinesHash()` over the target key and the two lines): otherwise nothing runs, the step is
+SUPERSEDED (`OwnerConsentVerdict::FAILURE_STEP_CHANGED_SINCE_SHOWN`, `AgentToolCallProvenance::$changedStepConsentRequest`)
+and the agent shows it anew. The run carries the conversation and the model's tool call of the step
+(`buildStoredStepProvenance()`), so a host's records of the call belong to that conversation. A failure in the package's
+own code reaches the owner and the agent as `AgentStepConfirmationsService::INTERNAL_FAILURE_TEXT` and is thrown on. A
+RUNNING step past `AgentStepConfirmation::RUNNING_TIMEOUT_MINUTES` (15) turns FAILED on read and in the reaper's pass
+(`app:agent:reap` calls `sweepSteps()`: `expireOpenSteps()`, `failInterruptedRuns()`). The phone line keeps the
+decision model (no button there); a transient eval conversation, a call without a tool call id or package keep it too.
+Hook: `isStepConfirmedByButton()`. The stored rows go with their conversation (foreign-key cascade on
+`aiConversationId`).
+
+## The lines of a step as text keys
+
+The decision model and the stored step read English lines; the owner's screen shows them in the owner's language. A
+tool passes its target and consequence line to `OwnerConsentRequest::forAction()` either as a free English string or
+as an `OwnerConsentLine` — an English template with `%name%` placeholders and the values that fill them
+(`OwnerConsentLine::of(template, replacements)`, `render()` gives the English line). `targetLine` / `consequenceLine`
+keep the English line for the decision model; the text keys go to `OwnerConsentRequest::$targetText` /
+`$consequenceText` and to the JSON columns `AgentStepConfirmation::$targetText` / `$consequenceText`
+(`AgentStepConfirmationsService::applyRequestLines()`), so the screen translates the template as a server message key
+and fills in the values. A free line has no key: the screen shows the English line.
+
+Every template is a message constant (`const string …MESSAGE… = '…'`) of a class a text export scans. The package's
+own steps (the write after an untrusted read, `copyFiles`, `setIssueGroupStatus`) use the templates of
+`OwnerConsentStepTexts`, listed in the package's `i18n/server-messages.json` (its only scan directory is
+`…/OwnerConsent/StepTexts`), so `ddd-server-messages collect` of the framework hands them to an application's text
+export. An application keeps the templates of its own tools in a class its own export scans and translates both sets
+(host duty: `ddd-module-agents-specialist` › host-duties, section 11).
 
 ## The use record
 

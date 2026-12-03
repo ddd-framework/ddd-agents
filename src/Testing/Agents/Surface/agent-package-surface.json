@@ -84,7 +84,7 @@
             "isLoadable": true,
             "decisionCriteria": "Work outside this turn: a deep job in the background now, something at a set time, or recurring checks.",
             "description": "#4a42df8e0a24 (289 characters)",
-            "instruction": "#f18152197a24 (6183 characters)",
+            "instruction": "#4d7d8fc2c63a (7103 characters)",
             "name": "Agent.Tasks",
             "shortDescription": "runs tasks for you: background work now, one-time at a set moment, recurring",
             "toolNames": [

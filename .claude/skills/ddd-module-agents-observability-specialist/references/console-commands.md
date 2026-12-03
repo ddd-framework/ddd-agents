@@ -530,6 +530,8 @@ and a judge model). Reports per case and overall, writes the run into the result
 | `--driver-model` | none | the simulated owner model (default: `AI.evalSuite.driverModelName`, else the package's) |
 | `--owner-device` | none | the simulated owner's device stamped on every owner message (`OwnerDevice::SURFACES`) |
 | `--include-async` | flag | also run `executionMode: async` cases inline |
+| `--keepWorkspace` | flag | keep every case's eval workspace (and a module's scratch state) after the run; the report names the key ([the case's own workspace](evaluation-fixtures.md#the-cases-own-workspace)) |
+| `--repetition`, `--workspace-token` | none | internal, set by the parent for a child: the repetition it runs and the run token of its workspace key, with which the parent removes the workspace of a child it ended |
 | `--transient` | flag | store no conversations (no decision site runs); ignored when an arm option is passed |
 | `--persist-conversations` | flag | store the conversations (the default) |
 | `--result-file` | none | also write the result document to this file |
@@ -555,7 +557,9 @@ and a judge model). Reports per case and overall, writes the run into the result
 - **Stop:** SIGINT / SIGTERM, a `STOP` file in the run folder or in the results folder, `--max-duration`
   ([stop signals](#stop-signals-and-the-stop-file)); a run in this process starts no further case.
 - **Child processes:** when `--repeat` > 1, or `--parallel` > 1 without `--case` or with a list; each child is this command with
-  `--case`, `--json`, `--no-save`, `--fixture`; ceiling = the case's `timeoutSeconds` (default 600, at least 60).
+  `--case`, `--json`, `--no-save`, `--fixture` (and `--workspace-token`); ceiling = the case's `timeoutSeconds` (default
+  600, at least 60). A child that timed out or ended with a non-zero exit code is followed by the clean-up of its
+  workspace (`AgentEvalRunnerService::cleanUpWorkspaceOfEndedChild()`), unless `--keepWorkspace`.
 - **Skipped cases:** SKIP lines for a case whose flow exists only on the job queue, that needs vision the model
   lacks, that has no scope, or whose fixture names a `skill` the application does not register
   (`SKIP <case> skill not registered (<skill>)`, `SKILL_NOT_REGISTERED_SKIP_REASON`; a package fixture of a skill the

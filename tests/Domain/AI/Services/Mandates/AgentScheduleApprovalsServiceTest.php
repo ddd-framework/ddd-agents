@@ -17,7 +17,7 @@ use DDD\Tests\Agents\Domain\AI\Services\Mandates\Probes\ScheduleApprovalsService
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
- * The approval of a schedule's order (plan agent-approvals/01, sections 2 and 3): only the owner approves; the approval
+ * The approval of a schedule's order: only the owner approves; the approval
  * is a compare-and-set on the draft hash the screen showed, so an old widget never approves a draft its owner did not
  * see; a new approval supersedes the order in force; a changed task ends the order; a revoke ends it and leaves a draft
  * as the way back; a legacy schedule is never touched by an edit.
@@ -77,7 +77,7 @@ class AgentScheduleApprovalsServiceTest extends UnitTestCase
     public function testAnOldWidgetNeverApprovesADraftItsOwnerDidNotSee(): void
     {
         $shownDraftHash = (string)$this->approvalsService->writeDraft($this->schedule, static::buildConstraints())->draftHash;
-        // Rudi widens the recipients after the widget was shown: a new draft, a new hash
+        // the owner widens the recipients after the widget was shown: a new draft, a new hash
         $this->approvalsService->writeDraft($this->schedule, [
             ConnectionMailSendMandateConstraints::create(self::MAIL_CONNECTION_ID, ['ops@team.test', 'everyone@elsewhere.test']),
         ]);

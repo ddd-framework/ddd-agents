@@ -13,7 +13,7 @@ use DDD\Infrastructure\Libs\Config;
  * {@see $minimumStepExplainedProbability} AND its probability that the owner AGREED reaches
  * {@see $minimumOwnerAgreedProbability}. Both default to {@see OwnerConsentRequest::MINIMUM_PROBABILITY} (0.90).
  *
- * `stepConfirmation.byButtonInChat` (plan agent-approvals/01, section 7): in an attended CHAT the owner confirms a step
+ * `stepConfirmation.byButtonInChat`: in an attended CHAT the owner confirms a step
  * by the button of a tool-written widget that runs exactly the stored step; the decision model then decides only on
  * the phone. Default false (the decision model reads the chat as before). `stepConfirmation.openHours`: how long a
  * stored step waits for the click (default 24).

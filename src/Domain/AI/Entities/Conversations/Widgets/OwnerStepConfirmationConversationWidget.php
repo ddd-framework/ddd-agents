@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Widgets;
 
 /**
- * The owner's confirmation of ONE step in the chat (plan agent-approvals/01, section 7): written by the consent step of
+ * The owner's confirmation of ONE step in the chat: written by the consent step of
  * a tool when the owner must confirm it, never by the model ({@see IS_WRITTEN_BY_TOOLS_ONLY}). It carries only the
  * stored step and its hash; the frontend reads what it shows from the stored row
  * (`GET …/{aiConversationId}/stepConfirmations/{stepConfirmationId}`) and runs it with the hash it was given

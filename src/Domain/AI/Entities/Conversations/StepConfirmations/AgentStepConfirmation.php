@@ -24,8 +24,7 @@ use DDD\Infrastructure\Validation\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\Length;
 
 /**
- * One step of an attended chat that waits for the owner's click (plan agent-approvals/01, section 7, owner decision
- * D3): a tool that needs the owner's confirmation stores exactly the call it was asked to make — tool, arguments, their
+ * One step of an attended chat that waits for the owner's click: a tool that needs the owner's confirmation stores exactly the call it was asked to make — tool, arguments, their
  * hash — and the chat shows it in a tool-built widget with "Ausführen". The click runs the STORED step, once, after a
  * compare-and-set on the row; nothing the model writes afterwards can change what runs. Replaces the decision model's
  * reading of the chat for the chat channel; a phone call keeps the decision model.

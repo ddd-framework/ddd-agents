@@ -7,7 +7,7 @@ leave the process.
 
 ## The database entities
 
-Thirty-six entities of the package have a database repository; every other entity is a value object, a config file or
+Thirty-seven entities of the package have a database repository; every other entity is a value object, a config file or
 an Argus load.
 
 | Entity (set) | What a row is | Skill that explains it |
@@ -21,7 +21,8 @@ an Argus load.
 | `AIConversationFileChange` (`AIConversationFileChanges`) | one file a tool call added, changed, deleted or renamed, with its diff preview (written while `AI.fileChanges.enabled` is on; the code works without the table) | `ddd-module-agents-observability-specialist` |
 | `AIConversationDelegationBatch` (`AIConversationDelegationBatches`) | one fan-out to sub-agents and its deadline | `ddd-module-agents-autonomy-specialist` |
 | `AIConversationSchedule` (`AIConversationSchedules`) | one schedule of unattended runs | `ddd-module-agents-autonomy-specialist` |
-| `AgentMandate` (`AgentMandates`) | one standing permission | `ddd-module-agents-autonomy-specialist` |
+| `AgentMandate` (`AgentMandates`) | one standing permission, or a row of a schedule's approved order (the order or one of its permissions, scope `SCHEDULE`) | `ddd-module-agents-autonomy-specialist` |
+| `AgentStepConfirmation` (`AgentStepConfirmations`) | one step a tool stored for the owner's click in a chat (tool, arguments, hash, lines, status); goes with its conversation (FK cascade) | `ddd-module-agents-decisions-and-guards-specialist` |
 | `AgentMemory` (`AgentMemories`) | one durable memory of the owner (the package's memory store; written only while `AI.agentMemory.enabled` is on) | `ddd-module-agents-context-specialist` |
 | `AIConversationTaskPushNotificationConfig` (`AIConversationTaskPushNotificationConfigs`) | the push target of an external agent | `ddd-module-agents-widgets-specialist` |
 | `AIConversationTraceEvent` (`AIConversationTraceEvents`) | one trace event of a run | `ddd-module-agents-observability-specialist` |
@@ -36,7 +37,10 @@ an Argus load.
 
 Conversations, schedules, mandates and memories carry `accountId` and `agentSpaceId`. The read rights of the conversation,
 message, schedule, memory, batch, event and embedding repositories run through `DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService`; the space and the
-mandate repositories keep their own rule (the row's own account, or an admin with access to all resources). The
+mandate repositories keep their own rule (the row's own account, or an admin with access to all resources); the
+mandate repository refuses every create, update and delete while the entity rights are on (the package's services
+write through `AgentMandatesService::persistWithoutEntityRights()`). A stored step is read, changed and deleted only by
+its own account and created only by the package's service (rights lifted). The
 stored evaluation runs and their cases are read by an admin only: an admin reads every row, every other account none
 (a host narrows or widens the rule in `isAuthenticatedAccountReaderOfEveryRow()` of its same-path repositories).
 A voice call is read under the read rights of its conversation.

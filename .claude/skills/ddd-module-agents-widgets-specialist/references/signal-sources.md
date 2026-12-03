@@ -125,6 +125,7 @@ build.
 | `DASHBOARD_WIDGET_CONTEXT` | the client | the context a page hands to the conversation it starts |
 | `PLATFORM_WIDGET_EMITTED` | the platform | a widget the platform wrote on its own; owes no work |
 | `OWNER_WIDGET_EDIT_APPLIED` | the platform | an owner's widget edit applied at turn open; stored rows may carry the older value of `LEGACY_OWNER_CARD_EDIT_APPLIED`, and readers accept both |
+| `STEP_CONFIRMATION` | the platform | the outcome of a step the owner ran or discarded by the button of an `OwnerStepConfirmation` widget (`AIConversationMessage::SIGNAL_SOURCE_STEP_CONFIRMATION`); a platform statement, never an owner statement; owes work and is picked up by a running turn |
 | `OWNER_QUESTION_PICK` | the loop | the owner picked an answer of an owner question |
 | `WIDGET_TREE_FINDINGS` | the loop | a `ComposedView` lost parts of its tree; asks for the corrected block |
 

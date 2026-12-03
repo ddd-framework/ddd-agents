@@ -116,7 +116,7 @@ class OwnerConsentVerdict extends ValueObject
         return $verdict;
     }
 
-    /** The step is stored as asked and waits for the owner's click on its button (plan agent-approvals/01, section 7). */
+    /** The step is stored as asked and waits for the owner's click on its button. */
     public static function awaitingOwnerClick(int $stepConfirmationId, bool $isShownInChat): static
     {
         $verdict = static::failed(self::FAILURE_AWAITING_OWNER_CLICK);

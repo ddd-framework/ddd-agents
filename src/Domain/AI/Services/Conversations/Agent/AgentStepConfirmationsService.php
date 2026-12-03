@@ -29,7 +29,7 @@ use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
 use Throwable;
 
 /**
- * The owner's click on one step (plan agent-approvals/01, section 7, owner decision D3). When a tool needs the owner's
+ * The owner's click on one step. When a tool needs the owner's
  * confirmation in an attended chat, the consent step stores exactly the call — tool, package, arguments, their hash —
  * and the tool writes an {@see OwnerStepConfirmationConversationWidget} into the chat; the call itself changes nothing.
  * The owner's click runs the STORED step once: a compare-and-set moves the row from OPEN to RUNNING, the hash is checked

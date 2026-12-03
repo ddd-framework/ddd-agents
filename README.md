@@ -290,6 +290,25 @@ The standard goal tree is a port without content: a same-path subclass of `Agent
 the write with a same-path subclass of `AgentGoalsMCPPackage` (`findReasonToRefuseGoal()`). Details: the context skill,
 reference "The goal register".
 
+## Approved orders and the owner's click on a step
+
+A scheduled task created from 0.15.0 on runs only under an **order** its owner approved: the task and what its runs may
+do without asking (mail to named recipients, a file into one folder, a post into named channels, or an application's
+own action classes). The task tools store a draft and show the widget `ScheduleOrderApproval`; the schedule waits in
+`PENDING_APPROVAL` until the owner approves exactly that draft (`AdminAgentSchedulesTrait`: `GET …/{scheduleId}/draft`,
+`POST …/{scheduleId}/approve`; a console installer uses `AgentScheduleApprovalsService::grantOrderByConsole()`). Each
+step of a run is decided by the order's permission rows; an uncovered step waits for a person, and a write without a
+gate is refused unless it carries `MCPToolAllowedInManagedRun`. Schedules stored before stay legacy. Mandates and
+orders are listed and revoked through `AdminAgentMandatesTrait`.
+
+With `AI.ownerConsent.stepConfirmation.byButtonInChat` (`config/app/AI/ownerConsent.php`, off by default) a step that
+needs the owner's confirmation in a chat is stored as asked (`AgentStepConfirmation`) and shown as the widget
+`OwnerStepConfirmation`; the owner's click runs exactly that step (`AgentConversationStepConfirmationsTrait`). Its
+lines are text keys (`OwnerConsentLine`; the package's templates in `OwnerConsentStepTexts`, listed in
+`i18n/server-messages.json`). The npm package ships no component for the two widgets. DDL, routes and texts a host
+takes over: the entry skill, reference "host-duties", section 11; the rules: the autonomy skill (mandates) and the
+decisions-and-guards skill (owner consent).
+
 ## Environment of the package test kernel (`tests/Support/kernel`)
 
 No env file is committed. `tests/Support/PackageTestEnvironment.php` sets every variable where the kernel is built

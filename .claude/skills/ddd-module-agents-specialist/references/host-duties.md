@@ -5,7 +5,8 @@
 Contents: what a host does not build · the table · the shared shape of a host command · 1 fire due schedules · 2 sweep schedule state · 3 deliver
 owed reports and resume owed turns · 4 reap runs whose worker died · 5 mark and reduce finalized conversations ·
 6 workers · 7 base system prompt cache · 8 purge the event tables · 9 stop a running turn, cancel a live run ·
-10 mount the trace, inspect and drive traits · the optional duties · the cron list.
+10 mount the trace, inspect and drive traits · 11 approved orders and the owner's click on a step · the optional
+duties · the cron list.
 
 ## What a host does not build
 
@@ -63,9 +64,10 @@ registers its cron line. Every row that names no package command is a duty of th
 | Send a report by e-mail; write a quality scorecard | package defaults do nothing | optional, by same-path subclass | [override-points.md](override-points.md) |
 | Recover a failed settled-turn listener | exceptions are swallowed | the host's own duty when it registers one | [override-points.md](override-points.md) |
 | Agent skills for tasks and schedules, settings, budget, memory, web, messages | names declared, two skill files ship | the host writes its own | `ddd-module-agents-skills-and-purposes-specialist` |
-| Tools that create, change or delete a schedule | the scheduled-run purpose names them, none ships | the host writes them | `ddd-module-agents-autonomy-specialist` |
+| Tools that create, change or delete a schedule | `AgentTasksMCPPackage` (skill `Agent.Tasks`) ships them, with the approval of the order; a host's own schedule tools need the provenance guard | optional | `ddd-module-agents-autonomy-specialist` |
+| Approved orders and the owner's click on a step: the DDL, the admin routes, the two widgets' components, the texts of the step lines, `MCPToolAllowedInManagedRun` on the host's internal writes | services, routes as traits, widgets and text keys ship; no React component for the two widgets | mandatory from 0.15.0 for a host with schedules (the DDL), the rest when the host shows them | section 11 |
 | Evaluation runner, judge, suite | only the safety guard and recorded runs ship | the host builds | `ddd-module-agents-observability-specialist` |
-| Frontend | the web part of the package is a placeholder | not yet | `ddd-module-agents-widgets-specialist` (wire contract) |
+| Frontend | the npm package `@mgamadeus/ddd-agents` (chat, trace, voice, admin views; `web/README.md`) | optional | `ddd-module-agents-widgets-specialist` (wire contract) |
 
 ## The shared shape of a host command
 
@@ -185,6 +187,9 @@ claims and release: `ddd-module-agents-loop-specialist`; sub-agent groups and th
 `ddd-module-agents-autonomy-specialist`; which purposes settle without an owner turn:
 `ddd-module-agents-skills-and-purposes-specialist`.
 
+Its last pass sweeps the steps that wait for the owner's click (`AgentStepConfirmationsService::sweepSteps()`): open
+steps past their expiry become EXPIRED, runs of a step that stopped without an outcome become FAILED (section 11).
+
 ## 5. Mark and reduce finalized conversations
 
 | | |
@@ -302,6 +307,27 @@ tag and the firewall. Every gate refuses by default, so a mounted trait answers 
   `throwForbiddenUnlessAgentDriveAllowed()`.
 - The routes, the value objects they answer and the two levels: `ddd-module-agents-observability-specialist` ›
   references/turn-trace-and-inspect.md.
+
+## 11. Approved orders and the owner's click on a step
+
+A schedule created from 0.15.0 on runs only under an order its owner approved
+(`ddd-module-agents-autonomy-specialist` › mandates, "Approved orders of schedules"); with
+`AI.ownerConsent.stepConfirmation.byButtonInChat` a gated step in the owner's chat waits for a click on its stored
+step (`ddd-module-agents-decisions-and-guards-specialist` › owner-consent). What the host does:
+
+| Duty | What | Without it |
+|---|---|---|
+| Schema | apply the additive DDL through the schema diff, then regenerate the models: `AgentMandates` gains `scheduleId`, `orderMandateId`, `constraints`, `agentConnectionId`, `grantSource`, `grantedByAccountId`, `approvedContentHash`, `draftHash`; `AgentConnectionActions` gains `agentMandateId`; `AIConversationSchedules` gains `requiresApprovedOrder`; new table `AgentStepConfirmations` | the reads of schedules, mandates and connection actions select columns that do not exist |
+| Installer | a console installer that creates a schedule approves its order with `AgentScheduleApprovalsService::grantOrderByConsole()` | the schedule waits in `PENDING_APPROVAL` and never fires |
+| Approval screen | render the widget `ScheduleOrderApproval` (`scheduleId`, `draftHash`): read `GET <schedules prefix>/{scheduleId}/draft`, approve with `POST …/{scheduleId}/approve` and the hash it was given (`AdminAgentSchedulesTrait`; `POST /create` and `POST /{scheduleId}/draftOrder` for a screen that creates tasks or drafts a legacy one; hooks `findAgentSpaceIdOfNewAgentSchedule()`, `prepareAgentScheduleCreation()`) | a new task can never be approved in the chat |
+| Mandates screen | mount `AdminAgentMandatesTrait` (`GET /list`, `POST /{mandateId}/revoke`; override `throwForbiddenUnlessAgentMandatesAllowed()`, optionally `isAgentMandatesFleetViewAllowed()`) | the owner sees and revokes orders and permissions only through the agent |
+| Step confirmation | with `byButtonInChat` on: mount `AgentConversationStepConfirmationsTrait` on the chat's conversation controller and render the widget `OwnerStepConfirmation` (`stepConfirmationId`, `contentHash`): read `GET …/{aiConversationId}/stepConfirmations/{stepConfirmationId}`, run with `POST …/execute` and the hash, `POST …/discard` | leave the setting off: the decision model keeps reading the owner's yes |
+| Texts of the step lines | translate the templates of `OwnerConsentStepTexts` (listed in the package's `i18n/server-messages.json`; `ddd-server-messages collect` hands them to the application's text export) and the templates of its own tools' `OwnerConsentLine`s; the widget's screen translates `targetText` / `consequenceText` as server message keys and fills in the values. The web key `Click on a step` (`i18n-keys.json`) names a trace step that waits for the click | the owner reads the step's lines in English |
+| Internal writes of a run | put `MCPToolAllowedInManagedRun(reason)` on the host's WRITE tools without a gate that a scheduled run needs (its task plan, its own notes); check with `MCPToolExecutorService::isUngatedWriteForManagedRun()` in a test | such a write is refused in every run under an approved order |
+| Mandate writes | a host that writes mandates itself calls `AgentMandatesService::persistWithoutEntityRights()`; a host query over the mandate table excludes `scopeType = 'SCHEDULE'` | `update()` is refused by the repository's rights; order rows read as account mandates |
+
+The package ships no React component for the two widgets (the npm package renders neither). The reaper
+(`app:agent:reap`, section 4) also expires open steps and fails interrupted step runs; no new cron line.
 
 ## The optional duties
 

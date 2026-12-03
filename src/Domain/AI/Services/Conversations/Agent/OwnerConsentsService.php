@@ -758,7 +758,7 @@ class OwnerConsentsService extends Service
     }
 
     /**
-     * The chat channel with the run button (plan agent-approvals/01, section 7, `AI.ownerConsent.stepConfirmation.byButtonInChat`):
+     * The chat channel with the run button (`AI.ownerConsent.stepConfirmation.byButtonInChat`):
      * the step is stored exactly as called and shown in the chat with "Ausführen"; this call changes nothing and the
      * owner's click runs the stored step ({@see AgentStepConfirmationsService}). Null when the button does not apply —
      * switched off, the owner is on the phone line (the decision model stays there), the conversation is not stored

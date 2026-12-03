@@ -345,6 +345,15 @@ transient conversation — `cleanUpWorkspaceOfCase(key, reporter)`. Both default
 workspaces implements them. A module that keeps state per workspace (e.g. a drive whose own space is the workspace)
 implements `AgentEvalWorkspaceParticipant` (tag `ai.agent_eval_workspace_participant`): the runner calls every
 participant beside the two hooks (`AgentEvalWorkspaceParticipantsService`), so no application repeats that code.
+A child process that does not end on its own (killed at its time ceiling, stopped, crashed) never reaches its case's
+clean-up. So the parent gives every child the run token of its key (`--workspace-token`, internal, `[a-z0-9]` up to 32
+characters; `AgentEvalRunOptions::$workspaceRunToken`, `AgentEvalRunnerService::buildWorkspaceRunToken()`) and, when
+the child ended with a non-zero exit code or timed out, removes the workspace with the same key
+(`AgentEvalRunnerService::cleanUpWorkspaceOfEndedChild()`: the participants and `cleanUpWorkspaceOfCase()`; idempotent,
+never fails the run). `app:agent:eval-tools` does this for its parallel children (not with `--keepWorkspace`),
+`app:agent:eval-suite` for its tools cases; `app:agent:eval-tiers` tears down each case's residue and workspace in a
+`finally`, also after an error. `app:agent:eval-schedule-runs` approves the order of the eval schedule it creates with
+`AgentScheduleApprovalsService::grantOrderByConsole()`, so its runs fire under approved orders.
 `app:agent:eval-tools --keepWorkspace` keeps every case's workspace and the participants' state after the run (the
 report names the key), for debugging. Report lines start with `workspace: `. A case whose expected tools are only READ and
 WORKSPACE tools is a read case: it runs in parallel lanes and passes the read-only gate.

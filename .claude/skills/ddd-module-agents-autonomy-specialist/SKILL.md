@@ -1,6 +1,6 @@
 ---
 name: ddd-module-agents-autonomy-specialist
-description: "Explains and extends how the agent of mgamadeus/ddd-agents works without the owner and what it may do then. Covers delegation (delegate, parallelTasks, check_delegations, message_sub_agent, wait_for_sub_agents, concurrency cap, run-end notifications, continuation runs, deadlines, background operations), schedules and unattended runs (the fire steps a host command drives, skip reasons, Schedule.Run and a schedule's own run purpose, backoff, done criteria, time zones, the state sweep, the budget pot, the replication guard), automation eligibility, mandates (MCPToolRequiresMandate, one-instruction grants, revocation), the supervisor (off by default) and owner reports (send_owner_report, template reports, late delivery, the report mail). Use when the agent should delegate or run a task later, a schedule does not fire or fires twice, a scheduled run needs its own model, a sub-agent result never arrives, a tool is refused for a missing mandate, no report mail is sent, or supervision should be switched on."
+description: "Explains and extends how the agent of mgamadeus/ddd-agents works without the owner and what it may do then. Covers delegation (delegate, parallelTasks, check_delegations, wait_for_sub_agents, concurrency cap, run-end notifications, continuations, deadlines, background operations), schedules and unattended runs (fire steps, skip reasons, Schedule.Run and a run purpose of its own, backoff, done criteria, time zones, state sweep, budget pot), approved orders of schedules (PENDING_APPROVAL, drafts, approval by hash, permissions, MCPToolAllowedInManagedRun), automation eligibility, mandates (MCPToolRequiresMandate, one-instruction grants, revocation), the supervisor and owner reports (send_owner_report, late delivery, report mail). Use when the agent should delegate or run a task later, a schedule does not fire, fires twice or waits in PENDING_APPROVAL, a run step is NOT_COVERED, a sub-agent result never arrives, a tool is refused for a missing mandate, no report mail is sent, or supervision should be switched on."
 metadata:
   author: mgamadeus
   version: "0.1.0"
@@ -25,6 +25,7 @@ owner afterwards.
 | Schedules | the schedule, the fire steps (skip reasons, `hasWorkForRun()` → `NOTHING_TO_DO`), the run of a schedule, the state sweep, the budget pot | `AIConversationSchedule`, `AIConversationSchedulesService`, `ScheduleRunPurpose`, `ScheduleBudgetPotsService` |
 | Eligibility | whether automated work may run for an agent space or account | `AgentAutomationEligibilityService`, `AgentAutomationEligibility` |
 | Mandates | standing permissions for tools the host declares as gated | `AgentMandate`, `AgentMandatesService`, `MCPToolRequiresMandate`, `AgentMandatesMCPPackage` |
+| Approved orders | the owner's approval of a schedule's task and of what its runs may do without asking; the gate of each step of such a run | `AgentScheduleApprovalsService`, `AgentMandatesService::decideScheduleStep()`, `ScheduleOrderPermissionProposal`, `MCPToolAllowedInManagedRun`, `AdminAgentMandatesTrait` |
 | Supervisor | a second agent that watches an owner conversation | `SupervisorCheckpointService`, `SupervisorCheckpointRunsService`, `SupervisorTools`, `SupervisorPolicy` |
 | Owner reports | what an unattended run owes the owner and how it reaches them | `AIConversationOwnerReportDeliveryService`, `SendOwnerReportTool`, `AgentOwnerReportEmailsService`, `AgentTaskRunReportsMCPPackage` |
 
@@ -52,7 +53,9 @@ Not here: the conversation tree, run claims and the release of a child's run (lo
 4. **Eligibility is its own gate, never the budget.** Every default says "eligible"; a host with account states
    overrides `AgentAutomationEligibilityService`, including all three refusal methods.
 5. **A mandate gates only a tool that carries `MCPToolRequiresMandate`.** The package tags none of its tools, and it
-   derives nothing from a tool's effect. Action classes are the host's (`AgentMandate::getActionClasses()`).
+   derives nothing from a tool's effect. Action classes are the host's (`AgentMandate::getActionClasses()`). The one
+   exception is a run under an approved order (rule 10): there a WRITE or DELETE without any gate is refused unless it
+   carries `MCPToolAllowedInManagedRun`.
 6. **A scheduled run never rides a one-instruction mandate**; a deferred order needs a TIME_WINDOW mandate granted while
    the owner is present. Nothing re-checks a mandate when a schedule fires; the live gate on each gated call does.
 7. **The supervisor is off** (`enabled` false in the package's `supervisor.php`), has no environment switch, and never
@@ -65,6 +68,12 @@ Not here: the conversation tree, run claims and the release of a child's run (lo
    `MCPToolSendsMessageToOwner`: the host puts the attribute on its send tools. The package's purpose file names the
    host's schedule tools by fixed names; a host whose tools are named otherwise replaces the file (schedules
    reference).
+10. **A schedule created from now on runs only under an order its owner approved.** It waits in `PENDING_APPROVAL`
+    (never fires) until the owner approves the draft by its hash (widget `ScheduleOrderApproval`, admin `/approve`) or
+    a host installer approves it with `grantOrderByConsole()`; a change of the task, timing or permissions ends the
+    order. Each step of a run is decided by the order's permission rows (`decideScheduleStep()`); an uncovered step
+    becomes an approval request for a person. Schedules stored before stay legacy and run as before until their owner
+    approves a draft (`/draftOrder`). Mandates reference, "Approved orders of schedules".
 
 ## Traps
 
@@ -162,6 +171,7 @@ eligible. A support override (`activateSupportOverride()` and its siblings) is p
 | Write tools that create or change schedules; cap the spend of scheduled runs; give a schedule's runs their own purpose (model, plan, replies that are the run's work) | [schedules-and-unattended-runs.md](references/schedules-and-unattended-runs.md) |
 | Stop automation for suspended or deleted spaces and accounts | [automation-eligibility.md](references/automation-eligibility.md) |
 | Gate a tool behind a standing permission; "requires an active MANDATE" | [mandates.md](references/mandates.md) |
+| A schedule waits in `PENDING_APPROVAL`; approve, revoke or draft an order; a run step is NOT_COVERED; a host write refused in a scheduled run; permissions of the host's own action classes; an installer's schedule never fires | [mandates.md](references/mandates.md) (Approved orders of schedules), [schedules-and-unattended-runs.md](references/schedules-and-unattended-runs.md) |
 | Switch the supervisor on; give a purpose a supervisor policy | [supervisor.md](references/supervisor.md) |
 | Send the report mail; an email run delivered but no mail left; build the owed-reports command | [owner-reports.md](references/owner-reports.md) |
 

@@ -16,7 +16,7 @@ use DDD\Presentation\Base\Router\Routes\Get;
 use DDD\Presentation\Base\Router\Routes\Post;
 
 /**
- * The owner's click on one step of the chat (plan agent-approvals/01, section 7; `AI.ownerConsent.stepConfirmation.byButtonInChat`):
+ * The owner's click on one step of the chat (`AI.ownerConsent.stepConfirmation.byButtonInChat`):
  * read the stored step an `OwnerStepConfirmation` widget names, run it with the hash the widget carried, or discard it
  * ({@see AgentStepConfirmationsService}). Its own trait, like every route a package update adds: an application mounts
  * it in the controller of its chat when it switches the run button on. Only the owner of the conversation reads, runs
@@ -52,7 +52,7 @@ trait AgentConversationStepConfirmationsTrait
     }
 
     /**
-     * The owner's click on "Run" (plan agent-approvals/01, section 7): runs the STORED step once — 400 when the hash
+     * The owner's click on "Run": runs the STORED step once — 400 when the hash
      * no longer matches, 403 when it is no longer open or the caller is not the conversation's owner. The outcome
      * reaches the conversation as a signal and the agent continues.
      *

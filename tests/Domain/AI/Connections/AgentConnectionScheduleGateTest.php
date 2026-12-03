@@ -16,8 +16,7 @@ use DDD\Tests\Agents\Support\Connections\ScheduleGateAgentConnectionOperationsSe
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
- * The approved order decides an outward connection step of a managed schedule's run before the level's rule (plan
- * agent-approvals/01, section 4): a covered step runs and the audit names its permission row; an uncovered step waits
+ * The approved order decides an outward connection step of a managed schedule's run before the level's rule: a covered step runs and the audit names its permission row; an uncovered step waits
  * for a person even where SEND_BY_RULE would send it; outside such a run the rule decides as before.
  */
 class AgentConnectionScheduleGateTest extends UnitTestCase
