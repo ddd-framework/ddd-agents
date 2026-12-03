@@ -206,7 +206,9 @@ null at account level).
 - The routes of a record's conversations come with their own trait, `AgentConversationSubjectsTrait` (an update never
   mounts them): `GET …/listConversationsOfSubject?subjectEntityClass=…&subjectEntityId=…` (query options of the
   conversations list; body `buildConversationsOfSubjectListResponse()`; the caller's conversations of the record of
-  every space, free and purposed, `AIConversationsService::findAllVisibleToCustomerOfSubject()`, plus `subject`: the
+  every space, free and purposed, `AIConversationsService::findAllVisibleToCustomerOfSubject()`; with `includeWorkedOn=1`
+  also the runs that changed the record while about something else, the worked records of
+  `ddd-module-agents-observability-specialist` › turn-trace-and-inspect.md, section 10; plus `subject`: the
   record as the describer names it now, also when it has no conversation yet) and
   `GET …/{aiConversationId}/subject` (body `buildConversationSubjectResponse()`; answers `subject`:
   `aiConversationId`, `subjectEntityClass`, `subjectEntityId`, `purposeName`, `name`, `link`, or null) and

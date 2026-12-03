@@ -173,7 +173,8 @@ package class repeats the attribute there.
 1. Put the class in `Entities/MCPPackages/`, `readonly` when it only carries arguments, with a docblock that states
    its reader and an example.
 2. A per-call reader: read it in `MCPTool::createFromReflectionMethod()`, carry it on `MCPTool` and
-   `ToolDefinition::fromMcpTool()`. A stored-call reader: ask `MCPToolAttributeCatalog::getAttributeOfToolName()`.
+   `ToolDefinition::fromMcpTool()`. A stored-call reader: ask `MCPToolAttributeCatalog::getAttributeOfToolName()` (a repeatable attribute:
+   `MCPToolAttributeCatalog::getAttributesOfToolName()`, every instance).
    Never a list of tool names in the core.
 3. An execution gate: put the rule into one value object both the offer and the executor ask (the
    `MCPToolEntitlement` pattern).

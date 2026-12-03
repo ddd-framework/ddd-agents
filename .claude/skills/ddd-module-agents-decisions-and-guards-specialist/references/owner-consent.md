@@ -249,7 +249,10 @@ the stored arguments, still describes it as the owner saw it (`AgentStepConfirma
 `AgentStepConfirmation::computeLinesHash()` over the target key and the two lines): otherwise nothing runs, the step is
 SUPERSEDED (`OwnerConsentVerdict::FAILURE_STEP_CHANGED_SINCE_SHOWN`, `AgentToolCallProvenance::$changedStepConsentRequest`)
 and the agent shows it anew. The run carries the conversation and the model's tool call of the step
-(`buildStoredStepProvenance()`), so a host's records of the call belong to that conversation. A failure in the package's
+(`buildStoredStepProvenance()`; also the step's root conversation and owner, `AgentToolCallProvenance::$conversationOwnerAccountId`),
+so a host's records of the call belong to that conversation; `AgentStepConfirmationsService::runStoredStep()` captures
+the call's record changes and binds its worked records as the change on the row of the held try
+(`ddd-module-agents-tools-specialist` › worked-records.md). A failure in the package's
 own code reaches the owner and the agent as `AgentStepConfirmationsService::INTERNAL_FAILURE_TEXT` and is thrown on. A
 RUNNING step past `AgentStepConfirmation::RUNNING_TIMEOUT_MINUTES` (15) turns FAILED on read and in the reaper's pass
 (`app:agent:reap` calls `sweepSteps()`: `expireOpenSteps()`, `failInterruptedRuns()`). The phone line keeps the

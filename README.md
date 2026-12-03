@@ -297,7 +297,10 @@ tried to change) as worked records: one row per conversation and record in `AICo
 the call (`ToolCall::$workedSubjects`), the routes `GET …/{aiConversationId}/workedSubjects` (chat and inspect), the
 trace filter `onlySubjectEntityClass` + `onlySubjectEntityId`, and `includeWorkedOn` on the conversations of a record.
 Reads and lists never bind; a call that failed after it wrote (`recordChanges` not empty) binds, as does the owner's
-click on a stored step; at most 250 records per call, the rest counted (`workedSubjectsOmittedCount`). Best practice for a host's tools (details and costs: `ddd-module-agents-tools-specialist`
+click on a stored step; at most 250 records per call, the rest counted (`workedSubjectsOmittedCount`). The table is
+additive DDL (apply it through the schema diff, then regenerate the models); a host without it keeps working:
+nothing is bound, the reads answer empty, the installation check warns. The admin conversation detail (`./admin`)
+shows them in the tab "Worked records". Best practice for a host's tools (details and costs: `ddd-module-agents-tools-specialist`
 › references/worked-records.md):
 
 ```php

@@ -7,7 +7,7 @@ leave the process.
 
 ## The database entities
 
-Thirty-seven entities of the package have a database repository; every other entity is a value object, a config file or
+Thirty-eight entities of the package have a database repository; every other entity is a value object, a config file or
 an Argus load.
 
 | Entity (set) | What a row is | Skill that explains it |
@@ -31,6 +31,7 @@ an Argus load.
 | `AgentEvalSuiteCase` (`AgentEvalSuiteCases`) | one case of a stored evaluation run with its verdict and figures | `ddd-module-agents-observability-specialist` |
 | `AgentVoiceCall` (`AgentVoiceCalls`) | one voice call: its account, its conversation, the provider's session, its times, its end reason, its booked seconds (required only while `AI.agentVoice.enabled` is on and the call store is `entity`) | `ddd-module-agents-voice-specialist` |
 | `AIConversationSubjectBinding` (`AIConversationSubjectBindings`) | the record of the host a conversation is about (its subject), with space and purpose copied at creation | `ddd-module-agents-skills-and-purposes-specialist` |
+| `AIConversationWorkedSubject` (`AIConversationWorkedSubjects`) | one record a conversation's WRITE or DELETE calls changed or tried to change (worked record): counts, first and last call; goes with its conversation (FK cascade); the code works without the table | `ddd-module-agents-observability-specialist`, `ddd-module-agents-tools-specialist` |
 | `AgentGoal` (`AgentGoals`) | one goal of the goal register (owner or agent goal) | `ddd-module-agents-context-specialist` |
 | `AgentRuntimeSetting` (`AgentRuntimeSettings`), `AgentRuntimeSettingChange` (`AgentRuntimeSettingChanges`) | the runtime settings of one environment for new conversations, and each recorded change (optional tables: without them a conversation is created without runtime settings) | this skill, [admin-views.md](admin-views.md) |
 | `AgentConnection` and its 13 neighbours in `Entities/Connections/` (`AgentConnectionPermission`, `AgentConnectionRelease`, `AgentConnectionCredentials`, `AgentConnectionAddress`, `AgentConnectionAccountLink`, `AgentConnectionThread`, `AgentConnectionTrigger`, `AgentConnectionAction`, `AgentConnectionActionTarget`, `AgentConnectionApprovalRequest`, `AgentConnectionInboundEvent`, `AgentConnectionDriveRoot`, `AgentConnectionDriveRootRelease`) | the external accounts of AgentConnections, their levels, releases, drive roots and audit (needed only while `AI.agentConnections.enabled` is on) | `ddd-module-agents-tools-specialist` |

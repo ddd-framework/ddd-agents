@@ -442,6 +442,9 @@ The list with its figures, one conversation with its trace, delegation, sandbox,
 | `mapAgentInspectDelegationTree` | function | `GET /{id}/delegations`. |
 | `mapAgentInspectFileChange` | function | An `AgentTraceFileChange` with the facts the files table reads. |
 | `mapAgentInspectFileChanges` | function | `GET /{id}/fileChanges`: the file changes, oldest first. |
+| `mapAgentInspectWorkedSubjects` | function | `GET /{id}/workedSubjects`: the worked records of the page, oldest first (the next page's `nextAfterId` is on the response). |
+| `mapAgentInspectWorkedSubject` | function | One worked record (`AgentInspectWorkedSubject`); null for anything else. |
+| `shortAgentInspectSubjectClass` | function | The short name of a record's class (the last segment of the namespaced class), the label when no describer named the record. |
 | `mapAgentInspectSandboxChronicle` | function | `GET /{id}/sandbox`. |
 | `mapAgentInspectStep` | function | An `AgentTraceStep`: the contract's step and the admin facts; null for a step of an unknown kind. |
 | `mapAgentInspectSubAgent` | function | An `AgentTraceSubAgent` outside a step (the delegation tree). |
@@ -464,6 +467,8 @@ The list with its figures, one conversation with its trace, delegation, sandbox,
 | `AgentInspectFileChange` | type | A file change with what the files table reads beside the contract's fields. |
 | `AgentInspectFileChangeDiffResponse` | type | `GET /{id}/fileChanges/{fileChangeId}/diff`. |
 | `AgentInspectFileChangesResponse` | type | `GET /{id}/fileChanges` as sent. |
+| `AgentInspectWorkedSubject` | type | One record a writing call of the conversation changed or held: class, id, the describer's name and link, changed and held counts, first and last touch, the conversation it was bound under (a sub-agent's). |
+| `AgentInspectWorkedSubjectsResponse` | type | `GET /{id}/workedSubjects` as sent; `nextAfterId` for the next keyset page (`useWorkedSubjectsQuery` of the inspect API, argument `afterId`, `limit`). A host implementing `AgentInspectApi` itself adds that hook. |
 | `AgentInspectLabel` | type | `AgentInspectLabel`: the application's label of an account or an agent space. |
 | `AgentInspectMetric` | type | `AgentInspectMetric`: a figure of the period and of the period of equal length before. |
 | `AgentInspectMetrics` | type | `AgentInspectMetrics`. |
@@ -492,7 +497,7 @@ The list with its figures, one conversation with its trace, delegation, sandbox,
 | `AGENT_CONVERSATION_DETAIL_KEYS` | constant | What the detail keeps in the URL: the tab, the debug switch, the view mode of the steps, the switches of the debug bar (unless the host keeps them, `debugSwitches`) and its truncated rows, the model call whose context is open (`call` = its … |
 | `buildAgentConversationSandboxQuery` | function | The query of a link to a file of a conversation's sandbox tab: `tab=sandbox&file=<path>&change=<id>`. |
 | `AGENT_CONVERSATION_DETAIL_TABS` | constant | The tabs of the conversation detail, in order. |
-| `AgentConversationDetailScreen` | component | One agent conversation for an admin: its facts in the header, a Debug switch for a reader who may, and six tabs kept in the URL.  - **Conversation**: turn by turn — the message that started the turn, its steps in the chosen view mode with … |
+| `AgentConversationDetailScreen` | component | One agent conversation for an admin: its facts in the header, a Debug switch for a reader who may, and seven tabs kept in the URL (since 0.15.2 "Worked records": the records the conversation's writing calls changed or held; prop `describeSubjectKind` labels a record's kind).  - **Conversation**: turn by turn — the message that started the turn, its steps in the chosen view mode with … |
 | `AgentConversationDetailTab` | type | One tab of the conversation detail (one of `AGENT_CONVERSATION_DETAIL_TABS`). |
 | `AGENT_CONVERSATION_COLUMN_IDS` | constant | The columns a reader may switch off in the column chooser (the conversation column always shows). |
 | `AGENT_CONVERSATIONS_MAX_PAGE_SIZE` | constant | The most conversations one page shows (the route's cap). |
@@ -557,6 +562,10 @@ The list with its figures, one conversation with its trace, delegation, sandbox,
 | `AgentInspectActions` | type | What the admin may do to the open conversation; each function asks before it acts. |
 | `AgentInspectFilePreviewOptions` | type | What the detail hands the host's file preview beside the change. |
 | `AgentInspectFileSelection` | type | The file and the change of the sandbox and files tabs a link names (`?file=…&change=…`). |
+| `AgentInspectSubjectFilter` | type | The record whose steps the conversation tab shows (URL key `subject` = `<class>#<id>`, set by "Show steps" of the worked records tab). |
+| `readSubjectFilter` | function | The `subject` URL value as an `AgentInspectSubjectFilter`; null when absent or malformed. |
+| `writeSubjectFilter` | function | An `AgentInspectSubjectFilter` as the `subject` URL value. |
+| `subjectKindLabelOf` | function | The label of a record's kind: the host's `describeSubjectKind`, else the short class name. |
 | `AgentInspectRenderFilePreview` | type | The host's preview of a changed file as it is stored (the rendered document, the picture, the highlighted code); null for a change without a stored version (a temporary file, a deleted file): the detail then shows `options.fallback` itself … |
 | `buildTouchedFilesNodes` | function | The files of one mount as a tree of folders. |
 | `buildTouchedFilesTree` | function | The touched files by mount, as trees; a mount without files is left out. |

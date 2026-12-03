@@ -179,6 +179,7 @@ closes it).
 | A worker's model calls are attributed to no envelope, or refused over budget although the handler lifts the budget | [transports-and-workers.md](references/transports-and-workers.md) |
 | Schedules never fire; owed reports never arrive; a turn whose worker died never answers; conversations never finalize; event tables grow without bound | [host-duties.md](references/host-duties.md) |
 | Adopt approved orders and the owner's click on a step: the DDL, the approval and mandates routes, the two widgets, the texts of the step lines | [host-duties.md](references/host-duties.md) (section 11), [admin-views.md](references/admin-views.md) |
+| Adopt worked records (which records a run changed): the table's additive DDL, what happens without it, the tool declarations, who reads every account's work on a record | [host-duties.md](references/host-duties.md), `ddd-module-agents-tools-specialist` › worked-records.md |
 | Which console commands the package ships and which need a cron line | section "Console commands the package ships" below |
 | Adapt a package command by its override points; register the cron list | [host-duties.md](references/host-duties.md), `templates/crons.sh` |
 | Model "what the agent works for": spaces, account level, starting a conversation for a space, tools that name a space | [agent-space.md](references/agent-space.md) |

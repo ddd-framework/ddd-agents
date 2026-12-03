@@ -40,7 +40,7 @@ order row; the case, not the message written into it.
   a failed read never aborts the transaction of the call's write.
 - At most `AIConversationWorkedSubjectsService::MAX_SUBJECTS_PER_CALL` (250) records per call; the rest is not bound,
   counted on the call and in the trace (`workedSubjectsOmittedCount`, also the owned rows beyond 250 the read before
-  the call skips) and logged.
+  the call skips, `AgentToolCallProvenance::$ownedRecordsOmittedCount`) and logged.
 - Reads come in keyset pages of at most 500 rows (`afterId`, `limit`; the routes answer `nextAfterId`); a derivation
   over a whole run reads every page with `findAllWorkedSubjectsOfRun()`. The trace filter `onlySubject` is ignored at
   level RESULT (which turns it keeps would tell a reader of the answers which records the run changed).

@@ -278,7 +278,8 @@ The trace routes take the level and the window as query parameters named like th
 (`detailLevel`: `RESULT`, `STEPS` or `DEBUG`, never answered above the reader's `traceViewPolicy.maxDetailLevel`;
 section 3). Every trace answer, the conversation read and the inspection header carry `traceViewPolicy`. Both trace
 routes also take `onlySubjectEntityClass` + `onlySubjectEntityId` (`AgentTraceOptions::$onlySubject`): only the steps
-that worked on that record and the turns of the window that hold one (section 11, worked records).
+that worked on that record and the turns of the window that hold one (section 10, worked records); ignored at
+RESULT, where the kept turns would tell which records the run changed.
 Stop and cancel differ: a stop ends the running turn and leaves the conversation open, a cancel closes it
 (`ddd-module-agents-loop-specialist` › references/run-claims-release-and-recovery.md, section 9).
 
@@ -316,10 +317,12 @@ which the trace copies to `AgentTraceStep::$workedSubjects`. Reads: `findWorkedS
 sub-agents; the rows follow the conversation the caller read), `findWorkOnSubject()` (the runs on one record: the
 reader's own, every account's only where `AgentAccountRightsService::isAccountReaderOfWorkOnSubject()` says so, default
 no), `describeWorkedSubjects()` (`AIConversationWorkedSubjectEntries` with the describer's name and link; records the
-reader cannot read are left out), `findWorkedSubjectsOfRun()` for a worker. The routes `GET /{aiConversationId}/workedSubjects`
-(chat and inspect) answer the entries, empty at RESULT. `GET …/ofSubject?includeWorkedOn=1` lists the runs that worked
-on a record beside those about it. A host without the table keeps working (`isWorkedSubjectTableAvailable()`; the
-installation check tolerates it); the rows go with their conversation (foreign key, cascade).
+reader cannot read are left out), `findWorkedSubjectsOfRun()` for a worker, `findAllWorkedSubjectsOfRun()` (every page) for a derivation over a whole run.
+Reads come in keyset pages of at most 500 rows. The routes `GET /{aiConversationId}/workedSubjects` (chat and inspect;
+query `afterId`, `limit`) answer the entries and `nextAfterId` (null on the last page), empty at RESULT. `GET …/listConversationsOfSubject?…&includeWorkedOn=1` (`AgentConversationSubjectsTrait`) lists the runs that worked
+on a record beside those about it. The table is additive DDL (schema diff, then regenerate the models); a host without
+it keeps working: nothing is bound, the reads answer empty (`isWorkedSubjectTableAvailable()`; the installation check
+reports the missing table as a WARNING). The rows go with their conversation (foreign key, cascade).
 
 ## 11. For the package maintainer
 
