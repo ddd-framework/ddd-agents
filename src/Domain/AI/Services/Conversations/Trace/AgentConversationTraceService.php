@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Trace;
 
+use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationAgentTask;
 use DDD\Domain\AI\Entities\Conversations\Agent\Activity\AgentActivityLine;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationTask;
@@ -294,12 +295,36 @@ class AgentConversationTraceService extends Service
             $runningLoadedCapabilities = $agentTraceTurnBuild->runningLoadedCapabilities;
             $this->applyQueuedOwnerMessages($agentTurnTrace, $conversation, $turnPosition, $turnMessageGroups->getTurnMessages($turnPosition), $queuedOwnerMessageFacts, $messages);
             $agentTurnTrace->isRunning = $agentTurnTraces->isRunLive && $turnPosition === $turnMessageGroups->count() - 1;
+            // never at RESULT: which turns the filter keeps would tell a reader of the answers which records the run changed
+            if ($options->onlySubject !== null && !$options->isResultOnly() && !$this->keepOnlyStepsOfSubject($agentTurnTrace, $options->onlySubject)) {
+                continue;
+            }
             if ($options->isResultOnly()) {
                 $this->reduceTurnTraceToResult($agentTurnTrace);
             }
             $agentTurnTraces->add($agentTurnTrace);
         }
         return $agentTurnTraces;
+    }
+
+    /**
+     * The filter of {@see AgentTraceOptions::$onlySubject}: keeps the steps of the turn that worked on the record (the
+     * loop's stamp on the call) and tells whether any is left. The turn's initiator, answers and totals stay.
+     *
+     * @param AgentTurnTrace $agentTurnTrace updated
+     * @param AIConversationSubject $onlySubject
+     * @return bool whether the turn holds a step that worked on the record
+     */
+    public function keepOnlyStepsOfSubject(AgentTurnTrace $agentTurnTrace, AIConversationSubject $onlySubject): bool
+    {
+        $keptSteps = new AgentTraceSteps();
+        foreach ($agentTurnTrace->steps->getElements() as $agentTraceStep) {
+            if ($agentTraceStep->workedSubjects !== null && $agentTraceStep->workedSubjects->containsSubject($onlySubject)) {
+                $keptSteps->add($agentTraceStep);
+            }
+        }
+        $agentTurnTrace->steps = $keptSteps;
+        return !$keptSteps->isEmpty();
     }
 
     /**
@@ -1469,6 +1494,8 @@ class AgentConversationTraceService extends Service
         }
         $agentTraceStep->entityReferences = $this->buildEntityReferences(is_array($toolCall->arguments ?? null) ? $toolCall->arguments : []);
         $agentTraceStep->recordChanges = $toolCall->recordChanges ?? null;
+        $agentTraceStep->workedSubjects = $toolCall->workedSubjects ?? null;
+        $agentTraceStep->workedSubjectsOmittedCount = $toolCall->workedSubjectsOmittedCount ?? 0;
         // a step stored for the owner's click is asked by its widget: no approval card beside it
         $agentTraceStep->isAwaitingOwnerClick = (bool)($toolCall->wasHeldForOwnerClick ?? false);
         $agentTraceStep->wasHeldForOwnerConsent = (bool)($toolCall->wasHeldForOwnerConsent ?? false) && !$agentTraceStep->isAwaitingOwnerClick;

@@ -8,6 +8,7 @@ use DDD\Domain\Base\Repo\Argus\Utils\ArgusSentCallJournalEntries;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\DelegateTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\UpdateTaskPlanTool;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubjects;
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\Bindings\ComposedViewBindablePathListing;
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\Bindings\ComposedViewBindableResultRecord;
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\Bindings\ComposedViewToolCallResult;
@@ -566,6 +567,24 @@ class ToolCall extends ValueObject
      * call held for the owner's approval and a call that wrote nothing the capture could read.
      */
     public ?ToolCallRecordChanges $recordChanges = null;
+
+    /**
+     * The records this call worked on: what its {@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolWorksOnSubject}
+     * declarations name in its arguments and what the tool reported itself
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance::addWorkedSubject()}), set by the loop
+     * after a WRITE or DELETE call that answered without an error, was held for the owner, or failed after it had
+     * written ({@see $recordChanges} not empty). Which exact row the call changed is in {@see $recordChanges}; the
+     * records here are the ones a person opens. Null for a read, a failed call that wrote nothing and a call stored
+     * before the stamp existed. Stored inside the message's `toolCall` JSON; no DDL.
+     */
+    public ?AIConversationSubjects $workedSubjects = null;
+
+    /**
+     * The records of this call beyond the cap of
+     * {@see \DDD\Domain\AI\Services\Conversations\AIConversationWorkedSubjectsService::MAX_SUBJECTS_PER_CALL}: not
+     * bound, counted here so the trace says so; 0 when nothing was cut.
+     */
+    public int $workedSubjectsOmittedCount = 0;
 
     /** The decoded result of {@see getDecodedResult()}, for the `$result` string it was decoded from. */
     #[HidePropertyOnSystemSerialization]

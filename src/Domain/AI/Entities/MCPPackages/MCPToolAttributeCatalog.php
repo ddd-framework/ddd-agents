@@ -55,6 +55,24 @@ class MCPToolAttributeCatalog
         return $attribute;
     }
 
+    /**
+     * Every instance of the repeatable attribute `$attributeClass` the named tool declares, in declaration order; empty
+     * when it declares none or the name is unknown.
+     *
+     * @template T of object
+     * @param class-string<T> $attributeClass
+     * @return T[]
+     */
+    public static function getAttributesOfToolName(string $toolName, string $attributeClass): array
+    {
+        $toolMethod = self::getToolMethodsByToolName()[$toolName] ?? null;
+        $attributes = [];
+        foreach ($toolMethod?->getAttributes($attributeClass) ?? [] as $reflectionAttribute) {
+            $attributes[] = $reflectionAttribute->newInstance();
+        }
+        return $attributes;
+    }
+
     /** True when the named tool declares the attribute `$attributeClass`. */
     public static function hasAttributeOnToolName(string $toolName, string $attributeClass): bool
     {

@@ -44,6 +44,7 @@ use DDD\Domain\AI\Services\Conversations\Goals\AgentGoalStoreService;
 use DDD\Domain\AI\Services\Conversations\Memories\AgentMemoryStoreService;
 use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonPath;
 use DDD\Domain\AI\Repo\DB\Conversations\Subjects\DBAIConversationSubjectBindingModel;
+use DDD\Domain\AI\Repo\DB\Conversations\Subjects\DBAIConversationWorkedSubjectModel;
 use DDD\Domain\Base\Repo\DB\Dialect\SqlDialect;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Services\DDDService;
@@ -239,6 +240,8 @@ class AIConversationEvalPurgeService extends Service
             DBAgentStepConfirmationModel::getTableName() . '.aiConversationId' => 'the stored step goes with its conversation through the foreign key (ON DELETE CASCADE); the table may not exist yet in a host before the DDL, so no statement names it',
             DBAIConversationFileChangeModel::getTableName() . '.rootConversationId' => 'inside the tree: the file change goes with its conversation',
             DBAIConversationFileChangeModel::getTableName() . '.aiConversationMessageId' => 'the file change goes with its conversation, like the tool-call row it names',
+            DBAIConversationWorkedSubjectModel::getTableName() . '.aiConversationId' => 'the worked record row goes with its conversation through the foreign key (ON DELETE CASCADE); the table may not exist yet in a host before the DDL, so no statement names it',
+            DBAIConversationWorkedSubjectModel::getTableName() . '.rootConversationId' => 'inside the tree: the worked record row goes with its conversation',
             DBAgentEvalSuiteCaseModel::getTableName() . '.aiConversationId' => 'the stored case of a suite run keeps the id of the conversation it ran as a plain number; the record outlives the conversation',
         ];
     }

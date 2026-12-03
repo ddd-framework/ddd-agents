@@ -13,11 +13,13 @@ use DDD\Domain\AI\Entities\MCPPackages\ToolResult;
 use DDD\Domain\AI\Repo\DB\Conversations\RecordChanges\AgentToolCallRecordChangeCapture;
 use DDD\Domain\AI\Services\Eval\EvalOutboundRecipientsService;
 use DDD\Domain\AI\Services\AIUsageEnvelopesService;
+use DDD\Domain\AI\Services\Conversations\AIConversationWorkedSubjectsService;
 use DDD\Domain\Base\Repo\Argus\Utils\ArgusApiOperations;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
 use DDD\Infrastructure\Services\Service;
 use DDD\Infrastructure\Base\DateTime\DateTime;
+use Throwable;
 
 /**
  * Runs ONE tool call against the conversation's loaded tools (formerly `ToolCall::execute()`,
@@ -83,6 +85,11 @@ class AgentToolCallExecutionService extends Service
         $recordChangeCapture = $toolEffect === MCPToolEffect::WRITE || $toolEffect === MCPToolEffect::DELETE
             ? AgentToolCallRecordChangeCapture::start()
             : null;
+        // the rows of a record the call's declarations name are read BEFORE the call (their owners stay known when the
+        // call deletes them); fail-open, a no-op for a read
+        $aIConversationWorkedSubjectsService = $this->findWorkedSubjectsService();
+        $aIConversationWorkedSubjectsService->readOwningSubjectsBeforeCall($toolCall, $provenance);
+        $toolResult = null;
         try {
             $toolResult = $this->findToolExecutor()->execute($toolCall->name ?? '', $toolCall->buildExecutionArguments($conversation), $loadedPackages, [
                 'conversationId' => $conversation->id ?? null,
@@ -91,17 +98,32 @@ class AgentToolCallExecutionService extends Service
             ], $provenance);
         } finally {
             $toolCall->recordChanges = $recordChangeCapture?->stop();
-            $evalRunOutboundScope->close();
-            // a throw or the tool ceiling's timeout must not leave the journal on for the rest of the process
-            $toolCall->durationSeconds = round(microtime(true) - $startedAt, 3);
-            $aIUsageEnvelopesService->stopRecordingBookedCosts($executionBookedCosts);
-            $toolCall->applyExecutionCosts($executionBookedCosts);
-            if ($journalArgusRequests) {
-                ArgusApiOperations::$journalRequests = false;
-                $toolCall->applyArgusCallJournalSlice(
-                    ArgusApiOperations::getCallJournal()->getElementsSlice($argusCallJournalLengthBefore, PHP_INT_MAX)
-                );
-                ArgusApiOperations::clearCallJournal();
+            try {
+                if ($toolResult === null) {
+                    // the call threw (a timeout, an exception): what it wrote before still binds its records; inside
+                    // its own try, so the clean-up below always runs and the call's exception stays the one thrown
+                    $aIConversationWorkedSubjectsService->recordWorkedSubjectsOfToolCall($toolCall, null, $provenance);
+                }
+            } catch (Throwable $recordingFailure) {
+                // only a database error inside a claim-fenced write reaches here; the call's own exception is the one
+                // that propagates, this one is logged
+                DDDService::instance()->getLogger()->warning('[AIConversationWorkedSubjects] not recorded after a throw', [
+                    'toolName' => $toolCall->name ?? null,
+                    'reason' => $recordingFailure::class . ': ' . mb_substr($recordingFailure->getMessage(), 0, 200),
+                ]);
+            } finally {
+                $evalRunOutboundScope->close();
+                // a throw or the tool ceiling's timeout must not leave the journal on for the rest of the process
+                $toolCall->durationSeconds = round(microtime(true) - $startedAt, 3);
+                $aIUsageEnvelopesService->stopRecordingBookedCosts($executionBookedCosts);
+                $toolCall->applyExecutionCosts($executionBookedCosts);
+                if ($journalArgusRequests) {
+                    ArgusApiOperations::$journalRequests = false;
+                    $toolCall->applyArgusCallJournalSlice(
+                        ArgusApiOperations::getCallJournal()->getElementsSlice($argusCallJournalLengthBefore, PHP_INT_MAX)
+                    );
+                    ArgusApiOperations::clearCallJournal();
+                }
             }
         }
         // a picture without a store of its own goes to the durable spool first, so the reference built next names it
@@ -110,7 +132,16 @@ class AgentToolCallExecutionService extends Service
         $toolCall->applyExecutionOutcome($toolResult);
         $toolCall->wasHeldForOwnerConsent = $provenance->isWriteHeldForOwnerConsent;
         $toolCall->wasHeldForOwnerClick = $provenance->isWriteAwaitingOwnerClick;
+        // the records the call worked on: stamped on the call, one row per conversation and record (fail-open)
+        $aIConversationWorkedSubjectsService->recordWorkedSubjectsOfToolCall($toolCall, $toolResult, $provenance);
         return $toolResult;
+    }
+
+    protected function findWorkedSubjectsService(): AIConversationWorkedSubjectsService
+    {
+        /** @var AIConversationWorkedSubjectsService $aIConversationWorkedSubjectsService */
+        $aIConversationWorkedSubjectsService = DDDService::instance()->getService(AIConversationWorkedSubjectsService::class);
+        return $aIConversationWorkedSubjectsService;
     }
 
     protected function findEvalOutboundRecipientsService(): EvalOutboundRecipientsService

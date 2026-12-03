@@ -15,7 +15,7 @@ import { CodeBlock } from "../blocks/CodeBlock";
 import type { ConversationTraceMessage } from "../../contract/conversation-trace";
 import { Disclosure } from "../blocks/Disclosure";
 import { mapAgentInspectMessageText, mapAgentInspectTrace } from "./agent-inspect-mappers";
-import type { AgentInspectCompactionNode, AgentInspectStep, AgentInspectTrace, AgentInspectTurn } from "./agent-inspect-types";
+import type { AgentInspectCompactionNode, AgentInspectStep, AgentInspectTrace, AgentInspectTraceArg, AgentInspectTurn } from "./agent-inspect-types";
 import {
   type AgentInspectDebugSwitches,
   applyAgentInspectDebugSwitches,
@@ -24,7 +24,7 @@ import {
 import { readAgentInspectModelLabel } from "./header-facts";
 import { formatAgentInspectCount } from "./inspect-format";
 import { AgentTraceFrame, InspectActionButton, LiveDot } from "./inspect-parts";
-import { useAgentInspectScope } from "./inspect-scope";
+import { type AgentInspectSubjectFilter, useAgentInspectScope } from "./inspect-scope";
 import { formatJsonForReading, withInspectStepLine } from "./step-descriptions";
 import {
   AGENT_INSPECT_TURN_PAGE_SIZE,
@@ -827,6 +827,10 @@ const TurnCard = ({ turn, viewMode, debugSwitches, loadedSkills, ownerLabel, isF
   );
 };
 
+/** The trace arguments of the record filter of the scope (`onlySubject`); none without one. */
+const subjectFilterArgOf = (onlySubject: AgentInspectSubjectFilter | null): Pick<AgentInspectTraceArg, "onlySubjectEntityClass" | "onlySubjectEntityId"> =>
+  onlySubject === null ? {} : { onlySubjectEntityClass: onlySubject.subjectEntityClass, onlySubjectEntityId: onlySubject.subjectEntityId };
+
 interface OlderTurnsLoaderProps {
   window: AgentInspectTurnWindow;
   includeTruncated: boolean;
@@ -836,8 +840,8 @@ interface OlderTurnsLoaderProps {
 /** Reads one page of older turns and hands it up with its paging facts; draws a placeholder while it loads. */
 const OlderTurnsLoader = ({ window, includeTruncated, onLoaded }: OlderTurnsLoaderProps) => {
   const { t } = useTranslate();
-  const { api, conversationId, level } = useAgentInspectScope();
-  const query = api.useTraceQuery({ conversationId, detailLevel: level, fromTurnNumber: window.fromTurnNumber, limit: window.limit, includeTruncated });
+  const { api, conversationId, level, onlySubject } = useAgentInspectScope();
+  const query = api.useTraceQuery({ conversationId, detailLevel: level, fromTurnNumber: window.fromTurnNumber, limit: window.limit, includeTruncated, ...subjectFilterArgOf(onlySubject) });
   const { currentData } = query;
   // Handed up once per answer: an api that answers an equal object on every render (a static one) must not loop.
   const answerKey = useMemo(() => (currentData === undefined ? null : JSON.stringify(currentData)), [currentData]);
@@ -908,13 +912,18 @@ export const ConversationTurns = ({
   onFocusSearchChange,
 }: ConversationTurnsProps) => {
   const { t } = useTranslate();
-  const { api, conversationId, level, isDebug } = useAgentInspectScope();
+  const { api, conversationId, level, isDebug, onlySubject } = useAgentInspectScope();
+  const subjectFilterArg = useMemo(() => subjectFilterArgOf(onlySubject), [onlySubject]);
   const [olderWindows, setOlderWindows] = useState<AgentInspectTurnWindow[]>([]);
   // The pages of older turns by what was read (level, truncated rows, window): a page of another level never mixes in.
   const [olderPageByKey, setOlderPageByKey] = useState<Readonly<Record<string, AgentInspectTurnPage>>>({});
-  const pageKeyOf = useCallback((window: AgentInspectTurnWindow) => `${level}:${includeTruncated}:${window.fromTurnNumber}:${window.limit}`, [level, includeTruncated]);
+  const subjectKey = onlySubject ? `${onlySubject.subjectEntityClass}#${onlySubject.subjectEntityId}` : "";
+  const pageKeyOf = useCallback(
+    (window: AgentInspectTurnWindow) => `${level}:${includeTruncated}:${subjectKey}:${window.fromTurnNumber}:${window.limit}`,
+    [level, includeTruncated, subjectKey],
+  );
 
-  const newestQuery = api.useTraceQuery({ conversationId, detailLevel: level, limit: turnPageSize, includeTruncated });
+  const newestQuery = api.useTraceQuery({ conversationId, detailLevel: level, limit: turnPageSize, includeTruncated, ...subjectFilterArg });
   const newestTrace = useMemo(() => (newestQuery.data ? mapAgentInspectTrace(newestQuery.data) : null), [newestQuery.data]);
   // "Refresh" of the screen: the newest turns are read again (the older pages stay as read).
   const { refetch: refetchNewest } = newestQuery;
@@ -925,7 +934,7 @@ export const ConversationTurns = ({
   // The follow-up read is asked for while a turn runs; its last answer says when the run has ended.
   const [isFollowing, setIsFollowing] = useState(false);
   const followUpQuery = api.useTraceQuery(
-    { conversationId, detailLevel: level, afterMessageIndex: afterMessageIndex ?? 0, includeTruncated },
+    { conversationId, detailLevel: level, afterMessageIndex: afterMessageIndex ?? 0, includeTruncated, ...subjectFilterArg },
     { skip: afterMessageIndex === null || !(newestTrace?.isRunLive === true || isFollowing), pollingInterval: isFollowing ? livePollingIntervalMs : 0 },
   );
   const followUpTrace = useMemo(() => (followUpQuery.currentData ? mapAgentInspectTrace(followUpQuery.currentData) : null), [followUpQuery.currentData]);
@@ -981,6 +990,16 @@ export const ConversationTurns = ({
         <Skeleton className="h-32 w-full rounded-2xl" />
         <Skeleton className="h-32 w-full rounded-2xl" />
       </div>
+    );
+  }
+  if (trace.turns.length === 0 && onlySubject !== null) {
+    // the filter reads the stamp of the writing calls: a run from before the worked records carries none
+    return (
+      <StatusCallout
+        tone="info"
+        title={t("No step on this record", { context: "agent-worked-records" })}
+        description={t("No step of this conversation carries the record. Runs from before the worked records carry no mark on their steps.", { context: "agent-worked-records" })}
+      />
     );
   }
   if (trace.turns.length === 0) return <StatusCallout tone="info" title={t("No turn yet")} description={t("The conversation holds no message that started a turn.")} />;

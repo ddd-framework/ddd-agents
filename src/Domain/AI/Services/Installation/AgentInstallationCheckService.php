@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Conversations\Goals\AgentGoal;
 use DDD\Domain\AI\Entities\Conversations\RuntimeSettings\AgentRuntimeSetting;
 use DDD\Domain\AI\Entities\Conversations\RuntimeSettings\AgentRuntimeSettingChange;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubjectBinding;
+use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationWorkedSubject;
 use DDD\Domain\AI\Entities\Installation\AgentFeatureTableConditions;
 use DDD\Domain\AI\Entities\Installation\AgentInstallationDatabaseProbe;
 use DDD\Domain\AI\Entities\Installation\AgentInstallationFinding;
@@ -810,6 +811,7 @@ class AgentInstallationCheckService extends Service
     {
         return [
             AIConversationSubjectBinding::class,
+            AIConversationWorkedSubject::class,
             AgentGoal::class,
             AIConversationFileChange::class,
             AgentRuntimeSetting::class,

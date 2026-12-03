@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationSubjectBindingsService;
+use DDD\Domain\AI\Services\Conversations\AIConversationWorkedSubjectsService;
 use DDD\Domain\AI\Services\Conversations\Environments\AgentEnvironmentNamesService;
 use DDD\Domain\Base\Repo\DB\Attributes\EntityCache;
 use DDD\Domain\Base\Repo\DB\DBEntitySet;
@@ -181,24 +182,37 @@ class DBAIConversations extends DBEntitySet
      * Every conversation about one record ({@see AIConversationSubject}) that the authenticated account may read AND
      * a customer may see, under the default query options (a list read orders it newest first): the free
      * conversations started about the record and the purposed ones started for it, of every space of the account.
-     * Empty where the subject table is missing.
+     * With `$includeWorkedOn` also the runs (root conversations) that WORKED on the record
+     * ({@see AIConversationWorkedSubjectsService}): the record changed by a run about something else.
+     * Empty where the subject table (and, with `$includeWorkedOn`, the worked-records table) is missing.
      *
      * @throws BadRequestException
      * @throws InternalErrorException
      * @throws InvalidArgumentException
      * @throws ReflectionException
      */
-    public function findAllVisibleToCustomerOfSubject(AIConversationSubject $aIConversationSubject): AIConversations
+    public function findAllVisibleToCustomerOfSubject(AIConversationSubject $aIConversationSubject, bool $includeWorkedOn = false): AIConversations
     {
         /** @var AIConversationSubjectBindingsService $aIConversationSubjectBindingsService */
         $aIConversationSubjectBindingsService = DDDService::instance()->getService(AIConversationSubjectBindingsService::class);
         $queryBuilder = self::createQueryBuilder(true);
         static::restrictToCustomerVisibleConversations($queryBuilder);
+        $conditions = [];
         if ($aIConversationSubjectBindingsService->isBindingTableAvailable()) {
-            AIConversationSubjectBindingsService::restrictConversationQueryToSubject($queryBuilder, static::getBaseModelAlias(), $aIConversationSubject);
-        } else {
+            $conditions[] = AIConversationSubjectBindingsService::buildSubjectBindingCondition($queryBuilder, static::getBaseModelAlias(), $aIConversationSubject);
+        }
+        if ($includeWorkedOn) {
+            /** @var AIConversationWorkedSubjectsService $aIConversationWorkedSubjectsService */
+            $aIConversationWorkedSubjectsService = DDDService::instance()->getService(AIConversationWorkedSubjectsService::class);
+            if ($aIConversationWorkedSubjectsService->isWorkedSubjectTableAvailable()) {
+                $conditions[] = AIConversationWorkedSubjectsService::buildWorkedOnSubjectCondition($queryBuilder, static::getBaseModelAlias(), $aIConversationSubject);
+            }
+        }
+        if ($conditions === []) {
             // no table, no subjects: the read answers an empty set and never names the missing table
             $queryBuilder->andWhere(static::getBaseModelAlias() . '.id IS NULL');
+        } else {
+            $queryBuilder->andWhere('(' . implode(' OR ', $conditions) . ')');
         }
         return $this->find($queryBuilder);
     }

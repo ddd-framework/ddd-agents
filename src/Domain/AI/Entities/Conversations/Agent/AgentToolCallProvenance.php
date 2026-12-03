@@ -9,6 +9,8 @@ use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
+use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubjects;
 use DDD\Domain\AI\Entities\MCPPackages\MCPServerProvidedInput;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Traits\Serializer\Attributes\HideProperty;
@@ -250,6 +252,13 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
     public ?string $toolPackageClass = null;
 
     /**
+     * @var int|null The account that owns the conversation, for a call whose conversation object is not loaded (the
+     *     owner's click on a stored step, {@see \DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService::buildStoredStepProvenance()});
+     *     {@see getConversationOwnerAccountIdOrAuthAccountId()} reads it after the conversation's own account
+     */
+    public ?int $conversationOwnerAccountId = null;
+
+    /**
      * Set only by {@see \DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService} when the owner's
      * click runs a stored step: the call IS the step the owner confirmed (its id). Never set from a model's call.
      */
@@ -263,6 +272,44 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
      */
     #[HideProperty]
     public ?OwnerConsentRequest $changedStepConsentRequest = null;
+
+    /**
+     * The records the tool reported it worked on ({@see addWorkedSubject()}); read by the loop after the call, next to
+     * the records its {@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolWorksOnSubject} declarations name.
+     */
+    #[HideProperty]
+    public ?AIConversationSubjects $reportedWorkedSubjects = null;
+
+    /**
+     * Set by the loop BEFORE the call: the rows of an {@see \DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationOwnedSubjectInterface}
+     * class the call's declarations name (class and id), read so their owners are known also when the call deletes
+     * them ({@see \DDD\Domain\AI\Services\Conversations\AIConversationWorkedSubjectsService::readOwningSubjectsBeforeCall()}).
+     */
+    #[HideProperty]
+    public ?AIConversationSubjects $ownedRecordsOfCall = null;
+
+    /** Set by the loop BEFORE the call: the records those rows belonged to then. */
+    #[HideProperty]
+    public ?AIConversationSubjects $owningSubjectsBeforeCall = null;
+
+    /** @var int The rows of the call's declarations beyond the cap, not read before the call (counted on the call) */
+    public int $ownedRecordsOmittedCount = 0;
+
+    /**
+     * Reports a record this call works on when the tool knows it only from a row it loaded (the customer of an order it
+     * changed, the case of an attachment). The loop binds it to the conversation after the call
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationWorkedSubject}) — only for a WRITE or DELETE
+     * tool and only when the call answers without an error; a read's report is ignored. Bound is the record a person
+     * would open (the customer, never the order). Nothing else happens here: no database write, no check.
+     *
+     * @param AIConversationSubject $aIConversationSubject
+     * @return void
+     */
+    public function addWorkedSubject(AIConversationSubject $aIConversationSubject): void
+    {
+        $this->reportedWorkedSubjects ??= new AIConversationSubjects();
+        $this->reportedWorkedSubjects->addSubjectOnce($aIConversationSubject);
+    }
 
     public function getSourceUserMessageId(): ?int
     {
@@ -359,7 +406,7 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
      */
     public function getConversationOwnerAccountIdOrAuthAccountId(?int $authAccountId): ?int
     {
-        $ownerAccountId = (int)($this->conversation->accountId ?? $authAccountId ?? 0);
+        $ownerAccountId = (int)($this->conversation->accountId ?? $this->conversationOwnerAccountId ?? $authAccountId ?? 0);
         return $ownerAccountId > 0 ? $ownerAccountId : null;
     }
 }

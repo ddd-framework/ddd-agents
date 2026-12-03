@@ -8,6 +8,7 @@ Contents
 - Disclosure, residency and wire
 - Time, images, parallel calls, repeats
 - Gates: entitlement, rights, admin, consent, mandate
+- Worked records
 - Readers that hold only a tool name
 - Schema shaping (method and property)
 - Interfaces a response or a parameter implements
@@ -124,6 +125,13 @@ workspace store.
 | `MCPToolRequiresOwnerConfirmation` | method | **Gates nothing by itself** — the gate exists only when the tool body calls `OwnerConsentsService::requireOwnerConsentForStep()` after its own refusals and before its write; the consent flow is the decisions-and-guards skill's (`ddd-module-agents-decisions-and-guards-specialist`). The executor reads it twice: the write-after-untrusted-read gate leaves such a tool to its own step, and `coveredByMandateActionClass` (optional) is handed to the call so a STANDING mandate of that class covers the step (`ddd-module-agents-autonomy-specialist` › mandates, "Covered consent steps"). |
 | `MCPToolRequiresMandate(actionClass, bindingKey)` | method | The executor runs the tool in the agent loop only under an active mandate for the action class (refusal `REFUSAL_MANDATE_REQUIRED`); the tool's ceiling grows by `CONSENT_CHECK_SECONDS` (100) unless it is at least `LONG_CEILING_SECONDS` (200). The mandate mechanism is the autonomy skill's (`ddd-module-agents-autonomy-specialist`). |
 | `MCPToolAllowedInManagedRun(reason)` | method | Lets a WRITE or DELETE without a gate of its own run in an owner-absent run of a managed schedule (a run under an approved order). Without it `MCPToolExecutorService::refuseUngatedWriteInManagedRun()` refuses there every WRITE or DELETE (and every tool without a declared effect) that carries none of `MCPToolRequiresMandate`, `MCPToolRequiresOwnerConfirmation`, `MCPToolWritesAgentMemoryOnly` and is not a tool of an `AgentConnectionsBaseMCPPackage` (whose steps the order's connection rows decide); READ and WORKSPACE tools pass. Put it only on an internal write the approved order already implies (the run's task plan, its own notes on a record), never on a write that sends, publishes, removes or changes customer data. A legacy schedule, a run a person wrote into, a call outside a schedule, the eval harness's calls and the owner's click on a stored step keep their rules. An application's tests check a tool with the static `MCPToolExecutorService::isUngatedWriteForManagedRun()`; an application that binds a package tool on its own package class repeats the attribute there. The package's own tools carry none: `addGoal`, `updateGoalStatus`, the task-schedule tools, `grantMandate` / `revokeMandate` and the voice tools are refused in such a run. The order: `ddd-module-agents-autonomy-specialist` › mandates. |
+
+## Worked records
+
+- `MCPToolWorksOnSubject(subjectEntityClass, argument)` — method, repeatable, WRITE/DELETE tools only. The record (or,
+  for a class implementing `AIConversationOwnedSubjectInterface`, the records its row belongs to) the call works on;
+  the loop binds it after a successful call (`AIConversationWorkedSubjectsService`). Checked by
+  `MCPToolWorksOnSubjectDeclarations::findViolations()`. Patterns and the anti-example: [worked records](worked-records.md).
 
 ## Readers that hold only a tool name
 

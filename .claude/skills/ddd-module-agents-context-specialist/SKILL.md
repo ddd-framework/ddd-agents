@@ -73,6 +73,10 @@ the tools and their results to the tools skill.
 
 ## Traps
 
+- **The worked records are no context.** `ToolCall::$workedSubjects` (and `$recordChanges`) are stored in the call's
+  JSON for the trace and the record pages; they never reach the wire, so binding a record changes no prompt and no
+  cache prefix. The subject a conversation is ABOUT stays the one subject binding; worked records are not offered as
+  subjects (`ddd-module-agents-observability-specialist` › turn-trace-and-inspect.md, section 10).
 - **`stateChangeDelivery = onceWhenChanged` and a literal placeholder.** The base prompt is then a template;
   `{%AGENT_SPACE_CONTEXT%}` and `{%OWNER_ADDRESSING%}` are filled per state epoch. A host prompt that drops either
   placeholder loses the value for the whole epoch; one that adds a new volatile placeholder breaks the prefix on every

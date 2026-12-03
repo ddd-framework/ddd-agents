@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Entities\Conversations\Trace;
 use DDD\Domain\AI\Entities\Conversations\Messages\RequestSnapshot;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCallRecordChanges;
+use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubjects;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 
@@ -306,6 +307,15 @@ class AgentTraceStep extends ValueObject
      *      that changed nothing the capture could read
      */
     public ?ToolCallRecordChanges $recordChanges = null;
+
+    /**
+     * @var AIConversationSubjects|null The records the call worked on, as the loop bound them
+     *      ({@see ToolCall::$workedSubjects}); null for a read and a call that bound nothing
+     */
+    public ?AIConversationSubjects $workedSubjects = null;
+
+    /** @var int The records of the call beyond the binding cap: not bound ({@see ToolCall::$workedSubjectsOmittedCount}) */
+    public int $workedSubjectsOmittedCount = 0;
 
     /**
      * @var bool Whether the owner-consent check held a write of the call back and the owner answers in the chat (the

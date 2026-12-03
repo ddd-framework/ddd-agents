@@ -5542,6 +5542,17 @@
       ]
     },
     {
+      "key": "Every record a writing call changed or held for the owner, in the order the run first worked on it.",
+      "defaultText": "Every record a writing call changed or held for the owner, in the order the run first worked on it.",
+      "placeholders": [],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkedRecordsPanel.tsx"
+      ]
+    },
+    {
       "key": "Every shared drive of this account, new ones automatically. My Drive and what was shared with you stay out.",
       "defaultText": "Every shared drive of this account, new ones automatically. My Drive and what was shared with you stay out.",
       "placeholders": [],
@@ -8482,6 +8493,28 @@
       ]
     },
     {
+      "key": "No step of this conversation carries the record. Runs from before the worked records carry no mark on their steps.",
+      "defaultText": "No step of this conversation carries the record. Runs from before the worked records carry no mark on their steps.",
+      "placeholders": [],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ConversationTurns.tsx"
+      ]
+    },
+    {
+      "key": "No step on this record",
+      "defaultText": "No step on this record",
+      "placeholders": [],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/ConversationTurns.tsx"
+      ]
+    },
+    {
       "key": "No steps so far.",
       "defaultText": "No steps so far.",
       "placeholders": [],
@@ -8625,6 +8658,28 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "No worked records",
+      "defaultText": "No worked records",
+      "placeholders": [],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkedRecordsPanel.tsx"
+      ]
+    },
+    {
+      "key": "No writing call of this conversation changed a record. Reads and lists never appear here.",
+      "defaultText": "No writing call of this conversation changed a record. Reads and lists never appear here.",
+      "placeholders": [],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkedRecordsPanel.tsx"
       ]
     },
     {
@@ -8997,6 +9052,19 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+      ]
+    },
+    {
+      "key": "Only the steps on %record%",
+      "defaultText": "Only the steps on %record%",
+      "placeholders": [
+        "record"
+      ],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkedRecordsPanel.tsx"
       ]
     },
     {
@@ -12144,6 +12212,17 @@
       ]
     },
     {
+      "key": "Show every step",
+      "defaultText": "Show every step",
+      "placeholders": [],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkedRecordsPanel.tsx"
+      ]
+    },
+    {
       "key": "Show fewer",
       "defaultText": "Show fewer",
       "placeholders": [],
@@ -12227,6 +12306,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/ToolSchemaDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Show steps",
+      "defaultText": "Show steps",
+      "placeholders": [],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkedRecordsPanel.tsx"
       ]
     },
     {
@@ -14089,6 +14179,19 @@
       ]
     },
     {
+      "key": "The first %count% records are shown.",
+      "defaultText": "The first %count% records are shown.",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkedRecordsPanel.tsx"
+      ]
+    },
+    {
       "key": "The fixture file as JSON",
       "defaultText": "The fixture file as JSON",
       "placeholders": [],
@@ -15298,6 +15401,28 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ConversationTurns.tsx"
+      ]
+    },
+    {
+      "key": "The worked records could not be loaded",
+      "defaultText": "The worked records could not be loaded",
+      "placeholders": [],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkedRecordsPanel.tsx"
+      ]
+    },
+    {
+      "key": "The worked records could not be loaded.",
+      "defaultText": "The worked records could not be loaded.",
+      "placeholders": [],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkedRecordsPanel.tsx"
       ]
     },
     {
@@ -17562,6 +17687,17 @@
       ]
     },
     {
+      "key": "Worked records",
+      "defaultText": "Worked records",
+      "placeholders": [],
+      "contexts": [
+        "agent-conversation-tab"
+      ],
+      "usedIn": [
+        "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
       "key": "Working",
       "defaultText": "Working",
       "placeholders": [],
@@ -17725,6 +17861,28 @@
       "usedIn": [
         "src/admin/conversations/ConversationActions.tsx",
         "src/admin/conversations/ConversationTurns.tsx"
+      ]
+    },
+    {
+      "key": "Writing calls held for the owner",
+      "defaultText": "Writing calls held for the owner",
+      "placeholders": [],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkedRecordsPanel.tsx"
+      ]
+    },
+    {
+      "key": "Writing calls that ran",
+      "defaultText": "Writing calls that ran",
+      "placeholders": [],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkedRecordsPanel.tsx"
       ]
     },
     {
@@ -18226,6 +18384,17 @@
       ]
     },
     {
+      "key": "by a sub-agent",
+      "defaultText": "by a sub-agent",
+      "placeholders": [],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkedRecordsPanel.tsx"
+      ]
+    },
+    {
       "key": "call_tool named no tool",
       "defaultText": "call_tool named no tool",
       "placeholders": [],
@@ -18277,6 +18446,19 @@
       ],
       "usedIn": [
         "src/chat/trace/ChangedRecordsList.tsx"
+      ]
+    },
+    {
+      "key": "changed %count%×",
+      "defaultText": "changed %count%×",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkedRecordsPanel.tsx"
       ]
     },
     {
@@ -18700,6 +18882,19 @@
       "contexts": [],
       "usedIn": [
         "src/admin/schedules/AgentSchedulesPanel.tsx"
+      ]
+    },
+    {
+      "key": "held %count%×",
+      "defaultText": "held %count%×",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "agent-worked-records"
+      ],
+      "usedIn": [
+        "src/admin/conversations/WorkedRecordsPanel.tsx"
       ]
     },
     {

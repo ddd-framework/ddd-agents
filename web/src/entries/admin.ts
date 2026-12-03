@@ -422,6 +422,9 @@ export {
   mapAgentInspectDelegationTree,
   mapAgentInspectFileChange,
   mapAgentInspectFileChanges,
+  mapAgentInspectWorkedSubject,
+  mapAgentInspectWorkedSubjects,
+  shortAgentInspectSubjectClass,
   mapAgentInspectSandboxChronicle,
   mapAgentInspectStep,
   mapAgentInspectSubAgent,
@@ -449,6 +452,9 @@ export {
   type AgentInspectFileChangeArg,
   type AgentInspectFileChangeDiffResponse,
   type AgentInspectFileChangesResponse,
+  type AgentInspectWorkedSubject,
+  type AgentInspectWorkedSubjectsArg,
+  type AgentInspectWorkedSubjectsResponse,
   type AgentInspectLabel,
   type AgentInspectListArg,
   type AgentInspectMessageRouteArg,
@@ -567,7 +573,9 @@ export {
   type AgentInspectFilePreviewOptions,
   type AgentInspectFileSelection,
   type AgentInspectRenderFilePreview,
+  type AgentInspectSubjectFilter,
 } from "../admin/conversations/inspect-scope";
+export { readSubjectFilter, subjectKindLabelOf, writeSubjectFilter } from "../admin/conversations/WorkedRecordsPanel";
 export {
   buildTouchedFilesNodes,
   buildTouchedFilesTree,

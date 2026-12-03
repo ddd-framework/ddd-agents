@@ -507,6 +507,8 @@ class AgentToolCallForkJoinService extends Service
             $toolCall->executionCosts = $outcome->executionCosts;
             $toolCall->argusEndpointTimings = $outcome->argusEndpointTimings;
             $toolCall->recordChanges = $outcome->recordChanges;
+            $toolCall->workedSubjects = $outcome->workedSubjects;
+            $toolCall->workedSubjectsOmittedCount = $outcome->workedSubjectsOmittedCount;
         } else {
             $toolCall->markFailed();
             $toolCall->result = $outcome;

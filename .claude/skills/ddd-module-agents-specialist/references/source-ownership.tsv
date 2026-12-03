@@ -191,8 +191,13 @@ src/Presentation/Api/Agents/Conversations/Dtos/AIConversationInjectSignalPostReq
 # skills-and-purposes (ddd-module-agents-skills-and-purposes-specialist): agent skills, catalog, loading, purposes, done criteria, variants, progress
 src/Domain/AI/**/Skills/**	skills-and-purposes
 src/Domain/AI/**/Purposes/**	skills-and-purposes
+src/Domain/AI/Entities/Conversations/Subjects/AIConversationWorkedSubject*	observability
+src/Domain/AI/Repo/DB/Conversations/Subjects/DBAIConversationWorkedSubject*	observability
+src/Domain/AI/Entities/Conversations/Subjects/AIConversationOwnedSubjectInterface.php	tools
 src/Domain/AI/**/Subjects/**	skills-and-purposes
 src/Domain/AI/Services/Conversations/AIConversationSubjectBindingsService.php	skills-and-purposes
+src/Domain/AI/Services/Conversations/AIConversationWorkedSubjectsService.php	observability
+src/Presentation/Api/Agents/Conversations/Dtos/AIConversationWorkedSubjects*	observability
 src/Presentation/Api/Agents/Conversations/Controller/AgentConversationSubjectsTrait.php	skills-and-purposes
 src/Presentation/Api/Agents/Conversations/Dtos/AIConversationsOfSubjectGetRequestDto.php	skills-and-purposes
 src/Presentation/Api/Agents/Conversations/Dtos/AIConversationSubjectGetResponseDto.php	skills-and-purposes

@@ -87,6 +87,18 @@ export interface AgentInspectScope {
   renderSandboxFacts?: () => ReactNode;
   /** The host's display name of a model by its catalog name ("GPT-6 Luna"); null or absent: the name in words. */
   describeModelName?: (modelName: string) => string | null;
+  /** The host's label of a record's kind by its class ("Order" for `…\\Order`); null or absent: the short class name. */
+  describeSubjectKind?: (subjectEntityClass: string) => string | null;
+  /** The record the conversation tab shows the steps of (`onlySubject` of the trace); null: every step. */
+  onlySubject: AgentInspectSubjectFilter | null;
+  /** Shows the steps of one record in the conversation tab; null clears the filter. */
+  showStepsOfSubject: (subject: AgentInspectSubjectFilter | null) => void;
+}
+
+/** A record whose steps the trace shows: its class and id. */
+export interface AgentInspectSubjectFilter {
+  subjectEntityClass: string;
+  subjectEntityId: number;
 }
 
 const AgentInspectScopeContext = createContext<AgentInspectScope | null>(null);

@@ -19,6 +19,8 @@ import type {
   AgentInspectTrace,
   AgentInspectTraceResponse,
   AgentInspectTurn,
+  AgentInspectWorkedSubject,
+  AgentInspectWorkedSubjectsResponse,
 } from "./agent-inspect-types";
 
 // The mappers of the inspection reads. Tolerant like the client's trace mappers they stand on: a field the server
@@ -62,6 +64,37 @@ const fileChangesOf = (value: unknown): AgentInspectFileChange[] =>
 /** `GET /{id}/fileChanges`: the file changes, oldest first. */
 export const mapAgentInspectFileChanges = (response: AgentInspectFileChangesResponse | null | undefined): AgentInspectFileChange[] =>
   fileChangesOf(response?.fileChanges);
+
+/** One worked record as sent; null without a class or a positive id. */
+export const mapAgentInspectWorkedSubject = (wireEntry: unknown): AgentInspectWorkedSubject | null => {
+  if (!isWireObject(wireEntry)) return null;
+  const subjectEntityClass = stringOrNull(wireEntry.subjectEntityClass);
+  const subjectEntityId = numberOrNull(wireEntry.subjectEntityId);
+  if (subjectEntityClass === null || subjectEntityClass === "" || subjectEntityId === null || subjectEntityId < 1) return null;
+  return {
+    conversationId: numberOrNull(wireEntry.aiConversationId),
+    rootConversationId: numberOrNull(wireEntry.rootConversationId),
+    subjectEntityClass,
+    subjectEntityId,
+    writeCallCount: numberOrNull(wireEntry.writeCallCount) ?? 0,
+    heldCallCount: numberOrNull(wireEntry.heldCallCount) ?? 0,
+    firstToolCallId: stringOrNull(wireEntry.firstToolCallId),
+    lastToolCallId: stringOrNull(wireEntry.lastToolCallId),
+    firstWorkedAt: stringOrNull(wireEntry.firstWorkedAt),
+    lastWorkedAt: stringOrNull(wireEntry.lastWorkedAt),
+    name: stringOrNull(wireEntry.name),
+    link: stringOrNull(wireEntry.link),
+  };
+};
+
+/** `GET /{id}/workedSubjects`: the records the run worked on, in the server's order (first work first). */
+export const mapAgentInspectWorkedSubjects = (response: AgentInspectWorkedSubjectsResponse | null | undefined): AgentInspectWorkedSubject[] =>
+  objectsOf(response?.workedSubjects)
+    .map(mapAgentInspectWorkedSubject)
+    .filter((workedSubject): workedSubject is AgentInspectWorkedSubject => workedSubject !== null);
+
+/** The short name of a record's class (`App\\Orders\\Order` → `Order`), the label when no describer named the record. */
+export const shortAgentInspectSubjectClass = (subjectEntityClass: string): string => subjectEntityClass.split("\\").pop() ?? subjectEntityClass;
 
 const mapSubAgent = (wireSubAgent: unknown, mapped: ConversationTraceSubAgent | null): AgentInspectSubAgent | null => {
   if (!isWireObject(wireSubAgent) || mapped === null) return null;

@@ -71,6 +71,9 @@ are `ddd-module-agents-context-specialist`.
    call. Measure both.
 10. **Examples in code follow the house rules.** No closures in regular methods, never `private` or `final`,
     services through the container, English only.
+11. **A writing tool names the records it works on.** `#[MCPToolWorksOnSubject(Customer::class, argument: 'customerId')]`
+    on WRITE/DELETE tools only (never on a read, list, find or search tool); a row that belongs to records implements
+    `AIConversationOwnedSubjectInterface`; a record known only inside the tool goes through `addWorkedSubject()`.
 
 ## Traps (read before copying the template)
 
@@ -224,6 +227,7 @@ A host or purpose takes groups of them off the offer to save tokens (`offersDele
 | Switch on AgentConnections (external mailboxes, calendars, contacts, drives, chat): config, adapters, levels, releases, approvals, host hooks, routes, Slack inbound; `listConnections` shows a level lower than set (`lowerLevelNote`) | [AgentConnections](references/agent-connections.md) |
 | A file store module serves the file tools (findFiles, readDocuments, copyFiles): ports, references `external/<id>`, a bare provider id "is in several connected drives", rename or move an item of a connected drive (renameFile, moveItem), a mirror keeps the old name, drive roots and rule roots, `addRoot` refuses a file, a connection in ERROR missing from a list, sheet ranges; the owner's clear yes to a drive write is still refused (consent lines in the owner's terms), a shared drive is named `Drive`, `external/<provider id>` as `itemId` | [Agent.Files and connected drives](references/agent-files-and-connected-drives.md) |
 | Switch on the package's web research (search, page read); its endpoints, payer, fee booking, country; a web tool is not offered | [web research](references/web-research.md) |
+| Bind the records a writing tool changes (`MCPToolWorksOnSubject`, `addWorkedSubject()`, `AIConversationOwnedSubjectInterface`); which tools never bind | [worked records](references/worked-records.md) |
 | Grant a flow more steps; start sub-agents from a result; write a widget or a line into the chat | [loop-control fields and tool-written messages](references/loop-control-fields-and-tool-written-messages.md) |
 | Assert the schema, call the tool in a test, call it over HTTP, read a failure | [testing a tool in a host](references/testing-a-tool-in-a-host.md) |
 | Before building: what bites | [traps](references/traps.md) |

@@ -48,25 +48,27 @@ import {
   isKnownAgentRunState,
 } from "./inspect-format";
 import { AgentTraceFrame, type AgentTraceFrameAttributes, InspectFactCard, InspectMeter, LiveDot } from "./inspect-parts";
-import { type AgentInspectFileSelection, type AgentInspectScope, AgentInspectScopeProvider } from "./inspect-scope";
+import { type AgentInspectFileSelection, type AgentInspectScope, AgentInspectScopeProvider, type AgentInspectSubjectFilter } from "./inspect-scope";
 import { ModelContextDialog, type ModelContextView } from "./ModelContextDialog";
 import { RequestsPanel } from "./RequestsPanel";
 import { FilesPanel, SandboxPanel } from "./SandboxPanel";
 import { StepDetailDialog } from "./StepDetailDialog";
 import { AGENT_INSPECT_TURN_PAGE_SIZE, collectAgentInspectModelCalls, findAgentInspectStep, newestAgentInspectModelCallMessageId } from "./turn-paging";
+import { readSubjectFilter, SubjectFilterNote, WorkedRecordsPanel } from "./WorkedRecordsPanel";
 import { useQueryLoader } from "./use-query-loader";
 
 /** The tabs of the conversation detail, in order. */
-export const AGENT_CONVERSATION_DETAIL_TABS = ["conversation", "delegation", "sandbox", "files", "requests", "context"] as const;
+export const AGENT_CONVERSATION_DETAIL_TABS = ["conversation", "delegation", "sandbox", "files", "records", "requests", "context"] as const;
 export type AgentConversationDetailTab = (typeof AGENT_CONVERSATION_DETAIL_TABS)[number];
 
 /**
  * What the detail keeps in the URL: the tab, the debug switch, the view mode of the steps, the switches of the debug
  * bar (unless the host keeps them, `debugSwitches`) and its truncated rows, the model call whose context is open (`call` = its message id, `callView` = `payload`), the message
  * a link names (`message`: its turn is marked and scrolled to), the step whose detail is open (`step` = its id) and
- * the file of the sandbox and files tabs (`file` = its path, `change` = the id of one of its changes).
+ * the file of the sandbox and files tabs (`file` = its path, `change` = the id of one of its changes) and the record
+ * whose steps the conversation tab shows (`subject` = `<class>#<id>`, from the worked records).
  */
-export const AGENT_CONVERSATION_DETAIL_KEYS = ["tab", "debug", "view", "switches", "truncated", "call", "callView", "message", "step", "file", "change"] as const;
+export const AGENT_CONVERSATION_DETAIL_KEYS = ["tab", "debug", "view", "switches", "truncated", "call", "callView", "message", "step", "file", "change", "subject"] as const;
 
 /**
  * The query of a link to a file of a conversation's sandbox tab: `tab=sandbox&file=<path>&change=<id>`. A host adds
@@ -86,6 +88,7 @@ const TAB_LABELS: Readonly<Record<AgentConversationDetailTab, string>> = {
   delegation: m("Delegation", { context: "agent-conversation-tab" }),
   sandbox: m("Sandbox", { context: "agent-conversation-tab" }),
   files: m("Files", { context: "agent-conversation-tab" }),
+  records: m("Worked records", { context: "agent-conversation-tab" }),
   requests: m("Requests", { context: "agent-conversation-tab" }),
   context: m("Context", { context: "agent-conversation-tab" }),
 };
@@ -152,6 +155,8 @@ export interface AgentConversationDetailScreenProps {
   renderSandboxFacts?: (header: AgentInspectConversationHeader) => ReactNode;
   /** The display name of a model by its catalog name ("GPT-6 Luna"), for the models the trace does not name itself. */
   describeModelName?: (modelName: string) => string | null;
+  /** The label of a record's kind by its class ("Order"), for the worked records; null or absent: the short class name. */
+  describeSubjectKind?: (subjectEntityClass: string) => string | null;
   /** The hooks of the quality routes: with them a debug reader saves a turn as an evaluation case. */
   qualityApi?: Pick<AgentQualityApi, "useDraftEvalCaseMutation">;
   /** Colours the JSON of the evaluation case draft, and the source of a file rebuilt from a recorded change, with the host's highlighter. */
@@ -384,6 +389,7 @@ export const AgentConversationDetailScreen = ({
   renderFilePreview,
   renderSandboxFacts,
   describeModelName,
+  describeSubjectKind,
   qualityApi,
   loadCodeHighlighter,
   debugSwitches: debugSwitchesOfHost,
@@ -464,6 +470,12 @@ export const AgentConversationDetailScreen = ({
     }),
     [selectedFilePath, selectedFileChangeId, setValues],
   );
+  const onlySubject = useMemo(() => readSubjectFilter(url.values.subject), [url.values.subject]);
+  const showStepsOfSubject = useCallback(
+    (subject: AgentInspectSubjectFilter | null) =>
+      setValues(subject === null ? { subject: "" } : { tab: "", subject: `${subject.subjectEntityClass}#${subject.subjectEntityId}`, message: "", step: "" }),
+    [setValues],
+  );
   const sandboxFacts = useMemo(() => (renderSandboxFacts && header ? () => renderSandboxFacts(header) : undefined), [renderSandboxFacts, header]);
 
   const host = useMemo(
@@ -506,6 +518,9 @@ export const AgentConversationDetailScreen = ({
       loadCodeHighlighter,
       renderSandboxFacts: sandboxFacts,
       describeModelName,
+      describeSubjectKind,
+      onlySubject,
+      showStepsOfSubject,
     }),
     [
       api,
@@ -532,6 +547,9 @@ export const AgentConversationDetailScreen = ({
       loadCodeHighlighter,
       sandboxFacts,
       describeModelName,
+      describeSubjectKind,
+      onlySubject,
+      showStepsOfSubject,
     ],
   );
 
@@ -719,6 +737,7 @@ export const AgentConversationDetailScreen = ({
                     ) : null}
                   </div>
                 )}
+                {onlySubject !== null ? <SubjectFilterNote onlySubject={onlySubject} describeSubjectKind={describeSubjectKind} onClear={() => showStepsOfSubject(null)} /> : null}
                 <ConversationTurns
                   viewMode={viewMode}
                   debugSwitches={isDebug ? debugSwitches : null}
@@ -737,6 +756,7 @@ export const AgentConversationDetailScreen = ({
             {activeTab === "delegation" ? <DelegationPanel /> : null}
             {activeTab === "sandbox" ? <SandboxPanel /> : null}
             {activeTab === "files" ? <FilesPanel /> : null}
+            {activeTab === "records" ? <WorkedRecordsPanel /> : null}
             {activeTab === "requests" ? <RequestsPanel conversationCosts={header} subAgentConversationCount={subAgentConversationCount} livePollingIntervalMs={livePollingIntervalMs} /> : null}
             {activeTab === "context" ? <ContextPanel turnPageSize={pageSize} /> : null}
           </div>

@@ -230,6 +230,11 @@ class AgentStepConfirmationsServiceDouble extends AgentStepConfirmationsService
         return null;
     }
 
+    protected function findConversationIgnoringRights(int $aiConversationId): ?AIConversation
+    {
+        return null;
+    }
+
     protected function runStoredStep(AgentStepConfirmation $agentStepConfirmation, array $toolArguments, AgentToolCallProvenance $callProvenance): ToolResult
     {
         if ($this->failureOnRun !== null) {

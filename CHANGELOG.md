@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased
+
+- **Added (web, `./admin`): tab "Worked records" in `AgentConversationDetailScreen`** (`WorkedRecordsPanel`): every
+  record a writing call of the conversation changed or held, with kind, the describer's name and link, changed/held
+  counts, first and last touch and a sub-agent's mark. `AgentInspectApi::useWorkedSubjectsQuery` (`GET
+  /{id}/workedSubjects`, also in `createStaticAgentInspectApi`), `mapAgentInspectWorkedSubjects`,
+  `mapAgentInspectWorkedSubject`, `shortAgentInspectSubjectClass`, types `AgentInspectWorkedSubject`,
+  `AgentInspectWorkedSubjectsArg` (`afterId`, `limit`) and `AgentInspectWorkedSubjectsResponse` (`nextAfterId`). A host
+  implementing `AgentInspectApi` itself adds the new hook. New prop `describeSubjectKind` (the host's label of a record's
+  kind, e.g. "Order"; default the short class name, `subjectKindLabelOf`). "Show steps" on a row filters the
+  conversation tab to the record's steps: URL key `subject` (`<class>#<id>`, `readSubjectFilter`/`writeSubjectFilter`,
+  type `AgentInspectSubjectFilter`), trace arguments `onlySubjectEntityClass`/`onlySubjectEntityId` on
+  `AgentInspectTraceArg`; a sub-agent's record opens the filter in the sub-agent's conversation.
+- **Added: worked records.** Every WRITE or DELETE tool call binds the records it worked on: new table
+  `AIConversationWorkedSubjects` (`AIConversationWorkedSubject`, one row per conversation and record: `rootConversationId`,
+  `accountId`, `agentSpaceId`, `writeCallCount`, `heldCallCount`, first and last tool-call id; foreign key to the
+  conversation with cascade; DDL needed, a host without it keeps working), written by the one writer
+  `AIConversationWorkedSubjectsService::recordWorkedSubjectsOfToolCall()` after the executor (atomic upsert, fail-open,
+  at most 250 records per call, the rest counted on the call and in the trace, `workedSubjectsOmittedCount`, also the
+  owned rows beyond 250 the read before the call skips (`AgentToolCallProvenance::$ownedRecordsOmittedCount`); nothing for
+  a read, for an error or a throw without a write, for a direct call; a call that failed after it wrote binds; a write
+  held for the owner counts as a try; the owner's click on a stored step, `AgentStepConfirmationsService::runStoredStep()`,
+  binds as the change and lands on the row of the held try: on a conflict the first `accountId`, `rootConversationId`
+  and `agentSpaceId` stay (`COALESCE`); the click's provenance carries the step's root and owner,
+  `AgentToolCallProvenance::$conversationOwnerAccountId`; the click captures the record changes too). The recording after
+  a throw runs in its own try, never masks the call's exception, and the call's clean-up always runs. On PostgreSQL the
+  reads of owned rows inside an open transaction run in a savepoint. Declared with the repeatable `#[MCPToolWorksOnSubject(Class, argument: '…')]` (WRITE/DELETE tools
+  only) or reported with `AgentToolCallProvenance::addWorkedSubject()`; a row that belongs to records implements
+  `AIConversationOwnedSubjectInterface::findOwningAIConversationSubjects()` (read before the call, bound on success,
+  an owner change after the call bound too). Stamp `ToolCall::$workedSubjects` → `AgentTraceStep::$workedSubjects`
+  (also through the fork-join of parallel calls). Surface check `MCPToolWorksOnSubjectDeclarations::findViolations()`.
+- **Added: reads of the worked records.** `findWorkedSubjectsOfConversation()`, `findWorkOnSubject()` (rights hook
+  `AgentAccountRightsService::isAccountReaderOfWorkOnSubject()`, default false), `findWorkedSubjectsOfRun()` (keyset
+  pages of at most 500 rows: `afterId`, `limit`), `findAllWorkedSubjectsOfRun()` (every page, for derivations),
+  `describeWorkedSubjects()` → `AIConversationWorkedSubjectEntries`; routes `GET /{aiConversationId}/workedSubjects` in
+  `AgentConversationTraceTrait` and `AdminAgentConversationsInspectTrait` (query `afterId`, `limit`; answer
+  `nextAfterId`); trace query parameters `onlySubjectEntityClass` + `onlySubjectEntityId` (`AgentTraceOptions::$onlySubject`,
+  ignored at level RESULT); `includeWorkedOn` on the
+  conversations of a record (`AIConversationsService::findAllVisibleToCustomerOfSubject()`,
+  `AIConversationSubjectBindingsService::buildSubjectBindingCondition()`). `MCPToolAttributeCatalog::getAttributesOfToolName()`
+  reads a repeatable attribute. The installation check tolerates the missing table; the eval purge lists its columns.
+
 ## 0.15.1
 
 - **Added: the owner's schedule form chooses the run purpose.** `AdminAgentSchedulesTrait`: `POST /create` and

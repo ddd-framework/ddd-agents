@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Trace;
 
+use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
@@ -68,6 +69,13 @@ class AgentTraceOptions extends ValueObject
 
     /** @var bool Whether rows an admin truncated are part of the trace (marked as such); an admin read only */
     public bool $includeTruncated = false;
+
+    /**
+     * @var AIConversationSubject|null Only the steps that worked on this record ({@see AgentTraceStep::$workedSubjects}),
+     *     and only the turns of the window that hold one: the trace of one record inside a run. Null = every step.
+     *     Ignored at {@see DETAIL_LEVEL_RESULT}: the filter would tell which records the run changed.
+     */
+    public ?AIConversationSubject $onlySubject = null;
 
     /**
      * @param string $detailLevel one of the DETAIL_LEVEL_* constants; any other value reads as STEPS

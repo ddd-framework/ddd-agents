@@ -28,6 +28,10 @@ class AIConversationsOfSubjectGetRequestDto extends RequestDto
     #[Parameter(in: Parameter::QUERY, required: true)]
     public int $subjectEntityId = 0;
 
+    /** @var bool Also the runs that worked on the record (changed it or tried to), not only those about it */
+    #[Parameter(in: Parameter::QUERY, required: false)]
+    public bool $includeWorkedOn = false;
+
     /** The record the request names. */
     public function toSubject(): AIConversationSubject
     {

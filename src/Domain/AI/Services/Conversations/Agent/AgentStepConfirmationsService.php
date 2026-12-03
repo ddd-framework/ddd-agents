@@ -15,6 +15,9 @@ use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetDelivery;
 use DDD\Domain\AI\Entities\Conversations\Widgets\OwnerStepConfirmationConversationWidget;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResult;
+use DDD\Domain\AI\Repo\DB\Conversations\RecordChanges\AgentToolCallRecordChangeCapture;
+use DDD\Domain\AI\Services\Conversations\AIConversationWorkedSubjectsService;
+use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations\DBAgentStepConfirmationModel;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
@@ -241,7 +244,11 @@ class AgentStepConfirmationsService extends EntitiesService
         $callProvenance->toolArguments = $toolArguments;
         $callProvenance->stepConfirmationId = (int)$agentStepConfirmation->id;
         $callProvenance->conversationId = $agentStepConfirmation->aiConversationId ?? null;
-        $callProvenance->rootConversationId = $agentStepConfirmation->aiConversationId ?? null;
+        // the run the step belongs to (a sub-agent's step belongs to its root) and the owner, without loading the
+        // dialogue: the worked records of the click land on the same row as the held try
+        $conversation = $this->findConversationIgnoringRights($agentStepConfirmation->aiConversationId ?? 0);
+        $callProvenance->rootConversationId = $conversation?->rootConversationId ?? ($agentStepConfirmation->aiConversationId ?? null);
+        $callProvenance->conversationOwnerAccountId = $agentStepConfirmation->accountId ?? ($conversation?->accountId ?? null);
         $callProvenance->toolCallId = $agentStepConfirmation->toolCallId ?? null;
         return $callProvenance;
     }
@@ -255,13 +262,34 @@ class AgentStepConfirmationsService extends EntitiesService
     {
         /** @var MCPToolExecutorService $mCPToolExecutorService */
         $mCPToolExecutorService = DDDService::instance()->getService(MCPToolExecutorService::class);
-        return $mCPToolExecutorService->execute(
-            $agentStepConfirmation->toolName ?? '',
-            $toolArguments,
-            [$agentStepConfirmation->toolPackageClass ?? ''],
-            ['stepConfirmationId' => $agentStepConfirmation->id, 'conversationId' => $agentStepConfirmation->aiConversationId ?? null],
-            $callProvenance
-        );
+        // the click is the owner's consent: the step's records are worked on by the conversation and the call that
+        // asked for it (the row held before counts the change now); owned rows are read before the step runs
+        $storedToolCall = new ToolCall();
+        $storedToolCall->name = $agentStepConfirmation->toolName ?? '';
+        $storedToolCall->toolCallId = $agentStepConfirmation->toolCallId ?? '';
+        $storedToolCall->arguments = $toolArguments;
+        if (($agentStepConfirmation->toolPackageClass ?? '') !== '') {
+            $callProvenance->toolPackageClass ??= $agentStepConfirmation->toolPackageClass;
+        }
+        /** @var AIConversationWorkedSubjectsService $aIConversationWorkedSubjectsService */
+        $aIConversationWorkedSubjectsService = DDDService::instance()->getService(AIConversationWorkedSubjectsService::class);
+        $aIConversationWorkedSubjectsService->readOwningSubjectsBeforeCall($storedToolCall, $callProvenance);
+        // the records the step's write statements change (a step that fails after it wrote still binds its records)
+        $recordChangeCapture = AgentToolCallRecordChangeCapture::start();
+        $toolResult = null;
+        try {
+            $toolResult = $mCPToolExecutorService->execute(
+                $agentStepConfirmation->toolName ?? '',
+                $toolArguments,
+                [$agentStepConfirmation->toolPackageClass ?? ''],
+                ['stepConfirmationId' => $agentStepConfirmation->id, 'conversationId' => $agentStepConfirmation->aiConversationId ?? null],
+                $callProvenance
+            );
+        } finally {
+            $storedToolCall->recordChanges = $recordChangeCapture->stop();
+            $aIConversationWorkedSubjectsService->recordWorkedSubjectsOfToolCall($storedToolCall, $toolResult, $callProvenance);
+        }
+        return $toolResult;
     }
 
     protected function findAgentSpaceOfStep(AgentStepConfirmation $agentStepConfirmation): ?AgentSpace

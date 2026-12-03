@@ -233,6 +233,9 @@ export interface AgentInspectTraceArg extends AgentInspectConversationArg {
   limit?: number;
   afterMessageIndex?: number;
   includeTruncated?: boolean;
+  /** Only the steps (and turns) that worked on this record; ignored by the server at level RESULT. */
+  onlySubjectEntityClass?: string;
+  onlySubjectEntityId?: number;
 }
 
 /** `GET /{id}/trace` as sent: `AgentTurnTraces` under `trace`. */
@@ -424,6 +427,43 @@ export interface AgentInspectDelegationTree {
 /** `GET /{id}/fileChanges` as sent. */
 export interface AgentInspectFileChangesResponse {
   fileChanges?: unknown;
+}
+
+/** `GET /{id}/workedSubjects`: one page (keyset over the row id). */
+export interface AgentInspectWorkedSubjectsArg extends AgentInspectConversationArg {
+  afterId?: number;
+  limit?: number;
+}
+
+/** `GET /{id}/workedSubjects`. */
+export interface AgentInspectWorkedSubjectsResponse {
+  workedSubjects?: unknown;
+  /** The `afterId` of the next page; absent or null when this page is the last. */
+  nextAfterId?: number | null;
+}
+
+/**
+ * One record a writing call of the conversation (or of a sub-agent of it) changed or tried to change: the
+ * conversation's worked record (`AIConversationWorkedSubjectEntry`). Facts only; `name` and `link` come from the
+ * application's describer and are data, never markup.
+ */
+export interface AgentInspectWorkedSubject {
+  /** The conversation of the calls (a sub-agent's own id when a sub-agent worked on the record). */
+  conversationId: number | null;
+  rootConversationId: number | null;
+  /** The fully qualified class of the record. */
+  subjectEntityClass: string;
+  subjectEntityId: number;
+  /** Writing calls on the record that ran (or failed after they wrote). */
+  writeCallCount: number;
+  /** Writing calls on the record held for the owner. */
+  heldCallCount: number;
+  firstToolCallId: string | null;
+  lastToolCallId: string | null;
+  firstWorkedAt: string | null;
+  lastWorkedAt: string | null;
+  name: string | null;
+  link: string | null;
 }
 
 export interface AgentInspectFileChangeArg extends AgentInspectConversationArg {

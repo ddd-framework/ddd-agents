@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Agents\Conversations\Dtos;
 
+use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
 use DDD\Presentation\Base\Dtos\RequestDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
@@ -37,4 +38,24 @@ class AIConversationTraceGetRequestDto extends RequestDto
      */
     #[Parameter(in: Parameter::QUERY, required: false)]
     public ?int $afterMessageIndex = null;
+
+    /**
+     * @var string|null With {@see $onlySubjectEntityId}: only the steps that worked on this record (and the turns that
+     *     hold one) — the fully qualified entity class
+     */
+    #[Parameter(in: Parameter::QUERY, required: false)]
+    public ?string $onlySubjectEntityClass = null;
+
+    /** @var int|null With {@see $onlySubjectEntityClass}: the id of the record */
+    #[Parameter(in: Parameter::QUERY, required: false)]
+    public ?int $onlySubjectEntityId = null;
+
+    /** The record the trace is narrowed to, or null when the request names none (or only half of it). */
+    public function findOnlySubject(): ?AIConversationSubject
+    {
+        if ($this->onlySubjectEntityClass === null || trim($this->onlySubjectEntityClass) === '' || ($this->onlySubjectEntityId ?? 0) < 1) {
+            return null;
+        }
+        return AIConversationSubject::of($this->onlySubjectEntityClass, (int)$this->onlySubjectEntityId);
+    }
 }

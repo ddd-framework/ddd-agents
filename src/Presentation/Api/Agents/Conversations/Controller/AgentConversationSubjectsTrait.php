@@ -84,7 +84,7 @@ trait AgentConversationSubjectsTrait
         $aiConversationsService->throwErrors = true;
         $this->hideAgentForensicsUnlessImpersonating();
         $responseDto = new AIConversationsOfSubjectGetResponseDto();
-        $responseDto->aiConversations = $aiConversationsService->findAllVisibleToCustomerOfSubject($aIConversationSubject);
+        $responseDto->aiConversations = $aiConversationsService->findAllVisibleToCustomerOfSubject($aIConversationSubject, $requestDto->includeWorkedOn);
         $responseDto->subject = AIConversationBoundSubject::ofSubject(
             $aIConversationSubject,
             $aiConversationSubjectBindingsService->describeSubject($aIConversationSubject, $subjectEntity)

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Rights;
 
+use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Services\AuthService;
@@ -205,5 +206,22 @@ class AgentAccountRightsService extends Service
     public function isAccountReaderOfAllTurnEventSnapshots(Account $account): bool
     {
         return $this->isAccountReaderOfAllAgentRows($account);
+    }
+
+    /**
+     * Whether `$account` sees the work of EVERY account on one record — the facts of the worked rows (which run, when,
+     * changed or held), never a conversation's content
+     * ({@see \DDD\Domain\AI\Services\Conversations\AIConversationWorkedSubjectsService::findWorkOnSubject()}). The
+     * caller has read the record under its own rights. Default: no — a reader sees the work of its own conversations
+     * (and a reader of every agent row, {@see isAccountReaderOfAllAgentRows()}, every row anyway). An application
+     * whose team reads the record's history (the service desk on a case) says yes here for those accounts and classes.
+     *
+     * @param Account $account
+     * @param AIConversationSubject $aIConversationSubject
+     * @return bool
+     */
+    public function isAccountReaderOfWorkOnSubject(Account $account, AIConversationSubject $aIConversationSubject): bool
+    {
+        return false;
     }
 }

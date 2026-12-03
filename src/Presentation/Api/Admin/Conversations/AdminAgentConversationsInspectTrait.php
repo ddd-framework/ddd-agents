@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Admin\Conversations;
 
+use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationWorkedSubjectEntries;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceFileChanges;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectFilters;
@@ -19,6 +20,7 @@ use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectScope;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceOptions;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceViewPolicy;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\AIConversationWorkedSubjectsService;
 use DDD\Domain\AI\Services\Conversations\ControlPanel\AgentAdminReadCacheService;
 use DDD\Domain\AI\Services\Conversations\Trace\AgentConversationInspectService;
 use DDD\Domain\AI\Services\Conversations\Trace\AgentTraceViewPolicyService;
@@ -44,6 +46,8 @@ use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationsGetRequ
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationsGetResponseDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationTraceGetRequestDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationTraceGetResponseDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationWorkedSubjectsGetRequestDto;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationWorkedSubjectsGetResponseDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationFileChangeDiffGetResponseDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationMessageContextCompositionGetResponseDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationMessageSentPayloadGetResponseDto;
@@ -332,6 +336,7 @@ trait AdminAgentConversationsInspectTrait
             $requestDto->afterMessageIndex,
             $requestDto->includeTruncated
         );
+        $options->onlySubject = $requestDto->findOnlySubject();
         $responseDto = new AdminAgentConversationTraceGetResponseDto();
         $responseDto->trace = $agentConversationInspectService->buildTurnTraces($conversation, $options, true);
         $responseDto->traceViewPolicy = $agentTraceViewPolicy;
@@ -397,6 +402,45 @@ trait AdminAgentConversationsInspectTrait
         foreach ($agentTraceFileChanges as $agentTraceFileChange) {
             $responseDto->fileChanges->add($agentTraceFileChange);
         }
+        return $responseDto;
+    }
+
+    /**
+     * The records one agent conversation (with its sub-agents when it is the root of a run) worked on, oldest first:
+     * facts only — which record, how often changed or held, the first and the newest call, the record's name and link.
+     * Empty when the inspector reads the answers only.
+     *
+     * @param AdminAgentConversationWorkedSubjectsGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @param AIConversationWorkedSubjectsService $aIConversationWorkedSubjectsService
+     * @return AdminAgentConversationWorkedSubjectsGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/workedSubjects', requirements: ['aiConversationId' => '\d+'])]
+    #[Summary('AgentConversation Inspect Worked Subjects')]
+    public function getInspectedAgentConversationWorkedSubjects(
+        AdminAgentConversationWorkedSubjectsGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService,
+        AIConversationWorkedSubjectsService $aIConversationWorkedSubjectsService
+    ): AdminAgentConversationWorkedSubjectsGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $responseDto = new AdminAgentConversationWorkedSubjectsGetResponseDto();
+        $responseDto->workedSubjects = new AIConversationWorkedSubjectEntries();
+        if ($this->buildInspectTraceOptions($conversation)->isResultOnly()) {
+            return $responseDto;
+        }
+        $isRootOfRun = $conversation->getTreeRootConversationId() === (int)$conversation->id;
+        $limit = min(max(1, $requestDto->limit ?? AIConversationWorkedSubjectsService::MAX_ROWS_PER_READ), AIConversationWorkedSubjectsService::MAX_ROWS_PER_READ);
+        $page = $aIConversationWorkedSubjectsService->findWorkedSubjectsOfConversation($conversation, $isRootOfRun, $requestDto->afterId, $limit);
+        $pageRows = $page->getElements();
+        $responseDto->nextAfterId = count($pageRows) === $limit ? (int)end($pageRows)->id : null;
+        $responseDto->workedSubjects = $aIConversationWorkedSubjectsService->describeWorkedSubjects($page);
         return $responseDto;
     }
 

@@ -290,6 +290,50 @@ The standard goal tree is a port without content: a same-path subclass of `Agent
 the write with a same-path subclass of `AgentGoalsMCPPackage` (`findReasonToRefuseGoal()`). Details: the context skill,
 reference "The goal register".
 
+## Worked records: which records a run worked on
+
+Next to the one subject a conversation is about, every WRITE or DELETE tool call binds the records it changed (or
+tried to change) as worked records: one row per conversation and record in `AIConversationWorkedSubjects`, a stamp on
+the call (`ToolCall::$workedSubjects`), the routes `GET …/{aiConversationId}/workedSubjects` (chat and inspect), the
+trace filter `onlySubjectEntityClass` + `onlySubjectEntityId`, and `includeWorkedOn` on the conversations of a record.
+Reads and lists never bind; a call that failed after it wrote (`recordChanges` not empty) binds, as does the owner's
+click on a stored step; at most 250 records per call, the rest counted (`workedSubjectsOmittedCount`). Best practice for a host's tools (details and costs: `ddd-module-agents-tools-specialist`
+› references/worked-records.md):
+
+```php
+// 1. a writing tool with an id argument
+#[MCPToolEffect(MCPToolEffect::WRITE)]
+#[MCPToolWorksOnSubject(Customer::class, argument: 'customerId')]
+public function setCustomerNewsletter(SetCustomerNewsletterRequestDto $requestDto): CustomerResponseDto
+
+// 2. a collective action on a list of ids
+#[MCPToolEffect(MCPToolEffect::WRITE)]
+#[MCPToolWorksOnSubject(SupportCase::class, argument: 'caseIds')]
+public function closeCases(CloseCasesRequestDto $requestDto): CasesResponseDto
+
+// 3. a record known only inside the tool (derived from a loaded row)
+$agentToolCallProvenance->addWorkedSubject(AIConversationSubject::of(Customer::class, $payment->customerId));
+
+// 4. a row that belongs to records: Order → Customer, Membership → Customer + Group
+class Order extends Entity implements AIConversationOwnedSubjectInterface
+{
+    public function findOwningAIConversationSubjects(): AIConversationSubjects { /* the row's own foreign keys */ }
+}
+#[MCPToolEffect(MCPToolEffect::DELETE)]
+#[MCPToolWorksOnSubject(Order::class, argument: 'orderId')]
+public function cancelOrder(CancelOrderRequestDto $requestDto): OrderResponseDto
+```
+
+For a class that implements `AIConversationOwnedSubjectInterface` the loop loads the row BEFORE the call (the caller's
+rights, the entity registry cache; so a DELETE still knows its owners), binds the owners only when the call succeeds
+(a write held for the owner counts as a try), and after a call that is no DELETE asks again: an owner the row moved to
+is bound as a further record. Creating a row (no id yet) points the attribute at the owning record's argument.
+
+**Never** on list, find, search or filter tools, nor on any READ tool: a hit of a list is no work on the record. A
+host's test runs `MCPToolWorksOnSubjectDeclarations::findViolations($packageClasses, $allowedSubjectEntityClasses)` and expects
+an empty list. Who reads the work of every account on a record (not only their own runs) is the host's answer to
+`AgentAccountRightsService::isAccountReaderOfWorkOnSubject()` (default: nobody).
+
 ## Approved orders and the owner's click on a step
 
 A scheduled task created from 0.15.0 on runs only under an **order** its owner approved: the task and what its runs may

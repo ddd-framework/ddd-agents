@@ -3083,17 +3083,17 @@ class AIConversationsService extends EntitiesService
     /**
      * Every conversation about one record that the authenticated account may read and a customer may see (the
      * default query options apply): the free conversations started about the record and the purposed ones started
-     * for it. The caller has checked that the account may read the record
-     * ({@see AIConversationSubject::findReadableSubjectEntity()}).
+     * for it; with `$includeWorkedOn` also the runs that worked on it ({@see AIConversationWorkedSubjectsService}). The
+     * caller has checked that the account may read the record ({@see AIConversationSubject::findReadableSubjectEntity()}).
      *
      * @throws BadRequestException
      * @throws InternalErrorException
      * @throws InvalidArgumentException
      * @throws ReflectionException
      */
-    public function findAllVisibleToCustomerOfSubject(AIConversationSubject $aIConversationSubject): AIConversations
+    public function findAllVisibleToCustomerOfSubject(AIConversationSubject $aIConversationSubject, bool $includeWorkedOn = false): AIConversations
     {
-        return $this->getEntitySetRepoClassInstance()->findAllVisibleToCustomerOfSubject($aIConversationSubject);
+        return $this->getEntitySetRepoClassInstance()->findAllVisibleToCustomerOfSubject($aIConversationSubject, $includeWorkedOn);
     }
 
     /**

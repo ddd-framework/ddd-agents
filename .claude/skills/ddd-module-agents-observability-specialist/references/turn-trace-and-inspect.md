@@ -4,7 +4,7 @@
 
 Contents: 1. What it is · 2. The trace service · 3. The three levels and the trace view policy · 4. The window and its paging facts · 5. A turn and
 its texts · 6. Step kinds and step ids · 7. The enricher port · 8. The inspect service · 9. The routes · 10. File
-changes · 11. For the package maintainer · Full class names
+changes and worked records · 11. For the package maintainer · Full class names
 
 ## 1. What it is
 
@@ -236,6 +236,7 @@ of the application, which sets the path prefix and the tag. The hooks and their 
 ```
 GET  /{aiConversationId}/trace
 GET  /{aiConversationId}/fileChanges
+GET  /{aiConversationId}/workedSubjects
 GET  /fileChanges/{fileChangeId}/diff
 GET  /{aiConversationId}/messages/{messageId}/contextComposition   DEBUG
 GET  /{aiConversationId}/messages/{messageId}/sentPayload          DEBUG
@@ -253,6 +254,7 @@ GET /{aiConversationId}/trace
 GET /{aiConversationId}/delegations
 GET /{aiConversationId}/fileChanges
 GET /{aiConversationId}/fileChanges/{fileChangeId}/diff
+GET /{aiConversationId}/workedSubjects
 GET /{aiConversationId}/sandbox
 GET /{aiConversationId}/compactionNodes
 GET /{aiConversationId}/messages/{messageId}/contextComposition   DEBUG
@@ -274,11 +276,13 @@ POST /{aiConversationId}/cancel
 
 The trace routes take the level and the window as query parameters named like the properties of `AgentTraceOptions`
 (`detailLevel`: `RESULT`, `STEPS` or `DEBUG`, never answered above the reader's `traceViewPolicy.maxDetailLevel`;
-section 3). Every trace answer, the conversation read and the inspection header carry `traceViewPolicy`.
+section 3). Every trace answer, the conversation read and the inspection header carry `traceViewPolicy`. Both trace
+routes also take `onlySubjectEntityClass` + `onlySubjectEntityId` (`AgentTraceOptions::$onlySubject`): only the steps
+that worked on that record and the turns of the window that hold one (section 11, worked records).
 Stop and cancel differ: a stop ends the running turn and leaves the conversation open, a cancel closes it
 (`ddd-module-agents-loop-specialist` › references/run-claims-release-and-recovery.md, section 9).
 
-## 10. File changes
+## 10. File changes and worked records
 
 A tool that changes a file records an `AIConversationFileChange` (path, kind, lines added and removed, a diff in the
 object store). The trace reads the changes of the window's tool-call rows in one query and puts them on the step of
@@ -302,6 +306,20 @@ generated models, is skipped and its table captured like any other, the tool cal
 tables written alongside every call (`config/app/AI/toolCallRecordChanges.php`, `bookkeepingTables`, e.g. an audit
 log of the calls). A call held for the owner's approval writes nothing and carries none; a call stored before the capture shows
 its row only.
+
+**Worked records.** After every WRITE or DELETE call the loop binds the records the call worked on
+(`AIConversationWorkedSubjectsService::recordWorkedSubjectsOfToolCall()`; which tools declare what: `ddd-module-agents-tools-specialist`
+› references/worked-records.md): one row per conversation and record in `AIConversationWorkedSubjects`
+(`AIConversationWorkedSubject`: `rootConversationId`, `writeCallCount`, `heldCallCount`, first and last call id,
+created/updated = first and last touch), and the stamp `ToolCall::$workedSubjects` (an `AIConversationSubjects` set),
+which the trace copies to `AgentTraceStep::$workedSubjects`. Reads: `findWorkedSubjectsOfConversation()` (a run with its
+sub-agents; the rows follow the conversation the caller read), `findWorkOnSubject()` (the runs on one record: the
+reader's own, every account's only where `AgentAccountRightsService::isAccountReaderOfWorkOnSubject()` says so, default
+no), `describeWorkedSubjects()` (`AIConversationWorkedSubjectEntries` with the describer's name and link; records the
+reader cannot read are left out), `findWorkedSubjectsOfRun()` for a worker. The routes `GET /{aiConversationId}/workedSubjects`
+(chat and inspect) answer the entries, empty at RESULT. `GET …/ofSubject?includeWorkedOn=1` lists the runs that worked
+on a record beside those about it. A host without the table keeps working (`isWorkedSubjectTableAvailable()`; the
+installation check tolerates it); the rows go with their conversation (foreign key, cascade).
 
 ## 11. For the package maintainer
 

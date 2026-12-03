@@ -262,15 +262,28 @@ class AIConversationSubjectBindingsService extends EntitiesService
      */
     public static function restrictConversationQueryToSubject(DoctrineQueryBuilder $queryBuilder, string $conversationAlias, AIConversationSubject $aIConversationSubject): void
     {
+        $queryBuilder->andWhere(static::buildSubjectBindingCondition($queryBuilder, $conversationAlias, $aIConversationSubject));
+    }
+
+    /**
+     * The DQL condition "this conversation is about the record", with its parameters set on `$queryBuilder`: for a
+     * caller that combines it with another condition (the worked records,
+     * {@see AIConversationWorkedSubjectsService::buildWorkedOnSubjectCondition()}).
+     *
+     * @param DoctrineQueryBuilder $queryBuilder
+     * @param string $conversationAlias
+     * @param AIConversationSubject $aIConversationSubject
+     * @return string
+     */
+    public static function buildSubjectBindingCondition(DoctrineQueryBuilder $queryBuilder, string $conversationAlias, AIConversationSubject $aIConversationSubject): string
+    {
         $bindingModelClass = DBAIConversationSubjectBindingModel::class;
-        $queryBuilder->andWhere(
-            "EXISTS (SELECT subjectBindingOfConversation.id FROM {$bindingModelClass} subjectBindingOfConversation"
+        $queryBuilder->setParameter('subjectEntityClassOfBinding', $aIConversationSubject->getNormalizedEntityClass())
+            ->setParameter('subjectEntityIdOfBinding', (int)$aIConversationSubject->subjectEntityId);
+        return "EXISTS (SELECT subjectBindingOfConversation.id FROM {$bindingModelClass} subjectBindingOfConversation"
             . " WHERE subjectBindingOfConversation.aiConversationId = {$conversationAlias}.id"
             . ' AND subjectBindingOfConversation.subjectEntityClass = :subjectEntityClassOfBinding'
-            . ' AND subjectBindingOfConversation.subjectEntityId = :subjectEntityIdOfBinding)'
-        )
-            ->setParameter('subjectEntityClassOfBinding', $aIConversationSubject->getNormalizedEntityClass())
-            ->setParameter('subjectEntityIdOfBinding', (int)$aIConversationSubject->subjectEntityId);
+            . ' AND subjectBindingOfConversation.subjectEntityId = :subjectEntityIdOfBinding)';
     }
 
     /**
