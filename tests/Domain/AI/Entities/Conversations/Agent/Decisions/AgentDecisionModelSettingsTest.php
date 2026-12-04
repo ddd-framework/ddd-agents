@@ -179,7 +179,7 @@ class AgentDecisionModelSettingsTest extends UnitTestCase
     {
         $shadow = AgentDecisionModelSettings::fromValues('on', 'skillPreload:shadow', null, null, null);
         self::assertSame('shadow', $shadow->siteModeForConversation('skillPreload', $this->conversation()));
-        self::assertSame('on', $shadow->siteModeForConversation('skillPreload', $this->conversation(skillPreloadRow: 'on')), 'plan 74: a row on lifts shadow');
+        self::assertSame('on', $shadow->siteModeForConversation('skillPreload', $this->conversation(skillPreloadRow: 'on')), 'a row on lifts shadow');
         self::assertSame('off', $shadow->siteModeForConversation('skillPreload', $this->conversation(skillPreloadRow: 'off')));
         // the skill-preload sites are ON by default when unlisted — the veto is an explicit `:off` or the global off
         $unlisted = AgentDecisionModelSettings::fromValues('on', 'replyLanguage', null, null, null);

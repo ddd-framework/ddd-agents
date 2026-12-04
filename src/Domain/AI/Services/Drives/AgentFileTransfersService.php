@@ -18,7 +18,7 @@ use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\Service;
 
 /**
- * The one transfer primitive behind `copyFiles` (plan 05 section 4, R1): resolves sources and target, expands a
+ * The one transfer primitive behind `copyFiles`: resolves sources and target, expands a
  * folder into its files with the folder structure kept (`Reports/2026/a.pdf` → `<to>/Reports/2026/a.pdf`; an empty
  * folder is made as a folder), builds the plan, and runs it as one store call per target folder. The caller asks the owner ONCE for the whole plan where the
  * target mount needs a consent; the store decides each file (rights, flow rule, revision) and names what it refused.
@@ -26,7 +26,7 @@ use DDD\Infrastructure\Services\Service;
  */
 class AgentFileTransfersService extends Service
 {
-    /** @var int Files one call copies inline (proposal of plan 05 section 12; a job takes more later) */
+    /** @var int Files one call copies inline (a job takes more later) */
     public const int MAXIMUM_INLINE_PARTS = 50;
 
     /** @var int Folder levels an expansion walks down */

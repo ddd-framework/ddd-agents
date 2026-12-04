@@ -54,7 +54,7 @@ class AgentTurnClosingDecisionTest extends UnitTestCase
         self::assertNull($empty->ownerMessageIndex);
         self::assertFalse($empty->wouldBounce);
         self::assertSame(0, $empty->openWorkItemCount);
-        self::assertNull($empty->turnClosingMode, 'a slice from before plan 75 has no turn-closing mode');
+        self::assertNull($empty->turnClosingMode, 'an older slice has no turn-closing mode');
         self::assertFalse($empty->bounced);
     }
 

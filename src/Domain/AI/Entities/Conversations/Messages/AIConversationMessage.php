@@ -2695,7 +2695,7 @@ class AIConversationMessage extends Entity
 
     /**
      * The end of background work that resumes the conversation (role {@see ConversationSignalBackgroundWorkEndRole::RESUMES}:
-     * a sub-agent's run end, a background job's end) and that no model call has read yet (WAITING, plan 103b-7). Below
+     * a sub-agent's run end, a background job's end) and that no model call has read yet (WAITING). Below
      * the newest `wait_for_sub_agents` row with nothing ending a turn after it, it owes the conversation a turn (the park
      * race, {@see AIConversationMessages::hasBackgroundWorkEndWaitingForAModelCall()}).
      */
