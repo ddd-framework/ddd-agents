@@ -125,7 +125,7 @@
         },
         "Agent.Widgets": {
             "isLoadable": true,
-            "decisionCriteria": "#287e15ce1fbe (277 characters)",
+            "decisionCriteria": "#9ff9be56ee82 (194 characters)",
             "description": "#dcbe5fbfe736 (480 characters)",
             "instruction": "#f435c2853689 (8391 characters)",
             "name": "Agent.Widgets",
