@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
 
 Background jobs: work that runs outside the agent's turn, carries a number and ends exactly once, with one report into
 the root conversation. A call starts in the foreground and is detached after a window instead of being cut off; whether
