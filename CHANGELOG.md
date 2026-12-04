@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.0
 
 - **Changed: the `ComposedView` node schema is split per package.** `ComposedViewNodeSchemaParts` decides by the
   package that declares a type: its first declaring class below `DDD\` lies below a prefix an installed module owns
