@@ -1,5 +1,5 @@
 ---
-decisionCriteria: "The answer shows data as a widget the agent writes itself — a table, a chart, KPI tiles, a dashboard or overview, a map, a form, a formula or code, or a layout the owner names (as a table, with a chart per row, as slides) — and no loaded skill shows a widget of its own for it."
+decisionCriteria: "Data shown as a widget the agent writes itself: table, chart, KPI tiles, dashboard, map, form, formula or code, or a layout the owner names, and no loaded skill shows a widget of its own for it."
 shortDescription: "writes tables, charts, KPI tiles, maps, forms and formulas as widgets"
 description: >-
   The widget kit: how to write a `ComposedView` (tables, charts, KPI tiles, dashboards and overviews, maps, forms,
