@@ -15,8 +15,9 @@ A skill is a root (the default) or a sub-skill (`isSubSkill: true`). A root list
 (`AISkillsService::getSubSkillNamesByRootName()`, memoized per binding). A host or a package adds a sub-skill to a
 package root this way without copying the root's file. A root's own `subSkillNames` keep only skills registered in
 the binding (`AISkillsService::findRegisteredSkillNames()`): a sub-skill whose packages are all unavailable
-(`AISkill::withoutUnavailablePackages()`, e.g. a renderer feature missing) is dropped and no registered root names it. The rule is the same at every depth: a loaded skill
-lists its own sub-skills. A root may list a general skill too; that skill stays in the catalog and gets no line in
+(`AISkill::withoutUnavailablePackages()`, e.g. a renderer feature missing) is dropped and no registered root names it,
+so the loaded block, the decision catalog and a host's sub-skill tests agree with the registry. The rule is the same
+at every depth: a loaded skill lists its own sub-skills. A root may list a general skill too; that skill stays in the catalog and gets no line in
 the block.
 
 - The catalog in the system prompt (`LoadSkillsTool::renderCatalogBlock()`, header `LoadSkillsTool::CATALOG_HEADER`)
