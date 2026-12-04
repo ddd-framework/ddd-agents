@@ -73,6 +73,13 @@ class SubSkillOfFrontmatterTest extends TestCase
         self::assertTrue($aISkillsService->getAISkillByName('Research.Deep')->isSubSkill);
     }
 
+    public function testARootListsOnlyTheRegisteredSkillsOfItsOwnSubSkillNames(): void
+    {
+        // a sub-skill whose packages are all unavailable is dropped from the binding: the root no longer names it
+        $this->registerSkills(['Research.Web', 'Research.Deep']);
+        self::assertSame(['Research.Deep'], $this->buildSkillsService()->getAISkillByName('Research.Web')->subSkillNames);
+    }
+
     public function testTheLintReportsASelfReferenceAMissingRootAndAContradictingMarker(): void
     {
         $this->registerSkills(['Research.Web']);

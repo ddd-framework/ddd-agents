@@ -1,5 +1,5 @@
 ---
-decisionCriteria: "Find, list, read, look at, copy or show a file in any place: the own drive, the library, a World's files, a connected Google Drive, a file of another source. A sum or analysis over files of a connected drive: readDocuments, not the sandbox."
+decisionCriteria: "Find, list, read, look at, copy or show a file anywhere: own drive, library, a World's files, a connected Google Drive, other sources. A sum over connected-drive files: readDocuments, not the sandbox."
 shortDescription: 'files in every place: find, list, read, look at, copy, show'
 baseSubSkillCandidateNames: [Agent.Connections.Documents, Agent.Connections.Files]
 description: >-

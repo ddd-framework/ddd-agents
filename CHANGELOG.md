@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: a root skill named a sub-skill that is not registered.** A root's own `subSkillNames` now keep only skills
+  registered in the binding (`AISkillsService::findRegisteredSkillNames()`). A sub-skill whose packages are all
+  unavailable — dropped by `AISkill::withoutUnavailablePackages()`, e.g. `Agent.Web.Downloads` while the browser
+  renderer is unreachable or lacks the feature it needs — is no longer listed by its root, so the loaded block, the
+  decision catalog and a host's sub-skill tests agree with the registry.
+- **Changed: `Agent.Files` decision criteria** are one line of at most 200 characters (same meaning: a sum over the
+  files of a connected drive goes to `readDocuments`, not the sandbox).
+
 ## 0.15.2
 
 - **Added (web, `./admin`): tab "Worked records" in `AgentConversationDetailScreen`** (`WorkedRecordsPanel`): every

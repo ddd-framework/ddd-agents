@@ -255,7 +255,7 @@ class AISkillsService extends Service
         // A placeholder skill (frontmatter): no catalog line, loaded when an earlier tool picture's placeholder is in view
         $skill->isPreloadedOnImagePlaceholder = !$skill->isSubSkill && (bool)($frontmatter['preloadedOnImagePlaceholder'] ?? false);
         $skill->subSkillNames = array_values(array_unique([
-            ...array_map('strval', (array)($frontmatter['subSkillNames'] ?? [])),
+            ...$this->findRegisteredSkillNames(array_map('strval', (array)($frontmatter['subSkillNames'] ?? []))),
             ...$this->findSubSkillNamesNamingRoot($skillName),
         ]));
         // Purpose binding: `onlyUnderPurposeNames: ['Schedule.Run']` = offered/loadable only inside that purposed run.
@@ -362,6 +362,31 @@ class AISkillsService extends Service
     public function findSubSkillNamesNamingRoot(string $rootSkillName): array
     {
         return $this->getSubSkillNamesByRootName()[$rootSkillName] ?? [];
+    }
+
+    /**
+     * The names of the list that are registered in the binding ({@see AISkill::getAllSkillNames()}), in their order: a
+     * root's `subSkillNames` keep only registered sub-skills, so a sub-skill whose packages are all unavailable (dropped
+     * by {@see AISkill::withoutUnavailablePackages()}) is not named by a registered root. Without a binding the list
+     * stays as it is.
+     *
+     * @param string[] $skillNames
+     * @return string[]
+     */
+    public function findRegisteredSkillNames(array $skillNames): array
+    {
+        try {
+            $registeredSkillNames = AISkill::getAllSkillNames();
+        } catch (\LogicException) {
+            return $skillNames;
+        }
+        $registeredSkillNamesFound = [];
+        foreach ($skillNames as $skillName) {
+            if (in_array($skillName, $registeredSkillNames, true)) {
+                $registeredSkillNamesFound[] = $skillName;
+            }
+        }
+        return $registeredSkillNamesFound;
     }
 
     /**
