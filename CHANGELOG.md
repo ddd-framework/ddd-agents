@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.3
 
 - **Fixed: a root skill named a sub-skill that is not registered.** A root's own `subSkillNames` now keep only skills
   registered in the binding (`AISkillsService::findRegisteredSkillNames()`). A sub-skill whose packages are all
