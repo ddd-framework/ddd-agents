@@ -20,7 +20,8 @@ A capability wired into a skill whose description does not name that intent exis
   same text the chat model reads. `decisionCriteria` names SITUATIONS, at most 200 characters, and the decision model
   reads it only for a SUB-skill, in its root's entry (`Loading it unlocks the sub-skills: <name> (<criteria>)`).
   Without it the first sentence of the description is used there, so make that sentence a complete statement of when
-  to load.
+  to load. The criteria of a root skill the package ships are one line of at most 200 characters too
+  (`RootSkillDecisionCriteriaLengthTest`).
 
 ## Cutting skills
 

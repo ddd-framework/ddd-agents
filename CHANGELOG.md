@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Changed: `Agent.Widgets` decision criteria** are one line of at most 200 characters (same meaning: a widget the
+  agent writes itself, unless a loaded skill shows one of its own). A test holds the criteria of every root skill the
+  package ships to that limit (`RootSkillDecisionCriteriaLengthTest`). Also released as 0.15.4 on the 0.15 line.
+
 ## 0.16.0
 
 Background jobs: work that runs outside the agent's turn, carries a number and ends exactly once, with one report into
