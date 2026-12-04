@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Changed: `Agent.Widgets` decision criteria** are one line of at most 200 characters (same meaning: a widget the
+  agent writes itself, unless a loaded skill shows one of its own). A test holds the criteria of every root skill the
+  package ships to that limit (`RootSkillDecisionCriteriaLengthTest`).
+
 ## 0.15.3
 
 - **Fixed: a root skill named a sub-skill that is not registered.** A root's own `subSkillNames` now keep only skills
