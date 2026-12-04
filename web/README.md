@@ -295,6 +295,16 @@ restores only while the anchor message still carries one of them. An id of the p
 any other id the app's `furtherCanvasBehaviours` entry wins over the kind's behaviour, so a host can tune a kind (its
 width, its lifetime). `unregisterCanvasKind(canvasId)` takes a kind off again.
 
+## Widgets of a further package inside a `ComposedView`
+
+The reader of a `ComposedView` keeps a `Widget` node only when the node schema knows its type. A further package whose
+backend classes declare widget types or nodes commits its part of the schema (`composed-node-schema-part.json`,
+`ComposedNodeSchemaPackagePart`, written by its PHP test) and registers it from its own register function, before the
+first chat: `registerComposedNodeSchemaPart(part)` of `@mgamadeus/ddd-agents/renderer`. `getComposedNodeSchema()`
+merges this package's schema, every registered part and the application's part (last); registering the same part
+again changes nothing. Without it a `Widget` node of that package's type is dropped as unknown instead of lifted.
+Backend side: `ddd-module-agents-widgets-specialist` › composed-view nodes, "The schema".
+
 ## AgentChat in a host window
 
 | Prop | Default | |
@@ -397,7 +407,11 @@ Pass one stable component (what changes comes through a context of the host), or
   arguments and result (those of the real tool for a call through `call_tool`), a model call with its figures and
   "Context of this call", a decision with its kind, status, result and what was sent and answered, a compaction, a
   signal, a widget's payload, the loaded skills with their cause — and the turn's figures (`TurnMetaLine`). Decisions,
-  model calls, compactions and signals are verbose-only.
+  model calls, compactions and signals are verbose-only. The figures tell the context apart from the sum over all model
+  calls: "Context 25,949 tokens" (the input of the turn's last model call, `newestModelCallInputTokens`), "10 model
+  calls · 250,520 tokens in total" (`modelCallCount`) and "85 % cached" as pills of their own, one pill "Context … ·
+  … % cached" for a turn of one call; without the two optional fields of `TraceTurnTotals` the line keeps one pill.
+  The debug switch "Tokens + costs" hides them; the running turn's status line reads "… tokens in total".
 - **While the turn runs** (`phase="live"`): the group stands open, steps arrive one line each, `RunStatusLine` shows
   the clock and Stop, the task plan stands above (its items when the trace names them). A host that also shows an
   activity ticker keeps one source of live step rows: the trace in `normal` and `verbose`, the ticker in `summary`.
@@ -415,9 +429,11 @@ Pass one stable component (what changes comes through a context of the host), or
 - **A step that waits for the owner's click.** A write the server stored for the owner's click on its widget (setting
   `AI.ownerConsent.stepConfirmation.byButtonInChat`) arrives as `ConversationTraceStep.isAwaitingOwnerClick` without
   `isHeldForConsent`: it reads as waiting (key `Click on a step`), and no approval card is drawn beside it — the
-  widget `OwnerStepConfirmation` is the question. The package ships no component for that widget nor for
-  `ScheduleOrderApproval` (the approval of a scheduled task): a host that turns them on renders both itself, on the
-  routes of the backend's host duties (`ddd-module-agents-specialist` › host-duties, section 11).
+  widget `OwnerStepConfirmation` is the question. The package renders that widget through the conversation client's
+  optional step-confirmation functions ("Steps that wait for the owner's click" above) and ships the widget of
+  `ScheduleOrderApproval` (the approval of a scheduled task) in `./admin/chat-widgets`, which a host registers with
+  `registerScheduleOrderApprovalWidget` ("Approval of a scheduled task's order" below); the routes are the backend's
+  host duties (`ddd-module-agents-specialist` › host-duties, section 11).
 - **Reads.** All traces of a conversation share one `ConversationTraceLoader` (`getConversationTraceLoader`): the
   turns on screen are read in windows, a live turn is followed with `afterMessageIndex`, a new message reads again.
   A failed read renders nothing; the chat is never broken by its trace. `useConversationTraces` gives a pane beside
@@ -746,6 +762,22 @@ server checks again. A later call replaces the options (hot reload); a host comp
 must go (two registrations throw). Tailwind has to scan `dist/` for the widget too (the panel's classes are in a shared
 chunk). Inside the chat the panel uses no `ul`/`li`/`p`/`h*` (lists are `role="list"`): the message markdown's rules
 would restyle them.
+
+The parts for a host that builds its own approval screen: the host's words are `AgentScheduleOrderTexts`
+(`describeCronSchedule`, `describeRunPurpose`, `describePermission`, `agentName`; the panel's props and the widget's
+options extend it), one permission's words `AgentScheduleOrderPermissionWords`; the draft route answers
+`AgentScheduleOrderDraftResponse` (`draft`), a refusal carries `AgentScheduleApprovalRefusalReason`.
+`readAgentScheduleApprovalOutcome(answer)` reads an approve answer as `AgentScheduleApprovalOutcome` (`approved`,
+`draftChanged`, or `refused` with the server's `refusalReason` and English `refusalText`, data for a log);
+`isShownScheduleDraftStale(shownDraftHash, storedDraftHash)` is true only while a newer draft waits (after the approval
+no draft waits, which is no change to show); `formatScheduleMoment(utcDateTime, timeZone, locale)` writes a stored UTC
+moment in the task's zone (`""` when unreadable, UTC for an unknown zone); `DEFAULT_SCHEDULE_RUN_PURPOSE`
+(`Schedule.Run`) is the purpose that reads as "Standard run". `./admin/chat-widgets` also exports the widget's pieces
+for a host that registers it under its own registry call: `SCHEDULE_ORDER_APPROVAL_WIDGET_TYPE` (the wire name
+`ScheduleOrderApproval`), `parseScheduleOrderApprovalPayload(payload)` (`ScheduleOrderApprovalPayload`: `scheduleId`,
+`draftHash`; null when it does not decode), `createScheduleOrderApprovalConversationWidget(readOptions)` (the component,
+reading `ScheduleOrderApprovalWidgetOptions` on every render) and `RegisterScheduleOrderApprovalWidgetOptions` (the
+options of `registerScheduleOrderApprovalWidget`, the same type).
 
 **Background jobs of a conversation.** `AgentConversationDetailScreen` has the tab `backgroundJobs`
 (`AGENT_CONVERSATION_DETAIL_TABS`): the jobs of the conversation's tree, newest first, with every stored field — state

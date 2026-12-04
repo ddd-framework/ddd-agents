@@ -240,7 +240,10 @@ has not answered yet (`AIConversationMessages::isKickoffBeforeTheOwnerSpoke()`).
 end of that work wakes the conversation and the rule applies again then. `AgentFinalTextAcceptanceService` reads the
 state fresh only when the rule would bounce without it
 (`AgentWakingWorkService::hasUnfinishedWorkThatWakesWithinItsDeadlineWithoutThrowing()`: a job still running past its
-deadline plus the reaper's grace `overdueCheckGraceSeconds` no longer counts; a read error → issues log, trace, false)
+deadline plus the reaper's grace `overdueCheckGraceSeconds` no longer counts —
+`AgentBackgroundJobsService::hasUnreportedResumingJobWithinItsDeadlineOfRootConversation()`,
+`AgentBackgroundJob::isRunningPastItsDeadline()`; every other reader keeps the job until it is reported; a read error
+→ issues log, trace, false)
 and traces `turn.checkedStop.deferredToWake`. A stretch that the end of background work opened
 (`AIConversationTurnMessages::isOpenedByBackgroundWorkEndsOnly()`) counts like a work signal, so the plan of an earlier
 owner turn is checked there although nothing touched it in this turn. The bounce budget counts per stretch: a stretch ends at an accepted answer or

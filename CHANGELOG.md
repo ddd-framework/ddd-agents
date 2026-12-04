@@ -94,6 +94,9 @@
   that a handful of spelled-out calls of one kind (three commands, four renames) are made right away. Host impact: the
   base prompt and the tool description change, so the prompt cache misses once per deploy
   (`AgentBaseSystemPromptCacheService::BUILD_FORMAT_VERSION` 3, `TEMPLATE_BUILD_FORMAT_VERSION` 6).
+- **Operator note: clear the package caches after the deploy.** The tool documentation is cached for a day and a
+  changed text does not change its cache key, so the new `update_task_plan` description would reach the model only a
+  day later: run `app:mcp:clear-cache --onlyPackageCaches` after the deploy.
 - **Fixed: a widget only a tool writes cannot come in through a `ComposedView`.** The removal of tool-only blocks from
   the model's text ran before the lift of `Widget` nodes, so a `ScheduleOrderApproval` or `OwnerStepConfirmation` node
   the model wrapped in a view became a top-level block of model text. The row text is now resolved and lifted first,

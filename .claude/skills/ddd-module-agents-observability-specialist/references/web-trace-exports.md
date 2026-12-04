@@ -120,7 +120,7 @@ list of its own maps onto them.
 | `TraceSubAgent` / `TraceSubAgentRun` | the sub-agent of a `SUB_AGENT` step / one of its runs |
 | `TraceBackgroundJob` | the background job a tool call started (`TraceStep.backgroundJob`): id, kind, label, state, live status, times, checks, report |
 | `TraceTaskPlanStepItem` | one item of a `TASK_PLAN` step: `key`, `numberPath`, `depth`, `title`, `status`, and optionally the server's item fields (`shownStatus`, `statusNote`, `requiresUserAction`, `retryable`, `isSeeded`, `isPreResolvedAtSeed`, `closesItself`, `wasClosedByPlatform`, `doneCriterion`, `customerProgressStepKey`; DEBUG `instruction`, `skillNames`, `declarations`, `evidenceMessageIndex`, `platformResolvedAtMessageIndex`) |
-| `TraceTurnTotals` | the figures of a turn (tokens, cost, model and effort) |
+| `TraceTurnTotals` | the figures of a turn (tokens, cost, model and effort; optional `modelCallCount` and `newestModelCallInputTokens`, the context of its last model call, mirrored on `ConversationTurnTraceTotals`) |
 
 ## 5. Collectors and focus (`./chat`)
 

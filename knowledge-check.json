@@ -19,6 +19,8 @@
         {"pattern": "MonologBundle", "reason": "a Symfony bundle (symfony/monolog-bundle) an installation registers"},
         {"pattern": "AdminUiProvider", "reason": "the provider component of the peer package @mgamadeus/ddd-admin-ui, which the screens need above them"},
         {"pattern": "MarkdownPreview", "reason": "a component of the peer package @mgamadeus/ddd-admin-ui"},
-        {"pattern": "DriveImportsService", "reason": "the import service of the file store module mgamadeus/ddd-clouddrive (not a dependency of this package), named where a drive store imports a file source reference"}
+        {"pattern": "DriveImportsService", "reason": "the import service of the file store module mgamadeus/ddd-clouddrive (not a dependency of this package), named where a drive store imports a file source reference"},
+        {"pattern": "DriveFolder", "reason": "a widget type of the file store module mgamadeus/ddd-clouddrive (not a dependency of this package), named as the example of a sister package's schema part"},
+        {"pattern": "DriveLocation", "reason": "a widget type of the file store module mgamadeus/ddd-clouddrive (not a dependency of this package), named as the example of a sister package's schema part"}
     ]
 }

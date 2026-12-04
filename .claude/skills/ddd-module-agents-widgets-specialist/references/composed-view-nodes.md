@@ -163,6 +163,14 @@ module owns (`DDDModule::getOwnedNamespaces()`, the longest prefix wins; the mod
 declared by a class below `DDD\` that no installed module owns (Core's base types, or a module that declares no owned
 namespaces) belongs to ddd-agents, the owner of the schema's base types, and lands in the module's schema.
 
+The pieces, all static on `ComposedViewNodeSchemaParts`: `findModuleClasses()` (the installed modules),
+`findOwningModuleClass($className, $moduleClasses)` (longest owned prefix, null = none), `findDeclaringFrameworkClass()`
+and `findDeclaringModuleClass()` (the first declaring class of a type and the module that owns it),
+`buildPackageSchemaPartJson($moduleClass)` (the part as committed), `declaresTypes($schemaPart)` (whether a part holds
+any type of `TYPE_SECTIONS`). `filterEntriesByDeclaringSide()` and `filterTypesByDeclaringSide()` take the declaring
+module class (null = the application) and the module list. `ComposedViewNodeSchemaFilePaths::findPackageRootDirectory($moduleClass)`
+and `findPackageSchemaPartFilePath($moduleClass)` find a package's root and part file from its module class.
+
 **A sister package that declares widget types or nodes** (today the cloud drive package with `DriveFolder` and
 `DriveLocation`) declares its owned namespaces, commits its part and runs one test:
 

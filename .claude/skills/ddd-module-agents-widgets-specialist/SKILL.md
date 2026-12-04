@@ -1,6 +1,6 @@
 ---
 name: ddd-module-agents-widgets-specialist
-description: "Builds what the agent of mgamadeus/ddd-agents shows besides text and reads the owner's answer. Covers ConversationWidget classes and WIDGET_TYPE wire names, the folder registry, the widget fence syntax, writing a widget from a tool or the platform (appendWidget, ConversationWidgetDelivery), reading the owner's answer (ShownConversationWidgets, AnswerableConversationWidget, readAnswer), findWidgets, the ComposedView kit (nodes, slots, bindings, data sources, Form submits), signal sources and injectSignal, realtime signals, activity lines, A2A push, EXTERNAL_AGENT conversations, a canvas in a host frame (canvasLayout, useCanvasLabel), message times (messageTimes). Use when adding a widget type, a tool must show a widget, reading what the owner clicked, a widget renders nothing, adding a ComposedView node or data source, declaring a signal source, wiring realtime push, an external agent calls the agent, a host frames or names the canvas, the chat shows message times or takes the host's look (--agents-* roles)."
+description: "Builds what the agent of mgamadeus/ddd-agents shows besides text. Covers ConversationWidget classes and WIDGET_TYPE wire names, the folder registry, the widget fence syntax, writing a widget from a tool or the platform (appendWidget, ConversationWidgetDelivery), reading the owner's answer (ShownConversationWidgets, AnswerableConversationWidget, readAnswer), findWidgets, the ComposedView kit (nodes, slots, bindings, data sources, Form submits, node schema), signal sources and injectSignal, realtime signals, activity lines, A2A push, EXTERNAL_AGENT conversations, a canvas in a host frame (canvasLayout), message times (messageTimes). Use when adding a widget type, a tool must show a widget, reading what the owner clicked, a widget renders nothing, adding a ComposedView node or data source, the node schema check fails, declaring a signal source, wiring realtime push, an external agent calls the agent, a host frames or names the canvas, the chat shows message times or takes the host's look (--agents-* roles)."
 metadata:
   author: mgamadeus
   version: "0.1.0"
@@ -78,8 +78,9 @@ The React components and the npm half of the package get their own skill when th
 - Every `*ConversationWidget.php` in a widget folder is autoloaded once per process: a class that is no widget is
   skipped silently, but a file whose class does not load by PSR-4 is a build error — give answer classes another
   suffix.
-- The package ships no test for contract fixtures and no command that writes the composed-view schema file: the host
-  writes both.
+- The package ships no test for the host's contract fixtures: the host writes it. The host's part of the composed-view
+  schema is written by `app:agent:export-composed-view-node-schema`; a DDD package writes its own part with a
+  `ComposedNodeSchemaTestCase` test.
 - `$from` bindings resolve when the row is stored; a block the model typed with a "resolved" value is resolved again.
 - The realtime service and the push dispatch do nothing until the host overrides them.
 

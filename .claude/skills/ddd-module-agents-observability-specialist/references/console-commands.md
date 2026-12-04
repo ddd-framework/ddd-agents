@@ -477,7 +477,8 @@ composed-view nodes reference).
   package and its maintainer), or the folder cannot be created.
 - **Budget:** no option.
 - **Override points:** `getSchemaFilePaths()` (where this package's file and the application part lie; the default
-  names no application part), `findSisterModuleClasses()`, `findPackageSchemaPartFilePath()`.
+  names no application part), `findSisterModuleClasses()`, `findPackageSchemaPartFilePath()`, `findPackageName()` (the
+  Composer name a failure names).
 
 ### `app:agent:conversation-scorecards` — `AIConversationScorecardsCommand`
 

@@ -19,8 +19,10 @@ blocked …) and the actions:
 - **Open** in a new tab — files a browser shows itself (PDF, images, video, text). An office file (pptx, docx, xlsx …)
   opens its PDF twin from the same block (same folder, same name, `.pdf`); without one it only downloads.
 - **Download** — the store's attachment URL.
-- **Show in the drive** — the card's `openLink` when it is a path of this app or a same-origin URL, else the source's
-  `buildDriveScreenHref(card)`; hidden when neither gives a link. Opened through the host's `onNavigate`.
+- **Show in the drive** — the card's `openLink` when it is a path of this app (one that resolves to this origin) or a
+  same-origin URL, else the source's `buildDriveScreenHref(card)`; hidden when neither gives a link. A link with a
+  control character (tab, line feed, carriage return) is refused: the browser drops it and could leave the app.
+  Opened through the host's `onNavigate`.
 
 Card URLs are short-lived: the widget asks the source for a URL at every click and reads the block's cards again when
 they had expired (`urlsExpireAt`), so thumbnails renew too.

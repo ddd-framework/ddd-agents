@@ -352,7 +352,9 @@ With `AI.ownerConsent.stepConfirmation.byButtonInChat` (`config/app/AI/ownerCons
 needs the owner's confirmation in a chat is stored as asked (`AgentStepConfirmation`) and shown as the widget
 `OwnerStepConfirmation`; the owner's click runs exactly that step (`AgentConversationStepConfirmationsTrait`). Its
 lines are text keys (`OwnerConsentLine`; the package's templates in `OwnerConsentStepTexts`, listed in
-`i18n/server-messages.json`). The npm package ships no component for the two widgets. DDL, routes and texts a host
+`i18n/server-messages.json`). The npm package renders both widgets: `OwnerStepConfirmation` through the conversation
+client, `ScheduleOrderApproval` once the host calls `registerScheduleOrderApprovalWidget` of
+`@mgamadeus/ddd-agents/admin/chat-widgets` (`web/README.md`). DDL, routes and texts a host
 takes over: the entry skill, reference "host-duties", section 11; the rules: the autonomy skill (mandates) and the
 decisions-and-guards skill (owner consent).
 

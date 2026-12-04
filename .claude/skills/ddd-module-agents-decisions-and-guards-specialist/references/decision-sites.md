@@ -194,7 +194,8 @@ answer or switched off. The constant is on `AgentDecisionModelSettings`.
 - **Precondition in PHP** (`AgentReasoningEffortDecision::resolvePreconditionReason()`): the model is asked only for a
   message of at least `MINIMUM_OWNER_MESSAGE_WORDS` words, a reply to an identity or class proposal of the previous turn
   (a tool marked `MCPToolProposesIdentityOrClass` or such a widget), or after a visible tool failure in the previous
-  turn. At the ceiling nothing is asked.
+  turn (`AgentReasoningEffortDecisionsService::isToolFailureVisibleToTheOwner()`; a call refused for now is none). At
+  the ceiling nothing is asked.
 - **Returns:** four probabilities (disputes a claim, rejects an identity or class, asks for a different course, needs
   weighing of conflicting requirements).
 - **Consequence:** `resolveEffortFromAnswers()` raises above the active floor only (`low`, `medium`, `high`), the row's

@@ -60,7 +60,8 @@ markdown-rendered result keeps its words only.
 (`AIConversationToolCallHistory::countCallsWithSignature()`): at `MAX_REPEATED_TOOL_CALLS` (3) the call does not run
 and the model gets a corrective, one more aborts the turn. It is per turn (an owner who asks again next turn runs it
 again) and distinct from the read reuse: the reuse answers a repeat, the guard stops a loop. It also reports a read
-that already failed twice and a write already persisted.
+that already failed twice and a write already persisted. A call refused for now (`ToolCall::$wasRefusedTemporarily`)
+counts in neither `countCallsWithSignature()` nor `countFailedCallsWithSignature()`, like a gate refusal.
 
 ## 4. Optional "already fetched" hint
 

@@ -97,5 +97,6 @@ with. A change of a package tool, skill or purpose regenerates it in the same co
 | `OwnedNamespacesTest` | a new folder outside `OWNED_NAMESPACES`; add the namespace to the constant and the module docblock, or move the class |
 | `NoClosuresInRegularMethodsTest` | a new local lambda or closure parameter; write a named method or pass a value object |
 | `DoctrineModelsRegenerationTest` | an entity attribute changed without regenerating the committed model |
+| `ComposedNodeSchemaTest` (a `ComposedNodeSchemaTestCase`) | a widget, node, data source or entity type changed without rewriting `composed-node-schema.json`: run it with `REGENERATE_COMPOSED_NODE_SCHEMA=1` |
 | `PackageKernelStandaloneTest` | a new reference to a class outside the package and its dependencies |
 | `ReferenceKernelSmokeTest` | a service the reference kernel cannot autowire, or a route trait that changed its path |
