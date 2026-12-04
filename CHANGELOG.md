@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.4
 
 - **Changed: `Agent.Widgets` decision criteria** are one line of at most 200 characters (same meaning: a widget the
   agent writes itself, unless a loaded skill shows one of its own). A test holds the criteria of every root skill the
