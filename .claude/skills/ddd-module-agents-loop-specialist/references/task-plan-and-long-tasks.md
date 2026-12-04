@@ -11,7 +11,9 @@ Contents: 1. One runtime, no task mode · 2. The plan and where it lives · 3. K
 There is no "long-running conversation" type. A normal turn becomes a long task the moment the model writes a task
 plan (the adoption trigger is in the base prompt: more than one thing → the plan first), or a purpose seeds one. The
 behaviour follows from data on the conversation: the plan, the run settings and the initiator type. Purposes and the
-plans they seed: `ddd-module-agents-skills-and-purposes-specialist`.
+plans they seed: `ddd-module-agents-skills-and-purposes-specialist`. A single call that outlasts the turn (a long
+command, a download, a tool with `MCPToolRunsAsBackgroundJob`) or a later look inside the same conversation (`wake_me`)
+is a background job, not a plan item and not a sub-agent: `ddd-module-agents-autonomy-specialist` › background-jobs.md.
 
 ## 2. The plan and where it lives
 

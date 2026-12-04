@@ -87,7 +87,7 @@ reading the owner's answer are the widgets skill's (`ddd-module-agents-widgets-s
 
 A meta tool is one of the loop's own tools (`AgentMetaTools::TOOL_CLASSES`: `load_skills`, `load_tool`,
 `check_delegations`, `get_task_plans`, `update_task_plan`, `send_owner_report`, `delegate`, `set_task_status`,
-`askOwner`, `wait_for_sub_agents`, `message_sub_agent`, `findWidgets`). It is answered by
+`askOwner`, `wait_for_sub_agents`, `message_sub_agent`, `findWidgets`, `wake_me`, `stop_background_job`). It is answered by
 `AgentToolCallDispatchService`, never by the executor, and its mechanism belongs to the skill that owns it (the
 loop, context, skills-and-purposes, autonomy or widgets skill). Every meta tool:
 

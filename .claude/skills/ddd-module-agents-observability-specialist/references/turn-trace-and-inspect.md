@@ -282,11 +282,16 @@ section 3). Every trace answer, the conversation read and the inspection header 
 routes also take `onlySubjectEntityClass` + `onlySubjectEntityId` (`AgentTraceOptions::$onlySubject`): only the steps
 that worked on that record and the turns of the window that hold one (section 10, worked records); ignored at
 RESULT, where the kept turns would tell which records the run changed.
-The admin screen shows the jobs in the tab "Background jobs" of the conversation detail (`BackgroundJobsPanel`,
-`useBackgroundJobsQuery`, `web/README.md`). In the trace a job appears at the step of the call that started it
-(`AgentTraceStep::$backgroundJob`), its notification as a signal step, and the result row of a detached `tool.call` as
-a step with `$resultOfBackgroundJobId`. The owner's stop of one job is a route of its own
-(`AgentConversationBackgroundJobsTrait`, `POST /{aiConversationId}/backgroundJobs/{agentBackgroundJobId}/stop`).
+
+**Background jobs.** `GET /{aiConversationId}/backgroundJobs` is
+`AdminAgentConversationsInspectTrait::getInspectedAgentConversationBackgroundJobs()`; the admin screen shows the jobs in
+the tab "Background jobs" of the conversation detail (`BackgroundJobsPanel`, `useBackgroundJobsQuery`,
+`web/README.md`). In the trace a job appears at the step of the call that started it (`AgentTraceStep::$backgroundJob`,
+levels STEPS and DEBUG, one read per trace window through `AgentBackgroundJobsService::findJobsOfToolCallMessageIds()`
+under the reader's rights), its notification as a signal step, and the result row of a detached `tool.call` as a step
+with `$resultOfBackgroundJobId` (not listed as a call of the model step before it). The owner's stop of one job is a
+route of its own (`AgentConversationBackgroundJobsTrait`, `POST /{aiConversationId}/backgroundJobs/{agentBackgroundJobId}/stop`).
+
 Stop and cancel differ: a stop ends the running turn and leaves the conversation open, a cancel closes it
 (`ddd-module-agents-loop-specialist` › references/run-claims-release-and-recovery.md, section 9).
 

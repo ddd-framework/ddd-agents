@@ -79,7 +79,9 @@ of the host): replicas, `limit`, `memoryLimit` and `busySilentSeconds` per trans
   and the call detaches though it ends quickly. `busySilentSeconds` and the stop grace lie above the longest tool
   limit (the package's tools: `readDocument` and `readDocuments` 900 s as a job, `extractInformationFromWebPagesWithFastLLM`
   180 s; an application's tool declares its own, capped by `AI.backgroundJobs.maxRunSeconds`, 3600 s; the example: 1830 s); the turn waits for nothing past its window, so the pool's size bounds only how many
-  background calls run at once (the rest wait in the queue, the live line says "waiting for a worker").
+  background calls run at once (the rest wait in the queue, the live line says "waiting for a worker"). On RabbitMQ the
+  broker's `consumer_timeout` (30 min by default) must lie above the longest tool limit too, or an unacknowledged long
+  call closes the channel.
 
 ## Retries
 

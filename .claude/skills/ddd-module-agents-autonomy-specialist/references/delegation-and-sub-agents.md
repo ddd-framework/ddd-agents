@@ -35,7 +35,7 @@ tool shares belongs to the tools skill `ddd-module-agents-tools-specialist`.
 | `delegate` (`DelegateTool`) | every step of a root conversation | `label` (at most `AgentDelegationTask::LABEL_MAX_LENGTH` characters), and either `task` + `skill_names` (an agent task) or `toolName` + `toolArguments` (one tool run, no model). A call that names `toolName` is a tool run; its `task` text is ignored. Or `parallelTasks`: two or more items of that shape, one sub-agent each; the top-level task fields are then not read, one item is the call itself. |
 | `check_delegations` (`CheckDelegationsTool`) | a follow-up of `delegate` (`AgentMetaToolFollowUps::GROUP_DELEGATION`): from the conversation's first `delegate` row on (loaded, else stored: `AIConversation::hasDelegationHistory()`, so a compacted or cold-started conversation keeps it), never in a child; under append-only it joins through the history (the `call_tool` text block "Tools added now", else an item) and stays | no argument: one line per sub-agent, the newest `DelegationStatusReport::RECORDS_IN_FULL_MAX`; `subAgent` (a number or "#3"): every run of that sub-agent, its full result and the child's newest `DelegationStatusReport::DRILL_DOWN_STEPS_MAX` steps |
 | `message_sub_agent` (`MessageSubAgentTool`) | beside `check_delegations` | `subAgent`, `message` (cut to `MessageSubAgentArguments::MESSAGE_MAX_LENGTH`) — see "Results, messages and continuations" |
-| `wait_for_sub_agents` (`WaitForSubAgentsTool`) | in every mode only on a root turn opened by run-end notifications alone while a run that resumes the parent is unfinished (under append-only it joins through the history at the first such turn and is never listed on the owner's turn of the `delegate` call); from the first call where the host offers the delegation follow-ups from the start | `reason`; a completed call ends the turn without text |
+| `wait_for_sub_agents` (`WaitForSubAgentsTool`) | in every mode only on a root turn opened by ends of background work alone (run ends, job ends) while work that wakes the parent still runs (a sub-agent run or an unreported RESUME job) (under append-only it joins through the history at the first such turn and is never listed on the owner's turn of the `delegate` call); from the first call where the host offers the delegation follow-ups from the start | `reason`; a completed call ends the turn without text |
 
 Background jobs share two of them: `check_delegations` is also opened by the root's first background job (group
 `AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK`, even without a `delegate` row) and lists the newest jobs after the
@@ -273,12 +273,20 @@ turn that may wait again; the loop reads its wait flag after the first step's ha
 stand (`AIConversationMessagesService::markWaitingBackgroundWorkEndsReadAtTerminalTurnEnd()`, fenced on the
 process's claim); the results stay on the records for `check_delegations`.
 
+**Ends of background jobs ride the same rules.** Every rule above that names a run end holds for every source whose
+`ConversationSignalSource::getBackgroundWorkEndRole()` answers a role (`ConversationSignalSources::getValuesOfBackgroundWorkEndRole()`):
+the sub-agent run ends and the four `BACKGROUND_JOB_ENDED*` sources. The predicates say so by their names:
+`AIConversationTurnMessages::readsBackgroundWorkResults()` (stall recovery, checked stop and turn-closing decision),
+`AIConversationMessage::isBackgroundWorkEndWaitingForAModelCall()` / `isBackgroundWorkEndThatWaitsForTheNextTurn()` and
+`AIConversationMessages::hasBackgroundWorkEndWaitingForAModelCall()` (the park race below a `wait_for_sub_agents` row).
+
 ## The short wait and parking
 
-- A root turn opened by run-end notifications alone waits before its first model call so that run ends close together
+- A root turn opened by ends of background work alone waits before its first model call so that ends close together
   are read in one call: `waitForCloseBackgroundWorkEndsBeforeTheFirstModelCall()` polls every
-  `AgentSubAgentRunEndQuietWait::POLL_MICROSECONDS` until no new run end for `QUIET_MILLISECONDS`, `CAP_MILLISECONDS`
-  passed, no run is unfinished or the claim was lost. Never on an owner's turn, and only when no model call ran since
+  `AgentSubAgentRunEndQuietWait::POLL_MICROSECONDS` (counting with
+  `AIConversationMessagesService::countSignalsWaitingForRunningTurnOfSources()` over the end sources) until no new end
+  for `QUIET_MILLISECONDS`, `CAP_MILLISECONDS` passed, no waking work runs or the claim was lost. Never on an owner's turn, and only when no model call ran since
   the newest turn end (`AIConversationTurnMessages::hasModelCallSinceTheNewestTurnEnd()`); it also beats the claim's
   heartbeat, and the loop reloads the rows after any wait.
 - A completed `wait_for_sub_agents` is no stall, is never bounced and is not judged by the turn-closing decision;

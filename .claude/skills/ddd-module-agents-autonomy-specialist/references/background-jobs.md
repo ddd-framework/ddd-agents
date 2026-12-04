@@ -40,7 +40,8 @@ Kinds shipped with this package: `timer` (`AgentTimerBackgroundJobProviderServic
 
 The window belongs to the **model step**, not to each call. A later call of the same step waits only what the calls
 before it left, at least `AgentBackgroundJobsService::MIN_DETACH_WINDOW_SECONDS_OF_A_LATER_CALL` (3 s):
-`AgentBackgroundJobsService::findDetachWindowSecondsOfCall()` reads it off the step's rows (the calls of one step share
+`AgentBackgroundJobsService::findDetachWindowSecondsOfCall()` reads it off the step's rows (the arithmetic is the
+static `computeDetachWindowSecondsOfStep()`) (the calls of one step share
 `emittedBatchId`; each ran call carries `durationSeconds`), so no state lives between calls. A step that reads
 documents and runs a long command answers after about 30 s, not 60 s. Every provider that detaches asks this method.
 
@@ -366,7 +367,7 @@ All are meta tools (the loop answers them); the contract of meta tools belongs t
 
 | Tool | Offered | Behaviour |
 |---|---|---|
-| `wake_me` (`WakeMeTool`, arguments `WakeMeArguments`) | every root conversation from the first call, a scheduled run included, after `wait_for_sub_agents`; never to a sub-agent; only with `offersBackgroundWorkTools` | `{inSeconds, note}`: a `timer` job (reference `wake:<toolCallId>`, label = the note) due in `inSeconds` (`WakeMeArguments::IN_SECONDS_MIN` 10 … `maxRunSeconds`), deadline 300 s after it. Refusals ("Not set: …", nothing started): the range, an empty note (at most `NOTE_MAX_LENGTH` 200), **once** beside a waking job started since the owner last wrote (its end wakes the agent by itself; called again with the same note it is set), three open wake-ups, ten since the owner last wrote (then a step without tools: the agent tells the owner). Answer: "Wake-up #14 set: you are woken in 600 s with your note. …" Relative only: a point in time or a recurring check is a scheduled task |
+| `wake_me` (`WakeMeTool`, arguments `WakeMeArguments`) | every root conversation from the first call, a scheduled run included, after `wait_for_sub_agents`; never to a sub-agent; only with `offersBackgroundWorkTools` | `{inSeconds, note}`: a `timer` job (reference `wake:<toolCallId>`, label = the note) due in `inSeconds` (`WakeMeArguments::IN_SECONDS_MIN` 10 … `maxRunSeconds`), deadline 300 s after it. Refusals ("Not set: …", nothing started): the range, an empty note (at most `NOTE_MAX_LENGTH` 200), **once** beside a waking job started since the owner last wrote (`WakeMeTool::REFUSAL_BESIDE_A_RUNNING_JOB_START`; its end wakes the agent by itself; called again with the same note it is set, `AgentToolCallDispatchService::hasRefusedTheSameWakeUpBesideARunningJob()`), three open wake-ups, ten since the owner last wrote (then a step without tools: the agent tells the owner). Answer: "Wake-up #14 set: you are woken in 600 s with your note. …" Relative only: a point in time or a recurring check is a scheduled task |
 | `stop_background_job` (`StopBackgroundJobTool`) | a follow-up of the group `AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK`: from the root's first job on (`AIConversation::hasBackgroundJobHistory()`), it stays | `{job}` (a number, `#12` allowed). No notification follows: "Background job #12 «…» stopped after 95 s. What it changed before stays." A sub-agent is refused |
 | `check_delegations` | the same group, also without any `delegate` row | lists the newest 20 jobs of the root after the sub-agents (`DelegationStatusReport`): state, run time, limit and the provider's `describeLive()` line; closing line "Each sub-agent's and each background job's end arrives as a notification by itself — no need to poll." |
 | `wait_for_sub_agents` | on a root turn opened by ends of background work alone while waking work still runs | ends the turn without text and names what it waits for: "Waiting for sub-agent #2 and background jobs #12, #14 — each one's end arrives as a notification." |
@@ -431,7 +432,9 @@ attribute, the conversation is stored and no evaluation run, no recorded-run com
 
 A start refused after the gates, or a message that cannot be dispatched while no worker has claimed the call, runs
 the body in the turn with the same pass under the turn's alarm. A tool with the attribute is never forked into a
-child process for parallel calls.
+child process for parallel calls. The executor seam: `MCPToolExecutorService::dispatchTool()` is the gates
+(`passGatesOfResolvedTool()`) plus the body (`runToolBodyWithGatePass()`); the worker calls `executeWithGatePass()`, an
+inline call runs both halves as before.
 
 **In the worker.** `AgentToolCallBackgroundJobHandler` → `runJobInWorker()`: claims the execution once
 (`executionStartedAt` where it and `cancelledAt` are null and the job still runs), moves the deadline to the claim
@@ -450,7 +453,7 @@ with `toolCallId` `bgjob-<job>` (`AgentToolCallBackgroundJobsService::RESULT_ROW
 `ToolCall::$isBackgroundJobResult`), stamped once (`resultAppendedAt`), its status the outcome's. Only there the normal
 rules apply exactly once: structured fields, loop-control fields, plan follow-ups, record changes, worked records, and
 the injection screening of the untrusted result (billed to the conversation's `AIConversationBilling`). Pages of
-eight rows (`findToolCallsWithResultOwedAfterNotification()` → an `AgentBackgroundToolCalls` set) until none is owed. The repeat guards count the
+eight rows (`AgentToolCallBackgroundJobsService::RESULT_ROWS_PER_STEP_LIMIT`, `findToolCallsWithResultOwedAfterNotification()` → an `AgentBackgroundToolCalls` set) until none is owed. The repeat guards count the
 detached row and its result row as one call; a failed job may be repeated.
 
 **What must not run as a job.** `MCPToolRunsAsBackgroundJob::findDeclarationViolations()` (contract test
@@ -483,7 +486,7 @@ at the deadline. The duration of a split call measures only the half that ends.
 A run may start jobs and set wake-ups like an owner's conversation and waits for them: the next occurrence is skipped
 while it works (`PREVIOUS_RUN_IN_PROGRESS`), the completed firing is booked only by the turn after the last end, the
 purpose close holds, `send_owner_report` is refused ("Not sent: background job #12 still runs. …") and the late-delivery
-pass leaves the run. Cap: `scheduledRun.maxJobsPerRun`. The rules and the wording: schedules reference, "Background
+pass leaves the run. Cap: `scheduledRun.maxJobsPerRun` (`AgentBackgroundJobsService::getScheduledRunMaxJobsPerRun()`). The rules and the wording: schedules reference, "Background
 work in a run", and owner-reports reference.
 
 ## What a host provides

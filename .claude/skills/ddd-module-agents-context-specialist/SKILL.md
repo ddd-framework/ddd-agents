@@ -196,6 +196,7 @@ rewrites a sentence; a section is left out whole.
 | Key | Default | Effect |
 |---|---|---|
 | `offersDelegationTools` | true | false: no `delegate`, `check_delegations`, `message_sub_agent`, `wait_for_sub_agents` (the last three join after the first `delegate` anyway) |
+| `offersBackgroundWorkTools` | true | false: no `wake_me`, no `stop_background_job` and no `check_delegations` for background jobs alone (a job a provider starts still runs and reports its end; autonomy skill, background-jobs reference) |
 | `offersTaskPlanTools` | true | false: no `update_task_plan`, `set_task_status`, `get_task_plans` |
 | `offersAskOwner` | true | false: no `askOwner` |
 | `offersFindWidgets` | true | false: no `findWidgets` |

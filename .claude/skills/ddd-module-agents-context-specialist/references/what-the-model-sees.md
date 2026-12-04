@@ -229,7 +229,10 @@ configuration does, so the cached prefix holds.
 - **Follow-up meta tools:** `offersMetaToolFollowUpsFromTheStart` (default false). False: `check_delegations`,
   `message_sub_agent`, `wait_for_sub_agents` join after the first `delegate`, `set_task_status` and `get_task_plans` after
   the first plan (`AgentMetaToolFollowUps`, `AIConversation::unlocksMetaToolFollowUps()`), through the history under
-  append-only. True: from the first call, top-level. Per group: override `AIConversation::offersMetaToolFollowUpsFromTheStart()`.
+  append-only. The group `AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK` (`check_delegations`, `stop_background_job`) joins
+  once the root has a background job (`AIConversation::hasBackgroundJobHistory()`), also without delegation tools;
+  `wake_me` is offered to every root from the first call (`offersBackgroundWorkTools`, autonomy skill, background-jobs
+  reference). True: from the first call, top-level. Per group: override `AIConversation::offersMetaToolFollowUpsFromTheStart()`.
 - **Sections by name:** `droppedBasePromptSections` (`AgentModelInput::$droppedBasePromptSections`, applied by
   `AgentBasePromptSections::dropSections()` before the surface render). A section runs from its `## ` heading to the
   next `## ` heading outside a code fence; it is left out whole, every other byte stays. `findSectionHeadings()` lists
