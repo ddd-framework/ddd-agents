@@ -72,4 +72,14 @@ describe("the steps the switches show", () => {
     expect(shown.modelName).toBeNull();
     expect(shown.durationMs).toBe(1000);
   });
+
+  it("drops the context of the last model call with the tokens and keeps the model call count", () => {
+    const totals = { inputTokens: 250000, outputTokens: 520, cachePercent: 85, modelCallCount: 10, newestModelCallInputTokens: 25949 };
+    const hidden = applyAgentInspectDebugSwitchesToTotals(totals, { ...AGENT_INSPECT_DEBUG_SWITCH_DEFAULTS, tokensAndCosts: false });
+    expect(hidden.newestModelCallInputTokens).toBeNull();
+    expect(hidden.inputTokens).toBeNull();
+    expect(hidden.modelCallCount).toBe(10);
+    const shown = applyAgentInspectDebugSwitchesToTotals(totals, { ...AGENT_INSPECT_DEBUG_SWITCH_DEFAULTS, tokensAndCosts: true });
+    expect(shown.newestModelCallInputTokens).toBe(25949);
+  });
 });

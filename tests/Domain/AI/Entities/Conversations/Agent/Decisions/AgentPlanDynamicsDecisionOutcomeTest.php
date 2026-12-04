@@ -31,4 +31,19 @@ class AgentPlanDynamicsDecisionOutcomeTest extends UnitTestCase
         self::assertSame(5, $decision->ownerMessageIndex);
         self::assertNotNull($decision->decidedAt);
     }
+
+    /** The direct band's directive in the outcome names a few short calls of the same kind as an answer without a plan. */
+    public function testTheDirectOutcomeCarriesTheDirectiveForAFewShortCallsOfTheSameKind(): void
+    {
+        $decision = AgentPlanDynamicsDecision::build(5);
+        $decision->needsWorkingPlanProbability = 0.05;
+        $decision->band = AgentPlanDynamicsDecision::resolveBand(0.05);
+        $decision->decidedBy = AgentPlanDynamicsDecision::DECIDED_BY_DECISION_MODEL;
+
+        $appliedOutcome = $decision->buildStartOutcome('on', 0);
+
+        self::assertSame(AgentPlanDynamicsDecision::BAND_DIRECT, $appliedOutcome['band']);
+        self::assertStringContainsString('no task plan', (string)$appliedOutcome['directive']);
+        self::assertStringContainsString('a few short calls of the same kind', (string)$appliedOutcome['directive']);
+    }
 }

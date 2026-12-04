@@ -52,9 +52,13 @@ class AIConversationTaskPlanRecordServicePlanToolsTest extends TaskPlanModuleIte
         . ' or to stop, or the open items wait for them. If a tool you need is missing from your tools list, call load_tool with its'
         . ' name (its schema lists every available tool). For status changes use set_task_status.';
 
+    /**
+     * The maintenance rules of the first plan write of a run: the structure rules only — the tick rules stand in the
+     * plan header of every model call with an active plan ({@see TaskPlan::toTailHintText()}).
+     */
     protected static function maintenance(): string
     {
-        return ' MAINTENANCE: ' . TaskPlan::buildTickRules() . self::MAINTENANCE_TAIL;
+        return ' MAINTENANCE:' . self::MAINTENANCE_TAIL;
     }
 
     // --- builders -------------------------------------------------------------------------------------------------------

@@ -126,6 +126,42 @@ class PromptCacheDiffReportTest extends UnitTestCase
         self::assertNull($report->rows[2]['firstDiff'], 'no payload — no wire-message diff');
     }
 
+    public function testAMovedReasoningCutNamesItself(): void
+    {
+        $messages = new AIConversationMessages();
+        $hashes = ['BASE_PROMPT:aa', 'LOADED_SKILLS:cc'];
+        foreach ([[1, 0], [3, 0], [5, 7], [7, 7], [9, null]] as [$index, $cutFromMessageIndex]) {
+            $call = $this->hashedCall($index, $hashes, 'tools1', 1000 + $index, 900);
+            $call->requestSnapshot->previousReasoningCutFromMessageIndex = $cutFromMessageIndex;
+            $messages->add($call);
+        }
+
+        $report = PromptCacheDiffReport::fromMessages($messages);
+
+        self::assertSame([
+            PromptCacheDiffReport::CAUSE_FIRST_CALL,
+            PromptCacheDiffReport::CAUSE_SYSTEM_AND_TOOLS_UNCHANGED,
+            PromptCacheDiffReport::CAUSE_REASONING_CUT_MOVED,
+            PromptCacheDiffReport::CAUSE_SYSTEM_AND_TOOLS_UNCHANGED,
+            PromptCacheDiffReport::CAUSE_SYSTEM_AND_TOOLS_UNCHANGED,
+        ], array_column($report->rows, 'cause'), 'a call without a recorded cut (another carry-over mode) is no move');
+    }
+
+    public function testAMovedReasoningCutLeavesAChangedSystemContentInCharge(): void
+    {
+        $messages = new AIConversationMessages();
+        $call = $this->hashedCall(1, ['BASE_PROMPT:aa', 'LOADED_SKILLS:cc'], 'tools1', 1000, 0);
+        $call->requestSnapshot->previousReasoningCutFromMessageIndex = 0;
+        $messages->add($call);
+        $call = $this->hashedCall(3, ['BASE_PROMPT:aa', 'LOADED_SKILLS:dd'], 'tools1', 1100, 0);
+        $call->requestSnapshot->previousReasoningCutFromMessageIndex = 2;
+        $messages->add($call);
+
+        $report = PromptCacheDiffReport::fromMessages($messages);
+
+        self::assertSame(PromptCacheDiffReport::CAUSE_SYSTEM, $report->rows[1]['cause']);
+    }
+
     /** @param string[] $systemSegmentHashes */
     protected function hashedCall(int $index, array $systemSegmentHashes, string $toolsHash, int $input, int $cached): AIConversationMessage
     {

@@ -36,7 +36,7 @@ import {
   TableRow,
   Textarea,
 } from "@mgamadeus/ddd-admin-ui/primitives";
-import { CalendarClock, History, MoreHorizontal, Pause, Pencil, Play, Repeat, Trash2, Zap } from "lucide-react";
+import { CalendarClock, History, MoreHorizontal, Pause, Pencil, Play, Repeat, ShieldCheck, Trash2, Zap } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { formatUsdAmount } from "../control-panel/control-panel-statistics";
 import { AdminHrefLink } from "../shared/AdminHrefLink";
@@ -44,8 +44,9 @@ import { wireElementsOf } from "../wire/admin-wire";
 import type { AgentSchedulesApi } from "./agent-schedules-api";
 import { AGENT_RUN_STATE, AGENT_SCHEDULE_STATUS, AGENT_SCHEDULE_TITLE_MAX_LENGTH, type AgentScheduleEditValues, agentScheduleEditValuesOf, buildAgentScheduleUpdate } from "./agent-schedules-format";
 import type { AgentScheduleListItem, AgentSchedulePlace, AgentSchedulesScope, AgentScheduleStatus } from "./agent-schedules-types";
+import { AgentScheduleOrderDraftPanel, type AgentScheduleOrderTexts } from "./AgentScheduleOrderDraftPanel";
 
-export interface AgentSchedulesPanelProps {
+export interface AgentSchedulesPanelProps extends Pick<AgentScheduleOrderTexts, "describeRunPurpose" | "describePermission" | "agentName"> {
   /** `createAgentSchedulesApi(…)` of the host. */
   api: AgentSchedulesApi;
   /** Only the schedules of places of this kind (a kind the application names), and with `recordId` of this record. */
@@ -73,6 +74,11 @@ export interface AgentSchedulesPanelProps {
   /** The schedule whose runs are open, when the host keeps it (the URL); with it pass `onSelectSchedule`. */
   selectedScheduleId?: number | null;
   onSelectSchedule?: (scheduleId: number | null) => void;
+  /**
+   * The signed-in account: in the approval dialog of a schedule waiting for approval, a viewer who is not its owner
+   * reads who approves instead of the button (the server refuses anyone but the owner).
+   */
+  viewerAccountId?: number | null;
   /** The card's heading; default "Schedules". Already translated. */
   title?: ReactNode;
   className?: string;
@@ -152,6 +158,45 @@ const ScheduleRunsDrawer = ({ api, item, onClose, linkComponent, buildConversati
         </div>
       </SheetContent>
     </Sheet>
+  );
+};
+
+interface ScheduleApprovalDialogProps
+  extends Pick<AgentSchedulesPanelProps, "api" | "writesAllowed" | "viewerAccountId" | "describeCronSchedule" | "describeRunPurpose" | "describePermission" | "agentName"> {
+  item: AgentScheduleListItem | null;
+  onClose: () => void;
+}
+
+/** The order of a schedule waiting for approval, in a dialog: read, approve exactly what is shown, or close. */
+const ScheduleApprovalDialog = ({ api, item, onClose, writesAllowed, viewerAccountId, describeCronSchedule, describeRunPurpose, describePermission, agentName }: ScheduleApprovalDialogProps) => {
+  const { t } = useTranslate();
+  return (
+    <Dialog
+      open={item !== null}
+      onOpenChange={(isOpen) => {
+        if (!isOpen) onClose();
+      }}
+    >
+      <DialogContent data-slot="agent-schedule-approval-dialog" className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle className="break-words">{item === null ? "" : (item.label ?? "").trim() !== "" ? item.label : `#${item.schedule.id}`}</DialogTitle>
+          <DialogDescription>{t("The task runs only once its owner approves this order.")}</DialogDescription>
+        </DialogHeader>
+        {item !== null && (
+          <AgentScheduleOrderDraftPanel
+            api={api}
+            scheduleId={item.schedule.id}
+            writesAllowed={writesAllowed}
+            viewerAccountId={viewerAccountId}
+            describeCronSchedule={describeCronSchedule}
+            describeRunPurpose={describeRunPurpose}
+            describePermission={describePermission}
+            agentName={agentName}
+            onApproved={onClose}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -255,7 +300,9 @@ const ScheduleEditDialog = ({ api, item, onClose }: ScheduleEditDialogProps) => 
  * The agent's schedules as a table: where a schedule lives, its label and task, its timing (cron expression or
  * one-time moment, with its time zone), its state, the last and the next run and how the newest run ended. A row's
  * menu opens the runs, edits the schedule, pauses or resumes it, runs it now or deletes it; each entry shows only when
- * the schedule allows it now, and a delete or a run asks first.
+ * the schedule allows it now, and a delete or a run asks first. A schedule waiting for approval (`PENDING_APPROVAL`)
+ * offers "Review and approve": its order in a dialog (`AgentScheduleOrderDraftPanel`), approved with the hash of what
+ * is shown.
  */
 export const AgentSchedulesPanel = ({
   api,
@@ -268,6 +315,10 @@ export const AgentSchedulesPanel = ({
   buildConversationHref,
   describePlace,
   describeCronSchedule,
+  describeRunPurpose,
+  describePermission,
+  agentName,
+  viewerAccountId,
   selectedScheduleId,
   onSelectSchedule,
   title,
@@ -283,6 +334,7 @@ export const AgentSchedulesPanel = ({
   const [deleteSchedule] = api.useDeleteAgentScheduleMutation();
   const [ownRunsScheduleId, setOwnRunsScheduleId] = useState<number | null>(null);
   const [editScheduleId, setEditScheduleId] = useState<number | null>(null);
+  const [approvalScheduleId, setApprovalScheduleId] = useState<number | null>(null);
   const [busyScheduleId, setBusyScheduleId] = useState<number | null>(null);
   const items = useMemo(() => (query.data?.items == null ? null : wireElementsOf(query.data.items)), [query.data]);
   const runsScheduleId = selectedScheduleId !== undefined ? selectedScheduleId : ownRunsScheduleId;
@@ -407,6 +459,12 @@ export const AgentSchedulesPanel = ({
                     </TableCell>
                     <TableCell className="px-3 py-2.5 align-top">
                       <StatusBadge value={(schedule.status ?? null) as AgentScheduleStatus | null} map={AGENT_SCHEDULE_STATUS} />
+                      {schedule.status === "PENDING_APPROVAL" && (
+                        <Button type="button" variant="outline" size="xs" rounded="full" className="mt-1.5 flex" data-slot="agent-schedule-review" onClick={() => setApprovalScheduleId(schedule.id)}>
+                          <ShieldCheck aria-hidden />
+                          {t("Review and approve")}
+                        </Button>
+                      )}
                       {(schedule.failureStreak ?? 0) > 0 && (
                         <p className="mt-1 text-xs text-destructive">{t("{count, plural, one {# failed run in a row} other {# failed runs in a row}}", { count: schedule.failureStreak ?? 0 })}</p>
                       )}
@@ -444,6 +502,12 @@ export const AgentSchedulesPanel = ({
                             <History aria-hidden />
                             {t("Runs", { context: "agent-schedule" })}
                           </DropdownMenuItem>
+                          {schedule.status === "PENDING_APPROVAL" && (
+                            <DropdownMenuItem onSelect={() => setApprovalScheduleId(schedule.id)}>
+                              <ShieldCheck aria-hidden />
+                              {t("Review and approve")}
+                            </DropdownMenuItem>
+                          )}
                           {hasWriteAction && <DropdownMenuSeparator />}
                           {item.canBeEdited === true && (
                             <DropdownMenuItem disabled={!writesAllowed} onSelect={() => setEditScheduleId(schedule.id)}>
@@ -486,6 +550,17 @@ export const AgentSchedulesPanel = ({
       </CardContent>
       <ScheduleRunsDrawer api={api} item={itemOf(runsScheduleId ?? null)} onClose={() => selectRuns(null)} linkComponent={linkComponent} buildConversationHref={buildConversationHref} />
       <ScheduleEditDialog api={api} item={itemOf(editScheduleId)} onClose={() => setEditScheduleId(null)} />
+      <ScheduleApprovalDialog
+        api={api}
+        item={itemOf(approvalScheduleId)}
+        onClose={() => setApprovalScheduleId(null)}
+        writesAllowed={writesAllowed}
+        viewerAccountId={viewerAccountId}
+        describeCronSchedule={describeCronSchedule}
+        describeRunPurpose={describeRunPurpose}
+        describePermission={describePermission}
+        agentName={agentName}
+      />
     </Card>
   );
 };

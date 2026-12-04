@@ -1,0 +1,51 @@
+@import "../../styles/spacings";
+
+// One step the owner confirms: the two lines beside the state chip (the chip wraps under them in a narrow column), a
+// notice when the step changed, the start of its result, the buttons at the end.
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1_5;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $x1 $x1_5;
+  min-width: 0;
+}
+
+.lines {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  gap: $x0_5;
+  min-width: 0;
+}
+
+.statusChip {
+  flex: none;
+}
+
+.notice {
+  padding: $x1 $x1_5;
+  border-left: $x0_5 solid var(--agents-divider-gl);
+  background: var(--agents-bg-var);
+}
+
+.result {
+  padding-top: $x1;
+  border-top: $x0_125 solid var(--agents-divider-gl);
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: $x1;
+}

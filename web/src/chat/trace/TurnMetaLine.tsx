@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { classNames } from "../../provider/class-names";
 import { Icon } from "../../provider/components";
 import { translateText } from "../../provider/environment";
+import { describeModelCallCount } from "./trace-counts";
 import { describeTraceEffort, describeTraceModelName, useTraceFormat } from "./trace-format";
 import { TraceLink } from "./trace-parts";
 import type { TraceLinkComponent, TraceTurnTotals } from "./trace-types";
@@ -28,9 +29,11 @@ export interface TurnMetaLineProps extends TraceTurnTotals {
 }
 
 /**
- * The figures of a turn in one line, as the verbose view shows them under the steps: model and effort, tokens with
- * the share read from the cache, cost, duration, a chip for the turn's state, and the links "What the model saw" and
- * "Open in analysis". A figure that is not given is left out.
+ * The figures of a turn in one line, as the verbose view shows them under the steps: model and effort, the context of
+ * the last model call, the model calls with their tokens added up, the share read from the cache, cost, duration, a
+ * chip for the turn's state, and the links "What the model saw" and "Open in analysis". One model call: one pill of
+ * its context and cache. Without the model call count or the last call's context: one pill of the summed tokens and
+ * the cache, as before. A figure that is not given is left out.
  */
 export const TurnMetaLine = (props: TurnMetaLineProps) => {
   const {
@@ -41,6 +44,8 @@ export const TurnMetaLine = (props: TurnMetaLineProps) => {
     outputTokens,
     cachePercent,
     costInUsd,
+    modelCallCount,
+    newestModelCallInputTokens,
     durationMs,
     stateLabel,
     stateTone = "warning",
@@ -56,9 +61,41 @@ export const TurnMetaLine = (props: TurnMetaLineProps) => {
   } = props;
   const format = useTraceFormat();
   const hasTokens = inputTokens != null || outputTokens != null;
-  const tokens = hasTokens ? translateText("%count% tokens", { count: format.count((inputTokens ?? 0) + (outputTokens ?? 0)) }) : null;
+  const summedTokens = (inputTokens ?? 0) + (outputTokens ?? 0);
   const cache = cachePercent != null ? translateText("%percent% % cached", { percent: format.number(Math.round(cachePercent)) }) : null;
-  const tokensAndCache = [tokens, cache].filter(Boolean).join(" · ");
+  // With the model call count and the context of the last call the line tells the context apart from the sum over
+  // all calls (every call sends the whole context again); without them it keeps the one pill of tokens and cache.
+  const knowsContext = hasTokens && modelCallCount != null && modelCallCount > 0 && newestModelCallInputTokens != null;
+  const context = knowsContext ? translateText("Context %count% tokens", { count: format.number(newestModelCallInputTokens) }) : null;
+  const contextTitle = translateText("What the model read on its last call of this turn");
+  let tokenPills: ReactNode;
+  if (knowsContext && modelCallCount === 1) {
+    tokenPills = (
+      <span className={styles.pill} title={contextTitle} data-testid="trace-turn-meta-context">
+        {[context, cache].filter(Boolean).join(" · ")}
+      </span>
+    );
+  } else if (knowsContext) {
+    tokenPills = (
+      <>
+        <span className={styles.pill} title={contextTitle} data-testid="trace-turn-meta-context">
+          {context}
+        </span>
+        <span
+          className={styles.pill}
+          title={translateText("Input and output of all model calls added up; every call sends the whole context again")}
+          data-testid="trace-turn-meta-total"
+        >
+          {describeModelCallCount(modelCallCount, format)} · {translateText("%count% tokens in total", { count: format.number(summedTokens) })}
+        </span>
+        {cache !== null ? <span className={styles.pill}>{cache}</span> : null}
+      </>
+    );
+  } else {
+    const tokens = hasTokens ? translateText("%count% tokens", { count: format.count(summedTokens) }) : null;
+    const tokensAndCache = [tokens, cache].filter(Boolean).join(" · ");
+    tokenPills = tokensAndCache !== "" ? <span className={styles.pill}>{tokensAndCache}</span> : null;
+  }
   return (
     <div className={classNames(styles.metaLine, isCompact && styles.metaLineCompact, className)} data-testid="trace-turn-meta">
       {modelName ? (
@@ -67,7 +104,7 @@ export const TurnMetaLine = (props: TurnMetaLineProps) => {
           {[modelLabel ?? describeTraceModelName(modelName), describeTraceEffort(effort)].filter(Boolean).join(" · ")}
         </span>
       ) : null}
-      {tokensAndCache !== "" ? <span className={styles.pill}>{tokensAndCache}</span> : null}
+      {tokenPills}
       {costInUsd != null ? (
         <span className={styles.pill}>
           <Icon name="cost" pixelSize={12} className={styles.pillIcon} />

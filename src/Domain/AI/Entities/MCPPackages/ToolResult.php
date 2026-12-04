@@ -34,6 +34,9 @@ class ToolResult extends ValueObject
     /** True when the executor refused the call finally: the same arguments are refused again ({@see \DDD\Presentation\Mcp\Dtos\MCPToolResponse::isFinalRefusal()}). */
     public bool $refusalIsFinal = false;
 
+    /** True when the call was refused temporarily: nothing ran, the same call can run later ({@see \DDD\Presentation\Mcp\Dtos\MCPToolResponse::isTemporaryRefusal()}). */
+    public bool $refusalIsTemporary = false;
+
     /**
      * @var array<string, mixed>|null What a bindable result keeps for a `ComposedView` (the stored
      *      form of {@see \DDD\Domain\AI\Entities\Conversations\Widgets\Composed\Bindings\ComposedViewBindableResultRecord}).

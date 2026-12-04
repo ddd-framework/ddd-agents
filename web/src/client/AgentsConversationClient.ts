@@ -16,6 +16,7 @@ import type {
   ConversationSearchGroup,
   ConversationSearchOptions,
   ConversationSignal,
+  ConversationStepConfirmation,
   ConversationSubscriptionEndReason,
   PostedMessage,
   BoundConversationSubject,
@@ -184,6 +185,25 @@ export interface AgentsConversationClient {
    * turn's Stop stays the stop of everything.
    */
   stopBackgroundJob?: (conversationId: number, backgroundJobId: number) => Promise<ConversationBackgroundJobStop>;
+
+  /**
+   * One stored step that waits for the owner's click (`GET …/{id}/stepConfirmations/{stepConfirmationId}`,
+   * `AgentConversationStepConfirmationsTrait`): what the `OwnerStepConfirmation` widget shows. Optional, like the two
+   * below: a binding without it (the host does not mount the trait) shows the widget as a line that the step cannot be
+   * confirmed here.
+   */
+  getStepConfirmation?: (conversationId: number, stepConfirmationId: number) => Promise<ConversationStepConfirmation>;
+
+  /**
+   * Runs the stored step once (`POST …/stepConfirmations/{stepConfirmationId}/execute` with the hash of the
+   * step as read and shown). The server refuses a changed step (HTTP 400) and one that is no longer open (403); the outcome reaches
+   * the conversation as a signal by itself — the widget sends no chat message. Answers the step as stored after the
+   * call. Without it (or without `discardStepConfirmation`) the widget shows the step and offers no buttons.
+   */
+  executeStepConfirmation?: (conversationId: number, stepConfirmationId: number, contentHash: string) => Promise<ConversationStepConfirmation>;
+
+  /** Discards the stored step: it never runs (`POST …/stepConfirmations/{stepConfirmationId}/discard`). */
+  discardStepConfirmation?: (conversationId: number, stepConfirmationId: number) => Promise<ConversationStepConfirmation>;
 
   /**
    * What the agent did, turn by turn (`GET …/{id}/trace`): the newest turns without options, a window of turns, or the

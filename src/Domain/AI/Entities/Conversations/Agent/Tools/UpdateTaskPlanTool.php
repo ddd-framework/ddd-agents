@@ -126,7 +126,8 @@ class UpdateTaskPlanTool extends ValueObject implements AgentSeededPlanRefusingM
             'type' => 'function',
             'function' => [
                 'name' => self::NAME,
-                'description' => 'Create or change your task plan for a multi-part task. Send the whole tree: every EXISTING '
+                'description' => 'Create or change your task plan for work of several parts that each take several steps; not '
+                    . 'for a few short calls you make right away. Send the whole tree: every EXISTING '
                     . 'item as {"key": "<its number from Your task plan>"} — a key is that number only, e.g. "2.1", as a '
                     . 'string; its text is fixed and need not be sent. Every NEW item as {"text": "…"} WITHOUT a key (the '
                     . 'platform assigns one). Drop an item with {"key": "…", "remove": true}. An existing item sent without '

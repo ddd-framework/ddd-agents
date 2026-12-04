@@ -38,6 +38,12 @@ class RunReleaseWakingWorkServiceDouble extends AgentWakingWorkService
         return $this->wakingWorkRuns;
     }
 
+    public function hasUnfinishedWorkThatWakesWithinItsDeadlineWithoutThrowing(AIConversation $conversation): bool
+    {
+        $this->questions[] = 'hasUnfinishedWorkThatWakesWithinItsDeadlineWithoutThrowing ' . ($conversation->id ?? 'none');
+        return $this->wakingWorkRuns;
+    }
+
     public function findWakingWork(AIConversation $conversation): AgentWakingWork
     {
         $this->questions[] = 'findWakingWork ' . ($conversation->id ?? 'none');

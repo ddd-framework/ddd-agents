@@ -67,6 +67,20 @@ class MCPToolResponse extends ValueObject
     }
 
     /**
+     * Whether this response is a TEMPORARY refusal: nothing was run, and the same call can run later, once what refused
+     * it changed (a limit of running work, a busy resource). The agent loop notes on such a call what the plan item it
+     * belongs to owes ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationTaskPlanRecordService::appendPlanNoteToTemporarilyRefusedToolCall()})
+     * and the checked stop names it. PROTECTED like the platform note: a platform fact for the loop, never part of the
+     * HTTP MCP response. The repeat guards do not read it.
+     */
+    protected bool $refusalIsTemporary = false;
+
+    public function isTemporaryRefusal(): bool
+    {
+        return $this->refusalIsTemporary;
+    }
+
+    /**
      * @var array<string, int|float|string>|null The FACTS of a markdown-rendered result, extracted by the platform
      *      from the result's serialized shape: every number and state the result carries, keyed by path. PERSISTED
      *      with the result so the application's account record can preserve what a tool read, verbatim; NEVER on the
@@ -201,6 +215,17 @@ class MCPToolResponse extends ValueObject
     {
         $response = $refusalKind !== null ? self::gateRefusal($message, $refusalKind) : self::error($message);
         $response->refusalIsFinal = true;
+        return $response;
+    }
+
+    /**
+     * A TEMPORARY refusal ({@see isTemporaryRefusal()}): an error response for a call that ran nothing and can run later.
+     * The message says what refused it and when it can run; the executor writes it without the failure prefix.
+     */
+    public static function temporaryRefusal(string $message): self
+    {
+        $response = self::error($message);
+        $response->refusalIsTemporary = true;
         return $response;
     }
 

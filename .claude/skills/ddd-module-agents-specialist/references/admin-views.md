@@ -166,7 +166,18 @@ answers it like `/draft`; the screen then shows it for approval. Nothing changes
 
 **Steps that wait for the owner's click.** With `AI.ownerConsent.stepConfirmation.byButtonInChat` the chat controller
 mounts `AgentConversationStepConfirmationsTrait` (`GET /{aiConversationId}/stepConfirmations/{stepConfirmationId}`,
-`POST …/execute` with `contentHash`, `POST …/discard`); the frontend renders the widget `OwnerStepConfirmation` with them.
+`POST …/execute` with `contentHash`, `POST …/discard`); the package's widget `OwnerStepConfirmation` reads and acts on
+them through the conversation client (`getStepConfirmation`, `executeStepConfirmation`, `discardStepConfirmation`).
+
+**The approval on screen.** `@mgamadeus/ddd-agents/admin` ships the approval block `AgentScheduleOrderDraftPanel` (on
+`createAgentSchedulesApi`'s `useAgentScheduleOrderDraftQuery` and `useApproveAgentScheduleMutation`), the chat widget
+`ScheduleOrderApproval` a host registers with `registerScheduleOrderApprovalWidget` of
+`@mgamadeus/ddd-agents/admin/chat-widgets` (its own entry: it loads the chat's widget registry, which needs `window`;
+`./admin` stays loadable in a server render), and "Review and approve" in `AgentSchedulesPanel` for a schedule in
+`PENDING_APPROVAL`. A permission shows the package's name per action class with its connection and the server's `description` (the
+limits, as the server words them until the draft carries them as fields); `describePermission(permission)` gives the
+host's words (`{ label, detail?, connection? }`, a `detail` replaces the server's description, a `connection` the line
+"Connection #N", null keeps the package's); in the chat widget `useDescribePermission(scheduleId)` gives them from a hook.
 
 ## Mandates
 

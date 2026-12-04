@@ -19,8 +19,8 @@ class TaskPlanModuleRenderBytesTest extends TaskPlanModuleItemTestCase
 {
     /** The one header of every plan: the tick rule set ({@see TaskPlan::buildTickRules()}) in the package's default words. */
     protected const string DEFAULT_HEADER = 'Your task plan (the keys below address the items). Tick an item via set_task_status (its key, a statusNote) '
-        . 'once its result is in your context — together with the call for the next item or with your answer text, never '
-        . 'before its call has returned and never as a step of its own; done: what you produced — an item whose read or '
+        . 'once its result is in your context — every tick you owe in ONE call, with the call for the next item; at the end '
+        . 'of the plan one call before your answer; never before its call has returned; done: what you produced — an item whose read or '
         . 'call returned nothing usable is not done, it is blocked; blocked: the obstacle (requiresUserAction when only '
         . 'the owner can lift it; once it is lifted, work the item and tick it done); not_applicable: why it does not '
         . 'apply to this workspace. An item that waits for the owner\'s answer stays open and your answer asks for it — '

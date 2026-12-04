@@ -34,6 +34,9 @@ class ToolResultRecordingEntry extends ValueObject
     /** @var bool Whether the executor refused the call finally; false also for a recording written before the flag existed */
     public bool $refusalIsFinal = false;
 
+    /** @var bool Whether the call was refused temporarily; false also for a recording written before the flag existed */
+    public bool $refusalIsTemporary = false;
+
     /** @var string|null The tool's platform note for the model; null also for a recording written before the note existed */
     public ?string $platformNoteForModel = null;
 
@@ -68,6 +71,7 @@ class ToolResultRecordingEntry extends ValueObject
         $toolResultRecordingEntry->isError = $toolResult->isError;
         $toolResultRecordingEntry->refusalKind = $toolResult->refusalKind;
         $toolResultRecordingEntry->refusalIsFinal = $toolResult->refusalIsFinal;
+        $toolResultRecordingEntry->refusalIsTemporary = $toolResult->refusalIsTemporary;
         $toolResultRecordingEntry->platformNoteForModel = $toolResult->platformNoteForModel;
         $toolResultRecordingEntry->dictatedWidgetType = $toolResult->dictatedWidgetType;
         $toolResultRecordingEntry->returnedUntrustedContent = $toolResult->returnedUntrustedContent;
@@ -90,6 +94,7 @@ class ToolResultRecordingEntry extends ValueObject
         $toolResultRecordingEntry->isError = (bool)($storedEntry['isError'] ?? false);
         $toolResultRecordingEntry->refusalKind = $storedEntry['refusalKind'] ?? null;
         $toolResultRecordingEntry->refusalIsFinal = (bool)($storedEntry['refusalIsFinal'] ?? false);
+        $toolResultRecordingEntry->refusalIsTemporary = (bool)($storedEntry['refusalIsTemporary'] ?? false);
         $toolResultRecordingEntry->platformNoteForModel = $storedEntry['platformNoteForModel'] ?? null;
         $toolResultRecordingEntry->dictatedWidgetType = $storedEntry['dictatedWidgetType'] ?? null;
         $toolResultRecordingEntry->returnedUntrustedContent = is_bool($storedEntry['returnedUntrustedContent'] ?? null) ? $storedEntry['returnedUntrustedContent'] : null;
@@ -101,9 +106,9 @@ class ToolResultRecordingEntry extends ValueObject
 
     /**
      * The stored form inside a recording file (key order fixed; an entry without booked costs stores none, an entry
-     * whose refusal is not final stores no `refusalIsFinal`).
+     * whose refusal is not final stores no `refusalIsFinal`, one whose refusal is not temporary no `refusalIsTemporary`).
      *
-     * @return array{toolName: string, arguments: string, content: string, isError: bool, refusalKind: string|null, refusalIsFinal?: true, platformNoteForModel: string|null, dictatedWidgetType: string|null, bindableResult: array|null, returnedUntrustedContent?: bool, bookedCosts?: array|object}
+     * @return array{toolName: string, arguments: string, content: string, isError: bool, refusalKind: string|null, refusalIsFinal?: true, refusalIsTemporary?: true, platformNoteForModel: string|null, dictatedWidgetType: string|null, bindableResult: array|null, returnedUntrustedContent?: bool, bookedCosts?: array|object}
      */
     public function toStoredEntry(): array
     {
@@ -116,6 +121,9 @@ class ToolResultRecordingEntry extends ValueObject
         ];
         if ($this->refusalIsFinal) {
             $storedEntry['refusalIsFinal'] = true;
+        }
+        if ($this->refusalIsTemporary) {
+            $storedEntry['refusalIsTemporary'] = true;
         }
         $storedEntry += [
             'platformNoteForModel' => $this->platformNoteForModel,
@@ -142,6 +150,7 @@ class ToolResultRecordingEntry extends ValueObject
         $toolResult = new ToolResult($this->content, $this->isError);
         $toolResult->refusalKind = $this->refusalKind;
         $toolResult->refusalIsFinal = $this->refusalIsFinal;
+        $toolResult->refusalIsTemporary = $this->refusalIsTemporary;
         $toolResult->platformNoteForModel = $this->platformNoteForModel;
         $toolResult->dictatedWidgetType = $this->dictatedWidgetType;
         $toolResult->returnedUntrustedContent = $this->returnedUntrustedContent;

@@ -400,6 +400,8 @@ export interface WireTurnTraceTotals {
   cachePercent?: number | null;
   costInUSD?: number | null;
   costInUsd?: number | null;
+  /** `AgentTurnTrace::$modelCallCount`: the model calls of the turn. */
+  modelCallCount?: number | null;
   stepCount?: number | null;
   commandCount?: number | null;
   fileCount?: number | null;

@@ -109,7 +109,10 @@ own evidence (`AIConversation::buildTaskPlanEvidence()` with the candidate text 
 would close; the closings are written once at the turn end), and a text that hands nothing to the owner (no question, no
 widget awaiting the owner or ending the purpose). Bounce with `SIGNAL_SOURCE_TASK_PLAN_OPEN_BOUNCE`, at most
 `AgentCheckedStopPolicy::MAX_BOUNCES_PER_CHUNK` per chunk (`countTaskPlanOpenBouncesInCurrentChunk()`); the regenerated
-text is accepted. The opener of a kickoff the owner has not answered yet is never bounced.
+text is accepted. The opener of a kickoff the owner has not answered yet is never bounced. While work that wakes the
+conversation is unfinished (a sub-agent, a background job, a timer) the rule does not bounce and the turn-closing
+question is not asked; the state is read only when the rule would bounce, the deferral is traced as
+`turn.checkedStop.deferredToWake`, and the budget counts per stretch (details: task-plan-and-long-tasks.md §9).
 `AgentFinalTextClassification` gathers the facts the decision reads (no tool call, stall, recorded question, budget
 closing step, autonomous purpose, widget types of the text and of the turn's tools, whether the text asks the owner,
 whether a widget awaits the owner's input).

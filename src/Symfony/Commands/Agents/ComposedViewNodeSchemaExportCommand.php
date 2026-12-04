@@ -6,6 +6,8 @@ namespace DDD\Symfony\Commands\Agents;
 
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\ComposedViewNodeSchemaFilePaths;
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\ComposedViewNodeSchemaParts;
+use DDD\Infrastructure\Modules\DDDModule;
+use DDD\Modules\Agents\AgentsModule;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -15,17 +17,21 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * Writes the application's part of the `ComposedView` node schema from the registered classes into its committed file
- * (the types the application's classes declare), and compares the module's `composed-node-schema.json` (the types the
- * module's classes declare) with the file the installed module ships ({@see ComposedViewNodeSchemaParts}). The
- * module's file is never written: it belongs to the installed release, and a difference means the release's classes
- * and its own schema file disagree — report it to the module's maintainer. `--check` writes nothing and fails when
- * either file differs. Run after a node, widget, data source or entity reference class of the application was added
- * or changed. Where the files lie: {@see getSchemaFilePaths()}.
+ * (the types the application's classes declare), and compares the files the installed packages ship
+ * ({@see ComposedViewNodeSchemaParts}): this package's `composed-node-schema.json` (the types its classes declare) and,
+ * for every other installed DDD module whose classes declare a type, the package's part
+ * ({@see ComposedViewNodeSchemaFilePaths::PACKAGE_SCHEMA_PART_FILE_RELATIVE_PATH} below its root). A package's file is
+ * never written: it belongs to the installed release, and a difference or a missing part means the release's classes
+ * and its own file disagree — report it to that package's maintainer (the package rewrites it with its
+ * composed-node-schema test, {@see \DDD\Testing\Agents\ComposedView\ComposedNodeSchemaTestCase}). A module whose
+ * classes declare no type needs no part. `--check` writes nothing and fails when any file differs. Run after a node,
+ * widget, data source or entity reference class of the application was added or changed. Where the files lie:
+ * {@see getSchemaFilePaths()}, {@see findPackageSchemaPartFilePath()}.
  *
  *   php bin/console app:agent:export-composed-view-node-schema
  *   php bin/console app:agent:export-composed-view-node-schema --check
  */
-#[AsCommand(name: 'app:agent:export-composed-view-node-schema', aliases: ['app:ai:composed-view:export-node-schema'], description: 'Writes the application\'s part of the ComposedView node schema from the registered classes and compares the installed package\'s composed-node-schema.json; --check only compares.')]
+#[AsCommand(name: 'app:agent:export-composed-view-node-schema', aliases: ['app:ai:composed-view:export-node-schema'], description: 'Writes the application\'s part of the ComposedView node schema from the registered classes and compares the schema files the installed packages ship (composed-node-schema.json, the parts of sister packages); --check only compares.')]
 class ComposedViewNodeSchemaExportCommand extends AgentConsoleCommand
 {
     protected function configure(): void
@@ -34,7 +40,7 @@ class ComposedViewNodeSchemaExportCommand extends AgentConsoleCommand
     }
 
     /**
-     * Compares the module's file, then writes or compares the application's part.
+     * Compares the module's file and the parts of the sister packages, then writes or compares the application's part.
      *
      * @param InputInterface $input
      * @param OutputInterface $output
@@ -47,6 +53,9 @@ class ComposedViewNodeSchemaExportCommand extends AgentConsoleCommand
         $exitCode = Command::SUCCESS;
         if ($composedViewNodeSchemaFilePaths->moduleSchemaFilePath !== null
             && !$this->compareModuleSchemaFile($composedViewNodeSchemaFilePaths, $symfonyStyle)) {
+            $exitCode = Command::FAILURE;
+        }
+        if (!$this->comparePackageSchemaPartFiles($composedViewNodeSchemaFilePaths, $symfonyStyle)) {
             $exitCode = Command::FAILURE;
         }
         if ($composedViewNodeSchemaFilePaths->applicationSchemaPartFilePath === null) {
@@ -102,6 +111,93 @@ class ComposedViewNodeSchemaExportCommand extends AgentConsoleCommand
         }
         $symfonyStyle->error($displayPath . ' of the installed package differs from the registered classes — the file belongs to the package and is not written here; report it to the package maintainer.');
         return false;
+    }
+
+    /**
+     * Compares the part of every installed sister package whose classes declare a type with the part built from the
+     * registered classes ({@see ComposedViewNodeSchemaParts::buildPackageSchemaPart()}). A package without types is
+     * passed over.
+     *
+     * @param ComposedViewNodeSchemaFilePaths $composedViewNodeSchemaFilePaths
+     * @param SymfonyStyle $symfonyStyle
+     * @return bool whether every part is equal
+     */
+    protected function comparePackageSchemaPartFiles(ComposedViewNodeSchemaFilePaths $composedViewNodeSchemaFilePaths, SymfonyStyle $symfonyStyle): bool
+    {
+        $allPartsAreEqual = true;
+        foreach ($this->findSisterModuleClasses() as $moduleClass) {
+            $packageSchemaPart = ComposedViewNodeSchemaParts::buildPackageSchemaPart($moduleClass);
+            if (!ComposedViewNodeSchemaParts::declaresTypes($packageSchemaPart)) {
+                continue;
+            }
+            $packageName = $this->findPackageName($moduleClass);
+            $packageSchemaPartFilePath = $this->findPackageSchemaPartFilePath($moduleClass);
+            $displayPath = $composedViewNodeSchemaFilePaths->getDisplayPath($packageSchemaPartFilePath);
+            $committedSchemaJson = $this->readCommittedSchemaJson($packageSchemaPartFilePath);
+            if ($committedSchemaJson === null) {
+                $symfonyStyle->error(sprintf(
+                    '%s ships no %s, but its classes declare ComposedView types — the file belongs to the package and is not written here; report it to the maintainer of %s.',
+                    $packageName,
+                    $displayPath,
+                    $packageName
+                ));
+                $allPartsAreEqual = false;
+                continue;
+            }
+            if ($committedSchemaJson === ComposedViewNodeSchemaParts::buildPackageSchemaPartJson($moduleClass)) {
+                $symfonyStyle->success(sprintf('%s of %s matches the registered classes.', $displayPath, $packageName));
+                continue;
+            }
+            $symfonyStyle->error(sprintf(
+                '%s of %s differs from the registered classes — the file belongs to the package and is not written here; report it to the maintainer of %s.',
+                $displayPath,
+                $packageName,
+                $packageName
+            ));
+            $allPartsAreEqual = false;
+        }
+        return $allPartsAreEqual;
+    }
+
+    /**
+     * The installed DDD modules other than this package's ({@see ComposedViewNodeSchemaParts::findModuleClasses()}).
+     *
+     * @return array<int, class-string<DDDModule>>
+     */
+    protected function findSisterModuleClasses(): array
+    {
+        $sisterModuleClasses = [];
+        foreach (ComposedViewNodeSchemaParts::findModuleClasses() as $moduleClass) {
+            if ($moduleClass !== AgentsModule::class) {
+                $sisterModuleClasses[] = $moduleClass;
+            }
+        }
+        return $sisterModuleClasses;
+    }
+
+    /**
+     * Where a sister package's part lies ({@see ComposedViewNodeSchemaFilePaths::findPackageSchemaPartFilePath()}).
+     *
+     * @param class-string<DDDModule> $moduleClass
+     * @return string
+     */
+    protected function findPackageSchemaPartFilePath(string $moduleClass): string
+    {
+        return ComposedViewNodeSchemaFilePaths::findPackageSchemaPartFilePath($moduleClass);
+    }
+
+    /**
+     * The Composer name of the package a module ships in (`name` of its `composer.json`); the module class when the
+     * package root holds no readable name.
+     *
+     * @param class-string<DDDModule> $moduleClass
+     * @return string
+     */
+    protected function findPackageName(string $moduleClass): string
+    {
+        $composerFilePath = ComposedViewNodeSchemaFilePaths::findPackageRootDirectory($moduleClass) . '/composer.json';
+        $composerDocument = is_file($composerFilePath) ? json_decode((string)file_get_contents($composerFilePath), true) : null;
+        return is_array($composerDocument) && is_string($composerDocument['name'] ?? null) ? $composerDocument['name'] : $moduleClass;
     }
 
     /**

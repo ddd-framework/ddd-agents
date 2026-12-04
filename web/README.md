@@ -13,12 +13,12 @@ npm install @mgamadeus/ddd-agents@~0.1.1 @types/google.maps@^3.55.0 apexcharts@^
 ```
 
 The second part is the peer set (React 19 assumed present). `@mgamadeus/ddd-admin-ui`, `@mgamadeus/ddd-web` and
-`lucide-react` are optional peers: only `/voice/admin` and `/admin` load them.
+`lucide-react` are optional peers: only `/voice/admin`, `/admin` and `/admin/chat-widgets` load them.
 `react-apexcharts` stays below 1.6.0: from 1.6.0 it needs apexcharts 4, the package draws with apexcharts 3.
 The agent skills come with the Composer package (`vendor/mgamadeus/ddd-agents/.claude/skills`), not with this one.
 
 Entries: `@mgamadeus/ddd-agents` (provider and setup), `/provider` (the provider alone), `/chat`, `/renderer`, `/widgets`, `/kit`, `/contract`,
-`/client`, `/client/testing`, `/preview`, `/image-render`, `/ui`, `/voice`, `/voice/admin`, `/admin`, and the stylesheet `@mgamadeus/ddd-agents/styles.css`
+`/client`, `/client/testing`, `/preview`, `/image-render`, `/ui`, `/voice`, `/voice/admin`, `/admin`, `/admin/chat-widgets`, and the stylesheet `@mgamadeus/ddd-agents/styles.css`
 (import it once). Non-code files (widget documentation, preview fixtures, contracts, the node schema, the
 sandbox frame, SCSS tokens) are exported one subpath per file at their path below `src`. React 19 and the libraries listed under `peerDependencies` come from the application.
 
@@ -58,6 +58,7 @@ const client = createAgentsHttpConversationClient({
 | `postMessage`, `injectSignal`, `retryConversation` | `POST /{id}/postMessage`, `/{id}/injectSignal`, `/{id}/retry` |
 | `renameConversation`, `deleteConversation` | `PATCH /{id}/title`, `DELETE /{id}` |
 | `stopBackgroundJob` | `POST /{id}/backgroundJobs/{backgroundJobId}/stop` (`AgentConversationBackgroundJobsTrait`, which the application mounts beside the reads and writes) |
+| `getStepConfirmation`, `executeStepConfirmation`, `discardStepConfirmation` | `GET /{id}/stepConfirmations/{stepConfirmationId}`, `POST …/execute` (`{ contentHash }`), `POST …/discard` (`AgentConversationStepConfirmationsTrait`, which the application mounts when `AI.ownerConsent.stepConfirmation.byButtonInChat` is on) |
 | `getSelectableModels` | `GET /selectable-models`, only with `hasSelectableModelsRoute: true` |
 
 Further options: `fetch` (default: the global one), `extraRequestParameters` (query parameters per operation),
@@ -79,6 +80,19 @@ reads the stop in its next turn, it is not woken. `withPollingChangeSubscription
 `createInMemoryAgentsConversationClient` pass it through. Wire shapes and mappers for a binding of its own:
 `WireBackgroundJob`, `WireBackgroundJobStopResponse`, `mapWireBackgroundJob`, `mapWireRunningBackgroundJobs`,
 `mapWireBackgroundJobStop`.
+
+**Steps that wait for the owner's click.** The widget `OwnerStepConfirmation` (a stored step of a tool's consent
+step) reads and acts through three optional port functions: `getStepConfirmation(conversationId, stepConfirmationId)`
+answers `ConversationStepConfirmation` (two lines and their text keys `ConversationStepConfirmationLine`, state
+`ConversationStepConfirmationStatus` of `CONVERSATION_STEP_CONFIRMATION_STATUSES`, hash, result excerpt);
+`executeStepConfirmation(conversationId, stepConfirmationId, contentHash)` runs exactly the step shown (the server
+refuses a changed step with HTTP 400 and a closed one with 403) and `discardStepConfirmation(…)` says no; both answer
+the step as stored. No chat message is sent: the server signals the conversation. A binding without
+`getStepConfirmation` shows the widget as one line that the step cannot be confirmed here; one without the two actions
+shows the step without buttons. `withPollingChangeSubscription` passes them through (an action reads at once) and
+`createInMemoryAgentsConversationClient` serves them from `RecordedConversation.stepConfirmations`. Wire shapes and
+mapper for a binding of its own: `WireStepConfirmationResponse`, `WireStepConfirmation`, `WireOwnerConsentLine`,
+`mapWireStepConfirmation`.
 
 **Client context.** `clientContext(operation)` tells the agent what the owner sees: it is read on every start, posted
 message and injected signal and sent as the body field `clientContext` — the route path, the route parameters (a flat
@@ -540,10 +554,12 @@ not.
 ### The admin screens of the calls (`/voice/admin`)
 
 The calls an administrator may read, on the blocks of `@mgamadeus/ddd-admin-ui`: the RTK Query client of the admin
-call routes (`AdminAgentVoiceCallsTrait`) and two screens. This entry and `/admin` are the two that load the optional peers
+call routes (`AdminAgentVoiceCallsTrait`) and two screens. This entry, `/admin` and `/admin/chat-widgets` are the ones that load the optional peers
 `@mgamadeus/ddd-admin-ui` (≥ 0.7.0), `@mgamadeus/ddd-web` (≥ 0.13.0) and `lucide-react`; an application that uses the
 other entries installs none of them (`boundary.json` names the three for this entry, `scripts/check-package.mjs` fails
-the build when another entry loads one).
+the build when another entry loads one). `boundary.json` also names the entries a server render may import
+(`serverLoadableSubpaths`: `./widgets`, `./contract`, `./client`, `./provider`, `./ui`, `./voice/admin`, `./admin`);
+the build imports each from `dist` in Node without `window` and `document` and fails on a throw.
 
 ```tsx
 import { AgentVoiceCallDetailScreen, AgentVoiceCallsScreen, createAgentVoiceAdminApi } from "@mgamadeus/ddd-agents/voice/admin";
@@ -675,6 +691,61 @@ export const agentSkillCatalogApi = createAgentSkillCatalogApi({ baseApi: adminA
 `computeProportionShares`, `JsonTree`, `CodeBlock`, `DetailModal`, `Disclosure`, `TokenFigure`, `LineDiffView` with
 `diffLines` (a line diff by longest common subsequence; above `maximumCells` it lists removed then added lines and says
 so) and `foldEqualLines`.
+
+**Approval of a scheduled task's order.** A task the agent sets up waits in `PENDING_APPROVAL` until its owner
+approves exactly the draft shown. `createAgentSchedulesApi` adds `useAgentScheduleOrderDraftQuery({ scheduleId })` on
+`GET <prefix>/{scheduleId}/draft` (`AgentScheduleOrderDraft`) and `useApproveAgentScheduleMutation({ scheduleId,
+draftHash })` on `POST <prefix>/{scheduleId}/approve` (`AgentScheduleApproveResponse`: `approved`, or `refusalReason`
+`DRAFT_CHANGED` / `NO_DRAFT` / `STATUS`). `AgentScheduleOrderDraftPanel` (`api`, `scheduleId`, `shownDraftHash?`,
+`interactive?`, `writesAllowed?`, `viewerAccountId?`, `onApproved?` and the host's words `describeCronSchedule`,
+`describeRunPurpose`, `describePermission`, `agentName`) shows what the task does, when it is done, when and in which
+zone it runs, how its runs work, where they report and what they may do without asking. A permission
+(`AgentScheduleOrderPermission`: `mandateId`, `actionClass`, `description`, `agentConnectionId`,
+`containsExternalRecipients`) shows a translated name per package action class (`AGENT_SCHEDULE_ORDER_ACTION_CLASSES`:
+`CONNECTION_MAIL_SEND`, `CONNECTION_FILE_WRITE`, `CONNECTION_CHAT_POST`, `SCHEDULED_ORDER`; else "Permission"), below
+it its connection and the server's `description` unchanged, "External recipients" as a badge: the limits (recipients,
+folder, channels) are shown as the server words them until the draft carries them as fields.
+`describePermission(permission)` gets the whole permission and answers `{ label, detail?, connection? }` in the host's
+words (a `label` replaces the name, a `detail` the server's description, a `connection` the line "Connection #N"; an
+absent or empty part keeps the package's), or null for the package's. A refusal names its reason in the package's
+words (`NO_DRAFT`, `STATUS`, else "The task could not be approved."), never the server's English; a task deleted
+meanwhile (404) reads "This task no longer exists.", not an error. "Approve" sends the hash of the
+draft it shows, a newer draft is announced and shown only after "Show the new draft", a `DRAFT_CHANGED` refusal says so
+— nothing is ever approved silently. `AgentSchedulesPanel` opens it as a dialog ("Review and approve") for a schedule
+in `PENDING_APPROVAL` and passes the same words (`describeRunPurpose`, `describePermission`, `agentName`,
+`viewerAccountId`). The chat widget of the backend's `ScheduleOrderApproval` block needs the host's api, so the host
+registers it once, before the first chat. It comes with its own entry, `@mgamadeus/ddd-agents/admin/chat-widgets`,
+because it loads the chat's widget registry (and with it the package's widgets and charts, which need `window`):
+`./admin` imports nothing of it and stays loadable in a server render, so a host imports `./admin/chat-widgets` only
+where it sets up the chat, in the browser:
+
+```ts
+import { createAgentSchedulesApi } from "@mgamadeus/ddd-agents/admin";
+import { registerScheduleOrderApprovalWidget } from "@mgamadeus/ddd-agents/admin/chat-widgets";
+
+export const agentSchedulesApi = createAgentSchedulesApi({ baseApi: adminApi, apiPrefix: "/api/admin/ai/agentSchedules" });
+
+registerScheduleOrderApprovalWidget({
+  api: agentSchedulesApi,
+  describeCronSchedule: (expression) => describeRhythm(expression), // the host's words, or null for the expression
+  describeRunPurpose: (runPurpose) => runPurposeLabel(runPurpose), // null keeps "Standard run" / the purpose's name
+  describePermission: (permission) => permissionWords(permission), // { label, detail?, connection? }, or null for the package's
+  // a hook for words a host reads in a component (its list of mandates); called on every render, wins over describePermission
+  useDescribePermission: (scheduleId) => useMandatePermissionWords(scheduleId),
+  agentName: "Ada",
+  useViewerAccountId: () => useSignedInAccountId(), // a hook; a viewer who is not the owner reads who approves
+});
+```
+
+The widget shows the panel; while the task waits, the owner (any viewer when `useViewerAccountId` answers null) gets
+"Change", which puts "Please change the task: " into the composer (not sent), and "Discard", which reads the task
+again and deletes it after a confirmation (`useConfirm`) only while it still waits — a task approved meanwhile in
+another tab is not deleted. Every write control follows the admin UI's
+`WriteAccessProvider` above it (a host that locks writes wraps its area in one) and the panel's `writesAllowed`; the
+server checks again. A later call replaces the options (hot reload); a host component registered under the name before
+must go (two registrations throw). Tailwind has to scan `dist/` for the widget too (the panel's classes are in a shared
+chunk). Inside the chat the panel uses no `ul`/`li`/`p`/`h*` (lists are `role="list"`): the message markdown's rules
+would restyle them.
 
 **Background jobs of a conversation.** `AgentConversationDetailScreen` has the tab `backgroundJobs`
 (`AGENT_CONVERSATION_DETAIL_TABS`): the jobs of the conversation's tree, newest first, with every stored field — state

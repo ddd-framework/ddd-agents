@@ -26,6 +26,39 @@ class PreviousReasoningCutMinMaxHeadroomTest extends UnitTestCase
         self::assertSame(3000, $agentPreviousReasoningCut->sentReasoningTokens);
     }
 
+    public function testACutNamesTheOldestStepWhoseItemsItDrops(): void
+    {
+        // step 1 holds no items of this wire API (an earlier step on Chat Completions): the oldest step the cut drops is 2
+        $messages = $this->buildSteps([1500, 1500, 1500, 1500, 1500]);
+        $messages[1]->requestSnapshot->wireReasoningItemsJson = null;
+
+        $agentPreviousReasoningCut = AgentPreviousReasoningCut::decideFor($messages, RunSettings::AGENT_WIRE_API_RESPONSES, 4000);
+
+        self::assertTrue($agentPreviousReasoningCut->movedOnThisCall);
+        self::assertSame(4, $agentPreviousReasoningCut->cutFromMessageIndex);
+        self::assertSame(2, $agentPreviousReasoningCut->oldestCutStepMarkerMessageIndex);
+    }
+
+    public function testACallThatKeepsTheCutNamesNoOldestCutStep(): void
+    {
+        $agentPreviousReasoningCut = AgentPreviousReasoningCut::decideFor($this->buildSteps([600, 900, 700]), RunSettings::AGENT_WIRE_API_RESPONSES, 4000);
+
+        self::assertFalse($agentPreviousReasoningCut->movedOnThisCall);
+        self::assertNull($agentPreviousReasoningCut->oldestCutStepMarkerMessageIndex);
+    }
+
+    public function testAfterAnEarlierCutTheOldestCutStepIsTheFirstStepAtTheAnchor(): void
+    {
+        $messages = $this->buildSteps([500, 500, 500, 1800, 1700, 400, 400]);
+        $messages[6]->requestSnapshot->previousReasoningCutFromMessageIndex = 4;
+        $messages[7]->requestSnapshot->previousReasoningCutFromMessageIndex = 4;
+
+        $agentPreviousReasoningCut = AgentPreviousReasoningCut::decideFor($messages, RunSettings::AGENT_WIRE_API_RESPONSES, 4000);
+
+        self::assertSame(4, $agentPreviousReasoningCut->anchorCutFromMessageIndex);
+        self::assertSame(4, $agentPreviousReasoningCut->oldestCutStepMarkerMessageIndex, 'the steps below the anchor sent no items since that cut');
+    }
+
     public function testTheMinKeepsWholeStepsUntilItIsReached(): void
     {
         // the worked example of the cut: 600, 900, 700, 1,200, 800 → 4,200 > 4,000

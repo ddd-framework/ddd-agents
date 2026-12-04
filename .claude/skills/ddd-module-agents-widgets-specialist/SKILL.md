@@ -151,7 +151,8 @@ answerable widget start from [the widget class template](templates/WidgetTypeCon
 4. If a tool or gate needs the owner's answer: `AnswerableConversationWidget`, an answer class, the reaction sentences
    as constants, the contract fixture, and a test of the host that reads the fixture.
 5. If the owner's click starts a turn of its own or has its own meaning: a signal source in the host's enum.
-6. If it may sit in a `ComposedView`: `EMBEDDABLE` and `EMBEDDED_SIZE_CLASS`, then regenerate the schema file.
+6. If it may sit in a `ComposedView`: `EMBEDDABLE` and `EMBEDDED_SIZE_CLASS`, then regenerate the schema file (a host:
+   the export command; a DDD package: its `ComposedNodeSchemaTestCase` test, see composed-view nodes › The schema).
 
 ## Task or symptom → reference
 

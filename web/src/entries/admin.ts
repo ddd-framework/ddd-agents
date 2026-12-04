@@ -330,17 +330,28 @@ export {
   AGENT_RUN_STATE,
   AGENT_SCHEDULE_STATUS,
   AGENT_SCHEDULE_TITLE_MAX_LENGTH,
+  type AgentScheduleApprovalOutcome,
   type AgentScheduleEditValues,
   agentScheduleEditValuesOf,
   buildAgentScheduleUpdate,
+  formatScheduleMoment,
+  isShownScheduleDraftStale,
+  readAgentScheduleApprovalOutcome,
   scheduleLocalDateTimeOf,
 } from "../admin/schedules/agent-schedules-format";
 export type {
   AgentSchedule,
   AgentScheduleActionResponse,
+  AgentScheduleApprovalRefusalReason,
+  AgentScheduleApproveArg,
+  AgentScheduleApproveResponse,
   AgentScheduleIdArg,
   AgentScheduleListItem,
   AgentScheduleNewestRun,
+  AgentScheduleOrderDraft,
+  AgentScheduleOrderDraftResponse,
+  AgentScheduleOrderPermission,
+  AgentScheduleOrderPermissionWords,
   AgentSchedulePlace,
   AgentScheduleRun,
   AgentScheduleRunsArg,
@@ -351,7 +362,16 @@ export type {
   AgentScheduleStatus,
   AgentScheduleUpdateArg,
 } from "../admin/schedules/agent-schedules-types";
+export { AGENT_SCHEDULE_ORDER_ACTION_CLASSES } from "../admin/schedules/agent-schedules-types";
 export { AgentSchedulesPanel, type AgentSchedulesPanelProps } from "../admin/schedules/AgentSchedulesPanel";
+export {
+  AgentScheduleOrderDraftPanel,
+  type AgentScheduleOrderDraftPanelProps,
+  type AgentScheduleOrderTexts,
+  DEFAULT_SCHEDULE_RUN_PURPOSE,
+} from "../admin/schedules/AgentScheduleOrderDraftPanel";
+// The chat widget of `ScheduleOrderApproval` and its registration live in `@mgamadeus/ddd-agents/admin/chat-widgets`:
+// this entry loads no chat registry, so a host may load it on the server.
 
 // Quality: figures of a period, failures by kind, evaluation runs, the draft of an evaluation case
 export {

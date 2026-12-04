@@ -67,7 +67,7 @@ and checks its tree there; `EntityMentionConversationWidget` validates its id).
 | `READS_WIDGET_SELF_HYDRATION_KEY` | false | the field line the model is taught names the space key as a field |
 | `PROPOSES_IDENTITY_OR_CLASS` | false | the owner's next words may reject what the widget proposes |
 | `EMBEDDABLE`, `EMBEDDED_SIZE_CLASS` | false, `regular` | the widget may sit in a `ComposedView` slot as a `Widget` node, in a slot of at least that size class |
-| `IS_WRITTEN_BY_TOOLS_ONLY` | false | only a tool or the platform writes it, from stored rows (an approval with a button): a block of this type in the MODEL's own text is removed before the row is stored (`ToolOnlyWidgetBlockRemoval`, the replacement `AIConversationMessagesService::persistMessageUnderRun()` passes to `WidgetBlocks::buildMarkdownWithBlocksReplaced()`), so the model can never show a button over content it wrote itself |
+| `IS_WRITTEN_BY_TOOLS_ONLY` | false | only a tool or the platform writes it, from stored rows (an approval with a button): a block of this type in the MODEL's own text is removed before the row is stored (`ToolOnlyWidgetBlockRemoval`, the replacement `AIConversationMessagesService::prepareRowTextOfRunBeforePersist()` passes to `WidgetBlocks::buildMarkdownWithBlocksReplaced()` — AFTER the `ComposedView` lift, so a `Widget` node of such a type inside a view is removed too), so the model can never show a button over content it wrote itself |
 | `EMAIL_RENDERABLE` | false | the host's report mail captures it as an image (`ConversationWidgetClasses::getEmailRenderableWidgetTypes()` is the one list) |
 
 Two behaviours are static methods a class overrides only when it needs to:
@@ -171,6 +171,15 @@ the generated widget parts (`config/app/AI/agentModelInputOptions.php`, context 
 The Composer release ships no frontend code; the web half is the npm package `@mgamadeus/ddd-agents` (its
 `web/README.md`). The frontend that renders blocks must register a component under exactly the class's `WIDGET_TYPE`,
 parse the payload the class's `getWidgetFields()` writes, and send back reactions in the shapes of the
-interaction-contracts reference. The npm package ships no component for `ScheduleOrderApproval` and
-`OwnerStepConfirmation`: a host that turns the approved orders or the click on a step on renders them itself (their
-routes: `ddd-module-agents-specialist` › host-duties, section 11).
+interaction-contracts reference. Every wire name of the backend has a component in the npm package
+(`_composed-node-schema-widget-renderers.spec.ts` fails for a new one without): the package registers its own, and two
+need one call of the host because they read the host's routes:
+
+| Wire name | What the host does |
+|---|---|
+| `OwnerStepConfirmation` | nothing beyond the chat: the package registers it and reads the step through the conversation client's optional `getStepConfirmation`, `executeStepConfirmation`, `discardStepConfirmation` (the HTTP client binds them to `AgentConversationStepConfirmationsTrait`); without them the widget says the step cannot be confirmed here |
+| `ScheduleOrderApproval` | `registerScheduleOrderApprovalWidget({ api, … })` of `@mgamadeus/ddd-agents/admin/chat-widgets` once before the first chat (browser code only: the entry loads the widget registry), with `createAgentSchedulesApi(…)` of `@mgamadeus/ddd-agents/admin` on `AdminAgentSchedulesTrait` and its words for the rhythm, the run purpose, the permissions (`describePermission`, or the hook `useDescribePermission(scheduleId)`) and the agent's name; without it the block renders nothing |
+
+A host that registered its own component under one of the names before removes it (`replacesPackageWidget` keeps the
+host's `OwnerStepConfirmation` in place; a second registration of `ScheduleOrderApproval` throws). Routes:
+`ddd-module-agents-specialist` › host-duties, section 11.

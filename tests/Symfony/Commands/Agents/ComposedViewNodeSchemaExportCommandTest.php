@@ -6,8 +6,10 @@ namespace DDD\Tests\Agents\Symfony\Commands\Agents;
 
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\ComposedViewNodeSchemaFilePaths;
 use DDD\Domain\AI\Entities\Conversations\Widgets\Composed\ComposedViewNodeSchemaParts;
+use DDD\Modules\Argus\ArgusModule;
 use DDD\Symfony\Commands\Agents\AgentConsoleCommand;
 use DDD\Symfony\Commands\Agents\ComposedViewNodeSchemaExportCommand;
+use DDD\Tests\Agents\Fixtures\ComposedViewSchema\ComposedViewSchemaSisterModule;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use FilesystemIterator;
 use RecursiveDirectoryIterator;
@@ -21,7 +23,9 @@ use Symfony\Component\Console\Tester\CommandTester;
  * The export command compares the module's schema file and never writes it, writes the application's part (or, with
  * `--check`, compares it), prints the paths relative to the display root and fails on every difference. Its default
  * compares the file the module ships and writes no application part. A folder of the application part that cannot be
- * created fails the run.
+ * created fails the run. The part of every installed sister package whose classes declare a type is compared too: a
+ * matching part is reported, a missing or differing one fails the run with the package's name and is never written;
+ * a module whose classes declare no type needs no part.
  */
 class ComposedViewNodeSchemaExportCommandTest extends UnitTestCase
 {
@@ -30,8 +34,10 @@ class ComposedViewNodeSchemaExportCommandTest extends UnitTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->temporaryDirectory = sys_get_temp_dir() . '/composed-view-schema-export-' . bin2hex(random_bytes(4));
-        mkdir($this->temporaryDirectory . '/module', 0775, true);
+        $temporaryDirectory = sys_get_temp_dir() . '/composed-view-schema-export-' . bin2hex(random_bytes(4));
+        mkdir($temporaryDirectory . '/module', 0775, true);
+        // resolved: the package root of a module is a resolved path, and the printed paths are relative to this one
+        $this->temporaryDirectory = (string)realpath($temporaryDirectory);
     }
 
     protected function tearDown(): void
@@ -41,6 +47,7 @@ class ComposedViewNodeSchemaExportCommandTest extends UnitTestCase
             $fileInfo->isDir() ? rmdir($fileInfo->getPathname()) : unlink($fileInfo->getPathname());
         }
         rmdir($this->temporaryDirectory);
+        ComposedViewSchemaSisterModule::$sourcePath = dirname((new ReflectionClass(ComposedViewSchemaSisterModule::class))->getFileName());
         parent::tearDown();
     }
 
@@ -122,6 +129,74 @@ class ComposedViewNodeSchemaExportCommandTest extends UnitTestCase
 
         self::assertStringContainsString(ComposedViewNodeSchemaFilePaths::MODULE_SCHEMA_FILE_RELATIVE_PATH . ' of the installed package matches the registered classes.', $this->findDisplayOnOneLine($commandTester));
         self::assertSame(Command::SUCCESS, $exitCode);
+    }
+
+    public function testAMatchingPartOfASisterPackageIsReported(): void
+    {
+        $this->installSisterPackage();
+        $this->writeModuleSchemaFile(ComposedViewNodeSchemaParts::buildModuleSchemaJson());
+        file_put_contents($this->getSisterPartFilePath(), ComposedViewNodeSchemaParts::buildPackageSchemaPartJson(ComposedViewSchemaSisterModule::class));
+        $commandTester = new CommandTester(new ComposedViewNodeSchemaExportProbeCommand($this->buildFilePathsWithoutApplicationPart(), [ComposedViewSchemaSisterModule::class]));
+
+        self::assertSame(Command::SUCCESS, $commandTester->execute(['--check' => true]));
+        self::assertStringContainsString('sister/' . ComposedViewNodeSchemaFilePaths::PACKAGE_SCHEMA_PART_FILE_RELATIVE_PATH . ' of example/sister-package matches the registered classes.', $this->findDisplayOnOneLine($commandTester));
+    }
+
+    public function testAMissingPartOfASisterPackageFailsTheRunWithThePackagesNameAndIsNotWritten(): void
+    {
+        $this->installSisterPackage();
+        $this->writeModuleSchemaFile(ComposedViewNodeSchemaParts::buildModuleSchemaJson());
+        $commandTester = new CommandTester(new ComposedViewNodeSchemaExportProbeCommand($this->buildFilePathsWithoutApplicationPart(), [ComposedViewSchemaSisterModule::class]));
+
+        self::assertSame(Command::FAILURE, $commandTester->execute([]));
+        $display = $this->findDisplayOnOneLine($commandTester);
+        self::assertStringContainsString('example/sister-package ships no sister/' . ComposedViewNodeSchemaFilePaths::PACKAGE_SCHEMA_PART_FILE_RELATIVE_PATH . ', but its classes declare ComposedView types', $display);
+        self::assertStringContainsString('report it to the maintainer of example/sister-package.', $display);
+        self::assertFileDoesNotExist($this->getSisterPartFilePath());
+    }
+
+    public function testADifferingPartOfASisterPackageFailsTheRunWithThePackagesNameAndIsNeverWritten(): void
+    {
+        $this->installSisterPackage();
+        $this->writeModuleSchemaFile(ComposedViewNodeSchemaParts::buildModuleSchemaJson());
+        file_put_contents($this->getSisterPartFilePath(), "{}\n");
+        $commandTester = new CommandTester(new ComposedViewNodeSchemaExportProbeCommand($this->buildFilePaths(), [ComposedViewSchemaSisterModule::class]));
+
+        self::assertSame(Command::FAILURE, $commandTester->execute([]));
+        $display = $this->findDisplayOnOneLine($commandTester);
+        self::assertStringContainsString('sister/' . ComposedViewNodeSchemaFilePaths::PACKAGE_SCHEMA_PART_FILE_RELATIVE_PATH . ' of example/sister-package differs from the registered classes', $display);
+        self::assertStringContainsString('report it to the maintainer of example/sister-package.', $display);
+        self::assertSame("{}\n", file_get_contents($this->getSisterPartFilePath()));
+        self::assertSame(ComposedViewNodeSchemaParts::buildApplicationSchemaPartJson(), file_get_contents($this->getApplicationPartFilePath()), 'the application part is still written');
+    }
+
+    public function testAModuleWhoseClassesDeclareNoTypeNeedsNoPart(): void
+    {
+        self::assertFalse(ComposedViewNodeSchemaParts::declaresTypes(ComposedViewNodeSchemaParts::buildPackageSchemaPart(ArgusModule::class)));
+        $this->writeModuleSchemaFile(ComposedViewNodeSchemaParts::buildModuleSchemaJson());
+        $commandTester = new CommandTester(new ComposedViewNodeSchemaExportProbeCommand($this->buildFilePathsWithoutApplicationPart(), [ArgusModule::class]));
+
+        self::assertSame(Command::SUCCESS, $commandTester->execute(['--check' => true]));
+        self::assertStringNotContainsString(ComposedViewNodeSchemaFilePaths::PACKAGE_SCHEMA_PART_FILE_RELATIVE_PATH, $this->findDisplayOnOneLine($commandTester));
+    }
+
+    /** The sister package of the tests in `<temporary directory>/sister`, with its Composer name and its web folder. */
+    protected function installSisterPackage(): void
+    {
+        mkdir($this->temporaryDirectory . '/sister/src', 0775, true);
+        mkdir(dirname($this->getSisterPartFilePath()), 0775, true);
+        file_put_contents($this->temporaryDirectory . '/sister/composer.json', json_encode(['name' => 'example/sister-package']));
+        ComposedViewSchemaSisterModule::$sourcePath = $this->temporaryDirectory . '/sister/src';
+    }
+
+    protected function getSisterPartFilePath(): string
+    {
+        return $this->temporaryDirectory . '/sister/' . ComposedViewNodeSchemaFilePaths::PACKAGE_SCHEMA_PART_FILE_RELATIVE_PATH;
+    }
+
+    protected function buildFilePathsWithoutApplicationPart(): ComposedViewNodeSchemaFilePaths
+    {
+        return ComposedViewNodeSchemaFilePaths::forPaths($this->temporaryDirectory . '/module/composed-node-schema.json', null, $this->temporaryDirectory);
     }
 
     /** The display with the line breaks of the console style removed. */

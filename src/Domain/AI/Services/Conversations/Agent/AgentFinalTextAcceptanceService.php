@@ -23,6 +23,7 @@ use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Repo\Argus\Conversations\Decisions\ArgusAgentDecisions;
 use DDD\Domain\AI\Repo\Argus\Conversations\Decisions\ArgusAgentTurnClosingDecision;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\AI\Services\Conversations\TurnEvents\AIConversationTurnEventsService;
 use DDD\Domain\AI\Services\Decisions\AgentDecisionCallsService;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
@@ -74,14 +75,20 @@ class AgentFinalTextAcceptanceService extends Service
                 return AgentTurnClosingOutcome::unavailable(AgentTurnClosingOutcome::REASON_SITE_OFF);
             }
             $currentTurnInitiatorMessageIndex = $conversation->messages->getNewestInitiatorMessageIndex() ?? -1;
-            if (!AgentCheckedStopPolicy::shouldAskTurnClosingDecision(
-                $taskPlan,
-                $currentTurnInitiatorMessageIndex,
-                $bounceSignalsInCurrentChunk,
-                $conversation->messages->buildCurrentTurn()->readsBackgroundWorkResults(), // notification turns too
-                $conversation->messages->buildCurrentTurn()->hasCompletedWorkToolCall(),
-                $answerText
-            )) {
+            $readsBackgroundWorkResults = $conversation->messages->buildCurrentTurn()->readsBackgroundWorkResults(); // notification turns too
+            $workToolRanThisTurn = $conversation->messages->buildCurrentTurn()->hasCompletedWorkToolCall();
+            // the waking work is read only where it could change the answer: the gate would ask without it
+            if (!AgentCheckedStopPolicy::shouldAskTurnClosingDecision($taskPlan, $currentTurnInitiatorMessageIndex, $bounceSignalsInCurrentChunk, $readsBackgroundWorkResults, $workToolRanThisTurn, $answerText)
+                || !AgentCheckedStopPolicy::shouldAskTurnClosingDecision(
+                    $taskPlan,
+                    $currentTurnInitiatorMessageIndex,
+                    $bounceSignalsInCurrentChunk,
+                    $readsBackgroundWorkResults,
+                    $workToolRanThisTurn,
+                    $answerText,
+                    $this->wakingWorkService()->hasUnfinishedWorkThatWakesWithinItsDeadlineWithoutThrowing($conversation)
+                )
+            ) {
                 return AgentTurnClosingOutcome::unavailable(AgentTurnClosingOutcome::REASON_NOT_ASKED);
             }
             $openWorkItems = $taskPlan?->getOpenItemPathTexts() ?? [];
@@ -214,7 +221,10 @@ class AgentFinalTextAcceptanceService extends Service
     /**
      * The deterministic counter's verdict on a final text ({@see AgentCheckedStopPolicy::shouldBounceCheckedStop()}, the
      * one rule) over the turn as the loop holds it — only where the classification lets a guard judge the text at all;
-     * the opener of a kickoff the present owner has not answered is never rejected.
+     * the opener of a kickoff the present owner has not answered is never rejected. Whether work runs whose end wakes the
+     * conversation is read fresh, and only when the rule would bounce without it (a plan with owed items): then the text
+     * is accepted, the open items wait for that end (traced as `turn.checkedStop.deferredToWake`). A failed read is
+     * logged and answers "nothing runs" — the check as without the waking work.
      */
     public function decideCounterBounce(
         AIConversation $conversation,
@@ -223,6 +233,28 @@ class AgentFinalTextAcceptanceService extends Service
         ?TaskPlanEvidence $checkedStopTaskPlanEvidence,
         AgentFinalTextClassification $finalTextClassification
     ): bool {
+        if (!$this->decideCounterBounceGivenTheWakingWork($conversation, $currentTaskPlan, $bounceSignalsInCurrentChunk, $checkedStopTaskPlanEvidence, $finalTextClassification, false)) {
+            return false;
+        }
+        if (!$this->wakingWorkService()->hasUnfinishedWorkThatWakesWithinItsDeadlineWithoutThrowing($conversation)) {
+            return true;
+        }
+        $this->aiTrace('turn.checkedStop.deferredToWake', [
+            'conversationId' => $conversation->id ?? null,
+            'openItems' => implode('; ', $currentTaskPlan?->items?->getOpenItemNumberPaths() ?? []),
+        ]);
+        return $this->decideCounterBounceGivenTheWakingWork($conversation, $currentTaskPlan, $bounceSignalsInCurrentChunk, $checkedStopTaskPlanEvidence, $finalTextClassification, true);
+    }
+
+    /** {@see decideCounterBounce()} with the waking work given. */
+    protected function decideCounterBounceGivenTheWakingWork(
+        AIConversation $conversation,
+        ?TaskPlan $currentTaskPlan,
+        int $bounceSignalsInCurrentChunk,
+        ?TaskPlanEvidence $checkedStopTaskPlanEvidence,
+        AgentFinalTextClassification $finalTextClassification,
+        bool $workThatWakesTheConversationIsUnfinished
+    ): bool {
         return $finalTextClassification->decisionModelMayJudge && AgentCheckedStopPolicy::shouldBounceCheckedStop(
             taskPlan: $currentTaskPlan,
             // The STABLE initiator message index, never the user-turn COUNT — the count is derived over the
@@ -230,15 +262,26 @@ class AgentFinalTextAcceptanceService extends Service
             // would silently disarm the bounce mid-task.
             currentTurnInitiatorMessageIndex: $conversation->messages->getNewestInitiatorMessageIndex() ?? -1,
             bounceSignalsInCurrentChunk: $bounceSignalsInCurrentChunk,
-            turnInitiatedByWorkSignal: $conversation->messages->hasWorkSignalAsNewestInboundMessage(),
+            // a stretch the end of background work opened counts like a work signal: the plan of an earlier owner turn
+            // whose item waited for that end ("do the item then") is checked although nothing touched it in this turn
+            turnInitiatedByWorkSignal: $conversation->messages->hasWorkSignalAsNewestInboundMessage()
+                || $conversation->messages->buildCurrentTurn()->isOpenedByBackgroundWorkEndsOnly(),
             finalTextHandsTheTurnToTheOwner: $finalTextClassification->handsTheTurnToTheOwner($conversation),
             candidateTextEvidence: $checkedStopTaskPlanEvidence,
             // the opener of a conversation the present owner has not answered yet — never under an autonomous purpose,
             // whose kickoff owes the work itself
             answersKickoffBeforeTheOwnerSpoke: !$finalTextClassification->counterFirstMandatory
                 && $conversation->messages->isKickoffBeforeTheOwnerSpoke()
-                && $conversation->getOwnerPresence($conversation->messages->getElements())?->isPersonPresent() === true
+                && $conversation->getOwnerPresence($conversation->messages->getElements())?->isPersonPresent() === true,
+            workThatWakesTheConversationIsUnfinished: $workThatWakesTheConversationIsUnfinished
         );
+    }
+
+    protected function wakingWorkService(): AgentWakingWorkService
+    {
+        /** @var AgentWakingWorkService $agentWakingWorkService */
+        $agentWakingWorkService = DDDService::instance()->getService(AgentWakingWorkService::class);
+        return $agentWakingWorkService;
     }
 
     /**
@@ -280,10 +323,11 @@ class AgentFinalTextAcceptanceService extends Service
         return $bounceCheckedStop;
     }
 
-    /** The text of the checked-stop bounce ({@see AgentCheckedStopPolicy::buildCheckedStopBounceText()}). */
+    /** The text of the checked-stop bounce ({@see AgentCheckedStopPolicy::buildCheckedStopBounceText()}), with the calls the platform refused for now in this stretch. */
     public function buildCheckedStopBounceText(AIConversation $conversation, ?TaskPlan $currentTaskPlan): string
     {
-        return AgentCheckedStopPolicy::buildCheckedStopBounceText($currentTaskPlan, $conversation->messages->buildCurrentTurn()->readsBackgroundWorkResults());
+        $currentTurn = $conversation->messages->buildCurrentTurn();
+        return AgentCheckedStopPolicy::buildCheckedStopBounceText($currentTaskPlan, $currentTurn->readsBackgroundWorkResults(), $currentTurn->getToolNamesOfStandingTemporaryRefusals());
     }
 
     /**

@@ -137,14 +137,27 @@ export const nodeIdOfReference = (reference: string): string | null => {
   return match?.[1] ?? null;
 };
 
+/** A control character (C0 or DEL): the browser drops tab, line feed and carriage return before it parses a URL. */
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
+
 /**
  * The card's own link into the host's drive screen, when it is safe to follow inside the app: a path of this origin
- * (`/admin/drive?…`, never protocol-relative `//…`) or an absolute http(s) URL of `origin`. `null` otherwise.
+ * (`/admin/drive?…`, never protocol-relative `//…`, and with a known `origin` one that resolves to it) or an absolute
+ * http(s) URL of `origin`. A link with a control character is refused: `"/\t/evil.example"` reads as a path, but the
+ * browser drops the tab and opens `//evil.example`. `null` otherwise.
  */
 export const safeDriveFileOpenLink = (link: string | null | undefined, origin: string | null): string | null => {
   const trimmed = (link ?? "").trim();
-  if (trimmed === "") return null;
-  if (trimmed.startsWith("/")) return trimmed.startsWith("//") || trimmed.includes("\\") ? null : trimmed;
+  if (trimmed === "" || CONTROL_CHARACTER.test(trimmed)) return null;
+  if (trimmed.startsWith("/")) {
+    if (trimmed.startsWith("//") || trimmed.includes("\\")) return null;
+    if (origin === null) return trimmed;
+    try {
+      return new URL(trimmed, origin).origin === origin ? trimmed : null;
+    } catch {
+      return null;
+    }
+  }
   if (origin === null) return null;
   try {
     const url = new URL(trimmed);

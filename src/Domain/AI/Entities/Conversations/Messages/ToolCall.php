@@ -503,6 +503,20 @@ class ToolCall extends ValueObject
     }
 
     /**
+     * @var bool|null True when this call was refused TEMPORARILY: nothing ran, and the same call can run later, once what
+     *                refused it changed ({@see ToolResult::$refusalIsTemporary}: a limit of running work, a busy
+     *                resource). The plan note of such a call and the checked stop read it; the repeat guards do not.
+     *                Null otherwise, never false, like {@see $wasRefusedAsFinal}. Read it with {@see isRefusedTemporarily()}.
+     */
+    public ?bool $wasRefusedTemporarily = null;
+
+    /** Whether this call was refused temporarily ({@see $wasRefusedTemporarily}). */
+    public function isRefusedTemporarily(): bool
+    {
+        return $this->wasRefusedTemporarily === true;
+    }
+
+    /**
      * @var bool True when the dispatch refused this call because the step HELD ITS TOOL BACK while the tool stayed on the
      *           wire (append-only loading keeps the cached `tools`, {@see \DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentStepToolRestriction}).
      *           The call is FAILED, but it is no verdict on the call's content: the plan-tick brake's counters skip it, or
@@ -1299,7 +1313,7 @@ class ToolCall extends ValueObject
 
     /**
      * Records the executor's outcome on this call: COMPLETED / FAILED, whether a gate refused it, whether the refusal is
-     * final, and the bytes-free
+     * final or temporary, and the bytes-free
      * references of any images the result carried (also on an error result: the reference records what
      * was captured even though the image stays off the wire).
      */
@@ -1321,6 +1335,7 @@ class ToolCall extends ValueObject
         $this->imageReferences = $outcomeToolCall->imageReferences;
         $this->wasRefusedByGate = $outcomeToolCall->wasRefusedByGate;
         $this->wasRefusedAsFinal = $outcomeToolCall->wasRefusedAsFinal;
+        $this->wasRefusedTemporarily = $outcomeToolCall->wasRefusedTemporarily;
         $this->executionLease = $outcomeToolCall->executionLease;
         // what the other execution booked (the search fee, the page readings) and the endpoints it called
         $this->executionCosts = $outcomeToolCall->executionCosts;
@@ -1341,6 +1356,7 @@ class ToolCall extends ValueObject
         $toolResult->isError ? $this->markFailed() : $this->markCompleted();
         $this->wasRefusedByGate = $toolResult->refusalKind !== null;
         $this->wasRefusedAsFinal = $toolResult->isError && $toolResult->refusalIsFinal ? true : null;
+        $this->wasRefusedTemporarily = $toolResult->isError && $toolResult->refusalIsTemporary ? true : null;
         $this->bindableResult = $toolResult->isError ? null : $toolResult->bindableResult;
         $this->dictatedWidgetType = $toolResult->isError ? null : $toolResult->dictatedWidgetType;
         $this->returnedUntrustedContent = $toolResult->isError ? null : $toolResult->returnedUntrustedContent;

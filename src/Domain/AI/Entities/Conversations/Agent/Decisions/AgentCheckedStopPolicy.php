@@ -32,7 +32,10 @@ class AgentCheckedStopPolicy extends ValueObject
      * - the text hands nothing to the owner — no question, no widget awaiting the owner or ending the purpose;
      * - the chunk has not used its one rejection;
      * - the text is not the opener of a kickoff the present owner has not answered yet
-     *   (`$answersKickoffBeforeTheOwnerSpoke`: nothing can be owed before the owner spoke).
+     *   (`$answersKickoffBeforeTheOwnerSpoke`: nothing can be owed before the owner spoke);
+     * - no work runs whose end wakes the conversation (`$workThatWakesTheConversationIsUnfinished`: a sub-agent, a
+     *   background job, a wake-up): the text then ends only this stretch, the open items wait for that end, the plan stays
+     *   active, and the stretch the end opens is checked again.
      * A model that never creates a plan is never rejected.
      */
     public static function shouldBounceCheckedStop(
@@ -42,11 +45,13 @@ class AgentCheckedStopPolicy extends ValueObject
         bool $turnInitiatedByWorkSignal,
         bool $finalTextHandsTheTurnToTheOwner,
         ?TaskPlanEvidence $candidateTextEvidence = null,
-        bool $answersKickoffBeforeTheOwnerSpoke = false
+        bool $answersKickoffBeforeTheOwnerSpoke = false,
+        bool $workThatWakesTheConversationIsUnfinished = false
     ): bool {
         if ($taskPlan === null || !isset($taskPlan->items)
             || $finalTextHandsTheTurnToTheOwner
             || $answersKickoffBeforeTheOwnerSpoke
+            || $workThatWakesTheConversationIsUnfinished
             || $bounceSignalsInCurrentChunk >= self::MAX_BOUNCES_PER_CHUNK
         ) {
             return false;
@@ -69,30 +74,38 @@ class AgentCheckedStopPolicy extends ValueObject
      * on the one question an item needs; when the owner ordered a stop (stop, wait, not now),
      * no item is worked and the final answer repeats what was said and names the items that stay open; otherwise the final
      * answer reports the result of every item. The next answer is accepted as it is
-     * ({@see MAX_BOUNCES_PER_CHUNK}). A turn that reads the sub-agents' results is told to tick from them, never to re-run a
-     * child's tool (the results arrive as notifications; a delegation stored before the sub-agent records existed
-     * carries them in its `delegate` tool result).
+     * ({@see MAX_BOUNCES_PER_CHUNK}). A stretch that reads the results of background work (sub-agents, jobs, wake-ups) is
+     * told to tick from them, never to run again what already ran (the results arrive as notifications; a delegation stored
+     * before the sub-agent records existed carries them in its `delegate` tool result). A call the platform refused for
+     * now in this stretch and nothing has run since (`$toolNamesOfStandingTemporaryRefusals`) is named: its item is marked
+     * blocked and retryable, the call is not repeated.
+     *
+     * @param string[] $toolNamesOfStandingTemporaryRefusals {@see \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationTurnMessages::getToolNamesOfStandingTemporaryRefusals()}
      */
-    public static function buildCheckedStopBounceText(TaskPlan $taskPlan, bool $isFoldTurn = false): string
+    public static function buildCheckedStopBounceText(TaskPlan $taskPlan, bool $isFoldTurn = false, array $toolNamesOfStandingTemporaryRefusals = []): string
     {
         // an answer-text item is never ticked: it is named in its own group
         $modelTickedItemLines = $taskPlan->items?->getOwedOpenItemTitleLines(false, false) ?? [];
         $recordClosedItemLines = $taskPlan->items?->getOwedOpenItemTitleLines(true, false) ?? [];
         $answerTextItemLines = $taskPlan->items?->getOwedOpenAnswerTextItemTitleLines() ?? [];
         $foldPrefix = $isFoldTurn
-            ? 'Your sub-agents\' results are above (their notifications, or the `delegate` tool result of an earlier delegation) — tick the item(s) they completed via set_task_status '
-                . 'with the verdict as the statusNote (do NOT re-run any tool a sub-agent already ran, do NOT call check_delegations), '
+            ? 'The results of your background work are above (its notifications, or the `delegate` tool result of an earlier delegation) — tick the item(s) it completed via set_task_status '
+                . 'with the result as the statusNote (do NOT run again what already ran, do NOT call check_delegations), '
                 . 'then CONTINUE with the items that are still open. '
             : '';
         $bounceText = $foldPrefix . 'Your task plan still has OPEN items. Your previous answer was discarded: it ended the turn while they are open and asked the owner nothing.';
         if ($modelTickedItemLines !== []) {
-            $bounceText .= ' Items you tick: ' . implode('; ', $modelTickedItemLines) . '. For each, use set_task_status — do the work now and tick it: '
-                . '{"updates":[{"task":"<number>","status":"done","statusNote":"<one line: what you produced/found>"}]} '
-                . '— or, if it truly cannot be done, mark it: '
-                . '{"updates":[{"task":"<number>","status":"blocked","statusNote":"<the concrete obstacle>","requiresUserAction":true|false,"retryable":true|false}]} '
-                . '— or, if it does not apply to this ' . AgentApplicationWording::current()->agentSpaceContextSubjectName . ', mark it: '
-                . '{"updates":[{"task":"<number>","status":"not_applicable","statusNote":"<why it does not apply>"}]} '
-                . '(requiresUserAction when only the owner can fix it, retryable when a temporary external failure).';
+            $bounceText .= ' Items you tick: ' . implode('; ', $modelTickedItemLines) . '. For each, use set_task_status.'
+                . ($toolNamesOfStandingTemporaryRefusals !== []
+                    ? ' A call the platform refused in this turn (' . implode(', ', $toolNamesOfStandingTemporaryRefusals) . ') was not run: do not repeat it — mark its item '
+                        . '{"updates":[{"task":"<number>","status":"blocked","statusNote":"<the refusal in one line>","retryable":true}]}.'
+                    : '')
+                . ' An item whose work you have not done yet: do it now, then tick it: '
+                . '{"updates":[{"task":"<number>","status":"done","statusNote":"<one line: what you produced/found>"}]}.'
+                . ' An item that cannot be done: '
+                . '{"updates":[{"task":"<number>","status":"blocked","statusNote":"<the concrete obstacle>","requiresUserAction":true|false,"retryable":true|false}]}.'
+                . ' An item that does not apply to this ' . AgentApplicationWording::current()->agentSpaceContextSubjectName . ': '
+                . '{"updates":[{"task":"<number>","status":"not_applicable","statusNote":"<why it does not apply>"}]}.';
         }
         if ($recordClosedItemLines !== []) {
             $bounceText .= ' Items that close themselves from the record: ' . implode('; ', $recordClosedItemLines)
@@ -119,7 +132,8 @@ class AgentCheckedStopPolicy extends ValueObject
      * the owner, the per-chunk bounce cap is not reached, this is not a delegation fold turn, the turn RESOLVED no
      * item (the progress exemption of the deterministic guard applies here too: a resolved turn's answer is
      * legitimately the next item's question), no work tool ran this turn (a delivered turn is never an announce),
-     * and there is a text to judge.
+     * no work runs whose end wakes the conversation (the checked stop waits for that end too) and there is a text to
+     * judge.
      */
     public static function shouldAskTurnClosingDecision(
         ?TaskPlan $taskPlan,
@@ -127,9 +141,10 @@ class AgentCheckedStopPolicy extends ValueObject
         int $bounceSignalsInCurrentChunk,
         bool $isFoldTurn,
         bool $workToolRanThisTurn,
-        string $answerText
+        string $answerText,
+        bool $workThatWakesTheConversationIsUnfinished = false
     ): bool {
-        if ($taskPlan === null || $isFoldTurn || $workToolRanThisTurn || trim($answerText) === ''
+        if ($taskPlan === null || $isFoldTurn || $workToolRanThisTurn || $workThatWakesTheConversationIsUnfinished || trim($answerText) === ''
             || $bounceSignalsInCurrentChunk >= self::MAX_BOUNCES_PER_CHUNK
             || $taskPlan->wasResolvedInTurn($currentTurnInitiatorMessageIndex)
         ) {

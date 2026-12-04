@@ -462,17 +462,22 @@ application's cache reset, then the worker restart.
 
 ### `app:agent:export-composed-view-node-schema` — `ComposedViewNodeSchemaExportCommand`
 
-Writes the application's part of the composed-view node schema from the registered classes and compares the installed
-package's `composed-node-schema.json`; the package's file is never written.
+Writes the application's part of the composed-view node schema from the registered classes and compares the files the
+installed packages ship: this package's `composed-node-schema.json` and, for every other installed module whose classes
+declare a type, its part `web/src/composed-node-schema-part.json`. Package files are never written; a package rewrites
+its own with its `ComposedNodeSchemaTestCase` test and `REGENERATE_COMPOSED_NODE_SCHEMA=1` (widgets skill, the
+composed-view nodes reference).
 
 | Option | Default | Meaning |
 |---|---|---|
 | `--check` | flag | compare only; fail when a file differs |
 
 - **Writes:** the application's schema part file (not with `--check`).
-- **Exit codes:** `0`; `1` when a file differs or the folder cannot be created.
+- **Exit codes:** `0`; `1` when a file differs, a sister package with types ships no part (the message names the
+  package and its maintainer), or the folder cannot be created.
 - **Budget:** no option.
-- **Override points:** `getSchemaFilePaths()` (where both files lie; the default names no application part).
+- **Override points:** `getSchemaFilePaths()` (where this package's file and the application part lie; the default
+  names no application part), `findSisterModuleClasses()`, `findPackageSchemaPartFilePath()`.
 
 ### `app:agent:conversation-scorecards` — `AIConversationScorecardsCommand`
 

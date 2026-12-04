@@ -536,6 +536,7 @@ class AgentToolCallDispatchService extends Service
                     $toolCall->markCompleted();
                     // the deletion is done: no refusal of this call stands
                     $toolCall->wasRefusedAsFinal = null;
+                    $toolCall->wasRefusedTemporarily = null;
                 }
                 // What this call means for the plan is said by the loop AFTER the platform looked at the open items
                 // ({@see AIConversationTaskPlanRecordService::closeLeavesProvenByCompletedToolCallAndAppendPlanNote()}): said here, before that look, the tick instruction

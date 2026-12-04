@@ -83,6 +83,30 @@ class AIConversationToolCallHistoryTest extends UnitTestCase
         self::assertNull($this->messages($detachedRead, $readRepeat)->buildToolCallHistory()->getReusablePriorReadCall($readRepeat->toolCall));
     }
 
+    /**
+     * A call refused FOR NOW (a limit of running jobs) ran nothing, like a gate refusal: three such refusals of the
+     * identical call over several stretches the job ends opened are no repeats, so the call made again after the last
+     * end counts once and is neither refused nor aborted as "repeated without progress".
+     */
+    public function testCallsRefusedForNowAreNoRepeats(): void
+    {
+        $arguments = ['command' => 'sleep 30', 'background' => true];
+        $rows = [];
+        foreach ([1, 4, 7] as $index) {
+            $refusedCall = $this->call('shell', AIConversationMessage::STATUS_FAILED, $index, $arguments);
+            $refusedCall->toolCall->wasRefusedTemporarily = true;
+            $rows[] = $refusedCall;
+        }
+        $callAfterTheLastEnd = $this->call('shell', AIConversationMessage::STATUS_PENDING, 10, $arguments);
+        $history = $this->messages(...[...$rows, $callAfterTheLastEnd])->buildToolCallHistory();
+
+        self::assertSame(1, $history->countCallsWithSignature($callAfterTheLastEnd->toolCall->signature()));
+        self::assertSame(0, $history->countFailedCallsWithSignature($callAfterTheLastEnd->toolCall->signature()));
+
+        $rows[0]->toolCall->wasRefusedTemporarily = null;
+        self::assertSame(2, $this->messages(...[...$rows, $callAfterTheLastEnd])->buildToolCallHistory()->countCallsWithSignature($callAfterTheLastEnd->toolCall->signature()), 'a plain failure still counts');
+    }
+
     /** @param array<string, mixed> $arguments */
     protected function call(string $toolName, string $status, int $index, array $arguments): AIConversationMessage
     {

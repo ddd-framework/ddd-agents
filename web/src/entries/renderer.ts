@@ -54,8 +54,10 @@ export {
   addComposedNodeSchemaApplicationPart,
   composedNodeSchema,
   getComposedNodeSchema,
+  registerComposedNodeSchemaPart,
   type ComposedNodeSchema,
   type ComposedNodeSchemaApplicationPart,
+  type ComposedNodeSchemaPackagePart,
 } from "../renderer/widget-tree/composed-node-schema";
 // What an app's own widgets and canvas bodies read: the presentation scope (conversation or e-mail capture), the
 // action area, the agent space a block names, the anchor of a canvas, the widget variant, the canvas model a host's

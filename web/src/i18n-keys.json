@@ -208,6 +208,17 @@
       ]
     },
     {
+      "key": "%agentName% runs the task exactly as shown. Every later change asks you again.",
+      "defaultText": "%agentName% runs the task exactly as shown. Every later change asks you again.",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
       "key": "%agentName% sees no file of this drive until you add folders in “Drives and folders”.",
       "defaultText": "%agentName% sees no file of this drive until you add folders in “Drives and folders”.",
       "placeholders": [
@@ -607,6 +618,32 @@
       ]
     },
     {
+      "key": "%count% model call",
+      "defaultText": "%count% model call",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "one"
+      ],
+      "usedIn": [
+        "src/chat/trace/trace-counts.ts"
+      ]
+    },
+    {
+      "key": "%count% model calls",
+      "defaultText": "%count% model calls",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "other"
+      ],
+      "usedIn": [
+        "src/chat/trace/trace-counts.ts"
+      ]
+    },
+    {
       "key": "%count% more fields",
       "defaultText": "%count% more fields",
       "placeholders": [
@@ -850,8 +887,20 @@
         "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/chat/trace/LoadedSkillsDisclosure.tsx",
-        "src/chat/trace/RunStatusLine.tsx",
         "src/chat/trace/ThinkingBlock.tsx",
+        "src/chat/trace/TurnMetaLine.tsx"
+      ]
+    },
+    {
+      "key": "%count% tokens in total",
+      "defaultText": "%count% tokens in total",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/conversations/ConversationTurns.tsx",
+        "src/chat/trace/RunStatusLine.tsx",
         "src/chat/trace/TurnMetaLine.tsx"
       ]
     },
@@ -1487,6 +1536,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/quality/SaveAsEvalCaseDialog.tsx"
+      ]
+    },
+    {
+      "key": "A newer request replaced this step.",
+      "defaultText": "A newer request replaced this step.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
       ]
     },
     {
@@ -2425,8 +2483,12 @@
       "key": "Approve",
       "defaultText": "Approve",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-schedule-order"
+      ],
       "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx",
         "src/chat/trace/ConsentRequestCard.tsx"
       ]
     },
@@ -2450,6 +2512,35 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/ConsentRequestCard.tsx"
+      ]
+    },
+    {
+      "key": "Approved on %moment%",
+      "defaultText": "Approved on %moment%",
+      "placeholders": [
+        "moment"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
+      "key": "Approved: the task runs as shown.",
+      "defaultText": "Approved: the task runs as shown.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
+      "key": "Approving…",
+      "defaultText": "Approving…",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
       ]
     },
     {
@@ -3076,6 +3167,17 @@
       ]
     },
     {
+      "key": "By mail",
+      "defaultText": "By mail",
+      "placeholders": [],
+      "contexts": [
+        "agent-schedule-report"
+      ],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
       "key": "By the way a conversation starts.",
       "defaultText": "By the way a conversation starts.",
       "placeholders": [],
@@ -3382,8 +3484,12 @@
       "key": "Change",
       "defaultText": "Change",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-schedule-order"
+      ],
       "usedIn": [
+        "src/admin-chat-widgets/ScheduleOrderApprovalConversationWidget.tsx",
         "src/admin/conversations/SandboxPanel.tsx"
       ]
     },
@@ -3944,6 +4050,19 @@
       ]
     },
     {
+      "key": "Connection #%connection%",
+      "defaultText": "Connection #%connection%",
+      "placeholders": [
+        "connection"
+      ],
+      "contexts": [
+        "agent-schedule-permission"
+      ],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
       "key": "Connection disconnected",
       "defaultText": "Connection disconnected",
       "placeholders": [],
@@ -4065,6 +4184,17 @@
       "usedIn": [
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
         "src/admin/conversations/ConversationTurns.tsx"
+      ]
+    },
+    {
+      "key": "Context %count% tokens",
+      "defaultText": "Context %count% tokens",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TurnMetaLine.tsx"
       ]
     },
     {
@@ -5182,9 +5312,14 @@
       "key": "Discard",
       "defaultText": "Discard",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-schedule-order"
+      ],
       "usedIn": [
-        "src/admin/control-panel/SettingsTab.tsx"
+        "src/admin-chat-widgets/ScheduleOrderApprovalConversationWidget.tsx",
+        "src/admin/control-panel/SettingsTab.tsx",
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
       ]
     },
     {
@@ -5194,6 +5329,24 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/WritingDraftConversationWidget/WritingDraftWidget/WritingDraftWidget.tsx"
+      ]
+    },
+    {
+      "key": "Discard this task?",
+      "defaultText": "Discard this task?",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/ScheduleOrderApprovalConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Discarded",
+      "defaultText": "Discarded",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
       ]
     },
     {
@@ -5279,6 +5432,7 @@
         "src/chat/trace/TaskPlanDrawer.tsx",
         "src/chat/trace/TaskPlanRow.tsx",
         "src/chat/trace/trace-parts.tsx",
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx",
         "src/widgets/WritingDraftConversationWidget/WritingDraftWidget/WritingDraftWidget.tsx"
       ]
     },
@@ -5295,8 +5449,12 @@
       "key": "Done when",
       "defaultText": "Done when",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-schedule-order"
+      ],
       "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
@@ -5887,6 +6045,7 @@
       "defaultText": "Expired",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-status",
         "agent-schedule-status",
         "agent-voice-call-end-reason"
@@ -5894,7 +6053,8 @@
       "usedIn": [
         "src/admin/connections/agent-connection-format.ts",
         "src/admin/schedules/agent-schedules-format.ts",
-        "src/voice/admin/agent-voice-admin-format.ts"
+        "src/voice/admin/agent-voice-admin-format.ts",
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
       ]
     },
     {
@@ -5953,6 +6113,15 @@
       ]
     },
     {
+      "key": "External recipients",
+      "defaultText": "External recipients",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
       "key": "Facts kept beside the summary",
       "defaultText": "Facts kept beside the summary",
       "placeholders": [],
@@ -5983,7 +6152,8 @@
         "src/admin/quality/agent-quality-format.ts",
         "src/admin/schedules/agent-schedules-format.ts",
         "src/chat/trace/trace-parts.tsx",
-        "src/voice/admin/agent-voice-admin-format.ts"
+        "src/voice/admin/agent-voice-admin-format.ts",
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
       ]
     },
     {
@@ -6778,6 +6948,17 @@
       ]
     },
     {
+      "key": "In the chat",
+      "defaultText": "In the chat",
+      "placeholders": [],
+      "contexts": [
+        "agent-schedule-report"
+      ],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
       "key": "In the time zone of the schedule: %timezone%.",
       "defaultText": "In the time zone of the schedule: %timezone%.",
       "placeholders": [
@@ -6850,6 +7031,15 @@
       "usedIn": [
         "src/admin/control-panel/StatisticsTab.tsx",
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "Input and output of all model calls added up; every call sends the whole context again",
+      "defaultText": "Input and output of all model calls added up; every call sends the whole context again",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TurnMetaLine.tsx"
       ]
     },
     {
@@ -8018,6 +8208,17 @@
       ]
     },
     {
+      "key": "Never fires before its owner approves its order",
+      "defaultText": "Never fires before its owner approves its order",
+      "placeholders": [],
+      "contexts": [
+        "agent-schedule-status"
+      ],
+      "usedIn": [
+        "src/admin/schedules/agent-schedules-format.ts"
+      ]
+    },
+    {
       "key": "Never for a connection of %agentName% itself.",
       "defaultText": "Never for a connection of %agentName% itself.",
       "placeholders": [
@@ -8412,6 +8613,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/FileEditBlock.tsx"
+      ]
+    },
+    {
+      "key": "No draft of this task waits for an approval.",
+      "defaultText": "No draft of this task waits for an approval.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
       ]
     },
     {
@@ -9239,6 +9449,15 @@
       ]
     },
     {
+      "key": "Nothing: the runs only report. Every step to the outside waits for you.",
+      "defaultText": "Nothing: the runs only report. Every step to the outside waits for you.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
       "key": "Now",
       "defaultText": "Now",
       "placeholders": [],
@@ -9343,6 +9562,26 @@
       ]
     },
     {
+      "key": "Once, %moment%",
+      "defaultText": "Once, %moment%",
+      "placeholders": [
+        "moment"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
+      "key": "Once, as soon as it is approved",
+      "defaultText": "Once, as soon as it is approved",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
       "key": "One run of a scheduled task: it carries out the task's instructions without anybody watching, reports through the schedule's report channel and closes. Started only by the schedule.",
       "defaultText": "One run of a scheduled task: it carries out the task's instructions without anybody watching, reports through the schedule's report channel and closes. Started only by the schedule.",
       "placeholders": [],
@@ -9372,6 +9611,15 @@
       ]
     },
     {
+      "key": "Only the owner of the task can approve it.",
+      "defaultText": "Only the owner of the task can approve it.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
       "key": "Only the steps on %record%",
       "defaultText": "Only the steps on %record%",
       "placeholders": [
@@ -9382,6 +9630,15 @@
       ],
       "usedIn": [
         "src/admin/conversations/WorkedRecordsPanel.tsx"
+      ]
+    },
+    {
+      "key": "Only what you have seen can be approved.",
+      "defaultText": "Only what you have seen can be approved.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
       ]
     },
     {
@@ -9665,6 +9922,15 @@
       ],
       "usedIn": [
         "src/admin/conversations/SandboxPanel.tsx"
+      ]
+    },
+    {
+      "key": "Order of the task",
+      "defaultText": "Order of the task",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
       ]
     },
     {
@@ -10024,6 +10290,17 @@
       ]
     },
     {
+      "key": "Permission",
+      "defaultText": "Permission",
+      "placeholders": [],
+      "contexts": [
+        "agent-schedule-permission"
+      ],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
       "key": "Permissions extended",
       "defaultText": "Permissions extended",
       "placeholders": [],
@@ -10265,6 +10542,15 @@
       ]
     },
     {
+      "key": "Please change the task:",
+      "defaultText": "Please change the task:",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/ScheduleOrderApprovalConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Please fill in the required fields.",
       "defaultText": "Please fill in the required fields.",
       "placeholders": [],
@@ -10289,6 +10575,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/WritingDraftConversationWidget/WritingDraftWidget/WritingDraftWidget.tsx"
+      ]
+    },
+    {
+      "key": "Post in chat channels",
+      "defaultText": "Post in chat channels",
+      "placeholders": [],
+      "contexts": [
+        "agent-schedule-permission"
+      ],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
       ]
     },
     {
@@ -11258,6 +11555,15 @@
       ]
     },
     {
+      "key": "Replaced",
+      "defaultText": "Replaced",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Reply draft",
       "defaultText": "Reply draft",
       "placeholders": [],
@@ -11293,6 +11599,17 @@
       ],
       "usedIn": [
         "src/admin/context/context-segment-label-texts.ts"
+      ]
+    },
+    {
+      "key": "Report",
+      "defaultText": "Report",
+      "placeholders": [],
+      "contexts": [
+        "agent-schedule-order"
+      ],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
       ]
     },
     {
@@ -11415,6 +11732,15 @@
       ]
     },
     {
+      "key": "Review and approve",
+      "defaultText": "Review and approve",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentSchedulesPanel.tsx"
+      ]
+    },
+    {
       "key": "Revision %revision%",
       "defaultText": "Revision %revision%",
       "placeholders": [
@@ -11519,6 +11845,15 @@
       ]
     },
     {
+      "key": "Run",
+      "defaultText": "Run",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Run #%id%",
       "defaultText": "Run #%id%",
       "placeholders": [
@@ -11594,6 +11929,17 @@
       ]
     },
     {
+      "key": "Run mode",
+      "defaultText": "Run mode",
+      "placeholders": [],
+      "contexts": [
+        "agent-schedule-order"
+      ],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
       "key": "Run now",
       "defaultText": "Run now",
       "placeholders": [],
@@ -11652,6 +11998,17 @@
       ]
     },
     {
+      "key": "Run the approved task",
+      "defaultText": "Run the approved task",
+      "placeholders": [],
+      "contexts": [
+        "agent-schedule-permission"
+      ],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
       "key": "Run the tool again",
       "defaultText": "Run the tool again",
       "placeholders": [],
@@ -11695,7 +12052,8 @@
         "src/admin/conversations/inspect-format.ts",
         "src/admin/schedules/agent-schedules-format.ts",
         "src/chat/trace/trace-parts.tsx",
-        "src/voice/admin/agent-voice-admin-format.ts"
+        "src/voice/admin/agent-voice-admin-format.ts",
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
       ]
     },
     {
@@ -11718,6 +12076,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/controller/derive-agent-activity.ts"
+      ]
+    },
+    {
+      "key": "Running…",
+      "defaultText": "Running…",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
       ]
     },
     {
@@ -12169,6 +12536,17 @@
       "usedIn": [
         "src/kit/components/form/Form.composed.tsx",
         "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Send mail",
+      "defaultText": "Send mail",
+      "placeholders": [],
+      "contexts": [
+        "agent-schedule-permission"
+      ],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
       ]
     },
     {
@@ -12694,6 +13072,15 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Show the new draft",
+      "defaultText": "Show the new draft",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
       ]
     },
     {
@@ -13233,6 +13620,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "Standard run",
+      "defaultText": "Standard run",
+      "placeholders": [],
+      "contexts": [
+        "agent-schedule-order"
+      ],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
       ]
     },
     {
@@ -13997,6 +14395,15 @@
       ]
     },
     {
+      "key": "Task discarded.",
+      "defaultText": "Task discarded.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/ScheduleOrderApprovalConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Task from a call",
       "defaultText": "Task from a call",
       "placeholders": [],
@@ -14062,11 +14469,13 @@
       "defaultText": "The agent",
       "placeholders": [],
       "contexts": [
-        "agent-connection-agent-name"
+        "agent-connection-agent-name",
+        "agent-schedule-order"
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionsScreen.tsx",
-        "src/admin/connections/agent-connections-context.tsx"
+        "src/admin/connections/agent-connections-context.tsx",
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
       ]
     },
     {
@@ -14510,6 +14919,15 @@
       ]
     },
     {
+      "key": "The draft was changed, please look at it again.",
+      "defaultText": "The draft was changed, please look at it again.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
       "key": "The drive is not connected yet",
       "defaultText": "The drive is not connected yet",
       "placeholders": [],
@@ -14922,6 +15340,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ConversationTurns.tsx"
+      ]
+    },
+    {
+      "key": "The order of this task could not be loaded.",
+      "defaultText": "The order of this task could not be loaded.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
       ]
     },
     {
@@ -15536,6 +15963,33 @@
       ]
     },
     {
+      "key": "The step could not be discarded.",
+      "defaultText": "The step could not be discarded.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "The step could not be loaded.",
+      "defaultText": "The step could not be loaded.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "The step could not be run.",
+      "defaultText": "The step could not be run.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "The stored file cannot be shown here: this is its content as the recorded change wrote it.",
       "defaultText": "The stored file cannot be shown here: this is its content as the recorded change wrote it.",
       "placeholders": [],
@@ -15560,6 +16014,60 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/skill-purpose-texts.ts"
+      ]
+    },
+    {
+      "key": "The task cannot be approved in its current state.",
+      "defaultText": "The task cannot be approved in its current state.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
+      "key": "The task could not be approved.",
+      "defaultText": "The task could not be approved.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
+      "key": "The task could not be deleted.",
+      "defaultText": "The task could not be deleted.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/ScheduleOrderApprovalConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "The task is deleted and does not run any more.",
+      "defaultText": "The task is deleted and does not run any more.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/ScheduleOrderApprovalConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "The task runs only once its owner approves this order.",
+      "defaultText": "The task runs only once its owner approves this order.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentSchedulesPanel.tsx"
+      ]
+    },
+    {
+      "key": "The task was discarded.",
+      "defaultText": "The task was discarded.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/ScheduleOrderApprovalConversationWidget.tsx"
       ]
     },
     {
@@ -15951,6 +16459,15 @@
       ]
     },
     {
+      "key": "This approval cannot be shown.",
+      "defaultText": "This approval cannot be shown.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin-chat-widgets/ScheduleOrderApprovalConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "This business",
       "defaultText": "This business",
       "placeholders": [],
@@ -16234,6 +16751,24 @@
       ]
     },
     {
+      "key": "This step cannot be confirmed here.",
+      "defaultText": "This step cannot be confirmed here.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "This step changed meanwhile. Check it again before you run it.",
+      "defaultText": "This step changed meanwhile. Check it again before you run it.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "This step could not be found in the conversation.",
       "defaultText": "This step could not be found in the conversation.",
       "placeholders": [],
@@ -16249,6 +16784,15 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/ExtendConnectionPermissionConversationWidget/ExtendConnectionPermissionConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "This task no longer exists.",
+      "defaultText": "This task no longer exists.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
       ]
     },
     {
@@ -16352,9 +16896,13 @@
       "key": "Time zone",
       "defaultText": "Time zone",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-schedule-order"
+      ],
       "usedIn": [
         "src/admin/control-panel/SpacesTab.tsx",
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx",
         "src/chat/trace/trace-labels.ts"
       ]
     },
@@ -16968,10 +17516,15 @@
       "key": "Try again",
       "defaultText": "Try again",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-schedule-order"
+      ],
       "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx",
         "src/voice/AgentVoiceCallBand/AgentVoiceCallBand.tsx",
-        "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
+        "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx",
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
       ]
     },
     {
@@ -17607,6 +18160,17 @@
       ]
     },
     {
+      "key": "Waiting for approval",
+      "defaultText": "Waiting for approval",
+      "placeholders": [],
+      "contexts": [
+        "agent-schedule-status"
+      ],
+      "usedIn": [
+        "src/admin/schedules/agent-schedules-format.ts"
+      ]
+    },
+    {
       "key": "Waiting for sub-agents",
       "defaultText": "Waiting for sub-agents",
       "placeholders": [],
@@ -17635,6 +18199,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/SubAgentStepGroup.tsx"
+      ]
+    },
+    {
+      "key": "Waiting for you",
+      "defaultText": "Waiting for you",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
       ]
     },
     {
@@ -17878,6 +18451,15 @@
       ]
     },
     {
+      "key": "What the model read on its last call of this turn",
+      "defaultText": "What the model read on its last call of this turn",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/TurnMetaLine.tsx"
+      ]
+    },
+    {
       "key": "What the model saw",
       "defaultText": "What the model saw",
       "placeholders": [],
@@ -17916,14 +18498,25 @@
       ]
     },
     {
+      "key": "What the runs may do without asking",
+      "defaultText": "What the runs may do without asking",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
       "key": "When",
       "defaultText": "When",
       "placeholders": [],
       "contexts": [
+        "agent-schedule-order",
         "agent-statistics"
       ],
       "usedIn": [
-        "src/admin/control-panel/ToolResponseSamplesDrawer.tsx"
+        "src/admin/control-panel/ToolResponseSamplesDrawer.tsx",
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
       ]
     },
     {
@@ -18353,6 +18946,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ConversationActions.tsx"
+      ]
+    },
+    {
+      "key": "Write files",
+      "defaultText": "Write files",
+      "placeholders": [],
+      "contexts": [
+        "agent-schedule-permission"
+      ],
+      "usedIn": [
+        "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
       ]
     },
     {

@@ -36,6 +36,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SetTaskStatusArguments;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SetTaskStatusTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\UpdateTaskPlanTool;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
 use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentTransientMessageIds;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentPlanDynamicsDecision;
@@ -314,15 +315,15 @@ class AIConversationTaskPlanRecordService extends Service
     }
 
     /**
-     * The lazy-decomposition Carrier A: the maintenance rules ride the FIRST plan write of
-     * a run — once per run, at the moment the model is most attentive; this result is exempt from the clearing
-     * stub so it stays wired the whole run. The tick rules are the ONE text the tool description and the plan header
-     * carry too ({@see TaskPlan::buildTickRules()}); the structure rules follow. Leading space included.
+     * The lazy-decomposition Carrier A: the structure rules ride the FIRST plan write of a run — once per run, at the
+     * moment the model is most attentive; this result is exempt from the clearing stub so it stays wired the whole run.
+     * The tick rules are not repeated here: the plan header of every model call with an active plan carries them
+     * ({@see TaskPlan::toTailHintText()}, {@see TaskPlan::buildTickRules()}), from the call right after the creation on.
+     * Leading space included.
      */
     protected function buildPlanMaintenanceText(): string
     {
-        return ' MAINTENANCE: ' . TaskPlan::buildTickRules()
-            . ' Never resend the whole plan for a status change (update_task_plan is for structure only). If the user changes'
+        return ' MAINTENANCE: Never resend the whole plan for a status change (update_task_plan is for structure only). If the user changes'
             . ' the task mid-run, revise the plan FIRST (add the new items, drop cancelled items with "remove": true), then continue.';
     }
 
@@ -565,6 +566,24 @@ class AIConversationTaskPlanRecordService extends Service
             }
         }
         $toolCall->resultAppendix = TaskPlan::buildNoteAfterCompletedToolCall($closedByPlatform, $keysTickableByModel);
+    }
+
+    /**
+     * The plan note on a call the platform refused for now ({@see ToolCall::isRefusedTemporarily()}): written into
+     * {@see ToolCall::$resultAppendix} before the call's row is persisted, only while an active plan has open items — an
+     * earlier row is never rewritten (it is part of the cached prefix). Whether work runs whose end wakes the
+     * conversation decides the note ({@see TaskPlan::buildNoteAfterTemporarilyRefusedToolCall()}); a failed read of it is
+     * logged and reads as "nothing runs".
+     */
+    public function appendPlanNoteToTemporarilyRefusedToolCall(AIConversation $conversation, ToolCall $toolCall): void
+    {
+        $currentTaskPlan = $conversation->getTaskPlan();
+        if (!$toolCall->isRefusedTemporarily() || $currentTaskPlan === null || !$currentTaskPlan->hasOpenItems()) {
+            return;
+        }
+        /** @var AgentWakingWorkService $agentWakingWorkService */
+        $agentWakingWorkService = DDDService::instance()->getService(AgentWakingWorkService::class);
+        $toolCall->resultAppendix = TaskPlan::buildNoteAfterTemporarilyRefusedToolCall($agentWakingWorkService->hasUnfinishedWorkThatWakesWithinItsDeadlineWithoutThrowing($conversation));
     }
 
     /**

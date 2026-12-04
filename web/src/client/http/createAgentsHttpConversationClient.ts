@@ -13,6 +13,7 @@ import {
   type ConversationActivity,
   type ConversationAttachmentReference,
   type ConversationBackgroundJobStop,
+  type ConversationStepConfirmation,
   type ConversationListQueryOptions,
   type ConversationMessageSearchHit,
   type ConversationMessagesPage,
@@ -51,6 +52,7 @@ import {
   mapClientContextToWire,
   mapHttpFailureToAgentsClientError,
   mapWireBackgroundJobStop,
+  mapWireStepConfirmation,
   mapWireBoundConversationSubject,
   mapWireConversation,
   mapWireConversationActivity,
@@ -78,6 +80,7 @@ import type { AccountRealtimeRead } from "../../ui/account-realtime";
 import type {
   WireAccountRealtimeMessagesResponse,
   WireBackgroundJobStopResponse,
+  WireStepConfirmationResponse,
   WireConversationActivityResponse,
   WireConversationMessageSearchResponse,
   WireConversationMessagesResponse,
@@ -540,6 +543,44 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
     });
     return mapWireBackgroundJobStop(response);
   };
+
+  /** One stored step that waits for the owner's click (`AgentConversationStepConfirmationsTrait`). */
+  getStepConfirmation = async (conversationId: number, stepConfirmationId: number): Promise<ConversationStepConfirmation> =>
+    this.readStepConfirmationAnswer(
+      await this.request<WireStepConfirmationResponse>({
+        operation: "getStepConfirmation",
+        method: "GET",
+        path: `/${conversationId}/stepConfirmations/${stepConfirmationId}`,
+      }),
+    );
+
+  /** Runs the stored step with the hash of the step as read and shown; the outcome reaches the conversation as a signal. */
+  executeStepConfirmation = async (conversationId: number, stepConfirmationId: number, contentHash: string): Promise<ConversationStepConfirmation> =>
+    this.readStepConfirmationAnswer(
+      await this.request<WireStepConfirmationResponse>({
+        operation: "executeStepConfirmation",
+        method: "POST",
+        path: `/${conversationId}/stepConfirmations/${stepConfirmationId}/execute`,
+        body: { contentHash },
+      }),
+    );
+
+  /** Discards the stored step: it never runs. */
+  discardStepConfirmation = async (conversationId: number, stepConfirmationId: number): Promise<ConversationStepConfirmation> =>
+    this.readStepConfirmationAnswer(
+      await this.request<WireStepConfirmationResponse>({
+        operation: "discardStepConfirmation",
+        method: "POST",
+        path: `/${conversationId}/stepConfirmations/${stepConfirmationId}/discard`,
+      }),
+    );
+
+  /** The step of an answer; an answer without one is a failure of the route. */
+  protected readStepConfirmationAnswer(response: WireStepConfirmationResponse): ConversationStepConfirmation {
+    const stepConfirmation = mapWireStepConfirmation(response);
+    if (stepConfirmation === null) throw new AgentsClientError("other", { message: "The step confirmation answer names no step." });
+    return stepConfirmation;
+  }
 
   /** Stops the running turn (the conversation stays open); the run status follows through the live updates. */
   stopTurn = async (conversationId: number): Promise<ConversationTurnStop> => {

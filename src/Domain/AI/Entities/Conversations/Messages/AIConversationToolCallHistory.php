@@ -604,7 +604,7 @@ class AIConversationToolCallHistory extends ValueObject
     }
 
     /**
-     * Identical calls of this turn that FAILED (tool error, not a gate refusal): a state-refreshing tool is exempt from the
+     * Identical calls of this turn that FAILED (tool error, not a gate refusal and not a refusal for now): a state-refreshing tool is exempt from the
      * repeat guard because identical arguments legitimately return new state — an ERROR refreshes nothing, so after
      * MAX identical failures the exemption ends (otherwise one failing call repeats with the same error without end).
      */
@@ -613,7 +613,7 @@ class AIConversationToolCallHistory extends ValueObject
         $count = 0;
         foreach ($this->rows as $message) {
             $toolCall = isset($message->toolCall) ? $message->toolCall : null;
-            if ($toolCall !== null && !$toolCall->wasRefusedByGate && $toolCall->signature() === $signature && $toolCall->status === AIConversationMessage::STATUS_FAILED) {
+            if ($toolCall !== null && !$toolCall->wasRefusedByGate && !$toolCall->isRefusedTemporarily() && $toolCall->signature() === $signature && $toolCall->status === AIConversationMessage::STATUS_FAILED) {
                 $count++;
             }
         }
@@ -633,8 +633,9 @@ class AIConversationToolCallHistory extends ValueObject
         foreach ($this->rows as $message) {
             $toolCall = isset($message->toolCall) ? $message->toolCall : null;
             // A GATE refusal (mandate / owner confirmation) is the sanctioned "call again when the gate opens" —
-            // it never counts as a repeat, or the authorized third call is swallowed.
-            if ($toolCall === null || $toolCall->wasRefusedByGate || $toolCall->signature() !== $signature) {
+            // it never counts as a repeat, or the authorized third call is swallowed. A refusal FOR NOW (a limit of
+            // running jobs) ran nothing either: the call is made again after a job's end.
+            if ($toolCall === null || $toolCall->wasRefusedByGate || $toolCall->isRefusedTemporarily() || $toolCall->signature() !== $signature) {
                 continue;
             }
             // a detached call and its job's result row are ONE call: the result row (written by the platform, same

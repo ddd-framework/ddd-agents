@@ -57,15 +57,16 @@ class TaskPlan extends ValueObject
     public const int MAX_BLOCKED_UPDATES_PER_CALL = 4;
 
     /**
-     * The ONE tick rule set: the `set_task_status` description, the plan header of the render and the
-     * maintenance rules of the first plan write say exactly this — the same text for a plan the model made and a plan a
-     * purpose seeded. The word for what an item may not apply to is the application's
+     * The ONE tick rule set: the plan header of the render ({@see toTailHintText()}, every model call with an active
+     * plan) says exactly this — the same text for a plan the model made and a plan a purpose seeded. A tick rides a call,
+     * never the answer text: a response with a call is no final answer, so the ticks of the last items go in one call
+     * before the answer. The word for what an item may not apply to is the application's
      * ({@see AgentApplicationWording::$agentSpaceContextSubjectName}).
      */
     public static function buildTickRules(): string
     {
-        return 'Tick an item via set_task_status (its key, a statusNote) once its result is in your context — together with'
-            . ' the call for the next item or with your answer text, never before its call has returned and never as a step of its own;'
+        return 'Tick an item via set_task_status (its key, a statusNote) once its result is in your context — every tick you owe in'
+            . ' ONE call, with the call for the next item; at the end of the plan one call before your answer; never before its call has returned;'
             . ' done: what you produced — an item whose read or call returned nothing usable is not done, it is blocked; blocked: the obstacle (requiresUserAction when only the owner can lift it; once it is lifted,'
             . ' work the item and tick it done); not_applicable: why it does not apply to this ' . AgentApplicationWording::current()->agentSpaceContextSubjectName . '. An item that waits for the'
             . ' owner\'s answer stays open and your answer asks for it — never done before the answer is in your context, never blocked'
@@ -709,6 +710,22 @@ class TaskPlan extends ValueObject
                 . ' done via set_task_status NOW (statusNote: what was persisted).';
         }
         return $sentences === [] ? null : implode(' ', $sentences);
+    }
+
+    /** The plan note on a call the platform refused for now while work runs whose end wakes the conversation. */
+    public const string NOTE_AFTER_TEMPORARY_REFUSAL_WHILE_WORK_WAKES = 'PLAN: this call was not run. The item it belongs to stays open: work that still runs wakes you when it ends — do the item then. Do not repeat the call before that and set no wake-up for it; your answer says that this part has not started and why.';
+
+    /** The plan note on a call the platform refused for now while nothing runs that wakes the conversation. */
+    public const string NOTE_AFTER_TEMPORARY_REFUSAL = 'PLAN: this call was not run. Do not repeat it now: mark the item it belongs to blocked with "retryable": true and the reason as statusNote, in the same set_task_status call as your other ticks; your answer says what was not done and why.';
+
+    /**
+     * What the result of a call the platform refused for now ({@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::isRefusedTemporarily()})
+     * says about the plan: while work runs whose end wakes the conversation, the item waits for that end; otherwise it is
+     * marked blocked and retryable. The call is never repeated in this stretch.
+     */
+    public static function buildNoteAfterTemporarilyRefusedToolCall(bool $workThatWakesTheConversationIsUnfinished): string
+    {
+        return $workThatWakesTheConversationIsUnfinished ? self::NOTE_AFTER_TEMPORARY_REFUSAL_WHILE_WORK_WAKES : self::NOTE_AFTER_TEMPORARY_REFUSAL;
     }
 
     /**

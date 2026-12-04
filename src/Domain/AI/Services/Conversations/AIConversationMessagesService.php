@@ -3090,6 +3090,18 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
+     * The text of a row of the run right before it is written: the `$from` bindings of a ComposedView block are
+     * resolved (which lifts a `Widget` node the tree does not embed into a block of its own), THEN every block of a
+     * widget only a tool writes is removed from the model's own text — after the lift, so a tool-only widget the model
+     * wrapped in a ComposedView is removed as well.
+     */
+    public function prepareRowTextOfRunBeforePersist(AIConversationMessage $message): void
+    {
+        $this->composedViewBindingResolutionService()->resolveBindingsOfRowBeforePersist($message);
+        $this->removeToolOnlyWidgetBlocksFromModelText($message);
+    }
+
+    /**
      * Persist a fully-built message of a conversation under the run that writes it (the body of the
      * loop's former `persistMessage`): ONE claim-fenced write when the conversation is persisted (the index lock, the
      * conversation row locked with the claim check, the row, the delegate-status merge, the capability-chain re-encode of
@@ -3110,10 +3122,7 @@ class AIConversationMessagesService extends EntitiesService
         // (AIConversationMessagesService::bindLoadedMessagesToConversation); a lazily hydrated copy would carry a stale
         // runToken (the claim guard skipped) and no loaded messages (the capability chain bypassed)
         $conversation = isset($message->aiConversation) ? $message->aiConversation : null;
-        // a widget only a tool writes (an order approval) never comes from the model's own text
-        $this->removeToolOnlyWidgetBlocksFromModelText($message);
-        // the `$from` bindings of a ComposedView block are resolved right before the row is written
-        $this->composedViewBindingResolutionService()->resolveBindingsOfRowBeforePersist($message);
+        $this->prepareRowTextOfRunBeforePersist($message);
         // Per-tool-call persist timing: the breakdown of THIS persist, stamped phase by phase (complete as far as it
         // got when a phase throws) — the dispatch block carries it onto the call row's loop overhead.
         $agentRun->turnTimings->lastPersistBreakdownMs = ['claim' => 0, 'row' => 0, 'embed' => 0, 'signal' => 0, 'firebase' => 0, 'a2aCount' => 0, 'newRow' => false];

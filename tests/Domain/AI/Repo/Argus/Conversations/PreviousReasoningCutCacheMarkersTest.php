@@ -12,7 +12,8 @@ use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
  * A call that moves the reasoning cut marks the entry before the earlier cut (read: the cut call before wrote it) and
- * the entry before the new cut (written for the next cut call); a call that does not move the cut marks as before.
+ * the entry before the new cut (written for the next cut call); the first cut, without an earlier one, marks the entry
+ * before the oldest step it cuts instead; a call that does not move the cut marks as before.
  */
 class PreviousReasoningCutCacheMarkersTest extends UnitTestCase
 {
@@ -35,6 +36,39 @@ class PreviousReasoningCutCacheMarkersTest extends UnitTestCase
         $argusAIAgentConversation->addPromptCacheBreakpointsAtPreviousReasoningCut($wireMessages, false);
 
         self::assertSame(['4'], static::findMarkedTexts($wireMessages, [2, 3, 4]));
+    }
+
+    public function testTheFirstCutMarksTheEntryBeforeTheOldestCutStep(): void
+    {
+        // no earlier cut on the wire: the oldest step the cut drops starts at 4, the new cut at 6
+        $argusAIAgentConversation = static::buildConversationWithCut(true, null, 6, 4);
+        $wireMessages = static::buildWireMessages();
+
+        self::assertTrue($argusAIAgentConversation->addPromptCacheBreakpointsAtPreviousReasoningCut($wireMessages, true));
+
+        self::assertSame(['3'], static::findMarkedTexts($wireMessages, [0, 1, 2, 3]), 'before the oldest cut step: the tool result at 3, not the assistant entry at 2');
+        self::assertSame(['5'], static::findMarkedTexts($wireMessages, [4, 5]));
+    }
+
+    public function testOnTheMessagesApiTheFirstCutMayMarkAnAssistantEntry(): void
+    {
+        $argusAIAgentConversation = static::buildConversationWithCut(true, null, 6, 3);
+        $wireMessages = static::buildWireMessages();
+
+        $argusAIAgentConversation->addPromptCacheBreakpointsAtPreviousReasoningCut($wireMessages, false);
+
+        self::assertSame(['2'], static::findMarkedTexts($wireMessages, [0, 1, 2]));
+    }
+
+    public function testWithAnEarlierCutTheAnchorWinsOverTheOldestCutStep(): void
+    {
+        $argusAIAgentConversation = static::buildConversationWithCut(true, 2, 6, 4);
+        $wireMessages = static::buildWireMessages();
+
+        $argusAIAgentConversation->addPromptCacheBreakpointsAtPreviousReasoningCut($wireMessages, true);
+
+        self::assertSame(['1'], static::findMarkedTexts($wireMessages, [0, 1, 2, 3]), 'the anchor at 2, not the oldest cut step at 4');
+        self::assertSame(['5'], static::findMarkedTexts($wireMessages, [4, 5]));
     }
 
     public function testACallThatKeepsTheCutMarksNothingHere(): void
@@ -62,7 +96,7 @@ class PreviousReasoningCutCacheMarkersTest extends UnitTestCase
         ], $systemContentParts);
     }
 
-    protected static function buildConversationWithCut(bool $movedOnThisCall, ?int $anchorWirePosition, ?int $newCutWirePosition): ArgusAIAgentConversation
+    protected static function buildConversationWithCut(bool $movedOnThisCall, ?int $anchorWirePosition, ?int $newCutWirePosition, ?int $oldestCutStepWirePosition = null): ArgusAIAgentConversation
     {
         /** @var ArgusAIAgentConversation $argusAIAgentConversation */
         $argusAIAgentConversation = self::instantiateWithoutConstructor(ArgusAIAgentConversation::class);
@@ -71,6 +105,7 @@ class PreviousReasoningCutCacheMarkersTest extends UnitTestCase
         $argusAIAgentConversation->lastPreviousReasoningCut = $agentPreviousReasoningCut;
         $argusAIAgentConversation->previousReasoningAnchorCutWirePosition = $anchorWirePosition;
         $argusAIAgentConversation->previousReasoningNewCutWirePosition = $newCutWirePosition;
+        $argusAIAgentConversation->previousReasoningOldestCutStepWirePosition = $oldestCutStepWirePosition;
         $argusAIAgentConversation->stableWireMessageCount = 7;
         return $argusAIAgentConversation;
     }

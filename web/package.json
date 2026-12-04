@@ -94,6 +94,10 @@
       "types": "./dist/types/entries/admin.d.ts",
       "import": "./dist/admin.js"
     },
+    "./admin/chat-widgets": {
+      "types": "./dist/types/entries/admin-chat-widgets.d.ts",
+      "import": "./dist/admin-chat-widgets.js"
+    },
     "./styles.css": "./dist/styles.css",
     "./kit/ComposedViewConversationWidget.md": "./dist/files/kit/ComposedViewConversationWidget.md",
     "./widgets/ClockConversationWidget/ClockConversationWidget.md": "./dist/files/widgets/ClockConversationWidget/ClockConversationWidget.md",
@@ -109,6 +113,8 @@
     "./widgets/MailDraftPreviewConversationWidget/MailDraftPreviewConversationWidget.md": "./dist/files/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewConversationWidget.md",
     "./widgets/ExtendConnectionPermissionConversationWidget/extend-connection-permission.preview-fixtures.json": "./dist/files/widgets/ExtendConnectionPermissionConversationWidget/extend-connection-permission.preview-fixtures.json",
     "./widgets/MailDraftPreviewConversationWidget/mail-draft-preview.preview-fixtures.json": "./dist/files/widgets/MailDraftPreviewConversationWidget/mail-draft-preview.preview-fixtures.json",
+    "./widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.md": "./dist/files/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.md",
+    "./widgets/OwnerStepConfirmationConversationWidget/owner-step-confirmation.preview-fixtures.json": "./dist/files/widgets/OwnerStepConfirmationConversationWidget/owner-step-confirmation.preview-fixtures.json",
     "./widgets/MultiChoiceConversationWidget/MultiChoiceConversationWidget.md": "./dist/files/widgets/MultiChoiceConversationWidget/MultiChoiceConversationWidget.md",
     "./widgets/QuickRepliesConversationWidget/QuickRepliesConversationWidget.md": "./dist/files/widgets/QuickRepliesConversationWidget/QuickRepliesConversationWidget.md",
     "./widgets/SuggestedActions/SuggestedActions.md": "./dist/files/widgets/SuggestedActions/SuggestedActions.md",

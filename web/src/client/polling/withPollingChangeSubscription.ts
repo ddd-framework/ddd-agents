@@ -7,6 +7,7 @@ import type {
   ConversationActivity,
   ConversationAttachmentReference,
   ConversationBackgroundJobStop,
+  ConversationStepConfirmation,
   ConversationChangeSignal,
   ConversationListQueryOptions,
   ConversationMessageSearchHit,
@@ -61,6 +62,9 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
   readonly listSubjectsOfConversations?: (agentSpaceKey: number, options?: ConversationListQueryOptions) => Promise<BoundConversationSubject[]>;
   readonly stopTurn?: (conversationId: number) => Promise<ConversationTurnStop>;
   readonly stopBackgroundJob?: (conversationId: number, backgroundJobId: number) => Promise<ConversationBackgroundJobStop>;
+  readonly getStepConfirmation?: (conversationId: number, stepConfirmationId: number) => Promise<ConversationStepConfirmation>;
+  readonly executeStepConfirmation?: (conversationId: number, stepConfirmationId: number, contentHash: string) => Promise<ConversationStepConfirmation>;
+  readonly discardStepConfirmation?: (conversationId: number, stepConfirmationId: number) => Promise<ConversationStepConfirmation>;
   readonly getTurnTraces?: (conversationId: number, options?: ConversationTurnTracesOptions) => Promise<ConversationTurnTraces>;
   readonly getMessageContextComposition?: (conversationId: number, messageId: number) => Promise<ConversationContextComposition>;
   readonly getFileChangeDiff?: (fileChangeId: number) => Promise<ConversationFileChangeDiff>;
@@ -82,6 +86,24 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
     this.getTurnTraces = binding.getTurnTraces?.bind(binding);
     this.getMessageContextComposition = binding.getMessageContextComposition?.bind(binding);
     this.getFileChangeDiff = binding.getFileChangeDiff?.bind(binding);
+    this.getStepConfirmation = binding.getStepConfirmation?.bind(binding);
+    // A step the owner ran or discarded signals the conversation: the poller reads at once instead of waiting.
+    const executeStepConfirmation = binding.executeStepConfirmation?.bind(binding);
+    if (executeStepConfirmation) {
+      this.executeStepConfirmation = async (conversationId: number, stepConfirmationId: number, contentHash: string): Promise<ConversationStepConfirmation> => {
+        const stepConfirmation = await executeStepConfirmation(conversationId, stepConfirmationId, contentHash);
+        this.polling.notifyLocalActivity(conversationId);
+        return stepConfirmation;
+      };
+    }
+    const discardStepConfirmation = binding.discardStepConfirmation?.bind(binding);
+    if (discardStepConfirmation) {
+      this.discardStepConfirmation = async (conversationId: number, stepConfirmationId: number): Promise<ConversationStepConfirmation> => {
+        const stepConfirmation = await discardStepConfirmation(conversationId, stepConfirmationId);
+        this.polling.notifyLocalActivity(conversationId);
+        return stepConfirmation;
+      };
+    }
     // A stop the server accepted ends the turn: the poller reads at once instead of waiting for its interval.
     const stopTurn = binding.stopTurn?.bind(binding);
     if (stopTurn) {

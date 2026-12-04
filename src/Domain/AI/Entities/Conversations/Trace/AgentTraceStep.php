@@ -335,6 +335,9 @@ class AgentTraceStep extends ValueObject
     /** @var bool Whether the call was refused finally: the same arguments are refused again */
     public bool $wasRefusedAsFinal = false;
 
+    /** @var bool Whether the call was refused temporarily: nothing ran, the same call can run later */
+    public bool $wasRefusedTemporarily = false;
+
     /** @var bool Whether the call is a `call_tool` call that named no tool */
     public bool $isCallToolWithoutToolName = false;
 

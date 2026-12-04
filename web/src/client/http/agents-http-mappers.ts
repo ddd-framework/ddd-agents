@@ -12,6 +12,9 @@ import {
   type ConversationActivityElement,
   type ConversationBackgroundJob,
   type ConversationBackgroundJobStop,
+  CONVERSATION_STEP_CONFIRMATION_STATUSES,
+  type ConversationStepConfirmation,
+  type ConversationStepConfirmationLine,
   type ConversationMessageAuthorType,
   type ConversationMessageRole,
   type ConversationMessageSearchHit,
@@ -28,6 +31,9 @@ import type {
   WireActivityLine,
   WireBackgroundJob,
   WireBackgroundJobStopResponse,
+  WireOwnerConsentLine,
+  WireStepConfirmation,
+  WireStepConfirmationResponse,
   WireBoundConversationSubject,
   WireClientContext,
   WireClientContextRouteParameter,
@@ -251,6 +257,39 @@ export const mapWireBackgroundJobStop = (response: WireBackgroundJobStopResponse
   return {
     isStopped: wireStop.isStopped === true,
     state: readVocabularyValue(CONVERSATION_BACKGROUND_JOB_STATES, wireStop.state),
+  };
+};
+
+/** A line of a step as a text key; null without a template (a free line). Values other than text and numbers are dropped. */
+const mapWireOwnerConsentLine = (wireLine: WireOwnerConsentLine | null | undefined): ConversationStepConfirmationLine | null => {
+  if (wireLine === null || typeof wireLine !== "object" || typeof wireLine.template !== "string" || wireLine.template === "") return null;
+  const replacements: Record<string, string> = {};
+  const wireReplacements = wireLine.replacements;
+  if (wireReplacements !== null && typeof wireReplacements === "object" && !Array.isArray(wireReplacements)) {
+    for (const [name, value] of Object.entries(wireReplacements)) {
+      if (typeof value === "string" || typeof value === "number") replacements[name] = String(value);
+    }
+  }
+  return { template: wireLine.template, replacements };
+};
+
+/** A stored step that waits for the owner's click (`AIConversationStepConfirmationGetResponseDto`); null without a step id. */
+export const mapWireStepConfirmation = (response: WireStepConfirmationResponse | null | undefined): ConversationStepConfirmation | null => {
+  const wireStep: WireStepConfirmation | null | undefined = response !== null && typeof response === "object" ? response.agentStepConfirmation : null;
+  const id = wireStep ? readNumberOrNull(wireStep.id) : null;
+  if (!wireStep || id === null) return null;
+  return {
+    id,
+    toolName: readStringOrNull(wireStep.toolName),
+    contentHash: readStringOrNull(wireStep.contentHash),
+    targetLine: readStringOrNull(wireStep.targetLine) ?? "",
+    consequenceLine: readStringOrNull(wireStep.consequenceLine) ?? "",
+    targetText: mapWireOwnerConsentLine(wireStep.targetText),
+    consequenceText: mapWireOwnerConsentLine(wireStep.consequenceText),
+    status: readVocabularyValue(CONVERSATION_STEP_CONFIRMATION_STATUSES, wireStep.status),
+    expiresAt: readStringOrNull(wireStep.expiresAt),
+    answeredAt: readStringOrNull(wireStep.answeredAt),
+    resultExcerpt: readStringOrNull(wireStep.resultExcerpt),
   };
 };
 

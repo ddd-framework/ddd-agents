@@ -71,6 +71,7 @@ class AgentPlanDynamicsDecisionTest extends UnitTestCase
         $directive = (string)$decision->toDirectiveText();
         self::assertStringContainsString('do what it asks — every call it needs —, then answer', $directive);
         self::assertStringNotContainsString('the one thing', $directive);
+        self::assertStringContainsString('one action with its check, a few short calls of the same kind, a preference, a follow-up or one deliverable', $directive);
     }
 
     public function testAPlanCreatingDirectiveNamesTheDropOfAStandingPlansItems(): void
@@ -80,8 +81,8 @@ class AgentPlanDynamicsDecisionTest extends UnitTestCase
         $decision->band = AgentPlanDynamicsDecision::BAND_REQUIRED;
         self::assertSame(
             '[SIGNAL:plan] This request needs a working plan: several separately accountable changes or deliverables, or work that must survive a pause.'
-                . ' Create it with update_task_plan as your FIRST call (one item per part the owner named; each separate result inside a part — a variant, a sub-step that produces something of its own — as a subtask of it; never an item or a subtask for loading a skill or any other preparatory call), then work the items; tick each once its result is in your context,'
-                . ' with the call for the next item or with your answer; an item whose result is text in your answer is created with "inAnswer": true and is never ticked by you. A plan from an earlier task still stands: in that same update_task_plan call drop each of its items by its key'
+                . ' Create it with update_task_plan as your FIRST call (one item per part the owner named; each separate result inside a part — a variant, a sub-step that produces something of its own — as a subtask of it; never an item or a subtask for loading a skill or any other preparatory call), then work the items; tick each once its result is in your context'
+                . ' — every tick you owe in ONE call with the call for the next item, at the end of the plan one call before your answer; an item whose result is text in your answer is created with "inAnswer": true and is never ticked by you. A plan from an earlier task still stands: in that same update_task_plan call drop each of its items by its key'
                 . ' (for item 3: {"key": "3", "remove": true}) and add the new items.',
             $decision->toDirectiveText(0, '3')
         );
@@ -246,6 +247,12 @@ class AgentPlanDynamicsDecisionTest extends UnitTestCase
         self::assertStringContainsString('however many look-ups it takes', $question['criteria']['false'], 'the traps live in the false branch');
         self::assertStringContainsString('one action together with its check', $question['criteria']['false']);
         self::assertStringContainsString('ONE deliverable even when it has several sections', $question['criteria']['false']);
+        // a few ready-made calls of the same kind are no plan, numbered or not; a list earns one only by its kind or steps
+        self::assertStringContainsString('a handful of small actions of the SAME kind that are each ONE call with arguments the owner already gave', $question['criteria']['false']);
+        self::assertStringContainsString('("start these three commands", "rename these four files") — also when the owner numbers them', $question['criteria']['false']);
+        self::assertStringContainsString('gives an explicit list of tasks that differ in kind or each need several steps', $question['criteria']['true']);
+        self::assertStringNotContainsString('numbered or bulleted list', $question['criteria']['true']);
+        self::assertStringContainsString('"set the attribute, add the service and tell me what is missing"', $question['criteria']['true']);
 
         // the folded request carries the plan site only when requested, with its own state keys
         $request = new ArgusAgentTurnStartDecision();

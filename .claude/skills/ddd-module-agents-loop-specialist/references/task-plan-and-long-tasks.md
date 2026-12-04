@@ -9,7 +9,10 @@ Contents: 1. One runtime, no task mode · 2. The plan and where it lives · 3. K
 ## 1. One runtime, no task mode
 
 There is no "long-running conversation" type. A normal turn becomes a long task the moment the model writes a task
-plan (the adoption trigger is in the base prompt: more than one thing → the plan first), or a purpose seeds one. The
+plan (the adoption trigger is in the base prompt: more than one thing → the plan first, except a few short calls of
+one kind the owner spelled out, made right away: `ArgusAIAgentConversation::buildTaskPlanTriggerText()`, the
+turn-start decision criteria, the `direct` directive and the `update_task_plan` description say the same), or a
+purpose seeds one. The
 behaviour follows from data on the conversation: the plan, the run settings and the initiator type. Purposes and the
 plans they seed: `ddd-module-agents-skills-and-purposes-specialist`. A single call that outlasts the turn (a long
 command, a download, a tool with `MCPToolRunsAsBackgroundJob`) or a later look inside the same conversation (`wake_me`)
@@ -155,6 +158,13 @@ accepted (`TaskPlanItems::getItemNumberPathsTickableAfterToolCall()`). The note 
 the re-sweep — a note written before it asked for ticks of items the platform closed a moment later. A call the loop
 answered without running it (a refused repeat, a read answered from an earlier result) carries no note.
 
+**The plan note after a call refused for now.** A failed call with `ToolCall::isRefusedTemporarily()` (a call refused for now: `ddd-module-agents-tools-specialist`
+› results-and-their-size.md, Failures and refusals) gets, while an open plan exists, one of two fixed
+notes (`AIConversationTaskPlanRecordService::appendPlanNoteToTemporarilyRefusedToolCall()`,
+`TaskPlan::buildNoteAfterTemporarilyRefusedToolCall()`): `NOTE_AFTER_TEMPORARY_REFUSAL_WHILE_WORK_WAKES` while work that
+wakes the conversation runs (do not retry now, the end wakes you), else `NOTE_AFTER_TEMPORARY_REFUSAL`. Written by
+`AgentCompletedToolCallFollowUpsService` before the row is persisted.
+
 ## 6. Openness and the item states
 
 `TaskPlanItem::STATUS_OPEN`, `STATUS_DONE`, `STATUS_BLOCKED`, `STATUS_NOT_APPLICABLE`; a `statusNote` says what was
@@ -179,8 +189,10 @@ the blocker's note, and `countItemsByStatus()` counts it blocked — never ✓. 
 ## 7. What the model reads
 
 Each call carries the plan as a tail entry (`TaskPlan::toTailHintText()`): a header with the one tick rule set
-(`TaskPlan::buildTickRules()` — also the tool description and the maintenance rules; its last sentence puts a stop the
-owner ordered before the open items), then one compact line per item
+(`TaskPlan::buildTickRules()` — also the tool description; its first sentence says when a tick is due: once the
+result is in the context, every tick owed in ONE call with the call for the next item, at the end of the plan one call
+before the answer; its last sentence puts a stop the owner ordered before the open items; the maintenance text of the
+creation result, `buildPlanMaintenanceText()`, carries no tick rules), then one compact line per item
 (key, status, title; the full text only for the `← next` item; finished subtrees collapsed). Because it is re-derived
 from the column, it survives tool-result clearing, compaction and a worker hand-over. Placement in the model input:
 `ddd-module-agents-context-specialist`.
@@ -222,6 +234,22 @@ model ticks, the ones the record closes and the ones whose result is text in the
 now; an answer without a question to the owner closes them, one ending with `askOwner` only with a done tick of each in the same turn — `TaskPlanItems::getOwedOpenAnswerTextItemTitleLines()`); it names the owner's stop too (stop, wait or not now: no item is worked,
 the answer is repeated and names what stays open), as the tick rules do. A plan-less turn is never bounced, nor is the opener of a kickoff the owner
 has not answered yet (`AIConversationMessages::isKickoffBeforeTheOwnerSpoke()`). The site and its other bounces: [stall-and-final-text](stall-and-final-text.md).
+
+**Work that wakes the conversation.** While a sub-agent, a background job or a timer of the conversation is unfinished
+(`$workThatWakesTheConversationIsUnfinished`), the rule never bounces and the turn-closing question is not asked: the
+end of that work wakes the conversation and the rule applies again then. `AgentFinalTextAcceptanceService` reads the
+state fresh only when the rule would bounce without it
+(`AgentWakingWorkService::hasUnfinishedWorkThatWakesWithinItsDeadlineWithoutThrowing()`: a job still running past its
+deadline plus the reaper's grace `overdueCheckGraceSeconds` no longer counts; a read error → issues log, trace, false)
+and traces `turn.checkedStop.deferredToWake`. A stretch that the end of background work opened
+(`AIConversationTurnMessages::isOpenedByBackgroundWorkEndsOnly()`) counts like a work signal, so the plan of an earlier
+owner turn is checked there although nothing touched it in this turn. The bounce budget counts per stretch: a stretch ends at an accepted answer or
+a finished `wait_for_sub_agents` (`AIConversationTurnMessages::findTurnEndPositions()`) or a `TURN_CONTINUATION`, so the
+turn a job end opens starts with a fresh budget. The bounce text opens with a lead for background work (tick what its
+notifications or an earlier `delegate` result completed, do not run it again, continue), groups the ticks under
+"Items you tick" with one example per status, and names the tools the platform refused for now in this stretch
+(`AIConversationTurnMessages::getToolNamesOfStandingTemporaryRefusals()`: a refusal stands until a later COMPLETED call
+of the same identity or an end of background work): do not repeat, mark the item blocked and retryable.
 
 Plan tools are exempt from the repeat guard, so two brakes keep a re-tick loop finite:
 `AIConversationAgentService::MAX_CONSECUTIVE_REJECTED_PLAN_TICKS` and `MAX_REJECTED_PLAN_TICKS_PER_TURN` hold the plan

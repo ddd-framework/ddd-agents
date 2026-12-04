@@ -146,11 +146,55 @@ values). Inputs change local state only; nothing is sent before the submit.
 `ComposedViewNodeSchema::build()` is the one schema: node types with props, slots, sourcing and state rules, budgets,
 categories, size classes, action types, binding kinds, finding codes, embeddable widgets, all widget types, data
 sources and entity types. `ComposedViewNodeSchema::buildJson()` renders the committed file the frontend types, the
-frontend reader and the parity tests read. The package command
-`app:agent:export-composed-view-node-schema` (`ComposedViewNodeSchemaExportCommand`) writes it — the module's own file
-`ComposedViewNodeSchemaFilePaths::MODULE_SCHEMA_FILE_RELATIVE_PATH` and, through the override point
-`getSchemaFilePaths()`, an application's part (`ComposedViewNodeSchemaParts` splits the two) — and fails in its check
-mode when a committed file differs.
+frontend reader and the parity tests read.
+
+`ComposedViewNodeSchemaParts` splits it into one file per side, by the package that declares each type: the class that
+declares the type first (the most distant parent below `DDD\` with the same type name) lies below a prefix an installed
+module owns (`DDDModule::getOwnedNamespaces()`, the longest prefix wins; the modules come from
+`DDDModules::getModuleClasses()`).
+
+| File | Holds | Built by | Written by |
+|---|---|---|---|
+| this package's `ComposedViewNodeSchemaFilePaths::MODULE_SCHEMA_FILE_RELATIVE_PATH` | the whole schema with the types `AgentsModule` owns | `buildModuleSchema()` | the package's test `ComposedNodeSchemaTest` with `REGENERATE_COMPOSED_NODE_SCHEMA=1` |
+| a sister package's `ComposedViewNodeSchemaFilePaths::PACKAGE_SCHEMA_PART_FILE_RELATIVE_PATH` (`web/src/composed-node-schema-part.json` below its root) | only the type sections (`version`, `generatedBy`, `nodeTypes`, `embeddableWidgets`, `widgetTypes`, `dataSources`, `entityTypes`) of the types its module owns | `buildPackageSchemaPart($moduleClass)` | the sister's own test, a subclass of `DDD\Testing\Agents\ComposedView\ComposedNodeSchemaTestCase`, with `REGENERATE_COMPOSED_NODE_SCHEMA=1` |
+| the application's part (path from the override point `getSchemaFilePaths()`) | the types of classes outside `DDD\`, plus `replacedPackageWidgets` | `buildApplicationSchemaPart()` | `app:agent:export-composed-view-node-schema` |
+
+**The rule for unowned framework classes** (`ComposedViewNodeSchemaParts::OWNER_OF_UNOWNED_FRAMEWORK_TYPES`): a type
+declared by a class below `DDD\` that no installed module owns (Core's base types, or a module that declares no owned
+namespaces) belongs to ddd-agents, the owner of the schema's base types, and lands in the module's schema.
+
+**A sister package that declares widget types or nodes** (today the cloud drive package with `DriveFolder` and
+`DriveLocation`) declares its owned namespaces, commits its part and runs one test:
+
+```php
+class ComposedNodeSchemaTest extends \DDD\Testing\Agents\ComposedView\ComposedNodeSchemaTestCase
+{
+    protected function getModuleClass(): string { return \DDD\Modules\CloudDrive\CloudDriveModule::class; }
+    // only when the suite's kernel does not register the package as a module of DDD\ (no kernel, a stub container):
+    protected function findSourceRoots(): ?\DDD\Domain\AI\Entities\Discovery\AgentSourceRoots { return $this->buildPackageSourceRoots(); }
+}
+```
+
+It fails on any difference and names the way to rewrite: `REGENERATE_COMPOSED_NODE_SCHEMA=1` and the test (reported as
+skipped after writing). The package registers the part in its frontend through the npm package of ddd-agents, so the
+reader keeps its widgets inside a `ComposedView` (a `Widget` node of its type is lifted, not dropped as unknown):
+
+```ts
+import { registerComposedNodeSchemaPart } from "@mgamadeus/ddd-agents/renderer";
+import composedNodeSchemaPart from "../composed-node-schema-part.json";
+
+registerComposedNodeSchemaPart(composedNodeSchemaPart); // in the package's own register function, before the first chat
+```
+
+`getComposedNodeSchema()` merges the module's schema, every registered part (`ComposedNodeSchemaPackagePart`, the
+application part's shape without `replacedPackageWidgets`) and the application's part last; registering the same part
+again changes nothing, and the merged schema is rebuilt when a new part arrives.
+
+**In a host,** `app:agent:export-composed-view-node-schema` writes the application's part (or compares it with
+`--check`) and compares, never writes, the package files: this package's schema, and the part of every installed module
+other than `AgentsModule` whose classes declare at least one type ("<path> of <package> matches the registered
+classes."). A missing or differing part fails the run with the package's Composer name and the note to report it to
+that package's maintainer; a module without types needs no part.
 
 ## What the model is taught
 

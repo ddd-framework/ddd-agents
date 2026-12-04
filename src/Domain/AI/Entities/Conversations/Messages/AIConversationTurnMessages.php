@@ -955,19 +955,27 @@ class AIConversationTurnMessages extends ValueObject
 
     /**
      * How many CHECKED-STOP bounce signals ({@see AIConversationMessage::SIGNAL_SOURCE_TASK_PLAN_OPEN_BOUNCE})
-     * the CURRENT CHUNK already carries — the bounce-cap's derivation: bounces since the last
-     * {@see AIConversationMessage::SIGNAL_SOURCE_TURN_CONTINUATION} yield within the current turn (or since the
-     * turn's initiator when no yield happened). PER-CHUNK, not per-turn (a model stopped
+     * the CURRENT CHUNK of the current STRETCH already carries — the bounce-cap's derivation: bounces since the last
+     * {@see AIConversationMessage::SIGNAL_SOURCE_TURN_CONTINUATION} yield and since the last turn end within the current
+     * turn (or since the turn's initiator when neither happened). PER-CHUNK, not per-turn (a model stopped
      * prematurely a second time ~14 steps after an accepted per-TURN bounce — one bounce per turn is too weak for
-     * multi-chunk runs); still hard-bounded (≤ 1 bounce per chunk, chunk count bounded by `maxStepsPerTurn`), and
-     * deliberately NOT countTrailingConsecutiveNudges, whose trailing run every bounced final text would reset.
-     * Chunk scope survives a crash/resume: bounce and yield signals are persisted messages, so the derivation
-     * reconstructs identically.
+     * multi-chunk runs); PER-STRETCH because the end of background work opens a new stretch inside the same owner turn
+     * (a notification is no turn initiator): the stretch ends at an accepted final text or a completed
+     * `wait_for_sub_agents` ({@see findTurnEndPositions()}), so a bounce of an earlier stretch never uses up the check of
+     * the stretch the next job end opens. Still hard-bounded (≤ 1 bounce per chunk and stretch; chunks are bounded by
+     * `maxStepsPerTurn`, stretches by the work that wakes), and deliberately NOT countTrailingConsecutiveNudges, whose
+     * trailing run every bounced final text would reset. Chunk and stretch scope survive a crash/resume: bounce, yield
+     * and turn-end rows are persisted messages, so the derivation reconstructs identically.
      */
     public function countTaskPlanOpenBouncesInCurrentChunk(): int
     {
         $bounceCount = 0;
-        foreach ($this->rows as $message) {
+        $turnEndPositions = $this->findTurnEndPositions();
+        foreach (array_values($this->rows) as $position => $message) {
+            if (isset($turnEndPositions[$position])) {
+                $bounceCount = 0; // a stretch ended — the next one has its own check
+                continue;
+            }
             if (($message->messageType ?? null) !== AIConversationMessage::MESSAGE_SIGNAL) {
                 continue;
             }
@@ -979,6 +987,39 @@ class AIConversationTurnMessages extends ValueObject
             }
         }
         return $bounceCount;
+    }
+
+    /**
+     * The tool names of the TEMPORARY refusals that still stand in the newest stretch of this turn (since the newest turn
+     * end, {@see findTurnEndPositions()}): calls the platform refused for now ({@see ToolCall::isRefusedTemporarily()})
+     * with no later COMPLETED call of the same identity ({@see ToolCall::getNormalizedIdentityKey()}) and no later end of
+     * background work ({@see AIConversationMessage::getBackgroundWorkEndRole()}: the end freed what refused the call, and
+     * the plan note said "do the item then"). A refusal of an earlier stretch is stale for the same reason. Each name
+     * once, in the order of the refusals. Pure.
+     *
+     * @return string[]
+     */
+    public function getToolNamesOfStandingTemporaryRefusals(): array
+    {
+        $standingToolNamesByIdentityKey = [];
+        $turnEndPositions = $this->findTurnEndPositions();
+        foreach (array_values($this->rows) as $position => $message) {
+            if (isset($turnEndPositions[$position]) || $message->getBackgroundWorkEndRole() !== null) {
+                $standingToolNamesByIdentityKey = [];
+                continue;
+            }
+            $toolCall = isset($message->toolCall) ? $message->toolCall : null;
+            if (($message->messageType ?? null) !== AIConversationMessage::MESSAGE_TOOL_CALL || $toolCall === null || ($toolCall->name ?? '') === '') {
+                continue;
+            }
+            $identityKey = $toolCall->getNormalizedIdentityKey();
+            if ($toolCall->isRefusedTemporarily()) {
+                $standingToolNamesByIdentityKey[$identityKey] = (string)$toolCall->name;
+            } elseif (($toolCall->status ?? null) === AIConversationMessage::STATUS_COMPLETED) {
+                unset($standingToolNamesByIdentityKey[$identityKey]);
+            }
+        }
+        return array_values(array_unique(array_values($standingToolNamesByIdentityKey)));
     }
 
     /**

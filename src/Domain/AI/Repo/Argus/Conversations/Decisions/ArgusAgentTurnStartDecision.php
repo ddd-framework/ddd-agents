@@ -592,8 +592,9 @@ class ArgusAgentTurnStartDecision extends ValueObject
      * The plan-dynamics question, built to the question-design rules: ONE judgment —
      * does fulfilling the owner's message require a WORKING PLAN — with the true branch as the situations where a
      * plan earns its keep (several separately accountable, tool-backed changes or deliverables; work that must
-     * survive a pause, a delegation or a later run; an explicit task list; a batch over many records) and the false
-     * branch enumerating the corpus traps (a question answered by look-ups, one action plus its check, a preference
+     * survive a pause, a delegation or a later run; an explicit list of tasks that differ in kind or each need several
+     * steps; a batch over many records) and the false branch enumerating the corpus traps (a question answered by
+     * look-ups, one action plus its check, a few small calls of the same kind the owner spelled out, a preference
      * or rule, a steering follow-up on running work, one deliverable with several sections, an interview step, a
      * report on finished work). The bands are resolved in PHP, never asked. Pure and public for the unit test.
      *
@@ -612,12 +613,15 @@ class ArgusAgentTurnStartDecision extends ValueObject
                 'criteria' => [
                     'true' => 'the owner asks for SEVERAL separate changes, publications or deliverables that are each made by their own '
                         . 'action and each reported on their own ("set the attribute, add the service and tell me what is missing"; '
-                        . '"write and publish three posts"; "fix every broken listing"); gives an explicit numbered or bulleted list of '
-                        . 'tasks; asks the assistant to work through many records one by one (every unanswered review, every keyword, '
+                        . '"write and publish three posts"; "fix every broken listing"); gives an explicit list of tasks that differ in '
+                        . 'kind or each need several steps; asks the assistant to work through many records one by one (every unanswered review, every keyword, '
                         . 'every directory); asks for work that must continue without them, over a pause, or as a scheduled job; or '
                         . 'asks for a whole programme (a full audit with an action plan across several areas that then gets executed)',
                     'false' => 'a question, however many look-ups it takes ("how do my rankings compare?", "what do my reviews say?"); '
-                        . 'one action together with its check or confirmation ("add the service and check it is there"); a preference, '
+                        . 'one action together with its check or confirmation ("add the service and check it is there"); a handful of '
+                        . 'small actions of the SAME kind that are each ONE call with arguments the owner already gave, made right away '
+                        . 'one after the other and reported together ("start these three commands", "rename these four files") — also '
+                        . 'when the owner numbers them; a preference, '
                         . 'a rule or a way of being addressed ("call me X", "show rankings weekly"); a follow-up that steers work already '
                         . 'under way ("yes", "both", "the second one", "same for the other page"); ONE deliverable even when it has several '
                         . 'sections (four paragraphs, five headlines, one report); an interview step that gathers information first; a '

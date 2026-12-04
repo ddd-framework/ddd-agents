@@ -229,6 +229,30 @@ describe("mapWireTurnTraces", () => {
     expect(turn.totals).toMatchObject({ durationMs: 5, costInUsd: 1.5, effort: "high", stepCount: 2, commandCount: 1, fileCount: 2, linesAdded: 0, cachePercent: null });
   });
 
+  test("reads the model call count and takes the context from the turn's last model call", () => {
+    const turn = mapWireTurnTrace({
+      turnNumber: 2,
+      modelCallCount: 3,
+      inputTokens: 70000,
+      outputTokens: 900,
+      steps: [
+        { kind: "MODEL_CALL", modelCall: { inputTokens: 21000, outputTokens: 300 } },
+        { kind: "TOOL_CALL", toolName: "readFile" },
+        { kind: "MODEL_CALL", modelCall: { inputTokens: 23500, outputTokens: 300 } },
+        { kind: "TOOL_CALL", toolName: "editFile" },
+        { kind: "MODEL_CALL", modelCall: { inputTokens: 25500, outputTokens: 300 } },
+        { kind: "TOOL_CALL", toolName: "runCommand" },
+      ],
+    });
+    expect(turn.totals).toMatchObject({ modelCallCount: 3, newestModelCallInputTokens: 25500, inputTokens: 70000 });
+  });
+
+  test("leaves the context null without a model call step and the count null when the server sends none", () => {
+    const turn = mapWireTurnTrace({ turnNumber: 2, inputTokens: 500, steps: [{ kind: "TOOL_CALL", toolName: "readFile" }, { kind: "MODEL_CALL" }] });
+    expect(turn.totals.modelCallCount).toBeNull();
+    expect(turn.totals.newestModelCallInputTokens).toBeNull();
+  });
+
   test("leaves a step that is no object or names no kind out", () => {
     expect(mapWireTraceStep(null as never, 0)).toBeNull();
     expect(mapWireTraceStep({}, 0)).toBeNull();

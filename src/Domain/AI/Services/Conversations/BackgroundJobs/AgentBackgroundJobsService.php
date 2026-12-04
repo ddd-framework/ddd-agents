@@ -896,6 +896,32 @@ class AgentBackgroundJobsService extends EntitiesService
     }
 
     /**
+     * {@see hasUnreportedResumingJobOfRootConversation()} for the checked stop, which waits for such a job: a job still
+     * RUNNING past its deadline plus the reaper's grace (`overdueCheckGraceSeconds`) does not count — the reaper would
+     * have ended it, so a stalled reaper or worker holds the check back no longer than that
+     * ({@see AgentBackgroundJob::isRunningPastItsDeadline()}).
+     *
+     * @throws Throwable
+     */
+    public function hasUnreportedResumingJobWithinItsDeadlineOfRootConversation(AIConversation $rootConversation): bool
+    {
+        if (!isset($rootConversation->id)) {
+            return false;
+        }
+        return $this->getConnection()->fetchOne(
+            'SELECT `id` FROM `' . $this->getTableName() . '` WHERE `rootConversationId` = :rootConversationId'
+            . ' AND `reportedAt` IS NULL AND `delivery` = :resume'
+            . ' AND (`state` <> :running OR `deadlineAt` >= :stalledBefore) LIMIT 1',
+            [
+                'rootConversationId' => (int)$rootConversation->id,
+                'resume' => AgentBackgroundJob::DELIVERY_RESUME,
+                'running' => AgentBackgroundJob::STATE_RUNNING,
+                'stalledBefore' => $this->formatMoment($this->createMomentAfter($this->createNow(), -$this->getOverdueCheckGraceSeconds())),
+            ]
+        ) !== false;
+    }
+
+    /**
      * The state note of the model input (tail entry `BACKGROUND_WORK`): `Running in the background: #12 «…» (95 s), …`;
      * null without an unreported job. A conversation without a job history reads nothing beyond its memo
      * ({@see AIConversation::hasBackgroundJobHistory()}).

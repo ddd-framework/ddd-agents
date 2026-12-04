@@ -30,6 +30,7 @@ const ENTRIES = {
   voice: "entries/voice.ts",
   "voice-admin": "entries/voice-admin.ts",
   admin: "entries/admin.ts",
+  "admin-chat-widgets": "entries/admin-chat-widgets.ts",
 };
 
 /**

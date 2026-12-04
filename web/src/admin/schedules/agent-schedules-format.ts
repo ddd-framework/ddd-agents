@@ -1,11 +1,12 @@
 import { m } from "@mgamadeus/ddd-admin-ui/i18n";
 import { defineStatusMap } from "@mgamadeus/ddd-admin-ui/logic";
 import { Archive, Ban, CircleCheck, CirclePause, CirclePlay, CircleX, Hourglass, Loader, TimerOff, Users } from "lucide-react";
-import type { AgentScheduleListItem, AgentScheduleStatus, AgentScheduleUpdateArg } from "./agent-schedules-types";
+import type { AgentScheduleApproveResponse, AgentScheduleListItem, AgentScheduleStatus, AgentScheduleUpdateArg } from "./agent-schedules-types";
 
 /** Where a schedule stands (`AIConversationScheduleStatus`). */
 export const AGENT_SCHEDULE_STATUS = defineStatusMap<AgentScheduleStatus>(
   {
+    PENDING_APPROVAL: { label: m("Waiting for approval", { context: "agent-schedule-status" }), tone: "warning", icon: Hourglass, description: m("Never fires before its owner approves its order", { context: "agent-schedule-status" }) },
     ACTIVE: { label: m("Active", { context: "agent-schedule-status" }), tone: "success", icon: CirclePlay, description: m("Fires on its occurrences", { context: "agent-schedule-status" }) },
     PAUSED: { label: m("Paused", { context: "agent-schedule-status" }), tone: "warning", icon: CirclePause, description: m("Stopped for now, keeps its state", { context: "agent-schedule-status" }) },
     EXPIRED: { label: m("Expired", { context: "agent-schedule-status" }), tone: "neutral", icon: TimerOff, description: m("Ran past its end or its run limit", { context: "agent-schedule-status" }) },
@@ -78,3 +79,46 @@ export const buildAgentScheduleUpdate = (scheduleId: number, initial: AgentSched
 
 /** The longest title the update route takes. */
 export const AGENT_SCHEDULE_TITLE_MAX_LENGTH = 60;
+
+/** A UTC moment of the backend (`Y-m-d H:i:s`) as date and time in `timeZone` for `locale`; `""` when unreadable. */
+export const formatScheduleMoment = (utcDateTime: string | null | undefined, timeZone: string, locale: string): string => {
+  if (typeof utcDateTime !== "string" || utcDateTime.trim() === "") return "";
+  const date = new Date(`${utcDateTime.trim().replace(" ", "T").slice(0, 19)}Z`);
+  if (Number.isNaN(date.getTime())) return "";
+  try {
+    return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone }).format(date);
+  } catch {
+    // an unknown time zone or locale: the moment in UTC, as stored
+    return `${utcDateTime.trim().slice(0, 16)} UTC`;
+  }
+};
+
+/**
+ * What an approval answered: in force, refused because the draft changed since it was shown, or refused otherwise
+ * (`refusalReason` the server's code, `NO_DRAFT` or `STATUS`; `refusalText` its English words, data for a log).
+ */
+export type AgentScheduleApprovalOutcome =
+  | { kind: "approved" }
+  | { kind: "draftChanged" }
+  | { kind: "refused"; refusalReason: string | null; refusalText: string | null };
+
+export const readAgentScheduleApprovalOutcome = (answer: AgentScheduleApproveResponse): AgentScheduleApprovalOutcome => {
+  if (answer.approved === true) return { kind: "approved" };
+  if (answer.refusalReason === "DRAFT_CHANGED") return { kind: "draftChanged" };
+  return {
+    kind: "refused",
+    refusalReason: typeof answer.refusalReason === "string" && answer.refusalReason !== "" ? answer.refusalReason : null,
+    refusalText: typeof answer.refusalText === "string" && answer.refusalText !== "" ? answer.refusalText : null,
+  };
+};
+
+/**
+ * Whether the draft the screen shows (its pinned hash) is no longer the stored one: only while a NEWER draft waits.
+ * After the approval no draft waits (the order is in force), which is no change to show.
+ */
+export const isShownScheduleDraftStale = (shownDraftHash: string | null | undefined, storedDraftHash: string | null | undefined): boolean =>
+  typeof shownDraftHash === "string" &&
+  shownDraftHash !== "" &&
+  typeof storedDraftHash === "string" &&
+  storedDraftHash !== "" &&
+  shownDraftHash !== storedDraftHash;

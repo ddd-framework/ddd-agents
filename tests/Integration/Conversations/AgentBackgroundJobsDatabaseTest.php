@@ -258,6 +258,20 @@ class AgentBackgroundJobsDatabaseTest extends DelegationTreeDatabaseTestCase
         self::assertSame(AgentBackgroundJob::STATE_RUNNING, $this->agentBackgroundJobsService->findJobWithoutCache((int)$dueJob->id)->state);
     }
 
+    public function testTheCheckedStopsReadLeavesOutAJobRunningPastItsDeadlineAndTheGrace(): void
+    {
+        $graceSeconds = $this->agentBackgroundJobsService->getOverdueCheckGraceSeconds();
+        $stalledJob = $this->insertRunningJob(['deadlineAt' => $this->formatMomentSecondsAgo($graceSeconds + 30)]);
+        $rootConversation = $this->buildConversation(self::PARENT_CONVERSATION_ID);
+
+        self::assertFalse($this->agentBackgroundJobsService->hasUnreportedResumingJobWithinItsDeadlineOfRootConversation($rootConversation), 'stalled past the deadline and the grace');
+        self::assertTrue($this->agentBackgroundJobsService->hasUnreportedResumingJobOfRootConversation($rootConversation), 'the shared read keeps it until it is reported');
+
+        $this->insertRunningJob(['deadlineAt' => $this->formatMomentSecondsAgo($graceSeconds - 30)]);
+        self::assertTrue($this->agentBackgroundJobsService->hasUnreportedResumingJobWithinItsDeadlineOfRootConversation($rootConversation), 'within the grace');
+        self::assertNotNull($stalledJob->id);
+    }
+
     public function testTheTableIsReadByItsAccountAndNothingIsCreatedWithTheRightsOn(): void
     {
         $ownJob = $this->insertRunningJob();

@@ -130,7 +130,7 @@ export const applyAgentInspectDebugSwitches = <TStep extends AgentInspectStep>(
 export const applyAgentInspectDebugSwitchesToTotals = <TTotals extends TraceTurnTotals>(totals: TTotals, switches: AgentInspectDebugSwitches): TTotals => {
   let shownTotals: TTotals = totals;
   if (!switches.tokensAndCosts) {
-    shownTotals = { ...shownTotals, inputTokens: null, outputTokens: null, cachedInputTokens: null, cachePercent: null, costInUsd: null };
+    shownTotals = { ...shownTotals, inputTokens: null, outputTokens: null, cachedInputTokens: null, cachePercent: null, costInUsd: null, newestModelCallInputTokens: null };
   }
   if (!switches.times) shownTotals = { ...shownTotals, durationMs: null };
   if (!switches.modelAndEffort) shownTotals = { ...shownTotals, modelName: null, effort: null };

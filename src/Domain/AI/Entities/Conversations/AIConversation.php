@@ -4030,6 +4030,31 @@ class AIConversation extends Entity
     }
 
     /**
+     * What came of this conversation's newest answer, over the loaded messages: the stored summary's outcome when the
+     * summary covers that answer ({@see AIConversationSummary::$coveredUpToMessageIndex} at or above its index), else
+     * the answer's text. The summary is refreshed after a turn — on the worker path asynchronously — so right after
+     * a later turn answered, the stored one still describes an earlier turn (a run that rested on a background job and
+     * was woken). With no answer among the loaded messages: the summary's outcome. Null when neither exists. Never
+     * generates a summary ({@see getSummaryWithoutGenerating()}).
+     */
+    public function findOutcomeTextOfTheNewestAnswer(): ?string
+    {
+        $storedSummary = $this->getSummaryWithoutGenerating();
+        $summaryOutcome = trim((string)($storedSummary?->outcome ?? '')) !== '' ? $storedSummary->outcome : null;
+        $newestAnswerRow = ($this->messages ?? null)?->getNewestAssistantAuthoredTextRow();
+        if ($newestAnswerRow === null) {
+            return $summaryOutcome;
+        }
+        $newestAnswerMessageIndex = $newestAnswerRow->indexInConversation ?? null;
+        if ($summaryOutcome !== null && $newestAnswerMessageIndex !== null
+            && ($storedSummary->coveredUpToMessageIndex ?? -1) >= $newestAnswerMessageIndex
+        ) {
+            return $summaryOutcome;
+        }
+        return $newestAnswerRow->message;
+    }
+
+    /**
      * Whether the display summary needs a refresh: no summary yet, OR the conversation's newest message
      * index has grown past the summary's {@see AIConversationSummary::$coveredUpToMessageIndex} staleness marker.
      * A `manuallyEdited` title latches the WHOLE auto-refresh off (the pre-existing compaction-refresh semantic).

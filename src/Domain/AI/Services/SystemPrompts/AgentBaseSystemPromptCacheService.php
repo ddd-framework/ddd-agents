@@ -77,11 +77,11 @@ class AgentBaseSystemPromptCacheService extends Service
     /** The level of an inputs version that belongs to one account ({@see bumpInputsVersionForAccountId()}); the id next to it is the account's. */
     public const string INPUTS_VERSION_LEVEL_ACCOUNT = 'account';
 
-    /** Raised by hand when the PHP that composes the base prompt changes the text it produces (the inputs did not change). */
-    public const string BUILD_FORMAT_VERSION = '2';
+    /** Raised by hand when the PHP that composes the base prompt changes the text it produces (the inputs did not change); '3' = the plan trigger keeps a few short calls of the same kind without a plan. */
+    public const string BUILD_FORMAT_VERSION = '3';
 
-    /** The build format of the state-delivery TEMPLATE (its key holds no inputs version of the space); '5' = the `{%AGENT_SPACE_CONTEXT%}` placeholder. */
-    public const string TEMPLATE_BUILD_FORMAT_VERSION = '5';
+    /** The build format of the state-delivery TEMPLATE (its key holds no inputs version of the space); '5' = the `{%AGENT_SPACE_CONTEXT%}` placeholder, '6' = the plan trigger keeps a few short calls of the same kind without a plan. */
+    public const string TEMPLATE_BUILD_FORMAT_VERSION = '6';
 
     /** The `{%AGENT_SPACE_CONTEXT%}` text of a space, cached apart from the template. */
     public const string AGENT_SPACE_CONTEXT_CACHE_KEY_PREFIX = 'agent.spaceContext.';

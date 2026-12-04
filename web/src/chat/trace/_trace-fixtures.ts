@@ -1,4 +1,4 @@
-import type { TraceStep, TraceSubAgent } from "./trace-types";
+import type { TraceStep, TraceSubAgent, TraceTurnTotals } from "./trace-types";
 
 // Steps and sub-agents the specs of the trace blocks share.
 
@@ -99,3 +99,29 @@ export const SPEC_SUB_AGENTS: TraceSubAgent[] = [
   },
   { number: 3, label: "Summarise the mails", childConversationId: 9003, status: "RUNNING", runs: [{ runNumber: 1, status: "RUNNING", startedAt: "2026-11-28 10:00:05" }] },
 ];
+
+/** The figures of a turn of ten model calls: the tokens add up every call, the context is that of the last one. */
+export const SPEC_TURN_TOTALS_MANY_CALLS: TraceTurnTotals = {
+  modelName: "model-large",
+  effort: "medium",
+  inputTokens: 248120,
+  outputTokens: 2400,
+  cachePercent: 85,
+  costInUsd: 0.02,
+  durationMs: 33700,
+  modelCallCount: 10,
+  newestModelCallInputTokens: 25949,
+};
+
+/** The figures of a turn of one model call. */
+export const SPEC_TURN_TOTALS_ONE_CALL: TraceTurnTotals = {
+  modelName: "model-large",
+  effort: "medium",
+  inputTokens: 21647,
+  outputTokens: 310,
+  cachePercent: 53,
+  costInUsd: 0.004,
+  durationMs: 4200,
+  modelCallCount: 1,
+  newestModelCallInputTokens: 21647,
+};

@@ -13,7 +13,10 @@ import {
 } from "@mgamadeus/ddd-admin-ui/logic/pure";
 import type {
   AgentScheduleActionResponse,
+  AgentScheduleApproveArg,
+  AgentScheduleApproveResponse,
   AgentScheduleIdArg,
+  AgentScheduleOrderDraftResponse,
   AgentScheduleRunsArg,
   AgentScheduleRunsResponse,
   AgentSchedulesArg,
@@ -21,7 +24,7 @@ import type {
   AgentScheduleUpdateArg,
 } from "./agent-schedules-types";
 
-/** The cache tag type of the schedule operations (ids `LIST`, `RUNS`). */
+/** The cache tag type of the schedule operations (ids `LIST`, `RUNS`, `DRAFT`). */
 export const AGENT_SCHEDULES_TAG = "AdminUiAgentSchedules";
 
 /** The hooks `createAgentSchedulesApi` returns; `AgentSchedulesPanel` takes them as `api`. */
@@ -40,6 +43,13 @@ export interface AgentSchedulesApi {
   useUpdateAgentScheduleMutation: ApiMutationHook<AgentScheduleUpdateArg, AgentScheduleActionResponse>;
   /** `DELETE /{scheduleId}`: removes, archives or keeps the schedule as history (`actionTaken`). */
   useDeleteAgentScheduleMutation: ApiMutationHook<AgentScheduleIdArg, AgentScheduleActionResponse>;
+  /** `GET /{scheduleId}/draft`: what the approval shows — the hashed fields, the waiting draft and its hash, the order in force. */
+  useAgentScheduleOrderDraftQuery: ApiQueryHook<AgentScheduleIdArg, AgentScheduleOrderDraftResponse>;
+  /**
+   * `POST /{scheduleId}/approve { draftHash }`: the owner approves exactly the draft shown. A draft that changed since
+   * is refused (`refusalReason` `DRAFT_CHANGED`, the answer carries the draft as it stands now); never approve a newer one.
+   */
+  useApproveAgentScheduleMutation: ApiMutationHook<AgentScheduleApproveArg, AgentScheduleApproveResponse>;
 }
 
 export interface CreateAgentSchedulesApiOptions {
@@ -61,11 +71,14 @@ export const buildAgentSchedulesRequests = (apiPrefix: string) => {
     runNow: ({ scheduleId }: AgentScheduleIdArg): InjectedRequest => ({ url: scheduleUrl(scheduleId, "runNow"), method: "POST" }),
     update: ({ scheduleId, ...changes }: AgentScheduleUpdateArg): InjectedRequest => ({ url: scheduleUrl(scheduleId, "update"), method: "POST", body: changes }),
     remove: ({ scheduleId }: AgentScheduleIdArg): InjectedRequest => ({ url: scheduleUrl(scheduleId), method: "DELETE" }),
+    draft: ({ scheduleId }: AgentScheduleIdArg): InjectedRequest => ({ url: scheduleUrl(scheduleId, "draft") }),
+    approve: ({ scheduleId, draftHash }: AgentScheduleApproveArg): InjectedRequest => ({ url: scheduleUrl(scheduleId, "approve"), method: "POST", body: { draftHash } }),
   };
 };
 
 const LIST = { type: AGENT_SCHEDULES_TAG, id: "LIST" } as const;
 const RUNS = { type: AGENT_SCHEDULES_TAG, id: "RUNS" } as const;
+const DRAFT = { type: AGENT_SCHEDULES_TAG, id: "DRAFT" } as const;
 
 /** The operations as injected. */
 export const agentSchedulesEndpointDefinitions = (apiPrefix: string) => {
@@ -76,8 +89,10 @@ export const agentSchedulesEndpointDefinitions = (apiPrefix: string) => {
     adminUiAgentSchedulePause: { kind: "mutation", request: requests.pause, invalidatesTags: [LIST] },
     adminUiAgentScheduleResume: { kind: "mutation", request: requests.resume, invalidatesTags: [LIST] },
     adminUiAgentScheduleRunNow: { kind: "mutation", request: requests.runNow, invalidatesTags: [LIST, RUNS] },
-    adminUiAgentScheduleUpdate: { kind: "mutation", request: requests.update, invalidatesTags: [LIST] },
-    adminUiAgentScheduleDelete: { kind: "mutation", request: requests.remove, invalidatesTags: [LIST] },
+    adminUiAgentScheduleUpdate: { kind: "mutation", request: requests.update, invalidatesTags: [LIST, DRAFT] },
+    adminUiAgentScheduleDelete: { kind: "mutation", request: requests.remove, invalidatesTags: [LIST, DRAFT] },
+    adminUiAgentScheduleOrderDraft: { kind: "query", request: requests.draft, providesTags: [DRAFT] },
+    adminUiAgentScheduleApprove: { kind: "mutation", request: requests.approve, invalidatesTags: [LIST, DRAFT] },
   } as const satisfies Record<string, InjectedEndpointDefinition<never>>;
 };
 
@@ -99,6 +114,8 @@ export const createAgentSchedulesApi = ({ baseApi, apiPrefix }: CreateAgentSched
       useRunAgentScheduleNowMutation: hookOf("adminUiAgentScheduleRunNow") as AgentSchedulesApi["useRunAgentScheduleNowMutation"],
       useUpdateAgentScheduleMutation: hookOf("adminUiAgentScheduleUpdate") as AgentSchedulesApi["useUpdateAgentScheduleMutation"],
       useDeleteAgentScheduleMutation: hookOf("adminUiAgentScheduleDelete") as AgentSchedulesApi["useDeleteAgentScheduleMutation"],
+      useAgentScheduleOrderDraftQuery: hookOf("adminUiAgentScheduleOrderDraft") as AgentSchedulesApi["useAgentScheduleOrderDraftQuery"],
+      useApproveAgentScheduleMutation: hookOf("adminUiAgentScheduleApprove") as AgentSchedulesApi["useApproveAgentScheduleMutation"],
     }),
   );
 
@@ -111,6 +128,8 @@ export interface StaticAgentSchedulesData {
   runNow?: (arg: AgentScheduleIdArg) => AgentScheduleActionResponse | Promise<AgentScheduleActionResponse>;
   update?: (arg: AgentScheduleUpdateArg) => AgentScheduleActionResponse | Promise<AgentScheduleActionResponse>;
   remove?: (arg: AgentScheduleIdArg) => AgentScheduleActionResponse | Promise<AgentScheduleActionResponse>;
+  draft?: (arg: AgentScheduleIdArg) => AgentScheduleOrderDraftResponse | StaticQueryFailure | undefined;
+  approve?: (arg: AgentScheduleApproveArg) => AgentScheduleApproveResponse | Promise<AgentScheduleApproveResponse>;
 }
 
 /** An `AgentSchedulesApi` answering fixed payloads, without a store or a request (previews, tests, reviews). */
@@ -122,4 +141,6 @@ export const createStaticAgentSchedulesApi = (data: StaticAgentSchedulesData): A
   useRunAgentScheduleNowMutation: staticMutationHook((arg) => data.runNow?.(arg) ?? {}),
   useUpdateAgentScheduleMutation: staticMutationHook((arg) => data.update?.(arg) ?? {}),
   useDeleteAgentScheduleMutation: staticMutationHook((arg) => data.remove?.(arg) ?? {}),
+  useAgentScheduleOrderDraftQuery: staticQueryHook((arg) => data.draft?.(arg)),
+  useApproveAgentScheduleMutation: staticMutationHook((arg) => data.approve?.(arg) ?? {}),
 });

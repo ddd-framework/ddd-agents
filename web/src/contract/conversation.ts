@@ -502,6 +502,53 @@ export interface ConversationBackgroundJobStop {
   state: ConversationBackgroundJobState | null;
 }
 
+/** The states of a stored step that waits for the owner's click (`AgentStepConfirmation::STATUSES`). */
+export const CONVERSATION_STEP_CONFIRMATION_STATUSES = ["OPEN", "RUNNING", "EXECUTED", "FAILED", "DISCARDED", "EXPIRED", "SUPERSEDED"] as const;
+
+/**
+ * generic — OPEN waits for the click, RUNNING runs after it, EXECUTED / FAILED ran, DISCARDED the owner said no,
+ * EXPIRED not clicked in time, SUPERSEDED a later call of the same tool asked again
+ */
+export type ConversationStepConfirmationStatus = (typeof CONVERSATION_STEP_CONFIRMATION_STATUSES)[number];
+
+/** One line of a step as a text key (`OwnerConsentLine`): the English template and the values of its `%placeholders%`. */
+export interface ConversationStepConfirmationLine {
+  /** generic — the English template, a server message key a host's text export lists */
+  template: string;
+  /** generic — the values of the placeholders; data, shown as they are */
+  replacements: Record<string, string>;
+}
+
+/**
+ * A stored step that waits for the owner's click (`AgentStepConfirmation`, as `GET …/{id}/stepConfirmations/{stepId}`
+ * answers it): what it does, what follows, its state and, once run, the start of its result. The `OwnerStepConfirmation`
+ * widget reads it and runs exactly this step.
+ */
+export interface ConversationStepConfirmation {
+  /** generic — the stored step's id (the widget's `stepConfirmationId`) */
+  id: number;
+  /** generic — the tool that asked */
+  toolName: string | null;
+  /** generic — the hash of the stored call; the click sends the hash of the step as read and shown, a changed step is refused */
+  contentHash: string | null;
+  /** generic — what the step does, as the English line the tool wrote */
+  targetLine: string;
+  /** generic — what follows from it, as the English line the tool wrote; empty when the tool wrote none */
+  consequenceLine: string;
+  /** generic — the target line as a text key; null = a free line, shown as `targetLine` */
+  targetText: ConversationStepConfirmationLine | null;
+  /** generic — the consequence line as a text key; null = a free line, shown as `consequenceLine` */
+  consequenceText: ConversationStepConfirmationLine | null;
+  /** generic — the stored state; an unknown state the server names reads as null */
+  status: ConversationStepConfirmationStatus | null;
+  /** generic — a server date-time; after it an open step expires */
+  expiresAt: string | null;
+  /** generic — a server date-time; when the owner answered */
+  answeredAt: string | null;
+  /** generic — the first lines of the result or of the failure; data, never translated */
+  resultExcerpt: string | null;
+}
+
 /** The activity of one turn (`GET …/activity`). */
 export interface ConversationActivity {
   /** generic — the message that started the narrated turn */

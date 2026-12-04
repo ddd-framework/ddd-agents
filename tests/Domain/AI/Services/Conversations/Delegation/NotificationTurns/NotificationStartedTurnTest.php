@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentCheckedStopPolicy;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentSubAgentRunEndQuietWait;
 use DDD\Domain\AI\Entities\Conversations\Agent\OfferedSkillCatalog;
 use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
+use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlanItem;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentAfterStepRequest;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaTools;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\CheckDelegationsTool;
@@ -472,6 +473,23 @@ class NotificationStartedTurnTest extends UnitTestCase
     public function testTheTurnClosingDecisionIsNotAskedOnATurnThatReadsSubAgentResults(): void
     {
         self::assertFalse(AgentCheckedStopPolicy::shouldAskTurnClosingDecision(new TaskPlan(), 0, 0, true, false, 'Here is what I found.'));
+        self::assertFalse(AgentCheckedStopPolicy::shouldAskTurnClosingDecision(new TaskPlan(), 0, 0, true, false, 'Here is what I found.', true));
+    }
+
+    /**
+     * The checked stop of a stretch a job end opened: its prefix speaks of the results of background work in general
+     * (sub-agents, jobs, wake-ups), and while other work that wakes still runs the stretch is not bounced.
+     */
+    public function testTheCheckedStopOfANotificationStretchSpeaksOfBackgroundWorkAndWaitsForWorkThatStillRuns(): void
+    {
+        $taskPlan = TaskPlan::fromRepositoryArray(['items' => [
+            ['text' => 'Start command 3', 'key' => '1', 'status' => TaskPlanItem::STATUS_OPEN],
+        ], 'highestItemKeyNumber' => 1]);
+        $taskPlan->updatedAtTurnInitiatorMessageIndex = 0;
+
+        self::assertStringStartsWith('The results of your background work are above', AgentCheckedStopPolicy::buildCheckedStopBounceText($taskPlan, true));
+        self::assertFalse(AgentCheckedStopPolicy::shouldBounceCheckedStop($taskPlan, 0, 0, false, false, null, false, true));
+        self::assertTrue(AgentCheckedStopPolicy::shouldBounceCheckedStop($taskPlan, 0, 0, false, false, null, false, false), 'the last end: the check applies');
     }
 
     // ---------------------------------------------------------------------------------------------------------------

@@ -19,11 +19,17 @@
 //      (`optionalPeerImports`: subpath → the optional peers it may import): neither the JavaScript a subpath loads (its
 //      entry and, transitively, the chunks it imports) nor its declarations import one it is not named for — an
 //      application that uses the other subpaths installs none of them
+//  11. every subpath `boundary.json` names in `serverLoadableSubpaths` loads in Node without `window` and `document`
+//      (the server render of a host imports it): each built entry is imported in its own Node process, and a throw while
+//      loading (a library that touches `window` at load time, pulled in through a shared chunk) fails. Needs the
+//      package's dependencies installed next to it; without them the check says so and is skipped
 //
 // Usage: node scripts/check-package.mjs <packageDir>
 //        node scripts/check-package.mjs <packageDir> --write-public-api   (rewrites public-api.json from the build)
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
-import { builtinModules } from "node:module";
+import { builtinModules, createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import * as path from "node:path";
 
 const packageDir = path.resolve(process.argv[2] ?? ".");
@@ -199,6 +205,46 @@ if (!fs.existsSync(distDir)) {
       `an optional peer (${optionalPeers.join(", ")}) is loaded only by the subpaths ${BOUNDARY_FILE} names for it`,
       `optional peers against ${BOUNDARY_FILE}: ${boundaryProblems.join("; ")}`,
     );
+  }
+}
+
+// 11. The subpaths a server render loads import without `window` and `document`.
+{
+  const boundaryPath = path.join(packageDir, BOUNDARY_FILE);
+  const serverLoadableSubpaths = fs.existsSync(boundaryPath) ? JSON.parse(fs.readFileSync(boundaryPath, "utf-8")).serverLoadableSubpaths : undefined;
+  const hasInstalledDependencies = (() => {
+    try {
+      createRequire(path.join(packageDir, "package.json")).resolve("react");
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  if (!Array.isArray(serverLoadableSubpaths)) {
+    report(false, `${BOUNDARY_FILE} names the subpaths that load without window`, `${BOUNDARY_FILE} has no serverLoadableSubpaths`);
+  } else if (!hasInstalledDependencies) {
+    console.log(`skipped the subpaths of serverLoadableSubpaths load without window: the dependencies are not installed next to ${packageDir}`);
+  } else {
+    for (const subpath of serverLoadableSubpaths) {
+      const target = manifest.exports?.[subpath];
+      if (!target || typeof target !== "object" || typeof target.import !== "string") {
+        report(false, `${subpath} (serverLoadableSubpaths) is a code subpath`, `${BOUNDARY_FILE} serverLoadableSubpaths names ${subpath}, which is no code subpath of exports`);
+        continue;
+      }
+      const entryUrl = pathToFileURL(path.join(packageDir, target.import)).href;
+      // The child prints the error's first line itself: Node's own report of an uncaught error can be cut off when the
+      // process ends (a minified source line fills the pipe).
+      const loader = [
+        'if (typeof globalThis.window !== "undefined" || typeof globalThis.document !== "undefined") throw new Error("window or document is defined");',
+        `try { await import(${JSON.stringify(entryUrl)}); } catch (error) {`,
+        '  process.stdout.write(String(error instanceof Error ? `${error.name}: ${error.message}` : error).split("\\n")[0]);',
+        "  process.exitCode = 1;",
+        "}",
+      ].join("\n");
+      const result = spawnSync(process.execPath, ["--input-type=module", "-e", loader], { cwd: packageDir, encoding: "utf-8", timeout: 120_000 });
+      const errorLine = String(result.stdout ?? "").trim() || (result.error ? String(result.error) : `exit ${result.status}`);
+      report(result.status === 0, `${subpath} loads in Node without window and document`, `${subpath} does not load without window: ${errorLine.slice(0, 300)}`);
+    }
   }
 }
 

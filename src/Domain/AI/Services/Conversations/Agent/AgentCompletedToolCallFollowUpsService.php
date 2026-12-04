@@ -156,7 +156,8 @@ class AgentCompletedToolCallFollowUpsService extends Service
      * task-plan column persist of a plan-tool call at loop level with its snapshot on the causing row, the
      * text-less turn end (`wait_for_sub_agents`), the owner report send at loop level, and
      * after a completed work call the post-write re-sweep, the variant re-resolution, the plan note and the follow-up work
-     * the call's result declares. A claim-lost throw propagates to the loop's single claim-lost exit.
+     * the call's result declares; after a call the platform refused for now, its plan note. A claim-lost throw propagates
+     * to the loop's single claim-lost exit.
      *
      * @throws AgentRunClaimLostException the run claim was lost while a claim-fenced write ran
      */
@@ -254,6 +255,10 @@ class AgentCompletedToolCallFollowUpsService extends Service
             )) {
                 $agentToolCallFollowUpsOutcome->awaitingDelegates = true;
             }
+        } elseif ($toolCall->status === AIConversationMessage::STATUS_FAILED && $toolCall->isRefusedTemporarily()) {
+            // a call the platform refused for now ran nothing: its result says what the plan item it belongs to owes
+            // (wait for the work that wakes, or blocked and retryable) — before the row is persisted
+            $aIConversationTaskPlanRecordService->appendPlanNoteToTemporarilyRefusedToolCall($conversation, $toolCall);
         }
         return $agentToolCallFollowUpsOutcome;
     }

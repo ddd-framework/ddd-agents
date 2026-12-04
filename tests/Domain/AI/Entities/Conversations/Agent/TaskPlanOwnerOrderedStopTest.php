@@ -29,6 +29,23 @@ class TaskPlanOwnerOrderedStopTest extends UnitTestCase
         );
     }
 
+    /**
+     * The rules open with when a tick goes out: every owed tick in one call with the next item's call, at the end of the
+     * plan one call before the answer — never "with your answer text" (a response with a call is no final answer).
+     */
+    public function testTheTickRulesStartWithOneCallForEveryOwedTick(): void
+    {
+        $tickRules = TaskPlan::buildTickRules();
+        self::assertStringStartsWith(
+            'Tick an item via set_task_status (its key, a statusNote) once its result is in your context — every tick you owe in'
+                . ' ONE call, with the call for the next item; at the end of the plan one call before your answer; never before its'
+                . ' call has returned; done: what you produced',
+            $tickRules
+        );
+        self::assertStringNotContainsString('with your answer text', $tickRules);
+        self::assertStringNotContainsString('never as a step of its own', $tickRules);
+    }
+
     public function testThePlanHeaderCarriesTheSentenceAndTheTickToolPointsToIt(): void
     {
         $item = new TaskPlanItem();

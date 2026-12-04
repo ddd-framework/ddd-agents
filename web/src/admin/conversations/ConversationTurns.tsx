@@ -317,7 +317,7 @@ export const ChildConversationTrace = ({ conversationId, className }: { conversa
             {isDebug && turn.totals.costInUsd !== null ? <span>{formatCost(turn.totals.costInUsd)}</span> : null}
             {isDebug && turn.totals.inputTokens !== null ? (
               <span>
-                {t("%count% tokens", {
+                {t("%count% tokens in total", {
                   replacements: { count: formatAgentInspectCount((turn.totals.inputTokens ?? 0) + (turn.totals.outputTokens ?? 0), locale) },
                 })}
               </span>

@@ -197,7 +197,10 @@ as the run's account, the run settings of the schedule (the per-run cost cap fol
   like `Schedule.Run`.
 
 - **The seed** is the owner's mission only: `AIConversationSchedule::composeSeedUserMessageText()` — the task text plus
-  a "Last run (…) result:" line from the previous run's stored summary (never a model call to build one).
+  a "Last run (…) result:" line from the previous ROOT run's outcome (never a model call to build one; without widget
+  blocks and at most `AIConversationSchedulesService::SEED_PREVIOUS_RUN_OUTCOME_MAX_CHARS` characters,
+  `buildPreviousRunOutcomeForSeed()`). The previous run is `AIConversationsService::findNewestScheduleRunConversation()`:
+  a delegation child inherits the `scheduleId` and is no run of its own.
 - **The purpose** `ScheduleRunPurpose` carries the role ("you are the run that executes the mission, never schedule
   anything"), nobody present (no question to the owner), what it sends (its report only, over the channel, unless a
   section of its purpose names messages that are its work), and the delivery contract per report channel
@@ -254,7 +257,12 @@ The loop calls `AIConversationSchedulesService::recordRunTerminalOfConversation(
 - `recordRunTerminal()` — success resets `failureStreak`, failure counts it and stamps `lastFailedAt`; the backoff skips
   2^streak − 1 occurrences, capped.
 - An owner notice in the conversation that created the schedule: always on success, on failure from the second failure
-  in a row; skipped while that conversation runs or holds an unanswered owner message.
+  in a row; skipped while that conversation runs or holds an unanswered owner message. Its "Result: …" (and the
+  previous run's result line in the next run's seed) is the run's stored summary outcome only while the summary covers
+  the run's newest answer (`AIConversationSummary::$coveredUpToMessageIndex`), else that answer's text
+  (`AIConversationSchedulesService::findOutcomeTextOfRunConversation()`): the summary is refreshed after each turn,
+  on the worker path asynchronously, so a run woken by the end of a background job has answered again while its
+  stored summary still describes the resting turn.
 - A one-time schedule goes DONE.
 - On success with `doneCriteria`: `transitionToDoneWhenDoneCriteriaFulfilled()` asks `ArgusScheduleDoneCriteriaJudgment`
   (prompt `AgentAIPromptNames::APP_AI_SCHEDULE_DONE_CRITERIA_JUDGMENT`, a fast model, temperature 0, JSON) whether the

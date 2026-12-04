@@ -6,6 +6,9 @@ namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\LoopExits;
 
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkingState;
+use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
+use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlanItem;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -332,6 +335,82 @@ EOT;
         $question = 'hasUnfinishedWorkThatWakesWithoutThrowing ' . self::CONVERSATION_ID;
         self::assertSame([$question, $question], $this->wakingWorkService->questions, 'the loop start and the step that started the job');
         self::assertFalse($conversation->hasStartedBackgroundJobInThisStep(), 'the next step head forgot the flag');
+    }
+
+    /**
+     * The checked stop while work runs whose end wakes the conversation (a background job): a final text with an open
+     * plan item is accepted — no bounce signal, the plan stays active with the item open — and the waking work is read
+     * for it. Once the last job ended (the stretch its end opened, nothing runs any more) the check applies again, even
+     * though the first stretch of the same owner turn already used its one bounce: one bounce per stretch.
+     */
+    public function testTheCheckedStopWaitsForWorkThatWakesAndAppliesAgainAfterTheLastEnd(): void
+    {
+        $conversation = $this->arrangeScenario(['modelResponses' => [['text' => 'Commands 1 and 2 run; command 3 starts when one of them ended.']]]);
+        $this->givePlanWithAnOpenItem($conversation);
+        $this->wakingWorkService->wakingWorkRuns = true;
+
+        $agentReply = $this->agentService->runLoop($conversation, null, true);
+
+        self::assertSame('Commands 1 and 2 run; command 3 starts when one of them ended.', $agentReply->text);
+        self::assertSame([['TEXT', null, 'Commands 1 and 2 run; command 3 starts when one of them ended.']], $this->findPersistedRowsOtherThanToolCalls(), 'no bounce signal');
+        self::assertContains('hasUnfinishedWorkThatWakesWithinItsDeadlineWithoutThrowing ' . self::CONVERSATION_ID, $this->wakingWorkService->questions);
+        self::assertNotNull($conversation->getTaskPlan(), 'the plan stays active');
+        self::assertSame(['3'], $conversation->getTaskPlan()->items->getOpenItemNumberPaths());
+
+        // the same owner turn whose first stretch used its bounce; the last job ended: a new stretch, nothing runs that wakes
+        $this->messagesService->persistedRows = [];
+        $this->eventLog->events = [];
+        $this->wakingWorkService->wakingWorkRuns = false;
+        $conversation = $this->arrangeScenario(['modelResponses' => [['text' => 'Command 3 still waits.'], ['text' => 'Command 3 is not started: two jobs ran.']]]);
+        $this->givePlanWithAnOpenItem($conversation);
+        $conversation->appendMessage(AIConversationMessage::newInstance(), AIConversationMessage::MESSAGE_SIGNAL, 'Your task plan still has OPEN items.', AIConversationMessage::ROLE_SYSTEM, AIConversationMessage::AUTHOR_AGENT, signalSource: AIConversationMessage::SIGNAL_SOURCE_TASK_PLAN_OPEN_BOUNCE);
+        $firstStretchAnswer = $conversation->appendMessage(AIConversationMessage::newInstance(), AIConversationMessage::MESSAGE_TEXT, 'Commands 1 and 2 run.', AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT);
+        $firstStretchAnswer->inputTokens = 1200;
+        $conversation->appendMessage(AIConversationMessage::newInstance(), AIConversationMessage::MESSAGE_SIGNAL, 'Background job #215 ended.', AIConversationMessage::ROLE_SYSTEM, AIConversationMessage::AUTHOR_AGENT, signalSource: AIConversationMessage::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED);
+
+        $agentReply = $this->agentService->runLoop($conversation, null, true);
+
+        self::assertSame('Command 3 is not started: two jobs ran.', $agentReply->text);
+        $persistedRows = $this->findPersistedRowsOtherThanToolCalls();
+        self::assertSame(['SIGNAL', 'TASK_PLAN_OPEN_BOUNCE'], array_slice($persistedRows[0], 0, 2), 'the check applies in the stretch the last end opened');
+        self::assertStringStartsWith('The results of your background work are above', $persistedRows[0][2]);
+        self::assertSame(['TEXT', null, 'Command 3 is not started: two jobs ran.'], $persistedRows[1]);
+    }
+
+    /**
+     * The plan of an EARLIER owner turn whose item waited for a job's end ("do the item then"): the owner wrote in
+     * between and the model answered without a tick; then the last job ends and the model answers again without a
+     * tick. The stretch the end opened counts like a work signal, so the check applies although nothing touched the
+     * plan in this owner turn — the open item is not left open for good without the owner hearing of it.
+     */
+    public function testTheStretchAJobEndOpenedChecksThePlanOfAnEarlierOwnerTurn(): void
+    {
+        $conversation = $this->arrangeScenario(['modelResponses' => [['text' => 'All done.'], ['text' => 'Command 3 is not started yet: it was refused while two jobs ran.']]]);
+        $this->givePlanWithAnOpenItem($conversation);
+        $conversation->agentWorkingState->taskPlan->updatedAtTurnInitiatorMessageIndex = -10;
+        $ownerTurnAnswer = $conversation->appendMessage(AIConversationMessage::newInstance(), AIConversationMessage::MESSAGE_TEXT, 'Yes, the report comes when the jobs ended.', AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT);
+        $ownerTurnAnswer->inputTokens = 1200;
+        $conversation->appendMessage(AIConversationMessage::newInstance(), AIConversationMessage::MESSAGE_SIGNAL, 'Background job #216 ended.', AIConversationMessage::ROLE_SYSTEM, AIConversationMessage::AUTHOR_AGENT, signalSource: AIConversationMessage::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED);
+        $this->wakingWorkService->wakingWorkRuns = false;
+
+        $agentReply = $this->agentService->runLoop($conversation, null, true);
+
+        $persistedRows = $this->findPersistedRowsOtherThanToolCalls();
+        self::assertSame(['SIGNAL', 'TASK_PLAN_OPEN_BOUNCE'], array_slice($persistedRows[0], 0, 2), 'the plan of the earlier owner turn is checked');
+        self::assertSame('Command 3 is not started yet: it was refused while two jobs ran.', $agentReply->text);
+    }
+
+    /** The plan of the background-job cells: commands 1 and 2 done, command 3 open, written in the owner's turn. */
+    protected function givePlanWithAnOpenItem(AIConversation $conversation): void
+    {
+        $agentWorkingState = new AgentWorkingState();
+        $agentWorkingState->taskPlan = TaskPlan::fromRepositoryArray(['items' => [
+            ['text' => 'Start command 1', 'key' => '1', 'status' => TaskPlanItem::STATUS_DONE, 'statusNote' => 'job #215'],
+            ['text' => 'Start command 2', 'key' => '2', 'status' => TaskPlanItem::STATUS_DONE, 'statusNote' => 'job #216'],
+            ['text' => 'Start command 3', 'key' => '3', 'status' => TaskPlanItem::STATUS_OPEN],
+        ], 'highestItemKeyNumber' => 3]);
+        $agentWorkingState->taskPlan->updatedAtTurnInitiatorMessageIndex = $conversation->messages->getNewestInitiatorMessageIndex();
+        $conversation->agentWorkingState = $agentWorkingState;
     }
 
     /**

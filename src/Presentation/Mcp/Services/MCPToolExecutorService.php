@@ -40,6 +40,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\MCPPackages\MCPExposedFilterProperties;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
+use DDD\Domain\AI\Exceptions\Conversations\AgentToolCallRefusedTemporarilyException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
 use DDD\Domain\AI\Exceptions\Conversations\OwnerConsentMissingException;
 use DDD\Domain\Base\Entities\QueryOptions\FiltersOptions;
@@ -282,6 +283,7 @@ class MCPToolExecutorService extends Service
         $toolResult->images = $toolResultImages;
         $toolResult->refusalKind = $response->refusalKind;
         $toolResult->refusalIsFinal = $response->isFinalRefusal();
+        $toolResult->refusalIsTemporary = $response->isTemporaryRefusal();
         // the result's own per-call declaration wins over the tool's static rule (MCPToolResultDeclaresContentTrust)
         $declaredTrustedContent = $response->getDeclaredTrustedContent();
         $toolResult->returnedUntrustedContent = $response->isError
@@ -1158,7 +1160,8 @@ class MCPToolExecutorService extends Service
     /**
      * The answer to a call whose gates or body threw, in the order of the arms the call always had: a reflection
      * failure is "not found" (null), a lost run claim releases the binding and propagates, a missing owner consent is
-     * the gate refusal the loop recognizes, any other throwable releases what the call bound, concludes the consent
+     * the gate refusal the loop recognizes, a temporary refusal of the tool is its text without the failure prefix, any
+     * other throwable releases what the call bound, concludes the consent
      * by whether the tool may have written, and becomes the failure answer (rethrown under `errors_as_json`).
      *
      * @return MCPToolResponse|null null for a reflection failure (the tool is then not found)
@@ -1180,6 +1183,12 @@ class MCPToolExecutorService extends Service
             $this->releaseFirstUseMandateBindingOfFailedCall();
             $this->concludeUntrustedReadConsent(false);
             return MCPToolResponse::gateRefusal($throwable->getMessage(), MCPToolResponse::REFUSAL_OWNER_CONFIRMATION_REQUIRED);
+        }
+        if ($throwable instanceof AgentToolCallRefusedTemporarilyException) {
+            // the tool ran nothing and the same call can run later — a refusal the loop recognizes, never a failed execution
+            $this->releaseFirstUseMandateBindingOfFailedCall();
+            $this->concludeUntrustedReadConsent(false);
+            return MCPToolResponse::temporaryRefusal($throwable->getMessage());
         }
         $this->releaseFirstUseMandateBindingOfFailedCall();
         // a refusal written for the caller changed nothing; any other failure leaves the outcome unknown

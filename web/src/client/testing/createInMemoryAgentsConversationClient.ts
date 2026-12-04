@@ -8,6 +8,7 @@ import {
   type ConversationActivity,
   type ConversationAttachmentReference,
   type ConversationBackgroundJobStop,
+  type ConversationStepConfirmation,
   type ConversationChangeSignal,
   type ConversationListQueryOptions,
   type ConversationMessageSearchHit,
@@ -32,6 +33,8 @@ export interface RecordedConversation {
   messages: AgentsConversationMessage[];
   /** What `getConversationActivity` answers for this conversation; an empty, finished turn when omitted. */
   activity?: ConversationActivity;
+  /** The stored steps that wait for the owner's click (`getStepConfirmation`, `executeStepConfirmation`, `discardStepConfirmation`). */
+  stepConfirmations?: ConversationStepConfirmation[];
 }
 
 export interface InMemoryAgentsConversationClientData {
@@ -258,6 +261,49 @@ export class InMemoryAgentsConversationClient implements AgentsConversationClien
       runningBackgroundJobs: runningBackgroundJobs.filter((runningBackgroundJob) => runningBackgroundJob.id !== backgroundJobId),
     };
     return { isStopped: true, state: "CANCELLED" };
+  };
+
+  /** A recorded step of the conversation, or `notFound` like the server. */
+  protected readStepConfirmation(conversationId: number, stepConfirmationId: number): ConversationStepConfirmation {
+    const stepConfirmation = (this.readRecord(conversationId).stepConfirmations ?? []).find((recordedStep) => recordedStep.id === stepConfirmationId);
+    if (!stepConfirmation) {
+      throw new AgentsClientError("notFound", { httpStatus: 404, message: `No step ${stepConfirmationId} in conversation ${conversationId}.` });
+    }
+    return stepConfirmation;
+  }
+
+  getStepConfirmation = async (conversationId: number, stepConfirmationId: number): Promise<ConversationStepConfirmation> => {
+    this.countRequest("getStepConfirmation");
+    return copyOf(this.readStepConfirmation(conversationId, stepConfirmationId));
+  };
+
+  /**
+   * Runs a recorded step like the server: refused with HTTP 400 when the hash differs, with 403 when the step is no
+   * longer open; else it ends EXECUTED with the excerpt "Done.".
+   */
+  executeStepConfirmation = async (conversationId: number, stepConfirmationId: number, contentHash: string): Promise<ConversationStepConfirmation> => {
+    this.countRequest("executeStepConfirmation");
+    const stepConfirmation = this.readStepConfirmation(conversationId, stepConfirmationId);
+    if (stepConfirmation.contentHash !== contentHash) {
+      throw new AgentsClientError("other", { httpStatus: 400, message: "This step changed meanwhile; only the step shown in the chat can run." });
+    }
+    if (stepConfirmation.status !== "OPEN") {
+      throw new AgentsClientError("forbidden", { httpStatus: 403, message: `This step is no longer open (${stepConfirmation.status ?? "unknown"}).` });
+    }
+    stepConfirmation.status = "EXECUTED";
+    stepConfirmation.resultExcerpt = "Done.";
+    return copyOf(stepConfirmation);
+  };
+
+  /** Discards a recorded open step like the server (403 when it is no longer open). */
+  discardStepConfirmation = async (conversationId: number, stepConfirmationId: number): Promise<ConversationStepConfirmation> => {
+    this.countRequest("discardStepConfirmation");
+    const stepConfirmation = this.readStepConfirmation(conversationId, stepConfirmationId);
+    if (stepConfirmation.status !== "OPEN") {
+      throw new AgentsClientError("forbidden", { httpStatus: 403, message: "This step was answered meanwhile." });
+    }
+    stepConfirmation.status = "DISCARDED";
+    return copyOf(stepConfirmation);
   };
 
   startConversation = async (request: {

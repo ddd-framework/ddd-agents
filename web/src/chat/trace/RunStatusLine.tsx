@@ -42,7 +42,7 @@ export const RunStatusLine = (props: RunStatusLineProps) => {
   const figures = [
     startedAtMoment !== null ? formatTraceClock(now - startedAtMoment) : null,
     // before the first model call answers there is nothing to count: "0 tokens · $0.00" would read as a fault
-    viewMode === "verbose" && tokens != null && tokens > 0 ? translateText("%count% tokens", { count: format.count(tokens) }) : null,
+    viewMode === "verbose" && tokens != null && tokens > 0 ? translateText("%count% tokens in total", { count: format.count(tokens) }) : null,
     viewMode === "verbose" && costInUsd != null && costInUsd > 0 ? (formatCost ?? format.cost)(costInUsd) : null,
   ].filter((figure): figure is string => figure !== null);
 

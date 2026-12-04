@@ -1521,6 +1521,7 @@ class AgentConversationTraceService extends Service
         $agentTraceStep->wasRefusedByGate = (bool)($toolCall->wasRefusedByGate ?? false);
         $agentTraceStep->wasRefusedAsDuplicate = (bool)($toolCall->wasRefusedAsDuplicate ?? false);
         $agentTraceStep->wasRefusedAsFinal = $toolCall->isRefusedAsFinal();
+        $agentTraceStep->wasRefusedTemporarily = $toolCall->isRefusedTemporarily();
         $agentTraceStep->wasRemovedForSecurity = ($toolCall->injectionScreening ?? null) === ToolCall::INJECTION_SCREENING_REMOVED;
         $agentTraceStep->emittedBatchId = $toolCall->emittedBatchId ?? null;
         if (!$options->isDebug()) {

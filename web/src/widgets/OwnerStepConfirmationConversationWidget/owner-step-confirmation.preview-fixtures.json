@@ -1,0 +1,16 @@
+{
+  "wireName": "OwnerStepConfirmation",
+  "fixtures": [
+    {
+      "name": "without-conversation-client",
+      "description": "The block outside a chat whose conversation client reads step confirmations (the preview has none): one line that the step cannot be confirmed here; the block reports itself failed.",
+      "payload": {
+        "stepConfirmationId": 41,
+        "contentHash": "preview-step"
+      },
+      "locale": "de",
+      "expectedState": "error",
+      "width": 390
+    }
+  ]
+}

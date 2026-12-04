@@ -1,5 +1,173 @@
 # Changelog
 
+## Unreleased
+
+- **Changed: the `ComposedView` node schema is split per package.** `ComposedViewNodeSchemaParts` decides by the
+  package that declares a type: its first declaring class below `DDD\` lies below a prefix an installed module owns
+  (`DDDModule::getOwnedNamespaces()`, longest prefix; modules from `DDDModules::getModuleClasses()`). The module's
+  schema (`composed-node-schema.json`) holds only the types `AgentsModule` owns, plus — the rule for unowned framework
+  classes, `ComposedViewNodeSchemaParts::OWNER_OF_UNOWNED_FRAMEWORK_TYPES` — every type of a class below `DDD\` no
+  module owns (Core's base types). Its content is unchanged. New `buildPackageSchemaPart($moduleClass)` /
+  `buildPackageSchemaPartJson()` build a sister package's part in the form of the application's part (`version`,
+  `generatedBy`, the five type sections), committed by that package as `web/src/composed-node-schema-part.json`
+  (`ComposedViewNodeSchemaFilePaths::PACKAGE_SCHEMA_PART_FILE_RELATIVE_PATH`, `findPackageRootDirectory()`,
+  `findPackageSchemaPartFilePath()`). Also new: `findModuleClasses()`, `findOwningModuleClass()`,
+  `findDeclaringFrameworkClass()`, `findDeclaringModuleClass()`, `declaresTypes()`, `TYPE_SECTIONS`. Signature change:
+  `filterEntriesByDeclaringSide()` and `filterTypesByDeclaringSide()` take the declaring module class (null = the
+  application) and the module list instead of `bool $keepModuleTypes`. Fixes `app:agent:export-composed-view-node-schema`
+  (also `--check`) failing in every host with `mgamadeus/ddd-clouddrive`, whose widget types `DriveFolder` and
+  `DriveLocation` were counted as this package's.
+- **Changed: `app:agent:export-composed-view-node-schema` compares the parts of sister packages.** For every installed
+  module other than `AgentsModule` whose classes declare a type it compares the package's part: "… of <package> matches
+  the registered classes."; a missing or differing part fails the run with the package's Composer name and the note to
+  report it to its maintainer. Package files are never written; a module without types needs no part. New override
+  points `findSisterModuleClasses()`, `findPackageSchemaPartFilePath()`, `findPackageName()`.
+- **Added: `DDD\Testing\Agents\ComposedView\ComposedNodeSchemaTestCase`.** A package subclasses it with its module
+  (`getModuleClass()`): the test compares the package's schema file (ddd-agents: the module's schema, a sister package:
+  its part) with its classes and, with `REGENERATE_COMPOSED_NODE_SCHEMA=1`, writes it. A suite without a kernel module
+  list names its roots (`findSourceRoots()`, `buildPackageSourceRoots()`). This package's own test is
+  `ComposedNodeSchemaTest`.
+- **Added (web): `registerComposedNodeSchemaPart(part)`** (`@mgamadeus/ddd-agents/renderer`, type
+  `ComposedNodeSchemaPackagePart`). A sister package registers its committed part
+  (`composed-node-schema-part.json`) from its own register function; `getComposedNodeSchema()` merges the module's
+  schema, every registered part and the application's part (added last), so a `Widget` node of a sister package's type
+  in a `ComposedView` is lifted instead of dropped as unknown. Registering the same part again changes nothing; a new
+  part rebuilds the merged schema.
+
+- **Fixed: the first reasoning cut of a conversation reads the cache up to its oldest cut step.** Under the carry-over
+  `capped` a call that moves the cut marks the entry before the earlier cut; the first cut (and the first after a
+  compaction) has none, so on the Responses API it read only the base prompt. It now marks the last entry before the
+  oldest step it cuts, where the call that produced that step wrote the cache (measured: 11,490 read tokens where an
+  unchanged entry of 21,196 existed). New `AgentPreviousReasoningCut::$oldestCutStepMarkerMessageIndex` and
+  `ArgusAIAgentConversation::$previousReasoningOldestCutStepWirePosition` (counted after the items an append-only epoch
+  placed before the step); at most four markers on both wires, a cut with an earlier cut marks as before.
+  `PromptCacheDiffReport` names such a call `reasoningCutMoved` (`CAUSE_REASONING_CUT_MOVED`) instead of
+  `systemAndToolsUnchanged` or `historyRewrite`.
+- **Fixed: the owner notice of a finished scheduled run names the run's final answer.** A run whose first turn started a
+  background job and rested, and whose second turn answered after the job ended, still held the summary of the first
+  turn when the notice was written (the summary is refreshed asynchronously after a turn), so "✅ Your task … has run.
+  Result: …" named the interim state. The notice and the seed of the next run take the stored summary's outcome only
+  when its `coveredUpToMessageIndex` reaches the run's newest answer, else that answer's text
+  (`AIConversation::findOutcomeTextOfTheNewestAnswer()`, `AIConversationSchedulesService::findOutcomeTextOfRunConversation()`,
+  `AIConversationMessages::getNewestAssistantAuthoredTextRow()`). The seed of the next run now also carries the
+  previous run's last answer when the run has no summary.
+
+- **Changed (web): the token figures of a turn tell the context apart from the sum over all model calls.** The verbose
+  meta line (`TurnMetaLine`, chat and admin inspect) shows "Context 25,949 tokens" (input of the turn's last model
+  call), "10 model calls · 250,520 tokens in total" and "85 % cached" as pills of their own; a turn of one model call
+  shows one pill "Context 21,647 tokens · 53 % cached". Without the new figures the line keeps its one pill of before.
+  New optional fields `modelCallCount` and `newestModelCallInputTokens` on `TraceTurnTotals` and
+  `ConversationTurnTraceTotals`; the HTTP client reads `AgentTurnTrace::$modelCallCount` and takes the context from the
+  last `MODEL_CALL` step. The debug switch "Tokens + costs" hides the context too. The running turn's status line and
+  the head of a sub-agent turn in the inspect read "%count% tokens in total". New text keys: `Context %count% tokens`,
+  `%count% model call` (`one`), `%count% model calls` (`other`), `%count% tokens in total`, and the two tooltips
+  `What the model read on its last call of this turn`, `Input and output of all model calls added up; every call sends
+  the whole context again`.
+
+- **Changed: the checked stop waits for work that wakes the conversation.** While a sub-agent, a background job or a
+  timer of the conversation is unfinished, an open task plan no longer bounces the answer and the turn-closing question
+  is not asked; the end of that work wakes the conversation, and the rule applies again then. The state is read fresh,
+  only when the rule would bounce (`AgentWakingWorkService::hasUnfinishedWorkThatWakesWithoutThrowing()`; a read error
+  goes to the issues log and the trace and counts as no such work). New parameter
+  `$workThatWakesTheConversationIsUnfinished` on `AgentCheckedStopPolicy::shouldBounceCheckedStop()` and
+  `shouldAskTurnClosingDecision()`, new trace event `turn.checkedStop.deferredToWake`. The bounce budget counts per
+  stretch (`AIConversationTurnMessages::countTaskPlanOpenBouncesInCurrentChunk()` also restarts at an accepted answer
+  or a finished `wait_for_sub_agents`), so a job end after an answer starts with a fresh budget.
+- **Added: a call refused for now.** A tool throws `AgentToolCallRefusedTemporarilyException` (a `BadRequestException`)
+  or answers `MCPToolResponse::temporaryRefusal()` when a call cannot run at the moment but may later (a limit of
+  running jobs, every shell busy). The model reads the message without the prefix "Execution failed for Tool …"; the
+  call is stored with `ToolCall::$wasRefusedTemporarily` (only `true` is written; JSON column, no schema change), the
+  result with `ToolResult::$refusalIsTemporary` (also in recordings), the trace step with
+  `AgentTraceStep::$wasRefusedTemporarily`. With an open task plan the refused call gets a plan note
+  (`TaskPlan::NOTE_AFTER_TEMPORARY_REFUSAL_WHILE_WORK_WAKES` / `NOTE_AFTER_TEMPORARY_REFUSAL`,
+  `AIConversationTaskPlanRecordService::appendPlanNoteToTemporarilyRefusedToolCall()`), and the checked-stop signal
+  names the refused tools of the stretch until a later call of the same identity completes
+  (`AIConversationTurnMessages::getToolNamesOfStandingTemporaryRefusals()`).
+- **Changed: the checked-stop signal.** A neutral lead for background work (its notifications or an earlier `delegate`
+  result: tick, do not run again, continue), a group "Items you tick" with one example per status, and the sentence on
+  a standing refusal. The first sentence of the tick rules says when a tick is due (once the result is in the context,
+  every tick owed in one call with the next call, at the end of the plan one call before the answer); the plan
+  maintenance text no longer repeats the tick rules.
+- **Changed: no task plan for a few short calls of the same kind.** The turn-start decision
+  (`ArgusAgentTurnStartDecision` criteria), the plan dynamics `direct` directive, both task-plan trigger texts of the
+  base prompt (`ArgusAIAgentConversation::buildTaskPlanTriggerText()`) and the description of `update_task_plan` say
+  that a handful of spelled-out calls of one kind (three commands, four renames) are made right away. Host impact: the
+  base prompt and the tool description change, so the prompt cache misses once per deploy
+  (`AgentBaseSystemPromptCacheService::BUILD_FORMAT_VERSION` 3, `TEMPLATE_BUILD_FORMAT_VERSION` 6).
+- **Fixed: a widget only a tool writes cannot come in through a `ComposedView`.** The removal of tool-only blocks from
+  the model's text ran before the lift of `Widget` nodes, so a `ScheduleOrderApproval` or `OwnerStepConfirmation` node
+  the model wrapped in a view became a top-level block of model text. The row text is now resolved and lifted first,
+  then the tool-only blocks are removed (`AIConversationMessagesService::prepareRowTextOfRunBeforePersist()`, used by
+  `persistMessageUnderRun()`); the widget-row writer of tools is unchanged.
+- **Fixed: the newest run of a schedule is its newest ROOT run.** `AIConversationsService::findNewestScheduleRunConversation()`
+  (the seed of the next run, the owner notice, the guard "is the previous run still in progress?") now leaves out a
+  delegation child, which inherits the `scheduleId` with a higher id (`buildNewestScheduleRunQueryBuilder()`), as the
+  read of the earlier runs already did. A root run that waits for its delegates still counts as in progress.
+- **Fixed: the seed of a scheduled run carries the previous outcome bounded.** Without a summary the previous run's whole
+  last answer stood in the next run's user message. It is now taken without widget blocks and cut at
+  `AIConversationSchedulesService::SEED_PREVIOUS_RUN_OUTCOME_MAX_CHARS` (2000) with `SEED_PREVIOUS_RUN_OUTCOME_CUT_MARK`
+  (`buildPreviousRunOutcomeForSeed()`); the owner notice keeps its 200 characters.
+- **Fixed (follow-up of the checked stop and the refusal for now above):**
+  - a stretch that the end of background work opened counts like a work signal for the checked stop
+    (`AIConversationTurnMessages::isOpenedByBackgroundWorkEndsOnly()`), so the plan of an earlier owner turn whose
+    item waited for that end is checked although nothing touched it in this turn;
+  - the checked stop and the plan note wait for a job only within its deadline plus the reaper's grace
+    (`overdueCheckGraceSeconds`): `AgentWakingWorkService::hasUnfinishedWorkThatWakesWithinItsDeadlineWithoutThrowing()`,
+    `AgentBackgroundJobsService::hasUnreportedResumingJobWithinItsDeadlineOfRootConversation()`,
+    `AgentBackgroundJob::isRunningPastItsDeadline()`; every other reader keeps the job until it is reported;
+  - the repeat guard counts no call refused for now (`AIConversationToolCallHistory::countCallsWithSignature()`,
+    `countFailedCallsWithSignature()`), like a gate refusal;
+  - a refusal for now no longer stands in the checked-stop signal once an end of background work followed it
+    (`getToolNamesOfStandingTemporaryRefusals()`);
+  - the reasoning-effort question counts no refusal for now as a visible tool failure
+    (`AgentReasoningEffortDecisionsService::isToolFailureVisibleToTheOwner()`). Known limit: the SQL counts of the
+    quality metrics still count such a call as failed;
+  - both task-plan trigger texts allow an open item that waits for work still running before the final answer.
+
+- **Added (web): the two widgets of approvals render in every host.** `OwnerStepConfirmation` is a package widget now:
+  it reads the stored step through three new optional port functions of `AgentsConversationClient`
+  (`getStepConfirmation`, `executeStepConfirmation`, `discardStepConfirmation`; types `ConversationStepConfirmation`,
+  `ConversationStepConfirmationLine`, `ConversationStepConfirmationStatus`, `CONVERSATION_STEP_CONFIRMATION_STATUSES`),
+  which `createAgentsHttpConversationClient` binds to `AgentConversationStepConfirmationsTrait` (wire
+  `WireStepConfirmationResponse`, mapper `mapWireStepConfirmation`) and `withPollingChangeSubscription` and
+  `createInMemoryAgentsConversationClient` pass through. It shows the step's lines (translated from their text keys),
+  its state as a chip, the result excerpt, and "Run" / "Discard" while it waits; it runs the step shown with its hash,
+  sends no chat message, reads the step again after every action and announces a changed one, keeps reading a running
+  step after a failed read and drops an earlier failure once the step has ended; without the port
+  functions it says the step cannot be confirmed here. `ScheduleOrderApproval` comes with the new entry
+  `@mgamadeus/ddd-agents/admin/chat-widgets` (`registerScheduleOrderApprovalWidget`,
+  `createScheduleOrderApprovalConversationWidget`, `parseScheduleOrderApprovalPayload`,
+  `SCHEDULE_ORDER_APPROVAL_WIDGET_TYPE`; it loads the chat's widget registry, so `./admin` does not and stays loadable
+  in a server render): `registerScheduleOrderApprovalWidget({ api, describeCronSchedule, describeRunPurpose,
+  describePermission, useDescribePermission, agentName, useViewerAccountId })` registers the chat widget (approve the
+  draft shown — a `DRAFT_CHANGED` refusal or a newer draft is announced, the new one shown only on request; "Change"
+  prefills the composer; "Discard" reads the task again and deletes it after a confirmation only while it still waits;
+  both only for the owner). `useDescribePermission(scheduleId)` is a hook for words a host reads in a component, called
+  on every render; its answer wins over `describePermission`. New: `AgentScheduleOrderDraftPanel`, `useAgentScheduleOrderDraftQuery` and
+  `useApproveAgentScheduleMutation` on `createAgentSchedulesApi` (requests `draft`, `approve`; types
+  `AgentScheduleOrderDraft`, `AgentScheduleOrderPermission`, `AgentScheduleOrderPermissionWords`,
+  `AgentScheduleApproveArg`, `AgentScheduleApproveResponse`), `AGENT_SCHEDULE_ORDER_ACTION_CLASSES`; a permission shows a
+  translated name per package action class (else "Permission") with its connection and the server's `description` below
+  it — the limits are shown as the server words them until the draft carries them as fields — and
+  `describePermission(permission)` (the whole permission → `{ label, detail?, connection? }` or null) puts the host's
+  words in their place (a `detail` replaces the server's description, a `connection` the line "Connection #N"); a
+  refusal reads in the package's words by its reason (`NO_DRAFT`, `STATUS`, else a generic line), a task deleted
+  meanwhile (404) as "This task no longer exists."; inside the chat the panel renders no `ul`/`li`/`p`/`h*` (the
+  message markdown's rules would restyle them);
+  `readAgentScheduleApprovalOutcome`, `isShownScheduleDraftStale`, `formatScheduleMoment`; the status
+  `PENDING_APPROVAL` in `AgentScheduleStatus` and `AGENT_SCHEDULE_STATUS`; `AgentSchedulesPanel` offers "Review and
+  approve" for such a schedule (new props `describeRunPurpose`, `describePermission`, `agentName`, `viewerAccountId`).
+  Write controls follow the admin UI's `WriteAccessProvider`. A spec fails for a backend widget type without a renderer
+  (`_composed-node-schema-widget-renderers.spec.ts`). A host that renders the two widgets itself removes its
+  registrations. Check 11 of `scripts/check-package.mjs` imports every subpath `boundary.json` names in
+  `serverLoadableSubpaths` (`./widgets`, `./contract`, `./client`, `./provider`, `./ui`, `./voice/admin`, `./admin`)
+  from `dist` in Node without `window` and `document` and fails the build on a throw. New text keys: see `i18n-keys.json` (`usedIn` below `src/widgets/OwnerStepConfirmationConversationWidget/`
+  and `src/admin/schedules/`).
+
+- **Fixed (web): a drive file card's link with a tab, line feed or carriage return no longer leaves the app.**
+  `safeDriveFileOpenLink` refuses a link with a control character (`"/\t/evil.example"` read as a path, but the browser
+  drops the tab and opens `//evil.example`) and, with a known origin, keeps a path only when it resolves to that origin.
+
 ## 0.16.1
 
 - **Changed: `Agent.Widgets` decision criteria** are one line of at most 200 characters (same meaning: a widget the

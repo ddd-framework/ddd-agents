@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlocks;
 use DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use Throwable;
@@ -1456,10 +1457,10 @@ class AIConversationSchedulesService extends EntitiesService
                 return AIConversationScheduleOccurrenceSpawn::skipped(static::OCCURRENCE_SKIP_REASON_NO_APPROVED_ORDER);
             }
         }
-        // isset-guarded summary read: accessing an UNSET `summary` would FIRE the Argus summary GENERATOR
-        // (lazy-load) — the fire path must never spend a model call on the previous run.
-        $previousRunOutcome = $previousRunConversation !== null && isset($previousRunConversation->summary)
-            ? ($previousRunConversation->summary->outcome ?? null)
+        // the previous run's outcome: its stored summary when it covers the run's final answer, else that answer
+        // ({@see findOutcomeTextOfRunConversation()}) — never generated, the fire path spends no model call on it
+        $previousRunOutcome = $previousRunConversation !== null
+            ? static::buildPreviousRunOutcomeForSeed($this->findOutcomeTextOfRunConversation($previousRunConversation))
             : null;
         $seedUserMessageText = $schedule->composeSeedUserMessageText(
             $previousRunOutcome,
@@ -2088,7 +2089,7 @@ class AIConversationSchedulesService extends EntitiesService
      * Append ONE ASSISTANT chat message into the conversation this schedule was CREATED in
      * ({@see AIConversationSchedule::$createdByConversationId}) telling the owner the run
      * finished: a COMPLETED run always ("✅ Your task … has run. Result: …" — outcome from the run's
-     * persisted summary, else its last assistant text), a FAILED run only from the SECOND consecutive failure
+     * persisted summary when it covers the run's last answer, else that answer's text), a FAILED run only from the SECOND consecutive failure
      * ({@see AIConversationSchedule::$failureStreak} ≥ 2 — a single failure is the backoff's business, not the
      * owner's). The ASSISTANT role is inert — {@see AIConversation::hasUnansweredInboundMessage()} only fires a
      * turn on a trailing USER message or SIGNAL, so this append never re-drives the conversation. SKIPPED when
@@ -2231,10 +2232,8 @@ class AIConversationSchedulesService extends EntitiesService
     }
 
     /**
-     * The NEWEST run's outcome text for the owner notice: the run conversation's persisted summary outcome when
-     * one exists (isset-guarded — an unset `summary` lazy-load would FIRE the Argus summary GENERATOR, and the
-     * terminal path must never spend a model call), else the run's last assistant text over a bounded newest
-     * message page. Null when the run left neither.
+     * The NEWEST run's outcome text for the owner notice ({@see findOutcomeTextOfRunConversation()}). Null when the
+     * schedule has no run or the run left neither a summary nor an answer.
      */
     protected function findNewestRunOutcomeText(AIConversationSchedule $schedule): ?string
     {
@@ -2244,17 +2243,57 @@ class AIConversationSchedulesService extends EntitiesService
         if ($newestRunConversation === null) {
             return null;
         }
-        if (isset($newestRunConversation->summary) && trim((string)($newestRunConversation->summary->outcome ?? '')) !== '') {
-            return $newestRunConversation->summary->outcome;
+        return $this->findOutcomeTextOfRunConversation($newestRunConversation);
+    }
+
+    /** @var int The newest messages of a run read for its outcome: the final answer sits among them. */
+    public const int RUN_OUTCOME_NEWEST_MESSAGES_LIMIT = 10;
+
+    /** @var int The longest previous-run outcome the seed of the next run carries (the owner notice keeps its own cut). */
+    public const int SEED_PREVIOUS_RUN_OUTCOME_MAX_CHARS = 2000;
+
+    /** @var string The mark at the end of a previous-run outcome the seed carries cut. */
+    public const string SEED_PREVIOUS_RUN_OUTCOME_CUT_MARK = ' … [cut]';
+
+    /**
+     * The previous run's outcome as the seed of the next run carries it: without widget blocks (the run's last answer
+     * stands in when it has no summary, and its blocks are no words for the next run's user role) and at most
+     * {@see SEED_PREVIOUS_RUN_OUTCOME_MAX_CHARS} characters, the cut marked. Null when no text remains.
+     */
+    public static function buildPreviousRunOutcomeForSeed(?string $previousRunOutcome): ?string
+    {
+        if ($previousRunOutcome === null) {
+            return null;
         }
+        $outcomeText = trim(WidgetBlocks::fromMarkdown($previousRunOutcome)->buildMarkdownWithoutBlocks());
+        if ($outcomeText === '') {
+            return null;
+        }
+        if (mb_strlen($outcomeText) > self::SEED_PREVIOUS_RUN_OUTCOME_MAX_CHARS) {
+            $outcomeText = rtrim(mb_substr($outcomeText, 0, self::SEED_PREVIOUS_RUN_OUTCOME_MAX_CHARS - mb_strlen(self::SEED_PREVIOUS_RUN_OUTCOME_CUT_MARK)))
+                . self::SEED_PREVIOUS_RUN_OUTCOME_CUT_MARK;
+        }
+        return $outcomeText;
+    }
+
+    /**
+     * What came of a run, over a bounded page of its newest messages: the stored summary's outcome when the summary
+     * covers the run's newest answer, else that answer's text ({@see AIConversation::findOutcomeTextOfTheNewestAnswer()}).
+     * The summary of a run is refreshed after each of its turns, on the worker path asynchronously: a run that rested
+     * on a background job and was woken has answered again while its stored summary still describes the resting
+     * turn ("started in the background, no result yet"). Never generates a summary — the fire and terminal paths
+     * spend no model call on it.
+     */
+    protected function findOutcomeTextOfRunConversation(AIConversation $runConversation): ?string
+    {
         /** @var AIConversationMessagesService $aIConversationMessagesService */
         $aIConversationMessagesService = AIConversationMessage::getService();
-        $newestRunConversation->messages = $aIConversationMessagesService->findAllMessagesForConversationInOrder(
-            $newestRunConversation,
-            limit: 10,
+        $runConversation->messages = $aIConversationMessagesService->findAllMessagesForConversationInOrder(
+            $runConversation,
+            limit: self::RUN_OUTCOME_NEWEST_MESSAGES_LIMIT,
             useEntityRegistrCache: false
         ) ?? AIConversationMessages::newInstance();
-        return $newestRunConversation->getLastAssistantText();
+        return $runConversation->findOutcomeTextOfTheNewestAnswer();
     }
 
     /** @var int Hard cap for the run-outcome text fed to the doneCriteria judgment — one bounded classification call. */

@@ -289,6 +289,15 @@ class AgentBackgroundJob extends Entity
         return ($this->delivery ?? null) === self::DELIVERY_RESUME;
     }
 
+    /**
+     * Whether the job is still RUNNING more than `$graceSeconds` after its deadline — the reaper would have ended it,
+     * so its end is no longer awaited as work that wakes the conversation.
+     */
+    public function isRunningPastItsDeadline(DateTime $now, int $graceSeconds): bool
+    {
+        return $this->isRunning() && isset($this->deadlineAt) && $this->deadlineAt->getTimestamp() + $graceSeconds < $now->getTimestamp();
+    }
+
     /** Whether a sub-agent (not the root itself) started the job. */
     public function wasStartedBySubAgent(): bool
     {

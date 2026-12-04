@@ -1,7 +1,7 @@
 import type { AdminWireChangeHistory, AdminWireSet } from "../wire/admin-wire";
 
 /** `AIConversationScheduleStatus`. */
-export type AgentScheduleStatus = "ACTIVE" | "PAUSED" | "EXPIRED" | "DONE" | "CANCELLED" | "ARCHIVED";
+export type AgentScheduleStatus = "PENDING_APPROVAL" | "ACTIVE" | "PAUSED" | "EXPIRED" | "DONE" | "CANCELLED" | "ARCHIVED";
 
 /** A schedule as stored (`AIConversationSchedule`), the fields the panel reads. */
 export interface AgentSchedule {
@@ -124,4 +124,102 @@ export interface AgentScheduleActionResponse {
   actionTaken?: string | null;
   /** The conversation of the run a "run now" started. */
   runConversationId?: number | null;
+}
+
+/** One permission of a draft: what the runs may do without asking (`ScheduleOrderDraftPermission`). */
+/**
+ * One permission of an order as the server delivers it (`ScheduleOrderDraftPermission`, rendered from the stored row,
+ * never from model text). The server sends its bounds (recipients, folder, channels) only inside `description`.
+ */
+export interface AgentScheduleOrderPermission {
+  /** The stored row. */
+  mandateId?: number | null;
+  /**
+   * Its action class: one of the package's schedule-only classes (`CONNECTION_MAIL_SEND`, `CONNECTION_FILE_WRITE`,
+   * `CONNECTION_CHAT_POST`, `SCHEDULED_ORDER`) or one the application names.
+   */
+  actionClass?: string | null;
+  /** What it allows with its bounds, the server's English words (plain text, no template; data, never markup). */
+  description?: string | null;
+  /** The connection it is bound to. */
+  agentConnectionId?: number | null;
+  /** It reaches recipients outside the team: shown as a warning. */
+  containsExternalRecipients?: boolean;
+}
+
+/** The package's action classes of an order's rows (`AgentMandate::SCHEDULE_ONLY_ACTION_CLASSES`). */
+export const AGENT_SCHEDULE_ORDER_ACTION_CLASSES = ["SCHEDULED_ORDER", "CONNECTION_FILE_WRITE", "CONNECTION_MAIL_SEND", "CONNECTION_CHAT_POST"] as const;
+
+/** What a host shows for one permission (already translated); each absent or empty part keeps the package's. */
+export interface AgentScheduleOrderPermissionWords {
+  /** The permission's name in place of the package's name of its action class. */
+  label: string;
+  /** The line of its limits in place of the server's `description`. */
+  detail?: string;
+  /** The line of its connection in place of the package's "Connection #N". */
+  connection?: string;
+}
+
+/**
+ * What the owner approves (`ScheduleOrderDraft`, read from the stored rows): the schedule's hashed fields, the waiting
+ * draft with its hash and permissions, and the order in force. The approval sends `draftHash` back.
+ */
+export interface AgentScheduleOrderDraft {
+  scheduleId?: number | null;
+  /** `PENDING_APPROVAL`, `ACTIVE`, `PAUSED`, … */
+  scheduleStatus?: AgentScheduleStatus | string | null;
+  title?: string | null;
+  task?: string | null;
+  doneCriteria?: string | null;
+  /** The cron expression of a recurring task. */
+  cron?: string | null;
+  /** The moment of a one-time task (UTC). */
+  oneTimeAt?: string | null;
+  /** A one-time task that starts as soon as it is approved. */
+  startsOnApproval?: boolean;
+  /** The IANA time zone the task fires in. */
+  timezone?: string | null;
+  /** How its runs work (a run purpose; none = the package's `Schedule.Run`). */
+  runPurpose?: string | null;
+  /** Where a run reports: `CHAT` or `EMAIL`. */
+  reportChannel?: string | null;
+  /** The account that owns the schedule, the only one who approves. */
+  ownerAccountId?: number | null;
+  /** The proposed order row; null = no draft waits. */
+  draftOrderMandateId?: number | null;
+  /** The hash an approval sends back; null = no draft waits. */
+  draftHash?: string | null;
+  permissions?: AgentScheduleOrderPermission[] | null;
+  /** The order in force; null = none. */
+  activeOrderMandateId?: number | null;
+  /** When the order in force was approved (UTC). */
+  activeOrderApprovedAt?: string | null;
+  /** A draft waits and the schedule may be approved now. */
+  isApprovable?: boolean;
+}
+
+/** `GET {prefix}/{scheduleId}/draft`. */
+export interface AgentScheduleOrderDraftResponse {
+  draft?: AgentScheduleOrderDraft | null;
+}
+
+/** `POST {prefix}/{scheduleId}/approve`: the hash of exactly the draft the screen showed. */
+export interface AgentScheduleApproveArg {
+  scheduleId: number;
+  draftHash: string;
+}
+
+/** Why an approval was refused: the draft changed since it was shown, no draft waits, or the schedule's state. */
+export type AgentScheduleApprovalRefusalReason = "DRAFT_CHANGED" | "NO_DRAFT" | "STATUS";
+
+/** `POST {prefix}/{scheduleId}/approve`: approved, or refused with the draft as it stands now. */
+export interface AgentScheduleApproveResponse {
+  approved?: boolean;
+  refusalReason?: AgentScheduleApprovalRefusalReason | string | null;
+  /** The refusal in plain words (the server's English). */
+  refusalText?: string | null;
+  /** The order in force after the approval. */
+  orderMandateId?: number | null;
+  /** The draft as it stands now. */
+  draft?: AgentScheduleOrderDraft | null;
 }

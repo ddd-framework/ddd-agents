@@ -520,6 +520,7 @@ class AgentToolCallForkJoinService extends Service
             $toolCall->markCompleted();
             // the deletion is done: no refusal of this call stands
             $toolCall->wasRefusedAsFinal = null;
+            $toolCall->wasRefusedTemporarily = null;
         }
         $callMessage->recordCapabilityUseOf($toolCall, $conversation);
         $this->aiTrace('turn.toolResult', ['conversationId' => $conversation->id ?? null, 'name' => $toolName, 'status' => $toolCall->status, 'forked' => true]);

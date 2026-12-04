@@ -46,6 +46,12 @@ class PromptCacheDiffReport extends ValueObject
      * history (an append-only skill load) — the earlier prefix stays cached.
      */
     public const string CAUSE_TOOLS_APPENDED = 'toolsAppended';
+    /**
+     * The system content and the top-level tools unchanged, the reasoning cut of the carry-over `capped` moved
+     * ({@see RequestSnapshot::$previousReasoningCutFromMessageIndex} differs from the previous call's): the steps below
+     * the new cut lost their reasoning items, so the history changes at the oldest of them.
+     */
+    public const string CAUSE_REASONING_CUT_MOVED = 'reasoningCutMoved';
 
     /** @var array<int, array<string, mixed>> one row per snapshot-bearing model call */
     public array $rows = [];
@@ -178,6 +184,14 @@ class PromptCacheDiffReport extends ValueObject
                     && in_array($row['cause'], [self::CAUSE_APPEND, self::CAUSE_SYSTEM_AND_TOOLS_UNCHANGED, self::CAUSE_HISTORY_REWRITE], true)
                 ) {
                     $row['cause'] = self::CAUSE_TOOLS_APPENDED;
+                }
+                // a moved reasoning cut names itself instead of the generic causes (without a payload: system and tools
+                // unchanged; with one: a history rewrite at the assistant entry of the oldest cut step)
+                if ($previousSnapshot->previousReasoningCutFromMessageIndex !== null && $snapshot->previousReasoningCutFromMessageIndex !== null
+                    && $previousSnapshot->previousReasoningCutFromMessageIndex !== $snapshot->previousReasoningCutFromMessageIndex
+                    && in_array($row['cause'], [self::CAUSE_SYSTEM_AND_TOOLS_UNCHANGED, self::CAUSE_HISTORY_REWRITE], true)
+                ) {
+                    $row['cause'] = self::CAUSE_REASONING_CUT_MOVED;
                 }
             }
             $report->rows[] = $row;

@@ -11,6 +11,7 @@ use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentWakingWork;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
+use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Tests\Agents\Fixtures\BackgroundJobs\AgentBackgroundJobsServiceWithInMemoryRows;
 use DDD\Tests\Agents\Fixtures\BackgroundJobs\RecordingBackgroundJobProvider;
 use DDD\Tests\Agents\Support\UnitTestCase;
@@ -64,6 +65,30 @@ class AgentWakingWorkTest extends UnitTestCase
         self::assertTrue($agentWakingWorkService->hasUnfinishedWorkThatWakes($this->buildConversation(10)), 'an ended job still wakes until it is reported');
         $this->agentBackgroundJobsService->stampJobReported($wakingJob, AgentBackgroundJob::REPORT_KIND_NOTIFICATION, $this->agentBackgroundJobsService->createNow());
         self::assertFalse($agentWakingWorkService->hasUnfinishedWorkThatWakes($this->buildConversation(10)));
+    }
+
+    /**
+     * The checked stop's variant: a job still RUNNING past its deadline plus the reaper's grace no longer counts (a
+     * stalled reaper or worker would suspend the check for good); within the grace it counts, and the other readers
+     * keep the job until it is reported. An ended job past its deadline still counts until it is reported.
+     */
+    public function testAJobRunningPastItsDeadlineAndTheGraceNoLongerSuspendsTheCheckedStop(): void
+    {
+        $agentWakingWorkService = $this->buildWakingWorkService(false);
+        $wakingJob = $this->agentBackgroundJobsService->storeRunningJob('test.recording', 10);
+        $now = $this->agentBackgroundJobsService->createNow()->getTimestamp();
+        $graceSeconds = $this->agentBackgroundJobsService->getOverdueCheckGraceSeconds();
+
+        $this->agentBackgroundJobsService->row((int)$wakingJob->id)->deadlineAt = DateTime::fromTimestamp($now - $graceSeconds + 5);
+        self::assertTrue($agentWakingWorkService->hasUnfinishedWorkThatWakesWithinItsDeadlineWithoutThrowing($this->buildConversation(10)), 'within the grace');
+
+        $this->agentBackgroundJobsService->row((int)$wakingJob->id)->deadlineAt = DateTime::fromTimestamp($now - $graceSeconds - 5);
+        self::assertFalse($agentWakingWorkService->hasUnfinishedWorkThatWakesWithinItsDeadlineWithoutThrowing($this->buildConversation(10)), 'past the deadline and the grace');
+        self::assertTrue($agentWakingWorkService->hasUnfinishedWorkThatWakes($this->buildConversation(10)), 'the other readers keep the job until it is reported');
+
+        $this->agentBackgroundJobsService->claimEndOfJob($wakingJob, AgentBackgroundJob::STATE_TIMED_OUT);
+        self::assertTrue($agentWakingWorkService->hasUnfinishedWorkThatWakesWithinItsDeadlineWithoutThrowing($this->buildConversation(10)), 'an ended job wakes until it is reported');
+        self::assertTrue($this->buildWakingWorkService(true)->hasUnfinishedWorkThatWakesWithinItsDeadlineWithoutThrowing($this->buildConversation(11)), 'a sub-agent run counts as before');
     }
 
     public function testAChildAsksOnlyForItsSubAgents(): void

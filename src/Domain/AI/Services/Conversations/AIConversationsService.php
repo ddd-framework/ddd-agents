@@ -568,22 +568,32 @@ class AIConversationsService extends EntitiesService
     }
 
     /**
-     * The NEWEST run conversation of a schedule — the fire path's guardrail input ("is the previous
-     * run still in progress?") and the source of the previous-outcome seed line. Newest = highest id (one run per
-     * firing, ids are monotonic). Null when the schedule has not fired yet.
+     * The NEWEST ROOT run conversation of a schedule — the fire path's guardrail input ("is the previous
+     * run still in progress?", a root run that waits for its delegates counts as in progress) and the source of the
+     * previous-outcome seed line and the owner notice. Newest = highest id (one run per firing, ids are monotonic). A
+     * delegation child inherits its parent's `scheduleId` and carries a higher id, but is no run of its own. Null when
+     * the schedule has not fired yet.
      */
     public function findNewestScheduleRunConversation(int $scheduleId): ?AIConversation
+    {
+        $repoClass = $this->getEntityRepoClassInstance();
+        // Positional arg: the runtime signature's param is the historic `useEntityRegistrCache` (no `y`) — the
+        // repo docblocks advertise the corrected name, so a named arg here fails at runtime.
+        return $repoClass->find($this->buildNewestScheduleRunQueryBuilder($scheduleId), false);
+    }
+
+    /** The query of {@see findNewestScheduleRunConversation()}: the root runs of the schedule, newest first, one row. */
+    public function buildNewestScheduleRunQueryBuilder(int $scheduleId): DoctrineQueryBuilder
     {
         $repoClass = $this->getEntityRepoClassInstance();
         $queryBuilder = $repoClass::createQueryBuilder();
         $baseModelAlias = $repoClass::getBaseModelAlias();
         $queryBuilder->andWhere("{$baseModelAlias}.scheduleId = :scheduleId")
+            ->andWhere("{$baseModelAlias}.delegatedFromMessageId IS NULL")
             ->setParameter('scheduleId', $scheduleId)
             ->orderBy("{$baseModelAlias}.id", 'DESC')
             ->setMaxResults(1);
-        // Positional arg: the runtime signature's param is the historic `useEntityRegistrCache` (no `y`) — the
-        // repo docblocks advertise the corrected name, so a named arg here fails at runtime.
-        return $repoClass->find($queryBuilder, false);
+        return $queryBuilder;
     }
 
     /**

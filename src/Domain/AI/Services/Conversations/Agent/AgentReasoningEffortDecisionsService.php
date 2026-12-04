@@ -14,6 +14,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentReasoningEffortLim
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\RuntimeSettings\AgentRuntimeSettingsValues;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetClasses;
@@ -107,12 +108,7 @@ class AgentReasoningEffortDecisionsService extends Service
                     if (MCPToolAttributeCatalog::hasAttributeOnToolName((string)($message->toolCall->name ?? ''), MCPToolProposesIdentityOrClass::class)) {
                         $previousTurnProposedIdentityOrClass = true;
                     }
-                    // customer-visible = the tool RAN and failed (never the loop's own refusals or gates)
-                    if (($message->toolCall->status ?? null) === AIConversationMessage::STATUS_FAILED
-                        && ($message->toolCall->executionStartedAt ?? null) !== null
-                        && !$message->toolCall->wasRefusedAsDuplicate
-                        && !$message->toolCall->wasRefusedByGate
-                    ) {
+                    if (static::isToolFailureVisibleToTheOwner($message->toolCall)) {
                         $previousTurnFailedVisibly = true;
                     }
                 }
@@ -165,6 +161,19 @@ class AgentReasoningEffortDecisionsService extends Service
             $this->aiTrace('turn.reasoningEffort.inputFailed', ['conversationId' => $conversation->id ?? null, 'message' => $inputError->getMessage()]);
             return null;
         }
+    }
+
+    /**
+     * Whether a call of the previous turn failed visibly to the owner: the tool RAN and failed — never the loop's own
+     * refusals or gates, nor a refusal for now (a limit of running jobs: the call is made again later).
+     */
+    public static function isToolFailureVisibleToTheOwner(ToolCall $toolCall): bool
+    {
+        return ($toolCall->status ?? null) === AIConversationMessage::STATUS_FAILED
+            && ($toolCall->executionStartedAt ?? null) !== null
+            && !$toolCall->wasRefusedAsDuplicate
+            && !$toolCall->wasRefusedByGate
+            && !$toolCall->isRefusedTemporarily();
     }
 
     /**

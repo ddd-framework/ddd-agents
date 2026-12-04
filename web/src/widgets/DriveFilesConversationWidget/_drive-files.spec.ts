@@ -80,6 +80,22 @@ describe("references and links", () => {
     expect(safeDriveFileOpenLink(null, origin)).toBeNull();
     expect(safeDriveFileOpenLink("https://admin.example.org/drive", null)).toBeNull();
   });
+
+  it("refuses a link with a tab, line feed or carriage return, which the browser drops before it parses", () => {
+    const origin = "https://admin.example.org";
+    for (const control of ["\t", "\n", "\r"]) {
+      expect(safeDriveFileOpenLink(`/${control}/evil.example/login`, origin)).toBeNull();
+      expect(safeDriveFileOpenLink(`/${control}/evil.example/login`, null)).toBeNull();
+      expect(safeDriveFileOpenLink(`/admin/drive?space=3${control}&file=9`, origin)).toBeNull();
+      expect(safeDriveFileOpenLink(`/admin${control}/drive`, origin)).toBeNull();
+      expect(safeDriveFileOpenLink(`https://admin.example.org/${control}drive`, origin)).toBeNull();
+    }
+    expect(safeDriveFileOpenLink("/\u0000/evil.example", origin)).toBeNull();
+    expect(safeDriveFileOpenLink("/\u007f/evil.example", origin)).toBeNull();
+    // An encoded tab stays part of the path: same origin.
+    expect(safeDriveFileOpenLink("/%09/evil.example/login", origin)).toBe("/%09/evil.example/login");
+    expect(safeDriveFileOpenLink("/%09/evil.example/login", null)).toBe("/%09/evil.example/login");
+  });
 });
 
 describe("file family, type label and size", () => {

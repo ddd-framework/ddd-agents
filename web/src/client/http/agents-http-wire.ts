@@ -249,6 +249,33 @@ export interface WireBackgroundJobStopResponse {
   state?: string | null;
 }
 
+/** `OwnerConsentLine`: a line of a step as a text key. */
+export interface WireOwnerConsentLine {
+  template?: string | null;
+  /** An object of the values; an empty one may arrive as `[]`. */
+  replacements?: Record<string, unknown> | unknown[] | null;
+}
+
+/** `AgentStepConfirmation`, as the step confirmation routes answer it. */
+export interface WireStepConfirmation {
+  id?: number | null;
+  toolName?: string | null;
+  contentHash?: string | null;
+  targetLine?: string | null;
+  consequenceLine?: string | null;
+  targetText?: WireOwnerConsentLine | null;
+  consequenceText?: WireOwnerConsentLine | null;
+  status?: string | null;
+  expiresAt?: string | null;
+  answeredAt?: string | null;
+  resultExcerpt?: string | null;
+}
+
+/** `AIConversationStepConfirmationGetResponseDto` (the read, the run and the discard of a step answer it). */
+export interface WireStepConfirmationResponse {
+  agentStepConfirmation?: WireStepConfirmation | null;
+}
+
 /** `AIConversationSearchGetResponseDto`. */
 export interface WireConversationSearchResponse {
   conversations?: WireSet<WireConversationSearchGroup> | null;

@@ -61,6 +61,28 @@ class AgentWakingWorkService extends Service
         return $this->runClaimsService()->hasUnfinishedSubAgentRunThatResumesParent($conversation);
     }
 
+    /**
+     * {@see hasUnfinishedWorkThatWakesWithoutThrowing()} for the checked stop and its plan note, which wait for that
+     * work: a job still running past its deadline plus the reaper's grace no longer counts
+     * ({@see AgentBackgroundJobsService::hasUnreportedResumingJobWithinItsDeadlineOfRootConversation()}), so a stalled
+     * reaper or worker suspends the check no longer than that. The other readers keep the job until it is reported.
+     */
+    public function hasUnfinishedWorkThatWakesWithinItsDeadlineWithoutThrowing(AIConversation $conversation): bool
+    {
+        if (!isset($conversation->id)) {
+            return false;
+        }
+        try {
+            if ($this->isRootConversation($conversation) && $this->jobsService()->hasUnreportedResumingJobWithinItsDeadlineOfRootConversation($conversation)) {
+                return true;
+            }
+            return $this->runClaimsService()->hasUnfinishedSubAgentRunThatResumesParent($conversation);
+        } catch (Throwable $readFailure) {
+            $this->logReadFailure($readFailure, $conversation);
+            return false;
+        }
+    }
+
     /** {@see hasUnfinishedWorkThatWakes()}; a failed read is logged and answers false (the release paths must not throw). */
     public function hasUnfinishedWorkThatWakesWithoutThrowing(AIConversation $conversation): bool
     {

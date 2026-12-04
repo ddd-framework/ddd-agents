@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getAgentsEnvironment, setAgentsEnvironment } from "../../provider/environment";
 import type { ComposedNodeSchemaApplicationPart } from "./composed-node-schema";
-import { addComposedNodeSchemaApplicationPart, composedNodeSchema, getComposedNodeSchema } from "./composed-node-schema";
+import {
+  addComposedNodeSchemaApplicationPart,
+  type ComposedNodeSchemaPackagePart,
+  composedNodeSchema,
+  getComposedNodeSchema,
+  registerComposedNodeSchemaPart,
+} from "./composed-node-schema";
+import { readComposedViewTree } from "./composed-view-tree";
 
 const exampleApplicationPart: ComposedNodeSchemaApplicationPart = {
   nodeTypes: { ExampleCard: { ...composedNodeSchema.nodeTypes.Text } },
@@ -56,5 +63,52 @@ describe("composed-node-schema — the app's part", () => {
     const schemaWithPart = getComposedNodeSchema();
     expect(schemaWithPart.nodeTypes.ExampleCard).toBeDefined();
     expect(getComposedNodeSchema()).toBe(schemaWithPart);
+  });
+});
+
+/** A sister package's part, in the form its backend writes (`composed-node-schema-part.json`). */
+const examplePackagePart: ComposedNodeSchemaPackagePart = {
+  version: 1,
+  generatedBy: "app:agent:export-composed-view-node-schema",
+  nodeTypes: {},
+  embeddableWidgets: {},
+  widgetTypes: ["ExampleDriveFolder", "ExampleDriveLocation"],
+  dataSources: {},
+  entityTypes: [],
+};
+
+describe("composed-node-schema — a sister package's part", () => {
+  let environmentBefore = getAgentsEnvironment();
+  beforeEach(() => {
+    environmentBefore = getAgentsEnvironment();
+  });
+  afterEach(() => setAgentsEnvironment(environmentBefore));
+
+  it("lifts a Widget node of a type only the registered part names; unknown before", () => {
+    setAgentsEnvironment({});
+    expect(readComposedViewTree({ view: { type: "Widget", widget: "ExampleDriveFolder" } }).liftedWidgets).toEqual([]);
+    registerComposedNodeSchemaPart(examplePackagePart);
+    const tree = readComposedViewTree({ view: { type: "Widget", widget: "ExampleDriveFolder" } });
+    expect(tree.liftedWidgets.map((liftedWidget) => liftedWidget.widget)).toEqual(["ExampleDriveFolder"]);
+    expect(getComposedNodeSchema().widgetTypes).toEqual(expect.arrayContaining(["ComposedView", "ExampleDriveFolder", "ExampleDriveLocation"]));
+  });
+
+  it("adds the part and the app's part together, and a second registration of the same part changes nothing", () => {
+    setAgentsEnvironment({ composedNodeSchemaApplicationPart: exampleApplicationPart });
+    registerComposedNodeSchemaPart(examplePackagePart);
+    const schema = getComposedNodeSchema();
+    expect(schema.widgetTypes).toEqual(expect.arrayContaining(["ExampleDriveLocation", "ExampleStandalone", "MailDraftPreview"]));
+    expect(schema.nodeTypes.ExampleCard).toBeDefined();
+    registerComposedNodeSchemaPart({ ...examplePackagePart });
+    expect(getComposedNodeSchema()).toBe(schema);
+    expect(schema.widgetTypes?.filter((widgetType) => widgetType === "ExampleDriveFolder")).toHaveLength(1);
+  });
+
+  it("drops the merged schema when a new part arrives", () => {
+    setAgentsEnvironment({});
+    const schemaBefore = getComposedNodeSchema();
+    registerComposedNodeSchemaPart({ widgetTypes: ["ExampleLaterWidget"] });
+    expect(getComposedNodeSchema()).not.toBe(schemaBefore);
+    expect(getComposedNodeSchema().widgetTypes).toContain("ExampleLaterWidget");
   });
 });

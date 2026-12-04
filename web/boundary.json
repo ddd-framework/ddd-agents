@@ -13,6 +13,20 @@
    "@mgamadeus/ddd-admin-ui",
    "@mgamadeus/ddd-web",
    "lucide-react"
+  ],
+  "./admin/chat-widgets": [
+   "@mgamadeus/ddd-admin-ui",
+   "@mgamadeus/ddd-web",
+   "lucide-react"
   ]
- }
+ },
+ "serverLoadableSubpaths": [
+  "./widgets",
+  "./contract",
+  "./client",
+  "./provider",
+  "./ui",
+  "./voice/admin",
+  "./admin"
+ ]
 }

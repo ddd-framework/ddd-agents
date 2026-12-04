@@ -72,6 +72,7 @@ src/Symfony/Commands/Agents/AgentCheckInstallationCommand.php	entry
 src/Symfony/Commands/Agents/**	observability
 src/Testing/Agents/Installation/**	entry
 src/Testing/Agents/Surface/**	observability
+src/Testing/Agents/ComposedView/**	widgets
 src/Presentation/Api/Agents/Conversations/Dtos/AIConversationMessageSentPayload*	observability
 config/app/AI/evalOutboundRecipients.php	observability
 config/app/AI/evalSuite.php	observability

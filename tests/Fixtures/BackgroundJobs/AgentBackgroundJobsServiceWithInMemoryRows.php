@@ -455,6 +455,16 @@ class AgentBackgroundJobsServiceWithInMemoryRows extends AgentBackgroundJobsServ
         return false;
     }
 
+    public function hasUnreportedResumingJobWithinItsDeadlineOfRootConversation(AIConversation $rootConversation): bool
+    {
+        foreach ($this->findUnreportedJobsOfRootConversation($rootConversation)->getElements() as $unreportedJob) {
+            if ($unreportedJob->resumesConversation() && !$unreportedJob->isRunningPastItsDeadline($this->createNow(), $this->getOverdueCheckGraceSeconds())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function findUnreportedJobsEndedBefore(DateTime $endedBefore, int $limit = self::REAPER_PASS_ROW_LIMIT): AgentBackgroundJobs
     {
         $agentBackgroundJobs = AgentBackgroundJobs::newInstance();

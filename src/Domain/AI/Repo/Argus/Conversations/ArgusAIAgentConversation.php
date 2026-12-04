@@ -864,6 +864,15 @@ class ArgusAIAgentConversation extends ArgusAIConversation
     public ?int $previousReasoningNewCutWirePosition = null;
 
     /**
+     * @var int|null The wire position of the oldest step the LAST fold's cut drops
+     *      ({@see AgentPreviousReasoningCut::$oldestCutStepMarkerMessageIndex}), counted AFTER the appended items placed
+     *      before that step's row: the call that produced the step marked its last entry before the step, which is the
+     *      last of the items it appended. Null when the fold did not move the cut. A cut call without an earlier cut
+     *      on the wire (the first cut, or the first after a compaction) marks the entry before it instead of the anchor.
+     */
+    public ?int $previousReasoningOldestCutStepWirePosition = null;
+
+    /**
      * @var int|null The wire position of the first tool result whose pictures this call retires (the image retention
      * moved at this turn change, {@see AgentModelInput::$newlyRetiredImageToolCallIds}); the history changes there,
      * so the call marks the cache right before it instead of on the previous call's entry. Null = no move.
@@ -1204,7 +1213,8 @@ class ArgusAIAgentConversation extends ArgusAIConversation
      * The model context of {@see buildModelContext()} from the folded wire messages: the system message of
      * {@see $lastSystemSegments} in front and the cache markers of `$promptCacheMarkers` (one of the
      * `PROMPT_CACHE_MARKERS_*` values) set — on the system parts, the newest stable message, the previous call's
-     * message, and on a call that moves the reasoning cut the entries before the earlier and the new cut.
+     * message, and on a call that moves the reasoning cut the entries before the earlier and the new cut (on the first
+     * cut, without an earlier one: before the oldest step it cuts instead of the earlier cut).
      *
      * @param array<int, array<string, mixed>> $wireMessages
      * @return array<int, array<string, mixed>>
@@ -1220,8 +1230,8 @@ class ArgusAIAgentConversation extends ArgusAIConversation
             // other system markers is never found by the calls after it (markers on separate items do not matter).
             // There the system item carries ONE marker, on the base prompt, never on its end: the slots go to the wire
             // messages (the stable message, the previous call's message, or on a call that moves the reasoning cut the
-            // entries before the earlier and the new cut). A change right behind the system content then reads only
-            // the base prompt. An append-only epoch's loaded-skills segment is fixed — no split before it.
+            // entries before the earlier — on the first cut: before the oldest cut step — and the new cut). A change
+            // right behind the system content then reads only the base prompt. An append-only epoch's loaded-skills segment is fixed — no split before it.
             $systemContentParts = $this->buildSystemContentPartsWithPromptCacheBreakpoints(
                 $this->lastSystemSegments,
                 !$usesResponsesApi && $this->agentWireConfiguration?->usesConversationAppend() !== true,
@@ -1260,7 +1270,9 @@ class ArgusAIAgentConversation extends ArgusAIConversation
             // blocks back from a marker, and one step with many parallel calls adds more blocks than that.
             // A call that moves the reasoning cut changes the history from the first step it cuts on: the previous call's
             // entry is not read, so its marker and the two of the base prompt and the loaded skills go to the entries
-            // before the two cuts (the earlier cut: read the entry the cut call before wrote; the new one: write it).
+            // before the two cuts (the earlier cut: read the entry the cut call before wrote; the new one: write it). The
+            // first cut has no earlier cut: its read marker goes before the oldest step it cuts, where the call that
+            // produced that step wrote its entry.
             $this->addPromptCacheBreakpointToLastStableWireMessage($wireMessages);
             $marksPreviousReasoningCut = $this->addPromptCacheBreakpointsAtPreviousReasoningCut($wireMessages, false);
             // the split of the system parts follows the wire's layout, never the call's markers
@@ -1467,8 +1479,11 @@ class ArgusAIAgentConversation extends ArgusAIConversation
      * On a call that moves the reasoning cut ({@see AgentPreviousReasoningCut::$movedOnThisCall}): a breakpoint before
      * the cut the previous calls kept (the cut call before wrote the cache there, and the history up to it is the same)
      * and one before the new cut (written now, read by the next cut call). The steps below a cut never send their
-     * reasoning again, so the history up to it stays the same until the next compaction. False when the call does not
-     * move the cut — the call marks as before.
+     * reasoning again, so the history up to it stays the same until the next compaction. Without an earlier cut on the
+     * wire (the first cut of a conversation, or the first after a compaction) the first breakpoint goes before the
+     * oldest step the cut drops ({@see $previousReasoningOldestCutStepWirePosition}): the history before that step is
+     * the one the call that produced it sent, and that call wrote the cache on its last entry there. False when the
+     * call does not move the cut — the call marks as before.
      *
      * @param array<int, array<string, mixed>> $wireMessages
      */
@@ -1478,8 +1493,9 @@ class ArgusAIAgentConversation extends ArgusAIConversation
             return false;
         }
         $stableWireMessageCount = min($this->stableWireMessageCount ?? count($wireMessages), count($wireMessages));
-        if ($this->previousReasoningAnchorCutWirePosition !== null) {
-            $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, min($this->previousReasoningAnchorCutWirePosition, $stableWireMessageCount), $skipsAssistantMessages);
+        $readWirePosition = $this->previousReasoningAnchorCutWirePosition ?? $this->previousReasoningOldestCutStepWirePosition;
+        if ($readWirePosition !== null) {
+            $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, min($readWirePosition, $stableWireMessageCount), $skipsAssistantMessages);
         }
         $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, min($this->previousReasoningNewCutWirePosition, $stableWireMessageCount), $skipsAssistantMessages);
         return true;
@@ -1718,6 +1734,7 @@ class ArgusAIAgentConversation extends ArgusAIConversation
         $entries = [];
         $this->previousReasoningAnchorCutWirePosition = null;
         $this->previousReasoningNewCutWirePosition = null;
+        $this->previousReasoningOldestCutStepWirePosition = null;
 
         // The NEWEST genuine user turn (role USER + TEXT + authored by the user — not a SIGNAL, not an agent nudge)
         // gets the reply-language cue in its [time] bracket ({@see AIConversationMessage::getOpenAiMessageContent()}).
@@ -1862,6 +1879,7 @@ class ArgusAIAgentConversation extends ArgusAIConversation
         $pendingInsertionMessageIndexes = $appendedHistoryItems?->getInsertionMessageIndexesInOrder() ?? [];
         $anchorCutFromMessageIndex = $this->lastPreviousReasoningCut?->anchorCutFromMessageIndex;
         $newCutFromMessageIndex = $this->lastPreviousReasoningCut?->movedOnThisCall === true ? $this->lastPreviousReasoningCut->cutFromMessageIndex : null;
+        $oldestCutStepMarkerMessageIndex = $this->lastPreviousReasoningCut?->movedOnThisCall === true ? $this->lastPreviousReasoningCut->oldestCutStepMarkerMessageIndex : null;
         for ($i = 0; $i < $count; $i++) {
             $message = $messages[$i];
             $messageIndex = $message->indexInConversation ?? null;
@@ -1880,6 +1898,14 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                 foreach ($appendedHistoryItems->buildWireEntriesBeforeMessageIndex(array_shift($pendingInsertionMessageIndexes)) as $appendedWireEntry) {
                     $entries[] = $appendedWireEntry;
                 }
+            }
+            // the oldest step the cut drops: counted after the items placed before its row — the call that produced
+            // the step appended them at the end of its stable history and marked the last of them
+            // ({@see addPromptCacheBreakpointToPreviousCallsWireMessage()} applies the same rule)
+            if ($this->previousReasoningOldestCutStepWirePosition === null && $oldestCutStepMarkerMessageIndex !== null
+                && $messageIndex !== null && $messageIndex >= $oldestCutStepMarkerMessageIndex
+            ) {
+                $this->previousReasoningOldestCutStepWirePosition = count($entries);
             }
 
             if (in_array($message->messageType, self::NON_WIRE_MESSAGE_TYPES, true)) {
@@ -2156,30 +2182,35 @@ class ArgusAIAgentConversation extends ArgusAIConversation
     }
 
     /**
-     * The base prompt's plan-trigger bullet. `$decisionModelGuidesThePlan` false = today's text,
-     * byte-identical (the "before" arm); true = the rewritten trigger the decision model's per-turn directive sits on.
-     * The plan is shown each step under both delivery modes.
+     * The base prompt's plan-trigger bullet. `$decisionModelGuidesThePlan` false = the trigger by the request itself
+     * (the "before" arm); true = the rewritten trigger the decision model's per-turn directive sits on. Both keep a few
+     * short calls of the same kind the owner spelled out without a plan. The plan is shown each step under both delivery
+     * modes. The text is part of the cached base prompt: a change raises
+     * {@see \DDD\Domain\AI\Services\SystemPrompts\AgentBaseSystemPromptCacheService::BUILD_FORMAT_VERSION} and
+     * {@see \DDD\Domain\AI\Services\SystemPrompts\AgentBaseSystemPromptCacheService::TEMPLATE_BUILD_FORMAT_VERSION}.
      */
     public static function buildTaskPlanTriggerText(bool $decisionModelGuidesThePlan): string
     {
         if (!$decisionModelGuidesThePlan) {
             return '- For a MULTI-PART task, maintain a task plan. The trigger is the REQUEST ITSELF: whenever it asks for more than'
-                . "\n  one thing (several actions, a list, \"and\" chains) — CREATE the plan BEFORE any other tool call, whether or not"
+                . "\n  one thing (several actions, a list, \"and\" chains) — except a few short calls of the same kind the owner spelled"
+                . "\n  out: make those right away, without a plan — CREATE the plan BEFORE any other tool call, whether or not"
                 . "\n  the user mentions a plan: `update_task_plan` as your FIRST call (one item per part the owner named; each separate"
                 . "\n  result inside a part — a variant, a sub-step that produces something of its own — as a subtask of it; never an"
                 . "\n  item or a subtask for loading a skill or any other preparatory call). The"
                 . "\n  plan tools teach you the maintenance rules when you use them; your current plan is shown to you each step, and"
-                . "\n  before your final answer no item may remain open.";
+                . "\n  before your final answer no item may remain open, except one that waits for work still running.";
         }
         return '- A task plan is for JOBS, not for requests: keep one only when the work has several separately accountable,'
-            . "\n  tool-backed changes or deliverables (each made by its own call and reported on its own), or must survive a"
+            . "\n  tool-backed changes or deliverables (each needing work of its own, not one ready-made call), or must survive a"
             . "\n  pause, a delegation or a scheduled run. A `[SIGNAL:plan]` line at the end of your context tells you per turn"
             . "\n  whether this request needs the plan, answers directly, or starts without one — follow it. Never a plan for a"
-            . "\n  question (however many reads it takes), one action with its check, a preference, a steering follow-up, or"
+            . "\n  question (however many reads it takes), one action with its check, a few short calls of the same kind the"
+            . "\n  owner spelled out (three commands, four renames), a preference, a steering follow-up, or"
             . "\n  one deliverable with several sections. When a READ reveals several separate things to fix, create the plan"
             . "\n  then (`update_task_plan`, one item per change) and work it. While a plan is open, your current plan is shown"
-            . "\n  each step and no item may remain open before your final answer; tick items in the same response as the next"
-            . "\n  call or your answer, never as a step of its own. A finished plan is closed for you; `get_task_plans` shows"
-            . "\n  the finished ones when you must report on them.";
+            . "\n  each step and no item may remain open before your final answer, except one that waits for work still running;"
+            . "\n  tick every item you owe in ONE call with the next call, and at the end of the plan in one call before your"
+            . "\n  answer. A finished plan is closed for you; `get_task_plans` shows the finished ones when you must report on them.";
     }
 }

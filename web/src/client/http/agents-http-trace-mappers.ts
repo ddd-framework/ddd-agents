@@ -640,6 +640,15 @@ const readCachePercent = (wireTotals: WireTurnTraceTotals): number | null => {
   return Math.round((cachedInputTokens / inputTokens) * 100);
 };
 
+/** The input tokens of the turn's last model call step (what the model read on it); null without such a step. */
+const readNewestModelCallInputTokens = (steps: ConversationTraceStep[]): number | null => {
+  for (let position = steps.length - 1; position >= 0; position -= 1) {
+    const step = steps[position];
+    if (step.kind === "MODEL_CALL" && step.modelCall !== null) return step.modelCall.inputTokens;
+  }
+  return null;
+};
+
 const mapWireTurnTraceTotals = (wireTurn: WireTurnTrace, steps: ConversationTraceStep[]): ConversationTurnTraceTotals => {
   // The server writes the totals on the turn itself; an object of their own wins when one arrives.
   const wireTotals: WireTurnTraceTotals = isPlainObject(wireTurn.totals) ? { ...wireTurn, ...wireTurn.totals } : wireTurn;
@@ -650,6 +659,8 @@ const mapWireTurnTraceTotals = (wireTurn: WireTurnTrace, steps: ConversationTrac
     cachedInputTokens: readNumberOrNull(wireTotals.cachedInputTokens),
     cachePercent: readCachePercent(wireTotals),
     costInUsd: readNumberOrNull(wireTotals.costInUSD ?? wireTotals.costInUsd),
+    modelCallCount: readNumberOrNull(wireTotals.modelCallCount),
+    newestModelCallInputTokens: readNewestModelCallInputTokens(steps),
     stepCount: readNumberOrNull(wireTotals.stepCount) ?? steps.length,
     commandCount: readNumberOrNull(wireTotals.commandCount) ?? steps.filter((step) => step.terminal !== null).length,
     fileCount: readNumberOrNull(wireTotals.fileCount) ?? steps.reduce((count, step) => count + step.fileChanges.length, 0),

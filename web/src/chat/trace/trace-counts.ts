@@ -61,6 +61,12 @@ export const describeShowMoreLines = (count: number, format: CountFormat): strin
   return count === 1 ? translateText("Show %count% more line", replacements, "one") : translateText("Show %count% more lines", replacements, "other");
 };
 
+/** "1 model call" / "10 model calls": the model calls of a turn. */
+export const describeModelCallCount = (count: number, format: CountFormat): string => {
+  const replacements = { count: format.number(count) };
+  return count === 1 ? translateText("%count% model call", replacements, "one") : translateText("%count% model calls", replacements, "other");
+};
+
 /** "1 check" / "4 checks": the checks of a background job. */
 export const describeCheckCount = (count: number): string => {
   const replacements = { count };

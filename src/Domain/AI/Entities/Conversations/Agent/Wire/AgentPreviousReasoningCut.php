@@ -33,6 +33,10 @@ use DDD\Domain\AI\Entities\Conversations\Messages\RequestSnapshot;
  * The defaults (min 0, 2 steps, headroom 0) are the rule before the three settings existed: keep the newest two steps,
  * cut above the cap.
  *
+ * A call that moves the cut also names the oldest step it cuts ({@see $oldestCutStepMarkerMessageIndex}): the cache
+ * markers of the first cut of a conversation (or of an epoch after a compaction), which has no earlier cut entry to
+ * read, go on the entry before that step — the call that produced the step wrote the cache there.
+ *
  * The cut is a message INDEX, never a wire position: rows written later (a signal, an owner message) never move it, so
  * it holds within one long turn and across turns alike, and on both wire APIs (the items ride the same assistant
  * entries). A call whose snapshot is lost (a discarded response under the system-prompt swap) leaves the anchor of the
@@ -87,6 +91,15 @@ class AgentPreviousReasoningCut
 
     /** @var int|null The reasoning the cut at the anchor kept, as far as its steps are in the context; null = no earlier cut found. */
     public ?int $keptTokensAtAnchorCut = null;
+
+    /**
+     * @var int|null The marker index of the oldest step whose items this call's cut drops: the oldest step at or above
+     *      the anchor that holds items of the call's wire API. Null when the call does not move the cut. No step below
+     *      it sent items on any call since the anchor, so the history before it is the one the call that produced the
+     *      step sent — and that call marked its last entry before the step: the first cut of a conversation (no anchor
+     *      entry to read) reads the cache there.
+     */
+    public ?int $oldestCutStepMarkerMessageIndex = null;
 
     /**
      * The cut of a call on `$wireApi` over the rows of its context (oldest first), with the cap `$capTokens`.
@@ -148,6 +161,8 @@ class AgentPreviousReasoningCut
             return $agentPreviousReasoningCut;
         }
         $agentPreviousReasoningCut->cutFromMessageIndex = (int)array_key_last($keptReasoningTokensByStepMarkerIndex);
+        // the steps are ordered oldest first and at least one of them is cut: the first one loses its items
+        $agentPreviousReasoningCut->oldestCutStepMarkerMessageIndex = (int)array_key_first($reasoningTokensByStepMarkerIndex);
         $agentPreviousReasoningCut->sentReasoningTokens = $keptReasoningTokens;
         $agentPreviousReasoningCut->movedOnThisCall = true;
         return $agentPreviousReasoningCut;

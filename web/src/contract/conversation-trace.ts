@@ -630,6 +630,10 @@ export interface ConversationTurnTraceTotals {
   /** The share of the input tokens read from the cache, 0–100. */
   cachePercent: number | null;
   costInUsd: number | null;
+  /** The model calls of the turn; the input and output tokens above add up all of them. Absent or null when not known. */
+  modelCallCount?: number | null;
+  /** The input tokens of the turn's last model call (its context); null without a model call step that names them. */
+  newestModelCallInputTokens?: number | null;
   stepCount: number;
   commandCount: number;
   fileCount: number;

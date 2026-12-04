@@ -40,6 +40,12 @@ class StubbedResponseToolExecutor extends MCPToolExecutorService
         return $this->executeTool($toolName, $arguments, []);
     }
 
+    /** The answer to a call whose gates or body threw ({@see answerFailedToolCall()}). */
+    public function callAnswerFailedToolCall(\Throwable $throwable, string $toolName): ?MCPToolResponse
+    {
+        return $this->answerFailedToolCall($throwable, $toolName, false, null);
+    }
+
     /** The refusal of a call that needs a mandate the platform cannot obtain here (a sub-agent, a scheduled run, no dialogue). */
     public function callBuildMandateRequiredRefusal(string $toolName, string $actionClass, string $actionClassDescription): MCPToolResponse
     {

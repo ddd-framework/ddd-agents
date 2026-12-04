@@ -381,6 +381,10 @@ export interface TraceTurnTotals {
   cachedInputTokens?: number | null;
   cachePercent?: number | null;
   costInUsd?: number | null;
+  /** The model calls of the turn; the tokens above add up the input and output of all of them. */
+  modelCallCount?: number | null;
+  /** The input tokens of the turn's last model call: what the model read on that call (its context). */
+  newestModelCallInputTokens?: number | null;
   stepCount?: number | null;
   commandCount?: number | null;
   fileCount?: number | null;

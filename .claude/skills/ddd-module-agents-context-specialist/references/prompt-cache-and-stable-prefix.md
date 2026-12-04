@@ -23,14 +23,16 @@ With explicit markers (`ArgusAIAgentConversation::buildModelContext()`):
 
 | Wire API and loading mode | Markers in the system content | Markers in the history |
 |---|---|---|
-| Responses, `conversationAppend` (the package default) | 2: after the base prompt, at the end | the newest stable non-assistant item (user, tool or developer) with text, plus the item the previous call marked |
-| Responses, `systemPromptSwap` | 2: after the base prompt, at the end | the same two |
+| Responses, `conversationAppend` (the package default) | 1: after the base prompt, on every call (section 5) | the newest stable non-assistant item (user, tool or developer) with text, plus the item the previous call marked |
+| Responses, `systemPromptSwap` | 1: after the base prompt, on every call | the same two |
 | Chat Completions, `systemPromptSwap` | 3: after the base prompt, before the loaded skills, at the end | the newest stable message before the tail that carries text |
 
 `buildSystemContentPartsWithPromptCacheBreakpoints()` splits the system content into those parts;
 `addPromptCacheBreakpointToLastStableWireMessage()` and `addPromptCacheBreakpointToPreviousCallsWireMessage()` set the
 history markers. A Responses request reads the cache only at markers it carries, hence the re-marked item of the
-previous call; the slot before the loaded skills goes to it under the provider's cap of four.
+previous call; the slots before the loaded skills and at the end of the system content go to the history under the
+provider's cap of four (`buildSystemContentPartsWithPromptCacheBreakpoints()` is called there with
+`$marksBeforeLoadedSkills` and `$marksEnd` false: the system markers are part of the cache key on that wire).
 
 **Anthropic `cache_control`.** A model whose catalog mode is `AIModel::PROMPT_CACHE_MODE_ANTHROPIC_CACHE_CONTROL` (the
 Claude models) over the direct OpenRouter egress (`ArgusAIAgentConversation::usesAnthropicCacheControl()`) gets its
@@ -225,6 +227,24 @@ API every kept thinking block was dropped (`prefix_binding_mismatch`). `Previous
 three calls around a cut on both wires and checks that the bodies, without markers, repeat byte for byte up to the
 earlier cut and up to the cut call's last marker. On Responses the markers skip assistant entries like the other wire
 markers.
+
+**The first cut.** The first cut of a conversation, and the first after a compaction whose cover hides the recording
+rows, has no earlier cut on the wire: the anchor is 0 (the calls before recorded "no cut") or none, and
+`$previousReasoningAnchorCutWirePosition` stays null. Its read marker then goes before the oldest step the cut drops
+(`AgentPreviousReasoningCut::$oldestCutStepMarkerMessageIndex`: the oldest step at or above the anchor that holds items
+of the call's wire API; `$previousReasoningOldestCutStepWirePosition` on the wire). No step below it sent items on any
+call, so the history before it is exactly what the call that produced that step sent — and that call marked its last
+entry there, as every call marks its newest stable entry. The position is counted after the appended items of an
+append-only epoch placed before the step's row: the producing call appended them at the end of its stable history and
+marked the last of them (the rule of `addPromptCacheBreakpointToPreviousCallsWireMessage()`). The slot is free on both
+wires (the anchor marker is missing), so the call still carries at most four markers. Measured before the change (one
+Responses conversation, a cut on call 10): without the marker the cut call read only the base prompt (11,490 tokens),
+while the call that produced the oldest carried step had written an entry at 21,196 tokens that was still unchanged.
+`PreviousReasoningCutRequestPrefixTest` checks on both wires that the first cut's first history marker sits on the
+entry the producing call marked last and that both bodies repeat byte for byte up to it, and over the stored rows that
+the position counts an appended developer item. A cut in a later turn reads that entry only while nothing before the
+step changed in between (the tool-result clearing at a turn change rewrites older results); the anchor of every later
+cut is unaffected. `app:agent:cache-diff` names a call whose cut moved `reasoningCutMoved`.
 
 **The system markers never change on the Responses API.** There the markers inside the multi-part system item are part
 of the provider's cache key (markers on separate items are not): two calls whose system text and split were the same

@@ -48,6 +48,7 @@ class AgentTurnClosingDecisionGateTest extends UnitTestCase
             'isFoldTurn' => false,
             'workToolRanThisTurn' => false,
             'answerText' => 'Ich lade jetzt die Kategorien.',
+            'workThatWakesTheConversationIsUnfinished' => false,
         ], $overrides);
         return (bool)AgentCheckedStopPolicy::shouldAskTurnClosingDecision(...array_values($arguments));
     }
@@ -72,5 +73,7 @@ class AgentTurnClosingDecisionGateTest extends UnitTestCase
         self::assertFalse($this->gate(['isFoldTurn' => true]));
         self::assertFalse($this->gate(['bounceSignalsInCurrentChunk' => AgentCheckedStopPolicy::MAX_BOUNCES_PER_CHUNK]));
         self::assertFalse($this->gate(['answerText' => '   ']));
+        // work whose end wakes the conversation still runs: the stretch ends, the items wait for that end
+        self::assertFalse($this->gate(['workThatWakesTheConversationIsUnfinished' => true]));
     }
 }

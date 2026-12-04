@@ -946,16 +946,22 @@ class AIConversationMessages extends EntitySet
     /** The verdict text of a finished turn: this conversation's last assistant TEXT message (the final answer), or null. */
     public function getNewestAssistantAuthoredText(): ?string
     {
-        $verdict = null;
+        return $this->getNewestAssistantAuthoredTextRow()?->message;
+    }
+
+    /** The row of {@see getNewestAssistantAuthoredText()}: the last assistant TEXT message with text, or null. */
+    public function getNewestAssistantAuthoredTextRow(): ?AIConversationMessage
+    {
+        $verdictRow = null;
         foreach ($this->getRowsSortedByIndex() as $message) {
             if (
                 $message->isAssistantAuthoredText()
                 && trim((string)($message->message ?? '')) !== ''
             ) {
-                $verdict = $message->message;
+                $verdictRow = $message;
             }
         }
-        return $verdict;
+        return $verdictRow;
     }
 
     /**

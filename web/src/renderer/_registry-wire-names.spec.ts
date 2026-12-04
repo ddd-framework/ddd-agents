@@ -42,6 +42,7 @@ const PACKAGE_CANONICAL_WIRE_NAMES = [
   "ImageGallery",
   "MailDraftPreview",
   "MultiChoice",
+  "OwnerStepConfirmation",
   "QuickReplies",
   "SuggestedActions",
   "ToolTrace",
