@@ -234,6 +234,44 @@ describe("mapWireTurnTraces", () => {
     expect(mapWireTraceStep({}, 0)).toBeNull();
     expect(mapWireTraceStep({ kind: "ERROR", errorText: "boom" }, 4)).toMatchObject({ key: "event:ERROR:4", errorText: "boom" });
   });
+
+  test("reads the background job a tool call started, and none without an id", () => {
+    const step = mapWireTraceStep(
+      {
+        kind: "TOOL_CALL",
+        messageId: 2,
+        backgroundJob: {
+          id: 12,
+          kind: "sandbox.exec",
+          label: "npm run build",
+          state: "SUCCEEDED",
+          startedAt: "2026-12-04 10:00:00",
+          endedAt: "2026-12-04 10:04:12",
+          deadlineAt: "2026-12-04 10:10:00",
+          checkCount: 4,
+          reportKind: "NOTIFICATION",
+        },
+      },
+      0,
+    );
+    expect(step?.backgroundJob).toEqual({
+      id: 12,
+      kind: "sandbox.exec",
+      label: "npm run build",
+      state: "SUCCEEDED",
+      liveStatus: null,
+      startedAt: "2026-12-04 10:00:00",
+      endedAt: "2026-12-04 10:04:12",
+      deadlineAt: "2026-12-04 10:10:00",
+      dueAt: null,
+      checkCount: 4,
+      lastCheckedAt: null,
+      reportKind: "NOTIFICATION",
+      reportedAt: null,
+    });
+    expect(mapWireTraceStep({ kind: "TOOL_CALL", backgroundJob: { label: "no id" } }, 0)?.backgroundJob).toBeNull();
+    expect(mapWireTraceStep({ kind: "TOOL_CALL" }, 0)?.backgroundJob).toBeNull();
+  });
 });
 
 describe("the details of a step", () => {

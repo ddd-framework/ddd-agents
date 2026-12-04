@@ -53,6 +53,9 @@ use DDD\Domain\AI\Entities\Mandates\AgentMandateGrantArguments;
 use DDD\Domain\AI\Services\Mandates\AgentMandatesService;
 use DDD\Domain\AI\Entities\Mandates\AgentMandateStep;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResult;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolGatePass;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolGateOutcome;
+use DDD\Domain\AI\Entities\UsageLogs\AIUsageEnvelopeContext;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolResponsePlatformNoteProvider;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultUntrustedSegments;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolResponseDictatedWidgetTypeProvider;
@@ -111,6 +114,9 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolCallServiceThrowErrorsSnapshot;
  */
 class MCPToolExecutorService extends Service
 {
+    /** @var string The admin audit's answer of a background call whose body never ran (`%s` = the tool) */
+    public const string BACKGROUND_CALL_NEVER_RAN_TEXT = "Tool '%s' was NOT executed: its background job ended before a worker ran it. Nothing was changed.";
+
     /** The name an empty entry of a raw `orderBy` argument carries in the refusal of a property outside the allow-list */
     public const string EMPTY_ORDER_BY_ENTRY_LABEL = '(empty entry)';
 
@@ -220,6 +226,20 @@ class MCPToolExecutorService extends Service
         $cacheScopeInvalidationsService = DDDService::instance()->getService(CacheScopeInvalidationsService::class);
         $cacheScopeInvalidationsService::resetSnapshotStatics();
         $response = $this->callTool($toolName, $arguments, $packageClasses, null, false, $serverProvidedInput);
+        return $this->buildToolResultOfResponse($toolName, $response, $arguments, $packageClasses, $logContext);
+    }
+
+    /**
+     * The layer-neutral result of a tool's MCP response, for every agent path (inline, and the gates and body of a
+     * background job): the image parts split from the text, the bindable record, the refusal kind, the trust verdict,
+     * the platform note and the dictated widget; an error result is logged.
+     *
+     * @param array<array-key, mixed>|null $arguments
+     * @param array<int, class-string> $packageClasses
+     * @param array<string, mixed>|null $logContext
+     */
+    protected function buildToolResultOfResponse(string $toolName, MCPToolResponse $response, ?array $arguments, array $packageClasses, ?array $logContext): ToolResult
+    {
         // Split the MCP content parts: image parts leave the text into $toolResult->images, everything else
         // (text/resource) stays in the json-encoded content. Without this the tool's base64 is json_encoded
         // into the tool TEXT — tens of thousands of tokens billed, no image decoded (the armed
@@ -735,6 +755,35 @@ class MCPToolExecutorService extends Service
         if (!is_array($arguments)) {
             $arguments = [];
         }
+        $blockRefusal = $this->findBlockRefusalOfToolCall($toolName, $serverProvidedInput);
+        if ($blockRefusal !== null) {
+            return $blockRefusal;
+        }
+        // Every MCP tool call runs inside an AI-usage envelope, so a tool that triggers a billable LLM op (an
+        // #[ArgusLanguageModel] load — e.g. a generated summary or a drafted reply) is always cost-attributed,
+        // across ALL entry points (HTTP MCP server, in-process agent, the application's console). The envelope wraps
+        // the WHOLE dispatch incl. the LlmMarkdownRenderable render below (which can lazy-load such an op). Open one ONLY
+        // if none is active: the agent loop's per-turn envelope already wraps this (nesting supported) and is reused; the
+        // envelope-less paths get this generic ENVELOPE_MCP_TOOL_CALL fallback. Per-tool #[WithAIEnvelope] still works as
+        // a nested precision override where a specific scope is wanted.
+        // The MCP / agent path ALWAYS runs in an account context, so the envelope is attributed to that account for
+        // usage-logging + budget — not null.
+        $toolCallEnvelope = $this->openToolCallEnvelopeUnlessOneIsActive();
+        try {
+            return $this->dispatchTool($toolName, $arguments, $candidatePackageClasses, $requestContext, $errorsAsJson, $serverProvidedInput);
+        } finally {
+            $this->closeToolCallEnvelope($toolCallEnvelope);
+        }
+    }
+
+    /**
+     * The blocks before every gate: the eval tool block of this process and the one persisted on the conversation,
+     * and the purpose's block for the whole delegation tree.
+     *
+     * @return MCPToolResponse|null the refusal; null when no block applies
+     */
+    protected function findBlockRefusalOfToolCall(string $toolName, ?MCPServerProvidedInput $serverProvidedInput): ?MCPToolResponse
+    {
         $isEvalHarnessCall = $serverProvidedInput instanceof AgentToolCallProvenance && $serverProvidedInput->isEvalHarnessCall;
         $processEvalBlockRefusal = RunSettings::describeEvalToolRefusal(
             $toolName,
@@ -757,35 +806,17 @@ class MCPToolExecutorService extends Service
         if ($purposeBlockRefusal !== null) {
             return MCPToolResponse::error($purposeBlockRefusal);
         }
-        // Every MCP tool call runs inside an AI-usage envelope, so a tool that triggers a billable LLM op (an
-        // #[ArgusLanguageModel] load — e.g. a generated summary or a drafted reply) is always cost-attributed,
-        // across ALL entry points (HTTP MCP server, in-process agent, the application's console). The envelope wraps
-        // the WHOLE dispatch incl. the LlmMarkdownRenderable render below (which can lazy-load such an op). Open one ONLY
-        // if none is active: the agent loop's per-turn envelope already wraps this (nesting supported) and is reused; the
-        // envelope-less paths get this generic ENVELOPE_MCP_TOOL_CALL fallback. Per-tool #[WithAIEnvelope] still works as
-        // a nested precision override where a specific scope is wanted.
-        /** @var AIUsageEnvelopesService $aIUsageEnvelopesService */
-        $aIUsageEnvelopesService = DDDService::instance()->getService(AIUsageEnvelopesService::class);
-        if ($aIUsageEnvelopesService->hasActiveEnvelope()) {
-            return $this->dispatchTool($toolName, $arguments, $candidatePackageClasses, $requestContext, $errorsAsJson, $serverProvidedInput);
-        }
-        // The MCP / agent path ALWAYS runs in an account context, so the envelope is attributed to that account for
-        // usage-logging + budget — not null.
-        $toolCallEnvelope = $aIUsageEnvelopesService->openEnvelope(
-            AuthService::instance()->getAccount()->id,
-            AgentAIUsageScope::ENVELOPE_MCP_TOOL_CALL
-        );
-        try {
-            return $this->dispatchTool($toolName, $arguments, $candidatePackageClasses, $requestContext, $errorsAsJson, $serverProvidedInput);
-        } finally {
-            $aIUsageEnvelopesService->closeEnvelope($toolCallEnvelope);
-        }
+        return null;
     }
 
     /**
      * Find the matching #[MCPTool] method across the candidate packages, invoke it, and render its response
      * (LLM-markdown by default, structured on outputFormat=structured). Always runs inside an AI-usage envelope
      * (see {@see callTool()}).
+     *
+     * One path in two halves, shared with the background job of a tool call (`tool.call`): the gates
+     * ({@see passGatesOfResolvedTool()}) and the body ({@see runToolBodyWithGatePass()}). Inline they run one after
+     * the other on this instance; {@see passGatesOfToolCall()} and {@see executeWithGatePass()} run them apart.
      *
      * @param array<array-key, mixed> $arguments
      * @param array<int, class-string> $candidatePackageClasses
@@ -798,10 +829,34 @@ class MCPToolExecutorService extends Service
         bool $errorsAsJson,
         ?MCPServerProvidedInput $serverProvidedInput = null
     ): MCPToolResponse {
-        // Resolve the tool to exactly ONE package BEFORE executing — never first-match-wins: with a name collision a
-        // silent misroute would execute the wrong domain's tool (worst failure class: wrong data, wrong writes).
-        // Global uniqueness is enforced at build time (by a test of the application); this guard covers dynamically
-        // assembled candidate lists as defense in depth.
+        $packageClass = $this->resolvePackageClassOfTool($toolName, $candidatePackageClasses);
+        if ($packageClass !== null) {
+            $gateStep = $this->passGatesOfResolvedTool($toolName, $packageClass, $arguments, $errorsAsJson, $serverProvidedInput);
+            if ($gateStep instanceof MCPToolResponse) {
+                return $gateStep;
+            }
+            if ($gateStep instanceof MCPToolGatePass) {
+                $bodyResponse = $this->runToolBodyWithGatePass($toolName, $gateStep, $requestContext, $errorsAsJson, $serverProvidedInput);
+                if ($bodyResponse !== null) {
+                    return $bodyResponse;
+                }
+            }
+        }
+        throw $this->buildToolNotFoundError($toolName);
+    }
+
+    /**
+     * Resolve the tool to exactly ONE package BEFORE executing — never first-match-wins: with a name collision a
+     * silent misroute would execute the wrong domain's tool (worst failure class: wrong data, wrong writes).
+     * Global uniqueness is enforced at build time (by a test of the application); this guard covers dynamically
+     * assembled candidate lists as defense in depth.
+     *
+     * @param array<int, class-string> $candidatePackageClasses
+     * @return string|null the package; null when no candidate declares the tool
+     * @throws JsonRpcError when more than one candidate declares it
+     */
+    protected function resolvePackageClassOfTool(string $toolName, array $candidatePackageClasses): ?string
+    {
         $matchingPackageClasses = [];
         foreach ($candidatePackageClasses as $candidatePackageClass) {
             try {
@@ -821,211 +876,513 @@ class MCPToolExecutorService extends Service
                 . '. Tool names must be globally unique (rename per the eineindeutig naming rule).'
             );
         }
+        return $matchingPackageClasses[0] ?? null;
+    }
 
-        foreach ($matchingPackageClasses as $packageClass) {
-            try {
-                $reflection = new ReflectionClass($packageClass);
-                $method = $reflection->getMethod($toolName);
-
-                // THE ENVIRONMENT-WIDE WRITE LOCK, before every other gate: a process that must not change data (a
-                // read-only replica, a maintenance window, a frozen environment) refuses every tool that is no declared
-                // read, whoever calls it. Default: no lock.
-                if ($this->isEnvironmentWideWriteLockActive() && !$this->isToolReadOnlyUnderEnvironmentWideWriteLock($toolName, $method)) {
-                    return MCPToolResponse::finalRefusal(
-                        $this->buildEnvironmentWideWriteLockRefusalText($toolName),
-                        MCPToolResponse::REFUSAL_ENVIRONMENT_WRITE_LOCKED
-                    );
-                }
-
-                // THE ADMIN GATE: a package of the admin audience runs only for an admin with access to
-                // all resources — whoever calls it (the admin MCP mount, a CLI, a later in-process admin agent).
-                $isAdminAudiencePackage = $reflection->getAttributes(MCPRequiresAdminWithAccessToAllResources::class) !== [];
-                if ($isAdminAudiencePackage && !$this->isCallerAdminWithAccessToAllResources()) {
-                    return MCPToolResponse::gateRefusal(
-                        "Tool '{$toolName}' was NOT executed: it belongs to the admin audience and needs an admin account "
-                        . 'with access to all resources.',
-                        MCPToolResponse::REFUSAL_ADMIN_ACCESS_REQUIRED
-                    );
-                }
-
-                // no first-use mandate binding of an earlier call survives into this one: a failure below (the target
-                // resolution included) releases only what THIS call bound
-                $this->firstUseMandateBinding = null;
-
-                // THE ARGUMENTS THE CONVERSATION'S SPACE FILLS — BEFORE the gates and the DTO hydration, so both see
-                // the filled arguments.
-                // a parameter the application hides by overlay is never taken from the caller: the space argument then
-                // comes from the conversation (the defaults below), for the gates too
-                $arguments = $this->removeHiddenParametersFromToolArguments($toolName, $arguments);
-                $arguments = $this->applyAgentSpaceDefaultsToToolArguments($method, $arguments, $serverProvidedInput);
-
-                // THE TARGET OF THE CALL, asked ONCE and handed to every gate below: the space an argument names,
-                // else the space of the conversation the call runs in, else none (the call works at account level).
-                // A named space the account may not use refuses the call here: it never runs for the conversation's
-                // space or "without a space" instead.
-                try {
-                    $targetAgentSpace = $this->findAgentSpaceOfToolCall($arguments, $serverProvidedInput);
-                } catch (ForbiddenException) {
-                    return MCPToolResponse::finalRefusal($this->buildAgentSpaceNotUsableRefusalText($toolName));
-                }
-                $arguments = $this->applyResolvedAgentSpaceToRenamedSpaceArgument($arguments, $targetAgentSpace);
-
-                // THE HARD ENTITLEMENT GATE. The offer side filters a gated tool out of the turn
-                // payload, but only the agent loop sees that filtered offer — the HTTP MCP server and
-                // an application's console command reach this method directly, and inside the loop a tool that was
-                // resident when the entitlement still held survives a mid-conversation downgrade. Refusing here is
-                // what makes the gate hard for all three.
-                $entitlementRefusal = $this->refuseUnentitledToolCall($toolName, $reflection, $method, $targetAgentSpace, $serverProvidedInput);
-                if ($entitlementRefusal !== null) {
-                    return $entitlementRefusal;
-                }
-
-                // THE ELIGIBILITY GATE of the executor: a run whose account, or what it works for, became deleted /
-                // locked / erased MID-RUN gets every further tool call refused deterministically. Not for an admin
-                // package: the admin inspects an ended customer exactly when something went wrong there, and an
-                // admin tool that targets no space would otherwise be judged by the admin's own account.
-                $eligibilityRefusal = $isAdminAudiencePackage
-                    ? null
-                    : $this->refuseToolCallForIneligibleScope($toolName, $targetAgentSpace, $serverProvidedInput);
-                if ($eligibilityRefusal !== null) {
-                    return $eligibilityRefusal;
-                }
-
-                // A list tool that names its filter properties (#[MCPExposedFilterProperties]) accepts ONLY those in
-                // `filters` and `orderBy`. The model's raw strings are read BEFORE hydration: hydration validates a
-                // filter against the entity's own definitions and its error lists every filterable property of the
-                // entity, names the tool never exposed. Placed before the mandate gate: the check reads only the method
-                // and the arguments, and a refusal here leaves no first-use mandate binding behind.
-                $rawQueryOptionArgumentsRefusal = $this->refuseRawQueryOptionArgumentsOutsideExposedFilterProperties($toolName, $method, $arguments);
-                if ($rawQueryOptionArgumentsRefusal !== null) {
-                    return $rawQueryOptionArgumentsRefusal;
-                }
-
-                // THE MANDATE GATE for consequential outward actions: a
-                // #[MCPToolRequiresMandate] tool executes in the agent loop ONLY under an ACTIVE mandate
-                // for its action class — granted from the customer's own verified statement, never a claim.
-                $mandateRefusal = $this->refuseActionLackingMandate($toolName, $method, $targetAgentSpace, $serverProvidedInput);
-                if ($mandateRefusal !== null) {
-                    return $mandateRefusal;
-                }
-
-                // THE ORDER OF A MANAGED SCHEDULE for a write without a gate of its own: an owner-absent run under an
-                // approved order runs no WRITE or DELETE that no permission of the order can cover
-                // (#[MCPToolAllowedInManagedRun] names the internal writes a run needs)
-                $managedRunRefusal = $this->refuseUngatedWriteInManagedRun($toolName, $reflection, $method, $serverProvidedInput);
-                if ($managedRunRefusal !== null) {
-                    return $managedRunRefusal;
-                }
-
-                // THE WRITE AFTER AN UNTRUSTED READ: once the current turn read content the platform does not vouch for
-                // ({@see MCPToolContentTrust}), a WRITE or DELETE waits for the owner's consent (or is refused, per
-                // `AI.untrustedContent.writeAfterUntrustedRead`, off by default), and a fetch of a model-built URL is refused
-                // (`AI.untrustedContent.unseenUrlAfterUntrustedRead`).
-                $untrustedReadRefusal = $this->holdCallAfterUntrustedRead($toolName, $reflection, $method, $arguments, $serverProvidedInput);
-                if ($untrustedReadRefusal !== null) {
-                    $this->releaseFirstUseMandateBindingOfFailedCall();
-                    return $untrustedReadRefusal;
-                }
-
-                // THE OWNER'S CONSENT for a #[MCPToolRequiresOwnerConfirmation] tool: checked inside the tool
-                // body, after its own refusals and before its write ({@see OwnerConsentsService::requireOwnerConsentForStep()});
-                // a missing consent comes back as OwnerConsentMissingException → the gate refusal in the catch below.
-                // A standing mandate of the attribute's `coveredByMandateActionClass` covers that step.
-                $this->passOwnerConsentCoveringMandateActionClass($method, $serverProvidedInput);
-                if ($serverProvidedInput instanceof AgentToolCallProvenance) {
-                    // the package of the call: a step held for the owner's click is run later through the same package
-                    $serverProvidedInput->toolPackageClass = $packageClass;
-                }
-
-                // Prefer Symfony DI to create the package (so constructor DI works), fallback to plain instantiation.
-                $package = $this->resolveFromContainer($packageClass) ?? $reflection->newInstance();
-
-                // the model's clock is the space's local zone; the CONVERSION happens here and nowhere
-                // else. Region 1: the model's arguments are hydrated with the input zone set, so a DateTime argument
-                // written as local wall-clock time becomes a UTC instant (an explicit offset wins; Date untouched) and
-                // the DTO's temporal filter literals are normalized in the same pass. Null zone (HTTP-MCP, a legacy
-                // conversation) = no registry value = byte-for-byte today's hydration.
-                $conversationTimezone = $serverProvidedInput instanceof AgentToolCallProvenance
-                    ? $serverProvidedInput->getTimezone()
-                    : null;
-                $params = SerializerRegistry::withInputTimezone(
-                    $conversationTimezone,
-                    fn (): array => $this->buildMethodArguments($method, $arguments, $requestContext, $serverProvidedInput)
-                );
-
-                // The same allow-list on the hydrated request objects, whatever filled their query options.
-                $exposedFilterPropertiesRefusal = $this->refuseQueryOptionsOutsideExposedFilterProperties($toolName, $method, $params);
-                if ($exposedFilterPropertiesRefusal !== null) {
-                    return $exposedFilterPropertiesRefusal;
-                }
-
-                // The injected services are DI-shared: a `throwErrors` the tool sets must not outlive this call
-                // ({@see MCPToolCallServiceThrowErrorsSnapshot}). The rendering below stays inside, as the tool left it.
-                $injectedServicesThrowErrorsSnapshot = MCPToolCallServiceThrowErrorsSnapshot::takeFromToolMethodArguments($params);
-                try {
-                    // The tool body runs with NO registry value set: its DB loads, Argus calls and persists see UTC as today.
-                    $result = $method->invokeArgs($package, $params);
-                    // A tool that ALREADY built its own MCPToolResponse — the way to return IMAGE content parts via
-                    // addImageContent (e.g. viewPageScreenshot) — passes through verbatim. Without this it would
-                    // fall through to the json_encode below and be double-wrapped, losing its image parts; the image split
-                    // in execute() then lifts those parts to the multimodal model.
-                    if ($result instanceof MCPToolResponse) {
-                        if ($result->isError) {
-                            $this->releaseFirstUseMandateBindingOfFailedCall();
-                        }
-                        $this->concludeUntrustedReadConsent(!$result->isError);
-                        return $result;
-                    }
-                    $this->concludeUntrustedReadConsent(true);
-                    // LLM-optimized output is the MCP DEFAULT (generalized across ALL packages): unless the caller
-                    // EXPLICITLY asked for the structured shape (`outputFormat=structured`), any response that can
-                    // render itself compactly (implements LlmMarkdownRenderable) returns that Markdown — the model
-                    // reads a relay-ready table instead of a heavy structured tree. A response that doesn't implement
-                    // the interface is unaffected (still structured). `outputFormat` stays optional/nullable so we can
-                    // tell "caller didn't specify" (→ LLM default) from "caller chose structured".
-                    $explicitStructured = (($arguments['outputFormat'] ?? null) === RequestDto::OUTPUT_FORMAT_STRUCTURED);
-                    // Region 2: ONLY the rendering of the result for the model runs with the presentation zone —
-                    // a DateTime (never a Date) renders as local time with its offset, but solely under the
-                    // MODEL_FACING_DATETIME flag, so a persist or an Argus call a lazy load triggers in here (forPersistence,
-                    // no flags) can never render local digits into storage. The markdown renderers read the same zone.
-                    return SerializerRegistry::withModelFacingTimezone(
-                        $conversationTimezone,
-                        fn (): MCPToolResponse => $this->renderToolResultForModel($result, $toolName, $explicitStructured)
-                    );
-                } finally {
-                    $injectedServicesThrowErrorsSnapshot->restore();
-                }
-            } catch (ReflectionException $e) {
-                continue;
-            } catch (AgentRunClaimLostException $claimLost) {
-                // the turn's one claim-lost exit — never a failed tool result: another worker drives now
-                $this->releaseFirstUseMandateBindingOfFailedCall();
-                throw $claimLost;
-            } catch (OwnerConsentMissingException $ownerConsentMissing) {
-                // the tool wrote nothing — a gate refusal the loop recognizes, never a failed execution
-                $this->releaseFirstUseMandateBindingOfFailedCall();
-                $this->concludeUntrustedReadConsent(false);
-                return MCPToolResponse::gateRefusal($ownerConsentMissing->getMessage(), MCPToolResponse::REFUSAL_OWNER_CONFIRMATION_REQUIRED);
-            } catch (Throwable $e) {
-                $this->releaseFirstUseMandateBindingOfFailedCall();
-                // a refusal written for the caller changed nothing; any other failure leaves the outcome unknown
-                $this->concludeUntrustedReadConsent(!($e instanceof FrameworkException && $this->isToolFailureMessageWrittenForTheCaller($e)));
-                // errors_as_json: let the real exception (+ stack) propagate to JsonErrorExceptionSubscriber
-                // instead of swallowing it — same debug mechanism as the regular endpoints.
-                if ($errorsAsJson) {
-                    throw $e;
-                }
-                return new MCPToolResponse(
-                    $this->buildToolFailureText($toolName, $e, $serverProvidedInput),
-                    $e instanceof FrameworkException && $this->isToolFailureMessageWrittenForTheCaller($e) ? $e->jsonSerialize() : null,
-                    true
-                );
-            }
-        }
-        throw new JsonRpcError(
+    /** The error of a tool no candidate package declares (or whose method cannot be reflected). */
+    protected function buildToolNotFoundError(string $toolName): JsonRpcError
+    {
+        return new JsonRpcError(
             JsonRpcError::JSON_RPC_CODE_INVALID_PARAMS,
             "Tool '$toolName' not found in this domain"
         );
+    }
+
+    /**
+     * The gates of one call, in order: the environment-wide write lock, the admin gate, the arguments the space fills,
+     * the target of the call, the entitlement, the eligibility, the exposed filter properties of the raw arguments, the
+     * mandate, the order of a managed schedule, the write after an untrusted read, the owner's consent covered by a
+     * mandate. The per-call working slots ({@see $firstUseMandateBinding}, {@see $untrustedReadConsentReservation})
+     * are set here and copied into the pass.
+     *
+     * @param array<array-key, mixed> $arguments
+     * @return MCPToolResponse|MCPToolGatePass|null a refusal, the pass, or null when the method cannot be reflected (not found)
+     * @throws AgentRunClaimLostException
+     */
+    protected function passGatesOfResolvedTool(
+        string $toolName,
+        string $packageClass,
+        array $arguments,
+        bool $errorsAsJson,
+        ?MCPServerProvidedInput $serverProvidedInput
+    ): MCPToolResponse|MCPToolGatePass|null {
+        try {
+            $reflection = new ReflectionClass($packageClass);
+            $method = $reflection->getMethod($toolName);
+
+            // THE ENVIRONMENT-WIDE WRITE LOCK, before every other gate: a process that must not change data (a
+            // read-only replica, a maintenance window, a frozen environment) refuses every tool that is no declared
+            // read, whoever calls it. Default: no lock.
+            if ($this->isEnvironmentWideWriteLockActive() && !$this->isToolReadOnlyUnderEnvironmentWideWriteLock($toolName, $method)) {
+                return MCPToolResponse::finalRefusal(
+                    $this->buildEnvironmentWideWriteLockRefusalText($toolName),
+                    MCPToolResponse::REFUSAL_ENVIRONMENT_WRITE_LOCKED
+                );
+            }
+
+            // THE ADMIN GATE: a package of the admin audience runs only for an admin with access to
+            // all resources — whoever calls it (the admin MCP mount, a CLI, a later in-process admin agent).
+            $isAdminAudiencePackage = $reflection->getAttributes(MCPRequiresAdminWithAccessToAllResources::class) !== [];
+            if ($isAdminAudiencePackage && !$this->isCallerAdminWithAccessToAllResources()) {
+                return MCPToolResponse::gateRefusal(
+                    "Tool '{$toolName}' was NOT executed: it belongs to the admin audience and needs an admin account "
+                    . 'with access to all resources.',
+                    MCPToolResponse::REFUSAL_ADMIN_ACCESS_REQUIRED
+                );
+            }
+
+            // no first-use mandate binding of an earlier call survives into this one: a failure below (the target
+            // resolution included) releases only what THIS call bound
+            $this->firstUseMandateBinding = null;
+
+            // THE ARGUMENTS THE CONVERSATION'S SPACE FILLS — BEFORE the gates and the DTO hydration, so both see
+            // the filled arguments.
+            // a parameter the application hides by overlay is never taken from the caller: the space argument then
+            // comes from the conversation (the defaults below), for the gates too
+            $arguments = $this->removeHiddenParametersFromToolArguments($toolName, $arguments);
+            $arguments = $this->applyAgentSpaceDefaultsToToolArguments($method, $arguments, $serverProvidedInput);
+
+            // THE TARGET OF THE CALL, asked ONCE and handed to every gate below: the space an argument names,
+            // else the space of the conversation the call runs in, else none (the call works at account level).
+            // A named space the account may not use refuses the call here: it never runs for the conversation's
+            // space or "without a space" instead.
+            try {
+                $targetAgentSpace = $this->findAgentSpaceOfToolCall($arguments, $serverProvidedInput);
+            } catch (ForbiddenException) {
+                return MCPToolResponse::finalRefusal($this->buildAgentSpaceNotUsableRefusalText($toolName));
+            }
+            $arguments = $this->applyResolvedAgentSpaceToRenamedSpaceArgument($arguments, $targetAgentSpace);
+
+            // THE HARD ENTITLEMENT GATE. The offer side filters a gated tool out of the turn
+            // payload, but only the agent loop sees that filtered offer — the HTTP MCP server and
+            // an application's console command reach this method directly, and inside the loop a tool that was
+            // resident when the entitlement still held survives a mid-conversation downgrade. Refusing here is
+            // what makes the gate hard for all three.
+            $entitlementRefusal = $this->refuseUnentitledToolCall($toolName, $reflection, $method, $targetAgentSpace, $serverProvidedInput);
+            if ($entitlementRefusal !== null) {
+                return $entitlementRefusal;
+            }
+
+            // THE ELIGIBILITY GATE of the executor: a run whose account, or what it works for, became deleted /
+            // locked / erased MID-RUN gets every further tool call refused deterministically. Not for an admin
+            // package: the admin inspects an ended customer exactly when something went wrong there, and an
+            // admin tool that targets no space would otherwise be judged by the admin's own account.
+            $eligibilityRefusal = $isAdminAudiencePackage
+                ? null
+                : $this->refuseToolCallForIneligibleScope($toolName, $targetAgentSpace, $serverProvidedInput);
+            if ($eligibilityRefusal !== null) {
+                return $eligibilityRefusal;
+            }
+
+            // A list tool that names its filter properties (#[MCPExposedFilterProperties]) accepts ONLY those in
+            // `filters` and `orderBy`. The model's raw strings are read BEFORE hydration: hydration validates a
+            // filter against the entity's own definitions and its error lists every filterable property of the
+            // entity, names the tool never exposed. Placed before the mandate gate: the check reads only the method
+            // and the arguments, and a refusal here leaves no first-use mandate binding behind.
+            $rawQueryOptionArgumentsRefusal = $this->refuseRawQueryOptionArgumentsOutsideExposedFilterProperties($toolName, $method, $arguments);
+            if ($rawQueryOptionArgumentsRefusal !== null) {
+                return $rawQueryOptionArgumentsRefusal;
+            }
+
+            // THE MANDATE GATE for consequential outward actions: a
+            // #[MCPToolRequiresMandate] tool executes in the agent loop ONLY under an ACTIVE mandate
+            // for its action class — granted from the customer's own verified statement, never a claim.
+            $mandateRefusal = $this->refuseActionLackingMandate($toolName, $method, $targetAgentSpace, $serverProvidedInput);
+            if ($mandateRefusal !== null) {
+                return $mandateRefusal;
+            }
+
+            // THE ORDER OF A MANAGED SCHEDULE for a write without a gate of its own: an owner-absent run under an
+            // approved order runs no WRITE or DELETE that no permission of the order can cover
+            // (#[MCPToolAllowedInManagedRun] names the internal writes a run needs)
+            $managedRunRefusal = $this->refuseUngatedWriteInManagedRun($toolName, $reflection, $method, $serverProvidedInput);
+            if ($managedRunRefusal !== null) {
+                return $managedRunRefusal;
+            }
+
+            // THE WRITE AFTER AN UNTRUSTED READ: once the current turn read content the platform does not vouch for
+            // ({@see MCPToolContentTrust}), a WRITE or DELETE waits for the owner's consent (or is refused, per
+            // `AI.untrustedContent.writeAfterUntrustedRead`, off by default), and a fetch of a model-built URL is refused
+            // (`AI.untrustedContent.unseenUrlAfterUntrustedRead`).
+            $untrustedReadRefusal = $this->holdCallAfterUntrustedRead($toolName, $reflection, $method, $arguments, $serverProvidedInput);
+            if ($untrustedReadRefusal !== null) {
+                $this->releaseFirstUseMandateBindingOfFailedCall();
+                return $untrustedReadRefusal;
+            }
+
+            // THE OWNER'S CONSENT for a #[MCPToolRequiresOwnerConfirmation] tool: checked inside the tool
+            // body, after its own refusals and before its write ({@see OwnerConsentsService::requireOwnerConsentForStep()});
+            // a missing consent comes back as OwnerConsentMissingException → the gate refusal in the catch below.
+            // A standing mandate of the attribute's `coveredByMandateActionClass` covers that step.
+            $this->passOwnerConsentCoveringMandateActionClass($method, $serverProvidedInput);
+            if ($serverProvidedInput instanceof AgentToolCallProvenance) {
+                // the package of the call: a step held for the owner's click is run later through the same package
+                $serverProvidedInput->toolPackageClass = $packageClass;
+            }
+            return MCPToolGatePass::create(
+                $packageClass,
+                $arguments,
+                $serverProvidedInput instanceof AgentToolCallProvenance ? $serverProvidedInput->ownerConsentCoveringMandateActionClass : null,
+                $this->firstUseMandateBinding,
+                $this->untrustedReadConsentReservation,
+                $this->untrustedReadConsentCallProvenance
+            );
+        } catch (Throwable $gateFailure) {
+            return $this->answerFailedToolCall($gateFailure, $toolName, $errorsAsJson, $serverProvidedInput);
+        }
+    }
+
+    /**
+     * The body of one call with the pass its gates left: the per-call working slots are taken from the pass (inline
+     * they are the values the gates just set), then the request is hydrated from the gated arguments, the tool runs and
+     * its result is rendered for the model; what the gates reserved is concluded or released.
+     *
+     * @return MCPToolResponse|null null when the method cannot be reflected (not found)
+     * @throws AgentRunClaimLostException
+     */
+    protected function runToolBodyWithGatePass(
+        string $toolName,
+        MCPToolGatePass $mCPToolGatePass,
+        ?Request $requestContext,
+        bool $errorsAsJson,
+        ?MCPServerProvidedInput $serverProvidedInput
+    ): ?MCPToolResponse {
+        $this->takeWorkingSlotsFromGatePass($mCPToolGatePass);
+        $arguments = $mCPToolGatePass->gatedArguments;
+        try {
+            $reflection = new ReflectionClass($mCPToolGatePass->toolPackageClass);
+            $method = $reflection->getMethod($toolName);
+            if ($serverProvidedInput instanceof AgentToolCallProvenance) {
+                // what the gates handed the provenance (the same values inline; a worker's provenance gets them here)
+                $serverProvidedInput->ownerConsentCoveringMandateActionClass = $mCPToolGatePass->coveredByMandateActionClass;
+                $serverProvidedInput->toolPackageClass = $mCPToolGatePass->toolPackageClass;
+            }
+
+            // Prefer Symfony DI to create the package (so constructor DI works), fallback to plain instantiation.
+            $package = $this->resolveFromContainer($mCPToolGatePass->toolPackageClass) ?? $reflection->newInstance();
+
+            // the model's clock is the space's local zone; the CONVERSION happens here and nowhere
+            // else. Region 1: the model's arguments are hydrated with the input zone set, so a DateTime argument
+            // written as local wall-clock time becomes a UTC instant (an explicit offset wins; Date untouched) and
+            // the DTO's temporal filter literals are normalized in the same pass. Null zone (HTTP-MCP, a legacy
+            // conversation) = no registry value = byte-for-byte today's hydration.
+            $conversationTimezone = $serverProvidedInput instanceof AgentToolCallProvenance
+                ? $serverProvidedInput->getTimezone()
+                : null;
+            $params = SerializerRegistry::withInputTimezone(
+                $conversationTimezone,
+                fn (): array => $this->buildMethodArguments($method, $arguments, $requestContext, $serverProvidedInput)
+            );
+
+            // The same allow-list on the hydrated request objects, whatever filled their query options.
+            $exposedFilterPropertiesRefusal = $this->refuseQueryOptionsOutsideExposedFilterProperties($toolName, $method, $params);
+            if ($exposedFilterPropertiesRefusal !== null) {
+                return $exposedFilterPropertiesRefusal;
+            }
+
+            // The injected services are DI-shared: a `throwErrors` the tool sets must not outlive this call
+            // ({@see MCPToolCallServiceThrowErrorsSnapshot}). The rendering below stays inside, as the tool left it.
+            $injectedServicesThrowErrorsSnapshot = MCPToolCallServiceThrowErrorsSnapshot::takeFromToolMethodArguments($params);
+            try {
+                // The tool body runs with NO registry value set: its DB loads, Argus calls and persists see UTC as today.
+                $result = $method->invokeArgs($package, $params);
+                // A tool that ALREADY built its own MCPToolResponse — the way to return IMAGE content parts via
+                // addImageContent (e.g. viewPageScreenshot) — passes through verbatim. Without this it would
+                // fall through to the json_encode below and be double-wrapped, losing its image parts; the image split
+                // in execute() then lifts those parts to the multimodal model.
+                if ($result instanceof MCPToolResponse) {
+                    if ($result->isError) {
+                        $this->releaseFirstUseMandateBindingOfFailedCall();
+                    }
+                    $this->concludeUntrustedReadConsent(!$result->isError);
+                    return $result;
+                }
+                $this->concludeUntrustedReadConsent(true);
+                // LLM-optimized output is the MCP DEFAULT (generalized across ALL packages): unless the caller
+                // EXPLICITLY asked for the structured shape (`outputFormat=structured`), any response that can
+                // render itself compactly (implements LlmMarkdownRenderable) returns that Markdown — the model
+                // reads a relay-ready table instead of a heavy structured tree. A response that doesn't implement
+                // the interface is unaffected (still structured). `outputFormat` stays optional/nullable so we can
+                // tell "caller didn't specify" (→ LLM default) from "caller chose structured".
+                $explicitStructured = (($arguments['outputFormat'] ?? null) === RequestDto::OUTPUT_FORMAT_STRUCTURED);
+                // Region 2: ONLY the rendering of the result for the model runs with the presentation zone —
+                // a DateTime (never a Date) renders as local time with its offset, but solely under the
+                // MODEL_FACING_DATETIME flag, so a persist or an Argus call a lazy load triggers in here (forPersistence,
+                // no flags) can never render local digits into storage. The markdown renderers read the same zone.
+                return SerializerRegistry::withModelFacingTimezone(
+                    $conversationTimezone,
+                    fn (): MCPToolResponse => $this->renderToolResultForModel($result, $toolName, $explicitStructured)
+                );
+            } finally {
+                $injectedServicesThrowErrorsSnapshot->restore();
+            }
+        } catch (Throwable $bodyFailure) {
+            return $this->answerFailedToolCall($bodyFailure, $toolName, $errorsAsJson, $serverProvidedInput);
+        }
+    }
+
+    /**
+     * The per-call working slots from the pass: inline the very values the gates set; after a read back (the worker of
+     * a background job) the mandate binding is loaded by its id, and no consent reservation exists (such a call never
+     * leaves the turn).
+     */
+    protected function takeWorkingSlotsFromGatePass(MCPToolGatePass $mCPToolGatePass): void
+    {
+        $this->untrustedReadConsentReservation = $mCPToolGatePass->getUntrustedReadConsentReservation();
+        $this->untrustedReadConsentCallProvenance = $mCPToolGatePass->getUntrustedReadConsentCallProvenance();
+        $firstUseMandateBinding = $mCPToolGatePass->getFirstUseMandateBinding();
+        if ($firstUseMandateBinding === null && $mCPToolGatePass->bindsFirstUseMandate()) {
+            $firstUseMandateBinding = $this->findFirstUseMandateBindingOfGatePass($mCPToolGatePass);
+        }
+        $this->firstUseMandateBinding = $firstUseMandateBinding;
+    }
+
+    /**
+     * The binding a pass read back from storage names: the mandate loaded with the rights lifted (the worker acts as
+     * the conversation's account, the mandate belongs to it); null when the mandate is gone.
+     */
+    protected function findFirstUseMandateBindingOfGatePass(MCPToolGatePass $mCPToolGatePass): ?AgentMandateFirstUseBinding
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $agentMandate = AgentMandate::getService()->find((int)$mCPToolGatePass->firstUseMandateId, false);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        if (!$agentMandate instanceof AgentMandate) {
+            return null;
+        }
+        return AgentMandateFirstUseBinding::forMandateAndBindingKey($agentMandate, (string)$mCPToolGatePass->firstUseMandateBindingKey);
+    }
+
+    /**
+     * The answer to a call whose gates or body threw, in the order of the arms the call always had: a reflection
+     * failure is "not found" (null), a lost run claim releases the binding and propagates, a missing owner consent is
+     * the gate refusal the loop recognizes, any other throwable releases what the call bound, concludes the consent
+     * by whether the tool may have written, and becomes the failure answer (rethrown under `errors_as_json`).
+     *
+     * @return MCPToolResponse|null null for a reflection failure (the tool is then not found)
+     * @throws AgentRunClaimLostException
+     * @throws Throwable under `errors_as_json`
+     */
+    protected function answerFailedToolCall(Throwable $throwable, string $toolName, bool $errorsAsJson, ?MCPServerProvidedInput $serverProvidedInput): ?MCPToolResponse
+    {
+        if ($throwable instanceof ReflectionException) {
+            return null;
+        }
+        if ($throwable instanceof AgentRunClaimLostException) {
+            // the turn's one claim-lost exit — never a failed tool result: another worker drives now
+            $this->releaseFirstUseMandateBindingOfFailedCall();
+            throw $throwable;
+        }
+        if ($throwable instanceof OwnerConsentMissingException) {
+            // the tool wrote nothing — a gate refusal the loop recognizes, never a failed execution
+            $this->releaseFirstUseMandateBindingOfFailedCall();
+            $this->concludeUntrustedReadConsent(false);
+            return MCPToolResponse::gateRefusal($throwable->getMessage(), MCPToolResponse::REFUSAL_OWNER_CONFIRMATION_REQUIRED);
+        }
+        $this->releaseFirstUseMandateBindingOfFailedCall();
+        // a refusal written for the caller changed nothing; any other failure leaves the outcome unknown
+        $this->concludeUntrustedReadConsent(!($throwable instanceof FrameworkException && $this->isToolFailureMessageWrittenForTheCaller($throwable)));
+        // errors_as_json: let the real exception (+ stack) propagate to JsonErrorExceptionSubscriber
+        // instead of swallowing it — same debug mechanism as the regular endpoints.
+        if ($errorsAsJson) {
+            throw $throwable;
+        }
+        return new MCPToolResponse(
+            $this->buildToolFailureText($toolName, $throwable, $serverProvidedInput),
+            $throwable instanceof FrameworkException && $this->isToolFailureMessageWrittenForTheCaller($throwable) ? $throwable->jsonSerialize() : null,
+            true
+        );
+    }
+
+    /**
+     * The gates of one agent call without its body (the turn of a call that runs as a background job, `tool.call`):
+     * the eval and purpose blocks, then the gates of {@see dispatchTool()} inside the call's usage envelope. A refusal
+     * is mapped as the inline call maps it ({@see buildToolResultOfResponse()}); a pass goes to
+     * {@see executeWithGatePass()} — in this process right away when it holds a consent reservation, otherwise in the
+     * worker. The call runs outside the recorded-run comparison (the caller checks {@see $toolResultRecording} first).
+     *
+     * The admin audit of a split call: exactly one row per call, written by the half that ends it — here for a refusal
+     * or a failure of the gates, in {@see executeWithGatePass()} for a body that ran, in
+     * {@see releaseGatePassOfCallThatDidNotRun()} for a pass whose body never ran.
+     *
+     * @param array<array-key, mixed>|null $arguments
+     * @param array<int, class-string> $packageClasses
+     * @param array<string, mixed>|null $logContext
+     * @throws JsonRpcError when the tool is ambiguous or not found
+     * @throws AgentRunClaimLostException
+     */
+    public function passGatesOfToolCall(string $toolName, ?array $arguments, array $packageClasses, ?array $logContext, AgentToolCallProvenance $agentToolCallProvenance): MCPToolGateOutcome
+    {
+        $arguments = is_array($arguments) ? $arguments : [];
+        $isAdminAudienceCall = $this->isAdminAudienceTool($toolName, $packageClasses);
+        $startedAtNanoseconds = hrtime(true);
+        try {
+            $gateStep = $this->findGateStepOfToolCall($toolName, $arguments, $packageClasses, $agentToolCallProvenance);
+        } catch (Throwable $gateFailure) {
+            if ($isAdminAudienceCall) {
+                $this->recordAdminAudienceToolCallWithCallContext($toolName, $arguments, $packageClasses, (int)((hrtime(true) - $startedAtNanoseconds) / 1000000), null, $gateFailure::class, $agentToolCallProvenance);
+            }
+            throw $gateFailure;
+        }
+        if ($gateStep instanceof MCPToolResponse) {
+            if ($isAdminAudienceCall) {
+                $this->recordAdminAudienceToolCallWithCallContext($toolName, $arguments, $packageClasses, (int)((hrtime(true) - $startedAtNanoseconds) / 1000000), $gateStep, null, $agentToolCallProvenance);
+            }
+            return MCPToolGateOutcome::refused($this->buildToolResultOfResponse($toolName, $gateStep, $arguments, $packageClasses, $logContext))
+                ->withProvenance($agentToolCallProvenance);
+        }
+        return MCPToolGateOutcome::passed($gateStep)->withProvenance($agentToolCallProvenance);
+    }
+
+    /**
+     * The blocks and the gates of one call: the refusal it gets, or the pass its body runs with.
+     *
+     * @param array<array-key, mixed> $arguments
+     * @param array<int, class-string> $packageClasses
+     * @throws JsonRpcError when the tool is ambiguous or not found
+     * @throws AgentRunClaimLostException
+     */
+    protected function findGateStepOfToolCall(string $toolName, array $arguments, array $packageClasses, AgentToolCallProvenance $agentToolCallProvenance): MCPToolResponse|MCPToolGatePass
+    {
+        $blockRefusal = $this->findBlockRefusalOfToolCall($toolName, $agentToolCallProvenance);
+        if ($blockRefusal !== null) {
+            return $blockRefusal;
+        }
+        $packageClass = $this->resolvePackageClassOfTool($toolName, $packageClasses);
+        if ($packageClass === null) {
+            throw $this->buildToolNotFoundError($toolName);
+        }
+        $toolCallEnvelope = $this->openToolCallEnvelopeUnlessOneIsActive();
+        try {
+            $gateStep = $this->passGatesOfResolvedTool($toolName, $packageClass, $arguments, false, $agentToolCallProvenance);
+        } finally {
+            $this->closeToolCallEnvelope($toolCallEnvelope);
+        }
+        if ($gateStep === null) {
+            throw $this->buildToolNotFoundError($toolName);
+        }
+        return $gateStep;
+    }
+
+    /**
+     * The body of one agent call with the pass of {@see passGatesOfToolCall()} (in the worker of a background job, or
+     * in the turn right after the gates): the cache-scope snapshot reset of every call, the body inside the call's
+     * usage envelope, the result mapped as the inline call maps it.
+     *
+     * @param array<array-key, mixed>|null $arguments the model's arguments (the failure log names them); the body runs with the pass's gated arguments
+     * @param array<int, class-string> $packageClasses
+     * @param array<string, mixed>|null $logContext
+     * @throws JsonRpcError when the tool's method cannot be reflected
+     * @throws AgentRunClaimLostException
+     */
+    public function executeWithGatePass(
+        string $toolName,
+        ?array $arguments,
+        array $packageClasses,
+        ?array $logContext,
+        AgentToolCallProvenance $agentToolCallProvenance,
+        MCPToolGatePass $mCPToolGatePass
+    ): ToolResult {
+        // on the RESOLVED instance (late static binding), as every agent tool call ({@see executeTool()})
+        /** @var CacheScopeInvalidationsService $cacheScopeInvalidationsService */
+        $cacheScopeInvalidationsService = DDDService::instance()->getService(CacheScopeInvalidationsService::class);
+        $cacheScopeInvalidationsService::resetSnapshotStatics();
+        $isAdminAudienceCall = $this->isAdminAudienceTool($toolName, $packageClasses);
+        $startedAtNanoseconds = hrtime(true);
+        $response = null;
+        $exceptionClass = null;
+        $toolCallEnvelope = $this->openToolCallEnvelopeUnlessOneIsActive();
+        try {
+            $response = $this->runToolBodyWithGatePass($toolName, $mCPToolGatePass, null, false, $agentToolCallProvenance);
+        } catch (Throwable $bodyFailure) {
+            $exceptionClass = $bodyFailure::class;
+            throw $bodyFailure;
+        } finally {
+            $this->closeToolCallEnvelope($toolCallEnvelope);
+            // the admin audit of a body that ran: one row, as the inline call writes it ({@see callTool()})
+            if ($isAdminAudienceCall) {
+                $this->recordAdminAudienceToolCallWithCallContext(
+                    $toolName,
+                    $mCPToolGatePass->gatedArguments,
+                    $packageClasses,
+                    (int)((hrtime(true) - $startedAtNanoseconds) / 1000000),
+                    $response,
+                    $exceptionClass,
+                    $agentToolCallProvenance
+                );
+            }
+        }
+        if ($response === null) {
+            throw $this->buildToolNotFoundError($toolName);
+        }
+        return $this->buildToolResultOfResponse($toolName, $response, $arguments ?? [], $packageClasses, $logContext);
+    }
+
+    /**
+     * Hands back what the gates of a call bound when its body never runs (its background job could not start, or was
+     * stopped before a worker claimed it): the first use of a one-instruction mandate is released, a reserved consent
+     * is released (nothing was written); an admin-audience call writes its one audit row.
+     *
+     * @throws AgentRunClaimLostException
+     */
+    public function releaseGatePassOfCallThatDidNotRun(MCPToolGatePass $mCPToolGatePass, string $toolName, ?AgentToolCallProvenance $agentToolCallProvenance = null): void
+    {
+        $this->takeWorkingSlotsFromGatePass($mCPToolGatePass);
+        $this->releaseFirstUseMandateBindingOfFailedCall();
+        $this->concludeUntrustedReadConsent(false);
+        // the admin audit of a call whose body never ran: its one row says so
+        $packageClasses = [$mCPToolGatePass->toolPackageClass];
+        if ($mCPToolGatePass->toolPackageClass !== '' && $this->isAdminAudienceTool($toolName, $packageClasses)) {
+            $this->recordAdminAudienceToolCallWithCallContext(
+                $toolName,
+                $mCPToolGatePass->gatedArguments,
+                $packageClasses,
+                0,
+                MCPToolResponse::error(sprintf(self::BACKGROUND_CALL_NEVER_RAN_TEXT, $toolName)),
+                null,
+                $agentToolCallProvenance
+            );
+        }
+    }
+
+    /**
+     * The one admin audit row of a background call whose body was claimed but whose outcome is unknown (its worker
+     * crashed, or its job ended at the deadline with no outcome): the body's own audit row was never written. Nothing
+     * else of the pass is touched (the body may have used it).
+     */
+    public function recordAuditOfBackgroundCallWithUnknownOutcome(MCPToolGatePass $mCPToolGatePass, string $toolName, string $outcomeText): void
+    {
+        $packageClasses = [$mCPToolGatePass->toolPackageClass];
+        if ($mCPToolGatePass->toolPackageClass === '' || !$this->isAdminAudienceTool($toolName, $packageClasses)) {
+            return;
+        }
+        $this->recordAdminAudienceToolCallWithCallContext($toolName, $mCPToolGatePass->gatedArguments, $packageClasses, 0, MCPToolResponse::error($outcomeText), null, null);
+    }
+
+    /** The usage envelope of a call outside an active one ({@see callToolWithoutAudit()}); null when one is active. */
+    protected function openToolCallEnvelopeUnlessOneIsActive(): ?AIUsageEnvelopeContext
+    {
+        /** @var AIUsageEnvelopesService $aIUsageEnvelopesService */
+        $aIUsageEnvelopesService = DDDService::instance()->getService(AIUsageEnvelopesService::class);
+        if ($aIUsageEnvelopesService->hasActiveEnvelope()) {
+            return null;
+        }
+        return $aIUsageEnvelopesService->openEnvelope(
+            AuthService::instance()->getAccount()->id,
+            AgentAIUsageScope::ENVELOPE_MCP_TOOL_CALL
+        );
+    }
+
+    protected function closeToolCallEnvelope(?AIUsageEnvelopeContext $toolCallEnvelope): void
+    {
+        if ($toolCallEnvelope === null) {
+            return;
+        }
+        /** @var AIUsageEnvelopesService $aIUsageEnvelopesService */
+        $aIUsageEnvelopesService = DDDService::instance()->getService(AIUsageEnvelopesService::class);
+        $aIUsageEnvelopesService->closeEnvelope($toolCallEnvelope);
     }
 
     /**

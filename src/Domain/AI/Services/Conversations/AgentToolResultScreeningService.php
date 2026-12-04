@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Conversations;
 
 use DDD\Presentation\Mcp\Agents\AgentConsoleStream;
+use DDD\Domain\AI\Entities\Conversations\Usage\AIConversationBilling;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
 use DDD\Domain\AI\Entities\Conversations\Agent\ModelResponse;
 use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentTransientMessageIds;
@@ -169,12 +170,42 @@ class AgentToolResultScreeningService extends Service
     }
 
     /**
-     * The decision model's answer for a stored call, billed to the conversation's billing entity (the space service's
-     * {@see AgentSpacesService::findBillingEntityOfConversation()}, which loads it) and account
-     * (read with `??`, which loads them — `isset()` never loads a lazy property, so the job had none, every budget check
-     * threw "AI Budget calculations are not possible without an Account set" and every verdict was `failed`).
+     * The decision model's answer for a stored call, billed to the conversation's billing entity and account
+     * ({@see findBillingOfConversation()}).
      */
     public function findScreeningOutcomeForConversation(ToolCall $toolCall, ?AIConversation $conversation): ToolResultInjectionScreeningOutcome
+    {
+        $aIConversationBilling = $this->findBillingOfConversation($conversation);
+        return $this->findScreeningOutcome($toolCall, $aIConversationBilling->billingEntity, $aIConversationBilling->budgetAccount);
+    }
+
+    /**
+     * The decision model's answer for marked third-party text that reaches the model outside a tool result — the
+     * outcome of a background job in its end notification ({@see \DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobNotificationsService}):
+     * its marked passages ({@see ToolResultUntrustedSegments::findSegmentsInText()}) are screened exactly like the
+     * marked passages of a tool result, billed like {@see findScreeningOutcomeForConversation()}. A text without a
+     * marked passage is not screened (an empty outcome, zero chunks). Writes nothing.
+     */
+    public function findScreeningOutcomeOfMarkedTextForConversation(string $toolName, string $markedText, ?AIConversation $conversation): ToolResultInjectionScreeningOutcome
+    {
+        $segments = ToolResultUntrustedSegments::findSegmentsInText($markedText);
+        if ($segments === []) {
+            return new ToolResultInjectionScreeningOutcome();
+        }
+        $aIConversationBilling = $this->findBillingOfConversation($conversation);
+        return $this->findScreeningOutcomeOfText($toolName, implode("\n\n", $segments), $aIConversationBilling->billingEntity, $aIConversationBilling->budgetAccount);
+    }
+
+    /**
+     * The billing entity of a conversation (the space service's
+     * {@see AgentSpacesService::findBillingEntityOfConversation()}, which loads it) and its account (read with `??`,
+     * which loads them — `isset()` never loads a lazy property, so the job had none, every budget check threw "AI
+     * Budget calculations are not possible without an Account set" and every verdict was `failed`).
+     *
+     * @param AIConversation|null $conversation
+     * @return AIConversationBilling
+     */
+    protected function findBillingOfConversation(?AIConversation $conversation): AIConversationBilling
     {
         $billingEntity = null;
         if ($conversation !== null) {
@@ -183,11 +214,7 @@ class AgentToolResultScreeningService extends Service
             $billingEntity = $agentSpacesService->findBillingEntityOfConversation($conversation);
         }
         $budgetAccount = $conversation?->account ?? null;
-        return $this->findScreeningOutcome(
-            $toolCall,
-            $billingEntity,
-            $budgetAccount instanceof Account ? $budgetAccount : null
-        );
+        return AIConversationBilling::create($billingEntity, $budgetAccount instanceof Account ? $budgetAccount : null);
     }
 
     /**
@@ -197,16 +224,26 @@ class AgentToolResultScreeningService extends Service
      */
     public function findScreeningOutcome(ToolCall $toolCall, ?Entity $billingEntity, ?Account $budgetAccount): ToolResultInjectionScreeningOutcome
     {
+        return $this->findScreeningOutcomeOfText((string)($toolCall->name ?? ''), ToolResultUntrustedSegments::buildTextToScreen($toolCall), $billingEntity, $budgetAccount);
+    }
+
+    /**
+     * The decision model's answer for the text the screening reads (`$textToScreen`, already cut to what is screened):
+     * one injection question per chunk, all chunks in ONE batch, billed to the given billing entity and account.
+     * Writes nothing.
+     */
+    public function findScreeningOutcomeOfText(string $toolName, string $textToScreen, ?Entity $billingEntity, ?Account $budgetAccount): ToolResultInjectionScreeningOutcome
+    {
         $screeningOutcome = new ToolResultInjectionScreeningOutcome();
         $startedAt = hrtime(true);
-        $chunks = ArgusAgentToolResultInjectionDecision::splitIntoChunks(ToolResultUntrustedSegments::buildTextToScreen($toolCall));
+        $chunks = ArgusAgentToolResultInjectionDecision::splitIntoChunks($textToScreen);
         $screeningOutcome->chunkCount = count($chunks);
         try {
             $decisionBatch = ArgusAgentDecisions::newInstance();
             $chunkDecisions = [];
             foreach ($chunks as $chunkIndex => $chunkText) {
                 $chunkDecision = ArgusAgentToolResultInjectionDecision::newInstance();
-                $chunkDecision->toolName = (string)($toolCall->name ?? '');
+                $chunkDecision->toolName = $toolName;
                 $chunkDecision->content = $chunkText;
                 $chunkDecision->billingEntity = $billingEntity;
                 $chunkDecision->budgetAccount = $budgetAccount;

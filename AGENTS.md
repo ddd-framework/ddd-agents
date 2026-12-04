@@ -41,7 +41,7 @@ src/
 +-- Modules/Agents/AgentsModule.php
 config/app/                             [the module's defaults: prompts and agent settings]
 examples/reference-kernel/              [a minimal host without an application]
-examples/workers.yaml                   [consumer list for the six transports]
+examples/workers.yaml                   [consumer list for the eight transports]
 ```
 
 ## Rules of this module
@@ -238,7 +238,9 @@ enum. Skill: `ddd-module-agents-voice-specialist` — load it before changing vo
 
 ## Messenger
 
-`AgentMessengerTransports` lists six transports and the routing. The framework registers neither; the host copies them
+`AgentMessengerTransports` lists eight transports and the routing, among them the two of background jobs:
+`ai_background_jobs` (the delayed checks of running jobs, `max_retries: 0`) and `ai_tool_call_jobs` (one tool call that
+runs as a background job per message, exactly one retry, `max_retries: 1`). The framework registers neither; the host copies them
 into its messenger configuration and runs one consumer per transport (`examples/workers.yaml`). The voice channel has
 two transports of its own (`AgentVoiceMessengerTransports`), copied only by an application that switches voice on:
 the Messenger template of the installation skill and `examples/workers.yaml` carry them as a commented block headed

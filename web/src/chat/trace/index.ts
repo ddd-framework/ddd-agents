@@ -37,18 +37,27 @@ export {
 } from "./parse-unified-diff";
 export { QueuedMessageChip, type QueuedMessageChipProps } from "./QueuedMessageChip";
 export { RunStatusLine, type RunStatusLineProps } from "./RunStatusLine";
+export { RunningBackgroundJobLines, type RunningBackgroundJobLinesProps } from "./RunningBackgroundJobLines";
 export {
+  RunningBackgroundJobsContext,
+  useRunningBackgroundJobs,
+  type RunningBackgroundJobsContextValue,
+} from "./running-background-jobs-context";
+export {
+  BackgroundJobFacts,
   buildTaskPlanItems,
   CompactionDetail,
   DecisionDetail,
   describeTraceCompaction,
   describeTraceDecision,
   describeTraceDecisionStatus,
+  describeBackgroundJobState,
   SignalDetail,
   SkillLoadDetail,
   StepFactsLine,
   TaskPlanStepDetail,
   WidgetDetail,
+  type BackgroundJobFactsProps,
   type CompactionDetailProps,
   type DecisionDetailProps,
   type SignalDetailProps,
@@ -131,6 +140,7 @@ export {
   type TraceStateIconProps,
 } from "./trace-parts";
 export type {
+  TraceBackgroundJob,
   TraceCompaction,
   TraceDecision,
   TraceDescribeMount,

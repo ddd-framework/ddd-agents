@@ -425,6 +425,20 @@ class AgentTraceStep extends ValueObject
     /** @var string|null The step of a background job: its stable id ({@see AgentTraceSubAgent::buildBackgroundJobKey()}) */
     public ?string $backgroundJobKey = null;
 
+    /**
+     * @var AgentTraceBackgroundJob|null The job of the background-jobs table this call started (a command still running
+     *      after the detach window, a wake-up): its state, deadline and checks; null for a call that started none. Not
+     *      to be confused with {@see $backgroundJobKey}, the step of a background operation.
+     */
+    public ?AgentTraceBackgroundJob $backgroundJob = null;
+
+    /**
+     * @var int|null The job whose result this row carries: the platform-written result row of a detached call
+     *      (`bgjob-<job>`, {@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::$isBackgroundJobResult}) —
+     *      no call of the model, so the model step before it does not list it; null for every other step
+     */
+    public ?int $resultOfBackgroundJobId = null;
+
     /** @var string[]|null DEBUG: the skills the call loaded */
     public ?array $loadedSkillNames = null;
 

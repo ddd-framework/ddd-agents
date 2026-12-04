@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Agent;
 
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService;
 use DDD\Domain\AI\Entities\Conversations\Agent\Wire\AgentCallToolDelivery;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentApplicationWording;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
@@ -30,7 +31,19 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\LoadSkillsTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\MessageSubAgentArguments;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\MessageSubAgentTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SendOwnerReportTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\StopBackgroundJobTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WaitForSubAgentsTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WakeMeArguments;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WakeMeTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJob;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentWakingWork;
+use DDD\Domain\AI\Exceptions\Conversations\AgentBackgroundJobRefusedException;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobProvidersService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentTimerBackgroundJobProviderService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentTransientMessageIds;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\LoadedCapability;
@@ -90,6 +103,9 @@ class AgentToolCallDispatchService extends Service
      * call runs with timeout=0 → curl would otherwise wait indefinitely) can no longer pin the whole agent turn.
      */
     public const int TOOL_EXECUTION_TIMEOUT_SECONDS = MCPToolExecutionTimeout::DEFAULT_SECONDS;
+
+    /** How many of the root's newest jobs `wake_me` reads to count the wake-ups set since the owner last wrote. */
+    public const int WAKE_UP_COUNT_READ_LIMIT = 100;
 
     /**
      * Resolve ONE tool call in place: pick the branch (repeated-call guard / delegate / check_delegations / load_skills
@@ -261,6 +277,13 @@ class AgentToolCallDispatchService extends Service
             } elseif ($toolName === WaitForSubAgentsTool::NAME) {
                 // a completed call ends the turn after this step (the loop reads its after-step request)
                 $metaToolCallAnswer = $this->answerWaitForSubAgentsCall($conversation);
+                $resultContent = $this->takeMetaToolCallAnswer($toolCall, $metaToolCallAnswer);
+            } elseif ($toolName === WakeMeTool::NAME) {
+                // a background job of the core's timer provider; its end wakes the root like any job's end
+                $metaToolCallAnswer = $this->answerWakeMeCall($conversation, $toolCall, $callMessage);
+                $resultContent = $this->takeMetaToolCallAnswer($toolCall, $metaToolCallAnswer);
+            } elseif ($toolName === StopBackgroundJobTool::NAME) {
+                $metaToolCallAnswer = $this->answerStopBackgroundJobCall($conversation, $arguments);
                 $resultContent = $this->takeMetaToolCallAnswer($toolCall, $metaToolCallAnswer);
             } elseif ($toolName === GetTaskPlansTool::NAME) {
                 $metaToolCallAnswer = GetTaskPlansTool::answerCall($arguments, $conversation);
@@ -450,7 +473,18 @@ class AgentToolCallDispatchService extends Service
                 // which resolves the executor port + records its own COMPLETED/FAILED status (the executor logs any
                 // failure). Routed through the service method so the dispatch is uniform with delegate()/loadSkills and
                 // the unit-test doubles can stub tool results without a live executor / loaded packages.
-                $toolResult = $this->executeToolCall($toolCall, $conversation);
+                // The provenance names the stored tool-call row as the call's origin (a background job the call starts
+                // keeps it as `toolCallMessageId`, the trace finds the job by it). The inline call's parent was a row
+                // without an id, so without this every sandbox job of the worker path had `toolCallMessageId`
+                // NULL and the trace found no job at its step; the forked path sets the stored row already.
+                $toolCallParent = $toolCall->getParent();
+                if (!($toolCallParent instanceof AIConversationMessage && isset($toolCallParent->id)) && isset($callMessage->id)) {
+                    $toolCall->setParent($callMessage);
+                }
+                // A tool declaring #[MCPToolRunsAsBackgroundJob] runs in a worker of its own when the turn may detach
+                // from it (a stored root on the worker path); every other call runs here as before.
+                $toolResult = $this->toolCallBackgroundJobsService()->executeToolCallAsBackgroundJobIfAdmitted($toolCall, $conversation, $callMessage)
+                    ?? $this->executeToolCall($toolCall, $conversation);
                 $resultContent = $toolResult->content;
                 $toolPlatformNoteForModel = $toolResult->platformNoteForModel;
                 // a failed `call_tool` call of a name that is no tool of a loaded skill (and of no skill at all — the
@@ -1162,8 +1196,8 @@ class AgentToolCallDispatchService extends Service
     protected function answerWaitForSubAgentsCall(AIConversation $conversation): AgentMetaToolCallAnswer
     {
         $turnOpenedBySubAgentNotificationsOnly = !$conversation->isDelegation()
-            && $conversation->messages->buildCurrentTurn()->isOpenedBySubAgentNotificationsOnly();
-        $hasUnfinishedSubAgentRun = false;
+            && $conversation->messages->buildCurrentTurn()->isOpenedByBackgroundWorkEndsOnly();
+        $agentWakingWork = AgentWakingWork::create(false, AgentBackgroundJobs::newInstance());
         $unfinishedSubAgentRecords = new DelegationSubAgentRecords();
         $freshOwnerInboundNoteText = null;
         if ($turnOpenedBySubAgentNotificationsOnly && isset($conversation->id)) {
@@ -1175,14 +1209,169 @@ class AgentToolCallDispatchService extends Service
             if ($agentFreshOwnerInbound->hasFreshOwnerInbound() && $agentFreshOwnerInbound->freshMessages !== null) {
                 $freshOwnerInboundNoteText = AIConversationMessage::buildMidTurnOwnerInboundNoteText($agentFreshOwnerInbound->freshMessages, $agentFreshOwnerInbound->ownerInboundIndexes);
             }
-            /** @var AIConversationRunClaimsService $aIConversationRunClaimsService */
-            $aIConversationRunClaimsService = DDDService::instance()->getService(AIConversationRunClaimsService::class);
-            $hasUnfinishedSubAgentRun = $aIConversationRunClaimsService->hasUnfinishedSubAgentRunThatResumesParent($conversation);
+            // the one question "does work whose end wakes this conversation still run": sub-agent runs and background jobs
+            $agentWakingWork = $this->wakingWorkService()->findWakingWork($conversation);
             $subAgentRecords = $this->findSubAgentRecordsOfConversation($conversation);
             $unfinishedSubAgentRecords = $subAgentRecords->getUnfinished();
             $declaredNextStep = $subAgentRecords->findNewestDeclaredNextStep();
         }
-        return WaitForSubAgentsTool::answerCall($turnOpenedBySubAgentNotificationsOnly, $hasUnfinishedSubAgentRun, $unfinishedSubAgentRecords, $freshOwnerInboundNoteText, $declaredNextStep ?? null);
+        return WaitForSubAgentsTool::answerCall($turnOpenedBySubAgentNotificationsOnly, $agentWakingWork, $unfinishedSubAgentRecords, $freshOwnerInboundNoteText, $declaredNextStep ?? null);
+    }
+
+    /**
+     * The `wake_me` answer: the gatherer of the dispatch — the conversation may set one (a root, not a scheduled run, the
+     * tools offered), the root's open wake-ups and the wake-ups set since the owner last wrote, then the tool's pure
+     * limits; an admitted call starts a timer job through the core ({@see AgentBackgroundJobsService::startJob()}), which
+     * refuses it when its admission fails (the core's text is the answer). A stop of the turn meanwhile
+     * ({@see AgentRunClaimLostException}) propagates like any lost claim.
+     *
+     * @throws AgentRunClaimLostException the turn was stopped while the job was started
+     */
+    protected function answerWakeMeCall(AIConversation $conversation, ToolCall $toolCall, AIConversationMessage $callMessage): AgentMetaToolCallAnswer
+    {
+        $conversationRefusal = WakeMeTool::findRefusalOfConversation(
+            $conversation->isDelegation(),
+            $conversation->getModelInputOptions()->offersBackgroundWorkTools
+        );
+        if ($conversationRefusal !== null) {
+            return $conversationRefusal;
+        }
+        $wakeMeArguments = WakeMeArguments::fromToolCallArguments($toolCall->arguments);
+        $openWakeUps = AgentBackgroundJobs::newInstance();
+        $wakingJobsStartedSinceOwnerWrote = AgentBackgroundJobs::newInstance();
+        $wakeUpsSinceOwnerWrote = 0;
+        $repeatsAWakeUpRefusedBesideARunningJob = false;
+        if (isset($conversation->id)) {
+            $agentBackgroundJobsService = $this->backgroundJobsService();
+            $newestOwnerTextMessageId = $this->findNewestOwnerTextMessageId($conversation);
+            foreach ($agentBackgroundJobsService->findUnreportedJobsOfRootConversation($conversation)->getElements() as $unreportedBackgroundJob) {
+                if (($unreportedBackgroundJob->kind ?? null) === AgentTimerBackgroundJobProviderService::KIND) {
+                    $openWakeUps->add($unreportedBackgroundJob);
+                    continue;
+                }
+                $toolCallMessageId = $unreportedBackgroundJob->toolCallMessageId ?? null;
+                if ($unreportedBackgroundJob->resumesConversation() && !$unreportedBackgroundJob->hasEnded()
+                    && ($newestOwnerTextMessageId === null || ($toolCallMessageId !== null && $toolCallMessageId > $newestOwnerTextMessageId))
+                ) {
+                    $wakingJobsStartedSinceOwnerWrote->add($unreportedBackgroundJob);
+                }
+            }
+            $wakeUpsSinceOwnerWrote = $this->countWakeUpsSinceOwnerWrote($conversation);
+            $repeatsAWakeUpRefusedBesideARunningJob = $wakingJobsStartedSinceOwnerWrote->count() > 0
+                && $this->hasRefusedTheSameWakeUpBesideARunningJob($conversation, $wakeMeArguments, $newestOwnerTextMessageId);
+        }
+        $callRefusal = WakeMeTool::findRefusalOfCall($wakeMeArguments, $openWakeUps, $wakeUpsSinceOwnerWrote, $wakingJobsStartedSinceOwnerWrote, $repeatsAWakeUpRefusedBesideARunningJob);
+        if ($callRefusal !== null) {
+            return $callRefusal;
+        }
+        $toolCallId = isset($toolCall->toolCallId) && $toolCall->toolCallId !== '' ? $toolCall->toolCallId : 'message-' . ($callMessage->id ?? '?');
+        try {
+            $agentBackgroundJob = $this->backgroundJobsService()->startJob(
+                $this->buildProvenanceOfMetaToolCall($conversation, $toolCall, $callMessage),
+                WakeMeTool::buildJobStart($wakeMeArguments, $toolCallId, new DateTime())
+            );
+        } catch (AgentBackgroundJobRefusedException $agentBackgroundJobRefusedException) {
+            return WakeMeTool::answerRefusedByTheCore($agentBackgroundJobRefusedException->getMessage());
+        }
+        $this->aiTrace('turn.wakeMe.set', ['conversationId' => $conversation->id ?? null, 'agentBackgroundJobId' => $agentBackgroundJob->id ?? null, 'inSeconds' => $wakeMeArguments->inSeconds]);
+        return WakeMeTool::answerSet($agentBackgroundJob, (int)$wakeMeArguments->inSeconds);
+    }
+
+    /**
+     * Whether a `wake_me` with the same note was refused beside a running job since the owner's newest message
+     * ({@see WakeMeTool::REFUSAL_BESIDE_A_RUNNING_JOB_START}): the call that repeats it is set.
+     */
+    protected function hasRefusedTheSameWakeUpBesideARunningJob(AIConversation $conversation, WakeMeArguments $wakeMeArguments, ?int $newestOwnerTextMessageId): bool
+    {
+        foreach ((isset($conversation->messages) ? $conversation->messages->getElements() : []) as $conversationMessage) {
+            if (($conversationMessage->messageType ?? null) !== AIConversationMessage::MESSAGE_TOOL_CALL) {
+                continue;
+            }
+            if ($newestOwnerTextMessageId !== null && (int)($conversationMessage->id ?? 0) <= $newestOwnerTextMessageId) {
+                continue;
+            }
+            $earlierToolCall = $conversationMessage->toolCall ?? null;
+            if (!$earlierToolCall instanceof ToolCall || ($earlierToolCall->name ?? null) !== WakeMeTool::NAME) {
+                continue;
+            }
+            if (!str_starts_with((string)($earlierToolCall->result ?? ''), WakeMeTool::REFUSAL_BESIDE_A_RUNNING_JOB_START)) {
+                continue;
+            }
+            if (WakeMeArguments::fromToolCallArguments($earlierToolCall->arguments)->note === $wakeMeArguments->note) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * How many wake-ups the root set since the owner's newest message ({@see WakeMeTool::countWakeUpsSetAfterMessage()}),
+     * among its newest {@see WAKE_UP_COUNT_READ_LIMIT} jobs.
+     */
+    protected function countWakeUpsSinceOwnerWrote(AIConversation $rootConversation): int
+    {
+        return WakeMeTool::countWakeUpsSetAfterMessage(
+            $this->backgroundJobsService()->findJobsOfRootConversation($rootConversation, self::WAKE_UP_COUNT_READ_LIMIT),
+            $this->findNewestOwnerTextMessageId($rootConversation)
+        );
+    }
+
+    /** The id of the owner's newest text message of the conversation (one scalar read); null when there is none. */
+    protected function findNewestOwnerTextMessageId(AIConversation $conversation): ?int
+    {
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        return $aIConversationMessagesService->findNewestOwnerTextMessageId($conversation);
+    }
+
+    /**
+     * The `stop_background_job` answer: the root stops one of its jobs by number
+     * ({@see AgentBackgroundJobsService::stopJobByAgent()}: stamped CANCELLED and reported, then the provider cancels the
+     * work). No notification follows; the answer says it.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    protected function answerStopBackgroundJobCall(AIConversation $conversation, array $arguments): AgentMetaToolCallAnswer
+    {
+        if ($conversation->isDelegation()) {
+            return StopBackgroundJobTool::answerInASubAgent();
+        }
+        $jobNumber = StopBackgroundJobTool::readJobNumberFromArguments($arguments);
+        if ($jobNumber === null) {
+            return StopBackgroundJobTool::answerWithoutJobNumber();
+        }
+        if (!isset($conversation->id)) {
+            return StopBackgroundJobTool::answerNoSuchJob($jobNumber);
+        }
+        $stoppedBackgroundJob = $this->backgroundJobsService()->stopJobByAgent($conversation, $jobNumber);
+        if ($stoppedBackgroundJob === null) {
+            return StopBackgroundJobTool::answerNoSuchJob($jobNumber);
+        }
+        $this->aiTrace('turn.backgroundJob.stoppedByAgent', ['conversationId' => $conversation->id ?? null, 'agentBackgroundJobId' => $jobNumber]);
+        return StopBackgroundJobTool::answerStopped($stoppedBackgroundJob, new DateTime());
+    }
+
+    /**
+     * The provenance of a meta tool's call that starts work in the core (`wake_me`): the same facts the executor hands a
+     * tool ({@see AgentToolCallExecutionService::executeToolCall()}) — the conversation, its root, its space, the
+     * schedule, the tool-call row (stored PENDING before the dispatch), the call's id and the workspace.
+     */
+    protected function buildProvenanceOfMetaToolCall(AIConversation $conversation, ToolCall $toolCall, AIConversationMessage $callMessage): AgentToolCallProvenance
+    {
+        $agentToolCallProvenance = new AgentToolCallProvenance(
+            $conversation->getNewestUserMessage(),
+            $callMessage,
+            $conversation->id ?? null,
+            $conversation->agentSpace ?? null,
+            $conversation->rootConversationId ?? $conversation->id ?? null,
+            $conversation->messages ?? null,
+            $conversation->scheduleId ?? null,
+            $toolCall->name ?? null,
+            $conversation,
+        );
+        $agentToolCallProvenance->toolCallId = isset($toolCall->toolCallId) && $toolCall->toolCallId !== '' ? $toolCall->toolCallId : null;
+        $agentToolCallProvenance->workspaceKey = isset($conversation->runSettings) ? $conversation->runSettings->workspaceKey : null;
+        return $agentToolCallProvenance;
     }
 
     /**
@@ -1193,12 +1382,77 @@ class AgentToolCallDispatchService extends Service
     {
         $delegationSubAgentRecords = $this->findSubAgentRecordsOfConversation($conversation);
         $agentSubAgentLiveActivities = new AgentSubAgentLiveActivities();
+        $backgroundJobs = AgentBackgroundJobs::newInstance();
+        $liveLineByBackgroundJobId = [];
         if (isset($conversation->id)) {
             /** @var AIConversationRunClaimsService $aIConversationRunClaimsService */
             $aIConversationRunClaimsService = DDDService::instance()->getService(AIConversationRunClaimsService::class);
             $agentSubAgentLiveActivities = $aIConversationRunClaimsService->findSubAgentLiveActivities($delegationSubAgentRecords);
+            // the root's newest jobs — read only for a root that has one (a conversation without jobs reads nothing more)
+            if ($subAgentNumber === null && !$conversation->isDelegation() && $conversation->hasBackgroundJobHistory()) {
+                $backgroundJobs = $this->backgroundJobsService()->findJobsOfRootConversation($conversation, DelegationStatusReport::BACKGROUND_JOBS_LISTED_MAX);
+                $liveLineByBackgroundJobId = $this->findLiveLinesOfRunningBackgroundJobs($backgroundJobs);
+            }
         }
-        return DelegationStatusReport::buildFor($delegationSubAgentRecords, $agentSubAgentLiveActivities, new DateTime(), $subAgentNumber);
+        return DelegationStatusReport::buildFor($delegationSubAgentRecords, $agentSubAgentLiveActivities, new DateTime(), $subAgentNumber, $backgroundJobs, $liveLineByBackgroundJobId);
+    }
+
+    /**
+     * The provider's live line of each running job ({@see \DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobProviderInterface::describeLive()}),
+     * by job id. A job whose provider is not installed, says nothing or fails gets no line; a failure is logged.
+     *
+     * @return array<int, string>
+     */
+    protected function findLiveLinesOfRunningBackgroundJobs(AgentBackgroundJobs $backgroundJobs): array
+    {
+        /** @var AgentBackgroundJobProvidersService $agentBackgroundJobProvidersService */
+        $agentBackgroundJobProvidersService = DDDService::instance()->getService(AgentBackgroundJobProvidersService::class);
+        $liveLineByBackgroundJobId = [];
+        foreach ($backgroundJobs->getElements() as $backgroundJob) {
+            if (!$backgroundJob->isRunning() || !isset($backgroundJob->id)) {
+                continue;
+            }
+            $agentBackgroundJobProvider = $agentBackgroundJobProvidersService->findProviderOfKind((string)($backgroundJob->kind ?? ''));
+            if ($agentBackgroundJobProvider === null) {
+                continue;
+            }
+            try {
+                $liveLine = $agentBackgroundJobProvider->describeLive($backgroundJob);
+            } catch (Throwable $throwable) {
+                $this->logLiveLineFailure($backgroundJob, $throwable);
+                continue;
+            }
+            if ($liveLine !== null && trim($liveLine) !== '') {
+                $liveLineByBackgroundJobId[(int)$backgroundJob->id] = trim($liveLine);
+            }
+        }
+        return $liveLineByBackgroundJobId;
+    }
+
+    /** A provider's live line failed: the report goes on without it, the failure is logged. */
+    protected function logLiveLineFailure(AgentBackgroundJob $agentBackgroundJob, Throwable $throwable): void
+    {
+        DDDService::instance()->getLogger()->warning('[AgentBackgroundJobs] the live line of a job failed', [
+            'agentBackgroundJobId' => $agentBackgroundJob->id ?? null,
+            'kind' => $agentBackgroundJob->kind ?? null,
+            'exception' => $throwable->getMessage(),
+        ]);
+    }
+
+    /** The background jobs of the core — resolved inline (DI rule); a test double replaces it. */
+    protected function backgroundJobsService(): AgentBackgroundJobsService
+    {
+        /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+        $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+        return $agentBackgroundJobsService;
+    }
+
+    /** The one question "does work whose end wakes the conversation still run" — resolved inline; a test double replaces it. */
+    protected function wakingWorkService(): AgentWakingWorkService
+    {
+        /** @var AgentWakingWorkService $agentWakingWorkService */
+        $agentWakingWorkService = DDDService::instance()->getService(AgentWakingWorkService::class);
+        return $agentWakingWorkService;
     }
 
     /**
@@ -1234,6 +1488,14 @@ class AgentToolCallDispatchService extends Service
         /** @var AIConversationDelegationSpawnService $aIConversationDelegationSpawnService */
         $aIConversationDelegationSpawnService = DDDService::instance()->getService(AIConversationDelegationSpawnService::class);
         return $aIConversationDelegationSpawnService;
+    }
+
+    /** The background job of a tool call (`tool.call`) — resolved inline (DI rule); a test double replaces it. */
+    protected function toolCallBackgroundJobsService(): AgentToolCallBackgroundJobsService
+    {
+        /** @var AgentToolCallBackgroundJobsService $agentToolCallBackgroundJobsService */
+        $agentToolCallBackgroundJobsService = DDDService::instance()->getService(AgentToolCallBackgroundJobsService::class);
+        return $agentToolCallBackgroundJobsService;
     }
 
     protected function toolCallExecutionService(): AgentToolCallExecutionService

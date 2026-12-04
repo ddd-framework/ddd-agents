@@ -119,11 +119,21 @@ class AIConversationDiagnosticsValueObjectsTest extends UnitTestCase
             '- unanswered inbound message on the FULL tail: yes',
             '- oldest settled-unfolded forked batch: — (none)',
             '- any unsettled forked batch: no',
+            '- any unreported background job: no',
             '',
             'Verdict: WOULD DRIVE a turn (a trigger is present on the derive window).',
             '',
             'Newest rows of the derive tail (index · role/type · preview):',
             '- 10 · ' . AIConversationMessage::ROLE_USER . '/' . AIConversationMessage::MESSAGE_TEXT . ' · Is it done?',
         ]), $diagnosis->toLlmMarkdown());
+    }
+
+    public function testTheResumeDiagnosisNamesAnUnreportedBackgroundJob(): void
+    {
+        $diagnosis = new AIConversationResumeDiagnosis();
+        $diagnosis->aiConversationId = 78;
+        $diagnosis->hasUnreportedBackgroundJob = true;
+
+        self::assertStringContainsString("- any unsettled forked batch: no\n- any unreported background job: yes\n", $diagnosis->toLlmMarkdown());
     }
 }

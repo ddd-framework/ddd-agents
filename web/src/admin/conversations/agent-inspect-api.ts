@@ -13,6 +13,7 @@ import {
 } from "@mgamadeus/ddd-admin-ui/logic/pure";
 import { type AgentInspectContextApi, createAgentInspectContextApi, createStaticAgentInspectContextApi, type StaticAgentInspectContextData } from "../context/agent-inspect-context-api";
 import type {
+  AgentInspectBackgroundJobsResponse,
   AgentInspectCompactionNodesResponse,
   AgentInspectConversationArg,
   AgentInspectConversationResponse,
@@ -64,6 +65,8 @@ export interface AgentInspectApi {
   useFileChangesQuery: ApiQueryHook<AgentInspectConversationArg, AgentInspectFileChangesResponse>;
   /** `GET /{id}/workedSubjects`: the records the run worked on (`mapAgentInspectWorkedSubjects`); empty at trace level RESULT. */
   useWorkedSubjectsQuery: ApiQueryHook<AgentInspectWorkedSubjectsArg, AgentInspectWorkedSubjectsResponse>;
+  /** `GET /{id}/backgroundJobs`: the background jobs of the conversation's tree (`mapAgentInspectBackgroundJobs`); empty at trace level RESULT. */
+  useBackgroundJobsQuery: ApiQueryHook<AgentInspectConversationArg, AgentInspectBackgroundJobsResponse>;
   /** `GET /{id}/fileChanges/{fileChangeId}/diff`: the whole diff of one change. */
   useFileChangeDiffQuery: ApiQueryHook<AgentInspectFileChangeArg, AgentInspectFileChangeDiffResponse>;
   /** `GET /{id}/sandbox` (`mapAgentInspectSandboxChronicle`). */
@@ -147,6 +150,7 @@ export const buildAgentInspectRequests = (apiPrefix: string) => {
     workedSubjects: (arg: AgentInspectWorkedSubjectsArg): InjectedRequest => ({
       url: `${conversationPath(arg)}/workedSubjects${toQueryString({ afterId: arg.afterId, limit: arg.limit })}`,
     }),
+    backgroundJobs: (arg: AgentInspectConversationArg): InjectedRequest => ({ url: `${conversationPath(arg)}/backgroundJobs` }),
     fileChangeDiff: (arg: AgentInspectFileChangeArg): InjectedRequest => ({
       url: `${conversationPath(arg)}/fileChanges/${encodeURIComponent(String(arg.fileChangeId))}/diff`,
     }),
@@ -187,6 +191,7 @@ export const agentInspectEndpointDefinitions = (apiPrefix: string) => {
     adminUiAgentInspectDelegations: { kind: "query", request: requests.delegations, providesTags: [CONVERSATION] },
     adminUiAgentInspectFileChanges: { kind: "query", request: requests.fileChanges, providesTags: [CONVERSATION] },
     adminUiAgentInspectWorkedSubjects: { kind: "query", request: requests.workedSubjects, providesTags: [CONVERSATION] },
+    adminUiAgentInspectBackgroundJobs: { kind: "query", request: requests.backgroundJobs, providesTags: [CONVERSATION] },
     adminUiAgentInspectFileChangeDiff: { kind: "query", request: requests.fileChangeDiff },
     adminUiAgentInspectSandbox: { kind: "query", request: requests.sandbox, providesTags: [CONVERSATION] },
     adminUiAgentInspectCompactionNodes: { kind: "query", request: requests.compactionNodes, providesTags: [CONVERSATION] },
@@ -220,6 +225,7 @@ export const createAgentInspectApi = ({ baseApi, apiPrefix }: CreateAgentInspect
       useDelegationsQuery: hookOf("adminUiAgentInspectDelegations") as AgentInspectApi["useDelegationsQuery"],
       useFileChangesQuery: hookOf("adminUiAgentInspectFileChanges") as AgentInspectApi["useFileChangesQuery"],
       useWorkedSubjectsQuery: hookOf("adminUiAgentInspectWorkedSubjects") as AgentInspectApi["useWorkedSubjectsQuery"],
+      useBackgroundJobsQuery: hookOf("adminUiAgentInspectBackgroundJobs") as AgentInspectApi["useBackgroundJobsQuery"],
       useFileChangeDiffQuery: hookOf("adminUiAgentInspectFileChangeDiff") as AgentInspectApi["useFileChangeDiffQuery"],
       useSandboxQuery: hookOf("adminUiAgentInspectSandbox") as AgentInspectApi["useSandboxQuery"],
       useCompactionNodesQuery: hookOf("adminUiAgentInspectCompactionNodes") as AgentInspectApi["useCompactionNodesQuery"],
@@ -247,6 +253,7 @@ export interface StaticAgentInspectData extends StaticAgentInspectContextData {
   delegations?: StaticAnswer<AgentInspectConversationArg, AgentInspectDelegationsResponse>;
   fileChanges?: StaticAnswer<AgentInspectConversationArg, AgentInspectFileChangesResponse>;
   workedSubjects?: StaticAnswer<AgentInspectWorkedSubjectsArg, AgentInspectWorkedSubjectsResponse>;
+  backgroundJobs?: StaticAnswer<AgentInspectConversationArg, AgentInspectBackgroundJobsResponse>;
   fileChangeDiff?: StaticAnswer<AgentInspectFileChangeArg, AgentInspectFileChangeDiffResponse>;
   sandbox?: StaticAnswer<AgentInspectConversationArg, AgentInspectSandboxResponse>;
   compactionNodes?: StaticAnswer<AgentInspectConversationArg, AgentInspectCompactionNodesResponse>;
@@ -269,6 +276,7 @@ export const createStaticAgentInspectApi = (data: StaticAgentInspectData): Agent
   useDelegationsQuery: staticQueryHook((arg) => data.delegations?.(arg)),
   useFileChangesQuery: staticQueryHook((arg) => data.fileChanges?.(arg)),
   useWorkedSubjectsQuery: staticQueryHook((arg) => data.workedSubjects?.(arg)),
+  useBackgroundJobsQuery: staticQueryHook((arg) => data.backgroundJobs?.(arg)),
   useFileChangeDiffQuery: staticQueryHook((arg) => data.fileChangeDiff?.(arg)),
   useSandboxQuery: staticQueryHook((arg) => data.sandbox?.(arg)),
   useCompactionNodesQuery: staticQueryHook((arg) => data.compactionNodes?.(arg)),

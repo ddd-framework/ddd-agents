@@ -356,6 +356,46 @@ lines are text keys (`OwnerConsentLine`; the package's templates in `OwnerConsen
 takes over: the entry skill, reference "host-duties", section 11; the rules: the autonomy skill (mandates) and the
 decisions-and-guards skill (owner consent).
 
+## Background jobs: work that outlasts the turn
+
+The agent can leave work running past its turn and be woken when it ends. A **background job** (`AgentBackgroundJob`,
+table `AgentBackgroundJobs`) belongs to the root conversation; the platform detaches a long call after the detach
+window of its model step (a sandbox command, a download, a `tool.call`), and the agent may set a wake-up itself
+(`wake_me`, kind `timer`). Each job ends once and is reported once: one signal row (`BACKGROUND_JOB_ENDED`) wakes the
+conversation, and the turn it opens reads the result. The agent stops a job with `stop_background_job`, sees jobs in
+`check_delegations` and waits for them with `wait_for_sub_agents`; the chat shows one line per running job with a Stop.
+
+A module plugs its own long work in through the provider port `AgentBackgroundJobProviderInterface` (tag
+`ai.agent_background_job_provider`, one kind per provider). The settings live in `config/app/AI/backgroundJobs.php`
+(`AI.backgroundJobs`: the window, the caps per conversation, per owner turn and per scheduled run).
+
+A host adds:
+
+- the tables `AgentBackgroundJobs` and `AgentBackgroundToolCalls` (required: the activity read and the trace read them);
+- the transports `ai_background_jobs` (`AgentBackgroundJobCheckMessage`, four delay queues 2/5/10/30 s,
+  `max_retries: 0`) and `ai_tool_call_jobs` (below), with their routing lines and consumers
+  ([messenger.yaml template](.claude/skills/ddd-module-agents-specialist/templates/messenger.yaml), [examples/workers.yaml](examples/workers.yaml)); the agent now
+  has eight transports;
+- `AgentConversationBackgroundJobsTrait` on its chat controller (`POST /{aiConversationId}/backgroundJobs/{agentBackgroundJobId}/stop`,
+  the owner's stop of one job); the admin inspect trait answers `GET /{aiConversationId}/backgroundJobs`;
+- the cron line of `app:agent:reap`, whose background pass recovers lost checks, outcomes left lying, jobs past their
+  deadline and lost reports.
+
+The model, the provider port with a minimal provider, admission, stop paths and symptoms: the autonomy skill,
+reference `background-jobs.md`.
+
+## Tool calls that outlast the turn (`tool.call`)
+
+A tool method that may run for minutes declares `#[MCPToolRunsAsBackgroundJob(reason)]` beside its
+`#[MCPToolExecutionTimeout]`. Its gates run in the turn; the body runs in a worker of the transport `ai_tool_call_jobs`
+(`AgentToolCallBackgroundJobMessage`). The turn waits at most the detach window (`AI.backgroundJobs.detachWindowSeconds`,
+30 s, shared by the calls of one model step), then answers "Still running in the background as job #N …" and goes on;
+the end arrives as a notification and the full result as a tool-result row of the same tool. The worker's limit is
+`limitSeconds` of the attribute when given, else the tool's timeout. The package declares it on `readDocument`,
+`readDocuments` (900 s as a job, 300 s in the turn) and `extractInformationFromWebPagesWithFastLLM`. The host adds the transport (`max_retries: 1`, the redelivery after a dead worker), its routing, a consumer
+with `min: 1` (`examples/workers.yaml`) and the table `AgentBackgroundToolCalls`. Rules and wording: the tools skill,
+references `tool-attributes.md` and `time-limits-and-parallel-calls.md`.
+
 ## Environment of the package test kernel (`tests/Support/kernel`)
 
 No env file is committed. `tests/Support/PackageTestEnvironment.php` sets every variable where the kernel is built

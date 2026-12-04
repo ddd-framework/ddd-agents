@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { AgentsConversationMessage, ConversationChangeSignal } from "../../contract/conversation";
+import type { AgentsConversationMessage, ConversationActivity, ConversationChangeSignal } from "../../contract/conversation";
 import { createInMemoryAgentsConversationClient } from "../testing/createInMemoryAgentsConversationClient";
 import { withPollingChangeSubscription } from "./withPollingChangeSubscription";
 
@@ -25,7 +25,7 @@ const buildMessage = (id: number, indexInConversation: number, role: "USER" | "A
   subAgent: null,
 });
 
-const buildClient = (withoutChangeSubscription: boolean) =>
+const buildClient = (withoutChangeSubscription: boolean, activity?: ConversationActivity) =>
   createInMemoryAgentsConversationClient({
     conversations: [
       {
@@ -46,6 +46,7 @@ const buildClient = (withoutChangeSubscription: boolean) =>
           progressSteps: [],
         },
         messages: [buildMessage(11, 0, "USER"), buildMessage(12, 1, "ASSISTANT")],
+        activity,
       },
     ],
     scriptedAssistantAnswers: ["The answer."],
@@ -106,5 +107,19 @@ describe("withPollingChangeSubscription", () => {
     await vi.advanceTimersByTimeAsync(3_000);
     await expect(client.retryConversation(1)).rejects.toMatchObject({ httpStatus: 400 });
     expect(binding.readRequestCount("retryConversation")).toBe(1);
+  });
+
+  test("a background job stop the server accepted reads at once, and passes only where the binding has it", async () => {
+    const binding = buildClient(true, { turnMessageId: null, turnRunning: false, elements: [], runningBackgroundJobs: [{ id: 12, kind: "sandbox.exec", label: "npm run build", state: "RUNNING", liveStatus: "RUNNING", liveNote: null, startedAt: null, deadlineAt: null, dueAt: null }] });
+    const client = withPollingChangeSubscription(binding, { documentVisibility: null });
+    client.subscribeToConversationChanges(1, vi.fn(), vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await client.stopBackgroundJob?.(1, 12)).toEqual({ isStopped: true, state: "CANCELLED" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(binding.readRequestCount("stopBackgroundJob")).toBe(1);
+    expect(binding.readRequestCount("getConversationMetadata")).toBe(2);
+
+    const bindingWithoutJobStop = { ...buildClient(true), stopBackgroundJob: undefined };
+    expect(withPollingChangeSubscription(bindingWithoutJobStop, { documentVisibility: null }).stopBackgroundJob).toBeUndefined();
   });
 });

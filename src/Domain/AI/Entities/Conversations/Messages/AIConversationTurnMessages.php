@@ -14,7 +14,9 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SetTaskStatusArguments;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SetTaskStatusTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\UpdateTaskPlanTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WaitForSubAgentsTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WakeMeTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\FindWidgetsTool;
+use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalBackgroundWorkEndRole;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSpeaker;
 use DDD\Domain\Base\Entities\ValueObject;
 
@@ -261,6 +263,35 @@ class AIConversationTurnMessages extends ValueObject
     }
 
     /**
+     * The model-call steps the step budget counts: those of the whole turn ({@see countModelCallSteps()}), except on a
+     * stretch opened by ends of background work alone ({@see isOpenedByBackgroundWorkEndsOnly()}): there only the steps
+     * since the newest turn end. A notification is no turn initiator, so without this a job or sub-agent end that
+     * arrives after a turn spent its budget opened a stretch with no step left: it ended at once with the pause text
+     * and the result never reached the owner. What bounds a chain of such stretches is the cap
+     * of jobs and wake-ups a root starts since the owner's newest message (`AI.backgroundJobs.maxJobsPerOwnerTurn`,
+     * checked at every start), in a scheduled run also `scheduledRun.maxJobsPerRun`; the limits of open jobs and open
+     * wake-ups alone bound only how many run at once. Pure.
+     */
+    public function countModelCallStepsAgainstTheBudget(): int
+    {
+        if (!$this->isOpenedByBackgroundWorkEndsOnly()) {
+            return $this->countModelCallSteps();
+        }
+        $stepCountSinceTurnEnd = 0;
+        $turnEndPositions = $this->findTurnEndPositions();
+        foreach (array_values($this->rows) as $position => $message) {
+            if (isset($turnEndPositions[$position])) {
+                $stepCountSinceTurnEnd = 0;
+                continue;
+            }
+            if (($message->inputTokens ?? 0) > 0) {
+                $stepCountSinceTurnEnd++;
+            }
+        }
+        return $stepCountSinceTurnEnd;
+    }
+
+    /**
      * The CURRENT turn's total model spend in USD across all of its chunked invocations — the Σ the
      * `maxTurnCostUsd` cap is enforced against: the turn's OWN model calls (per-message {@see AIConversationMessage::$costInUSD})
      * PLUS what its tool calls booked while they ran ({@see ToolCall::$executionCosts}) PLUS the delegation children's spend carried in the turn's `delegate` calls' settle slices
@@ -440,6 +471,7 @@ class AIConversationTurnMessages extends ValueObject
             && $toolName !== GetTaskPlansTool::NAME // a META read of the loop's own state
             && $toolName !== AskOwnerTool::NAME // a recorded question is no work
             && $toolName !== WaitForSubAgentsTool::NAME // the end of a turn without a text is no work
+            && $toolName !== WakeMeTool::NAME // a wake-up set is a pause, no work done
             && $toolName !== FindWidgetsTool::NAME // a widget catalog search is no work
             && !in_array($toolName, TaskPlan::PLAN_TOOL_NAMES, true);
     }
@@ -702,49 +734,49 @@ class AIConversationTurnMessages extends ValueObject
     }
 
     /**
-     * Whether this turn reads its sub-agents' results — the stall recovery, the checked stop and the turn-closing
-     * decision treat it alike: opened by sub-agent notifications only
-     * ({@see isOpenedBySubAgentNotificationsOnly()}), or carrying a legacy DELEGATIONS_SETTLED signal
+     * Whether this turn reads the results of its background work — the stall recovery, the checked stop and the
+     * turn-closing decision treat it alike: opened by ends of background work only (sub-agent run ends, background job
+     * ends; {@see isOpenedByBackgroundWorkEndsOnly()}), or carrying a legacy DELEGATIONS_SETTLED signal
      * ({@see hasDelegationsSettledSignal()}, the delegations stored before sub-agent records existed).
      */
-    public function readsSubAgentResults(): bool
+    public function readsBackgroundWorkResults(): bool
     {
-        return $this->isOpenedBySubAgentNotificationsOnly() || $this->hasDelegationsSettledSignal();
+        return $this->isOpenedByBackgroundWorkEndsOnly() || $this->hasDelegationsSettledSignal();
     }
 
     /**
-     * Whether the newest stretch of this turn was opened by sub-agent notifications alone: the
-     * inbound rows that arrived after the last turn end (a final assistant text, or a completed `wait_for_sub_agents`
-     * call) and before the next model call are run-end notifications only — at least one that resumes the conversation
-     * (`SUB_AGENT_RUN_ENDED`), the rest of that source or `SUB_AGENT_RUN_ENDED_WITHOUT_RESUME` — with no owner row, no
-     * click, no other signal among them. The loop's replay of a run end counts as the run end it replays
-     * (`SUB_AGENT_RUN_ENDED_REPLAY`, `…_WITHOUT_RESUME_REPLAY`); the generic replay does not. A notification is no turn initiator, so the rows run from the owner's turn on;
-     * the inbound block that opened the newest stretch is what is asked. The loop's own rows (nudges, bounces,
-     * bookkeeping, the purpose's turn-start notice) and the markers the owed-work walks see through neither open nor
-     * spoil it. A notification handed over in the middle of a turn (below model output) opens nothing. Pure.
+     * Whether the newest stretch of this turn was opened by ends of background work alone (a sub-agent's run end, a
+     * background job's end): the inbound rows that arrived after the last turn end (a final assistant text, or a
+     * completed `wait_for_sub_agents` call) and before the next model call are such ends only, asked by the role of
+     * their source ({@see AIConversationMessage::getBackgroundWorkEndRole()}) — at least one that resumes the conversation
+     * ({@see ConversationSignalBackgroundWorkEndRole::RESUMES}, or the loop's replay of one,
+     * {@see ConversationSignalBackgroundWorkEndRole::RESUMES_REPLAY}); an end that does not resume (or its replay) is
+     * neutral; any other row (an owner row, a click, another signal, the generic replay) answers false. A notification is
+     * no turn initiator, so the rows run from the owner's turn on; the inbound block that opened the newest stretch is
+     * what is asked. The loop's own rows (nudges, bounces, bookkeeping, the purpose's turn-start notice) and the markers
+     * the owed-work walks see through neither open nor spoil it. A notification handed over in the middle of a turn
+     * (below model output) opens nothing. Pure.
      */
-    public function isOpenedBySubAgentNotificationsOnly(): bool
+    public function isOpenedByBackgroundWorkEndsOnly(): bool
     {
         $openingInboundRows = $this->findInboundRowsOpeningTheNewestStretch();
         if ($openingInboundRows === []) {
             return false;
         }
-        $hasRunEndThatResumes = false;
+        $hasEndThatResumes = false;
         foreach ($openingInboundRows as $openingInboundRow) {
-            $signalSource = ($openingInboundRow->messageType ?? null) === AIConversationMessage::MESSAGE_SIGNAL ? ($openingInboundRow->signalSource ?? null) : null;
-            if ($signalSource === AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED
-                || $signalSource === AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_REPLAY
+            $backgroundWorkEndRole = $openingInboundRow->getBackgroundWorkEndRole();
+            if ($backgroundWorkEndRole === ConversationSignalBackgroundWorkEndRole::RESUMES
+                || $backgroundWorkEndRole === ConversationSignalBackgroundWorkEndRole::RESUMES_REPLAY
             ) {
-                $hasRunEndThatResumes = true;
+                $hasEndThatResumes = true;
                 continue;
             }
-            if ($signalSource !== AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME
-                && $signalSource !== AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME_REPLAY
-            ) {
+            if ($backgroundWorkEndRole === null) {
                 return false;
             }
         }
-        return $hasRunEndThatResumes;
+        return $hasEndThatResumes;
     }
 
     /**
@@ -755,8 +787,9 @@ class AIConversationTurnMessages extends ValueObject
     public function hasModelCallSinceTheNewestTurnEnd(): bool
     {
         $modelCallSinceTurnEnd = false;
-        foreach ($this->rows as $message) {
-            if ($message->isAssistantText() || $message->isTurnEndWithoutTextCall()) {
+        $turnEndPositions = $this->findTurnEndPositions();
+        foreach (array_values($this->rows) as $position => $message) {
+            if (isset($turnEndPositions[$position])) {
                 $modelCallSinceTurnEnd = false;
                 continue;
             }
@@ -765,6 +798,37 @@ class AIConversationTurnMessages extends ValueObject
             }
         }
         return $modelCallSinceTurnEnd;
+    }
+
+    /**
+     * The positions (in row order) of the turn ends: a completed `wait_for_sub_agents` call, or an assistant TEXT that
+     * no call row of its own step follows. A step that writes prose beside its calls stores the prose first (carrying
+     * the step's usage) and its calls right after it without usage: that prose is the head of a working step, not a
+     * turn end — read as one, it reset the step budget of a stretch on every such step. Pure.
+     *
+     * @return array<int, true>
+     */
+    protected function findTurnEndPositions(): array
+    {
+        $rows = array_values($this->rows);
+        $turnEndPositions = [];
+        foreach ($rows as $position => $message) {
+            if ($message->isTurnEndWithoutTextCall()) {
+                $turnEndPositions[$position] = true;
+                continue;
+            }
+            if (!$message->isAssistantText()) {
+                continue;
+            }
+            $nextRow = $rows[$position + 1] ?? null;
+            $isFollowedByACallOfItsStep = $nextRow !== null
+                && ($nextRow->messageType ?? null) === AIConversationMessage::MESSAGE_TOOL_CALL
+                && ($nextRow->inputTokens ?? 0) <= 0;
+            if (!$isFollowedByACallOfItsStep) {
+                $turnEndPositions[$position] = true;
+            }
+        }
+        return $turnEndPositions;
     }
 
     /**
@@ -780,8 +844,9 @@ class AIConversationTurnMessages extends ValueObject
         $openingInboundRows = [];
         $inboundRowsAfterTurnEnd = [];
         $afterTurnEnd = true;
-        foreach ($this->rows as $message) {
-            if ($message->isAssistantText() || $message->isTurnEndWithoutTextCall()) {
+        $turnEndPositions = $this->findTurnEndPositions();
+        foreach (array_values($this->rows) as $position => $message) {
+            if (isset($turnEndPositions[$position])) {
                 $afterTurnEnd = true;
                 $inboundRowsAfterTurnEnd = [];
                 continue;

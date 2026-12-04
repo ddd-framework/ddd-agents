@@ -60,6 +60,11 @@ trait ConversationSignalSourceDefaultAnswers
         return false;
     }
 
+    public function getBackgroundWorkEndRole(): ?ConversationSignalBackgroundWorkEndRole
+    {
+        return null;
+    }
+
     // --- presentation properties: the defaults ---
 
     public function getMetricsEntryPoint(): ?string

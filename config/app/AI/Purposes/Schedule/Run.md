@@ -40,6 +40,11 @@ steps are done without a question; any other outward step (another recipient, an
 deletion) is not done in this run — it becomes an approval request for a person. Do not retry such a step and do not
 look for another way to do it: report that it waits for approval.
 
+Work that runs in the background (a command that moved to the background, a wake-up you set, a sub-agent) belongs to
+this run, and the run waits for it: its end arrives here as a notification and you go on from it. While it runs, the
+run is not done: do not report yet and do not write that it finished; end your turn with one sentence saying what
+still runs. The report is written after the last of them ended, with their results.
+
 ## [reportChannel=EMAIL] Delivery by email
 
 Your report goes to the owner by EMAIL. A mission that says "send it to me by email" means exactly this

@@ -24,6 +24,8 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\MessageSubAgentTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffectCatalog;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecords;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WaitForSubAgentsTool;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
@@ -231,7 +233,7 @@ class AIConversationDelegationSpawnService extends Service
      * The turn end of a turn the platform ends to wait for the run ends of the sub-agents a tool asked for:
      * ONE COMPLETED `wait_for_sub_agents` row written by the platform — the defined text-less turn end
      * ({@see AIConversationMessage::isTurnEndWithoutTextCall()}), on the wire as what happened: the turn waits for the
-     * named sub-agents. The notifications that arrive after it open their own turn ({@see \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationTurnMessages::isOpenedBySubAgentNotificationsOnly()}),
+     * named sub-agents. The notifications that arrive after it open their own turn ({@see \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationTurnMessages::isOpenedByBackgroundWorkEndsOnly()}),
      * which offers `wait_for_sub_agents`, the short wait and the notification turn's stall rules; the owed-work walks read
      * the row as answered, so the lost-resume pass never re-fires the parked turn. Names the unfinished sub-agents whose
      * end resumes the parent.
@@ -259,7 +261,11 @@ class AIConversationDelegationSpawnService extends Service
         $waitToolCall->name = WaitForSubAgentsTool::NAME;
         $waitToolCall->arguments = [];
         $waitToolCall->stampEffect(MCPToolEffectCatalog::getEffectForToolName(WaitForSubAgentsTool::NAME));
-        $waitToolCall->result = WaitForSubAgentsTool::buildWaitingText($resumingUnfinishedRecords);
+        // the root's unreported background jobs wake it too: the row names them beside the sub-agents
+        $unreportedBackgroundJobs = !$parentConversation->isDelegation() && $parentConversation->hasBackgroundJobHistory()
+            ? $this->wakingWorkService()->findWakingWork($parentConversation)->unreportedBackgroundJobs
+            : AgentBackgroundJobs::newInstance();
+        $waitToolCall->result = WaitForSubAgentsTool::buildWaitingText($resumingUnfinishedRecords, $unreportedBackgroundJobs);
         $waitToolCall->markCompleted();
         $waitCallMessage->toolCall = $waitToolCall;
         $this->messagesService()->persistMessageUnderRun($agentRun, $waitCallMessage, $consoleStream);
@@ -1561,5 +1567,13 @@ class AIConversationDelegationSpawnService extends Service
         /** @var AIConversationMessagesService $aIConversationMessagesService */
         $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
         return $aIConversationMessagesService;
+    }
+
+    /** The one question "does work whose end wakes the conversation still run" — resolved inline; a test double replaces it. */
+    protected function wakingWorkService(): AgentWakingWorkService
+    {
+        /** @var AgentWakingWorkService $agentWakingWorkService */
+        $agentWakingWorkService = DDDService::instance()->getService(AgentWakingWorkService::class);
+        return $agentWakingWorkService;
     }
 }

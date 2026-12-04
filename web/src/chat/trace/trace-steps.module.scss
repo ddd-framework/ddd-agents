@@ -31,6 +31,19 @@
   text-align: left;
 }
 
+// A row whose figures carry a wide pill (the result of a background job): on a narrow screen the figures move below the
+// sentence instead of squeezing it to a letter (390 px wide); on a wide one it stays a single line.
+.rowWrapsMeta {
+  flex-wrap: wrap;
+  padding-top: px(4);
+  padding-bottom: px(4);
+
+  .label {
+    flex: 1 1 px(140);
+    max-width: none;
+  }
+}
+
 .rowInteractive:hover {
   background: tint(--agents-fg, 4%);
 }
@@ -676,6 +689,47 @@ a.entityChip {
   font-weight: 600;
 }
 
+// a background job's line: the label shrinks with an ellipsis down to a few words, the number and the clock after it
+// never shrink; on a narrow screen each of them moves below on its own instead (at 390 px a wake-up's note vanished
+// entirely, then "rings in m:ss" did not fit beside the number). The " · " before them is the style's: the parts sit
+// one separator width to the left inside a clipping box, so a separator that opens a line falls into the clipped strip
+// and only one between two parts of the same line shows.
+$job-separator-width: 1.4ch;
+
+.jobStatusText {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.jobStatusParts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-left: -$job-separator-width;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+}
+
+.jobLabel {
+  @include ellipsis;
+  flex: 0 1 auto;
+  min-width: min(9em, 100%);
+  padding-left: $job-separator-width;
+}
+
+.jobMeta {
+  flex: none;
+
+  &::before {
+    content: "·";
+    display: inline-block;
+    width: $job-separator-width;
+    text-align: center;
+  }
+}
+
 .stopButton {
   @include plain-button;
   display: inline-flex;
@@ -1009,4 +1063,31 @@ a.entityChip,
 .planHead,
 .ring {
   @include focus-ring;
+}
+
+// A third-party passage inside a stored text (`UntrustedContentText`): a block with a bar on its start side and a
+// quiet head naming its source; the reading rule for the model as a quiet line.
+.untrusted {
+  display: block;
+  margin: px(4) 0;
+  padding: px(2) px(8) px(4);
+  border-inline-start: 2px solid tint(--agents-warning-900, 45%);
+  border-radius: px(4);
+  background: tint(--agents-warning-500, 8%);
+  white-space: pre-wrap;
+}
+
+.untrustedHead {
+  display: block;
+  color: var(--agents-fg-light);
+  font-family: inherit;
+  font-size: px(11);
+  line-height: px(16);
+  user-select: none;
+}
+
+.untrustedRule {
+  display: block;
+  color: var(--agents-fg-light);
+  font-style: italic;
 }

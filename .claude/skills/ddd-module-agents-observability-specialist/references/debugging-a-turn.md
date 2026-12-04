@@ -155,6 +155,8 @@ Services and handlers that use `AITraceLogTrait` write one line per async bounda
 `AgentApplicationNames::getTraceLinePrefix()`. Set it inline on the command or on a worker run in the foreground
 (`AGENT_TRACE=1` before `messenger:consume`, verbose); the lines go to the logger at INFO. A host that has always used
 another variable name declares it in `agentApplicationNames.php`. Persisted events: [trace-and-turn-events](trace-and-turn-events.md).
+Background jobs write `backgroundJob.*` and `backgroundToolCall.*` lines (start, check, end, report, notification,
+stop, failure); the list: `ddd-module-agents-autonomy-specialist`, background-jobs reference, "Trace lines".
 
 ## The reference kernel's request log
 

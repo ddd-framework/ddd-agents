@@ -444,7 +444,69 @@ describe("createAgentsHttpConversationClient", () => {
       elements: [
         { toolCallMessageId: 41, batchId: null, state: "running", kind: "tool", childCount: null, helperIndex: null, line: "Reading" },
       ],
+      runningBackgroundJobs: [],
     });
+  });
+
+  test("reads the running background jobs of the activity and stops one by its route", async () => {
+    const { client, requests } = buildClient([
+      {
+        body: {
+          turnMessageId: 40,
+          turnRunning: false,
+          elements: { elements: [] },
+          runningBackgroundJobs: {
+            elements: [
+              {
+                id: 12,
+                kind: "sandbox.exec",
+                label: "npm run build",
+                state: "RUNNING",
+                liveStatus: "WAITING_FOR_HOST",
+                liveNote: "the sandbox restarts",
+                startedAt: "2026-12-04 10:00:00",
+                deadlineAt: "2026-12-04 10:10:00",
+                dueAt: null,
+              },
+              { kind: "timer", label: "no id" },
+              { id: 13, kind: "timer", label: "Check the build", state: "SOMETHING_NEW", liveStatus: "UNKNOWN", dueAt: "2026-12-04 10:05:00" },
+            ],
+          },
+        },
+      },
+      { body: { isStopped: true, state: "CANCELLED" } },
+      { body: { isStopped: false, state: "SUCCEEDED" } },
+      { status: 404, body: { message: "The background job does not exist in this conversation." } },
+    ]);
+
+    const activity = await client.getConversationActivity(7);
+    const stopped = await client.stopBackgroundJob(7, 12);
+    const late = await client.stopBackgroundJob(7, 13);
+    const unknown = await client.stopBackgroundJob(7, 99).catch((error: unknown) => error);
+
+    expect(activity.runningBackgroundJobs).toEqual([
+      {
+        id: 12,
+        kind: "sandbox.exec",
+        label: "npm run build",
+        state: "RUNNING",
+        liveStatus: "WAITING_FOR_HOST",
+        liveNote: "the sandbox restarts",
+        startedAt: "2026-12-04 10:00:00",
+        deadlineAt: "2026-12-04 10:10:00",
+        dueAt: null,
+      },
+      { id: 13, kind: "timer", label: "Check the build", state: null, liveStatus: null, liveNote: null, startedAt: null, deadlineAt: null, dueAt: "2026-12-04 10:05:00" },
+    ]);
+    expect(requests.slice(1).map((request) => `${request.method} ${request.url.pathname}`)).toEqual([
+      "POST /api/agents/conversations/7/backgroundJobs/12/stop",
+      "POST /api/agents/conversations/7/backgroundJobs/13/stop",
+      "POST /api/agents/conversations/7/backgroundJobs/99/stop",
+    ]);
+    expect(stopped).toEqual({ isStopped: true, state: "CANCELLED" });
+    expect(late).toEqual({ isStopped: false, state: "SUCCEEDED" });
+    expect(unknown).toBeInstanceOf(AgentsClientError);
+    expect((unknown as AgentsClientError).kind).toBe("notFound");
   });
 
   test("reads the run state and offers the model picker only for a controller with its route", async () => {

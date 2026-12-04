@@ -418,6 +418,7 @@ export {
   type StaticAgentInspectData,
 } from "../admin/conversations/agent-inspect-api";
 export {
+  mapAgentInspectBackgroundJobs,
   mapAgentInspectCompactionNode,
   mapAgentInspectDelegationTree,
   mapAgentInspectFileChange,
@@ -435,6 +436,9 @@ export {
   AGENT_INSPECT_ORIGINS,
   AGENT_INSPECT_RUN_STATES,
   AGENT_INSPECT_SEGMENTS,
+  type AgentInspectBackgroundJob,
+  type AgentInspectBackgroundJobOutcome,
+  type AgentInspectBackgroundJobsResponse,
   type AgentInspectCompactionNode,
   type AgentInspectCompactionNodesResponse,
   type AgentInspectDecision,
@@ -576,6 +580,12 @@ export {
   type AgentInspectSubjectFilter,
 } from "../admin/conversations/inspect-scope";
 export { readSubjectFilter, subjectKindLabelOf, writeSubjectFilter } from "../admin/conversations/WorkedRecordsPanel";
+export {
+  AGENT_BACKGROUND_JOB_REPORT_CONTEXT,
+  AGENT_BACKGROUND_JOB_REPORT_KIND_LABELS,
+  AGENT_BACKGROUND_JOB_STATE,
+  AGENT_BACKGROUND_JOB_STATE_CONTEXT,
+} from "../admin/conversations/BackgroundJobsPanel";
 export {
   buildTouchedFilesNodes,
   buildTouchedFilesTree,

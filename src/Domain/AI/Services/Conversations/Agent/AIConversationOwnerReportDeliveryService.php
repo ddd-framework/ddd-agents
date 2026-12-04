@@ -30,6 +30,10 @@ use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRealtimeSignalService;
 use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJob;
+use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\DBAgentBackgroundJobModel;
 use DDD\Presentation\Mcp\Agents\AgentConsoleStream;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use DDD\Domain\AI\Entities\Conversations\Eligibility\AgentAutomationEligibility;
@@ -316,6 +320,18 @@ class AIConversationOwnerReportDeliveryService extends Service
         ?AgentConsoleStream $consoleStream,
         bool $emitRealtimeSignal
     ): void {
+        // A run waits for the work whose end wakes it (a background job, a sub-agent): no outcome is taken while it
+        // runs, nothing is claimed. After a refused REPORT the step the call asked for runs without tools, so the turn
+        // ends with a text; the end of the work opens the strand whose closing call is accepted (and forced).
+        if (isset($conversation->id) && !$conversation->isDelegation()) {
+            $refusalWhileBackgroundWorkRuns = SendOwnerReportTool::buildRefusalWhileBackgroundWorkRuns($this->wakingWorkService()->findWakingWork($conversation));
+            if ($refusalWhileBackgroundWorkRuns !== null) {
+                $toolCall->result = $refusalWhileBackgroundWorkRuns;
+                $toolCall->markFailed();
+                $this->aiTrace('ownerReport.refusedWhileBackgroundWorkRuns', ['conversationId' => $conversation->id]);
+                return;
+            }
+        }
         if (($toolCall->arguments['outcome'] ?? null) === SendOwnerReportTool::OUTCOME_NOTHING_TO_REPORT) {
             // NOTHING_TO_REPORT closes the obligation WITHOUT a mail: the delivery claim is consumed so neither the
             // owed-reports sweep nor a one-off run's final-text fallback mails anything, and the send schema leaves
@@ -376,6 +392,15 @@ class AIConversationOwnerReportDeliveryService extends Service
             return;
         }
         $pendingReportCall = $this->findPendingReportCallOfCurrentRun($conversation);
+        if ($pendingReportCall !== null && isset($conversation->id) && !$conversation->isDelegation()
+            && $this->wakingWorkService()->hasUnfinishedWorkThatWakesWithoutThrowing($conversation)
+        ) {
+            // a call of the same step detached into a background job after `send_owner_report` was accepted: this text
+            // is written before the job's result; the call stays pending (a notification opens no new run), and the final
+            // text of the turn after the last end becomes the report
+            $this->aiTrace('ownerReport.bindingDeferredWhileBackgroundWorkRuns', ['conversationId' => $conversation->id]);
+            return;
+        }
         if ($pendingReportCall !== null) {
             $pendingReportCall->toolCall->ownerReportMessageId = $finalTextMessage->id;
             $this->deliverOwnerReportMessage($agentRun, $conversation, $pendingReportCall->toolCall, $finalTextMessage, $consoleStream, $emitRealtimeSignal);
@@ -467,9 +492,15 @@ class AIConversationOwnerReportDeliveryService extends Service
     /**
      * Whether a final text of `$conversation` leaves the EMAIL run without its closing call: an unattended EMAIL run (an
      * initiator stamped, not a delegation child) whose report is not delivered, a non-empty text, no `send_owner_report`
-     * call in the current turn (any status — a refused call is the model's own attempt), and an unattended TURN: the run's
-     * own first turn. A later turn of the same conversation answers an owner who wrote into it — an interactive turn,
-     * whose answer is read in the chat. Pure over the loaded rows.
+     * call in the current turn (any status — a refused call is the model's own attempt; only a call refused while
+     * background work ran does not count, {@see SendOwnerReportTool::countCallsOfTurnThatAttemptedTheOutcome()}), an
+     * unattended TURN: the run's own first turn (a strand a background job's end opened belongs to it: an end starts no
+     * turn), and no work left whose end wakes the run ({@see AgentWakingWorkService::hasUnfinishedWorkThatWakes()}): a run
+     * that waits for a job reports with its result, in the strand of the last end. A later turn of the same conversation
+     * answers an owner who wrote into it — an interactive turn, whose answer is read in the chat. Over the loaded rows,
+     * then one indexed read of the waking work.
+     *
+     * @throws Throwable the waking work could not be read
      */
     public function owesOwnerReportCallAfterFinalText(AIConversation $conversation, string $finalText): bool
     {
@@ -479,7 +510,8 @@ class AIConversationOwnerReportDeliveryService extends Service
             && !$conversation->getReportObligation()->isDelivered()
             && trim($finalText) !== ''
             && !$conversation->messages->currentTurnFollowsAnEarlierTurn()
-            && $conversation->messages->buildCurrentTurn()->countToolCallsNamed(SendOwnerReportTool::NAME) === 0;
+            && SendOwnerReportTool::countCallsOfTurnThatAttemptedTheOutcome($conversation->messages->buildCurrentTurn()) === 0
+            && !$this->wakingWorkService()->hasUnfinishedWorkThatWakes($conversation);
     }
 
     /**
@@ -847,7 +879,8 @@ class AIConversationOwnerReportDeliveryService extends Service
     }
 
     /**
-     * The in-flight half of a schedule CLOSE: cancel the schedule's NON-TERMINAL run conversations —
+     * The in-flight half of a schedule CLOSE: cancel the schedule's NON-TERMINAL run conversations first, then stop the
+     * background jobs of its runs ({@see stopBackgroundJobsOfRunsOfSchedule()}, the cancelled runs included) — the cancel:
      * terminal CANCELLED + the run-token cleared, so a running worker loses its claim at the next heartbeat/append
      * and stops (the `cancelUnfinishedChildren` precedent) — and close EVERY still-open owed report obligation of the
      * schedule's runs with the suppression reason, so nothing is delivered afterwards. Two set-based UPDATEs; PHP
@@ -858,6 +891,10 @@ class AIConversationOwnerReportDeliveryService extends Service
         $connection = EntityManagerFactory::getInstance()->getConnection();
         $conversationsTable = DBAIConversationModel::getTableName();
         $now = (new DateTime())->format('Y-m-d H:i:s');
+        // first the claims go (run token cleared), then the jobs of every run are stopped — the runs in flight
+        // included, whether they hold a job yet or not: a turn that passed its gates cannot start a job any more once its
+        // claim is gone (the start is claim-fenced), so no job escapes between the stop and the cancel
+        $runConversationIdsInFlight = $this->findNonTerminalRunConversationIdsOfSchedule($scheduleId);
         $cancelledRuns = (int)$connection->executeStatement(
             "UPDATE `$conversationsTable` SET `runState` = :cancelled, `runToken` = NULL,"
             . ' `suppressionReason` = COALESCE(`suppressionReason`, :reason), `suppressedAt` = COALESCE(`suppressedAt`, :now)'
@@ -865,6 +902,7 @@ class AIConversationOwnerReportDeliveryService extends Service
             ['cancelled' => AIConversationRunState::CANCELLED, 'reason' => $suppressionReason, 'now' => $now, 'scheduleId' => $scheduleId, 'nonTerminal' => AIConversationRunState::NON_TERMINAL],
             ['nonTerminal' => \Doctrine\DBAL\ArrayParameterType::STRING]
         );
+        $this->stopBackgroundJobsOfRunsOfSchedule($scheduleId, $runConversationIdsInFlight);
         $closedObligations = (int)$connection->executeStatement(
             "UPDATE `$conversationsTable` SET `reportDeliveredAt` = :now,"
             . ' `suppressionReason` = COALESCE(`suppressionReason`, :reason), `suppressedAt` = COALESCE(`suppressedAt`, :suppressedAt)'
@@ -873,6 +911,80 @@ class AIConversationOwnerReportDeliveryService extends Service
         );
         $this->aiTrace('schedule.runsCancelledForState', ['scheduleId' => $scheduleId, 'reason' => $suppressionReason, 'cancelledRuns' => $cancelledRuns, 'closedObligations' => $closedObligations]);
         return $cancelledRuns + $closedObligations;
+    }
+
+    /**
+     * Stops the unreported background jobs of every run of a schedule (a sub-agent's job belongs to its root, the run):
+     * each run's jobs are stamped reported with {@see AgentBackgroundJob::REPORT_KIND_RUN_CANCEL} — RUNNING ones
+     * CANCELLED — in one conditional statement per run, so a job that ends meanwhile is either reported by its end
+     * or stamped here, exactly once; the providers cancel the work after the stamp. No notification follows. Part of
+     * {@see cancelRunsAndCloseReportObligationsOfSchedule()}: a run resting IDLE while its job runs is no
+     * non-terminal run, and the end of that job would otherwise start a turn of a closed scope. Returns the number of
+     * jobs whose work was cancelled.
+     *
+     * @param int[] $alsoRunConversationIds Runs stamped as well, whether they hold an unreported job or not (the runs that
+     *                                      were in flight before their claims were cleared)
+     * @throws Throwable
+     */
+    public function stopBackgroundJobsOfRunsOfSchedule(int $scheduleId, array $alsoRunConversationIds = []): int
+    {
+        /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+        $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $stoppedAt = new DateTime();
+        $cancelledJobCount = 0;
+        $runConversationIds = array_values(array_unique(array_merge($this->findRunConversationIdsWithUnreportedBackgroundJobs($scheduleId), $alsoRunConversationIds)));
+        sort($runConversationIds);
+        foreach ($runConversationIds as $runConversationId) {
+            $runConversation = AIConversation::newInstance();
+            $runConversation->id = $runConversationId;
+            // the locking read and the stamp in one transaction: a job that ends between them is not cancelled
+            $connection->beginTransaction();
+            try {
+                $cancelledJobs = $agentBackgroundJobsService->stampJobsOfStoppedConversationEndedAndReported($runConversation, $stoppedAt, AgentBackgroundJob::REPORT_KIND_RUN_CANCEL);
+                $connection->commit();
+            } catch (Throwable $stampFailure) {
+                $connection->rollBack();
+                throw $stampFailure;
+            }
+            $agentBackgroundJobsService->cancelWorkOfJobsAfterCommit($cancelledJobs);
+            $cancelledJobCount += $cancelledJobs->count();
+        }
+        $this->aiTrace('schedule.backgroundJobsOfRunsStopped', ['scheduleId' => $scheduleId, 'cancelledJobs' => $cancelledJobCount]);
+        return $cancelledJobCount;
+    }
+
+    /**
+     * The run conversations of a schedule in a non-terminal run state.
+     *
+     * @return int[]
+     */
+    protected function findNonTerminalRunConversationIdsOfSchedule(int $scheduleId): array
+    {
+        return array_map('intval', EntityManagerFactory::getInstance()->getConnection()->fetchFirstColumn(
+            'SELECT `id` FROM `' . DBAIConversationModel::getTableName() . '` WHERE `scheduleId` = :scheduleId AND `runState` IN (:nonTerminal)',
+            ['scheduleId' => $scheduleId, 'nonTerminal' => AIConversationRunState::NON_TERMINAL],
+            ['nonTerminal' => \Doctrine\DBAL\ArrayParameterType::STRING]
+        ));
+    }
+
+    /**
+     * The run conversations of a schedule that hold an unreported background job (index `rootConversationId,
+     * reportedAt` of the jobs, the `scheduleId` foreign key of the conversations).
+     *
+     * @return int[]
+     */
+    protected function findRunConversationIdsWithUnreportedBackgroundJobs(int $scheduleId): array
+    {
+        $jobsTableName = DBAgentBackgroundJobModel::getTableName();
+        $conversationsTableName = DBAIConversationModel::getTableName();
+        return array_map('intval', EntityManagerFactory::getInstance()->getConnection()->fetchFirstColumn(
+            'SELECT DISTINCT `runConversation`.`id` FROM `' . $conversationsTableName . '` `runConversation`'
+            . ' INNER JOIN `' . $jobsTableName . '` `unreportedJob` ON `unreportedJob`.`rootConversationId` = `runConversation`.`id`'
+            . ' WHERE `runConversation`.`scheduleId` = :scheduleId AND `unreportedJob`.`reportedAt` IS NULL'
+            . ' ORDER BY `runConversation`.`id` ASC',
+            ['scheduleId' => $scheduleId]
+        ));
     }
 
     /**
@@ -1062,6 +1174,13 @@ class AIConversationOwnerReportDeliveryService extends Service
     }
 
     /** The messages service — resolved inline (DI rule); a test double replaces it. */
+    protected function wakingWorkService(): AgentWakingWorkService
+    {
+        /** @var AgentWakingWorkService $agentWakingWorkService */
+        $agentWakingWorkService = DDDService::instance()->getService(AgentWakingWorkService::class);
+        return $agentWakingWorkService;
+    }
+
     protected function messagesService(): AIConversationMessagesService
     {
         /** @var AIConversationMessagesService $aIConversationMessagesService */

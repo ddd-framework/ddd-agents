@@ -79,7 +79,7 @@ class AIConversationsServiceDatabaseTest extends DatabaseTestCase
             'reportOwedAt' => $owedAt,
             'agentWorkingState' => json_encode(['environment' => self::OTHER_ENVIRONMENT]),
         ]);
-        $this->insertConversationOfThisEnvironment(['id' => 104, 'runState' => AIConversationRunState::IDLE, 'reportOwedAt' => $owedAt, 'runSettings' => '{"evalRun":true}']);
+        $this->insertConversationOfThisEnvironment(['id' => 104, 'runState' => AIConversationRunState::IDLE, 'reportOwedAt' => $owedAt, 'runSettings' => '{"evalRun":true}', 'evalRun' => true]);
         $this->insertConversationOfThisEnvironment(['id' => 105, 'runState' => AIConversationRunState::IDLE, 'reportOwedAt' => $owedAt, 'rootConversationId' => 104]);
         $this->insertConversationOfThisEnvironment([
             'id' => 106,
@@ -88,11 +88,19 @@ class AIConversationsServiceDatabaseTest extends DatabaseTestCase
             'runSettings' => '{"evalRun":false}',
         ]);
 
+        // a job end wrote its waking notification a moment ago; its resume still waits in the queue
+        $this->insertConversationOfThisEnvironment([
+            'id' => 107,
+            'runState' => AIConversationRunState::IDLE,
+            'reportOwedAt' => $this->formatMomentSecondsAgo(1200),
+            'lastInboundMessageAt' => $this->formatMomentSecondsAgo(5),
+        ]);
+
         self::assertSame([106, 100], $this->getConversationsService()->findConversationIdsOwingReports(), 'oldest obligation first');
         self::assertSame([106], $this->getConversationsService()->findConversationIdsOwingReports(1));
         self::assertSame(
-            [100, 101, 102, 104, 105, 106],
-            $this->getSortedIds($this->getConversationsService()->keepConversationIdsOfCurrentEnvironment([100, 101, 102, 103, 104, 105, 106, 999]))
+            [100, 101, 102, 104, 105, 106, 107],
+            $this->getSortedIds($this->getConversationsService()->keepConversationIdsOfCurrentEnvironment([100, 101, 102, 103, 104, 105, 106, 107, 999]))
         );
     }
 
@@ -105,7 +113,7 @@ class AIConversationsServiceDatabaseTest extends DatabaseTestCase
             'id' => 102,
             'runState' => AIConversationRunState::IDLE,
             'agentTurnOwedAt' => $this->formatMomentSecondsAgo(300),
-            'runSettings' => '{"evalRun":true}',
+            'runSettings' => '{"evalRun":true}', 'evalRun' => true,
         ]);
         // an inbound newer than the last heartbeat, no handover marker
         $this->insertConversationOfThisEnvironment([
@@ -192,7 +200,7 @@ class AIConversationsServiceDatabaseTest extends DatabaseTestCase
         $this->insertConversationOfThisEnvironment(['id' => 100, 'lastInboundMessageAt' => $this->formatMomentSecondsAgo(120)] + $plainChat);
         $this->insertConversationOfThisEnvironment(['id' => 101, 'lastInboundMessageAt' => $recentInbound] + $plainChat);
         $this->insertConversationOfThisEnvironment(['id' => 102, 'lastInboundMessageAt' => $recentInbound, 'purposeName' => 'Some.Purpose'] + $plainChat);
-        $this->insertConversationOfThisEnvironment(['id' => 103, 'lastInboundMessageAt' => $recentInbound, 'runSettings' => '{"evalRun":true}'] + $plainChat);
+        $this->insertConversationOfThisEnvironment(['id' => 103, 'lastInboundMessageAt' => $recentInbound, 'runSettings' => '{"evalRun":true}', 'evalRun' => true] + $plainChat);
         $this->insertConversationOfThisEnvironment(['id' => 104, 'lastInboundMessageAt' => $recentInbound, 'accountId' => self::ACCOUNT_ID, 'runState' => AIConversationRunState::IDLE]);
         $inboundSince = (new DateTime())->modify('-600 seconds');
 
@@ -338,6 +346,10 @@ class AIConversationsServiceDatabaseTest extends DatabaseTestCase
         $this->insertConversation(['id' => 101, 'runState' => AIConversationRunState::RUNNING, 'lastInboundMessageAt' => $this->formatMomentSecondsAgo(7200)]);
         $this->insertConversation(['id' => 102, 'runState' => AIConversationRunState::IDLE, 'lastInboundMessageAt' => $this->formatMomentSecondsAgo(60)]);
         $this->insertConversation(['id' => 103, 'runState' => AIConversationRunState::IDLE]);
+        // an answered root whose sub-agent still runs and resumes it is not finalized
+        $this->insertConversation(['id' => 104, 'runState' => AIConversationRunState::IDLE, 'lastInboundMessageAt' => $this->formatMomentSecondsAgo(7200)]);
+        $this->insertTextRow(9105, 104, 0, AIConversationMessage::ROLE_ASSISTANT);
+        $this->insertConversation(['id' => 105, 'runState' => AIConversationRunState::RUNNING, 'rootConversationId' => 104, 'delegatedFromMessageId' => 9105, 'lastInboundMessageAt' => $this->formatMomentSecondsAgo(7200)]);
         $momentBeforeTheMark = $this->formatMomentSecondsAgo(2);
 
         self::assertSame(1, $this->getConversationsService()->countIdleConversationsToFinalize(60));
@@ -348,6 +360,7 @@ class AIConversationsServiceDatabaseTest extends DatabaseTestCase
         self::assertGreaterThanOrEqual($momentBeforeTheMark, substr($finalizedAt, 0, 19), 'the stamp is the PHP clock');
         self::assertLessThanOrEqual($this->formatMomentSecondsAgo(-2), substr($finalizedAt, 0, 19));
         self::assertNull($this->findStoredConversation(101)['finalizedAt']);
+        self::assertNull($this->findStoredConversation(104)['finalizedAt'], 'its sub-agent still runs');
         self::assertSame([100], $this->getConversationsService()->findFinalizedConversationIdsOwingCompletionCompaction(10));
 
         $this->writeConversationColumns(100, ['finalizeCompactedAt' => $this->formatMomentSecondsAgo(-5)]);

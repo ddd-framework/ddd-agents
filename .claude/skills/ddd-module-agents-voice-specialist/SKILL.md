@@ -28,7 +28,7 @@ folder.
 |---|---|
 | the switch, the config file, the suggested library and what works without it | the installation check as a whole, the cron list (`ddd-module-agents-specialist`) |
 | the call, its store port, call life, admission, start and ring | the realtime port and the account-level read (`ddd-module-agents-widgets-specialist`) |
-| the session worker, its transports and pool | the six transports of the loop (`ddd-module-agents-specialist`) |
+| the session worker, its transports and pool | the eight transports of the loop (`ddd-module-agents-specialist`) |
 | the provider seam and the shipped adapter | the model catalog and the price per session second (`ddd-module-ai-specialist`) |
 | the routes trait, the admin list, the three tools and the agent skill `Agent.Voice` | tool attributes, skill files (`ddd-module-agents-tools-specialist`, `ddd-module-agents-skills-and-purposes-specialist`) |
 | the trace events of a call | the trace table and its readers (`ddd-module-agents-observability-specialist`) |

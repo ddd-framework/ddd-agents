@@ -90,7 +90,9 @@ opens `ENVELOPE_AI_CONVERSATION_TURN` itself.
    `hasUnansweredInboundMessage()` (an owner row or an owed signal) and an unread settled delegation batch.
 5. A supervisor tandem runs its checkpoint and releases (`afterSupervisorTandemTurn()`).
 6. Nothing owed → reload, re-derive, `afterNoWork()` (re-fires when work landed meanwhile).
-7. A turn that sub-agent notifications alone opened waits briefly for close run ends (the claim held).
+7. A root first delivers its lost background-job reports (`AgentBackgroundJobNotificationsService::deliverLostNotificationsOfRoot()`).
+   A turn that ends of background work alone opened (sub-agent run ends, job ends) waits briefly for close ends (the
+   claim held, `waitForCloseBackgroundWorkEndsBeforeTheFirstModelCall()`).
 8. A tool-run delegation child runs its one call without a model and finishes into its batch.
 9. The conversation's `budgetBypass` becomes a grant (`AIBudgetBypassGrant::REASON_CONVERSATION_BYPASS`) on the open
    envelope for this turn only; the support override of eligibility is activated when the run settings carry it.
@@ -114,8 +116,10 @@ bookkeeping, owner-question picks, owner widget edits, the purpose widget, conti
 1. Heartbeat (worker path) — false → `AgentRunClaimLostException`.
 2. Cost cap: the current turn's cost ≥ `maxTurnCostUsd` → `AgentLoopStopReason::costCapReached()`.
 3. Boundary work: the bounded wait for a platform sub-agent run the purpose asked for, the hand-over of signals that
-   arrived during the turn (`appendSignalsThatArrivedDuringTheTurn()`), supervisor steers of a step beat, capability
-   cleanup and unloading, the plan item's skill preload.
+   arrived during the turn (`appendSignalsThatArrivedDuringTheTurn()`), then the result rows of background tool calls
+   whose notification this turn read (`AgentToolCallBackgroundJobsService::appendResultRowsOfReadJobEnds()`, one
+   `bgjob-<job>` row each; nothing while a signal still waits for the hand-over), supervisor steers of a step beat,
+   capability cleanup and unloading, the plan item's skill preload.
 4. The offer: `AIConversationModelCallsService::buildOfferedToolSchemas()` → `AIConversation::buildOfferedTools()`,
    then the step's narrowing (a seeded plan drops `delegate` outside its closing act, a forced first step, the
    rejected-plan-tick brake `MAX_CONSECUTIVE_REJECTED_PLAN_TICKS` / `MAX_REJECTED_PLAN_TICKS_PER_TURN`, the budget
@@ -142,6 +146,13 @@ bookkeeping, owner-question picks, owner widget edits, the purpose widget, conti
    call; an async sub-agent runs as its own worker job (the framework's reset before every job). Exactly one row per
    step carries the step's usage stamp: the prose head, or
    the first call row.
+   A call of a tool that declares `MCPToolRunsAsBackgroundJob` may run in a worker of its own and come back after the
+   step's detach window as "Still running in the background as job #N"; a provider (a sandbox command, a download)
+   detaches the same way. After a step in which a call started a background job or a sub-agent
+   (`AIConversation::hasStartedBackgroundJobInThisStep()`, cleared at the step head) the loop reads
+   `AgentRun::$hasUnfinishedWorkThatWakes` again, which decides the offer of `wait_for_sub_agents`. On the synchronous
+   drive (no run token) a root waits at the end of the step for its unreported jobs and writes their notifications as
+   rows of this turn (`AgentBackgroundJobNotificationsService::appendNotificationsOfJobsEndedInSynchronousStep()`).
 9. Background screening of the step's untrusted results; eviction under tool granularity.
 10. Exit or continue on the `AgentTurnOutcome`: final text, the text-less end of `wait_for_sub_agents`, awaiting
     delegates (the platform writes its own `wait_for_sub_agents` row), a repeat abort, or a forced tool-less next step.
@@ -169,7 +180,8 @@ reason of `terminalReportStopReason()`: its own text for the repeat abort, the c
 budget for the rest. The texts are English translation keys (`AgentOwnerFacingTextTranslationService`); a host with
 its own translations adds a new key. The report goes out through
 `AIConversationOwnerReportDeliveryService::deliverRunReportNow()` (`ddd-module-agents-autonomy-specialist`); the loop
-then marks waiting sub-agent run-end notifications read.
+then marks the waiting resuming ends of background work read (sub-agent run ends and job ends,
+`AIConversationMessagesService::markWaitingBackgroundWorkEndsReadAtTerminalTurnEnd()`).
 
 ## 7. Chunks, budgets and the yield
 
@@ -188,6 +200,12 @@ then marks waiting sub-agent run-end notifications read.
   autonomous work-signal turn on an untouched plan included — has no cost cap.
 - `deriveInvocationStepLimit()`: a worker invocation runs at most `MAX_STEPS` steps; a sync path runs the remainder.
 - `isClosingStepDue()`: one step before the budget, once per owner turn, the last call runs without tools.
+- A notification is no turn initiator, so the strand a background-work end opens belongs to the owner's turn before
+  it. On a strand opened by such ends alone the budget counts only the steps since the newest turn end
+  (`AIConversationTurnMessages::countModelCallStepsAgainstTheBudget()`; a turn end is a completed
+  `wait_for_sub_agents` or an assistant text no call row of its step follows), so an end after a spent turn still gets
+  steps. What bounds a chain of such strands is the cap of jobs since the owner's newest message
+  (`AI.backgroundJobs.maxJobsPerOwnerTurn`) and, in a scheduled run, `scheduledRun.maxJobsPerRun`.
 
 After the loop, `shouldYieldInvocationForContinuation()` decides the chunk yield: only a worker invocation, only for
 `STEP_BUDGET_REACHED`, `BUDGET_CLOSING_STALLED` or `EMPTY_FINAL_TEXT`, only when the batch was used up and the turn's
@@ -222,6 +240,9 @@ The console, an evaluation harness and the ADMIN "wait for the reply" call `gene
 `runToken` null, the whole remainder inline, compaction inline unless `compactAsync`. On a persisted conversation the
 writes still take the index lock and the transaction; only the claim check is skipped. A conversation without an id
 (an ephemeral evaluation run) is written in memory only, with transient ids from `AgentTransientMessageIds`.
+Without a run token nothing is detached into a background job (`AgentBackgroundJobAdmission::REFUSAL_REASON_SYNCHRONOUS_DRIVE`):
+the call runs under its own limit; an explicit start (`wake_me`, a provider's `background: true`) is admitted and the
+loop waits for it at the end of the step (step 8 above).
 
 Two pieces of process state still sit outside `AgentRun`: a resume the handler did not start (a `sync://` job, an
 inline evaluation drive) reads the receipt of the LAST job the handler received in the process

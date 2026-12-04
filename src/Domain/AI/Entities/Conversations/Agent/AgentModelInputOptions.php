@@ -45,6 +45,7 @@ class AgentModelInputOptions extends ValueObject
         'dropsMemorySectionWithoutMemoryTool',
         'offersReachableToolsFromTheFirstCall',
         'offersMetaToolFollowUpsFromTheStart',
+        'offersBackgroundWorkTools',
     ];
 
     /**
@@ -55,6 +56,13 @@ class AgentModelInputOptions extends ValueObject
 
     /** @var bool The task-plan tools (`update_task_plan`, `set_task_status`, `get_task_plans`) are offered where the loop offers them. False: none of them. */
     public bool $offersTaskPlanTools = true;
+
+    /**
+     * @var bool The background-work tools are offered where the loop offers them: `wake_me` (a root conversation from the
+     * first call, a scheduled run included; never a sub-agent), `stop_background_job` and the status report `check_delegations` after the
+     * root's first background job. False: none of them (a job a provider starts still runs and reports its end).
+     */
+    public bool $offersBackgroundWorkTools = true;
 
     /** @var bool `askOwner` (the closed question to the owner) is offered. */
     public bool $offersAskOwner = true;

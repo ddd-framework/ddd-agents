@@ -187,6 +187,29 @@ class AgentMandatesServiceScheduleStepTest extends UnitTestCase
         self::assertStringContainsString('closed (archived)', (string)$decision->reason);
     }
 
+    public function testARunRestingWhileItsBackgroundJobRunsIsNotCoveredOnceItsScheduleIsClosed(): void
+    {
+        // the run rests IDLE between its turns (no turn, no handover) while a job whose end wakes it still runs: a step
+        // of that job's work or of the strand its end opens is still a step of the run in progress
+        $this->mandatesService->fixtureSchedule->status = AIConversationScheduleStatus::ARCHIVED;
+        $this->mandatesService->fixtureRunHasWorkThatWakesIt = true;
+
+        $decision = $this->decide(static::buildMailStep(['ops@team.test']));
+
+        self::assertSame(AgentMandateStepDecision::OUTCOME_NOT_COVERED, $decision->outcome);
+        self::assertStringContainsString('closed (archived)', (string)$decision->reason);
+    }
+
+    public function testAStrandABackgroundJobsEndOpenedIsTheTurnOfTheSeed(): void
+    {
+        // the end of a job writes a platform signal row, no owner row: up to the strand the run holds only its seed, so
+        // the order's permission rows decide like in the first turn (a live schedule, its order in force)
+        $this->mandatesService->fixtureRunHasWorkThatWakesIt = true;
+        $this->mandatesService->fixtureOwnerRowsUpToTheTurn = 1;
+
+        self::assertSame(AgentMandateStepDecision::OUTCOME_COVERED, $this->decide(static::buildMailStep(['ops@team.test']))->outcome);
+    }
+
     public function testTheNextStepAfterTheScheduleClosedIsNotCovered(): void
     {
         $this->mandatesService->fixtureRootConversation->agentTurnOwedAt = new DateTime();

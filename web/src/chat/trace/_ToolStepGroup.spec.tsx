@@ -189,6 +189,21 @@ describe("TraceStepRow", () => {
     expect(screen.getByRole("img", { name: "Failed" })).toBeTruthy();
     expect(screen.getByTestId("trace-file-diff").querySelectorAll('[data-line-kind="added"]')).toHaveLength(3);
   });
+
+  it("marks the result row of a background job as that job's result, not as a call of the model", () => {
+    const resultRow: TraceStep = { ...SPEC_STEPS[3], id: "bgjob-row", toolName: "readDocuments", terminal: null, resultOfBackgroundJobId: 12 };
+    render(
+      <>
+        <TraceStepRow step={resultRow} viewMode="verbose" />
+        <TraceStepRow step={{ ...SPEC_STEPS[3], id: "own-call", terminal: null }} viewMode="verbose" />
+      </>,
+    );
+    expect(screen.getAllByTestId("trace-step-job-result").map((badge) => badge.textContent)).toEqual(["Result of job #12"]);
+    // its figures move below the sentence on a narrow screen instead of squeezing it to a letter
+    const [resultRowElement, ownCallRowElement] = screen.getAllByTestId("trace-step").map((anchor) => anchor.firstElementChild as HTMLElement);
+    expect(resultRowElement.className).toMatch(/rowWrapsMeta/);
+    expect(ownCallRowElement.className).not.toMatch(/rowWrapsMeta/);
+  });
 });
 
 describe("TraceViewModeSwitch", () => {

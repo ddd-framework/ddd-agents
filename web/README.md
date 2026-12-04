@@ -57,6 +57,7 @@ const client = createAgentsHttpConversationClient({
 | `startConversation` | `POST /start`, or `POST /start/{agentSpaceKey}` for a key above 0 (`buildStartPath` changes it) |
 | `postMessage`, `injectSignal`, `retryConversation` | `POST /{id}/postMessage`, `/{id}/injectSignal`, `/{id}/retry` |
 | `renameConversation`, `deleteConversation` | `PATCH /{id}/title`, `DELETE /{id}` |
+| `stopBackgroundJob` | `POST /{id}/backgroundJobs/{backgroundJobId}/stop` (`AgentConversationBackgroundJobsTrait`, which the application mounts beside the reads and writes) |
 | `getSelectableModels` | `GET /selectable-models`, only with `hasSelectableModelsRoute: true` |
 
 Further options: `fetch` (default: the global one), `extraRequestParameters` (query parameters per operation),
@@ -67,6 +68,17 @@ body first (`AI_BUDGET_REACHED`, `RATE_LIMIT_EXCEEDED`, `CONVERSATION_CLOSED`), 
 404, 401/403, 5xx), a transport failure as `network`, a cancelled request as `other` / `REQUEST_ABORTED`. The wire types
 (`Wire…`) and the mappers (`mapWireConversation`, `mapWireConversationMessage`, …) are exported for a binding of its own
 over the same routes.
+
+**Background jobs.** The activity answer carries `ConversationActivity.runningBackgroundJobs`: the jobs of the
+conversation whose end is not reported yet, oldest first, whatever the turn (`ConversationBackgroundJob`: id, kind,
+label, state, live status and note, start, deadline, due time; states `CONVERSATION_BACKGROUND_JOB_STATES`, live
+statuses `CONVERSATION_BACKGROUND_JOB_LIVE_STATUSES`, types `ConversationBackgroundJobState`,
+`ConversationBackgroundJobLiveStatus`). The optional port function `stopBackgroundJob(conversationId,
+backgroundJobId)` stops one job and answers `ConversationBackgroundJobStop` (`isStopped`, the job's `state`); the agent
+reads the stop in its next turn, it is not woken. `withPollingChangeSubscription` and
+`createInMemoryAgentsConversationClient` pass it through. Wire shapes and mappers for a binding of its own:
+`WireBackgroundJob`, `WireBackgroundJobStopResponse`, `mapWireBackgroundJob`, `mapWireRunningBackgroundJobs`,
+`mapWireBackgroundJobStop`.
 
 **Client context.** `clientContext(operation)` tells the agent what the owner sees: it is read on every start, posted
 message and injected signal and sent as the body field `clientContext` — the route path, the route parameters (a flat
@@ -184,7 +196,10 @@ const uiClient = useAgentUIClient({
 Every interface text of the package goes through `AgentsEnvironment.texts.translate(key, replacements, context)`; the key
 is the English text with `%placeholders%`, `context` the plural category (`one` / `other`) where a count decides.
 `@mgamadeus/ddd-agents/i18n-keys.json` lists every key: `key`, `defaultText`, `placeholders`, `contexts`, `usedIn` (the
-source files). A counted text of the trace blocks has one key per form, each asked with its category
+source files). `contexts` names every context the key is asked in (a plural category, or the context an admin screen
+gives a word); a key asked only without a context has `contexts: []`, and a key asked with a context in one place and
+without one in another lists that use as the empty context `""` (first), so an export that keys a text with a context as
+`<text>__<context>` keeps the plain `<text>` too. A counted text of the trace blocks has one key per form, each asked with its category
 (`%count% step` with `one`, `%count% steps` with `other`), so the English default reads right as it is. Set `texts` app-wide (`setAgentsEnvironment`) or per subtree (`<AgentsProvider environment={{ texts }}>`).
 
 ```ts
@@ -374,6 +389,15 @@ Pass one stable component (what changes comes through a context of the host), or
   activity ticker keeps one source of live step rows: the trace in `normal` and `verbose`, the ticker in `summary`.
   A spoken sentence a voice call left without an answer (an owner row with a `PHONE_CALL_ENDED` marker above it) is
   no turn in flight: no working line, no live trace, no Stop — only the server's run status shows a turn then.
+- **Background jobs beside the turns.** A job runs on after the turn that started it answered (a command past the
+  detach window, a wake-up the agent set). `AgentChat` provides `RunningBackgroundJobsContext` from the activity read
+  (`useRunningBackgroundJobs()`, `RunningBackgroundJobsContextValue`), and `ConversationTurnTrace` draws
+  `RunningBackgroundJobLines` under the newest turn: one line per job with a spinner, its label, its clock (a wake-up:
+  "rings in …"), the hint while it waits for the host, and a Stop for that job alone when the client has
+  `stopBackgroundJob`. The chat keeps its running state while a job whose end wakes the agent runs. In the steps, a
+  call that started a job shows it as pills (`BackgroundJobFacts`, the state in words `describeBackgroundJobState`,
+  block data `TraceBackgroundJob`, contract `ConversationTraceBackgroundJob`, wire `WireTraceBackgroundJob` with
+  `mapWireTraceBackgroundJob`); its end is the signal step of its notification.
 - **A step that waits for the owner's click.** A write the server stored for the owner's click on its widget (setting
   `AI.ownerConsent.stepConfirmation.byButtonInChat`) arrives as `ConversationTraceStep.isAwaitingOwnerClick` without
   `isHeldForConsent`: it reads as waiting (key `Click on a step`), and no approval card is drawn beside it — the
@@ -651,6 +675,15 @@ export const agentSkillCatalogApi = createAgentSkillCatalogApi({ baseApi: adminA
 `computeProportionShares`, `JsonTree`, `CodeBlock`, `DetailModal`, `Disclosure`, `TokenFigure`, `LineDiffView` with
 `diffLines` (a line diff by longest common subsequence; above `maximumCells` it lists removed then added lines and says
 so) and `foldEqualLines`.
+
+**Background jobs of a conversation.** `AgentConversationDetailScreen` has the tab `backgroundJobs`
+(`AGENT_CONVERSATION_DETAIL_TABS`): the jobs of the conversation's tree, newest first, with every stored field — state
+(`AGENT_BACKGROUND_JOB_STATE`, context `AGENT_BACKGROUND_JOB_STATE_CONTEXT`), delivery, live status, deadline, checks,
+how the end was reported (`AGENT_BACKGROUND_JOB_REPORT_KIND_LABELS`, context `AGENT_BACKGROUND_JOB_REPORT_CONTEXT`) and
+the outcome (`AgentInspectBackgroundJobOutcome`). It reads `useBackgroundJobsQuery` of `createAgentInspectApi` on
+`GET <prefix>/{conversationId}/backgroundJobs` (`AgentInspectBackgroundJobsResponse`, mapped by
+`mapAgentInspectBackgroundJobs` to `AgentInspectBackgroundJob`; empty at the trace level RESULT);
+`createStaticAgentInspectApi` answers it from `backgroundJobs`.
 
 ## Stylesheet and theme
 

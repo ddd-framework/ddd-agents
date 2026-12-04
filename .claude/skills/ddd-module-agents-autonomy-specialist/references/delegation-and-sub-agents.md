@@ -37,6 +37,12 @@ tool shares belongs to the tools skill `ddd-module-agents-tools-specialist`.
 | `message_sub_agent` (`MessageSubAgentTool`) | beside `check_delegations` | `subAgent`, `message` (cut to `MessageSubAgentArguments::MESSAGE_MAX_LENGTH`) — see "Results, messages and continuations" |
 | `wait_for_sub_agents` (`WaitForSubAgentsTool`) | in every mode only on a root turn opened by run-end notifications alone while a run that resumes the parent is unfinished (under append-only it joins through the history at the first such turn and is never listed on the owner's turn of the `delegate` call); from the first call where the host offers the delegation follow-ups from the start | `reason`; a completed call ends the turn without text |
 
+Background jobs share two of them: `check_delegations` is also opened by the root's first background job (group
+`AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK`, even without a `delegate` row) and lists the newest jobs after the
+sub-agents; `wait_for_sub_agents` waits for sub-agents and unreported waking jobs alike, and its offer reads the shared
+question `AgentWakingWorkService::hasUnfinishedWorkThatWakes()`. The "Still running:" line of a run-end notification
+names both (`DelegationRunEndNotification::buildStillRunningLine()`). Background-jobs reference.
+
 The follow-ups describe themselves; `delegate`'s own description no longer explains them. A host that wants them from
 the first call sets `offersMetaToolFollowUpsFromTheStart: true` (`config/app/AI/agentModelInputOptions.php`, a purpose's
 `modelInputOptions:`), or overrides `AIConversation::offersMetaToolFollowUpsFromTheStart(string $group)` /
@@ -255,22 +261,22 @@ signal. The row is never merged into another row, and every release probes for w
 
 **Hand-over and replay.** Before the next model call the loop marks waiting rows read. Run ends of one source that
 landed below model output are replayed as one row, combined in index order
-(`AIConversationMessages::buildCombinedSubAgentRunEndText()`). The replay keeps the meaning of what it replays
+(`AIConversationMessages::buildCombinedBackgroundWorkEndText()`). The replay keeps the meaning of what it replays
 (`AIConversationSignalSource::replaySourceFor()`): `SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_REPLAY` and
 `SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME_REPLAY` for run ends, `SIGNAL_SOURCE_MID_TURN_SIGNAL_REPLAY` for every
-other source, owner rows included. `AIConversationTurnMessages::isOpenedBySubAgentNotificationsOnly()` reads a run-end
+other source, owner rows included. `AIConversationTurnMessages::isOpenedByBackgroundWorkEndsOnly()` reads a run-end
 replay as a run end, so a run end that landed while the model call of a `wait_for_sub_agents` ran opens a notification
 turn that may wait again; the loop reads its wait flag after the first step's hand-over
-(`AIConversationRunClaimsService::hasUnfinishedSubAgentRunOnANotificationTurn()`).
+(`AgentWakingWorkService::findWakingWork()`: a running sub-agent run or an unreported background job).
 
 **A turn that ends on its terminal report** (budget, step or cost stop) marks the waiting run-end rows read where they
-stand (`AIConversationMessagesService::markWaitingSubAgentRunEndNotificationsReadAtTerminalTurnEnd()`, fenced on the
+stand (`AIConversationMessagesService::markWaitingBackgroundWorkEndsReadAtTerminalTurnEnd()`, fenced on the
 process's claim); the results stay on the records for `check_delegations`.
 
 ## The short wait and parking
 
 - A root turn opened by run-end notifications alone waits before its first model call so that run ends close together
-  are read in one call: `waitForCloseRunEndsBeforeTheFirstModelCall()` polls every
+  are read in one call: `waitForCloseBackgroundWorkEndsBeforeTheFirstModelCall()` polls every
   `AgentSubAgentRunEndQuietWait::POLL_MICROSECONDS` until no new run end for `QUIET_MILLISECONDS`, `CAP_MILLISECONDS`
   passed, no run is unfinished or the claim was lost. Never on an owner's turn, and only when no model call ran since
   the newest turn end (`AIConversationTurnMessages::hasModelCallSinceTheNewestTurnEnd()`); it also beats the claim's

@@ -781,8 +781,9 @@ class AIConversationMessages extends EntitySet
     {
         // an orchestrator's message no model call has read owes the sub-agent a turn wherever it sits — it
         // may have landed during the last model call, below the final text the tail walk would stop at; an
-        // unread run end of a sub-agent below the newest wait row, with no text or error after it, owes the parent a turn
-        return $this->hasOrchestratorMessageWaitingForAModelCall() || $this->hasSubAgentRunEndWaitingForAModelCall()
+        // unread resuming end of background work (a sub-agent's run, a background job) below the newest wait row, with no
+        // text or error after it, owes the conversation a turn
+        return $this->hasOrchestratorMessageWaitingForAModelCall() || $this->hasBackgroundWorkEndWaitingForAModelCall()
             || $this->hasUnansweredInboundRowAtTheTail();
     }
 
@@ -805,7 +806,7 @@ class AIConversationMessages extends EntitySet
             // Neither does any other signal that owes no work (the frontend's widget render report).
             if ($trailingMessage->isPhoneCallLifecycleSignal() || $trailingMessage->isToolMessage()
                 || $trailingMessage->isRepeatedTextSuppressedSignal() || $trailingMessage->isResolvedSupervisorNote()
-                || $trailingMessage->isPlatformWidgetEmittedSignal() || $trailingMessage->isSubAgentRunEndThatWaitsForTheNextTurn()
+                || $trailingMessage->isPlatformWidgetEmittedSignal() || $trailingMessage->isBackgroundWorkEndThatWaitsForTheNextTurn()
                 || $trailingMessage->isSignalThatOwesNoWork()
             ) {
                 continue;
@@ -896,8 +897,8 @@ class AIConversationMessages extends EntitySet
     public function isNewestWireMessageFinalAssistantText(): bool
     {
         // an unread orchestrator's message below the final text still owes the sub-agent a turn; plan
-        // 103b-7: an unread run end of a sub-agent below the newest wait row (nothing ended the turn after it) owes one
-        if ($this->hasOrchestratorMessageWaitingForAModelCall() || $this->hasSubAgentRunEndWaitingForAModelCall()) {
+        // 103b-7: an unread resuming end of background work below the newest wait row (nothing ended the turn after it) owes one
+        if ($this->hasOrchestratorMessageWaitingForAModelCall() || $this->hasBackgroundWorkEndWaitingForAModelCall()) {
             return false;
         }
         $sortedMessages = $this->getRowsSortedByIndex();
@@ -909,7 +910,7 @@ class AIConversationMessages extends EntitySet
             }
             if ($message->isPhoneCallLifecycleSignal() || $message->isToolMessage() || $message->isRepeatedTextSuppressedSignal()
                 || $message->isResolvedSupervisorNote() || $message->isPlatformWidgetEmittedSignal()
-                || $message->isSubAgentRunEndThatWaitsForTheNextTurn() || $message->isSignalThatOwesNoWork()
+                || $message->isBackgroundWorkEndThatWaitsForTheNextTurn() || $message->isSignalThatOwesNoWork()
             ) {
                 continue; // a call marker / a tool's message / a suppressed repeat is not the agent's final text — keep walking
             }
@@ -1893,7 +1894,7 @@ class AIConversationMessages extends EntitySet
             }
             $signalSource = $message->getSignalSource();
             if ($signalSource === null || !$signalSource->isPickedUpByRunningTurn() || $signalSource->isOwnerAuthored()
-                || $message->isSubAgentRunEndThatWaitsForTheNextTurn()
+                || $message->isBackgroundWorkEndThatWaitsForTheNextTurn()
                 || (isset($message->status) && $message->status !== AIConversationMessage::STATUS_PENDING)
             ) {
                 continue;
@@ -2021,15 +2022,15 @@ class AIConversationMessages extends EntitySet
     }
 
     /**
-     * Whether a sub-agent's resuming run end that no model call has read
-     * ({@see AIConversationMessage::isSubAgentRunEndWaitingForAModelCall()}) sits BELOW the newest completed
+     * Whether a resuming end of background work (a sub-agent's run end, a background job's end) that no model call has
+     * read ({@see AIConversationMessage::isBackgroundWorkEndWaitingForAModelCall()}) sits BELOW the newest completed
      * `wait_for_sub_agents` row, and no assistant text and no ERROR row follow that wait row (the park race):
-     * the run ended between the children's admission and the park, so the tail walk stops at the wait row above it.
+     * the work ended between its start and the park, so the tail walk stops at the wait row above it.
      * Narrow on purpose — a turn that ended with a text or an error after the wait row (a step budget used up, a cost cap
      * at step 0, both before any hand-over) leaves its unread run ends unread, and they never owe a turn again (a re-fire
      * would hit the same cap, forever). Unread run ends ABOVE the wait row are the tail walk's.
      */
-    public function hasSubAgentRunEndWaitingForAModelCall(): bool
+    public function hasBackgroundWorkEndWaitingForAModelCall(): bool
     {
         $sortedMessages = $this->getRowsSortedByIndex();
         $newestWaitRowPosition = null;
@@ -2047,7 +2048,7 @@ class AIConversationMessages extends EntitySet
             return false;
         }
         for ($messagePosition = $newestWaitRowPosition - 1; $messagePosition >= 0; $messagePosition--) {
-            if ($sortedMessages[$messagePosition]->isSubAgentRunEndWaitingForAModelCall()) {
+            if ($sortedMessages[$messagePosition]->isBackgroundWorkEndWaitingForAModelCall()) {
                 return true;
             }
         }
@@ -2059,13 +2060,15 @@ class AIConversationMessages extends EntitySet
         AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED,
         AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME,
         AIConversationMessage::SIGNAL_SOURCE_ORCHESTRATOR_MESSAGE,
+        AIConversationMessage::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED,
+        AIConversationMessage::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED_WITHOUT_RESUME,
     ];
 
     /**
      * The replay rows of the hand-over: one text per signal
      * source in the order of the sources' first rows — the newest text of the source, except for the sources of
-     * {@see SIGNAL_SOURCES_REPLAYED_ROW_BY_ROW}, whose rows are COMBINED in index order ({@see buildCombinedSubAgentRunEndText()}):
-     * every run end is its own fact, every orchestrator's message its own instruction — the newest one
+     * {@see SIGNAL_SOURCES_REPLAYED_ROW_BY_ROW}, whose rows are COMBINED in index order ({@see buildCombinedBackgroundWorkEndText()}):
+     * every run end and every job end is its own fact, every orchestrator's message its own instruction — the newest one
      * does not replace the others. An orchestrator's message keeps its sender in the combined text.
      *
      * @param AIConversationMessage[] $signalMessages
@@ -2084,17 +2087,18 @@ class AIConversationMessages extends EntitySet
             ));
             $replayTextPerSignalSource[$rowByRowSignalSource] = $rowByRowSignalSource === AIConversationMessage::SIGNAL_SOURCE_ORCHESTRATOR_MESSAGE
                 ? self::buildCombinedOrchestratorMessageText($rowByRowSignals)
-                : self::buildCombinedSubAgentRunEndText($rowByRowSignals);
+                : self::buildCombinedBackgroundWorkEndText($rowByRowSignals);
         }
         return $replayTextPerSignalSource;
     }
 
     /**
-     * Several sub-agent run-end notifications that landed below the model's output, as ONE replay text: each notification's text in index order, separated by a blank line.
+     * Several notifications of ended background work of one source (sub-agent run ends, background job ends) that landed
+     * below the model's output, as ONE replay text: each notification's text in index order, separated by a blank line.
      *
      * @param AIConversationMessage[] $runEndSignals
      */
-    public static function buildCombinedSubAgentRunEndText(array $runEndSignals): string
+    public static function buildCombinedBackgroundWorkEndText(array $runEndSignals): string
     {
         usort($runEndSignals, static fn (AIConversationMessage $a, AIConversationMessage $b): int => ($a->indexInConversation ?? -1) <=> ($b->indexInConversation ?? -1));
         return implode("\n\n", array_map(static fn (AIConversationMessage $runEndSignal): string => trim((string)($runEndSignal->message ?? '')), $runEndSignals));

@@ -40,6 +40,14 @@ Basic questions — the enum overrides the ones that differ from the default of 
 | `carriesAnOwnerStatement()` | false | the owner's action counts as their statement |
 | `marksOwnerPresence()` | false | the owner is there (metrics) |
 | `getMetricsEntryPoint()`, `getAnalysisTranscriptLabel()` | null | stored and model-facing presentation |
+| `getBackgroundWorkEndRole()` | null | the role the source plays as the END of background work (`ConversationSignalBackgroundWorkEndRole`): `RESUMES` (wakes the conversation), `WITHOUT_RESUME` (waits for its next turn), `RESUMES_REPLAY` and `WITHOUT_RESUME_REPLAY` (the loop's replays of both); null for every other source |
+
+The loop reads the role instead of a list of names: which rows open a "notification turn"
+(`AIConversationTurnMessages::isOpenedByBackgroundWorkEndsOnly()`), which waiting rows wake an idle conversation, which
+are marked read when a turn ends on its terminal report or is stopped. The registry answers
+`ConversationSignalSources::findBackgroundWorkEndRole()` for a stored value and
+`ConversationSignalSources::getValuesOfBackgroundWorkEndRole()` for the SQL list of one role. A module whose work ends
+outside the turn answers the role in its own enum and its end rows behave like the core's.
 
 Derived questions (`isOwnerAuthored()`, `isOwnerFrontendAction()`, `startsAnOwnerTurn()`, `isWorkOrder()`, …) are
 computed by the trait from the basic ones; no enum answers them itself. The "core vocabulary" questions name cases of
@@ -128,6 +136,8 @@ build.
 | `STEP_CONFIRMATION` | the platform | the outcome of a step the owner ran or discarded by the button of an `OwnerStepConfirmation` widget (`AIConversationMessage::SIGNAL_SOURCE_STEP_CONFIRMATION`); a platform statement, never an owner statement; owes work and is picked up by a running turn |
 | `OWNER_QUESTION_PICK` | the loop | the owner picked an answer of an owner question |
 | `WIDGET_TREE_FINDINGS` | the loop | a `ComposedView` lost parts of its tree; asks for the corrected block |
+| `BACKGROUND_JOB_ENDED`, `BACKGROUND_JOB_ENDED_WITHOUT_RESUME` | the platform | the one notification of a background job's end (`AIConversationMessage::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED`, `…_WITHOUT_RESUME`): speaker PLATFORM, picked up by a running turn, owes work, invalidates earlier reads, starts no turn; role `RESUMES` / `WITHOUT_RESUME` like the sub-agent run ends (autonomy skill, background-jobs reference) |
+| `BACKGROUND_JOB_ENDED_REPLAY`, `BACKGROUND_JOB_ENDED_WITHOUT_RESUME_REPLAY` | the loop | the replay of a job end that landed while a model call ran (`AIConversationSignalSource::replaySourceFor()`); speaker LOOP, not picked up, role `RESUMES_REPLAY` / `WITHOUT_RESUME_REPLAY` |
 
 ## Traps
 

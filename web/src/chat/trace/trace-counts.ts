@@ -60,3 +60,9 @@ export const describeShowMoreLines = (count: number, format: CountFormat): strin
   const replacements = { count: format.number(count) };
   return count === 1 ? translateText("Show %count% more line", replacements, "one") : translateText("Show %count% more lines", replacements, "other");
 };
+
+/** "1 check" / "4 checks": the checks of a background job. */
+export const describeCheckCount = (count: number): string => {
+  const replacements = { count };
+  return count === 1 ? translateText("%count% check", replacements, "one") : translateText("%count% checks", replacements, "other");
+};

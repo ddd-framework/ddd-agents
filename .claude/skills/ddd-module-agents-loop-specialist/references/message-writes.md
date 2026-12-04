@@ -141,6 +141,20 @@ view drops the set it carried (`dropCarriedLoadedCapabilities()`) so it never hi
 | Soft-delete from an index (admin edit and branch) | `truncateFrom()` | index lock; sets `truncatedAt` and cascades to the children the rows spawned |
 | A conversation column | `updatePartialIgnoringRights()` on the named columns, or a JSON slice | never the whole row |
 
+**The end of a background job** (`AgentBackgroundJobNotificationsService::notifyRootOfJobEnd()`) is an inbound writer
+with a stamp: it opens ONE `openClaimFencedWrite($root, null)` on the root, reads the root's delete mark inside it,
+stamps `reportedAt` where it is null and appends the signal row (`BACKGROUND_JOB_ENDED` or `…_WITHOUT_RESUME`) through
+`persistSignalWaitingForRunningTurn()` without merging (two ends are two rows). The stamp and the row commit together
+or not at all; a stop that stamped first leaves nothing to write. `startJob()` writes the job's row inside the
+claim-fenced write of the calling conversation with its run token, so a stop that took the claim first makes it throw
+`AgentRunClaimLostException`. The result row of a background tool call (`bgjob-<job>`) is a row of the turn that read
+the notification: `persistMessageUnderRun()`, stamped `resultAppendedAt` in the same fenced write.
+
+**No conversation write from a background tool call.** While the body of a `tool.call` runs in its worker (no run
+token), the claim-fenced writers, the widget writer, the task plan, the working state and the context slices throw
+`AgentBackgroundToolCallWritesConversationException` (`AgentBackgroundToolCallWriteGuard`). A tool that writes the
+conversation must not declare `MCPToolRunsAsBackgroundJob`.
+
 From host code, the usual call is `AIConversationTurnSignalsService::injectSignal()` (inbound signal plus the right
 resume decision) or `driveConversation()` (an owner message plus the drive). A widget written by a tool:
 `appendWidget()` (`ddd-module-agents-widgets-specialist`).
@@ -149,7 +163,8 @@ resume decision) or `driveConversation()` (an owner message plus the drive). A w
 
 A job must not inherit the previous job's claims, locks or open writes. `AgentWorkerStateResetter` (collected by the
 framework's worker-state middleware) calls, only when no fenced write is open (a `sync://` job runs inside the current
-one): `AIConversationRunClaimsService::forgetRunTokensClaimedInThisProcess()` and
+one): `AIConversationRunClaimsService::forgetRunTokensClaimedInThisProcess()`, the background tool call's write guard
+(`AgentBackgroundToolCallWriteGuard::close()`) and
 `AIConversationMessagesService::forgetClaimFencedWriteStateForNewJob()` — which releases every index lock the process
 still holds on the server (failures swallowed: the lock ends with the session), forgets the held names
 (`AIConversationMessageIndexLock::forgetLocksHeldInThisProcess()`) and resets the write-scope statics.

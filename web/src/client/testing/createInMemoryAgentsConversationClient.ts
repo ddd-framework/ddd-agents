@@ -7,6 +7,7 @@ import {
   type ChangedMessagesRequest,
   type ConversationActivity,
   type ConversationAttachmentReference,
+  type ConversationBackgroundJobStop,
   type ConversationChangeSignal,
   type ConversationListQueryOptions,
   type ConversationMessageSearchHit,
@@ -230,7 +231,33 @@ export class InMemoryAgentsConversationClient implements AgentsConversationClien
 
   getConversationActivity = async (conversationId: number): Promise<ConversationActivity> => {
     this.countRequest("getConversationActivity");
-    return copyOf(this.readRecord(conversationId).activity ?? { turnMessageId: null, turnRunning: false, elements: [] });
+    const activity = this.readRecord(conversationId).activity;
+    // a recorded fixture written before the field names no background job: it has none
+    return copyOf(
+      activity ? { ...activity, runningBackgroundJobs: activity.runningBackgroundJobs ?? [] } : { turnMessageId: null, turnRunning: false, elements: [], runningBackgroundJobs: [] },
+    );
+  };
+
+  /**
+   * Stops a running job of the recorded activity like the server: it ends CANCELLED and leaves the running jobs (its
+   * end is reported). A job that is not RUNNING answers `isStopped` false with its state; an unknown one is `notFound`.
+   */
+  stopBackgroundJob = async (conversationId: number, backgroundJobId: number): Promise<ConversationBackgroundJobStop> => {
+    this.countRequest("stopBackgroundJob");
+    const recorded = this.readRecord(conversationId);
+    const runningBackgroundJobs = recorded.activity?.runningBackgroundJobs ?? [];
+    const backgroundJob = runningBackgroundJobs.find((runningBackgroundJob) => runningBackgroundJob.id === backgroundJobId);
+    if (!backgroundJob || !recorded.activity) {
+      throw new AgentsClientError("notFound", { httpStatus: 404, message: `No background job ${backgroundJobId} in conversation ${conversationId}.` });
+    }
+    if (backgroundJob.state !== "RUNNING") {
+      return { isStopped: false, state: backgroundJob.state };
+    }
+    recorded.activity = {
+      ...recorded.activity,
+      runningBackgroundJobs: runningBackgroundJobs.filter((runningBackgroundJob) => runningBackgroundJob.id !== backgroundJobId),
+    };
+    return { isStopped: true, state: "CANCELLED" };
   };
 
   startConversation = async (request: {

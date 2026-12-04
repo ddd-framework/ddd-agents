@@ -7,6 +7,7 @@ namespace DDD\Presentation\Api\Admin\Conversations;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationWorkedSubjectEntries;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceFileChanges;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectFilters;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabels;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectSegmentCounts;
@@ -31,6 +32,7 @@ use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationBackgroundJobsGetResponseDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationCompactionNodesGetResponseDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationDelegationsGetResponseDto;
 use DDD\Presentation\Api\Admin\Conversations\Dtos\AdminAgentConversationFileChangeDiffGetRequestDto;
@@ -61,8 +63,8 @@ use ReflectionException;
 
 /**
  * The inspection endpoints of an admin API: the list of agent conversations with the figures of each conversation's
- * tree, the metrics of a period, and for one conversation its header, its turn trace, its delegation view, its file
- * changes, its sandbox chronicle, its compaction nodes, the context composition and sent payload of a message and the
+ * tree, the metrics of a period, and for one conversation its header, its turn trace, its delegation view, its
+ * background jobs, its file changes, its sandbox chronicle, its compaction nodes, the context composition and sent payload of a message and the
  * whole text of a message the trace cut. An application mounts them with one controller of its own, which sets the
  * path prefix, the tag and the access:
  *
@@ -367,6 +369,37 @@ trait AdminAgentConversationsInspectTrait
         $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
         $responseDto = new AdminAgentConversationDelegationsGetResponseDto();
         $responseDto->delegationTree = $agentConversationInspectService->buildDelegationTree($conversation, $this->buildInspectTraceOptions($conversation), true);
+        return $responseDto;
+    }
+
+    /**
+     * The background jobs of one agent conversation (of the root of its tree: a sub-agent's conversation lists its root's
+     * jobs), newest first, at most 200, with every field: kind, reference, label, state, who started it, deadline,
+     * checks, end, report and outcome. Empty when the inspector reads the answers only (the jobs are steps of the agent's
+     * work).
+     *
+     * @param AdminAgentConversationGetRequestDto $requestDto
+     * @param AgentConversationInspectService $agentConversationInspectService
+     * @return AdminAgentConversationBackgroundJobsGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws NotFoundException
+     * @throws ReflectionException
+     */
+    #[Get('/{aiConversationId}/backgroundJobs', requirements: ['aiConversationId' => '\d+'])]
+    #[Summary('AgentConversation Inspect Background Jobs')]
+    public function getInspectedAgentConversationBackgroundJobs(
+        AdminAgentConversationGetRequestDto $requestDto,
+        AgentConversationInspectService $agentConversationInspectService
+    ): AdminAgentConversationBackgroundJobsGetResponseDto {
+        $this->throwForbiddenUnlessAgentInspectAllowed();
+        $conversation = $this->findInspectableConversation($agentConversationInspectService, $requestDto->aiConversationId);
+        $responseDto = new AdminAgentConversationBackgroundJobsGetResponseDto();
+        $responseDto->elements = $this->buildInspectTraceOptions($conversation)->isResultOnly()
+            ? AgentBackgroundJobs::newInstance()
+            : $agentConversationInspectService->findBackgroundJobs($conversation, true);
         return $responseDto;
     }
 

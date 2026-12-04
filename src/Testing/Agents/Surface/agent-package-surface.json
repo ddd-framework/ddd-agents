@@ -84,7 +84,7 @@
             "isLoadable": true,
             "decisionCriteria": "Work outside this turn: a deep job in the background now, something at a set time, or recurring checks.",
             "description": "#4a42df8e0a24 (289 characters)",
-            "instruction": "#b27914cf0d1b (7200 characters)",
+            "instruction": "#9b0b0152f8dd (7723 characters)",
             "name": "Agent.Tasks",
             "shortDescription": "runs tasks for you: background work now, one-time at a set moment, recurring",
             "toolNames": [
@@ -670,7 +670,7 @@
                 },
                 "scheduleOneTimeTask": {
                     "annotations": [],
-                    "description": "#b09401582575 (950 characters)",
+                    "description": "#d10932476c96 (1172 characters)",
                     "effect": {
                         "effect": "WRITE",
                         "identicalRepeatDoesNewWork": true,
@@ -715,7 +715,7 @@
                         "MCPToolSummary": "#d7ff2b28543e (264 characters)"
                     },
                     "wire": {
-                        "description": "#b09401582575 (950 characters)",
+                        "description": "#d10932476c96 (1172 characters)",
                         "parameters": {
                             "task": "#1f67cd7d5dbe (372 characters)",
                             "title": "#9c1266888302 (122 characters)",
@@ -1988,7 +1988,7 @@
             "class": "ScheduleRunPurpose",
             "blockedToolsRefusalText": "#7c5f22e97659 (235 characters)",
             "description": "#b64ae2c343ab (274 characters)",
-            "directive": "#e163fb7c2262 (4921 characters)",
+            "directive": "#a762df94cd4d (5354 characters)",
             "name": "Schedule.Run",
             "pinPreloadedSkills": true,
             "preloadSkillNames": [

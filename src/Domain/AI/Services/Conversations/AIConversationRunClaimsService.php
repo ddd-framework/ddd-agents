@@ -17,6 +17,10 @@ use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\AgentSubAgentLiveAc
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\AgentSubAgentLiveStep;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecords;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRun;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJob;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
+use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalBackgroundWorkEndRole;
+use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSources;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\PhoneConversationSignalSource;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Exceptions\Conversations\MessageIndexLockUnavailableException;
@@ -31,6 +35,8 @@ use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\Service;
 use Doctrine\DBAL\Exception;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\AI\Services\Conversations\TurnEvents\AIConversationTurnEventsService;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use Throwable;
@@ -410,9 +416,11 @@ class AIConversationRunClaimsService extends Service
      * {@see cancelLiveRun()} (an IDLE row is cancellable while it holds). Three reads, each one indexed statement:
      *  - the owed-turn marker `agentTurnOwedAt` (a failed turn under the retry cap, a yield→claim handover) — read from
      *    the row, not from the possibly stale entity;
-     *  - an unfinished sub-agent run whose end resumes the conversation ({@see hasUnfinishedSubAgentRunThatResumesParent()});
-     *  - a run-end notification still waiting for the conversation's turn — the window after the last sub-agent ended
-     *    and before the resume claims the run.
+     *  - unfinished work whose end wakes the conversation ({@see AgentWakingWorkService::hasUnfinishedWorkThatWakes()}: a
+     *    sub-agent run that resumes it, an unreported background job of a root);
+     *  - a resuming end of background work still waiting for the conversation's turn (the sources of role
+     *    {@see ConversationSignalBackgroundWorkEndRole::RESUMES}) — the window after the last such work ended and before
+     *    the resume claims the run.
      * Meaningful for an IDLE row only; the caller asks it only then.
      *
      * @throws Exception
@@ -429,10 +437,13 @@ class AIConversationRunClaimsService extends Service
         if ($agentTurnOwedAt !== false && $agentTurnOwedAt !== null) {
             return true;
         }
-        if ($this->hasUnfinishedSubAgentRunThatResumesParent($conversation)) {
+        if ($this->wakingWorkService()->hasUnfinishedWorkThatWakes($conversation)) {
             return true;
         }
-        return $this->messagesService()->countSignalsWaitingForRunningTurnOfSource($conversation, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED) > 0;
+        return $this->messagesService()->countSignalsWaitingForRunningTurnOfSources(
+            $conversation,
+            ConversationSignalSources::getValuesOfBackgroundWorkEndRole(ConversationSignalBackgroundWorkEndRole::RESUMES)
+        ) > 0;
     }
 
     /**
@@ -485,7 +496,10 @@ class AIConversationRunClaimsService extends Service
      * pattern): the worker that still runs the turn loses its claim at its next heartbeat, and its token-fenced release
      * ({@see releaseRun()}) becomes a no-op — a cancel landing after the last heartbeat and before the release is never
      * overwritten by IDLE. The unfinished sub-agent runs of the tree are cancelled in the same transaction (the
-     * whole tree stops). CANCELLED is a closed state: no claim takes the row again ({@see claimRun()}), a run-end
+     * whole tree stops), and so are the unreported background jobs of the conversation
+     * ({@see AgentBackgroundJobsService::stampJobsOfStoppedConversationEndedAndReported()}, report kind
+     * {@see AgentBackgroundJob::REPORT_KIND_RUN_CANCEL}); the work of the jobs that were still running is cancelled
+     * after the commit ({@see AgentBackgroundJobsService::cancelWorkOfJobsAfterCommit()}). CANCELLED is a closed state: no claim takes the row again ({@see claimRun()}), a run-end
      * notification never resumes it, a new owner message is refused. After the commit ONE change signal with the status
      * {@see AIConversationRealtimeSignalService::STATUS_CANCELLED} goes out (Firebase, and the A2A webhook projects
      * CANCELED). Returns whether THIS call cancelled the run.
@@ -501,6 +515,9 @@ class AIConversationRunClaimsService extends Service
         $connection = EntityManagerFactory::getInstance()->getConnection();
         $conversationTableName = DBAIConversationModel::getTableName();
         $cancelledSubAgentChildIds = [];
+        $cancelledAt = new DateTime();
+        $agentBackgroundJobsService = $this->backgroundJobsService();
+        $backgroundJobsToCancel = AgentBackgroundJobs::newInstance();
         // READ COMMITTED like the sibling run-end transactions: every read after the row lock sees the latest commits
         $this->transactionsService()->beginReadCommittedTransaction($connection);
         try {
@@ -517,6 +534,13 @@ class AIConversationRunClaimsService extends Service
                 ['cancelled' => AIConversationRunState::CANCELLED, 'id' => (int)$conversation->id]
             );
             $cancelledSubAgentChildIds = $this->cancelUnfinishedSubAgentRunsOfParent($conversation);
+            // the unreported background jobs of the conversation end with it, in this transaction: a job end that
+            // races the cancel loses its compare on `reportedAt` and writes nothing
+            $backgroundJobsToCancel = $agentBackgroundJobsService->stampJobsOfStoppedConversationEndedAndReported(
+                $conversation,
+                $cancelledAt,
+                AgentBackgroundJob::REPORT_KIND_RUN_CANCEL
+            );
             $connection->commit();
         } catch (Throwable $cancelError) {
             if ($connection->isTransactionActive()) {
@@ -530,7 +554,13 @@ class AIConversationRunClaimsService extends Service
         $conversation->runToken = null;
         $conversation->agentTurnOwedAt = null;
         $this->forgetRunTokenClaimedInThisProcess($conversation);
-        $this->aiTrace('run.cancelled', ['conversationId' => $conversation->id, 'cancelledSubAgentChildIds' => $cancelledSubAgentChildIds]);
+        // the work behind the stamped jobs is cancelled only after the commit (a provider's call may take long or fail)
+        $agentBackgroundJobsService->cancelWorkOfJobsAfterCommit($backgroundJobsToCancel);
+        $this->aiTrace('run.cancelled', [
+            'conversationId' => $conversation->id,
+            'cancelledSubAgentChildIds' => $cancelledSubAgentChildIds,
+            'cancelledBackgroundJobIds' => $this->buildBackgroundJobIds($backgroundJobsToCancel),
+        ]);
         $this->realtimeSignalService()->publishChangeSignal($conversation, AIConversationRealtimeSignalService::STATUS_CANCELLED);
         return true;
     }
@@ -564,8 +594,8 @@ class AIConversationRunClaimsService extends Service
      * claim, a release or a resume of this row waits for the decision). The guard is the one of {@see cancelLiveRun()}
      * ({@see isRunCancellableUnderRowLock()}), asked under the lock ({@see isTurnStoppableUnderRowLock()}):
      *  - QUEUED / RUNNING / AWAITING_DELEGATES are stopped;
-     *  - IDLE is stopped only while its latest turn is not over (an owed or not yet claimed turn, a sub-agent whose end
-     *    would resume it, a run-end notification waiting for its turn, an owner text without an answer — not one a phone
+     *  - IDLE is stopped only while its latest turn is not over (an owed or not yet claimed turn, a sub-agent or an
+     *    unreported background job whose end would wake it, an end of such work waiting for its turn, an owner text without an answer — not one a phone
      *    call left behind, {@see isNewestOwnerTextLeftBehindByEndedCall()});
      *  - a terminal row, an answered IDLE row, an IDLE row without any message, a row that is gone and the conversation
      *    of a sub-agent are left as they are: no write, no publish, false. A sub-agent's run must end with a recorded
@@ -582,6 +612,10 @@ class AIConversationRunClaimsService extends Service
      *  - the unfinished sub-agent runs of the tree are cancelled as the cancel does it
      *    ({@see cancelUnfinishedSubAgentRunsOfParent()}), and every group of sub-agents of this conversation that would
      *    still resume it counts as ended and read ({@see markSubAgentGroupsOfStoppedParentEndedAndRead()});
+     *  - every unreported background job of the conversation is stamped ended (a running one CANCELLED) and reported
+     *    with {@see AgentBackgroundJob::REPORT_KIND_TURN_STOP}
+     *    ({@see AgentBackgroundJobsService::stampJobsOfStoppedConversationEndedAndReported()}); the work of the jobs that
+     *    were still running is cancelled after the commit ({@see AgentBackgroundJobsService::cancelWorkOfJobsAfterCommit()});
      *  - the signals still waiting for the running turn (a click of the owner it never read, a run end of a sub-agent)
      *    are marked read where they stand, so none of them is handed to a later turn as new input
      *    ({@see AIConversationMessagesService::markSignalsWaitingForRunningTurnReadOfStoppedTurn()});
@@ -638,6 +672,8 @@ class AIConversationRunClaimsService extends Service
         $endedToolCallCount = 0;
         $closesReportObligation = false;
         $stoppedTextMessage = null;
+        $agentBackgroundJobsService = $this->backgroundJobsService();
+        $stoppedBackgroundJobs = AgentBackgroundJobs::newInstance();
         // translated before any lock is held: the lookup may read the application's translations. A step of the turn
         // seen now is never undone, so only a turn without a step needs both texts: the decision is taken under the lock.
         $stoppedText = $this->buildStoppedByOwnerText($conversation);
@@ -670,6 +706,13 @@ class AIConversationRunClaimsService extends Service
                 );
                 $cancelledSubAgentChildIds = $this->cancelUnfinishedSubAgentRunsOfParent($conversation);
                 $this->markSubAgentGroupsOfStoppedParentEndedAndRead($conversation, $stoppedAt);
+                // the unreported background jobs end with the stop, in this transaction (after the children, the order
+                // of the job start's fence): a job end that races the stop loses its compare on `reportedAt`
+                $stoppedBackgroundJobs = $agentBackgroundJobsService->stampJobsOfStoppedConversationEndedAndReported(
+                    $conversation,
+                    $stoppedAt,
+                    AgentBackgroundJob::REPORT_KIND_TURN_STOP
+                );
                 $messagesService->markSignalsWaitingForRunningTurnReadOfStoppedTurn($conversation);
                 $endedToolCallCount = $messagesService->cancelUnresolvedToolCalls($conversation, self::STOPPED_TOOL_CALL_RESULT);
                 $hadTurnStep = $stoppedBeforeAnyStepText === null || $this->hasTurnStepSinceNewestOwnerText($conversation);
@@ -698,6 +741,8 @@ class AIConversationRunClaimsService extends Service
             $conversation->reportDeliveredAt = $stoppedAt;
         }
         $this->forgetRunTokenClaimedInThisProcess($conversation);
+        // the work behind the stamped jobs is cancelled only after the commit (a provider's call may take long or fail)
+        $agentBackgroundJobsService->cancelWorkOfJobsAfterCommit($stoppedBackgroundJobs);
         $this->aiTrace('run.stoppedByOwner', [
             'conversationId' => $conversation->id,
             'runStateBefore' => $lockedRunState,
@@ -705,6 +750,7 @@ class AIConversationRunClaimsService extends Service
             'stoppedBeforeAnyStep' => $stoppedTextMessage !== null && $stoppedTextMessage->message === $stoppedBeforeAnyStepText,
             'endedToolCalls' => $endedToolCallCount,
             'cancelledSubAgentChildIds' => $cancelledSubAgentChildIds,
+            'cancelledBackgroundJobIds' => $this->buildBackgroundJobIds($stoppedBackgroundJobs),
         ]);
         $storedConversation = $this->findConversationWithoutLoadedMessages($conversation);
         $this->recordTurnEndOfStoppedTurn($storedConversation);
@@ -1146,6 +1192,36 @@ class AIConversationRunClaimsService extends Service
         /** @var AIConversationMessagesService $aIConversationMessagesService */
         $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
         return $aIConversationMessagesService;
+    }
+
+    protected function backgroundJobsService(): AgentBackgroundJobsService
+    {
+        /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+        $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+        return $agentBackgroundJobsService;
+    }
+
+    protected function wakingWorkService(): AgentWakingWorkService
+    {
+        /** @var AgentWakingWorkService $agentWakingWorkService */
+        $agentWakingWorkService = DDDService::instance()->getService(AgentWakingWorkService::class);
+        return $agentWakingWorkService;
+    }
+
+    /**
+     * The ids of `$agentBackgroundJobs`, for a trace line.
+     *
+     * @return int[]
+     */
+    protected function buildBackgroundJobIds(AgentBackgroundJobs $agentBackgroundJobs): array
+    {
+        $backgroundJobIds = [];
+        foreach ($agentBackgroundJobs->getElements() as $agentBackgroundJob) {
+            if (isset($agentBackgroundJob->id)) {
+                $backgroundJobIds[] = $agentBackgroundJob->id;
+            }
+        }
+        return $backgroundJobIds;
     }
 
     protected function transactionsService(): AIConversationTransactionsService
@@ -1631,19 +1707,6 @@ class AIConversationRunClaimsService extends Service
             $this->aiTrace('turn.subAgents.unfinishedReadFailed', ['conversationId' => $parentConversation->id, 'error' => $unfinishedRunReadError->getMessage()]);
             return false;
         }
-    }
-
-    /**
-     * Whether the current turn of the loaded conversation was opened by sub-agent notifications only and a sub-agent
-     * whose end resumes the parent still runs — the loop reads it ONCE, after its first step's
-     * hand-over, into {@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentRun::$hasUnfinishedSubAgentRunAtLoopStart};
-     * the offer of `wait_for_sub_agents` reads that flag at every step. Fail-soft like the read behind it.
-     */
-    public function hasUnfinishedSubAgentRunOnANotificationTurn(AIConversation $parentConversation): bool
-    {
-        return isset($parentConversation->messages)
-            && $parentConversation->messages->buildCurrentTurn()->isOpenedBySubAgentNotificationsOnly()
-            && $this->hasUnfinishedSubAgentRunThatResumesParentWithoutThrowing($parentConversation);
     }
 
     /**

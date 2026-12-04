@@ -251,6 +251,8 @@ class AgentTasksMCPPackage extends MCPPackage
      * user WHAT runs and WHEN (repeat the resolved time from the response).
      * MISSION-ONLY task text: the schedule fields own the WHEN — never write time or recurrence wording into `task` (a run
      * that reads scheduling words in its mission mistakes them for a setup instruction).
+     * NOT for a look again in a few minutes inside this conversation (after a deploy, an import: "check in a minute"):
+     * that is `wake_me` — you check yourself when it rings and answer here; a task runs unattended in its own run.
      *
      * @example {"task": "Summarise the new customer messages of today and list the ones that need an answer.", "title": "Today's messages", "runInMinutes": 10}
      * @example {"task": "Summarise the reviews of the day and draft an answer to each.", "title": "Daily review summary", "runAtLocalTime": "2026-08-07 15:30"}

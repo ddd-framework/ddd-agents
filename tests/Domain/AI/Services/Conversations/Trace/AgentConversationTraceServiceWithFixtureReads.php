@@ -6,6 +6,8 @@ namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Trace;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJob;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNode;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes;
 use DDD\Domain\AI\Entities\Conversations\CostSummaries\AIConversationCostRow;
@@ -37,6 +39,12 @@ class AgentConversationTraceServiceWithFixtureReads extends AgentConversationTra
 
     /** @var AIConversationCompactionNode[] */
     public array $fixtureCompactionNodes = [];
+
+    /** @var AgentBackgroundJob[] The background jobs the tool calls started (the job read answers those of the asked rows) */
+    public array $fixtureBackgroundJobs = [];
+
+    /** @var int[] The tool-call message ids the background-job read was asked for */
+    public array $askedBackgroundJobMessageIds = [];
 
     /** @var string[] */
     public array $fixtureChildRunStateByConversationId = [];
@@ -83,6 +91,20 @@ class AgentConversationTraceServiceWithFixtureReads extends AgentConversationTra
         $fileChanges->setAddAsChild(false);
         $fileChanges->add(...array_values($this->fixtureFileChanges));
         return $fileChanges;
+    }
+
+    protected function findBackgroundJobsOfToolCallMessageIds(array $toolCallMessageIds): AgentBackgroundJobs
+    {
+        $this->readCalls['backgroundJobs'] = ($this->readCalls['backgroundJobs'] ?? 0) + 1;
+        $this->askedBackgroundJobMessageIds = $toolCallMessageIds;
+        $agentBackgroundJobs = AgentBackgroundJobs::newInstance();
+        $agentBackgroundJobs->setAddAsChild(false);
+        foreach ($this->fixtureBackgroundJobs as $agentBackgroundJob) {
+            if (in_array($agentBackgroundJob->toolCallMessageId ?? null, $toolCallMessageIds, true)) {
+                $agentBackgroundJobs->add($agentBackgroundJob);
+            }
+        }
+        return $agentBackgroundJobs;
     }
 
     protected function findTaskPlanSnapshotsByMessageIndex(AIConversation $conversation): AIConversationRunReportTaskPlanSnapshots

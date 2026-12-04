@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Messages\Delegation;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationToolRunTask;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -41,12 +42,14 @@ class DelegationRunEndNotification extends ValueObject
      * @param DelegationSubAgentRecord $delegationSubAgentRecord the record AFTER the run end was written
      * @param DelegationSubAgentRecords $otherUnfinishedRecords the parent's OTHER records with an unfinished run
      * @param DelegationSubAgentRecords $requesterSiblingRecords every record of the same requesting tool call, this one included
+     * @param AgentBackgroundJobs $otherUnreportedBackgroundJobs the root's unreported background jobs (named in "Still running")
      */
     public static function buildFor(
         DelegationSubAgentRecord $delegationSubAgentRecord,
         int $runNumber,
         DelegationSubAgentRecords $otherUnfinishedRecords,
         DelegationSubAgentRecords $requesterSiblingRecords,
+        AgentBackgroundJobs $otherUnreportedBackgroundJobs,
         DateTime $now
     ): static {
         $delegationRunEndNotification = new static();
@@ -58,7 +61,7 @@ class DelegationRunEndNotification extends ValueObject
         $delegationRunEndNotification->resumesParent = !$delegationSubAgentRecord->notifiesParentWithoutResuming
             && $endedRun?->failureReason !== DelegationSubAgentRun::FAILURE_REASON_SUPERSEDED;
         $notificationLines = [self::buildRunEndText($delegationSubAgentRecord, $endedRun, $now)];
-        $stillRunningLine = self::buildStillRunningLine($otherUnfinishedRecords, $now);
+        $stillRunningLine = self::buildStillRunningLine($otherUnfinishedRecords, $otherUnreportedBackgroundJobs, $now);
         if ($stillRunningLine !== null) {
             $notificationLines[] = $stillRunningLine;
         }
@@ -122,7 +125,12 @@ class DelegationRunEndNotification extends ValueObject
         return $keptVerdict . $cutLine;
     }
 
-    protected static function buildStillRunningLine(DelegationSubAgentRecords $otherUnfinishedRecords, DateTime $now): ?string
+    /**
+     * The "Still running:" line of a run-end or job-end notification: the other unfinished sub-agents, then the other
+     * unreported background jobs (`background job #12 «label» (95 s)`), at most {@see STILL_RUNNING_NAMED_MAX} names in
+     * all, the rest counted; null when nothing else runs.
+     */
+    public static function buildStillRunningLine(DelegationSubAgentRecords $otherUnfinishedRecords, AgentBackgroundJobs $otherUnreportedBackgroundJobs, DateTime $now): ?string
     {
         $stillRunningNames = [];
         $unnamedCount = 0;
@@ -140,6 +148,13 @@ class DelegationRunEndNotification extends ValueObject
                 ? 'queued'
                 : DelegationSubAgentRun::formatDuration($runSeconds);
             $stillRunningNames[] = $unfinishedRecord->buildName() . ' (' . $runAge . ')';
+        }
+        foreach ($otherUnreportedBackgroundJobs->getElements() as $unreportedBackgroundJob) {
+            if (count($stillRunningNames) >= self::STILL_RUNNING_NAMED_MAX) {
+                $unnamedCount++;
+                continue;
+            }
+            $stillRunningNames[] = 'background job ' . $unreportedBackgroundJob->buildStillRunningName($now);
         }
         if ($stillRunningNames === []) {
             return null;

@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Symfony\Commands\Agents;
 
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationDelegationNotificationsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationDelegationBatchesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobNotificationsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
 use DDD\Domain\AI\Services\Voice\AgentVoiceCallsService;
 use DDD\Symfony\Commands\Agents\AgentReapStuckConversationsCommand;
 use RuntimeException;
@@ -16,7 +19,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * The reaper with its services handed in and its dispatch recorded instead of sent: the methods overridden are the
- * command's own accessors, its dispatch and the channel-session hook (which records its turn in the pass log, throws
+ * command's own accessors (the background-job services answer an empty pass), its dispatch and the channel-session hook (which records its turn in the pass log, throws
  * when the test asks for it, and then runs the module's own sweep as an application's override does).
  */
 class AgentReapStuckConversationsProbeCommand extends AgentReapStuckConversationsCommand
@@ -75,6 +78,44 @@ class AgentReapStuckConversationsProbeCommand extends AgentReapStuckConversation
             public function sweepSteps(): array
             {
                 return [0, 0];
+            }
+        };
+    }
+
+    protected function getAgentBackgroundJobsService(): AgentBackgroundJobsService
+    {
+        // no database in the probe: no background job is overdue or past its deadline
+        return new class extends AgentBackgroundJobsService {
+            public function redispatchOverdueChecks(): int
+            {
+                return 0;
+            }
+
+            public function endJobsPastDeadline(): int
+            {
+                return 0;
+            }
+        };
+    }
+
+    protected function getAgentToolCallBackgroundJobsService(): AgentToolCallBackgroundJobsService
+    {
+        // no database in the probe: no tool-call outcome was left lying
+        return new class extends AgentToolCallBackgroundJobsService {
+            public function detachOutcomesLeftLying(): int
+            {
+                return 0;
+            }
+        };
+    }
+
+    protected function getAgentBackgroundJobNotificationsService(): AgentBackgroundJobNotificationsService
+    {
+        // no database in the probe: no background-job report is lost
+        return new class extends AgentBackgroundJobNotificationsService {
+            public function notifyUnreportedJobEnds(): int
+            {
+                return 0;
             }
         };
     }

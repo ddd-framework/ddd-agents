@@ -46,6 +46,14 @@ model the contract per report channel; the purpose file belongs to the skills-an
   a work-signal turn). The step after an accepted `REPORT` has no tools, so an item could not be ticked there and the
   checked stop discarded the report written in it (the report reached the chat twice). The refusal names the items; once
   per turn, then the call is accepted. `NOTHING_TO_REPORT` and the forced closing step are never refused.
+- **Background work still runs.** While work whose end wakes the run still runs (an unreported background job with
+  delivery RESUME, a sub-agent run; `AgentWakingWorkService::findWakingWork()`), every outcome is refused at loop
+  level before anything is claimed (`SendOwnerReportTool::buildRefusalWhileBackgroundWorkRuns()`, e.g. "Not sent:
+  background job #12 still runs. The report goes out with its result: end this turn and wait for the notification.").
+  The turn ends with a sentence on what still runs; the job's end opens the strand (it starts no turn, so the strand
+  still belongs to the run's first turn) and the strand after the last end reports with the results. A call refused
+  this way does not count as the run's attempt (`countCallsOfTurnThatAttemptedTheOutcome()`), so the forced closing
+  step stays owed.
 - **The subject.** A report without a subject gets the schedule's label and the run day
   (`AIConversationSchedule::composeReportEmailSubjectForRun()`).
 - **One delivery path.** The send tools a purpose blocks are dropped from the offer, named in the purpose's directive,
@@ -65,7 +73,9 @@ model the contract per report channel; the purpose file belongs to the skills-an
 a step left, runs one more step pinned to `send_owner_report`, preceded by one signal
 (`AIConversationOwnerReportDeliveryService::FORCED_OWNER_REPORT_CALL_NOTE`). The note is never the report; the binding
 stays on the text. The note asks for the outcome and names NOTHING_TO_REPORT first: a final text that says the check
-found nothing is closed without an email; a problem that kept the task from being done is REPORT.
+found nothing is closed without an email; a problem that kept the task from being done is REPORT. The step is not
+forced while work whose end wakes the run still runs (`hasUnfinishedWorkThatWakes()`): it is forced after the final
+text of the strand the last end opened.
 
 ## Template reports
 
@@ -93,7 +103,9 @@ A run that died before it delivered still owes. The package command
 
 1. `AIConversationsService::findConversationIdsOwingReports()` — owed, not delivered, in no live run state (not
    RUNNING, AWAITING_DELEGATES or QUEUED; IDLE, an empty state and the terminal states qualify), not part of an
-   evaluation run's tree, this environment, oldest first (`OWED_CONVERSATIONS_BATCH_LIMIT` per pass);
+   evaluation run's tree, this environment, without work whose end wakes it (the SQL form of the shared question,
+   `AgentWakingWorkService::buildHasUnfinishedWorkThatWakesSql()`: a run resting IDLE while its job runs is not late),
+   oldest first (`OWED_CONVERSATIONS_BATCH_LIMIT` per pass);
 2. per conversation, as its account: `AIConversationAgentService::deliverOwedReportLate()` — claims, then
    `composeAndAppendOwedReport()`: a pending REPORT call is bound to the final text; a run that ended its own turn
    without an outcome has its report text mailed, chosen by its place, never its wording
@@ -134,7 +146,9 @@ injected into the seed.
 `handleReportObligationForIneligibleScope()`: an ended or erased scope closes the obligation (`suppressionReason`,
 `suppressedAt`, and the delivered stamp); a suspended scope defers it up to
 `REPORT_SUPPRESSION_DEFER_CEILING_SECONDS` from the run's start, then closes it. Cancelling a schedule for an ended
-scope also closes the owed reports of its runs (`cancelRunsAndCloseReportObligationsOfSchedule()`).
+scope also closes the owed reports of its runs (`cancelRunsAndCloseReportObligationsOfSchedule()`); it first stops the
+background jobs of its runs (`stopBackgroundJobsOfRunsOfSchedule()`: stamp `REPORT_KIND_RUN_CANCEL` once per job, then
+the providers cancel the work; no notification).
 
 ## What a host provides
 

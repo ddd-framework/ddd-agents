@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Eval;
 
+use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\DBAgentBackgroundJobModel;
+use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\ToolCalls\DBAgentBackgroundToolCallModel;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionThreadModel;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionApprovalRequestModel;
@@ -242,6 +244,14 @@ class AIConversationEvalPurgeService extends Service
             DBAIConversationFileChangeModel::getTableName() . '.aiConversationMessageId' => 'the file change goes with its conversation, like the tool-call row it names',
             DBAIConversationWorkedSubjectModel::getTableName() . '.aiConversationId' => 'the worked record row goes with its conversation through the foreign key (ON DELETE CASCADE); the table may not exist yet in a host before the DDL, so no statement names it',
             DBAIConversationWorkedSubjectModel::getTableName() . '.rootConversationId' => 'inside the tree: the worked record row goes with its conversation',
+            DBAgentBackgroundJobModel::getTableName() . '.rootConversationId' => 'the background job goes with its root conversation through the foreign key (ON DELETE CASCADE); the table may not exist yet in a host before the DDL, so no statement names it',
+            DBAgentBackgroundJobModel::getTableName() . '.startedByConversationId' => 'inside the tree: the background job goes with its root conversation',
+            DBAgentBackgroundJobModel::getTableName() . '.toolCallMessageId' => 'the background job goes with its root conversation, like the tool-call row it names',
+            DBAgentBackgroundToolCallModel::getTableName() . '.rootConversationId' => 'the row of a background tool call goes with its background job through the foreign key (ON DELETE CASCADE), the job with its root conversation',
+            DBAgentBackgroundToolCallModel::getTableName() . '.toolCallMessageId' => 'the row of a background tool call goes with its background job, like the tool-call row it names',
+            DBAgentBackgroundToolCallModel::getTableName() . '.sourceUserMessageId' => 'the row of a background tool call goes with its background job, like the owner message it anchors on',
+            DBAgentBackgroundToolCallModel::getTableName() . '.loadedCapabilitiesMessageId' => 'the row of a background tool call goes with its background job, like the capabilities row it anchors on',
+            DBAgentBackgroundToolCallModel::getTableName() . '.resultMessageId' => 'the row of a background tool call goes with its background job, like the result row it names',
             DBAgentEvalSuiteCaseModel::getTableName() . '.aiConversationId' => 'the stored case of a suite run keeps the id of the conversation it ran as a plain number; the record outlives the conversation',
         ];
     }

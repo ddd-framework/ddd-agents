@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationSettledOwnerTurnListenersService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use DDD\Domain\AI\Services\Conversations\Memories\AgentMemoriesService;
 use DDD\Infrastructure\Services\DDDService;
@@ -16,7 +17,7 @@ use DDD\Infrastructure\Services\Service;
 /**
  * The follow-ups of a fully answered worker turn: a root dialog whose turn answered and
  * released IDLE without a re-fire ({@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentRunRelease::$runsSettledTurnFollowUps})
- * runs, in this order, the schedule's completed-firing record, the memory curation, the supervisor checkpoint dispatch,
+ * runs, in this order, the schedule's completed-firing record (held while the run waits for its background work), the memory curation, the supervisor checkpoint dispatch,
  * the purpose-goal close (allowed only when no checkpoint was dispatched) and the settled-owner-turn listeners. Each
  * step's owner is its own service; this service holds only the sequence and the catches. Every step after the schedule
  * record is best-effort: the answer is already persisted, so a failing step is swallowed and never flips the turn to
@@ -32,10 +33,17 @@ class AIConversationTurnEndFollowUpsService extends Service
     public function runFollowUpsOfAnsweredTurn(AgentRun $agentRun, AIConversation $conversation): void
     {
         // a SCHEDULE-spawned run that fully settled = a COMPLETED firing — clear the
-        // schedule's failure streak (no-op for every non-schedule conversation).
-        /** @var AIConversationSchedulesService $aIConversationSchedulesService */
-        $aIConversationSchedulesService = DDDService::instance()->getService(AIConversationSchedulesService::class);
-        $aIConversationSchedulesService->recordRunTerminalOfConversation($conversation, true);
+        // schedule's failure streak (no-op for every non-schedule conversation). A run that still waits for work whose
+        // end wakes it (a background job, a sub-agent) has not settled: the turn after the last end books it, so a
+        // one-time schedule stays live (its run's steps keep their approved order) and the done criteria judge the
+        // text written with the results.
+        if ($this->isScheduledRunWaitingForWorkThatWakesIt($conversation)) {
+            $this->aiTrace('schedule.runTerminalDeferred.backgroundWorkRuns', ['conversationId' => $conversation->id ?? null, 'scheduleId' => $conversation->scheduleId ?? null]);
+        } else {
+            /** @var AIConversationSchedulesService $aIConversationSchedulesService */
+            $aIConversationSchedulesService = DDDService::instance()->getService(AIConversationSchedulesService::class);
+            $aIConversationSchedulesService->recordRunTerminalOfConversation($conversation, true);
+        }
         // The user↔assistant turn fully SETTLED (root dialog, nothing new mid-turn) → harvest memories in
         // the background. The per-message memoryIngestedAt marker makes a re-dispatch
         // idempotent (only the still-unmarked delta is curated), so firing per settled turn is safe; a
@@ -107,6 +115,20 @@ class AIConversationTurnEndFollowUpsService extends Service
             return;
         }
         $this->notifySettledOwnerTurnListeners($conversation);
+    }
+
+    /**
+     * Whether a scheduled run still waits for work whose end wakes it (asked only for a conversation with a
+     * `scheduleId`; a failed read is logged and answers false, so the run is booked as before).
+     */
+    protected function isScheduledRunWaitingForWorkThatWakesIt(AIConversation $conversation): bool
+    {
+        if (($conversation->scheduleId ?? null) === null) {
+            return false;
+        }
+        /** @var AgentWakingWorkService $agentWakingWorkService */
+        $agentWakingWorkService = DDDService::instance()->getService(AgentWakingWorkService::class);
+        return $agentWakingWorkService->hasUnfinishedWorkThatWakesWithoutThrowing($conversation);
     }
 
     protected function notifySettledOwnerTurnListeners(AIConversation $conversation): void

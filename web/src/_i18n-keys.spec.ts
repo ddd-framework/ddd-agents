@@ -40,6 +40,13 @@ describe("i18n-keys.json", () => {
       placeholders: ["agentName"],
     });
     expect(entryOf("%count% place")?.contexts).toEqual(["one", "other"]);
+    // asked with a context in one place and without one in another: the use without is the empty context, first
+    expect(entryOf("Background job")?.contexts).toEqual(["", "agent-background-jobs"]);
+    expect(entryOf("timed out")?.contexts).toEqual(["", "background-job-state"]);
+    expect(entryOf("Declined")?.contexts).toEqual(["", "agent-voice-call-end-reason"]);
+    // asked only without a context, or only with contexts: no empty context
+    expect(entryOf("Background tasks")?.contexts).toEqual([]);
+    expect(entryOf("No background jobs")?.contexts).toEqual(["agent-background-jobs"]);
     // A text the package shows as it is (a model's words, a number) is no key.
     expect(keys.every((entry) => /\p{L}/u.test(entry.key))).toBe(true);
   });

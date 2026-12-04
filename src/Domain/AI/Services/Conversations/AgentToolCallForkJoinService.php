@@ -103,6 +103,11 @@ class AgentToolCallForkJoinService extends Service
             if ($toolDefinition === null || !$toolDefinition->isParallelSafe) {
                 continue;
             }
+            // A call that runs as a background job never forks: the turn hands it to its worker
+            // ({@see \DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService})
+            if ($toolDefinition->runsAsBackgroundJob) {
+                continue;
+            }
             // A WORKSPACE call never forks, even when declared parallel-safe: the calls of one conversation share one
             // workspace and its shell session (working directory, environment), so they run one after the other
             if ($toolCall->changesOnlyTheWorkspace()) {
@@ -489,26 +494,9 @@ class AgentToolCallForkJoinService extends Service
         $toolName = (string)($toolCall->name ?? '');
         $outcome = $this->waitForOutcome($agentToolCallFork, (string)$toolCall->toolCallId, $conversation);
         if ($outcome instanceof ToolCall) {
-            $toolCall->result = $outcome->result;
-            $toolCall->resultAppendix = $outcome->resultAppendix;
-            $toolCall->platformNoteForModel = $outcome->platformNoteForModel;
-            $toolCall->bindableResult = $outcome->bindableResult;
-            $toolCall->dictatedWidgetType = $outcome->dictatedWidgetType;
-            $toolCall->returnedUntrustedContent = $outcome->returnedUntrustedContent;
-            $toolCall->status = $outcome->status;
-            $toolCall->durationSeconds = $outcome->durationSeconds;
-            $toolCall->executionStartedAt = $outcome->executionStartedAt;
-            $toolCall->imageReferences = $outcome->imageReferences;
-            $toolCall->wasRefusedByGate = $outcome->wasRefusedByGate;
-            $toolCall->wasRefusedAsFinal = $outcome->wasRefusedAsFinal;
-            $toolCall->executionLease = $outcome->executionLease;
-            // what the child's execution booked (the search fee, the page readings) and the endpoints it called: the
-            // loop's next persist rewrites the whole toolCall column from this VO, so a field not copied is erased
-            $toolCall->executionCosts = $outcome->executionCosts;
-            $toolCall->argusEndpointTimings = $outcome->argusEndpointTimings;
-            $toolCall->recordChanges = $outcome->recordChanges;
-            $toolCall->workedSubjects = $outcome->workedSubjects;
-            $toolCall->workedSubjectsOmittedCount = $outcome->workedSubjectsOmittedCount;
+            // every field the child's execution wrote: the loop's next persist rewrites the whole toolCall column
+            // from this VO, so a field not copied is erased
+            $toolCall->adoptOutcomeOf($outcome);
         } else {
             $toolCall->markFailed();
             $toolCall->result = $outcome;

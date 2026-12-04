@@ -10,6 +10,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\GetTaskPlansTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\MessageSubAgentTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SendOwnerReportTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SetTaskStatusTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\StopBackgroundJobTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WaitForSubAgentsTool;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\LoadedCapability;
@@ -290,8 +291,8 @@ class AgentAppendOnlyCall
 
     /**
      * The static schemas of {@see CONDITIONAL_META_TOOL_NAMES} and of the follow-up tools
-     * ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaToolFollowUps}; `set_task_status` is the one
-     * that is no conditional meta tool), by name — the same bytes the offer sends while their
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaToolFollowUps}; `set_task_status` and
+     * `stop_background_job` are no conditional meta tools), by name — the same bytes the offer sends while their
      * condition holds ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentOfferedTools::buildFor()}).
      *
      * @return array<string, array<string, mixed>>
@@ -305,6 +306,7 @@ class AgentAppendOnlyCall
             GetTaskPlansTool::NAME => GetTaskPlansTool::create()->toOpenAiToolSchema(),
             SendOwnerReportTool::NAME => SendOwnerReportTool::create()->toOpenAiToolSchema(),
             SetTaskStatusTool::NAME => SetTaskStatusTool::create()->toOpenAiToolSchema(),
+            StopBackgroundJobTool::NAME => StopBackgroundJobTool::create()->toOpenAiToolSchema(),
         ];
     }
 

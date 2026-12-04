@@ -25,6 +25,54 @@ early, the job still completes at the remote side and the model's retry collides
 ceiling holds the turn worker: the reaper treats a run without a heartbeat for a few minutes as hung, which is why the
 mandate surcharge stops at 200 s.
 
+## A call that outlasts the turn: MCPToolRunsAsBackgroundJob
+
+A tool whose honest duration is minutes (reading a large document set, slow sites) declares
+`MCPToolRunsAsBackgroundJob(reason)` beside its `MCPToolExecutionTimeout`. In a root conversation the background-job
+admission admits, the turn runs the gates (`MCPToolExecutorService::passGatesOfToolCall()`), starts the job, writes the
+row `AgentBackgroundToolCall` and dispatches `AgentToolCallBackgroundJobMessage`; a worker runs the body
+(`executeWithGatePass()`) under the job's limit (SIGALRM) and stores the outcome once. The job's limit is
+`MCPToolRunsAsBackgroundJob(reason, limitSeconds: N)` when given, else the tool's `MCPToolExecutionTimeout`, at most
+`AI.backgroundJobs.maxRunSeconds` (`AgentToolCallBackgroundJobsService::findLimitSeconds()`); where the call runs in the
+turn, `MCPToolExecutionTimeout` stays its limit. The job's deadline is the limit + 60 s.
+
+The detach window belongs to the model STEP, not to each call: a later call of the same step waits only what the calls
+before it left of the window, at least `MIN_DETACH_WINDOW_SECONDS_OF_A_LATER_CALL` (3 s)
+(`AgentBackgroundJobsService::findDetachWindowSecondsOfCall()`, read off the step's rows: the shared `emittedBatchId`
+and each call's `durationSeconds`). `tool.call`, the sandbox's `shell` and the browser downloads use the same method, so
+a step with `readDocuments` and `shell` on long work answers after about 30 s, not 60 s.
+
+| Moment | What the model reads |
+|---|---|
+| Outcome inside the detach window (`AI.backgroundJobs.detachWindowSeconds`, 30 s) | the normal result in the call's own row; the job is stamped reported (`TOOL_RESULT`), no notification |
+| Window over | `Still running in the background as job #N (limit L s). … Never report it as finished. Its full result follows the notification as a tool result of this same tool.` |
+| The same tool with the same arguments while the job runs | `Already running as background job #N — its end arrives as a notification.` |
+| Stopped inside the window | `Stopped before it finished (background job #N). What it changed before may persist; check before you retry.` |
+| End after the window | the notification (`` `readDocuments` finished. Its full result follows as a tool result. `` with the run time in its head, or `FAILED: … What it changed before the failure may persist; check before you retry.`), then a tool-result row of the same tool (`toolCallId` `bgjob-<job>`), screened for injections like any untrusted result |
+
+The call stays in the turn (as before) in a console or evaluation drive, a sub-agent, a recorded-run comparison, on a
+refused admission, and when the gate after an untrusted read reserved the owner's consent. Such a call never forks
+into a child process. The package declares it on `readDocument`, `readDocuments` (300 s in the
+turn, 900 s as a job) and `extractInformationFromWebPagesWithFastLLM` (180 s); `viewDocumentPages` stays in the turn (its images need a shared
+image store).
+
+**A dead tool worker.** The call never runs twice: a redelivered message finds the execution claimed and writes no
+substitute outcome (the transport needs `max_retries: 1`, `ddd-module-agents-specialist` transports-and-workers). A
+PHP fatal in the body (memory, time limit, an engine error) is stored as a FAILED outcome by the shutdown function
+(`AgentToolCallBackgroundJobsService::storeOutcomeOfCrashedBody()`, `Tool error: The worker that ran the call crashed
+(…)`), so the job ends at once; a hard kill of the process ends the job at its deadline (the limit + 60 s, counted from
+the claim, so a message that waited for a free worker does not eat the limit).
+
+**Detach instead of cut-off.** For a tool with the attribute, the turn no longer waits up to its ceiling: past the
+step's window it answers with the detached text above and goes on. Keep `MCPToolExecutionTimeout` honest anyway; it
+is the limit wherever the call stays in the turn.
+
+**Repeat guards see one call.** The detached row (`ToolCall::$isDetachedToBackgroundJob`, its result "runs in the
+background") and the platform's result row (`ToolCall::$isBackgroundJobResult`, `toolCallId` `bgjob-<job>`, same tool
+and arguments) are one call for `AIConversationToolCallHistory`: the identical-call count skips the result row, the
+read reuse, the failure streak and the "target gone" check skip the detached row and read the result row. A second
+identical call while the job runs is answered `Already running as background job #N` without running.
+
 ## Writing a tool that respects it
 
 - A `catch (Throwable)` around a remote call must rethrow `AgentToolExecutionTimeoutException` — caught there, the

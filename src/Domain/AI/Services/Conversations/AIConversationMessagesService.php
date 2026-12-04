@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\ToolCalls\AgentBackgroundToolCallWriteGuard;
 use DDD\Presentation\Mcp\Agents\AgentConsoleStream;
+use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalBackgroundWorkEndRole;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSources;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Driver\Exception as DBALDriverException;
@@ -891,8 +893,9 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
-     * Whether a WAITING signal row above `$aboveIndex` would resume the conversation: every waiting
-     * signal except the run end that does not resume the parent — that row waits for the parent's next genuine turn. The
+     * Whether a WAITING signal row above `$aboveIndex` would resume the conversation: every waiting signal except an end
+     * of background work that does not resume it (the sources of role
+     * {@see ConversationSignalBackgroundWorkEndRole::WITHOUT_RESUME}) — that row waits for the next genuine turn. The
      * release paths' re-check reads this; the hand-over before a model call reads
      * {@see hasSignalWaitingForRunningTurn()} (it takes every waiting row).
      *
@@ -906,16 +909,16 @@ class AIConversationMessagesService extends EntitiesService
         return (int)EntityManagerFactory::getInstance()->getConnection()->fetchOne(
             'SELECT COUNT(*) FROM `' . DBAIConversationMessageModel::getTableName() . '`'
             . ' WHERE `aiConversationId` = :conversationId AND `indexInConversation` > :aboveIndex AND `messageType` = :signalType'
-            . ' AND `signalSource` IN (:signalSources) AND `signalSource` <> :withoutResume AND `status` = :pending AND `truncatedAt` IS NULL',
+            . ' AND `signalSource` IN (:signalSources) AND `signalSource` NOT IN (:withoutResumeSources) AND `status` = :pending AND `truncatedAt` IS NULL',
             [
                 'conversationId' => (int)$conversation->id,
                 'aboveIndex' => $aboveIndex,
                 'signalType' => AIConversationMessage::MESSAGE_SIGNAL,
                 'signalSources' => ConversationSignalSources::getValuesPickedUpByRunningTurn(),
-                'withoutResume' => AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME,
+                'withoutResumeSources' => ConversationSignalSources::getValuesOfBackgroundWorkEndRole(ConversationSignalBackgroundWorkEndRole::WITHOUT_RESUME),
                 'pending' => AIConversationMessage::STATUS_PENDING,
             ],
-            ['signalSources' => ArrayParameterType::STRING]
+            ['signalSources' => ArrayParameterType::STRING, 'withoutResumeSources' => ArrayParameterType::STRING]
         ) > 0;
     }
 
@@ -2050,25 +2053,33 @@ class AIConversationMessagesService extends EntitiesService
      * The id of the conversation's NEWEST owner text message (role USER, author USER, not truncated) — one scalar read,
      * e.g. for the A2A task-initiating message just appended. Null when there is none.
      *
-     * @throws \Doctrine\DBAL\Exception
+     * @throws \Doctrine\ORM\Exception\ORMException
      */
     public function findNewestOwnerTextMessageId(AIConversation $conversation): ?int
     {
         if (!isset($conversation->id)) {
             return null;
         }
-        $messageId = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
-            'SELECT `id` FROM `' . DBAIConversationMessageModel::getTableName() . '`'
-            . ' WHERE `aiConversationId` = :conversationId AND `role` = :userRole AND `messageType` = :textType AND `authorType` = :userAuthor'
-            . ' AND `truncatedAt` IS NULL ORDER BY `indexInConversation` DESC LIMIT 1',
-            [
-                'conversationId' => (int)$conversation->id,
-                'userRole' => AIConversationMessage::ROLE_USER,
-                'textType' => AIConversationMessage::MESSAGE_TEXT,
-                'userAuthor' => AIConversationMessage::AUTHOR_USER,
-            ]
-        );
-        return $messageId === false || $messageId === null ? null : (int)$messageId;
+        // DQL, so the identifiers are quoted by the dialect (MariaDB and PostgreSQL)
+        $entitySetRepoClassInstance = $this->getEntitySetRepoClassInstance();
+        $baseModelAlias = $entitySetRepoClassInstance::getBaseModelAlias();
+        // with the model's FROM clause; select() then narrows the selection to the id
+        $queryBuilder = $entitySetRepoClassInstance::createQueryBuilder(true);
+        $queryBuilder
+            ->select("$baseModelAlias.id")
+            ->andWhere("$baseModelAlias.aiConversationId = :conversationId")
+            ->andWhere("$baseModelAlias.role = :userRole")
+            ->andWhere("$baseModelAlias.messageType = :textType")
+            ->andWhere("$baseModelAlias.authorType = :userAuthor")
+            ->andWhere("$baseModelAlias.truncatedAt IS NULL")
+            ->setParameter('conversationId', (int)$conversation->id)
+            ->setParameter('userRole', AIConversationMessage::ROLE_USER)
+            ->setParameter('textType', AIConversationMessage::MESSAGE_TEXT)
+            ->setParameter('userAuthor', AIConversationMessage::AUTHOR_USER)
+            ->orderBy("$baseModelAlias.indexInConversation", 'DESC')
+            ->setMaxResults(1);
+        $messageIds = $queryBuilder->getQuery()->getSingleColumnResult();
+        return $messageIds === [] ? null : (int)$messageIds[0];
     }
 
     /**
@@ -2637,6 +2648,8 @@ class AIConversationMessagesService extends EntitiesService
      */
     public function openClaimFencedWrite(AIConversation $conversation, ?string $runToken): AIConversationMessageWriteScope
     {
+        // a tool running as a background job writes no row of the conversation: its worker holds no claim
+        AgentBackgroundToolCallWriteGuard::assertNoConversationWrite(__FUNCTION__);
         if (!isset($conversation->id)) {
             return AIConversationMessageWriteScope::unfenced();
         }
@@ -3907,26 +3920,29 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
-     * How many WAITING signal rows of one source this conversation holds (the run-end notifications no
-     * model call has read yet) — one indexed read, polled by the short wait at the head of a notification-started turn.
+     * How many WAITING signal rows of the given sources this conversation holds (e.g. the resuming ends of background
+     * work no model call has read yet, {@see ConversationSignalSources::getValuesOfBackgroundWorkEndRole()}) — one
+     * indexed read, polled by the short wait at the head of a notification-started turn. An empty list counts nothing.
      *
+     * @param string[] $signalSources
      * @throws \Doctrine\DBAL\Exception
      */
-    public function countSignalsWaitingForRunningTurnOfSource(AIConversation $conversation, string $signalSource): int
+    public function countSignalsWaitingForRunningTurnOfSources(AIConversation $conversation, array $signalSources): int
     {
-        if (!isset($conversation->id)) {
+        if (!isset($conversation->id) || $signalSources === []) {
             return 0;
         }
         return (int)EntityManagerFactory::getInstance()->getConnection()->fetchOne(
             'SELECT COUNT(*) FROM `' . DBAIConversationMessageModel::getTableName() . '`'
-            . ' WHERE `aiConversationId` = :conversationId AND `messageType` = :signalType AND `signalSource` = :signalSource'
+            . ' WHERE `aiConversationId` = :conversationId AND `messageType` = :signalType AND `signalSource` IN (:signalSources)'
             . ' AND `status` = :pending AND `truncatedAt` IS NULL',
             [
                 'conversationId' => (int)$conversation->id,
                 'signalType' => AIConversationMessage::MESSAGE_SIGNAL,
-                'signalSource' => $signalSource,
+                'signalSources' => array_values($signalSources),
                 'pending' => AIConversationMessage::STATUS_PENDING,
-            ]
+            ],
+            ['signalSources' => ArrayParameterType::STRING]
         );
     }
 
@@ -4019,11 +4035,12 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
-     * A turn that ends on its terminal ERROR and report (the AI budget, the turn's step or cost cap) marks the run-end
-     * notifications ({@see AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED}) still WAITING read where they stand.
+     * A turn that ends on its terminal ERROR and report (the AI budget, the turn's step or cost cap) marks the resuming
+     * ends of background work (sub-agent run ends, background job ends: the sources of role
+     * {@see ConversationSignalBackgroundWorkEndRole::RESUMES}) still WAITING read where they stand.
      * Left waiting, nothing takes them until a later genuine turn, whose first model call replays them at
      * the tail as new input — possibly days later, with no sense of their age. Marked read they stay model-visible at
-     * their own index, in time order; the run's result stays on its record, which `check_delegations` reads. A run end
+     * their own index, in time order; the run's or job's result stays on its record, which `check_delegations` reads. An end
      * that arrives after this mark is a new notification and resumes the conversation as usual.
      *
      * Called only once the ERROR row and the report row are persisted: a turn that fails before (a lost index lock, a
@@ -4036,7 +4053,7 @@ class AIConversationMessagesService extends EntitiesService
      *
      * @throws AgentRunClaimLostException the claim behind this process's run token is no longer held — nothing is marked
      */
-    public function markWaitingSubAgentRunEndNotificationsReadAtTerminalTurnEnd(AIConversation $conversation): int
+    public function markWaitingBackgroundWorkEndsReadAtTerminalTurnEnd(AIConversation $conversation): int
     {
         if (!isset($conversation->id)) {
             return 0;
@@ -4047,14 +4064,15 @@ class AIConversationMessagesService extends EntitiesService
                 $connection = EntityManagerFactory::getInstance()->getConnection();
                 $waitingNotificationIds = array_map('intval', $connection->fetchFirstColumn(
                     'SELECT `id` FROM `' . DBAIConversationMessageModel::getTableName() . '`'
-                    . ' WHERE `aiConversationId` = :conversationId AND `messageType` = :signalType AND `signalSource` = :signalSource'
+                    . ' WHERE `aiConversationId` = :conversationId AND `messageType` = :signalType AND `signalSource` IN (:resumingSources)'
                     . ' AND `status` = :pending AND `truncatedAt` IS NULL',
                     [
                         'conversationId' => (int)$conversation->id,
                         'signalType' => AIConversationMessage::MESSAGE_SIGNAL,
-                        'signalSource' => AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED,
+                        'resumingSources' => ConversationSignalSources::getValuesOfBackgroundWorkEndRole(ConversationSignalBackgroundWorkEndRole::RESUMES),
                         'pending' => AIConversationMessage::STATUS_PENDING,
-                    ]
+                    ],
+                    ['resumingSources' => ArrayParameterType::STRING]
                 ));
                 $markedCount = $waitingNotificationIds === [] ? 0 : (int)$connection->executeStatement(
                     'UPDATE `' . DBAIConversationMessageModel::getTableName() . '` SET `status` = :completed WHERE `id` IN (:ids) AND `status` = :pending',
@@ -4142,11 +4160,11 @@ class AIConversationMessagesService extends EntitiesService
      * transaction: a click or a confirmation of the owner the turn never read, a run end of a sub-agent, every other
      * source a running turn takes over ({@see ConversationSignalSources::getValuesPickedUpByRunningTurn()}). What a turn
      * that ends on its terminal report does with its run-end notifications
-     * ({@see markWaitingSubAgentRunEndNotificationsReadAtTerminalTurnEnd()}), for every such source: the rows stay
+     * ({@see markWaitingBackgroundWorkEndsReadAtTerminalTurnEnd()}), for every such source: the rows stay
      * model-visible at their own index, below the final row of the stop, and none of them is handed to a later turn as
      * new input — a confirmation given before the stop must not start the stopped work in the owner's next turn — or
-     * counts as a turn still underway. The run end that does not resume the conversation
-     * ({@see AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME}) keeps waiting: it was written for
+     * counts as a turn still underway. An end of background work that does not resume the conversation (the sources of
+     * role {@see ConversationSignalBackgroundWorkEndRole::WITHOUT_RESUME}) keeps waiting: it was written for
      * the next turn the owner starts. One guarded statement; the loaded copies of the caller are not touched. Returns how
      * many rows were marked.
      *
@@ -4160,16 +4178,16 @@ class AIConversationMessagesService extends EntitiesService
         return (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
             'UPDATE `' . DBAIConversationMessageModel::getTableName() . '` SET `status` = :completed'
             . ' WHERE `aiConversationId` = :conversationId AND `messageType` = :signalType AND `signalSource` IN (:signalSources)'
-            . ' AND `signalSource` <> :withoutResume AND `status` = :pending AND `truncatedAt` IS NULL',
+            . ' AND `signalSource` NOT IN (:withoutResumeSources) AND `status` = :pending AND `truncatedAt` IS NULL',
             [
                 'completed' => AIConversationMessage::STATUS_COMPLETED,
                 'conversationId' => $conversation->id,
                 'signalType' => AIConversationMessage::MESSAGE_SIGNAL,
                 'signalSources' => ConversationSignalSources::getValuesPickedUpByRunningTurn(),
-                'withoutResume' => AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME,
+                'withoutResumeSources' => ConversationSignalSources::getValuesOfBackgroundWorkEndRole(ConversationSignalBackgroundWorkEndRole::WITHOUT_RESUME),
                 'pending' => AIConversationMessage::STATUS_PENDING,
             ],
-            ['signalSources' => ArrayParameterType::STRING]
+            ['signalSources' => ArrayParameterType::STRING, 'withoutResumeSources' => ArrayParameterType::STRING]
         );
     }
 

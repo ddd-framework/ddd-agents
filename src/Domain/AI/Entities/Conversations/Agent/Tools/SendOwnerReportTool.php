@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Agent\Tools;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentWakingWork;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationTurnMessages;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\Base\Entities\ValueObject;
@@ -121,6 +123,63 @@ class SendOwnerReportTool extends ValueObject implements AgentMetaTool
             . 'An item that cannot be done or does not apply: blocked or not_applicable, with the concrete reason. Then call '
             . 'send_owner_report again — the ticks and that call can go in the same response — and write the report as your '
             . 'next message.';
+    }
+
+    /** The start of the refusal of an outcome while work whose end wakes the run still runs ({@see buildRefusalWhileBackgroundWorkRuns()}). */
+    public const string REFUSAL_WHILE_BACKGROUND_WORK_RUNS_START = 'Not sent: ';
+
+    /**
+     * The refusal of an outcome (REPORT and NOTHING_TO_REPORT alike) while work whose end wakes the run still runs — a
+     * background job or a sub-agent: the run waits for it and reports with its result. Null when nothing runs. The
+     * refusal is decided at loop level before anything is claimed
+     * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationOwnerReportDeliveryService::executeOwnerReportSendAtLoopLevel()}):
+     * after a refused REPORT the step the call asked for runs without tools, so the turn ends with a text; the end of
+     * the work starts the strand whose closing call is accepted. Pure.
+     */
+    public static function buildRefusalWhileBackgroundWorkRuns(AgentWakingWork $agentWakingWork): ?string
+    {
+        if (!$agentWakingWork->hasAny()) {
+            return null;
+        }
+        $jobNumbers = [];
+        foreach ($agentWakingWork->unreportedBackgroundJobs->getElements() as $unreportedBackgroundJob) {
+            $jobNumbers[] = '#' . ($unreportedBackgroundJob->id ?? '?');
+        }
+        $runningWorkNames = [];
+        if ($jobNumbers !== []) {
+            $runningWorkNames[] = (count($jobNumbers) === 1 ? 'background job ' : 'background jobs ') . implode(', ', $jobNumbers);
+        }
+        if ($agentWakingWork->hasUnfinishedSubAgentRun) {
+            $runningWorkNames[] = 'a sub-agent';
+        }
+        $runsInPlural = count($jobNumbers) + ($agentWakingWork->hasUnfinishedSubAgentRun ? 1 : 0) > 1;
+        return self::REFUSAL_WHILE_BACKGROUND_WORK_RUNS_START . implode(' and ', $runningWorkNames) . ($runsInPlural ? ' still run. ' : ' still runs. ')
+            . ($runsInPlural
+                ? 'The report goes out with their results: end this turn and wait for the notifications.'
+                : 'The report goes out with its result: end this turn and wait for the notification.');
+    }
+
+    /**
+     * The `send_owner_report` calls of a turn that count as the run's own attempt at its outcome — every call, whatever
+     * its status, except one refused while background work ran ({@see buildRefusalWhileBackgroundWorkRuns()}): the turn
+     * a job's end opens is the same turn as the run's first (an end starts no turn), and its closing call is still owed.
+     */
+    public static function countCallsOfTurnThatAttemptedTheOutcome(AIConversationTurnMessages $turnMessages): int
+    {
+        $attemptingCallCount = 0;
+        foreach ($turnMessages->getRows() as $turnMessage) {
+            $toolCall = isset($turnMessage->toolCall) ? $turnMessage->toolCall : null;
+            if (($toolCall?->name) !== self::NAME) {
+                continue;
+            }
+            if ($toolCall->status === AIConversationMessage::STATUS_FAILED
+                && str_starts_with((string)($toolCall->result ?? ''), self::REFUSAL_WHILE_BACKGROUND_WORK_RUNS_START)
+            ) {
+                continue;
+            }
+            $attemptingCallCount++;
+        }
+        return $attemptingCallCount;
     }
 
     /**

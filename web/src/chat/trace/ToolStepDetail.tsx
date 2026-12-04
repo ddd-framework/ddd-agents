@@ -7,6 +7,8 @@ import { describeTraceEffort, describeTraceModelName, prettyPrintTraceJson, useT
 import { TraceCopyButton, TraceLink } from "./trace-parts";
 import type { TraceLoadedSkill, TraceModelCall } from "./trace-types";
 import styles from "./trace-steps.module.scss";
+import { hasUntrustedContent } from "./untrusted-content";
+import { UntrustedContentText } from "./UntrustedContentText";
 
 export interface ToolStepDetailProps {
   /** The arguments of the call as JSON text. */
@@ -46,11 +48,13 @@ export interface TraceCodePanelProps {
   totalChars?: number;
   isCut?: boolean;
   testId?: string;
+  /** Third-party passages in the server's untrusted marks are set apart (`UntrustedContentText`); the copy keeps the marks. */
+  marksUntrustedContent?: boolean;
 }
 
 /** A text of a step in monospaced type (arguments, a result, a payload): its title, its size, a mark when it was shortened, a copy button. */
 export const TraceCodePanel = (props: TraceCodePanelProps) => {
-  const { title, copyLabel = translateText("Copy the text"), text, totalChars = text.length, isCut = false, testId } = props;
+  const { title, copyLabel = translateText("Copy the text"), text, totalChars = text.length, isCut = false, testId, marksUntrustedContent = false } = props;
   const format = useTraceFormat();
   return (
     <section className={styles.panel} data-testid={testId}>
@@ -62,7 +66,7 @@ export const TraceCodePanel = (props: TraceCodePanelProps) => {
         <TraceCopyButton text={text} label={copyLabel} />
       </header>
       <pre className={styles.code} tabIndex={0}>
-        {text}
+        {marksUntrustedContent && hasUntrustedContent(text) ? <UntrustedContentText text={text} /> : text}
       </pre>
     </section>
   );
@@ -151,6 +155,7 @@ export const ToolStepDetail = (props: ToolStepDetailProps) => {
               totalChars={resultChars ?? result.length}
               isCut={isResultCut}
               testId="trace-step-result"
+              marksUntrustedContent
             />
           ) : null}
         </div>

@@ -24,6 +24,7 @@ import type {
   AgentInspectTrace,
   AgentInspectTurn,
 } from "./agent-inspect-types";
+import { BackgroundJobsPanel } from "./BackgroundJobsPanel";
 import { ContextPanel } from "./ContextPanel";
 import { useConversationActions } from "./ConversationActions";
 import { ConversationTurns } from "./ConversationTurns";
@@ -58,7 +59,7 @@ import { readSubjectFilter, SubjectFilterNote, WorkedRecordsPanel } from "./Work
 import { useQueryLoader } from "./use-query-loader";
 
 /** The tabs of the conversation detail, in order. */
-export const AGENT_CONVERSATION_DETAIL_TABS = ["conversation", "delegation", "sandbox", "files", "records", "requests", "context"] as const;
+export const AGENT_CONVERSATION_DETAIL_TABS = ["conversation", "delegation", "sandbox", "files", "records", "backgroundJobs", "requests", "context"] as const;
 export type AgentConversationDetailTab = (typeof AGENT_CONVERSATION_DETAIL_TABS)[number];
 
 /**
@@ -89,6 +90,7 @@ const TAB_LABELS: Readonly<Record<AgentConversationDetailTab, string>> = {
   sandbox: m("Sandbox", { context: "agent-conversation-tab" }),
   files: m("Files", { context: "agent-conversation-tab" }),
   records: m("Worked records", { context: "agent-conversation-tab" }),
+  backgroundJobs: m("Background jobs", { context: "agent-conversation-tab" }),
   requests: m("Requests", { context: "agent-conversation-tab" }),
   context: m("Context", { context: "agent-conversation-tab" }),
 };
@@ -757,6 +759,7 @@ export const AgentConversationDetailScreen = ({
             {activeTab === "sandbox" ? <SandboxPanel /> : null}
             {activeTab === "files" ? <FilesPanel /> : null}
             {activeTab === "records" ? <WorkedRecordsPanel /> : null}
+            {activeTab === "backgroundJobs" ? <BackgroundJobsPanel /> : null}
             {activeTab === "requests" ? <RequestsPanel conversationCosts={header} subAgentConversationCount={subAgentConversationCount} livePollingIntervalMs={livePollingIntervalMs} /> : null}
             {activeTab === "context" ? <ContextPanel turnPageSize={pageSize} /> : null}
           </div>

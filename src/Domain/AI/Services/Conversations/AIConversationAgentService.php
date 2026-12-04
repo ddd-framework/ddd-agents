@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService;
 use DDD\Presentation\Mcp\Agents\AgentConsoleStream;
 use DDD\Domain\AI\Listeners\Conversations\AIConversationTurnStartListener;
 use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentOfferedTools;
@@ -26,6 +27,10 @@ use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\EntryPoints\AIConversationEntryPointStart;
 use DDD\Domain\AI\Services\Conversations\TurnEvents\AIConversationTurnEventsService;
 use DDD\Domain\AI\Services\Conversations\AgentToolCallForkJoinService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobNotificationsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
+use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
+use DDD\Domain\AI\Entities\Conversations\Messages\ToolCalls;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentStallRecoveryService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentPlanDynamicsDecisionsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentSkillPreloadDecisionsService;
@@ -560,8 +565,10 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // stays fully conversational (the settle wake / the reaper's re-fire sweep deliver the fold as its
             // own turn). Nothing owed = the turn was answered by an earlier chunk (or a steal landed after its
             // persist) — the terminal is recorded late unless it already exists. A parent re-parking
-            // with an unsettled batch also re-checks its queue (level-triggered promotion).
-            $this->applyRunRelease($agentRun, $conversation, $runToken, AgentRunRelease::afterNoWork($workOwedNow, $hasUnsettledBatch, $reloadedNewestIndex));
+            // with an unsettled batch also re-checks its queue (level-triggered promotion). Work whose end wakes the
+            // conversation (a sub-agent run, an unreported background job) keeps only the realtime status on RUNNING.
+            $hasUnfinishedWorkThatWakes = $this->wakingWorkService()->hasUnfinishedWorkThatWakesWithoutThrowing($conversation);
+            $this->applyRunRelease($agentRun, $conversation, $runToken, AgentRunRelease::afterNoWork($workOwedNow, $hasUnsettledBatch, $reloadedNewestIndex, $hasUnfinishedWorkThatWakes));
             // A resume the supervisor's intervention re-fired can find nothing to do (the intervention was stale and
             // its materialization wrote a resolved note): no answered turn, no follow-ups — so the purpose close is
             // re-evaluated here, or the reached goal waits for the reaper.
@@ -577,7 +584,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
 
         // A turn that sub-agent notifications alone opened waits — claim held — up to
         // 2 s of quiet and at most 8 s while other sub-agents still run, so run ends close together share this turn.
-        $this->waitForCloseRunEndsBeforeTheFirstModelCall($conversation, $runToken);
+        $this->waitForCloseBackgroundWorkEndsBeforeTheFirstModelCall($conversation, $runToken);
 
         // The highest message INDEX before this turn — so the success re-fire can tell a
         // turn that made REAL progress (appended ≥1 non-LOOP_NUDGE message → reset attempts) from one that produced only
@@ -630,6 +637,13 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // The notifications of this parent's sub-agent runs that ended without one (a crash between
             // the run end and its notifier) are written now; the turn's first model call takes them.
             $aIConversationDelegationNotificationsService->deliverLostNotificationsOfParent($conversation);
+            // The same for the background jobs of a root whose end was never reported (a crash between the end and its
+            // notifier): ended jobs with an outcome now, without one only after the collect grace.
+            if (!$conversation->isDelegation()) {
+                /** @var AgentBackgroundJobNotificationsService $agentBackgroundJobNotificationsService */
+                $agentBackgroundJobNotificationsService = DDDService::instance()->getService(AgentBackgroundJobNotificationsService::class);
+                $agentBackgroundJobNotificationsService->deliverLostNotificationsOfRoot($conversation);
+            }
             $this->generateAgentReply($conversation, emitRealtimeSignal: true, asyncDelegations: true, runToken: $runToken, aiModelName: $conversation->aiModelNameOverride ?? null, compactAsync: true, agentRun: $agentRun);
 
             // The owner stopped the turn while this worker drove it: the stop cleared the claim and wrote the turn's
@@ -741,10 +755,15 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                 // and the attempts reset, the conversation is settled. A root dialog that answered releases IDLE; a
                 // signal injected while the claim was held (no resume dispatched) that landed after the reload above is
                 // still waiting — re-fire once for it, exactly like a mid-turn inbound.
+                // Work whose end wakes the conversation still runs (a sub-agent run, an unreported background job): the
+                // answered release keeps the realtime status on RUNNING; the purpose close is held at its own site.
                 $resumeAttemptsBeforeTurn = $conversation->resumeAttempts;
-                $runRelease = $newInboundArrivedMidTurn && !$turnMadeRealProgress
-                    ? AgentRunRelease::afterTurnWithoutRealProgress($resumeAttemptsBeforeTurn, $highestIndexBeforeTurn)
-                    : AgentRunRelease::afterAnswered($newInboundArrivedMidTurn, $highestIndexBeforeTurn);
+                $wakingWorkRuns = $this->wakingWorkService()->hasUnfinishedWorkThatWakesWithoutThrowing($conversation);
+                $runRelease = match (true) {
+                    $newInboundArrivedMidTurn && !$turnMadeRealProgress => AgentRunRelease::afterTurnWithoutRealProgress($resumeAttemptsBeforeTurn, $highestIndexBeforeTurn),
+                    $wakingWorkRuns => AgentRunRelease::afterAnsweredWhileBackgroundWorkRuns($newInboundArrivedMidTurn, $highestIndexBeforeTurn),
+                    default => AgentRunRelease::afterAnswered($newInboundArrivedMidTurn, $highestIndexBeforeTurn),
+                };
                 $reFired = $this->applyRunRelease($agentRun, $conversation, $runToken, $runRelease);
                 if ($runRelease->appendsStallGiveUpReply) {
                     $this->aiTrace('turn.stall.gaveUp', ['conversationId' => $conversation->id ?? null, 'attempts' => $resumeAttemptsBeforeTurn + 1]);
@@ -1019,11 +1038,11 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
      * The short wait at the head of a notification-started turn: only for a root conversation whose
      * newest stretch sub-agent notifications alone opened and which made no model call since (never an owner's turn,
      * never a chunk continuation). The wait itself — the polls under the held claim — is
-     * {@see AIConversationDelegationNotificationsService::waitForCloseRunEndsBeforeTheFirstModelCall()}; after any wait
+     * {@see AIConversationDelegationNotificationsService::waitForCloseBackgroundWorkEndsBeforeTheFirstModelCall()}; after any wait
      * the rows are reloaded here (run ends, an owner row that arrived meanwhile), so the first model call reads them. Fail-soft: a failed wait drives the turn
      * with what it has.
      */
-    protected function waitForCloseRunEndsBeforeTheFirstModelCall(AIConversation $conversation, string $runToken): void
+    protected function waitForCloseBackgroundWorkEndsBeforeTheFirstModelCall(AIConversation $conversation, string $runToken): void
     {
         /** @var AIConversationMessagesService $aIConversationMessagesService */
         $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
@@ -1033,11 +1052,11 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             return;
         }
         $currentTurn = $conversation->messages->buildCurrentTurn();
-        if (!$currentTurn->isOpenedBySubAgentNotificationsOnly() || $currentTurn->hasModelCallSinceTheNewestTurnEnd()) {
+        if (!$currentTurn->isOpenedByBackgroundWorkEndsOnly() || $currentTurn->hasModelCallSinceTheNewestTurnEnd()) {
             return;
         }
         try {
-            $agentSubAgentRunEndQuietWait = $aIConversationDelegationNotificationsService->waitForCloseRunEndsBeforeTheFirstModelCall($conversation, $runToken);
+            $agentSubAgentRunEndQuietWait = $aIConversationDelegationNotificationsService->waitForCloseBackgroundWorkEndsBeforeTheFirstModelCall($conversation, $runToken);
             // any wait reloads: run ends arrived, or an owner row did (its resume met the held claim) — the first model
             // call and the turn's questions must see it
             if ($agentSubAgentRunEndQuietWait->hasRunEndsArrivedDuringWait() || $agentSubAgentRunEndQuietWait->getWaitedMilliseconds() > 0) {
@@ -2074,7 +2093,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // Plan-adaptive: the budget is re-derived in the FOR-HEADER each iteration
             // (including post-`continue` ones) via {@see deriveInvocationStepLimit()} — a plan created at step 1
             // raises the budget of the very turn that created it; explicit RunSettings always win.
-            $agentRun->stepsConsumedBeforeInvocation = $conversation->messages->buildCurrentTurn()->countModelCallSteps();
+            $agentRun->stepsConsumedBeforeInvocation = $conversation->messages->buildCurrentTurn()->countModelCallStepsAgainstTheBudget();
             // Initial value for the pre-loop exception paths; the for-header re-derives it every iteration.
             $agentRun->invocationStepLimit = $this->buildTurnBudget($conversation)->deriveInvocationStepLimit($agentRun->stepsConsumedBeforeInvocation, $runToken !== null);
             // What the loop carries from one step to the next: the owed tool-less answer step, the one-time prose-stall
@@ -2185,6 +2204,9 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             if ($runToken !== null && !$aIConversationRunClaimsService->heartbeat($conversation, $runToken)) {
                 throw new AgentRunClaimLostException('Run-claim lost at step boundary (heartbeat) — another worker owns this conversation.');
             }
+            // the step flag "a tool call of this step started a background job" belongs to one step: the step's end
+            // ({@see appendTurn()}) reads it, the next step head forgets it
+            $conversation->clearBackgroundJobStartedInThisStep();
 
             // Cost cap: the turn's Σ (own steps + settled children's slice costs, estimate fallback for
             // cost-less providers) is re-derived each step boundary; a breach is a GRACEFUL terminal, never silent.
@@ -2202,13 +2224,22 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // A work signal that arrived while this turn ran is handed to
             // the model NOW, before its next call — its injection dispatched no resume.
             $aIConversationTurnSignalsService->appendSignalsThatArrivedDuringTheTurn($agentRun, $conversation, $transientMessageIds, $consoleStream, $emitRealtimeSignal);
-            // Whether a sub-agent still runs, read ONCE per loop and only on a turn sub-agent
-            // notifications opened — the offer of `wait_for_sub_agents` reads it at every step of this loop. Read after
-            // the first step's hand-over: a run end that landed during the last model call of the
-            // previous run opens this turn only through the replay row the hand-over writes.
+            // The full result of a tool call the turn detached from follows its notification, once the notification is
+            // a row the model reads: in a running turn after the hand-over above, in a woken turn at its first step.
+            // A conversation without jobs reads nothing more than its job history.
+            if (!$conversation->isDelegation() && $conversation->hasBackgroundJobHistory()) {
+                /** @var AgentToolCallBackgroundJobsService $agentToolCallBackgroundJobsService */
+                $agentToolCallBackgroundJobsService = DDDService::instance()->getService(AgentToolCallBackgroundJobsService::class);
+                $agentToolCallBackgroundJobsService->appendResultRowsOfReadJobEnds($agentRun, $this, $conversation, $transientMessageIds, $modelNameOverride, $consoleStream, $emitRealtimeSignal, $asyncDelegations);
+            }
+            // Whether work whose end wakes the conversation still runs (a sub-agent run, an unreported background job),
+            // read at the loop start and again after a step that started such work ({@see appendTurn()}) — the offer of
+            // `wait_for_sub_agents` reads it at every step of this loop, together with "a turn opened by ends of
+            // background work only". Read after the first step's hand-over: an end that landed during the last model
+            // call of the previous run opens this turn only through the replay row the hand-over writes.
             if ($agentRun->invocationStep === 0) {
-                $agentRun->hasUnfinishedSubAgentRunAtLoopStart = $allowThreads
-                    && $aIConversationRunClaimsService->hasUnfinishedSubAgentRunOnANotificationTurn($conversation);
+                $agentRun->hasUnfinishedWorkThatWakes = $allowThreads
+                    && $this->wakingWorkService()->hasUnfinishedWorkThatWakesWithoutThrowing($conversation);
             }
             // Supervisor: a steer the tandem decided on a STEP
             // beat of THIS turn is materialized here, under the claim, before the next model call — the running loop
@@ -2721,7 +2752,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // The turn ended on its ERROR and report: the run ends still waiting are read where they stand.
             // Only here, after both rows are persisted — a write that failed above is released OWED and re-driven with
             // its run ends still waiting; the rethrown budget exception ends the run FAILED and is never re-driven.
-            $aIConversationMessagesService->markWaitingSubAgentRunEndNotificationsReadAtTerminalTurnEnd($conversation);
+            $aIConversationMessagesService->markWaitingBackgroundWorkEndsReadAtTerminalTurnEnd($conversation);
             throw $aiBudgetExceededException;
         } catch (AIScopeNotEligibleException $scopeNotEligibleException) {
             // The space or account stopped permitting automated work while the turn ran: the STRUCTURED stop is
@@ -2751,7 +2782,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             runToken: $runToken,
             stepAtLoopExit: $agentRun->invocationStep,
             invocationStepLimit: $agentRun->invocationStepLimit,
-            stepsConsumedInTurn: $conversation->messages->buildCurrentTurn()->countModelCallSteps(),
+            stepsConsumedInTurn: $conversation->messages->buildCurrentTurn()->countModelCallStepsAgainstTheBudget(),
             // Re-derived — a plan created DURING this invocation raised the turn budget, so a batch-exhausted
             // invocation with plan-raised headroom YIELDS into the chunk chain instead of hitting the terminal.
             totalMaxStepsPerTurn: $this->buildTurnBudget($conversation)->totalMaxSteps
@@ -2813,7 +2844,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // The turn ended on its ERROR and report (a yielded continuation never reaches here): the run ends still
             // waiting are read where they stand, after both rows are persisted — a write that failed above
             // is released OWED and re-driven with its run ends still waiting.
-            $aIConversationMessagesService->markWaitingSubAgentRunEndNotificationsReadAtTerminalTurnEnd($conversation);
+            $aIConversationMessagesService->markWaitingBackgroundWorkEndsReadAtTerminalTurnEnd($conversation);
         }
 
         $agentReply = new AgentReply();
@@ -3151,6 +3182,22 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         // The sub-agents this step ran inline (sync) ended already — their notifications follow the
         // step's call rows (never between a call and its result), and the next model call of this turn reads them.
         $aIConversationDelegationNotificationsService->appendNotificationsOfRunsEndedInThisStep($agentRun, $conversation, $transientMessageIds, $consoleStream, $emitRealtimeSignal);
+        // The synchronous drive (console, eval) has no worker that observes a background job: a root that started one
+        // waits here, at the end of the step, until each unreported job ended, and its notification is a row of this
+        // turn that the next model call reads. An inline sub-agent never waits: its job belongs to the root and is
+        // awaited at the end of the root's step. A conversation without jobs reads nothing more than its job history
+        // ({@see AIConversation::hasBackgroundJobHistory()}: false without an id; a "yes" is kept, a "no" is read again after every step, so a job a sub-agent or a forked call started is seen).
+        if (!$asyncDelegations && !$conversation->isDelegation() && $conversation->hasBackgroundJobHistory()) {
+            /** @var AgentBackgroundJobNotificationsService $agentBackgroundJobNotificationsService */
+            $agentBackgroundJobNotificationsService = DDDService::instance()->getService(AgentBackgroundJobNotificationsService::class);
+            $agentBackgroundJobNotificationsService->appendNotificationsOfJobsEndedInSynchronousStep($agentRun, $conversation, $transientMessageIds, $consoleStream, $emitRealtimeSignal);
+        }
+        // The offer of `wait_for_sub_agents` reads whether waking work runs: re-read after a step that started some (a
+        // `delegate` call, a background job this process noted, or a forked tool call — a job a child process started
+        // never reaches this process's step flag)
+        if ($this->stepStartedWorkThatWakes($conversation, $toolCalls, $agentToolCallFork !== null)) {
+            $agentRun->hasUnfinishedWorkThatWakes = $allowThreads && $this->wakingWorkService()->hasUnfinishedWorkThatWakesWithoutThrowing($conversation);
+        }
         // The step is over — every call ran (inline and forked): the PURPOSE may now declare background warm-ups that
         // see the whole batch of writes (e.g. a read that is possible once a step stored what it reads).
         $agentCompletedToolCallFollowUpsService->startBackgroundSubAgents($agentRun, $this, $conversation, $aIConversationPurposeBackgroundWorkService->buildPurposeWarmSubAgentRequestsAfterStep(
@@ -3162,6 +3209,37 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
 
         $agentTurnOutcome = AgentTurnOutcome::toolCallsIssued($repeatedToolCallAbort, $awaitingDelegates, $forceToolLessAnswerStep);
         return $endsTurnWithoutText ? $agentTurnOutcome->withTurnEndWithoutText() : $agentTurnOutcome;
+    }
+
+    /**
+     * Whether the step that just ran started work whose end wakes the conversation: a `delegate` call, a background job
+     * a tool call of this process started ({@see AIConversation::hasStartedBackgroundJobInThisStep()}), or a forked
+     * tool call (its child process may have started a job without this process's step flag knowing).
+     *
+     * @param AIConversation $conversation
+     * @param ToolCalls $toolCallsOfTheStep
+     * @param bool $stepForkedToolCalls
+     * @return bool
+     */
+    protected function stepStartedWorkThatWakes(AIConversation $conversation, ToolCalls $toolCallsOfTheStep, bool $stepForkedToolCalls): bool
+    {
+        if ($conversation->hasStartedBackgroundJobInThisStep() || $stepForkedToolCalls) {
+            return true;
+        }
+        foreach ($toolCallsOfTheStep as $toolCallOfTheStep) {
+            if (($toolCallOfTheStep->name ?? null) === DelegateTool::NAME) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The shared question "does work whose end wakes the conversation still run" — resolved inline (DI rule). */
+    protected function wakingWorkService(): AgentWakingWorkService
+    {
+        /** @var AgentWakingWorkService $agentWakingWorkService */
+        $agentWakingWorkService = DDDService::instance()->getService(AgentWakingWorkService::class);
+        return $agentWakingWorkService;
     }
 
     /**

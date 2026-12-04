@@ -22,6 +22,8 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolImageBudget;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolParallelSafe;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolExecutionTimeout;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolRunsAsBackgroundJob;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolRequiresOwnerConfirmation;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
@@ -490,6 +492,8 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolParallelSafe('reads of the drive store and a text extraction')]
+    #[MCPToolRunsAsBackgroundJob('reads the drive store and extracts text; writes no conversation row, reads no turn state', limitSeconds: 900)]
+    #[MCPToolExecutionTimeout(300, 'one drive read and the text extraction of a large document (OCR of a scan), in the turn; as a background job 900 s')]
     #[MCPToolReturnsUntrustedContent('the text of a document someone uploaded')]
     #[MCPToolSummary('Reads the text of a drive document (PDF, Word, Excel, PowerPoint, OpenDocument, text) page by page; names the next page.')]
     public function readDocument(
@@ -519,6 +523,8 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolParallelSafe('reads of the drive stores and text extractions')]
+    #[MCPToolRunsAsBackgroundJob('reads the drive stores and extracts texts; writes no conversation row, reads no turn state', limitSeconds: 900)]
+    #[MCPToolExecutionTimeout(300, 'the drive reads and text extractions of up to the per-call maximum of documents, in the turn; as a background job 900 s')]
     #[MCPToolReturnsUntrustedContent('the texts of documents someone uploaded')]
     #[MCPToolSummary('Reads the text of several drive documents in one call (e.g. every invoice of a connected drive folder); a file that fails gets its own line.')]
     public function readDocuments(

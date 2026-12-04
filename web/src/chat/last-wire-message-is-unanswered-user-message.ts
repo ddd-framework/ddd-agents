@@ -9,6 +9,11 @@ const PLATFORM_WIDGET_EMITTED_SIGNAL_SOURCE = "PLATFORM_WIDGET_EMITTED";
 /** The frontend's render report of a message's widgets — context for the next turn, never owed work. */
 const FRONTEND_WIDGET_RENDER_REPORT_SIGNAL_SOURCE = "FRONTEND_WIDGET_RENDER_REPORT";
 /**
+ * The marker of the final text of a turn the owner stopped — it sits on an assistant TEXT row, never on a SIGNAL row,
+ * and owes no work; listed because the backend registry answers `owesWork() === false` for it (the parity fixture).
+ */
+const TURN_STOPPED_BY_OWNER_SIGNAL_SOURCE = "TURN_STOPPED_BY_OWNER";
+/**
  * The SIGNAL rows that owe no work — the backend's `owesWork() === false` on a SIGNAL row, pinned by
  * `signal-source-parity.json` (`_signal-source-parity.spec.ts`).
  */
@@ -17,6 +22,7 @@ export const SIGNAL_SOURCES_THAT_OWE_NO_WORK: readonly string[] = [
   REPEATED_TEXT_SUPPRESSED_SIGNAL_SOURCE,
   PLATFORM_WIDGET_EMITTED_SIGNAL_SOURCE,
   FRONTEND_WIDGET_RENDER_REPORT_SIGNAL_SOURCE,
+  TURN_STOPPED_BY_OWNER_SIGNAL_SOURCE,
 ];
 
 /**

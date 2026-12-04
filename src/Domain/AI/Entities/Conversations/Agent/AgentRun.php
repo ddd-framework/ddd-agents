@@ -88,10 +88,11 @@ class AgentRun
     public int $invocationStepLimit = 0;
 
     /**
-     * Whether a sub-agent of the conversation had an unfinished run when this run's loop started —
-     * read once per loop, only on a turn sub-agent notifications opened; the offer of `wait_for_sub_agents` reads it.
+     * Whether work whose end wakes the conversation still runs (an unfinished sub-agent run or an unreported background
+     * job): read at the loop's first step and again after a step that started such work; the offer of
+     * `wait_for_sub_agents` reads it.
      */
-    public bool $hasUnfinishedSubAgentRunAtLoopStart = false;
+    public bool $hasUnfinishedWorkThatWakes = false;
 
     /**
      * How this run's model calls talk to the model: resolved and validated once at the loop start;

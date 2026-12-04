@@ -36,9 +36,11 @@ registers its cron line. Every row that names no package command is a duty of th
 | Fire due schedules | a package command (`AgentFireDueSchedulesCommand`, `app:agent:fire-due-schedules`); the host adds its cron line | mandatory for unattended runs | section 1 + cron line |
 | Sweep schedule state | a package command (`AgentCloseSchedulesForInactiveAgentSpacesCommand`, `app:agent:close-schedules-for-inactive-agent-spaces`); the host adds its cron line | mandatory for unattended runs | section 2 + cron line |
 | Deliver owed reports and resume owed turns | a package command (`AgentDeliverOwedReportsAndResumeOwedTurnsCommand`, `app:agent:deliver-owed-reports-and-resume-owed-turns`); the host adds its cron line | mandatory | section 3 + cron line |
-| Reap runs whose worker died, time out sub-agent groups past their deadline, wake parents of settled groups, settle purposed conversations closed without an owner turn, re-send lost run-end notifications of parents that run no further turn (report delivery of a crashed run depends on it) | a package command (`AgentReapStuckConversationsCommand`, `app:agent:reap`); the host adds its cron line | mandatory | section 4 + cron line |
+| Reap runs whose worker died, time out sub-agent groups past their deadline, wake parents of settled groups, settle purposed conversations closed without an owner turn, re-send lost run-end notifications of parents that run no further turn (report delivery of a crashed run depends on it), and the background pass: overdue job checks, `tool.call` outcomes left lying, jobs past their deadline, lost job reports | a package command (`AgentReapStuckConversationsCommand`, `app:agent:reap`); the host adds its cron line | mandatory | section 4 + cron line |
 | Mark and reduce finalized conversations | two package commands (`AgentMarkFinalizedConversationsCommand`, `app:agent:mark-finalized-conversations`; `AgentCompactFinalizedConversationsCommand`, `app:agent:compact-finalized-conversations`); the host adds their cron lines | mandatory | section 5 + cron lines |
-| Workers: six transports, nine message classes, retry policies, a stop grace that lets a turn finish, resetters for the host's process state | constants and handlers exist, the host configures | mandatory | transport block template |
+| Workers: eight transports, twelve message classes, retry policies, a stop grace that lets a turn finish, resetters for the host's process state | constants and handlers exist, the host configures | mandatory | transport block template |
+| Background jobs (the agent works on past its turn: `wake_me`, a detached sandbox command, a module's provider) | the tables `AgentBackgroundJobs` and `AgentBackgroundToolCalls`, the transport `ai_background_jobs` (`AgentBackgroundJobCheckMessage`, four delay queues 2/5/10/30 s, `max_retries: 0`), the reaper's pass and the owner's stop route (`AgentConversationBackgroundJobsTrait`) exist; the host creates the tables, adds the transport, its routing line and a consumer, mounts the trait on its chat controller, and registers a provider per kind of its own work (`AgentBackgroundJobProviderInterface`) | mandatory: the activity read and the trace read the job table; without the transport a check runs in the dispatching process and its delay is lost | `ddd-module-agents-autonomy-specialist` (background-jobs reference), [transports-and-workers.md](transports-and-workers.md) |
+| Background tool calls (`MCPToolRunsAsBackgroundJob`, kind `tool.call`) | the transport `ai_tool_call_jobs`, the message `AgentToolCallBackgroundJobMessage`, the table `AgentBackgroundToolCalls` and the reaper's pass (outcomes left lying) exist; the host adds the transport (`retry_strategy: { max_retries: 1, delay: 1000 }`: the one retry carries the redelivery after a dead worker past Symfony's rejection of AMQP redeliveries) and its routing line, a consumer with `min: 1` and `busySilentSeconds` above the longest tool limit, and the table (DDL of the release) | mandatory once a bound tool declares the attribute (the package's `readDocument`, `readDocuments`, `extractInformationFromWebPagesWithFastLLM`); without the routing the message runs in the turn's process and the turn waits for the whole call | [transports-and-workers.md](transports-and-workers.md), tools skill references/time-limits-and-parallel-calls.md |
 | The usage envelope middleware for consumed messages | no package ships one | mandatory for a host that gates budgets or attributes usage | middleware template |
 | The overhead-costs middleware | no package ships one; with ddd-ai's defaults there is nothing to book | needed only together with a host cost recorder | middleware template |
 | The Redis cache group | the base system prompt cache reads and writes only the Redis group | mandatory for the cache to be shared: without it the group falls back to each process's APCu, so a bump or warm-up in the web process never reaches the turn workers and a worker reads a stale prompt for up to an hour | [installation.md](installation.md) |
@@ -188,6 +190,14 @@ claims and release: `ddd-module-agents-loop-specialist`; sub-agent groups and th
 `ddd-module-agents-autonomy-specialist`; which purposes settle without an owner turn:
 `ddd-module-agents-skills-and-purposes-specialist`.
 
+After the lost run-end notifications it runs the background pass, each part catching its own failure and at most 200
+rows per part: `AgentBackgroundJobsService::redispatchOverdueChecks()` (a check message that was lost),
+`AgentToolCallBackgroundJobsService::detachOutcomesLeftLying()` (a `tool.call` outcome a dead turn or worker left),
+`AgentBackgroundJobsService::endJobsPastDeadline()` (self-reporting jobs past their deadline end TIMED_OUT, a kind no
+provider knows ends LOST) and `AgentBackgroundJobNotificationsService::notifyUnreportedJobEnds()` (a report whose
+writer died). Without it a job whose check or worker died stays RUNNING and its conversation keeps showing work.
+Details: `ddd-module-agents-autonomy-specialist`, background-jobs reference.
+
 Its last pass sweeps the steps that wait for the owner's click (`AgentStepConfirmationsService::sweepSteps()`): open
 steps past their expiry become EXPIRED, runs of a step that stopped without an outcome become FAILED (section 11).
 
@@ -208,7 +218,7 @@ completion compaction: `ddd-module-agents-context-specialist`.
 
 ## 6. Workers
 
-The six transports, the routing, the stop grace, the resetters and the two middlewares (what each one changes, and when
+The eight transports, the routing, the stop grace, the resetters and the two middlewares (what each one changes, and when
 it is needed):
 [transports-and-workers.md](transports-and-workers.md), templates `templates/messenger.yaml`, `templates/AgentUsageEnvelopeMiddleware.php`,
 `templates/AgentConversationOverheadCostsMiddleware.php`.
@@ -279,6 +289,15 @@ assistant text that says so, and the owner's next message starts a turn. A **can
 | Returns | true when this call cancelled the run. It cancels a queued, running or delegating run, and an idle one whose latest turn is not over; it leaves a finished run alone. The sub-agent runs of the tree are cancelled with it, one change signal is published, and the conversation is closed for further input |
 | Without it | nothing stops a run before it ends on its own |
 
+| | |
+|---|---|
+| Calls | `AgentBackgroundJobsService::stopJobByOwner()` with the root conversation and one of its jobs |
+| When | the route `POST /{aiConversationId}/backgroundJobs/{agentBackgroundJobId}/stop` of `AgentConversationBackgroundJobsTrait` (the Stop of a job line in the chat); the host mounts the trait on its chat controller beside the reads and writes |
+| Account | the owner: the trait's `authorizeConversationAccess()` and the visibility of the conversation; a job of another conversation answers 404 |
+| Returns | `isStopped` and the job's state: a running, unreported job ends CANCELLED, its work is cancelled and a notification that does not wake the agent is written (`BACKGROUND_JOB_ENDED_WITHOUT_RESUME`); a job that had ended answers `isStopped` false |
+| Without it | the job lines of the chat have no Stop; the owner's stop of the turn still stops every job |
+
+Both the turn stop and the cancel also end the root's unreported background jobs, without a notification.
 The run states, the claim both take away and what each writes: `ddd-module-agents-loop-specialist` ›
 references/run-claims-release-and-recovery.md, section 9.
 

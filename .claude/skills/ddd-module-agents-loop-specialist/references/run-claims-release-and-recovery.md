@@ -29,9 +29,18 @@ literal list.
 
 **IDLE does not mean the agent is done.** `AIConversationRunClaimsService::isTurnStillUnderwayWhileIdle()` answers, for
 an IDLE row, whether its latest turn is still underway — three indexed reads: the owed-turn marker `agentTurnOwedAt` is
-set (a yield hand-over or a failed turn under the cap); a sub-agent whose end resumes the conversation is unfinished;
-or a sub-agent run-end notification still waits for the conversation's turn. A reader that reports progress (a task
-projection, a revival of a lost kickoff, the cancel guard) asks it instead of reading IDLE as finished.
+set (a yield hand-over or a failed turn under the cap); work whose end wakes the conversation still runs (the shared
+question `AgentWakingWorkService::hasUnfinishedWorkThatWakes()`: an unfinished sub-agent run that resumes it, or an
+unreported background job with `delivery = RESUME` of a root); or a resuming end of background work still waits for
+the conversation's turn (the signal sources of role `ConversationSignalBackgroundWorkEndRole::RESUMES`, sub-agent run
+ends and job ends alike). A reader that reports progress (a task projection, a revival of a lost kickoff, the cancel
+guard) asks it instead of reading IDLE as finished.
+
+**The shared question.** Every place that used to ask "is a sub-agent still running" asks `AgentWakingWorkService`
+(autonomy skill, background-jobs reference): the release after an answered turn, the idle check above, the short
+wait before the first model call of a turn opened by ends alone, the offer of `wait_for_sub_agents`
+(`AgentRun::$hasUnfinishedWorkThatWakes`), the status report, the purpose close, the idle finalize, the owed-report
+pass and the scheduled-run booking. A child conversation asks only for its own sub-agents (jobs belong to roots).
 
 ## 2. The claim
 
@@ -93,7 +102,8 @@ delegation child's terminal owns the release (`finishesIntoDelegationBatch`).
 |---|---|---|
 | `afterAnswered()` | a root turn answered | IDLE, attempts 0, turn end ANSWERED; owner input that arrived mid-turn re-fires, else the probe runs before the publish; the follow-ups run only when nothing re-fired |
 | `afterTurnWithoutRealProgress()` | inbound owed, only loop steering appended | +1; under the cap IDLE, re-fire; over it the give-up reply (`STALL_GIVE_UP_REPLY` path), IDLE 0 |
-| `afterNoWork()` | nothing owed at the first derive | IDLE; re-fire if work arrived after the reload, else the turn-end event late + probe |
+| `afterAnsweredWhileBackgroundWorkRuns()` | a root turn answered while work whose end wakes it still runs (a background job, a sub-agent) | everything `afterAnswered()` does (IDLE, attempts 0, ANSWERED, re-fire or probe, follow-ups) except the status: `realtimeStatus` stays `running` until the turn the last end opens answers, or a stop. The purpose close is held at its one place, not here. The branch "without real progress" still wins |
+| `afterNoWork()` | nothing owed at the first derive | IDLE; re-fire if work arrived after the reload, else the turn-end event late + probe; its fourth parameter (`$hasUnfinishedWorkThatWakes`) keeps the status `running` while waking work runs |
 | `afterDelegationsStarted()` | async sub-agent work that resumes the parent is unfinished | IDLE 0, status running, probe, promote |
 | `afterWaitingForSubAgents()` | the turn ended with `wait_for_sub_agents` | IDLE 0, status running; owner input re-fires; probe; promote |
 | `afterChildYield()` | a child's tail still owes a turn | IDLE 0, re-fire |
@@ -196,6 +206,14 @@ so they revive and expire evaluation runs too.
   `reportOwedAt` stamped so the owed-report pass delivers the report late. Late delivery for a crashed worker therefore
   depends on this sweep.
 - The delegation sweeps (deadlines, lost notifications) and the purposed settle: `ddd-module-agents-autonomy-specialist`.
+- The background pass (`AgentReapStuckConversationsCommand`, after the lost sub-agent run ends, before the step
+  confirmations): overdue checks redispatched (`AgentBackgroundJobsService::redispatchOverdueChecks()`), `tool.call`
+  outcomes a dead turn or worker left (`AgentToolCallBackgroundJobsService::detachOutcomesLeftLying()`), self-reporting
+  jobs past their deadline (`endJobsPastDeadline()`), lost reports written
+  (`AgentBackgroundJobNotificationsService::notifyUnreportedJobEnds()`). Each part catches its own failure. Details:
+  autonomy skill, background-jobs reference, "The reaper".
+- The turn head of a root delivers its lost job reports itself (`deliverLostNotificationsOfRoot()`), next to the
+  re-send of lost sub-agent run ends.
 
 **Owed reports.** `findConversationIdsOwingReports()` → `deliverOwedReportLate()` (claims the delivery atomically);
 on failure `AIConversationOwnerReportDeliveryService::deferOwedReport()`.
@@ -240,6 +258,10 @@ transaction that locks the conversation row first:
 - The write is `runState` CANCELLED, `runToken` and `agentTurnOwedAt` NULL. Each unfinished sub-agent run ends CANCELLED
   with `DelegationSubAgentRun::FAILURE_REASON_CANCELLED_BY_OWNER`, stamped reported, and its deadline row is ended, so
   the reaper never times it out into the parent; the child rows go CANCELLED in the same transaction.
+- In the same transaction the root's unreported background jobs are stamped ended and reported
+  (`AgentBackgroundJobsService::stampJobsOfStoppedConversationEndedAndReported()` with `REPORT_KIND_RUN_CANCEL`: RUNNING
+  ones CANCELLED, a job that just ended keeps its state); after the commit `cancelWorkOfJobsAfterCommit()` asks each
+  provider to cancel its work. No notification follows.
 - After the commit ONE change signal with `AIConversationRealtimeSignalService::STATUS_CANCELLED` goes out.
 - CANCELLED is closed: no claim takes the row, a new owner message is refused, and a run-end notification that still
   reaches the parent neither ticks it running nor resumes it. The worker that still runs the turn loses at its next
@@ -255,6 +277,7 @@ never stopped on its own (the conversation that started it is).
 | The transcript | ends on ONE assistant text that says the turn was stopped, marked with `AIConversationMessage::SIGNAL_SOURCE_TURN_STOPPED_BY_OWNER`; tool calls without an outcome end CANCELLED with `STOPPED_TOOL_CALL_RESULT`; signals that waited for the running turn are marked read | unchanged |
 | Markers of owed work | `agentTurnOwedAt` cleared, `resumeAttempts` 0, the heartbeat set to now, an open report obligation closed — no recovery pass selects the row | `agentTurnOwedAt` cleared |
 | Sub-agents of the tree | cancelled as below, and every group that would still resume the conversation counts as ended and read | cancelled with `FAILURE_REASON_CANCELLED_BY_OWNER` |
+| Background jobs of the root | stamped ended and reported with `REPORT_KIND_TURN_STOP` in the stop's transaction, their work cancelled after the commit, no notification; a resting conversation whose job still runs is stoppable (the idle check above) | the same with `REPORT_KIND_RUN_CANCEL` |
 | Turn event | a turn end with `AIConversationTurnEvent::OUTCOME_STOPPED_BY_OWNER` (no error outcome) | none |
 | The run of a schedule | `AIConversationSchedulesService::recordRunStoppedByOwnerOfConversation()`: no failure, no success, a one-time schedule closes; the run history shows the stop as the run's outcome | none |
 | Change signal | one, `AIConversationRealtimeSignalService::STATUS_IDLE` | one, `STATUS_CANCELLED` |

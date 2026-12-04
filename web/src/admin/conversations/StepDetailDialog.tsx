@@ -8,11 +8,14 @@ import { LoadedSkillsDisclosure } from "../../chat/trace/LoadedSkillsDisclosure"
 import { TerminalBlock } from "../../chat/trace/TerminalBlock";
 import { readTaskPlanCountsOfStep } from "../../chat/trace/task-plan-counts";
 import { ToolStepDetail } from "../../chat/trace/ToolStepDetail";
+import { describeTraceDetachedCallLine, describeTraceSignal, describeTraceSignalText } from "../../chat/trace/trace-labels";
 import { createTraceFormat, describeTraceModelName, readTraceMoment, readTraceStepState } from "../../chat/trace/trace-format";
+import { UntrustedContentText } from "../../chat/trace/UntrustedContentText";
 import { CodeBlock } from "../blocks/CodeBlock";
 import { DetailModal } from "../blocks/DetailModal";
 import { ContextCompositionPanel } from "../context/ContextCompositionPanel";
 import type { AgentInspectStep } from "./agent-inspect-types";
+import { AGENT_BACKGROUND_JOB_STATE, AGENT_BACKGROUND_JOB_STATE_CONTEXT, BackgroundJobReportValue } from "./BackgroundJobsPanel";
 import { ChildConversationTrace, CompactionNodeLine, InspectStepExtras } from "./ConversationTurns";
 import { formatAgentInspectCount } from "./inspect-format";
 import { AgentTraceFrame } from "./inspect-parts";
@@ -208,6 +211,9 @@ const ToolCallDetail = ({ step }: { step: AgentInspectStep }) => {
   const format = useMemo(() => createTraceFormat(locale), [locale]);
   const skillLoad = step.skillLoad;
   const skillEntries = skillLoad?.skills ?? [];
+  // a call whose work still runs in the background: its narrated line reads as done (as in the trace's row)
+  const stepLine =
+    (step.kind === "TOOL_CALL" ? describeTraceDetachedCallLine(step.backgroundJob, step.terminal != null, (text, replacements) => t(text, { replacements })) : null) ?? step.line;
   const planItems = step.taskPlanItems ?? [];
   return (
     <>
@@ -228,7 +234,7 @@ const ToolCallDetail = ({ step }: { step: AgentInspectStep }) => {
           [t("Not loaded", { context: "agent-step-fact" }), skillLoad?.notLoadedCount != null && skillLoad.notLoadedCount > 0 ? skillLoad.notLoadedCount : null],
         ]}
       />
-      {step.line && step.line !== step.toolName ? <p className="text-sm text-muted-foreground">{step.line}</p> : null}
+      {stepLine && stepLine !== step.toolName ? <p className="text-sm text-muted-foreground">{stepLine}</p> : null}
       {skillEntries.length > 0 ? (
         <DetailSection title={t("Skills of this load")}>
           <ul className="flex flex-col gap-1 text-xs" data-slot="agent-step-skill-load">
@@ -263,6 +269,7 @@ const ToolCallDetail = ({ step }: { step: AgentInspectStep }) => {
           </ol>
         </DetailSection>
       ) : null}
+      <BackgroundJobDetail step={step} />
       {step.terminal ? <TerminalBlock {...step.terminal} /> : null}
       {step.fileChanges.map((fileChange, index) => (
         <FileEditBlock key={`${fileChange.id ?? index}:${fileChange.path}`} fileChange={fileChange} describeMount={describeMount} onLoadFullDiff={loadFullDiff} onOpenInViewer={host.openFileInViewer} />
@@ -277,6 +284,55 @@ const ToolCallDetail = ({ step }: { step: AgentInspectStep }) => {
         formatCost={formatCost}
       />
     </>
+  );
+};
+
+/** The background job a tool call started: its number, state, times, checks and how its end was reported. */
+const BackgroundJobDetail = ({ step }: { step: AgentInspectStep }) => {
+  const { t } = useTranslate();
+  const { locale } = useAgentInspectScope();
+  const formatMoment = useMemo(() => {
+    const format = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "medium" });
+    return (value: string | null | undefined): string | null => {
+      const moment = readTraceMoment(value);
+      return moment === null ? null : format.format(moment);
+    };
+  }, [locale]);
+  const backgroundJob = step.backgroundJob;
+  if (!backgroundJob) return null;
+  const state = backgroundJob.state;
+  const stateEntry = state !== null && Object.hasOwn(AGENT_BACKGROUND_JOB_STATE, state) ? AGENT_BACKGROUND_JOB_STATE[state as keyof typeof AGENT_BACKGROUND_JOB_STATE] : null;
+  return (
+    <DetailSection title={t("Background job #%number%", { context: "agent-step-section", replacements: { number: backgroundJob.id } })}>
+      <FactList
+        facts={[
+          [t("Job", { context: "agent-step-fact" }), backgroundJob.label || null],
+          [t("Kind", { context: "agent-step-fact" }), backgroundJob.kind ? <span className="font-mono text-xs">{backgroundJob.kind}</span> : null],
+          [
+            t("Status", { context: "agent-step-fact" }),
+            stateEntry !== null ? (
+              <StatusBadge tone={stateEntry.tone} label={t(stateEntry.label, { context: AGENT_BACKGROUND_JOB_STATE_CONTEXT })} />
+            ) : (
+              state
+            ),
+          ],
+          [
+            t("Live status", { context: "agent-step-fact" }),
+            state === "RUNNING" && backgroundJob.liveStatus === "WAITING_FOR_HOST" ? <StatusBadge tone="warning" label={t("Waits for the host", { context: "agent-background-jobs" })} /> : null,
+          ],
+          [t("Started", { context: "agent-step-fact" }), formatMoment(backgroundJob.startedAt)],
+          [t("Due", { context: "agent-step-fact" }), formatMoment(backgroundJob.dueAt)],
+          [t("Deadline", { context: "agent-step-fact" }), formatMoment(backgroundJob.deadlineAt)],
+          [t("Checks", { context: "agent-step-fact" }), backgroundJob.checkCount > 0 ? formatUiNumber(backgroundJob.checkCount) : null],
+          [t("Last check", { context: "agent-step-fact" }), formatMoment(backgroundJob.lastCheckedAt)],
+          [t("Ended", { context: "agent-step-fact" }), formatMoment(backgroundJob.endedAt)],
+          [
+            t("How it ended", { context: "agent-step-fact" }),
+            backgroundJob.reportKind ? <BackgroundJobReportValue reportKind={backgroundJob.reportKind} reportedAt={formatMoment(backgroundJob.reportedAt)} /> : null,
+          ],
+        ]}
+      />
+    </DetailSection>
   );
 };
 
@@ -337,11 +393,18 @@ const SubAgentDetail = ({ step }: { step: AgentInspectStep }) => {
 const PlainStepDetail = ({ step }: { step: AgentInspectStep }) => {
   const { t } = useTranslate();
   const signalText = step.signal?.text ?? step.signalText;
+  const signalSource = step.signal?.source ?? step.signalSource;
+  const translateLabel = (text: string, replacements?: Record<string, string | number>) => t(text, { replacements });
+  // the note in the reader's words where the package knows its form (a job's end, a sub-agent's end, the owner's messages)
+  const signalNote = step.kind === "SIGNAL" ? describeTraceSignalText(signalText, translateLabel) : null;
   return (
     <>
       <FactList
         facts={[
-          [t("Source", { context: "agent-step-fact" }), step.signal?.source ?? step.signalSource],
+          [
+            t("Source", { context: "agent-step-fact" }),
+            signalSource ? <span title={signalSource}>{describeTraceSignal(null, signalSource, null, translateLabel) ?? signalSource}</span> : null,
+          ],
           [t("Signal kind", { context: "agent-step-fact" }), step.signal?.kind],
           [t("Widget", { context: "agent-step-fact" }), step.widget?.type],
           [t("Written by", { context: "agent-step-fact" }), step.widget?.emittedBy],
@@ -350,6 +413,7 @@ const PlainStepDetail = ({ step }: { step: AgentInspectStep }) => {
           [t("Turn went on", { context: "agent-step-fact" }), step.kind === "ERROR" && step.wasRetried ? t("yes, with another model call") : null],
         ]}
       />
+      {signalNote ? <p className="text-sm text-muted-foreground" data-testid="agent-step-signal-note">{signalNote}</p> : null}
       {step.widget?.summary ? <p className="text-sm text-muted-foreground">{step.widget.summary}</p> : null}
       {step.widget && !step.widget.isValid ? <StatusCallout size="compact" tone="warning" title={t("not a readable widget")} /> : null}
       {signalText ? (
@@ -357,7 +421,9 @@ const PlainStepDetail = ({ step }: { step: AgentInspectStep }) => {
           title={t("Text of the signal")}
           aside={step.signal?.isTextCut ? <Tag size="sm">{t("shortened", { context: "agent-inspect" })}</Tag> : undefined}
         >
-          <p className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-muted px-3 py-2 text-xs leading-5">{signalText}</p>
+          <p className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-muted px-3 py-2 text-xs leading-5">
+            <UntrustedContentText text={signalText} />
+          </p>
         </DetailSection>
       ) : null}
       {step.compactionNode ? <CompactionNodeLine node={step.compactionNode} /> : null}
@@ -402,7 +468,9 @@ export const StepDetailDialog = ({ stepId, step, isLoading, canSwitchToDebug = f
             ? (step.subAgent?.label ?? null)
             : step.kind === "WIDGET"
               ? step.widgetType
-              : step.toolName;
+              : step.kind === "SIGNAL"
+                ? describeTraceSignal(step.signal?.tag ?? step.signal?.kind ?? null, step.signal?.source ?? step.signalSource, null, (text, replacements) => t(text, { replacements }))
+                : step.toolName;
   const state = step !== null ? readTraceStepState(step) : null;
   const startedAt = step !== null ? readTraceMoment(step.startedAt) : null;
   const facts = [

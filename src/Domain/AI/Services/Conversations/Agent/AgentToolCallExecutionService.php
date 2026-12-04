@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Conversations\Agent;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\ToolCalls\AgentBackgroundToolCallWriteGuard;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResult;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolGateOutcome;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolGatePass;
 use DDD\Domain\AI\Repo\DB\Conversations\RecordChanges\AgentToolCallRecordChangeCapture;
 use DDD\Domain\AI\Services\Eval\EvalOutboundRecipientsService;
 use DDD\Domain\AI\Services\AIUsageEnvelopesService;
@@ -39,19 +42,90 @@ class AgentToolCallExecutionService extends Service
         if ($refusalBeforeExecution !== null) {
             return $refusalBeforeExecution;
         }
+        $provenance = $this->buildProvenanceOfToolCall($toolCall, $conversation, $conversation->getNewestUserMessage());
+        return $this->runToolCallWithExecutionRecords($toolCall, $conversation, $provenance, $loadedPackages, null);
+    }
+
+    /**
+     * The gates of a call that runs as a background job (`tool.call`), in the turn: the call's own refusals before
+     * execution, then the executor's gates ({@see MCPToolExecutorService::passGatesOfToolCall()}) under the call's
+     * provenance. A refusal is taken onto the call as the inline call takes it; the outcome keeps the provenance for a
+     * body that runs in this process ({@see executeToolCallAfterGatesInTurn()}).
+     *
+     * @throws \DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException
+     */
+    public function passGatesOfToolCall(ToolCall $toolCall, AIConversation $conversation): MCPToolGateOutcome
+    {
+        $loadedPackages = $conversation->findLoadedPackages();
+        $refusalBeforeExecution = $toolCall->buildRefusalBeforeExecution($loadedPackages);
+        if ($refusalBeforeExecution !== null) {
+            return MCPToolGateOutcome::refused($refusalBeforeExecution);
+        }
+        $provenance = $this->buildProvenanceOfToolCall($toolCall, $conversation, $conversation->getNewestUserMessage());
+        $gateStartedAt = microtime(true);
+        $mCPToolGateOutcome = $this->findToolExecutor()->passGatesOfToolCall(
+            $toolCall->name ?? '',
+            $toolCall->buildExecutionArguments($conversation),
+            $loadedPackages,
+            $this->buildLogContextOfToolCall($toolCall, $conversation),
+            $provenance
+        );
+        if ($mCPToolGateOutcome->refusal !== null) {
+            $toolCall->durationSeconds = round(microtime(true) - $gateStartedAt, 3);
+            $toolCall->applyExecutionOutcome($mCPToolGateOutcome->refusal);
+            $toolCall->wasHeldForOwnerConsent = $provenance->isWriteHeldForOwnerConsent;
+            $toolCall->wasHeldForOwnerClick = $provenance->isWriteAwaitingOwnerClick;
+        }
+        return $mCPToolGateOutcome;
+    }
+
+    /**
+     * The body of a call whose gates passed in this turn and which stays in the turn (its pass holds the owner's consent
+     * the gate after an untrusted read reserved): the same execution records as an inline call, under the provenance
+     * the gates ran under.
+     */
+    public function executeToolCallAfterGatesInTurn(ToolCall $toolCall, AIConversation $conversation, MCPToolGateOutcome $mCPToolGateOutcome): ToolResult
+    {
+        $mCPToolGatePass = $mCPToolGateOutcome->gatePass;
+        if ($mCPToolGatePass === null) {
+            throw new \LogicException('A refused tool call has no body to run.');
+        }
+        $provenance = $mCPToolGateOutcome->getProvenance()
+            ?? $this->buildProvenanceOfToolCall($toolCall, $conversation, $conversation->getNewestUserMessage());
+        return $this->runToolCallWithExecutionRecords($toolCall, $conversation, $provenance, $conversation->findLoadedPackages(), $mCPToolGatePass);
+    }
+
+    /**
+     * The body of a call in the worker of its background job: the tools of the skills loaded on the call's anchor row
+     * and the provenance of the owner message the call answered — the call's own moment, never what the conversation
+     * holds later — then the execution records of an inline call around
+     * {@see MCPToolExecutorService::executeWithGatePass()}. The call's parent is its stored row.
+     */
+    public function executeToolCallWithGatePass(
+        ToolCall $toolCall,
+        AIConversation $conversation,
+        MCPToolGatePass $mCPToolGatePass,
+        AIConversationMessage $sourceUserMessage,
+        AIConversationMessage $loadedCapabilitiesMessage
+    ): ToolResult {
+        $loadedPackages = $conversation->findLoadedAISkills($loadedCapabilitiesMessage)->getPackages();
+        $provenance = $this->buildProvenanceOfToolCall($toolCall, $conversation, $sourceUserMessage);
+        return $this->runToolCallWithExecutionRecords($toolCall, $conversation, $provenance, $loadedPackages, $mCPToolGatePass, true);
+    }
+
+    /**
+     * Provenance of THIS tool call — the user message it traces back to + the assistant message that emitted it,
+     * injected server-side into any tool declaring an AgentToolCallProvenance param (the model never supplies it).
+     * It carries the conversation's space as an object (loaded here when it is not yet); none = the call works at
+     * account level. ONE read of the space's zone per tool call — a zone a call earlier in this batch changed is
+     * what THIS call parses and stamps with (no-op for a schedule-bound run).
+     */
+    protected function buildProvenanceOfToolCall(ToolCall $toolCall, AIConversation $conversation, ?AIConversationMessage $sourceUserMessage): AgentToolCallProvenance
+    {
         $parentMessage = $toolCall->getParent();
-        $parentMessageModelName = ($parentMessage instanceof AIConversationMessage && isset($parentMessage->aiModelName))
-            ? $parentMessage->aiModelName
-            : null;
-        // ONE read of the space's zone per tool call — a zone a call earlier in this batch changed is
-        // what THIS call parses and stamps with (no-op for a schedule-bound run).
         $conversation->refreshAgentSpaceTimezone();
-        // Provenance of THIS tool call — the user message it traces back to + the assistant message that emitted it,
-        // injected server-side into any tool declaring an AgentToolCallProvenance param (the model never supplies it).
-        // It carries the conversation's space as an object (loaded here when it is not yet); none = the call works at
-        // account level.
         $provenance = new AgentToolCallProvenance(
-            $conversation->getNewestUserMessage(),
+            $sourceUserMessage,
             $parentMessage instanceof AIConversationMessage ? $parentMessage : null,
             $conversation->id ?? null,
             $conversation->agentSpace ?? null,
@@ -63,6 +137,39 @@ class AgentToolCallExecutionService extends Service
         );
         $provenance->toolCallId = isset($toolCall->toolCallId) && $toolCall->toolCallId !== '' ? $toolCall->toolCallId : null;
         $provenance->workspaceKey = isset($conversation->runSettings) ? $conversation->runSettings->workspaceKey : null;
+        return $provenance;
+    }
+
+    /** @return array<string, mixed> The log context of the executor's failure log */
+    protected function buildLogContextOfToolCall(ToolCall $toolCall, AIConversation $conversation): array
+    {
+        $parentMessage = $toolCall->getParent();
+        return [
+            'conversationId' => $conversation->id ?? null,
+            'isDelegation' => $conversation->isDelegation(),
+            'model' => ($parentMessage instanceof AIConversationMessage && isset($parentMessage->aiModelName)) ? $parentMessage->aiModelName : null,
+        ];
+    }
+
+    /**
+     * The execution records of one call around its run — one path for the inline call and the body of a background
+     * job: the Argus request journal, the AI costs the tool books, the eval outbound scope, the record changes of a
+     * writing call, the owning subjects read before; after it the stored images, the outcome, the held flags and the
+     * worked subjects. Without a pass the executor runs the whole call ({@see MCPToolExecutorService::execute()}), with
+     * one only its body ({@see MCPToolExecutorService::executeWithGatePass()}). In the worker of a background job the
+     * body runs inside the conversation write guard ({@see AgentBackgroundToolCallWriteGuard}): the records around it
+     * (the worked subjects) are the platform's and stay outside.
+     *
+     * @param array<int, class-string> $loadedPackages
+     */
+    protected function runToolCallWithExecutionRecords(
+        ToolCall $toolCall,
+        AIConversation $conversation,
+        AgentToolCallProvenance $provenance,
+        array $loadedPackages,
+        ?MCPToolGatePass $mCPToolGatePass,
+        bool $guardsConversationWrites = false
+    ): ToolResult {
         $startedAt = microtime(true);
         // The Argus request journal runs ONLY for a conversation that stores request snapshots (debug/eval), and only
         // for the duration of this call — never globally.
@@ -91,11 +198,20 @@ class AgentToolCallExecutionService extends Service
         $aIConversationWorkedSubjectsService->readOwningSubjectsBeforeCall($toolCall, $provenance);
         $toolResult = null;
         try {
-            $toolResult = $this->findToolExecutor()->execute($toolCall->name ?? '', $toolCall->buildExecutionArguments($conversation), $loadedPackages, [
-                'conversationId' => $conversation->id ?? null,
-                'isDelegation' => $conversation->isDelegation(),
-                'model' => $parentMessageModelName,
-            ], $provenance);
+            if ($mCPToolGatePass === null) {
+                $toolResult = $this->findToolExecutor()->execute($toolCall->name ?? '', $toolCall->buildExecutionArguments($conversation), $loadedPackages, $this->buildLogContextOfToolCall($toolCall, $conversation), $provenance);
+            } else {
+                if ($guardsConversationWrites) {
+                    AgentBackgroundToolCallWriteGuard::open((string)($toolCall->name ?? ''));
+                }
+                try {
+                    $toolResult = $this->findToolExecutor()->executeWithGatePass($toolCall->name ?? '', $toolCall->arguments, $loadedPackages, $this->buildLogContextOfToolCall($toolCall, $conversation), $provenance, $mCPToolGatePass);
+                } finally {
+                    if ($guardsConversationWrites) {
+                        AgentBackgroundToolCallWriteGuard::close();
+                    }
+                }
+            }
         } finally {
             $toolCall->recordChanges = $recordChangeCapture?->stop();
             try {

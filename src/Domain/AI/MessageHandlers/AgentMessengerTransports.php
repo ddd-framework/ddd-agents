@@ -24,7 +24,21 @@ namespace DDD\Domain\AI\MessageHandlers;
  * - {@see self::SCORECARD}: the quality assessment of a finished conversation;
  * - {@see self::MESSAGE_EMBEDDING}: the embedding of one message;
  * - {@see self::TOOL_RESULT_SCREENING}: the injection screen of an untrusted tool result (the turn never waits for it);
- * - {@see self::ACTIVITY_LINES}: the narration of what the agent does while it works.
+ * - {@see self::ACTIVITY_LINES}: the narration of what the agent does while it works;
+ * - {@see self::BACKGROUND_JOBS}: the checks of background jobs, delayed messages in four fixed steps (2, 5, 10, 30 s:
+ *   one delay queue each, `options: { delay: … }` of the host's broker transport); a check takes milliseconds, the
+ *   end of a sandbox job (saving its files) up to about 90 s; `max_retries: 0` (the handler never throws);
+ * - {@see self::TOOL_CALL_JOBS}: one tool call that runs as a background job per message (`tool.call`), as long as the
+ *   tool's own limit (900 s for the package's file reads, 180 s for the web page extraction; an application's tool may
+ *   declare more, capped by `AI.backgroundJobs.maxRunSeconds`, 3600 s as shipped); the pool's stop grace and
+ *   `busySilentSeconds` must cover the longest limit. Exactly one retry (`max_retries: 1`, never 0): the handler never
+ *   throws, so the one retry is a redelivery. Symfony rejects an AMQP redelivery before any handler
+ *   (`RejectRedeliveredMessageException`); the retry brings it to the handler
+ *   ({@see \DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService::runJobInWorker()}),
+ *   which finds the execution claimed and writes no substitute outcome: the call never runs twice, and a redelivery
+ *   proves no dead worker (it also comes while a long call still runs). A detached call whose outcome a dead worker had
+ *   stored is ended by it. A PHP fatal in the body reports itself through a shutdown function; a hard-killed process
+ *   ends at the job's deadline. With `max_retries: 0` the redelivery is dropped before the handler.
  */
 class AgentMessengerTransports
 {
@@ -46,6 +60,15 @@ class AgentMessengerTransports
     /** @var string The activity narration of a running turn */
     public const string ACTIVITY_LINES = 'ai_activity_lines';
 
+    /**
+     * @var string The checks of background jobs ({@see BackgroundJobs\AgentBackgroundJobCheckMessage}), with the delay
+     *      queues of its check steps ({@see BackgroundJobs\AgentBackgroundJobCheckMessage::CHECK_DELAYS_SECONDS})
+     */
+    public const string BACKGROUND_JOBS = 'ai_background_jobs';
+
+    /** @var string One tool call that runs as a background job ({@see BackgroundJobs\AgentToolCallBackgroundJobMessage}) */
+    public const string TOOL_CALL_JOBS = 'ai_tool_call_jobs';
+
     /** @var string[] Every transport of the agent */
     public const array ALL = [
         self::TURN,
@@ -54,6 +77,8 @@ class AgentMessengerTransports
         self::MESSAGE_EMBEDDING,
         self::TOOL_RESULT_SCREENING,
         self::ACTIVITY_LINES,
+        self::BACKGROUND_JOBS,
+        self::TOOL_CALL_JOBS,
     ];
 
     /** @var array<class-string, string> The routing an application's `messenger.yaml` carries: message class => transport */
@@ -68,5 +93,7 @@ class AgentMessengerTransports
         AIConversationMessageEmbeddingMessage::class => self::MESSAGE_EMBEDDING,
         AgentToolResultScreeningMessage::class => self::TOOL_RESULT_SCREENING,
         AgentActivityLinesNarrateMessage::class => self::ACTIVITY_LINES,
+        BackgroundJobs\AgentBackgroundJobCheckMessage::class => self::BACKGROUND_JOBS,
+        BackgroundJobs\AgentToolCallBackgroundJobMessage::class => self::TOOL_CALL_JOBS,
     ];
 }

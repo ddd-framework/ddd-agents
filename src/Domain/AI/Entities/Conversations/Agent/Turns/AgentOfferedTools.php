@@ -15,8 +15,10 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\LoadToolTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\MessageSubAgentTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SendOwnerReportTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SetTaskStatusTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\StopBackgroundJobTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\UpdateTaskPlanTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WaitForSubAgentsTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WakeMeTool;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
 use DDD\Domain\Base\Entities\ValueObject;
 
@@ -60,23 +62,37 @@ class AgentOfferedTools extends ValueObject
         if ($loadSkillsTool->hasLoadableSkills()) {
             $toolSchemas[] = $loadSkillsTool->toOpenAiToolSchema();
         }
-        if ($agentOfferedToolsInputs->allowThreads && $agentOfferedToolsInputs->offersDelegationTools) {
+        $offersDelegationGroup = $agentOfferedToolsInputs->allowThreads && $agentOfferedToolsInputs->offersDelegationTools;
+        $offersBackgroundWorkGroup = $agentOfferedToolsInputs->hasBackgroundJobHistory && $agentOfferedToolsInputs->offersBackgroundWorkTools;
+        if ($offersDelegationGroup) {
             $toolSchemas[] = DelegateTool::forCatalog($skillCatalog)->toOpenAiToolSchema();
-            // The follow-ups of `delegate` (AgentMetaToolFollowUps::GROUP_DELEGATION) are offered from the
-            // conversation's first `delegate` row on and stay — position-stable after the first spawn. Under append-only
-            // loading they join through the history (AgentAppendOnlyCall), so the top-level tools never change for them.
-            if ($agentOfferedToolsInputs->hasDelegateCall) {
-                $toolSchemas[] = CheckDelegationsTool::create()->toOpenAiToolSchema();
-                // The message to a sub-agent rides with the status read — the same stable position
-                $toolSchemas[] = MessageSubAgentTool::create()->toOpenAiToolSchema();
-            }
-            // The end of a turn without a text — only on a turn sub-agent notifications opened while another
-            // sub-agent still runs (also under append-only: it joins through the history at the first such turn, never
-            // on the owner's turn of the `delegate` call, where a call could only be refused); a host that offers the
-            // delegation follow-ups from the start sets the input for every call (AIConversation::buildOfferedTools())
-            if ($agentOfferedToolsInputs->offersWaitForSubAgents) {
-                $toolSchemas[] = WaitForSubAgentsTool::create()->toOpenAiToolSchema();
-            }
+        }
+        // The follow-ups of `delegate` (AgentMetaToolFollowUps::GROUP_DELEGATION) are offered from the conversation's first
+        // `delegate` row on and stay — position-stable after the first spawn; the status report also from the root's
+        // first background job on (GROUP_BACKGROUND_WORK), with or without the delegation tools. Under append-only loading
+        // they join through the history (AgentAppendOnlyCall), so the top-level tools never change for them.
+        if (($offersDelegationGroup && $agentOfferedToolsInputs->hasDelegateCall) || $offersBackgroundWorkGroup) {
+            $toolSchemas[] = CheckDelegationsTool::create()->toOpenAiToolSchema();
+        }
+        // The message to a sub-agent rides with the status read — the same stable position, sub-agents only
+        if ($offersDelegationGroup && $agentOfferedToolsInputs->hasDelegateCall) {
+            $toolSchemas[] = MessageSubAgentTool::create()->toOpenAiToolSchema();
+        }
+        // The end of a turn without a text — only on a turn the ends of background work opened while other work whose
+        // end wakes the conversation still runs (also under append-only: it joins through the history at the first such
+        // turn, never on the owner's turn, where a call could only be refused); a host that offers the follow-ups from the
+        // start sets the input for every call (AIConversation::buildOfferedTools())
+        if ($agentOfferedToolsInputs->offersWaitForSubAgents && ($offersDelegationGroup || $offersBackgroundWorkGroup)) {
+            $toolSchemas[] = WaitForSubAgentsTool::create()->toOpenAiToolSchema();
+        }
+        // The pause inside running work — offered to a root conversation from its first call (a fixed place, never
+        // joining later: the top-level tools stay the same bytes), never to a sub-agent or a scheduled run
+        if ($agentOfferedToolsInputs->offersWakeMe && $agentOfferedToolsInputs->offersBackgroundWorkTools) {
+            $toolSchemas[] = WakeMeTool::create()->toOpenAiToolSchema();
+        }
+        // Stopping one background job — a follow-up of the root's first job (GROUP_BACKGROUND_WORK), it stays
+        if ($offersBackgroundWorkGroup) {
+            $toolSchemas[] = StopBackgroundJobTool::create()->toOpenAiToolSchema();
         }
         // update_task_plan = STRUCTURE (create/rebuild, the nested shape, ~once per run) is always offered — the entry,
         // also mid-turn when the work turns out larger; set_task_status = the cheap per-step PROGRESS tick, a follow-up

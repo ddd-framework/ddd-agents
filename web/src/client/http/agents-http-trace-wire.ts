@@ -369,7 +369,26 @@ export interface WireTraceStep {
   refusalReason?: string | null;
   backgroundOperationName?: string | null;
   backgroundJobKey?: string | null;
+  backgroundJob?: WireTraceBackgroundJob | null;
+  resultOfBackgroundJobId?: number | null;
   signalTag?: string | null;
+}
+
+/** `AgentTraceBackgroundJob`: the job a tool call started, at the step of that call. */
+export interface WireTraceBackgroundJob {
+  id?: number | null;
+  kind?: string | null;
+  label?: string | null;
+  state?: string | null;
+  liveStatus?: string | null;
+  startedAt?: string | null;
+  endedAt?: string | null;
+  deadlineAt?: string | null;
+  dueAt?: string | null;
+  checkCount?: number | null;
+  lastCheckedAt?: string | null;
+  reportKind?: string | null;
+  reportedAt?: string | null;
 }
 
 /** The totals of a turn, when the server writes them as an object of their own instead of on the turn. */

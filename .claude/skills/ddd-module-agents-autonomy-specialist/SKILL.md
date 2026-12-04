@@ -1,6 +1,6 @@
 ---
 name: ddd-module-agents-autonomy-specialist
-description: "Explains and extends how the agent of mgamadeus/ddd-agents works without the owner and what it may do then. Covers delegation (delegate, parallelTasks, check_delegations, wait_for_sub_agents, concurrency cap, notifications, continuations, deadlines, background operations), schedules and unattended runs (fire steps, skip reasons, Schedule.Run and a run purpose of its own, also picked in the owner's schedule form, firing cap per account, backoff, done criteria, time zones), approved orders of schedules (PENDING_APPROVAL, drafts, approval by hash, permissions), automation eligibility, mandates (MCPToolRequiresMandate, revocation), the supervisor and owner reports (send_owner_report, report mail). Use when the agent should delegate or run a task later, a schedule does not fire, fires twice, waits in PENDING_APPROVAL or is refused for its firings a day, a run step is NOT_COVERED, a sub-agent result never arrives, a tool lacks a mandate, no report mail is sent, or supervision should be switched on."
+description: "Explains how the agent of mgamadeus/ddd-agents works without the owner and what it may do then. Covers delegation (delegate, parallelTasks, check_delegations, wait_for_sub_agents, notifications, deadlines, background operations), background jobs (detaching, wake_me, stop_background_job, provider port, tool.call), schedules and unattended runs (fire steps, skip reasons, Schedule.Run and its run purposes, backoff, done criteria), approved orders of schedules (PENDING_APPROVAL, drafts, permissions), automation eligibility, mandates (MCPToolRequiresMandate), the supervisor and owner reports (send_owner_report, report mail). Use when the agent should delegate, work in the background or run a task later, a background job stays RUNNING or its notification never comes, a schedule does not fire, fires twice, waits in PENDING_APPROVAL or is refused for its firings a day, a run step is NOT_COVERED, a sub-agent result never arrives, a tool lacks a mandate, no report mail is sent, or supervision should be switched on."
 metadata:
   author: mgamadeus
   version: "0.1.0"
@@ -9,8 +9,8 @@ metadata:
 
 # Agents Autonomy Specialist
 
-How the agent works when the owner is not in front of it — sub-agents, schedules and other unattended runs — and the
-gates that decide what it may do then: automation eligibility, mandates, the supervisor and the report it owes the
+How the agent works when the owner is not in front of it — sub-agents, background jobs, schedules and other unattended
+runs — and the gates that decide what it may do then: automation eligibility, mandates, the supervisor and the report it owes the
 owner afterwards.
 
 > **Install and wire the package first** with the entry skill `ddd-module-agents-specialist`; its host-duty table
@@ -22,6 +22,7 @@ owner afterwards.
 | Area | What this skill explains | Main classes |
 |---|---|---|
 | Delegation | one child conversation per `delegate` call, its record, admission, run end, notification, continuation, background operations | `AIConversationDelegationSpawnService`, `AIConversationDelegationResultsService`, `AIConversationDelegationNotificationsService`, `AIConversationDelegationBatchesService`, `DelegationSubAgentRecord` |
+| Background jobs | work outside the turn with a number and one end: detaching after the window of a step, `wake_me`, the one report, stop paths, the reaper's pass, the shared question "does work still run that wakes me", tool calls as jobs (`tool.call`) | `AgentBackgroundJob`, `AgentBackgroundJobsService`, `AgentBackgroundJobProviderInterface`, `AgentBackgroundJobNotificationsService`, `AgentWakingWorkService`, `AgentToolCallBackgroundJobsService`, `MCPToolRunsAsBackgroundJob` |
 | Schedules | the schedule, the fire steps (skip reasons, `hasWorkForRun()` → `NOTHING_TO_DO`), the run of a schedule, the state sweep, the budget pot | `AIConversationSchedule`, `AIConversationSchedulesService`, `ScheduleRunPurpose`, `ScheduleBudgetPotsService` |
 | Eligibility | whether automated work may run for an agent space or account | `AgentAutomationEligibilityService`, `AgentAutomationEligibility` |
 | Mandates | standing permissions for tools the host declares as gated | `AgentMandate`, `AgentMandatesService`, `MCPToolRequiresMandate`, `AgentMandatesMCPPackage` |
@@ -74,6 +75,11 @@ Not here: the conversation tree, run claims and the release of a child's run (lo
     order. Each step of a run is decided by the order's permission rows (`decideScheduleStep()`); an uncovered step
     becomes an approval request for a person. Schedules stored before stay legacy and run as before until their owner
     approves a draft (`/draftOrder`). Mandates reference, "Approved orders of schedules".
+11. **A background job ends once and is reported once, into the root.** The platform detaches a call after the window
+    of its model step (`AI.backgroundJobs.detachWindowSeconds`), never the model; the end is one signal row
+    (`BACKGROUND_JOB_ENDED`, or `…_WITHOUT_RESUME`), and a stop (owner, turn, agent, run cancel, delete) stamps the job
+    reported in its own transaction, so no row follows. Every place that asks "does work still run that wakes this
+    conversation" asks `AgentWakingWorkService` (sub-agent runs and unreported jobs alike). Background-jobs reference.
 
 ## Traps
 
@@ -95,6 +101,11 @@ Not here: the conversation tree, run claims and the release of a child's run (lo
   also a call of a scheduled run or of a parallel conversation, so the owner's grant in another conversation ends.
 - **Supervision switched on for unattended work.** `AIConversation::canBeSupervised()` excludes it by design.
 - **Editing `supervisor.php` without restarting the workers**: each process reads the file once and keeps it.
+- **`ai_tool_call_jobs` with `max_retries: 0`.** Symfony rejects an AMQP redelivery before any handler; without the one
+  retry the redelivery after a dead tool worker is dropped. And no warm consumer (`min: 0`): a cold start eats the 30 s
+  window, so even a fast call detaches.
+- **Teaching the agent to poll a job.** Its end wakes the agent by itself; a host override of a package skill that
+  still says "ask with the jobId" makes it report jobs as finished before their notification.
 
 ## Template: eligibility from the host's own states
 
@@ -167,6 +178,10 @@ eligible. A support override (`activateSupportOverride()` and its siblings) is p
 |---|---|
 | Let the agent or a tool start sub-agents; a sub-agent's result never arrives; "queued" sub-agents | [delegation-and-sub-agents.md](references/delegation-and-sub-agents.md) |
 | Run background operations of the host after a tool | [delegation-and-sub-agents.md](references/delegation-and-sub-agents.md) |
+| Let long work of a module run past the turn: write an `AgentBackgroundJobProviderInterface`, detach after the window, start a job; a job stays RUNNING; its notification never arrives; "Still running in the background as job #N" | [background-jobs.md](references/background-jobs.md) |
+| Let a tool method run as a job (`MCPToolRunsAsBackgroundJob`, `tool.call`); its result row `bgjob-<job>`; a tool does not run as a job; a dead tool worker, redelivery, PHP fatal | [background-jobs.md](references/background-jobs.md) (Tool calls as jobs), tools skill time-limits-and-parallel-calls.md |
+| Wire the transports `ai_background_jobs` and `ai_tool_call_jobs`, the tables, the owner's stop route; caps of jobs (`maxJobsPerOwnerTurn`, per scheduled run) | [background-jobs.md](references/background-jobs.md) (What a host provides, Admission and limits) |
+| `wake_me` refused or polling; `stop_background_job`; jobs in `check_delegations` and `wait_for_sub_agents` | [background-jobs.md](references/background-jobs.md) (The agent's tools) |
 | Run the fire and sweep commands; a schedule does not fire, fires twice, or never stops | [schedules-and-unattended-runs.md](references/schedules-and-unattended-runs.md) |
 | Write tools that create or change schedules; cap the spend of scheduled runs; give a schedule's runs their own purpose (model, plan, replies that are the run's work) | [schedules-and-unattended-runs.md](references/schedules-and-unattended-runs.md) |
 | Stop automation for suspended or deleted spaces and accounts | [automation-eligibility.md](references/automation-eligibility.md) |
@@ -180,6 +195,7 @@ eligible. A support override (`activateSupportOverride()` and its siblings) is p
 | Task or symptom | Reference |
 |---|---|
 | Change a writer of the sub-agent record, the notification or the deadline sweep | [delegation-and-sub-agents.md](references/delegation-and-sub-agents.md) |
+| Change the admission, the check chain, the end and report of a job, a stop path, the reaper's background pass or the shared question `AgentWakingWorkService` | [background-jobs.md](references/background-jobs.md) |
 | Change the fire claim, a skip reason, the backoff or the state-sweep table | [schedules-and-unattended-runs.md](references/schedules-and-unattended-runs.md) |
 | Add a point that asks eligibility | [automation-eligibility.md](references/automation-eligibility.md) |
 | Change the mandate gate, the one-instruction predicate or the approval check | [mandates.md](references/mandates.md) |

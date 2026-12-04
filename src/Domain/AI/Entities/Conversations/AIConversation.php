@@ -83,6 +83,7 @@ use DDD\Domain\AI\Entities\Skills\AISkillOfferRestrictions;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversation;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
 use DDD\Domain\AI\Entities\MCPPackages\ToolArgumentDescriptionSuffixes;
 use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
@@ -1437,14 +1438,22 @@ class AIConversation extends Entity
         // the follow-ups of an opening meta tool join once the conversation used it (AgentMetaToolFollowUps), and stay
         $agentOfferedToolsInputs->hasDelegateCall = $allowThreads && $this->unlocksMetaToolFollowUps(AgentMetaToolFollowUps::GROUP_DELEGATION);
         $agentOfferedToolsInputs->hasTaskPlan = $this->unlocksMetaToolFollowUps(AgentMetaToolFollowUps::GROUP_TASK_PLAN);
-        // Offered to a root conversation, a turn opened by sub-agent notifications only, a sub-agent with an
-        // unfinished run when the run's loop started (read once by the loop) — a point-in-time rebuild without a run offers none
+        // the root's first background job opens the status report and `stop_background_job` (never a delegation child)
+        $agentOfferedToolsInputs->hasBackgroundJobHistory = $this->unlocksMetaToolFollowUps(AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK);
+        // the pause inside running work: a root conversation from its first call, a scheduled run included (it waits for
+        // its wake-ups before it reports), never a sub-agent — stable for the whole conversation, so the top-level tools never
+        // change for it
+        $agentOfferedToolsInputs->offersWakeMe = !$this->isDelegation();
+        // Offered to a root conversation, a turn opened by the ends of background work only, work whose end wakes the
+        // conversation unfinished when the run's loop started or after a step that started such work (read by the loop)
+        // — a point-in-time rebuild without a run offers none
         $agentOfferedToolsInputs->offersWaitForSubAgents = $allowThreads && !$this->isDelegation()
-            && ($agentRun?->hasUnfinishedSubAgentRunAtLoopStart ?? false)
-            && $this->messages->buildCurrentTurn()->isOpenedBySubAgentNotificationsOnly();
-        // a host that offers the delegation follow-ups from the start keeps the end of a turn without a text top-level too
+            && ($agentRun?->hasUnfinishedWorkThatWakes ?? false)
+            && $this->messages->buildCurrentTurn()->isOpenedByBackgroundWorkEndsOnly();
+        // a host that offers the follow-ups from the start keeps the end of a turn without a text top-level too
         $agentOfferedToolsInputs->offersWaitForSubAgents = $agentOfferedToolsInputs->offersWaitForSubAgents
-            || ($agentOfferedToolsInputs->hasDelegateCall && !$this->isDelegation() && $this->offersMetaToolFollowUpsFromTheStart(AgentMetaToolFollowUps::GROUP_DELEGATION));
+            || ($agentOfferedToolsInputs->hasDelegateCall && !$this->isDelegation() && $this->offersMetaToolFollowUpsFromTheStart(AgentMetaToolFollowUps::GROUP_DELEGATION))
+            || ($agentOfferedToolsInputs->hasBackgroundJobHistory && !$this->isDelegation() && $this->offersMetaToolFollowUpsFromTheStart(AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK));
         // While the owner is on the phone line, askOwner and the tool descriptions render their
         // `[surface=phone]` sections instead of the screen ones (the live flag — a point-in-time rebuild shows the current one)
         $ownerPresence = $this->getOwnerPresence();
@@ -1461,6 +1470,7 @@ class AIConversation extends Entity
         $agentOfferedToolsInputs->offersDelegationTools = $agentModelInputOptions->offersDelegationTools;
         $agentOfferedToolsInputs->offersTaskPlanTools = $agentModelInputOptions->offersTaskPlanTools;
         $agentOfferedToolsInputs->offersAskOwner = $agentModelInputOptions->offersAskOwner;
+        $agentOfferedToolsInputs->offersBackgroundWorkTools = $agentModelInputOptions->offersBackgroundWorkTools;
         // The plan this conversation's purpose seeded is worked, never rewritten — no update_task_plan, unless the
         // purpose lets the agent add items to it (the seeded items stay fixed)
         $conversationPurpose = $this->findPurpose();
@@ -1510,13 +1520,15 @@ class AIConversation extends Entity
      * Whether the follow-up tools of `$group` ({@see AgentMetaToolFollowUps}) are offered to this conversation: the host
      * offers them from the start ({@see offersMetaToolFollowUpsFromTheStart()}), or the conversation used the group's
      * opening tool — it delegated ({@see hasDelegationHistory()}; never a delegation child, it cannot delegate), or it
-     * holds or held a task plan ({@see hasTaskPlanHistory()}). Once true it stays true for the conversation: a compaction
-     * or a cold start reads the stored history, so the follow-ups never leave the offer. An application overrides this
-     * (or the two history reads) in its same-path subclass to change when a group opens.
+     * holds or held a task plan ({@see hasTaskPlanHistory()}) — or, for the background-work group, the root has or had a
+     * background job ({@see hasBackgroundJobHistory()}; never a delegation child, its jobs belong to the root). Once true
+     * it stays true for the conversation: a compaction or a cold start reads the stored history, so the follow-ups never
+     * leave the offer. An application overrides this (or the history reads) in its same-path subclass to change when a
+     * group opens.
      */
     public function unlocksMetaToolFollowUps(string $group): bool
     {
-        if ($group === AgentMetaToolFollowUps::GROUP_DELEGATION && $this->isDelegation()) {
+        if (in_array($group, [AgentMetaToolFollowUps::GROUP_DELEGATION, AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK], true) && $this->isDelegation()) {
             return false;
         }
         if ($this->offersMetaToolFollowUpsFromTheStart($group)) {
@@ -1525,6 +1537,7 @@ class AIConversation extends Entity
         return match ($group) {
             AgentMetaToolFollowUps::GROUP_DELEGATION => $this->hasDelegationHistory(),
             AgentMetaToolFollowUps::GROUP_TASK_PLAN => $this->hasTaskPlanHistory(),
+            AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK => $this->hasBackgroundJobHistory(),
             default => false,
         };
     }
@@ -1599,6 +1612,55 @@ class AIConversation extends Entity
             $this->storedOpeningMetaToolNames = $aIConversationMessagesService->findCalledToolNamesOfConversation((int)$this->id, AgentMetaToolFollowUps::getOpeningToolNames());
         }
         return $this->storedOpeningMetaToolNames;
+    }
+
+    /**
+     * Whether this root conversation has (or had) a background job: one indexed read
+     * ({@see AgentBackgroundJobsService::hasJobOfRootConversation()}); a "yes" is kept for the lifetime of the object, a
+     * "no" is read again (a forked call may have started a job in a child process); a job this
+     * process started is noted without a read ({@see noteBackgroundJobStarted()}). False without an id and for a
+     * delegation child that started none (its jobs belong to the root).
+     */
+    public function hasBackgroundJobHistory(): bool
+    {
+        if ($this->backgroundJobHistory === true) {
+            return true;
+        }
+        if (!isset($this->id) || $this->isDelegation()) {
+            return false;
+        }
+        /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+        $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+        // only a "yes" is kept: a job a forked call of this step started (in a child process) never reaches this
+        // object, and a kept "no" hid the background group, the state note and the jobs of `check_delegations`
+        $hasJob = $agentBackgroundJobsService->hasJobOfRootConversation($this);
+        if ($hasJob) {
+            $this->backgroundJobHistory = true;
+        }
+        return $hasJob;
+    }
+
+    /**
+     * A tool call of this conversation started a background job (called by
+     * {@see AgentBackgroundJobsService::startJob()} after its commit): sets the history memo and the step flag
+     * ({@see hasStartedBackgroundJobInThisStep()}).
+     */
+    public function noteBackgroundJobStarted(): void
+    {
+        $this->backgroundJobHistory = true;
+        $this->backgroundJobStartedInThisStep = true;
+    }
+
+    /** Whether a tool call of the current step started a background job (the loop re-reads the waking work after it). */
+    public function hasStartedBackgroundJobInThisStep(): bool
+    {
+        return $this->backgroundJobStartedInThisStep;
+    }
+
+    /** Clears the step flag; the loop calls it at the head of every step. */
+    public function clearBackgroundJobStartedInThisStep(): void
+    {
+        $this->backgroundJobStartedInThisStep = false;
     }
 
     /**
@@ -2681,6 +2743,7 @@ class AIConversation extends Entity
         $this->putOwnerPresenceAndVariantsIntoContext($agentContext);
         $this->putClientContextIntoContext($agentContext);
         $this->putUIStateNoteIntoContext($agentContext);
+        $this->putRunningBackgroundJobsNoteIntoContext($agentContext, $agentRun);
         $this->putModelInputOptionsIntoContext($agentContext);
         // The owner messages the injection check blocked — the egress shows the model a notice instead.
         $agentContext->securityFilteredOwnerMessageIndexes = $this->getAgentWorkingState()->securityFilteredOwnerMessageIndexes ?? [];
@@ -3314,6 +3377,33 @@ class AIConversation extends Entity
         } catch (Throwable $throwable) {
             $agentContext->uiStateNote = null;
             $agentContext->uiStateNoteIsUnknown = true;
+        }
+    }
+
+    /**
+     * The state note of the root's background work ({@see AgentModelInput::$runningBackgroundJobsNote}): the jobs and
+     * wake-ups whose end is not reported yet, read for the model calls of a run only (a point-in-time rebuild has no
+     * live state to show), for a root conversation that has a background job ({@see hasBackgroundJobHistory()}: a
+     * conversation without one reads nothing more). A failed read is logged and renders no entry, never a failed call.
+     */
+    protected function putRunningBackgroundJobsNoteIntoContext(AgentModelInput $agentContext, ?AgentRun $agentRun): void
+    {
+        if ($agentRun === null || $agentContext->isDelegation) {
+            return;
+        }
+        try {
+            if (!$this->hasBackgroundJobHistory()) {
+                return;
+            }
+            /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+            $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+            $agentContext->runningBackgroundJobsNote = $agentBackgroundJobsService->buildRunningJobsNote($this, new DateTime());
+        } catch (Throwable $throwable) {
+            $agentContext->runningBackgroundJobsNote = null;
+            DDDService::instance()->getLogger()->warning('[AgentBackgroundJobs] the note of the running jobs was not read', [
+                'conversationId' => $this->id ?? null,
+                'exception' => $throwable->getMessage(),
+            ]);
         }
     }
 
@@ -4690,6 +4780,20 @@ class AIConversation extends Entity
      */
     #[DontPersistProperty]
     protected ?array $storedOpeningMetaToolNames = null;
+
+    /**
+     * @var bool|null Whether this conversation has a background job ({@see hasBackgroundJobHistory()}); null = not read
+     *      yet. In-memory only, PROTECTED like {@see $transientToolCallImages}.
+     */
+    #[DontPersistProperty]
+    protected ?bool $backgroundJobHistory = null;
+
+    /**
+     * @var bool A tool call of the current step started a background job ({@see hasStartedBackgroundJobInThisStep()}).
+     *      In-memory only.
+     */
+    #[DontPersistProperty]
+    protected bool $backgroundJobStartedInThisStep = false;
 
     /**
      * @var ToolArgumentDescriptionSuffixes|null The suffixes of tool arguments of this conversation

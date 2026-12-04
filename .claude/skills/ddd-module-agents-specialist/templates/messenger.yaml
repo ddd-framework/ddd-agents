@@ -4,7 +4,7 @@
 #
 # The transport names and the routing are DDD\Domain\AI\MessageHandlers\AgentMessengerTransports (ALL and
 # ROUTING_BY_MESSAGE_CLASS); the framework registers neither. A message the host does not route runs synchronously in
-# the dispatching process. The reference kernel defines the six transports with `sync://` and routes no message, so
+# the dispatching process. The reference kernel defines the eight transports with `sync://` and routes no message, so
 # every agent message runs in the request that dispatched it.
 # DSN: the sample appends the transport name to one shared DSN. That works for an AMQP DSN that ends at the vhost (the
 # segment names the exchange) and for a Redis DSN (the segment names the stream); a Doctrine transport names its queue
@@ -41,6 +41,18 @@ framework:
       ai_activity_lines:
         dsn: '{{MESSENGER_TRANSPORT_DSN}}/ai_activity_lines'
         retry_strategy: { max_retries: 0 }
+      # the checks of background jobs: delayed messages in four fixed steps (2, 5, 10, 30 s); on AMQP add the host's
+      # delay queue options (`options: { delay: … }`), one queue per step. The handler never throws.
+      ai_background_jobs:
+        dsn: '{{MESSENGER_TRANSPORT_DSN}}/ai_background_jobs'
+        retry_strategy: { max_retries: 0 }
+      # one tool call that runs as a background job per message (`tool.call`); the call never runs twice
+      ai_tool_call_jobs:
+        dsn: '{{MESSENGER_TRANSPORT_DSN}}/ai_tool_call_jobs'
+        # one retry, never 0: Symfony rejects an AMQP redelivery before any handler; the retry brings the redelivery
+        # after a dead worker to the handler, which finds the execution claimed and writes no substitute outcome (the
+        # handler itself never throws). A PHP fatal is stored by a shutdown function; a hard kill ends at the deadline
+        retry_strategy: { max_retries: 1, delay: 1000 }
       # Only when voice is enabled (`AI.agentVoice.enabled`): the two transports of
       # DDD\Domain\AI\MessageHandlers\Voice\AgentVoiceMessengerTransports (ALL). Uncomment them together with their
       # routing below; an application without voice copies neither.
@@ -66,6 +78,8 @@ framework:
       'DDD\Domain\AI\MessageHandlers\AIConversationMessageEmbeddingMessage': ai_conversation_message_embedding
       'DDD\Domain\AI\MessageHandlers\AgentToolResultScreeningMessage': ai_tool_result_screening
       'DDD\Domain\AI\MessageHandlers\AgentActivityLinesNarrateMessage': ai_activity_lines
+      'DDD\Domain\AI\MessageHandlers\BackgroundJobs\AgentBackgroundJobCheckMessage': ai_background_jobs
+      'DDD\Domain\AI\MessageHandlers\BackgroundJobs\AgentToolCallBackgroundJobMessage': ai_tool_call_jobs
       # Only when voice is enabled: the routing of AgentVoiceMessengerTransports (ROUTING_BY_MESSAGE_CLASS). Without it
       # a call's attach message runs in the request that opened the call, for as long as the call lasts.
       # 'DDD\Domain\AI\MessageHandlers\Voice\SessionWorker\VoiceLiveSessionAttachMessage': voice_live_session

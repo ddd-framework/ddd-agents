@@ -14,7 +14,8 @@ use DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService;
 
 /**
  * The mandates service of a scheduled run held in memory: the schedule, the run's root conversation, the owner rows
- * the run holds up to the turn, the approvals service and the fixture rows of an eval run.
+ * the run holds up to the turn, the approvals service, the fixture rows of an eval run and whether work whose end wakes
+ * the run still runs.
  */
 class MandatesServiceWithScriptedRunDouble extends AgentMandatesService
 {
@@ -26,6 +27,9 @@ class MandatesServiceWithScriptedRunDouble extends AgentMandatesService
     public int $fixtureOwnerRowsUpToTheTurn = 1;
 
     public ?AgentMandates $fixtureEvalOrderRows = null;
+
+    /** @var bool Work whose end wakes the run still runs (a background job, a sub-agent) */
+    public bool $fixtureRunHasWorkThatWakesIt = false;
 
     public function __construct(public AgentScheduleApprovalsService $scheduleApprovalsService)
     {
@@ -54,5 +58,10 @@ class MandatesServiceWithScriptedRunDouble extends AgentMandatesService
     protected function findEvalFixtureOrderRowsForStep(AgentToolCallProvenance $callProvenance, AgentMandateStep $agentMandateStep): ?AgentMandates
     {
         return $this->fixtureEvalOrderRows;
+    }
+
+    protected function hasUnfinishedWorkThatWakesTheRun(AIConversation $rootConversation): bool
+    {
+        return $this->fixtureRunHasWorkThatWakesIt;
     }
 }

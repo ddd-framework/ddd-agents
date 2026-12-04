@@ -440,6 +440,7 @@ The list with its figures, one conversation with its trace, delegation, sandbox,
 | `StaticAgentInspectData` | type | Fixed answers of a `createStaticAgentInspectApi`; a query without one stays loading, a mutation without one answers `{}`. |
 | `mapAgentInspectCompactionNode` | function | A compaction node as sent; null for anything else. |
 | `mapAgentInspectDelegationTree` | function | `GET /{id}/delegations`. |
+| `mapAgentInspectBackgroundJobs` | function | `GET /{id}/backgroundJobs`: the jobs (`AgentInspectBackgroundJob`), newest first; an answer without elements reads as none. |
 | `mapAgentInspectFileChange` | function | An `AgentTraceFileChange` with the facts the files table reads. |
 | `mapAgentInspectFileChanges` | function | `GET /{id}/fileChanges`: the file changes, oldest first. |
 | `mapAgentInspectWorkedSubjects` | function | `GET /{id}/workedSubjects`: the worked records of the page, oldest first (the next page's `nextAfterId` is on the response). |
@@ -462,6 +463,9 @@ The list with its figures, one conversation with its trace, delegation, sandbox,
 | `AgentInspectDelegationBatch` | type | `AgentInspectDelegationBatch`. |
 | `AgentInspectDelegationsResponse` | type | `GET /{id}/delegations` as sent (`AgentInspectDelegationTree` under `delegationTree`). |
 | `AgentInspectDelegationTree` | type | The delegation tree with its sub-agents mapped. |
+| `AgentInspectBackgroundJobsResponse` | type | `GET /{id}/backgroundJobs` as sent (`AgentBackgroundJobs` under `elements`); read with `useBackgroundJobsQuery` of the inspect API (also answered by `createStaticAgentInspectApi`, data key `backgroundJobs`). A host implementing `AgentInspectApi` itself adds that hook. |
+| `AgentInspectBackgroundJob` | type | One background job with every stored field (`AgentBackgroundJob`): the inspection sees the provider's reference, the workspace, the tool call and the outcome the owner's chat never reads. |
+| `AgentInspectBackgroundJobOutcome` | type | What the job's work answered (`AgentBackgroundJobOutcome`): text, location of the whole result, exit code, run seconds. |
 | `AgentInspectDriveResponse` | type | The answer of driving a conversation from the inspection: conversation id, run state, whether it runs async. |
 | `AgentInspectedConversation` | type | `AgentInspectedConversation`: one row of the list; cost and tokens are those of the conversation's tree. |
 | `AgentInspectFileChange` | type | A file change with what the files table reads beside the contract's fields. |
@@ -497,7 +501,9 @@ The list with its figures, one conversation with its trace, delegation, sandbox,
 | `AGENT_CONVERSATION_DETAIL_KEYS` | constant | What the detail keeps in the URL: the tab, the debug switch, the view mode of the steps, the switches of the debug bar (unless the host keeps them, `debugSwitches`) and its truncated rows, the model call whose context is open (`call` = its … |
 | `buildAgentConversationSandboxQuery` | function | The query of a link to a file of a conversation's sandbox tab: `tab=sandbox&file=<path>&change=<id>`. |
 | `AGENT_CONVERSATION_DETAIL_TABS` | constant | The tabs of the conversation detail, in order. |
-| `AgentConversationDetailScreen` | component | One agent conversation for an admin: its facts in the header, a Debug switch for a reader who may, and seven tabs kept in the URL (since 0.15.2 "Worked records": the records the conversation's writing calls changed or held; prop `describeSubjectKind` labels a record's kind).  - **Conversation**: turn by turn — the message that started the turn, its steps in the chosen view mode with … |
+| `AGENT_BACKGROUND_JOB_STATE` / `AGENT_BACKGROUND_JOB_STATE_CONTEXT` | constant | The job states as status badges (`RUNNING` … `LOST`) / their translation context `agent-background-job-state`. |
+| `AGENT_BACKGROUND_JOB_REPORT_KIND_LABELS` / `AGENT_BACKGROUND_JOB_REPORT_CONTEXT` | constant | How a job's end reached the conversation (`AgentBackgroundJob::REPORT_KINDS`: notification, tool result, same step, a stop, deletion) in words / their translation context `agent-background-job-report`. |
+| `AgentConversationDetailScreen` | component | One agent conversation for an admin: its facts in the header, a Debug switch for a reader who may, and eight tabs kept in the URL ("Background jobs": the jobs of the conversation's tree, newest first, with state, delivery, live status, deadline, checks, how the end was reported and the outcome; empty at the trace level RESULT) (since 0.15.2 "Worked records": the records the conversation's writing calls changed or held; prop `describeSubjectKind` labels a record's kind).  - **Conversation**: turn by turn — the message that started the turn, its steps in the chosen view mode with … |
 | `AgentConversationDetailTab` | type | One tab of the conversation detail (one of `AGENT_CONVERSATION_DETAIL_TABS`). |
 | `AGENT_CONVERSATION_COLUMN_IDS` | constant | The columns a reader may switch off in the column chooser (the conversation column always shows). |
 | `AGENT_CONVERSATIONS_MAX_PAGE_SIZE` | constant | The most conversations one page shows (the route's cap). |

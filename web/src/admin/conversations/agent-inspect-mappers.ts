@@ -2,6 +2,8 @@ import { mapWireTraceFileChange, mapWireTraceMessage, mapWireTraceStep, mapWireT
 import type { WireTraceFileChange, WireTraceMessage, WireTraceStep, WireTurnTrace } from "../../client/http/agents-http-trace-wire";
 import type { ConversationTraceLevel, ConversationTraceSubAgent, ConversationTraceWindowMode } from "../../contract/conversation-trace";
 import type {
+  AgentInspectBackgroundJob,
+  AgentInspectBackgroundJobsResponse,
   AgentInspectCompactionNode,
   AgentInspectDelegationsResponse,
   AgentInspectDelegationTree,
@@ -92,6 +94,52 @@ export const mapAgentInspectWorkedSubjects = (response: AgentInspectWorkedSubjec
   objectsOf(response?.workedSubjects)
     .map(mapAgentInspectWorkedSubject)
     .filter((workedSubject): workedSubject is AgentInspectWorkedSubject => workedSubject !== null);
+
+const mapAgentInspectBackgroundJob = (wireJob: WireObject): AgentInspectBackgroundJob | null => {
+  const id = numberOrNull(wireJob.id);
+  if (id === null) return null;
+  const wireOutcome = isWireObject(wireJob.outcome) ? wireJob.outcome : null;
+  return {
+    id,
+    rootConversationId: numberOrNull(wireJob.rootConversationId),
+    startedByConversationId: numberOrNull(wireJob.startedByConversationId),
+    toolCallMessageId: numberOrNull(wireJob.toolCallMessageId),
+    toolCallId: stringOrNull(wireJob.toolCallId),
+    toolName: stringOrNull(wireJob.toolName),
+    workspaceKey: stringOrNull(wireJob.workspaceKey),
+    kind: stringOrNull(wireJob.kind),
+    reference: stringOrNull(wireJob.reference),
+    label: stringOrNull(wireJob.label) ?? "",
+    state: stringOrNull(wireJob.state),
+    delivery: stringOrNull(wireJob.delivery),
+    liveStatus: stringOrNull(wireJob.liveStatus),
+    liveNote: stringOrNull(wireJob.liveNote),
+    startedAt: stringOrNull(wireJob.startedAt),
+    dueAt: stringOrNull(wireJob.dueAt),
+    deadlineAt: stringOrNull(wireJob.deadlineAt),
+    nextCheckAt: stringOrNull(wireJob.nextCheckAt),
+    lastCheckedAt: stringOrNull(wireJob.lastCheckedAt),
+    checkCount: numberOrNull(wireJob.checkCount) ?? 0,
+    endedAt: stringOrNull(wireJob.endedAt),
+    reportedAt: stringOrNull(wireJob.reportedAt),
+    reportKind: stringOrNull(wireJob.reportKind),
+    outcome:
+      wireOutcome === null
+        ? null
+        : {
+            text: stringOrNull(wireOutcome.text),
+            fullResultLocation: stringOrNull(wireOutcome.fullResultLocation),
+            exitCode: numberOrNull(wireOutcome.exitCode),
+            runSeconds: numberOrNull(wireOutcome.runSeconds),
+          },
+  };
+};
+
+/** The background jobs of the conversation's tree (`GET /{id}/backgroundJobs`), newest first as the server sends them; a job without an id is left out. */
+export const mapAgentInspectBackgroundJobs = (response: AgentInspectBackgroundJobsResponse | null | undefined): AgentInspectBackgroundJob[] =>
+  objectsOf(response?.elements)
+    .map(mapAgentInspectBackgroundJob)
+    .filter((backgroundJob): backgroundJob is AgentInspectBackgroundJob => backgroundJob !== null);
 
 /** The short name of a record's class (`App\\Orders\\Order` → `Order`), the label when no describer named the record. */
 export const shortAgentInspectSubjectClass = (subjectEntityClass: string): string => subjectEntityClass.split("\\").pop() ?? subjectEntityClass;

@@ -14,7 +14,7 @@ use DDD\Infrastructure\Validation\Constraints\Choice;
  * together share ONE model turn. Pure: the caller reads the clock (monotonic milliseconds), the waiting run-end count and
  * the unfinished state at each poll and hands them in; this object answers whether to poll again and records why the
  * wait ended. The polls themselves (the reads, the heartbeat, the pause) are the service's
- * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationDelegationNotificationsService::waitForCloseRunEndsBeforeTheFirstModelCall()}).
+ * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationDelegationNotificationsService::waitForCloseBackgroundWorkEndsBeforeTheFirstModelCall()}).
  *
  * @phpstan-consistent-constructor
  */

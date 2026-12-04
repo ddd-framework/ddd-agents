@@ -7,6 +7,7 @@ namespace DDD\Tests\Agents\Integration\Conversations;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationResumeCondition;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJob;
 use DDD\Domain\AI\Entities\Conversations\Diagnostics\AIConversationResumeDiagnosis;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRun;
@@ -14,6 +15,7 @@ use DDD\Domain\AI\Entities\Conversations\SignalSources\PhoneConversationSignalSo
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Repo\DB\Conversations\Agent\DBAIConversationDelegationBatchModel;
+use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\DBAgentBackgroundJobModel;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Repo\DB\Conversations\TurnEvents\DBAIConversationTurnEventModel;
@@ -22,6 +24,10 @@ use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRealtimeSignalService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobNotificationsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobProvidersService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
+use DDD\Tests\Agents\Fixtures\BackgroundJobs\RecordingBackgroundJobProvider;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Tests\Agents\Support\DatabaseTestCase;
@@ -30,8 +36,10 @@ use DDD\Tests\Agents\Support\DatabaseTestCase;
  * The owner's stop of a running turn ({@see AIConversationRunClaimsService::stopLiveTurn()}) against the database, on
  * both engines: the turn ends and the conversation stays open and at rest, the worker that drove the turn has lost its
  * claim, the transcript ends on a row that says the turn was stopped and holds no tool call without an outcome, no
- * recovery pass selects the stopped conversation, the unfinished sub-agents are cancelled, and the owner's next message
- * starts a turn like any other. A conversation at rest is left as it is.
+ * recovery pass selects the stopped conversation, the unfinished sub-agents are cancelled, the unreported background jobs
+ * are stamped in the same transaction and their running work is cancelled after the commit, and the owner's next message
+ * starts a turn like any other. A conversation at rest is left as it is, unless a background job still wakes it. The
+ * cancel and the owner's delete end the jobs the same way; the idle finalize waits for them.
  */
 class AIConversationStopLiveTurnDatabaseTest extends DatabaseTestCase
 {
@@ -41,6 +49,8 @@ class AIConversationStopLiveTurnDatabaseTest extends DatabaseTestCase
 
     protected RecordingRealtimeSignalService $recordingRealtimeSignalService;
 
+    protected RecordingBackgroundJobProvider $recordingBackgroundJobProvider;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -49,6 +59,10 @@ class AIConversationStopLiveTurnDatabaseTest extends DatabaseTestCase
         AIConversationRunClaimsService::forgetRunTokensClaimedInThisProcess();
         $this->recordingRealtimeSignalService = new RecordingRealtimeSignalService();
         $this->replaceService(AIConversationRealtimeSignalService::class, $this->recordingRealtimeSignalService);
+        $this->recordingBackgroundJobProvider = new RecordingBackgroundJobProvider();
+        $agentBackgroundJobProvidersService = new AgentBackgroundJobProvidersService();
+        $agentBackgroundJobProvidersService->setAgentBackgroundJobProviders([$this->recordingBackgroundJobProvider]);
+        $this->replaceService(AgentBackgroundJobProvidersService::class, $agentBackgroundJobProvidersService);
     }
 
     protected function onTearDown(): void
@@ -384,6 +398,213 @@ class AIConversationStopLiveTurnDatabaseTest extends DatabaseTestCase
         self::assertTrue($this->getRunClaimsService()->stopLiveTurn($this->buildConversation(self::ROOT_CONVERSATION_ID)));
 
         self::assertSame(AIConversationRunClaimsService::STOPPED_BY_OWNER_REPLY, $this->findStoredMessageRowsInOrder(self::ROOT_CONVERSATION_ID)[2]['message']);
+    }
+
+    /**
+     * A stop ends the conversation's unreported background jobs in its transaction: a running job is CANCELLED, a job
+     * that ended and still saves keeps its end state, both are stamped reported with TURN_STOP (so the end that races
+     * the stop writes no notification), a job reported before is untouched; the work of the running job is cancelled
+     * after the commit, and no notification row is written.
+     */
+    public function testAStopStampsTheRunningAndTheEndingJobsAndCancelsTheRunningWorkAfterTheCommit(): void
+    {
+        $this->insertConversationOfThisEnvironment([
+            'id' => self::ROOT_CONVERSATION_ID,
+            'runState' => AIConversationRunState::RUNNING,
+            'runToken' => self::RUN_TOKEN_OF_THE_WORKER,
+            'runHeartbeatAt' => $this->formatMomentSecondsAgo(20),
+            'lastInboundMessageAt' => $this->formatMomentSecondsAgo(200),
+        ]);
+        $this->insertTextRow(9000, self::ROOT_CONVERSATION_ID, 0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER);
+        $this->insertBackgroundJob(301, AgentBackgroundJob::STATE_RUNNING);
+        $this->insertBackgroundJob(302, AgentBackgroundJob::STATE_SUCCEEDED, ['endedAt' => $this->formatMomentSecondsAgo(2)]);
+        $this->insertBackgroundJob(303, AgentBackgroundJob::STATE_FAILED, [
+            'endedAt' => $this->formatMomentSecondsAgo(60),
+            'reportedAt' => $this->formatMomentSecondsAgo(50),
+            'reportKind' => AgentBackgroundJob::REPORT_KIND_NOTIFICATION,
+        ]);
+
+        self::assertTrue($this->getRunClaimsService()->stopLiveTurn($this->buildConversation(self::ROOT_CONVERSATION_ID)));
+
+        $backgroundJobTableName = DBAgentBackgroundJobModel::getTableName();
+        $stoppedJob = $this->findStoredRow($backgroundJobTableName, 301);
+        self::assertSame(AgentBackgroundJob::STATE_CANCELLED, $stoppedJob['state']);
+        self::assertSame(AgentBackgroundJob::REPORT_KIND_TURN_STOP, $stoppedJob['reportKind']);
+        self::assertNotNull($stoppedJob['reportedAt']);
+        self::assertNotNull($stoppedJob['endedAt']);
+        self::assertNull($stoppedJob['nextCheckAt']);
+        $endingJob = $this->findStoredRow($backgroundJobTableName, 302);
+        self::assertSame(AgentBackgroundJob::STATE_SUCCEEDED, $endingJob['state'], 'a job that ended keeps its end');
+        self::assertSame(AgentBackgroundJob::REPORT_KIND_TURN_STOP, $endingJob['reportKind'], 'its notification loses the compare on reportedAt');
+        $reportedJob = $this->findStoredRow($backgroundJobTableName, 303);
+        self::assertSame(AgentBackgroundJob::REPORT_KIND_NOTIFICATION, $reportedJob['reportKind'], 'a reported job is untouched');
+        self::assertSame(['cancel:301'], $this->recordingBackgroundJobProvider->calls, 'only the running work is cancelled');
+        self::assertFalse($this->getDatabaseConnection()->isTransactionActive(), 'the cancel ran after the commit');
+
+        $storedRows = $this->findStoredMessageRowsInOrder(self::ROOT_CONVERSATION_ID);
+        self::assertCount(2, $storedRows, 'the final row of the stop, no notification row of a job');
+        self::assertFalse($this->getAgentBackgroundJobNotificationsService()->notifyRootOfJobEnd($this->findBackgroundJob(302)), 'the late end writes nothing');
+        self::assertCount(2, $this->findStoredMessageRowsInOrder(self::ROOT_CONVERSATION_ID));
+    }
+
+    /** A conversation at rest whose turn waits only for a background job is a turn a stop can end. */
+    public function testAConversationAtRestWithARunningJobIsStoppable(): void
+    {
+        $this->insertConversationOfThisEnvironment([
+            'id' => self::ROOT_CONVERSATION_ID,
+            'runState' => AIConversationRunState::IDLE,
+            'lastInboundMessageAt' => $this->formatMomentSecondsAgo(200),
+        ]);
+        $this->insertTextRow(9000, self::ROOT_CONVERSATION_ID, 0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER);
+        $this->insertTextRow(9001, self::ROOT_CONVERSATION_ID, 1, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT);
+        $this->insertBackgroundJob(301, AgentBackgroundJob::STATE_RUNNING);
+        $runClaimsService = $this->getRunClaimsService();
+
+        self::assertTrue($runClaimsService->isTurnStillUnderwayWhileIdle($this->buildConversation(self::ROOT_CONVERSATION_ID)));
+        self::assertTrue($runClaimsService->stopLiveTurn($this->buildConversation(self::ROOT_CONVERSATION_ID)));
+
+        self::assertSame(AgentBackgroundJob::STATE_CANCELLED, $this->findStoredRow(DBAgentBackgroundJobModel::getTableName(), 301)['state']);
+        self::assertSame(['cancel:301'], $this->recordingBackgroundJobProvider->calls);
+        self::assertFalse($runClaimsService->isTurnStillUnderwayWhileIdle($this->buildConversation(self::ROOT_CONVERSATION_ID)), 'nothing wakes it any more');
+        self::assertFalse($runClaimsService->stopLiveTurn($this->buildConversation(self::ROOT_CONVERSATION_ID)), 'a second stop is a no-op');
+    }
+
+    /** A job end that waits for the conversation's turn keeps an idle turn underway; one without resume does not. */
+    public function testAWaitingJobEndKeepsTheTurnUnderwayAndOneWithoutResumeDoesNot(): void
+    {
+        $this->insertConversationOfThisEnvironment([
+            'id' => self::ROOT_CONVERSATION_ID,
+            'runState' => AIConversationRunState::IDLE,
+            'lastInboundMessageAt' => $this->formatMomentSecondsAgo(200),
+        ]);
+        $this->insertTextRow(9000, self::ROOT_CONVERSATION_ID, 0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER);
+        $this->insertTextRow(9001, self::ROOT_CONVERSATION_ID, 1, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT);
+        $this->insertSignalRow(9002, 2, AIConversationMessage::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED_WITHOUT_RESUME, AIConversationMessage::STATUS_PENDING);
+        $runClaimsService = $this->getRunClaimsService();
+        self::assertFalse($runClaimsService->isTurnStillUnderwayWhileIdle($this->buildConversation(self::ROOT_CONVERSATION_ID)));
+
+        $this->insertSignalRow(9003, 3, AIConversationMessage::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED, AIConversationMessage::STATUS_PENDING);
+        self::assertTrue($runClaimsService->isTurnStillUnderwayWhileIdle($this->buildConversation(self::ROOT_CONVERSATION_ID)));
+    }
+
+    /** The cancel closes the conversation and ends its jobs in the same transaction, the running work after the commit. */
+    public function testACancelStampsTheJobsWithRunCancel(): void
+    {
+        $this->insertConversationOfThisEnvironment([
+            'id' => self::ROOT_CONVERSATION_ID,
+            'runState' => AIConversationRunState::RUNNING,
+            'runToken' => self::RUN_TOKEN_OF_THE_WORKER,
+            'runHeartbeatAt' => $this->formatMomentSecondsAgo(20),
+        ]);
+        $this->insertBackgroundJob(301, AgentBackgroundJob::STATE_RUNNING);
+
+        self::assertTrue($this->getRunClaimsService()->cancelLiveRun($this->buildConversation(self::ROOT_CONVERSATION_ID)));
+
+        $cancelledJob = $this->findStoredRow(DBAgentBackgroundJobModel::getTableName(), 301);
+        self::assertSame(AgentBackgroundJob::STATE_CANCELLED, $cancelledJob['state']);
+        self::assertSame(AgentBackgroundJob::REPORT_KIND_RUN_CANCEL, $cancelledJob['reportKind']);
+        self::assertSame(['cancel:301'], $this->recordingBackgroundJobProvider->calls);
+        self::assertSame(AIConversationRunState::CANCELLED, $this->findStoredConversation(self::ROOT_CONVERSATION_ID)['runState']);
+    }
+
+    /** The owner's delete ends the jobs (CONVERSATION_DELETED); a later end writes no row into the deleted conversation. */
+    public function testADeleteStampsTheJobsAndALaterEndWritesNothing(): void
+    {
+        $this->insertConversationOfThisEnvironment([
+            'id' => self::ROOT_CONVERSATION_ID,
+            'runState' => AIConversationRunState::IDLE,
+        ]);
+        $this->insertTextRow(9000, self::ROOT_CONVERSATION_ID, 0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER);
+        $this->insertBackgroundJob(301, AgentBackgroundJob::STATE_RUNNING);
+        $conversation = $this->buildConversation(self::ROOT_CONVERSATION_ID);
+        $conversation->runState = AIConversationRunState::IDLE;
+
+        $this->getConversationsService()->deleteByOwner($conversation);
+
+        $deletedJob = $this->findStoredRow(DBAgentBackgroundJobModel::getTableName(), 301);
+        self::assertSame(AgentBackgroundJob::STATE_CANCELLED, $deletedJob['state']);
+        self::assertSame(AgentBackgroundJob::REPORT_KIND_CONVERSATION_DELETED, $deletedJob['reportKind']);
+        self::assertSame(['cancel:301'], $this->recordingBackgroundJobProvider->calls);
+        self::assertNotNull($this->findStoredConversation(self::ROOT_CONVERSATION_ID)['deletedAt']);
+        self::assertFalse($this->getAgentBackgroundJobNotificationsService()->notifyRootOfJobEnd($this->findBackgroundJob(301)));
+        self::assertCount(1, $this->findStoredMessageRowsInOrder(self::ROOT_CONVERSATION_ID), 'no row in the deleted conversation');
+    }
+
+    /** The idle finalize leaves a conversation with an unreported background job alone and finalizes it once the end is reported. */
+    public function testTheIdleFinalizeWaitsForTheUnreportedJobs(): void
+    {
+        $this->insertConversationOfThisEnvironment([
+            'id' => self::ROOT_CONVERSATION_ID,
+            'runState' => AIConversationRunState::IDLE,
+            'lastInboundMessageAt' => $this->formatMomentSecondsAgo(7200),
+        ]);
+        $this->insertBackgroundJob(301, AgentBackgroundJob::STATE_RUNNING);
+        $conversationsService = $this->getConversationsService();
+
+        self::assertSame(0, $conversationsService->countIdleConversationsToFinalize(60));
+        self::assertSame(0, $conversationsService->markIdleConversationsFinalized(60));
+        self::assertNull($this->findStoredConversation(self::ROOT_CONVERSATION_ID)['finalizedAt']);
+
+        $this->getDatabaseConnection()->executeStatement(
+            'UPDATE `' . DBAgentBackgroundJobModel::getTableName() . '` SET `reportedAt` = :reportedAt, `state` = :succeeded WHERE `id` = 301',
+            ['reportedAt' => $this->formatMomentSecondsAgo(10), 'succeeded' => AgentBackgroundJob::STATE_SUCCEEDED]
+        );
+        self::assertSame(1, $conversationsService->countIdleConversationsToFinalize(60));
+        self::assertSame(1, $conversationsService->markIdleConversationsFinalized(60));
+        self::assertNotNull($this->findStoredConversation(self::ROOT_CONVERSATION_ID)['finalizedAt']);
+    }
+
+    /** The resume diagnosis names an unreported background job of the root. */
+    public function testTheResumeDiagnosisNamesAnUnreportedJob(): void
+    {
+        $this->insertConversationOfThisEnvironment(['id' => self::ROOT_CONVERSATION_ID, 'runState' => AIConversationRunState::IDLE]);
+        $this->insertTextRow(9000, self::ROOT_CONVERSATION_ID, 0, AIConversationMessage::ROLE_USER, AIConversationMessage::AUTHOR_USER);
+        $this->insertBackgroundJob(301, AgentBackgroundJob::STATE_RUNNING);
+        /** @var AIConversationDelegationBatchesService $aIConversationDelegationBatchesService */
+        $aIConversationDelegationBatchesService = DDDService::instance()->getService(AIConversationDelegationBatchesService::class);
+        $conversation = $this->getConversationsService()->find(self::ROOT_CONVERSATION_ID, false);
+
+        self::assertTrue(AIConversationResumeDiagnosis::buildFor($conversation, $aIConversationDelegationBatchesService)->hasUnreportedBackgroundJob);
+    }
+
+    protected function getAgentBackgroundJobNotificationsService(): AgentBackgroundJobNotificationsService
+    {
+        /** @var AgentBackgroundJobNotificationsService $agentBackgroundJobNotificationsService */
+        $agentBackgroundJobNotificationsService = DDDService::instance()->getService(AgentBackgroundJobNotificationsService::class);
+        return $agentBackgroundJobNotificationsService;
+    }
+
+    protected function findBackgroundJob(int $agentBackgroundJobId): AgentBackgroundJob
+    {
+        /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+        $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+        /** @var AgentBackgroundJob $agentBackgroundJob */
+        $agentBackgroundJob = $agentBackgroundJobsService->find($agentBackgroundJobId, false);
+        return $agentBackgroundJob;
+    }
+
+    /**
+     * A background job of the root conversation, started by it, of the recording provider's kind.
+     *
+     * @param array<string, mixed> $columnValues Columns that differ from a running job
+     */
+    protected function insertBackgroundJob(int $agentBackgroundJobId, string $state, array $columnValues = []): void
+    {
+        $this->insertRow(DBAgentBackgroundJobModel::getTableName(), $columnValues + [
+            'id' => $agentBackgroundJobId,
+            'rootConversationId' => self::ROOT_CONVERSATION_ID,
+            'startedByConversationId' => self::ROOT_CONVERSATION_ID,
+            'accountId' => 1,
+            'kind' => $this->recordingBackgroundJobProvider->kind,
+            'reference' => 'reference-' . $agentBackgroundJobId,
+            'label' => 'job ' . $agentBackgroundJobId,
+            'state' => $state,
+            'delivery' => AgentBackgroundJob::DELIVERY_RESUME,
+            'startedAt' => $this->formatMomentSecondsAgo(120),
+            'deadlineAt' => (new DateTime())->modify('+600 seconds')->format('Y-m-d H:i:s'),
+            'nextCheckAt' => $state === AgentBackgroundJob::STATE_RUNNING ? (new DateTime())->modify('+30 seconds')->format('Y-m-d H:i:s') : null,
+            'checkCount' => 0,
+        ]);
     }
 
     protected function getRunClaimsService(): AIConversationRunClaimsService

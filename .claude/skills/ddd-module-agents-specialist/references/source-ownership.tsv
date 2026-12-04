@@ -136,7 +136,7 @@ src/Presentation/Mcp/Client/Agents/Dtos/WebSearch*	tools
 config/app/AI/Skills/Agent/Web/**	tools
 config/app/AI/Prompts/AI/WebSearch/**	tools
 config/app/AI/webSearch.php	tools
-# autonomy (ddd-module-agents-autonomy-specialist): delegation, schedules, eligibility, mandates, supervisor, owner reports, background operations
+# autonomy (ddd-module-agents-autonomy-specialist): delegation, schedules, eligibility, mandates, supervisor, owner reports, background operations, background jobs
 src/Domain/AI/**/*AIConversationDelegation*	autonomy
 src/Domain/AI/Entities/Conversations/Agent/AgentDelegation*	autonomy
 src/Domain/AI/Entities/Conversations/Agent/AgentSubAgentRunEnd.php	autonomy
@@ -148,6 +148,13 @@ src/Domain/AI/Entities/Conversations/Agent/Tools/CheckDelegationsTool.php	autono
 src/Domain/AI/Entities/Conversations/Agent/Tools/*SubAgent*	autonomy
 src/Domain/AI/Entities/Conversations/Agent/Tools/SendOwnerReport*	autonomy
 src/Domain/AI/Entities/Conversations/Agent/Tools/SupervisorTools.php	autonomy
+src/Domain/AI/Entities/Conversations/Agent/Tools/WakeMe*	autonomy
+src/Domain/AI/Entities/Conversations/Agent/Tools/StopBackgroundJobTool.php	autonomy
+src/Domain/AI/Entities/Conversations/BackgroundJobs/**	autonomy
+src/Domain/AI/Repo/DB/Conversations/BackgroundJobs/**	autonomy
+src/Domain/AI/Services/Conversations/BackgroundJobs/**	autonomy
+src/Domain/AI/MessageHandlers/BackgroundJobs/**	autonomy
+config/app/AI/backgroundJobs.php	autonomy
 src/Domain/AI/Entities/Conversations/Messages/DelegationResults.php	autonomy
 src/Domain/AI/Entities/Conversations/Messages/Delegation/**	autonomy
 src/Domain/AI/Entities/Conversations/Purposes/BackgroundMechanicalOperation*	autonomy

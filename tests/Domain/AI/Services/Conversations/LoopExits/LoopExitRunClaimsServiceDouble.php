@@ -9,7 +9,7 @@ use DDD\Tests\Agents\Domain\AI\Services\Conversations\RunRelease\RunReleaseRunCl
 
 /**
  * The run claims of the loop-exit stage: the step-boundary heartbeat answers whether the claim is still held
- * (scripted), forgetting the process's token is recorded, no sub-agent run is unfinished.
+ * (scripted), forgetting the process's token is recorded.
  */
 class LoopExitRunClaimsServiceDouble extends RunReleaseRunClaimsServiceDouble
 {
@@ -24,10 +24,5 @@ class LoopExitRunClaimsServiceDouble extends RunReleaseRunClaimsServiceDouble
     public function forgetRunTokenClaimedInThisProcess(AIConversation $conversation): void
     {
         $this->eventLog->record('forgetRunTokenClaimedInThisProcess');
-    }
-
-    public function hasUnfinishedSubAgentRunOnANotificationTurn(AIConversation $parentConversation): bool
-    {
-        return false;
     }
 }

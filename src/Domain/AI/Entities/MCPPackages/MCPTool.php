@@ -47,6 +47,12 @@ class MCPTool extends ValueObject
     /** True if this tool carries #[MCPToolParallelSafe] (on the method OR its package class) — the loop may run it concurrently with the other calls of the same model response. */
     public bool $isParallelSafe = false;
 
+    /** True if this tool carries #[MCPToolRunsAsBackgroundJob] (on the method) — in the agent loop the call runs in a worker of its own and the turn detaches from it after the detach window. */
+    public bool $runsAsBackgroundJob = false;
+
+    /** @var int|null The limit of the call as a background job (#[MCPToolRunsAsBackgroundJob] `limitSeconds`); null = {@see $executionTimeoutSeconds}. */
+    public ?int $backgroundJobLimitSeconds = null;
+
     /** The method's #[MCPToolEffect]; null when it declares none. Platform-internal — never on the documentation wire. */
     #[HideProperty]
     public ?MCPToolEffect $effect = null;
@@ -102,6 +108,12 @@ class MCPTool extends ValueObject
         // multi-call model response (the fork-join). Declared by the author, never inferred from the name.
         $mcpFunction->isParallelSafe = $reflectionMethod->getAttributes(MCPToolParallelSafe::class) !== []
             || $mcpPackageReflectionClass->getAttributes(MCPToolParallelSafe::class) !== [];
+        // #[MCPToolRunsAsBackgroundJob] — the METHOD's own declaration only: each tool's call is checked on its own code
+        // (no conversation write, no turn state), a package-wide declaration would cover tools nobody checked
+        $runsAsBackgroundJobAttributes = $reflectionMethod->getAttributes(MCPToolRunsAsBackgroundJob::class);
+        $mcpFunction->runsAsBackgroundJob = $runsAsBackgroundJobAttributes !== [];
+        $declaredBackgroundJobLimitSeconds = $runsAsBackgroundJobAttributes !== [] ? $runsAsBackgroundJobAttributes[0]->newInstance()->limitSeconds : null;
+        $mcpFunction->backgroundJobLimitSeconds = $declaredBackgroundJobLimitSeconds !== null ? max(1, $declaredBackgroundJobLimitSeconds) : null;
         // #[MCPToolEffect] — the METHOD's own declaration only (the same read as MCPToolEffectCatalog)
         $effectAttributes = $reflectionMethod->getAttributes(MCPToolEffect::class);
         $mcpFunction->effect = $effectAttributes !== [] ? $effectAttributes[0]->newInstance() : null;

@@ -49,6 +49,7 @@ import { useConversationActivity } from "./use-conversation-activity";
 import { useConversationLiveUpdates } from "./use-conversation-live-updates";
 import { CONVERSATION_MESSAGE_PAGE_SIZE, useConversationMessagePages } from "./use-conversation-message-pages";
 import { findTurnsInFlight, isTurnInitiatorMessage } from "./turn-initiators";
+import { RunningBackgroundJobsContext, type RunningBackgroundJobsContextValue } from "../trace/running-background-jobs-context";
 import { QueuedMessageChip } from "../trace/QueuedMessageChip";
 import { useConversationScrollJump } from "./use-conversation-scroll-jump";
 import { useConversationSignals } from "./use-conversation-signals";
@@ -463,6 +464,8 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
     elements: activityElements,
     running: activityRunning,
     turnMessageId: activityTurnMessageId,
+    runningBackgroundJobs,
+    refresh: refreshActivity,
   } = useConversationActivity({
     conversationId: liveConversationId ?? 0,
     runStatus,
@@ -761,6 +764,29 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
     [messages, isTurnRunning, namedLiveTurnMessageId],
   );
   const hasTurnTraceSlot = TurnTrace !== undefined && liveConversationId !== undefined;
+
+  // The background jobs of the conversation stand under the trace of the newest turn of the thread, with a Stop each.
+  const backgroundJobsAnchorTurnMessageId = useMemo(() => {
+    const threadMessages = messages ?? [];
+    for (let position = threadMessages.length - 1; position >= 0; position -= 1) {
+      const message = threadMessages[position];
+      if (message.id != null && isTurnInitiatorMessage(message) && !turnsInFlight.queuedMessages.includes(message)) return message.id;
+    }
+    return null;
+  }, [messages, turnsInFlight]);
+  const { stopBackgroundJob: stopBackgroundJobOfClient } = client;
+  const runningBackgroundJobsContextValue = useMemo<RunningBackgroundJobsContextValue | null>(() => {
+    if (liveConversationId === undefined) return null;
+    return {
+      conversationId: liveConversationId,
+      anchorTurnMessageId: backgroundJobsAnchorTurnMessageId,
+      backgroundJobs: runningBackgroundJobs,
+      stopBackgroundJob: stopBackgroundJobOfClient
+        ? (backgroundJobId: number) => stopBackgroundJobOfClient(liveConversationId, backgroundJobId)
+        : undefined,
+      refresh: refreshActivity,
+    };
+  }, [liveConversationId, backgroundJobsAnchorTurnMessageId, runningBackgroundJobs, stopBackgroundJobOfClient, refreshActivity]);
   const showsKeptActivityHistory = keepActivityHistoryAfterAnswer && ActivityHistory !== undefined && TurnTrace === undefined;
 
   // What stands right after a message: the trace of the turn it started (or the kept activity lines of a host without
@@ -818,89 +844,91 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
   };
 
   return (
-    <CanvasViabilityContext.Provider value={canvasViability}>
-      <WidgetRenderReportCollectorContext.Provider value={renderReportCollector}>
-        <ConversationWidgetProvider
-          callbacks={widgetCallbacks}
-          chatStore={chatStore}
-          hostHasCanvasSurface={hostHasCanvasSurface}
-        >
-          {/* The tool a page handed over: renders nothing in the chat itself — such a widget lives in the canvas. */}
-          <ConversationDeepLinkedWidget
-            key={deepLinkedWidget?.mountKey ?? 0}
-            widgetName={deepLinkedWidget?.name}
-            agentSpaceKey={agentSpaceKey}
-          />
-          {/* The canvas that was open in this conversation comes back once ITS messages are in. */}
-          <CanvasRestoreOnMount conversationId={liveConversationId} messages={messages} />
-          {children}
-          <div {...chatAreaProps} className={chatAreaClassName} ref={canvasViability.observe}>
-            <div className={chatWrapClassName}>
-              <ConversationView
-                enableCanvasToggle
-                boxCanvasBelowTopBar
-                disableSplitView={disableSplitView}
-                confineTopBlurBandToChatPane={confineTopBlurBandToChatPane}
-                progressStepperSlot={progressStepperSlot}
-                fileDropHintSlot={fileDropHintSlot}
-                enablePinQuestionAndRevealAnswer
-                isQuestionPinSuspended={isQuestionPinSuspended}
-                scrollRef={chatScrollRef}
-                scrollToBottomNonce={scrollToBottomNonce}
-                followBottomRef={followBottomRef}
-                scrollJumpActiveRef={scrollJumpActiveRef}
-                // The host paints the background at its own root; this pane keeps the transparent custom-background mode.
-                backgroundPaintedByHost={backgroundPaintedByHost}
-                currentCategory={undefined}
-                aiPromptExtension={undefined}
-                suggestions={undefined}
-                messages={chatMessages}
-                aiThinking={agentActivity.active}
-                // The input never locks while the agent works: a message posted mid-turn is answered in the next turn.
-                allowSendWhileAiThinking
-                thinkingIndicator={<ThinkingIndicator {...activityProps} />}
-                // Only with something to stand there: otherwise every row would carry an empty slot.
-                renderAfterMessage={rendersAfterMessages ? renderAfterMessage : undefined}
-                renderAssistantAvatar={AssistantAvatar ? renderAssistantAvatar : undefined}
-                hideAssistantMeta
-                userMessageTheme="dark"
-                error={error}
-                rateLimitRetryAfterSeconds={rateLimitRetryAfterSeconds}
-                onRetryFailedRun={handleRetryFailedRun}
-                isDebugMode={false}
-                categoriesLoaded={true}
-                conversationId={conversationId ?? conversation?.id ?? undefined}
-                startingNewConversation={startingNewConversation}
-                showMessagesWithoutConversation
-                hasMoreOlder={hasMoreOlder}
-                loadingOlder={loadingOlder}
-                onLoadOlder={loadOlderOfLiveConversation}
-                autoScroll={!!conversationId || (messages?.length ?? 0) > 0}
-                isCompact={isCompact}
-                inputActionsSlot={inputActionsSlot}
-                inputActionsSlotStart={inputActionsSlotStart}
-                inputTopSlot={inputTopSlot}
-                inputSendDisabled={inputSendDisabled}
-                inputReplacementSlot={inputReplacementSlot}
-                inputBandSlot={inputBandSlot}
-                inputPlaceholder={inputPlaceholder}
-                inputSendReplacementWhenEmpty={inputSendReplacementWhenEmpty}
-                inputGlowUnderlay={inputGlowUnderlay}
-                contentOverlaySlot={ContentOverlay ? <ContentOverlay {...activityProps} /> : undefined}
-                isContentOverlayShown={isContentOverlayShown}
-                outgoingAttachmentImages={outgoingAttachments}
-                hostComposerWidgets={hostComposerWidgets}
-                taskInstructionMessageId={taskInstructionMessageId}
-                isConversationClosed={isConversationRunEnded}
-                messageTimes={messageTimes}
-                conversationMessageInputApiRef={conversationMessageInputApiRef}
-                onSuggestionClick={() => {}}
-                onSendMessage={handleSendMessage}
-              />
+    <RunningBackgroundJobsContext.Provider value={runningBackgroundJobsContextValue}>
+      <CanvasViabilityContext.Provider value={canvasViability}>
+        <WidgetRenderReportCollectorContext.Provider value={renderReportCollector}>
+          <ConversationWidgetProvider
+            callbacks={widgetCallbacks}
+            chatStore={chatStore}
+            hostHasCanvasSurface={hostHasCanvasSurface}
+          >
+            {/* The tool a page handed over: renders nothing in the chat itself — such a widget lives in the canvas. */}
+            <ConversationDeepLinkedWidget
+              key={deepLinkedWidget?.mountKey ?? 0}
+              widgetName={deepLinkedWidget?.name}
+              agentSpaceKey={agentSpaceKey}
+            />
+            {/* The canvas that was open in this conversation comes back once ITS messages are in. */}
+            <CanvasRestoreOnMount conversationId={liveConversationId} messages={messages} />
+            {children}
+            <div {...chatAreaProps} className={chatAreaClassName} ref={canvasViability.observe}>
+              <div className={chatWrapClassName}>
+                <ConversationView
+                  enableCanvasToggle
+                  boxCanvasBelowTopBar
+                  disableSplitView={disableSplitView}
+                  confineTopBlurBandToChatPane={confineTopBlurBandToChatPane}
+                  progressStepperSlot={progressStepperSlot}
+                  fileDropHintSlot={fileDropHintSlot}
+                  enablePinQuestionAndRevealAnswer
+                  isQuestionPinSuspended={isQuestionPinSuspended}
+                  scrollRef={chatScrollRef}
+                  scrollToBottomNonce={scrollToBottomNonce}
+                  followBottomRef={followBottomRef}
+                  scrollJumpActiveRef={scrollJumpActiveRef}
+                  // The host paints the background at its own root; this pane keeps the transparent custom-background mode.
+                  backgroundPaintedByHost={backgroundPaintedByHost}
+                  currentCategory={undefined}
+                  aiPromptExtension={undefined}
+                  suggestions={undefined}
+                  messages={chatMessages}
+                  aiThinking={agentActivity.active}
+                  // The input never locks while the agent works: a message posted mid-turn is answered in the next turn.
+                  allowSendWhileAiThinking
+                  thinkingIndicator={<ThinkingIndicator {...activityProps} />}
+                  // Only with something to stand there: otherwise every row would carry an empty slot.
+                  renderAfterMessage={rendersAfterMessages ? renderAfterMessage : undefined}
+                  renderAssistantAvatar={AssistantAvatar ? renderAssistantAvatar : undefined}
+                  hideAssistantMeta
+                  userMessageTheme="dark"
+                  error={error}
+                  rateLimitRetryAfterSeconds={rateLimitRetryAfterSeconds}
+                  onRetryFailedRun={handleRetryFailedRun}
+                  isDebugMode={false}
+                  categoriesLoaded={true}
+                  conversationId={conversationId ?? conversation?.id ?? undefined}
+                  startingNewConversation={startingNewConversation}
+                  showMessagesWithoutConversation
+                  hasMoreOlder={hasMoreOlder}
+                  loadingOlder={loadingOlder}
+                  onLoadOlder={loadOlderOfLiveConversation}
+                  autoScroll={!!conversationId || (messages?.length ?? 0) > 0}
+                  isCompact={isCompact}
+                  inputActionsSlot={inputActionsSlot}
+                  inputActionsSlotStart={inputActionsSlotStart}
+                  inputTopSlot={inputTopSlot}
+                  inputSendDisabled={inputSendDisabled}
+                  inputReplacementSlot={inputReplacementSlot}
+                  inputBandSlot={inputBandSlot}
+                  inputPlaceholder={inputPlaceholder}
+                  inputSendReplacementWhenEmpty={inputSendReplacementWhenEmpty}
+                  inputGlowUnderlay={inputGlowUnderlay}
+                  contentOverlaySlot={ContentOverlay ? <ContentOverlay {...activityProps} /> : undefined}
+                  isContentOverlayShown={isContentOverlayShown}
+                  outgoingAttachmentImages={outgoingAttachments}
+                  hostComposerWidgets={hostComposerWidgets}
+                  taskInstructionMessageId={taskInstructionMessageId}
+                  isConversationClosed={isConversationRunEnded}
+                  messageTimes={messageTimes}
+                  conversationMessageInputApiRef={conversationMessageInputApiRef}
+                  onSuggestionClick={() => {}}
+                  onSendMessage={handleSendMessage}
+                />
+              </div>
             </div>
-          </div>
-        </ConversationWidgetProvider>
-      </WidgetRenderReportCollectorContext.Provider>
-    </CanvasViabilityContext.Provider>
+          </ConversationWidgetProvider>
+        </WidgetRenderReportCollectorContext.Provider>
+      </CanvasViabilityContext.Provider>
+    </RunningBackgroundJobsContext.Provider>
   );
 };

@@ -171,6 +171,72 @@ describe("the details of the other kinds", () => {
     expect(plan.textContent).toContain("1 Read the rides");
     expect(plan.querySelectorAll('[data-plan-item-state="done"]')).toHaveLength(1);
   });
+
+  it("names the background job a call started in its facts: number, state, the hint, checks and limit", () => {
+    render(
+      <ToolStepGroup
+        viewMode="normal"
+        defaultOpen
+        steps={[
+          {
+            key: "t1",
+            kind: "TOOL_CALL",
+            line: "Started the build.",
+            toolName: "shell",
+            status: "COMPLETED",
+            backgroundJob: { id: 12, kind: "sandbox.exec", label: "npm run build", state: "RUNNING", liveStatus: "WAITING_FOR_HOST", checkCount: 4, deadlineAt: "2026-12-04 10:10:00" },
+          },
+          { key: "t2", kind: "TOOL_CALL", line: "Built again.", toolName: "shell", status: "COMPLETED", backgroundJob: { id: 13, state: "TIMED_OUT", checkCount: 1 } },
+        ]}
+      />,
+    );
+    const [runningRow, endedRow] = screen.getAllByTestId("trace-step");
+    // the call's work runs on and its end is not reported: the row says so instead of the narrated line
+    expect(within(runningRow).queryByText("Started the build.")).toBeNull();
+    fireEvent.click(within(runningRow).getByRole("button", { name: "Runs in the background as job #12." }));
+    const runningFacts = within(runningRow).getByTestId("trace-step-facts");
+    expect(within(runningFacts).getByTestId("trace-background-job").textContent).toBe("Background job #12");
+    expect(within(runningFacts).getByTestId("trace-background-job").getAttribute("title")).toBe("npm run build");
+    expect(runningFacts.textContent).toContain("runs");
+    expect(runningFacts.textContent).toContain("waits for the host");
+    expect(runningFacts.textContent).toContain("4 checks");
+    expect(runningFacts.textContent).toContain("limit ");
+
+    fireEvent.click(within(endedRow).getByRole("button", { name: "Built again." }));
+    const endedFacts = within(endedRow).getByTestId("trace-step-facts");
+    expect(endedFacts.textContent).toContain("Background job #13");
+    expect(endedFacts.textContent).toContain("timed out");
+    expect(endedFacts.textContent).toContain("1 check");
+    expect(endedFacts.textContent).not.toContain("limit ");
+    expect(endedFacts.textContent).not.toContain("waits for the host");
+  });
+
+  it("names the background job in the verbose view too, beside the arguments of the call", () => {
+    render(
+      <ToolStepGroup
+        viewMode="verbose"
+        defaultOpen
+        steps={[
+          {
+            key: "t1",
+            kind: "TOOL_CALL",
+            line: "Started the build.",
+            toolName: "shell",
+            status: "COMPLETED",
+            argumentsJson: '{"command":"npm run build"}',
+            backgroundJob: { id: 12, kind: "sandbox.exec", label: "npm run build", state: "SUCCEEDED", checkCount: 7 },
+          },
+        ]}
+      />,
+    );
+    const row = screen.getByTestId("trace-step");
+    const toggle = within(row).getByRole("button", { name: /shell/ });
+    if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
+    const jobFacts = within(row).getByTestId("trace-step-background-job-facts");
+    expect(within(jobFacts).getByTestId("trace-background-job").textContent).toBe("Background job #12");
+    expect(jobFacts.textContent).toContain("finished");
+    expect(jobFacts.textContent).toContain("7 checks");
+  });
 });
 
 describe("the sandbox links", () => {

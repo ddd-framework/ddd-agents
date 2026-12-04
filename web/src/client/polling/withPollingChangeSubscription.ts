@@ -6,6 +6,7 @@ import type {
   ChangedMessagesRequest,
   ConversationActivity,
   ConversationAttachmentReference,
+  ConversationBackgroundJobStop,
   ConversationChangeSignal,
   ConversationListQueryOptions,
   ConversationMessageSearchHit,
@@ -59,6 +60,7 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
   readonly getConversationSubject?: (conversationId: number) => Promise<BoundConversationSubject | null>;
   readonly listSubjectsOfConversations?: (agentSpaceKey: number, options?: ConversationListQueryOptions) => Promise<BoundConversationSubject[]>;
   readonly stopTurn?: (conversationId: number) => Promise<ConversationTurnStop>;
+  readonly stopBackgroundJob?: (conversationId: number, backgroundJobId: number) => Promise<ConversationBackgroundJobStop>;
   readonly getTurnTraces?: (conversationId: number, options?: ConversationTurnTracesOptions) => Promise<ConversationTurnTraces>;
   readonly getMessageContextComposition?: (conversationId: number, messageId: number) => Promise<ConversationContextComposition>;
   readonly getFileChangeDiff?: (fileChangeId: number) => Promise<ConversationFileChangeDiff>;
@@ -87,6 +89,15 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
         const turnStop = await stopTurn(conversationId);
         this.polling.notifyLocalActivity(conversationId);
         return turnStop;
+      };
+    }
+    // A job stop the server accepted changes the conversation's work: the poller reads at once as well.
+    const stopBackgroundJob = binding.stopBackgroundJob?.bind(binding);
+    if (stopBackgroundJob) {
+      this.stopBackgroundJob = async (conversationId: number, backgroundJobId: number): Promise<ConversationBackgroundJobStop> => {
+        const backgroundJobStop = await stopBackgroundJob(conversationId, backgroundJobId);
+        this.polling.notifyLocalActivity(conversationId);
+        return backgroundJobStop;
       };
     }
   }

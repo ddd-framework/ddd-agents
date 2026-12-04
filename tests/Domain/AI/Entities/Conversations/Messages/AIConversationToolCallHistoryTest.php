@@ -8,6 +8,8 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\LoadSkillsTool;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
+use DDD\Domain\AI\Entities\Conversations\Messages\ToolCallEffect;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -47,6 +49,38 @@ class AIConversationToolCallHistoryTest extends UnitTestCase
         self::assertSame(3, $history->countToolCalls());
         self::assertSame(2, $history->countWorkToolCalls(), 'only load_skills is no work here (a third "work" definition, D3)');
         self::assertCount(3, $history->getToolCallRows());
+    }
+
+    public function testADetachedCallAndItsResultRowAreOneCallAndAFailedJobMayBeRepeated(): void
+    {
+        $detachedCall = $this->call('writeDueChronicleNodes', AIConversationMessage::STATUS_COMPLETED, 1, []);
+        $detachedCall->toolCall->isDetachedToBackgroundJob = true;
+        $detachedCall->toolCall->effect = ToolCallEffect::fromMcpToolEffect(new MCPToolEffect(MCPToolEffect::WRITE));
+        $failedResultRow = $this->call('writeDueChronicleNodes', AIConversationMessage::STATUS_FAILED, 4, []);
+        $failedResultRow->toolCall->isBackgroundJobResult = true;
+        $failedResultRow->toolCall->effect = ToolCallEffect::fromMcpToolEffect(new MCPToolEffect(MCPToolEffect::WRITE));
+        $repeat = $this->call('writeDueChronicleNodes', AIConversationMessage::STATUS_PENDING, 5, []);
+        $repeat->toolCall->effect = ToolCallEffect::fromMcpToolEffect(new MCPToolEffect(MCPToolEffect::WRITE));
+        $history = $this->messages($detachedCall, $failedResultRow, $repeat)->buildToolCallHistory();
+
+        self::assertNull($history->getEarlierCompletedIdenticalWriteIndex($repeat->toolCall), 'the job failed: the write may run again');
+        self::assertFalse($history->hasEarlierCompletedCallWithIdenticalArguments($repeat->toolCall));
+        self::assertSame(2, $history->countCallsWithSignature($repeat->toolCall->signature()), 'the detached call with its result row, and the repeat');
+
+        // the job succeeded: its result row is the completed write the repeat guard compares with
+        $succeededResultRow = $this->call('writeDueChronicleNodes', AIConversationMessage::STATUS_COMPLETED, 4, []);
+        $succeededResultRow->toolCall->isBackgroundJobResult = true;
+        $succeededResultRow->toolCall->effect = ToolCallEffect::fromMcpToolEffect(new MCPToolEffect(MCPToolEffect::WRITE));
+        $historyAfterSuccess = $this->messages($detachedCall, $succeededResultRow, $repeat)->buildToolCallHistory();
+        self::assertSame(4, $historyAfterSuccess->getEarlierCompletedIdenticalWriteIndex($repeat->toolCall));
+
+        // a read: the detached row is never reused as a result, the result row is
+        $detachedRead = $this->call('readDocuments', AIConversationMessage::STATUS_COMPLETED, 1, ['paths' => ['a.pdf']]);
+        $detachedRead->toolCall->isDetachedToBackgroundJob = true;
+        $detachedRead->toolCall->effect = ToolCallEffect::fromMcpToolEffect(new MCPToolEffect(MCPToolEffect::READ));
+        $readRepeat = $this->call('readDocuments', AIConversationMessage::STATUS_PENDING, 2, ['paths' => ['a.pdf']]);
+        $readRepeat->toolCall->effect = ToolCallEffect::fromMcpToolEffect(new MCPToolEffect(MCPToolEffect::READ));
+        self::assertNull($this->messages($detachedRead, $readRepeat)->buildToolCallHistory()->getReusablePriorReadCall($readRepeat->toolCall));
     }
 
     /** @param array<string, mixed> $arguments */

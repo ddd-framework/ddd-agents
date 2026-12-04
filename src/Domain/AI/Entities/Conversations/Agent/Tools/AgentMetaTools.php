@@ -15,7 +15,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
 class AgentMetaTools
 {
     /**
-     * The twelve meta tools, in the order the effect catalog registers them.
+     * The fourteen meta tools, in the order the effect catalog registers them.
      *
      * @var array<int, class-string<AgentMetaTool>>
      */
@@ -32,6 +32,8 @@ class AgentMetaTools
         WaitForSubAgentsTool::class,
         MessageSubAgentTool::class,
         FindWidgetsTool::class,
+        WakeMeTool::class,
+        StopBackgroundJobTool::class,
     ];
 
     /** What the loop must do after $toolCall was dispatched, when it is a meta tool's call that asks for anything. */
@@ -96,7 +98,7 @@ class AgentMetaTools
     public const array FORCED_FIRST_STEP_LEFT_OUT_NAMES = TaskPlan::PLAN_TOOL_NAMES;
 
     /** Not "work" for the stall recovery's forced tool choice: a forced step never picks one of them. */
-    public const array NOT_WORK_FOR_THE_FORCED_STEP_NAMES = [LoadSkillsTool::NAME, DelegateTool::NAME, ...TaskPlan::PLAN_TOOL_NAMES, SendOwnerReportTool::NAME, WaitForSubAgentsTool::NAME, MessageSubAgentTool::NAME, FindWidgetsTool::NAME];
+    public const array NOT_WORK_FOR_THE_FORCED_STEP_NAMES = [LoadSkillsTool::NAME, DelegateTool::NAME, ...TaskPlan::PLAN_TOOL_NAMES, SendOwnerReportTool::NAME, WaitForSubAgentsTool::NAME, MessageSubAgentTool::NAME, FindWidgetsTool::NAME, WakeMeTool::NAME, StopBackgroundJobTool::NAME];
 
     /**
      * Control tools that change nothing: a completed call is no action the final answer must report
@@ -104,10 +106,12 @@ class AgentMetaTools
      * of the judge's write ledger ({@see \DDD\Domain\AI\Services\Conversations\AIConversationAuditRenderService::renderWriteLedger()})
      * and cannot have changed the record ({@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::canHaveChangedTheRecordWhenCompleted()}).
      * `wait_for_sub_agents` only ends the turn. `message_sub_agent` is not here: it is an instruction the answer may
-     * report, and on a sync drive the sub-agent's run it starts writes within the call, like `delegate`. Not a reason to
-     * keep a read reusable: the sub-agents may change the data while the turn waits.
+     * report, and on a sync drive the sub-agent's run it starts writes within the call, like `delegate`. `wake_me` only
+     * sets a pause (a turn a notification opened ends after it without a text); `stop_background_job` is not here: it
+     * stops work the answer may report. Not a reason to keep a read reusable: the sub-agents and background jobs may
+     * change the data while the turn waits.
      */
-    public const array CONTROL_TOOLS_CHANGING_NOTHING_NAMES = [WaitForSubAgentsTool::NAME];
+    public const array CONTROL_TOOLS_CHANGING_NOTHING_NAMES = [WaitForSubAgentsTool::NAME, WakeMeTool::NAME];
 
     /** Whether $toolName is a control tool that changes nothing ({@see CONTROL_TOOLS_CHANGING_NOTHING_NAMES}). */
     public static function isControlToolChangingNothing(string $toolName): bool
@@ -115,8 +119,8 @@ class AgentMetaTools
         return in_array($toolName, self::CONTROL_TOOLS_CHANGING_NOTHING_NAMES, true);
     }
 
-    /** Never in the forced re-drive's set (a forced capability load or widget search is not work). */
-    public const array NOT_IN_THE_FORCED_REDRIVE_NAMES = [LoadToolTool::NAME, FindWidgetsTool::NAME];
+    /** Never in the forced re-drive's set (a forced capability load, widget search or wake-up is not work). */
+    public const array NOT_IN_THE_FORCED_REDRIVE_NAMES = [LoadToolTool::NAME, FindWidgetsTool::NAME, WakeMeTool::NAME];
 
     /**
      * Left out of the compaction telemetry's work counts and write excerpts
@@ -132,6 +136,7 @@ class AgentMetaTools
         WaitForSubAgentsTool::NAME,
         MessageSubAgentTool::NAME,
         FindWidgetsTool::NAME,
+        WakeMeTool::NAME,
         ...TaskPlan::PLAN_TOOL_NAMES,
     ];
 

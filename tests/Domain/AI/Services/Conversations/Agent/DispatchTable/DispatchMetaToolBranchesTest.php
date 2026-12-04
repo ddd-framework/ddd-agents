@@ -164,7 +164,7 @@ class DispatchMetaToolBranchesTest extends UnitTestCase
         $callRow = $this->appendCallRow($conversation, 'check_delegations', [], 'call-current');
         $dispatchService = new DispatchTableDispatchServiceDouble();
         $loopFlags = $this->dispatch($dispatchService, $conversation, $callRow);
-        self::assertCallOutcome($callRow, $loopFlags, 'No sub-agents in this conversation yet.', AIConversationMessage::STATUS_COMPLETED, self::NO_LOOP_FLAGS);
+        self::assertCallOutcome($callRow, $loopFlags, DelegationStatusReport::NOTHING_TO_REPORT_TEXT, AIConversationMessage::STATUS_COMPLETED, self::NO_LOOP_FLAGS);
         self::assertNothingBehindTheDispatchWasReached($dispatchService);
 
         $conversationWithADelegation = $this->conversation();

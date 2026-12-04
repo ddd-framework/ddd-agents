@@ -456,6 +456,52 @@ export interface ConversationActivityElement {
   line: string | null;
 }
 
+/** The states of a background job (`AgentBackgroundJob::STATES`). */
+export const CONVERSATION_BACKGROUND_JOB_STATES = ["RUNNING", "SUCCEEDED", "FAILED", "TIMED_OUT", "CANCELLED", "LOST"] as const;
+
+/** One state of a background job. */
+export type ConversationBackgroundJobState = (typeof CONVERSATION_BACKGROUND_JOB_STATES)[number];
+
+/** The last reading of a running background job (`AgentBackgroundJob::LIVE_STATUSES`). */
+export const CONVERSATION_BACKGROUND_JOB_LIVE_STATUSES = ["RUNNING", "WAITING_FOR_HOST"] as const;
+
+/** One live status of a background job. */
+export type ConversationBackgroundJobLiveStatus = (typeof CONVERSATION_BACKGROUND_JOB_LIVE_STATUSES)[number];
+
+/**
+ * A background job of the conversation whose end is not reported yet (`AgentBackgroundJob`, as the activity answer
+ * carries it): a command still running after the detach window, a wake-up the agent set. Its end arrives in the
+ * conversation as a notification by itself.
+ */
+export interface ConversationBackgroundJob {
+  /** generic — the job's number (`#12`), the key of its line and of its stop */
+  id: number;
+  /** generic — the provider's key (`sandbox.exec`, `timer`, …) */
+  kind: string | null;
+  /** generic — what runs, as the agent named it; data, never translated */
+  label: string;
+  /** generic — RUNNING while the work runs (or its outcome is still being collected) */
+  state: ConversationBackgroundJobState | null;
+  /** generic — the last reading; WAITING_FOR_HOST: the work waits for the host; null before the first reading */
+  liveStatus: ConversationBackgroundJobLiveStatus | null;
+  /** generic — the note of the last reading */
+  liveNote: string | null;
+  /** generic — a server date-time */
+  startedAt: string | null;
+  /** generic — after it the job ends TIMED_OUT */
+  deadlineAt: string | null;
+  /** generic — the known end of a wake-up; null for work without one */
+  dueAt: string | null;
+}
+
+/** The answer of the owner's stop of one background job (`POST …/{id}/backgroundJobs/{jobId}/stop`). */
+export interface ConversationBackgroundJobStop {
+  /** generic — this call stopped the job; false when it had ended or was reported before */
+  isStopped: boolean;
+  /** generic — the state of the job after the call, as the server stores it; null when it names none */
+  state: ConversationBackgroundJobState | null;
+}
+
 /** The activity of one turn (`GET …/activity`). */
 export interface ConversationActivity {
   /** generic — the message that started the narrated turn */
@@ -464,6 +510,11 @@ export interface ConversationActivity {
   turnRunning: boolean;
   /** generic */
   elements: ConversationActivityElement[];
+  /**
+   * generic — the background jobs of the conversation whose end is not reported yet, oldest first, whatever the turn
+   * (a job runs on after the turn that started it answered); empty without any
+   */
+  runningBackgroundJobs: ConversationBackgroundJob[];
 }
 
 /** A model the owner (host application: an impersonating admin) may pick for the next turns (`AgentCustomerSelectableModel`). */

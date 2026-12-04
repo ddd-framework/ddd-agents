@@ -1,5 +1,232 @@
 # Changelog
 
+## Unreleased
+
+Background jobs: work that runs outside the agent's turn, carries a number and ends exactly once, with one report into
+the root conversation. A call starts in the foreground and is detached after a window instead of being cut off; whether
+a call goes on in the background is decided by the platform, not by the model.
+
+- **Requires `mgamadeus/ddd` ^3.52.0** (`DoctrineEntityRegistry::forgetEntity()`).
+- **Breaking (direct callers):** `DelegationRunEndNotification::buildFor()` takes
+  `AgentBackgroundJobs $otherUnreportedBackgroundJobs` before `$now`; `DelegationStatusReport::buildFor()` takes
+  `AgentBackgroundJobs $backgroundJobs` and the live lines by job id; `WaitForSubAgentsTool::answerCall()` takes
+  `AgentWakingWork` instead of a bool and `WaitForSubAgentsTool::buildWaitingText()` takes the unreported jobs;
+  `AgentRunRelease::afterNoWork()` takes a fourth parameter `$hasUnfinishedWorkThatWakes` (default false: unchanged).
+- **Renamed (no alias;** `renames.json` has no kind for methods and properties, behaviour unchanged**):**
+  `AIConversationTurnMessages::isOpenedBySubAgentNotificationsOnly()` → `isOpenedByBackgroundWorkEndsOnly()`,
+  `AIConversationTurnMessages::readsSubAgentResults()` → `readsBackgroundWorkResults()`,
+  `AgentRun::$hasUnfinishedSubAgentRunAtLoopStart` → `AgentRun::$hasUnfinishedWorkThatWakes`,
+  `AIConversationMessage::isSubAgentRunEndWaitingForAModelCall()` → `isBackgroundWorkEndWaitingForAModelCall()`,
+  `AIConversationMessage::isSubAgentRunEndThatWaitsForTheNextTurn()` → `isBackgroundWorkEndThatWaitsForTheNextTurn()`,
+  `AIConversationMessages::hasSubAgentRunEndWaitingForAModelCall()` → `hasBackgroundWorkEndWaitingForAModelCall()`,
+  `AIConversationMessages::buildCombinedSubAgentRunEndText()` → `buildCombinedBackgroundWorkEndText()`,
+  `AIConversationMessagesService::markWaitingSubAgentRunEndNotificationsReadAtTerminalTurnEnd()` →
+  `markWaitingBackgroundWorkEndsReadAtTerminalTurnEnd()`,
+  `AIConversationDelegationNotificationsService::waitForCloseRunEndsBeforeTheFirstModelCall()` →
+  `waitForCloseBackgroundWorkEndsBeforeTheFirstModelCall()` (also on `AIConversationAgentService`).
+- **Removed:** `AIConversationMessagesService::countSignalsWaitingForRunningTurnOfSource()` (use
+  `countSignalsWaitingForRunningTurnOfSources()` with a list; an empty list counts 0),
+  `AIConversationRunClaimsService::hasUnfinishedSubAgentRunOnANotificationTurn()` (replaced by the shared waking-work
+  question), the constant `AIConversationsService::FINALIZE_MARK_PREDICATE` (now `buildFinalizeMarkPredicate()`, it
+  names the job table).
+- **Behaviour change without any job:** a root whose sub-agent still runs after an answered turn publishes RUNNING
+  instead of idle; its purpose close, the report and the booking of its scheduled run wait for the sub-agent's end.
+
+- **Host duties at adoption:**
+  - two new tables, both additive: `AgentBackgroundJobs` (FK `rootConversationId` → `AIConversations` ON DELETE
+    CASCADE; `startedByConversationId` and `toolCallMessageId` unsigned like the ids they name) and
+    `AgentBackgroundToolCalls` (unique `agentBackgroundJobId`, FK → `AgentBackgroundJobs` ON DELETE CASCADE). Generate
+    the Doctrine models and run the schema diff before the code: activity and trace read `AgentBackgroundJobs` without a
+    guard. No column of an existing table changes;
+  - two new transports in `AgentMessengerTransports::ALL` with their routing, eight in all: `ai_background_jobs`
+    (`AgentBackgroundJobCheckMessage`, delayed in four fixed steps 2/5/10/30 s, one delay queue each on AMQP, so the
+    broker user may declare them; `retry_strategy: { max_retries: 0 }`, the handler never throws and a failure
+    reschedules the chain) and `ai_tool_call_jobs` (`AgentToolCallBackgroundJobMessage`;
+    `retry_strategy: { max_retries: 1, delay: 1000 }`, never 0: Symfony rejects an AMQP redelivery before any handler,
+    and only the one retry brings it to the handler, which writes no substitute outcome);
+  - workers: `ai_background_jobs` with `min: 1` (a check takes milliseconds, the end of a sandbox job saves files, up to
+    about 90 s); `ai_tool_call_jobs` with at least one warm process (`min: 1`: a start from zero eats the detach window)
+    and a stop grace and `busySilentSeconds` above the longest tool limit (`examples/workers.yaml`, the messenger template
+    of the installation skill). RabbitMQ's `consumer_timeout` (30 min by default) must lie above the longest tool limit;
+  - the cron `app:agent:reap` (existing) also runs the background passes: overdue checks re-dispatched, jobs past their
+    deadline ended, lost reports delivered, outcomes a dead turn or a dead tool worker left lying;
+  - mount `AgentConversationBackgroundJobsTrait` in the chat controller beside the reads and writes (the owner's stop);
+    the inspect route comes with `AdminAgentConversationsInspectTrait`;
+  - a web host with its own client binding maps `runningBackgroundJobs` in its activity read (an answer without it reads
+    as no job) and may add `stopBackgroundJob` (without it the job lines show no Stop); import the new text keys of
+    `web/src/i18n-keys.json`;
+  - a host that overrides the package skills or directives `Agent.Tasks` or `Schedule.Run` copies the new wording (a
+    stale override teaches the model to poll instead of waiting for the notification).
+
+- **Added (background jobs, core):** entity `AgentBackgroundJob` / `AgentBackgroundJobs` (always owned by the root of
+  the delegation tree; kind, reference, label, state `RUNNING|SUCCEEDED|FAILED|TIMED_OUT|CANCELLED|LOST`, delivery
+  `RESUME|WITHOUT_RESUME`, deadlines, typed outcome `AgentBackgroundJobOutcome`, `reportKind`). A provider port
+  `AgentBackgroundJobProviderInterface` per kind (tag `ai.agent_background_job_provider`, register
+  `AgentBackgroundJobProvidersService`): the provider asks for admission (`AgentBackgroundJobsService::decideAdmission()`,
+  refusal texts and reasons in `AgentBackgroundJobAdmission`; `isRefusedByALimit()` / `LIMIT_REFUSAL_REASONS` =
+  `SCHEDULE_RUN`, `OWNER_TURN_JOBS`, `TOO_MANY_JOBS`: a provider refused by one of them runs nothing in the background
+  in any other way), starts the job inside the claim fence (`startJob()`,
+  `startJobOfConversation()` for a start without a tool call), and reports the end by reading (`readState()`, checked by
+  the delayed check chain, nothing before `nextCheckAt`) or by `endJob()`; `collectOutcome()` (stored once),
+  `cancel()`, `describeLive()`. The end is one compare-and-set (`claimEndOfJob()`; an end the provider reads counts
+  before the deadline, the deadline ends `TIMED_OUT` before the provider's cancel, a kind without provider ends `LOST`),
+  the report is stamped and written in one fenced write (first wins); the notification (`AgentBackgroundJobEndNotification`,
+  four new core signal sources `BACKGROUND_JOB_ENDED`, `…_WITHOUT_RESUME`, `…_REPLAY`, `…_WITHOUT_RESUME_REPLAY`) is
+  written with the rights lifted, names the run time and limit by the provider's own measure when it has one, and
+  carries the outcome's third-party passages screened like a tool result (site `toolResultInjection`; under `on` a
+  flagged outcome is replaced by `ToolCall::RESULT_REMOVED_FOR_SECURITY`, the stored outcome stays; an opening mark
+  without its closing mark is screened to the end). Lost reports are delivered at the root's turn head and by the reaper
+  (a lost report of a stopped or timed-out job asks the provider's cancel again first). New services
+  `AgentBackgroundJobsService`, `AgentBackgroundJobNotificationsService`, `AgentWakingWorkService` (with the SQL condition
+  for MariaDB and PostgreSQL, `buildHasUnfinishedWorkThatWakesSql()`), `AgentTimerBackgroundJobProviderService` (kind
+  `timer`); the check handler never throws. Settings `AI.backgroundJobs` (`config/app/AI/backgroundJobs.php`):
+  `detachWindowSeconds` 30 (shared by the calls of one model step, a later call keeps at least
+  `MIN_DETACH_WINDOW_SECONDS_OF_A_LATER_CALL` = 3 s; `findDetachWindowSecondsOfCall()`,
+  `computeDetachWindowSecondsOfStep()`), `maxRunSeconds` 3600 (cap of every deadline and wake-up),
+  `maxUnreportedJobsPerConversation` 8, `maxJobsPerOwnerTurn` 50 (all jobs and wake-ups a root starts since the owner's
+  newest message, refusal `OWNER_TURN_JOBS`), `timer.maxOpenPerConversation` 3, `timer.maxWakeUpsWithoutOwnerMessage`
+  10, `outcomeCollectGraceSeconds` 120, `overdueCheckGraceSeconds` 60, `scheduledRun.maxJobsPerRun` 20.
+  `app:agent:diagnose-resume` prints whether an unreported background job exists
+  (`AIConversationResumeDiagnosis::$hasUnreportedBackgroundJob`).
+- **Added (background jobs, stop, cancel, delete):** a turn stop, a run cancel and the owner's delete stamp every
+  unreported job ended and reported in one transaction (`TURN_STOP`, `RUN_CANCEL`, `CONVERSATION_DELETED`; the delete
+  writes its mark and the stamps together) and call the providers' `cancel()` after the commit
+  (`cancelWorkOfJobsAfterCommit()`); the owner's stop names itself (`OWNER_STOP`); the agent's stop stamps only a running
+  job (an ended, unreported one keeps its end and its notification). The idle finalize skips a conversation with an
+  unreported job or a sub-agent run that still resumes it.
+- **Added (background jobs, loop and signal sources):** the loop asks one question for "work whose end wakes the
+  conversation" (`AgentWakingWorkService`: an unfinished sub-agent run or an unreported RESUME job). It decides the
+  realtime status after an answered turn (`AgentRunRelease::afterAnsweredWhileBackgroundWorkRuns()`: RUNNING) and after
+  the no-work branch, the idle-turn check of the stop (`AIConversationRunClaimsService::isTurnStillUnderwayWhileIdle()`),
+  the short wait at a notification turn's head, `wait_for_sub_agents`, the status report and the purpose close
+  (`closeConversationIfPurposeGoalReached()` records the goal and holds the close while such work runs). A new basic
+  question of a signal source `ConversationSignalSource::getBackgroundWorkEndRole(): ?ConversationSignalBackgroundWorkEndRole`
+  (default null in `ConversationSignalSourceDefaultAnswers`; an application's enum needs no change;
+  `ConversationSignalSources::findBackgroundWorkEndRole()`, `getValuesOfBackgroundWorkEndRole()`) replaces every
+  hand-written list of run-end sources: job ends open notification turns, are replayed row by row and are marked read at
+  a terminal turn end like run ends. A stretch opened by ends of background work alone counts only its own model calls
+  against the step budget (`AIConversationTurnMessages::countModelCallStepsAgainstTheBudget()`; an assistant text is a
+  turn end only when no call row of its step follows it), so a job end after a turn that spent its budget still gets
+  steps to report. The synchronous drive waits for the root's jobs at the end of each step
+  (`appendNotificationsOfJobsEndedInSynchronousStep()`); the waking-work flag of the offer is read at the loop's first
+  step and again after a step that started a job, forked a call or delegated. The owed-report pass waits
+  `OWED_REPORT_QUIET_SECONDS` (120 s) after the newest inbound row; a notification that does not wake the root always
+  publishes the root's status. An inline tool call names its stored tool-call row as its origin
+  (`AgentToolCallProvenance::$toolCallOriginMessage`), so the job it starts keeps `toolCallMessageId`.
+  `AIConversation::hasBackgroundJobHistory()` (keeps only a "yes"), `noteBackgroundJobStarted()`,
+  `hasStartedBackgroundJobInThisStep()`, `clearBackgroundJobStartedInThisStep()`;
+  `DelegationRunEndNotification::buildStillRunningLine()` is public and also names background jobs.
+- **Added (background jobs, agent tools and offer):** the meta tools `wake_me {inSeconds, note}` (a pause inside running
+  work: a timer job, 10 s up to `AI.backgroundJobs.maxRunSeconds`, relative only) and `stop_background_job {job}` (a
+  number, `#12` allowed), both in `META_TOOL_NAMES`. `wake_me` is offered top-level to every root conversation from its
+  first call, a scheduled run included, never to a sub-agent (stable place after `wait_for_sub_agents`, the cached tools
+  prefix holds). Its refusals, in this order: the range of `inSeconds`, the note, `timer.maxOpenPerConversation` open
+  wake-ups, a wake-up while a waking job started since the owner last wrote still runs (`Not set: background job #N «…»
+  still runs and its end wakes you by itself, with the result. …`; called again with the same note it is set, for a
+  wake-up the owner asked for something else; `WakeMeTool::REFUSAL_BESIDE_A_RUNNING_JOB_START`,
+  `AgentToolCallDispatchService::hasRefusedTheSameWakeUpBesideARunningJob()`), and
+  `timer.maxWakeUpsWithoutOwnerMessage` wake-ups since the owner's newest message (followed by a step without tools).
+  The new follow-up group `AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK` (`check_delegations`, `stop_background_job`)
+  joins once the root has a background job, also without delegation tools. `check_delegations` lists the root's newest
+  20 jobs with state, run time and the provider's live line (the empty report reads "No sub-agents and no background
+  jobs in this conversation yet."); `wait_for_sub_agents` waits for sub-agents and background jobs. A root with a
+  running job gets the tail entry `AgentModelInputTailEntry::KIND_BACKGROUND_WORK` (`[SIGNAL:background-work]`, right
+  before the clock; `AgentModelInput::$runningBackgroundJobsNote`). The detach answer
+  (`AgentBackgroundJob::buildDetachedAnswerText()`) tells the model that the end wakes it by itself and not to poll. New
+  inputs `AgentOfferedToolsInputs::$hasBackgroundJobHistory`, `$offersBackgroundWorkTools`, `$offersWakeMe`; new
+  model-input option `offersBackgroundWorkTools` (default true; `AgentModelInputOptionsOverride`,
+  `config/app/AI/agentModelInputOptions.php`). `Agent.Tasks` and `scheduleOneTimeTask` name the boundary: a look again
+  in a few minutes inside this conversation is `wake_me`, never a task.
+- **Added (tool calls as background jobs, kind `tool.call`):** a tool method declares
+  `#[MCPToolRunsAsBackgroundJob(reason, limitSeconds: N)]` (read into `MCPTool`/`ToolDefinition::$runsAsBackgroundJob`
+  and `$backgroundJobLimitSeconds`; the limit of the call as a job, at most `AI.backgroundJobs.maxRunSeconds`;
+  `#[MCPToolExecutionTimeout]` stays the limit where the call runs in the turn). In a root conversation the turn runs
+  the gates (`MCPToolExecutorService::passGatesOfToolCall()` → `MCPToolGateOutcome`/`MCPToolGatePass`), starts the job,
+  writes the row `AgentBackgroundToolCall` and dispatches `AgentToolCallBackgroundJobMessage` on `ai_tool_call_jobs`.
+  The turn waits at most the detach window: an outcome inside it goes into the call's own row
+  (`ToolCall::adoptOutcomeOf()`, job stamped `TOOL_RESULT`); after it one conditional UPDATE detaches and the call
+  answers "Still running in the background as job #N …". The worker claims the execution once (the claim needs a
+  running job and moves the deadline to claim + limit + grace), runs the body with the pass (`executeWithGatePass()`)
+  under the tool's own limit and a conversation write guard (`AgentBackgroundToolCallWritesConversationException`),
+  stores the outcome once and ends a detached call's job; the notification says "`<tool>` finished. Its full result
+  follows as a tool result." and the turn that read it appends the full result as a tool-result row of the same tool
+  (`toolCallId` `bgjob-<job>`, exactly once, with the status of its outcome, screened for injections; every owed row goes
+  in before the next model call, read in pages of `RESULT_ROWS_PER_STEP_LIMIT` = 8). The same call while its job runs
+  answers "Already running as background job #N — its end arrives as a notification."; a stop inside the window answers
+  "Stopped before it finished …". The call never runs twice: a redelivery finds the execution claimed and writes no
+  substitute outcome (it proves no dead worker); a detached call whose outcome a dead worker had stored is ended by the
+  redelivery or the reaper; a PHP fatal in the body stores "The worker that ran the call crashed (…)" through a shutdown
+  function (it first closes the write guard the dead body left open, `AgentBackgroundToolCallWriteGuard::close()`) and
+  ends and reports the job at once; a hard-killed worker ends at the job's deadline. A stop hands back an unclaimed pass ("never ran", one audit row) or audits a claimed call without outcome at its deadline ("outcome unknown"); an
+  outcome after the job ended is dropped. The reaper reports an outcome a dead turn left lying
+  (`detachOutcomesLeftLying()`) and answers a call row a dead turn left PENDING (`TURN_DIED_IN_WINDOW_ANSWER`). Such
+  calls never fork; the in-turn fallbacks run under the turn's time limit; admin-audience tools write their one audit row
+  in the half that ends the call; tools with `MCPToolRequiresOwnerConfirmation` or `MCPToolImageBudget` never run as a
+  job (contract test `MCPToolRunsAsBackgroundJobDeclarationsTest`). The messages of the tool-call and check workers carry
+  their conversation (`AIConversationOverheadCostsMessageInterface`), so model costs of a job body and the outcome
+  screening are filed under it. Executor seam: `dispatchTool()` is gates (`passGatesOfResolvedTool()`) + body
+  (`runToolBodyWithGatePass()`), behaviour of the inline call unchanged. First tools: `readDocument` and `readDocuments`
+  (900 s as a job, 300 s in the turn), `extractInformationFromWebPagesWithFastLLM` (180 s, before 45 s). Repeat guards: a
+  detached call row is no completed call, and the call with its job's result row counts once.
+- **Added (scheduled runs with background work):** a scheduled run (`Schedule.Run`) may start background jobs and set
+  wake-ups, and is done only when no work whose end wakes it still runs. `send_owner_report` is refused at loop level
+  while such work runs, for both outcomes and before anything is claimed
+  (`SendOwnerReportTool::buildRefusalWhileBackgroundWorkRuns()`: "Not sent: background job #12 still runs. The report
+  goes out with its result: end this turn and wait for the notification."); such a refusal does not count against the
+  forced closing step, which is forced only once nothing wakes the run; a report text written while a call of the same
+  step runs in the background is not bound as the report. The late-delivery pass leaves such a run, the completed firing
+  is booked only by the turn after the last end (trace `schedule.runTerminalDeferred.backgroundWorkRuns`; the owner's
+  stop of the last waking job of a resting run books it), the next occurrence is skipped as
+  `PREVIOUS_RUN_IN_PROGRESS`, and the order gate treats a closed schedule's run as in progress while its work runs
+  (`AgentMandatesService::isRunOfStepStillInProgress()`). A run starts at most `AI.backgroundJobs.scheduledRun.maxJobsPerRun`
+  jobs (`REFUSAL_REASON_SCHEDULE_RUN`, `AgentBackgroundJobsService::getScheduledRunMaxJobsPerRun()`). Closing or
+  cancelling a schedule clears its runs' claims, then stops their jobs
+  (`AIConversationOwnerReportDeliveryService::stopBackgroundJobsOfRunsOfSchedule()`, `REPORT_KIND_RUN_CANCEL`). The
+  `Schedule.Run` directive says the run waits and reports with the results.
+- **Added (background jobs, API and trace):** the owner's stop of one job
+  `POST /{aiConversationId}/backgroundJobs/{agentBackgroundJobId}/stop` in the new controller trait
+  `AgentConversationBackgroundJobsTrait` (rights as on the other owner routes; a job of another tree answers 404; DTOs
+  `AIConversationBackgroundJobStopPostRequestDto`, `AIConversationBackgroundJobStopPostResponseDto` with `isStopped` and
+  `state`). The activity answer (`AIConversationActivityGetResponseDto`) carries `runningBackgroundJobs`: the root's
+  unreported jobs without `reference`, `workspaceKey`, `outcome` and `toolCallId` (empty for a sub-agent's
+  conversation). The inspection gets `GET /{aiConversationId}/backgroundJobs`
+  (`AdminAgentConversationsInspectTrait::getInspectedAgentConversationBackgroundJobs()`,
+  `AdminAgentConversationBackgroundJobsGetResponseDto`, every field, empty at trace level RESULT; the root's newest 200,
+  `AgentConversationInspectService::BACKGROUND_JOBS_MAX_ROWS`). The turn trace puts the job a tool call started on the
+  step of that call (`AgentTraceStep::$backgroundJob`, `AgentTraceBackgroundJob`, levels STEPS and DEBUG, one read per
+  trace window via `AgentBackgroundJobsService::findJobsOfToolCallMessageIds()` under the caller's rights); the result
+  row of a detached call carries `AgentTraceStep::$resultOfBackgroundJobId` and is not listed as a call of the model step
+  before it.
+- **Added (web):** contract `ConversationBackgroundJob`, `ConversationBackgroundJobStop`,
+  `ConversationActivity.runningBackgroundJobs`, `ConversationTraceStep.backgroundJob` (`ConversationTraceBackgroundJob`),
+  the optional port function `stopBackgroundJob(conversationId, backgroundJobId)` (HTTP client, polling wrapper with an
+  immediate read after the stop, in-memory client) and the wire mappers (`mapWireBackgroundJob`,
+  `mapWireRunningBackgroundJobs`, `mapWireBackgroundJobStop`, `mapWireTraceBackgroundJob`). The chat shows a line per
+  job whose end is not reported under the newest turn (`RunningBackgroundJobLines`: the hint "waits for the host", the
+  time until a wake-up rings, a Stop per job; label, number and clock wrap one by one and the label shrinks, so number
+  and clock stay whole; context `RunningBackgroundJobsContext` from `AgentChatController`). `useConversationActivity`
+  returns `runningBackgroundJobs` and `refresh`, keeps reading while a job runs, and stops and drops its jobs after three
+  failed reads. The trace names the job of a tool step (`BackgroundJobFacts`, also in the verbose view), reads a step
+  whose work still runs as "The command runs in the background as job #N." / "Runs in the background as job #N."
+  (`describeTraceDetachedCallLine()`), shows "Result of job #N" on the result row, reads the end note of a job or a
+  wake-up in the reader's words (`describeTraceSignalText()`, the end read from the end of the head line, the last `» `
+  anchored to the line end, so a label never stands in for the real end), names the four `BACKGROUND_JOB_ENDED*`
+  sources (`signal-source-parity.json`), and wraps the figures of a job-result row below the sentence on narrow screens.
+  Third-party passages of an outcome, a tool result or a signal text are set apart instead of showing the raw
+  `<untrusted-content>` marks (`UntrustedContentText`, `splitUntrustedContent()`, `TraceCodePanel.marksUntrustedContent`;
+  the copy button keeps the marks). The inspection's conversation detail gets the tab "Background jobs"
+  (`BackgroundJobsPanel`, `useBackgroundJobsQuery`, `mapAgentInspectBackgroundJobs`, `AGENT_BACKGROUND_JOB_STATE`; how a
+  job ended in words, `AGENT_BACKGROUND_JOB_REPORT_KIND_LABELS`, `AGENT_BACKGROUND_JOB_REPORT_CONTEXT` of `./admin`; the
+  starter classified against the job's root; a long reference or workspace breaks instead of running off a narrow
+  screen; no "checks 0" for a job without checks).
+- **Changed (web, `scripts/i18n-keys.mjs`):** the manifest `src/i18n-keys.json` lists in `contexts` the contexts a key is
+  asked in: a key asked only without a context has `contexts: []`; a key asked with a context in one place and without
+  one in another lists the use without as the empty context `""` (first). The marker `textKey(…)` alone adds no use
+  without a context, and a context the generator cannot resolve counts as none. A host that reads the manifest (an
+  export keying `<text>__<context>`) handles `""` as the plain text.
+- **Fixed:** `AIConversationMessagesService::findNewestOwnerTextMessageId()` selects FROM the model
+  (`createQueryBuilder(true)`; the DQL had no FROM clause).
+
 ## 0.15.3
 
 - **Fixed: a root skill named a sub-skill that is not registered.** A root's own `subSkillNames` now keep only skills

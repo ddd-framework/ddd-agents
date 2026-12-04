@@ -123,9 +123,16 @@ rings it after every client tool request, so a host override keeps working; move
 | the run is released | the release's status — only when the release wrote the row (`AIConversationRunClaimsService::releaseRun()` returned true); a release that lost its claim publishes nothing, the row's owner already did |
 | a run is cancelled (`AIConversationRunClaimsService::cancelLiveRun()`), after the commit | cancelled |
 | the owner stops the running turn (`AIConversationRunClaimsService::stopLiveTurn()`), after the commit | idle — the stop's final row is stored, so a client that reads on the ping finds it |
+| a background job starts, ends (its notification), or is stopped by the agent or the owner | running while a turn holds the root or work whose end wakes it still runs (`AgentWakingWorkService`); otherwise idle — a second window that still shows "running" after the owner stopped the last waking job learns it |
+| a turn answers while a background job or a sub-agent still runs (`AgentRunRelease::afterAnsweredWhileBackgroundWorkRuns()`) | running — the root rests IDLE, but the chat keeps its running state until the turn the last end opens answers, or a stop |
 
 A publish after commit matters: a client that reads on the ping must find the row. A signal that owes no work (a render
 report) publishes nothing and resumes nothing.
+
+**The activity answer carries the jobs.** `GET …/{id}/activity` (`AIConversationActivityGetResponseDto`) holds
+`runningBackgroundJobs`: the root's jobs whose end is not reported yet, oldest first, whatever the turn (without
+`reference`, `workspaceKey`, `outcome`, `toolCallId`; empty for a sub-agent's conversation). The chat reads it on its
+usual activity poll and draws one line per job with a Stop (`web/README.md`, chat).
 
 ## The run statuses
 

@@ -52,6 +52,12 @@ class ToolDefinition extends ValueObject
     /** True if the tool carries #[MCPToolParallelSafe] — the loop may run it concurrently with the other calls of one model response. */
     public bool $isParallelSafe = false;
 
+    /** True if the tool carries #[MCPToolRunsAsBackgroundJob] — in the agent loop its call runs in a worker of its own (job kind `tool.call`). */
+    public bool $runsAsBackgroundJob = false;
+
+    /** @var int|null The limit of the call as a background job (#[MCPToolRunsAsBackgroundJob] `limitSeconds`); null = {@see $executionTimeoutSeconds}. */
+    public ?int $backgroundJobLimitSeconds = null;
+
     /** The tool's declared {@see MCPToolEffect}, read once with the definition; null when it declares none. Never on the wire. */
     #[HideProperty]
     public ?MCPToolEffect $effect = null;
@@ -88,6 +94,8 @@ class ToolDefinition extends ValueObject
         $definition->refreshesStateOnEveryCall = $function->refreshesStateOnEveryCall;
         $definition->executionTimeoutSeconds = $function->executionTimeoutSeconds;
         $definition->isParallelSafe = $function->isParallelSafe;
+        $definition->runsAsBackgroundJob = $function->runsAsBackgroundJob;
+        $definition->backgroundJobLimitSeconds = $function->backgroundJobLimitSeconds;
         $definition->effect = $function->effect;
         $definition->returnsUntrustedContent = $function->returnsUntrustedContent;
         $definition->imageBudget = $function->imageBudget;

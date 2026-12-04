@@ -214,7 +214,8 @@ class AgentCompletedToolCallFollowUpsService extends Service
             // never inside dispatchToolCall, whose catch(Throwable) would demote a claim-lost throw to a
             // FAILED tool result while the delivered-claim is already consumed.
             $aIConversationOwnerReportDeliveryService->executeOwnerReportSendAtLoopLevel($agentRun, $conversation, $toolCall, $transientMessageIds, $consoleStream, $emitRealtimeSignal);
-        } elseif ($toolCall->status === AIConversationMessage::STATUS_COMPLETED) {
+        } elseif ($toolCall->status === AIConversationMessage::STATUS_COMPLETED && !$toolCall->isDetachedToBackgroundJob()) {
+            // (a call the turn detached from is no completed work call yet: its result row after the notification is)
             // The POST-WRITE RE-SWEEP: after a completed WORK tool, hand the
             // still-open machine-checkable plan leaves back to the PURPOSE — the tool may just have created
             // the state a leaf waits for (a write → the verdict of the criterion that reads it), and the system

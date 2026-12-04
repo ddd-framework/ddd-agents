@@ -8,6 +8,8 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatches;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationResumeCondition;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\DelegateTool;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
 use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
 use DDD\Domain\AI\Services\Conversations\RunReports\AIConversationRunReportService;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
@@ -1391,6 +1393,43 @@ class AgentConversationInspectService extends Service
     {
         $diffPreview = $withDiffPreview && ($fileChange->diffPreview ?? '') !== '' ? RequestSnapshot::shortenSecretsInText((string)$fileChange->diffPreview) : null;
         return AgentTraceFileChange::fromFileChange($fileChange, $diffPreview);
+    }
+
+    // ---- background jobs ----
+
+    /** @var int The background jobs of a conversation the inspection lists at most */
+    public const int BACKGROUND_JOBS_MAX_ROWS = 200;
+
+    /**
+     * The background jobs of the root of a conversation's tree, newest first, at most
+     * {@see self::BACKGROUND_JOBS_MAX_ROWS}: every field of the row (the inspection shows them all). The jobs belong to
+     * the root ({@see \DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJob::$rootConversationId}),
+     * so a sub-agent's conversation lists the jobs of its root (those it started name it in `startedByConversationId`).
+     *
+     * @param AIConversation $conversation
+     * @param bool $liftRights
+     * @return AgentBackgroundJobs
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findBackgroundJobs(AIConversation $conversation, bool $liftRights): AgentBackgroundJobs
+    {
+        /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+        $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+        $rootConversation = $conversation->getTreeRootConversationId() === (int)($conversation->id ?? 0)
+            ? $conversation
+            : $this->findConversation($conversation->getTreeRootConversationId(), $liftRights);
+        if ($rootConversation === null) {
+            return AgentBackgroundJobs::newInstance();
+        }
+        $this->beginRead($liftRights);
+        try {
+            return $agentBackgroundJobsService->findJobsOfRootConversation($rootConversation, self::BACKGROUND_JOBS_MAX_ROWS);
+        } finally {
+            $this->endRead($liftRights);
+        }
     }
 
     // ---- compaction nodes, context composition, sent payload ----

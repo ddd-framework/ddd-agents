@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\MCPPackages\ToolDefinition;
 use DDD\Domain\AI\Entities\MCPPackages\ToolDefinitions;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationStatusReport;
 
 /**
  * The per-turn repeat guard of {@see \DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallDispatchService::dispatchToolCall()}:
@@ -99,7 +100,7 @@ class DispatchRepeatGuardTableTest extends UnitTestCase
         self::assertFalse($loopFlags['repeatedToolCallAbort']);
         $planApplications = $dispatchService->planRecordServiceDouble->calls;
         if ($toolName === 'check_delegations') {
-            self::assertSame('No sub-agents in this conversation yet.', $callRow->toolCall->result);
+            self::assertSame(DelegationStatusReport::NOTHING_TO_REPORT_TEXT, $callRow->toolCall->result);
             self::assertSame([], $planApplications);
         } elseif ($toolName === 'update_task_plan') {
             self::assertSame([['method' => 'applyUpdateTaskPlanCall', 'arguments' => $arguments]], $planApplications);

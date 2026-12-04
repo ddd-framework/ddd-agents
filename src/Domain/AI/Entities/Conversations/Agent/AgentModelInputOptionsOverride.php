@@ -38,6 +38,9 @@ class AgentModelInputOptionsOverride extends ValueObject
     /** @var bool|null See {@see AgentModelInputOptions::$offersReachableToolsFromTheFirstCall}; null = the host's */
     public ?bool $offersReachableToolsFromTheFirstCall = null;
 
+    /** @var bool|null See {@see AgentModelInputOptions::$offersBackgroundWorkTools}; null = the host's */
+    public ?bool $offersBackgroundWorkTools = null;
+
     /**
      * The override a purpose's `modelInputOptions:` map names; an unknown key is ignored.
      *

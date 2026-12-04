@@ -8,6 +8,8 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Services\Conversations\AIConversationDelegationBatchesService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\Base\Entities\LlmMarkdownRenderable;
 use DDD\Domain\Base\Entities\ValueObject;
 
@@ -62,6 +64,12 @@ class AIConversationResumeDiagnosis extends ValueObject implements LlmMarkdownRe
 
     public bool $hasUnsettledBatch = false;
 
+    /**
+     * @var bool A background job of this root has not been reported yet (running, or ended and not yet notified; any
+     *      delivery) — the conversation stays underway until its end is reported. Always false for a delegation child.
+     */
+    public bool $hasUnreportedBackgroundJob = false;
+
     /** The diagnosis of a conversation (loads its messages and its summary cover; mutates nothing). */
     public static function buildFor(AIConversation $conversation, AIConversationDelegationBatchesService $batchesService): static
     {
@@ -99,7 +107,19 @@ class AIConversationResumeDiagnosis extends ValueObject implements LlmMarkdownRe
         $diagnosis->hasUnansweredInboundOnFullTail = $fullTailConversation->hasUnansweredInboundMessage();
         $diagnosis->settledUnfoldedBatchId = $batchesService->findOldestBatchIdWithUnreadChildResultsForParent((int)$conversation->id);
         $diagnosis->hasUnsettledBatch = $batchesService->hasUnfinishedBatchForParent((int)$conversation->id);
+        $diagnosis->hasUnreportedBackgroundJob = static::hasUnreportedBackgroundJob($conversation);
         return $diagnosis;
+    }
+
+    /** Whether the root `$conversation` has a background job whose end is not reported yet (a child has none of its own). */
+    protected static function hasUnreportedBackgroundJob(AIConversation $conversation): bool
+    {
+        if ($conversation->isDelegation()) {
+            return false;
+        }
+        /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+        $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+        return $agentBackgroundJobsService->findUnreportedJobsOfRootConversation($conversation)->count() > 0;
     }
 
     /**
@@ -158,6 +178,7 @@ class AIConversationResumeDiagnosis extends ValueObject implements LlmMarkdownRe
         $lines[] = '- unanswered inbound message on the FULL tail: ' . ($this->hasUnansweredInboundOnFullTail ? 'yes' : 'no');
         $lines[] = '- oldest settled-unfolded forked batch: ' . ($this->settledUnfoldedBatchId ?? '— (none)');
         $lines[] = '- any unsettled forked batch: ' . ($this->hasUnsettledBatch ? 'yes' : 'no');
+        $lines[] = '- any unreported background job: ' . ($this->hasUnreportedBackgroundJob ? 'yes' : 'no');
         if ($this->tailsDisagree()) {
             $lines[] = '';
             $lines[] = 'DISAGREEMENT: the bounded derive tail hides an unanswered inbound message the full tail ends on — the cover edge is at or after the newest unanswered owner message, so the resume path treats the conversation as answered (the loop / silent-drop bug).';

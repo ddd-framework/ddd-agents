@@ -66,6 +66,7 @@ only the labels of `AgentInspectLabels` and its enricher's step facts. Marked DE
 | `AgentTraceSubAgent` / `AgentTraceSubAgents` | a sub-agent a turn started: who, task, conversation, runs; at DEBUG model, cost, tokens; in `delegate` call order. Its steps are the trace of its own conversation |
 | `AgentTraceSubAgentRun` / `AgentTraceSubAgentRuns` | one run: state, times (usable as a lane on a time axis), how it ended, cost, the tokens stamped on the run; oldest first |
 | `AgentTraceStoredResultReading` | a stored answer of a run in readable form (`AgentTraceSubAgentRun::readResultOfStoredText()`) |
+| `AgentTraceBackgroundJob` | the background job a tool call started (`AgentTraceStep::$backgroundJob`), at STEPS and DEBUG: id, kind, label, state, live status, start, end, deadline, due time, check count, last check, report kind and time; never the provider's reference, the workspace or the outcome. Its end is the signal step of its notification; the platform's result row of a detached `tool.call` is a step of its own with `AgentTraceStep::$resultOfBackgroundJobId` (not listed under the model step before it). Not to be confused with `AgentTraceStep::$backgroundJobKey`, the step of a background operation |
 | `DelegationSubAgentRunTokens` | (`…\Messages\Delegation\`) the tokens of model-call rows added up, of a child conversation or of one run (`DelegationSubAgentRecord::buildTokensOfCurrentRun()`): sums of `inputTokens`, `outputTokens` and the cached input |
 
 ## The inspection

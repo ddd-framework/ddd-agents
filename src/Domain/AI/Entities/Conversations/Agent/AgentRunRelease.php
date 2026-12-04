@@ -240,9 +240,10 @@ class AgentRunRelease extends ValueObject
      * Nothing was owed at the first derive; the reload re-derived. Owed work now (an inbound or children's answers
      * unread) re-fires; otherwise the turn was answered by an earlier chunk (the turn-end event is recorded late) and
      * the probe looks above the reloaded tail. IDLE with the attempts unchanged; RUNNING while delegation work is
-     * unfinished (its queued children are promoted) or work is owed.
+     * unfinished (its queued children are promoted), work is owed, or work whose end wakes the conversation still runs
+     * (`$hasUnfinishedWorkThatWakes`: it keeps only the realtime status on RUNNING).
      */
-    public static function afterNoWork(bool $workOwedAfterReload, bool $hasUnfinishedDelegationWork, int $reloadedNewestIndex): static
+    public static function afterNoWork(bool $workOwedAfterReload, bool $hasUnfinishedDelegationWork, int $reloadedNewestIndex, bool $hasUnfinishedWorkThatWakes = false): static
     {
         $runRelease = new static();
         $runRelease->runState = AIConversationRunState::IDLE;
@@ -251,7 +252,7 @@ class AgentRunRelease extends ValueObject
             $runRelease->turnEndRecordedLate = true;
             $runRelease->probingForWaitingSignal(self::WAITING_SIGNAL_PROBE_BEFORE_PUBLISH, $reloadedNewestIndex, 'noWork');
         }
-        $runRelease->realtimeStatus = $hasUnfinishedDelegationWork || $workOwedAfterReload
+        $runRelease->realtimeStatus = $hasUnfinishedDelegationWork || $workOwedAfterReload || $hasUnfinishedWorkThatWakes
             ? AIConversationRealtimeSignalService::STATUS_RUNNING
             : AIConversationRealtimeSignalService::STATUS_IDLE;
         $runRelease->reFiresAfterRelease = $workOwedAfterReload;
@@ -363,6 +364,27 @@ class AgentRunRelease extends ValueObject
         } else {
             $runRelease->probingForWaitingSignal(self::WAITING_SIGNAL_PROBE_BEFORE_PUBLISH, $highestIndexBeforeTurn, 'answered');
             $runRelease->realtimeStatus = AIConversationRealtimeSignalService::STATUS_IDLE;
+        }
+        $runRelease->runsSettledTurnFollowUps = true;
+        return $runRelease;
+    }
+
+    /**
+     * A root turn answered while work whose end wakes the conversation (a sub-agent run, a background job) still runs:
+     * everything {@see afterAnswered()} does — the turn ends ANSWERED, IDLE with attempts 0, the probe (or the re-fire on
+     * owner input that arrived mid-turn), the settled-turn follow-ups — except that the realtime status stays RUNNING
+     * also without a re-fire. The purpose close is held at its own site, not here.
+     */
+    public static function afterAnsweredWhileBackgroundWorkRuns(bool $ownerInputArrivedMidTurn, int $highestIndexBeforeTurn): self
+    {
+        $runRelease = self::countingAttempts(0);
+        $runRelease->turnEndOutcome = AIConversationTurnEvent::OUTCOME_ANSWERED;
+        $runRelease->runState = AIConversationRunState::IDLE;
+        $runRelease->realtimeStatus = AIConversationRealtimeSignalService::STATUS_RUNNING;
+        if ($ownerInputArrivedMidTurn) {
+            $runRelease->reFiresAfterRelease = true;
+        } else {
+            $runRelease->probingForWaitingSignal(self::WAITING_SIGNAL_PROBE_BEFORE_PUBLISH, $highestIndexBeforeTurn, 'answeredWhileBackgroundWorkRuns');
         }
         $runRelease->runsSettledTurnFollowUps = true;
         return $runRelease;

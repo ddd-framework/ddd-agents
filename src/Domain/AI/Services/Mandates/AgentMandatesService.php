@@ -24,6 +24,7 @@ use DDD\Domain\AI\Entities\Mandates\AgentMandateSourceConversation;
 use DDD\Domain\AI\Entities\Mandates\AgentMandates;
 use DDD\Domain\AI\Repo\Argus\Mandates\ArgusAgentMandateApproval;
 use DDD\Domain\AI\Repo\DB\Mandates\DBAgentMandate;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\Base\Repo\DatabaseRepoEntity;
@@ -743,6 +744,7 @@ class AgentMandatesService extends EntitiesService
      *   schedule that is no longer live and a run that is no longer in progress  → NOT_APPLICABLE
      * schedule not managed (requiresApprovedOrder false)                        → LEGACY
      * schedule no longer live (its order ended) and the run still in progress   → NOT_COVERED
+     *   (in progress: a turn, a handover, or work whose end wakes the run — a background job, a sub-agent)
      * the run's stamped orderMandateId is not the schedule's ACTIVE order       → NOT_COVERED
      * hash of the stored schedule ≠ approvedContentHash                         → NOT_COVERED
      * the step is a removal                                                     → NOT_COVERED
@@ -781,7 +783,9 @@ class AgentMandatesService extends EntitiesService
             return AgentMandateStepDecision::notApplicable('a person wrote into the run: the step is no part of the approved order');
         }
         if (!in_array($schedule->status, AIConversationScheduleTransition::LIVE_STATUSES, true)) {
-            if (!$rootConversation->isRunInProgress()) {
+            // the run is over only when no work whose end wakes it still runs: a step between two turns (a background
+            // job's work) or in the strand a job's end opened stays NOT_COVERED under a closed schedule
+            if (!$this->isRunOfStepStillInProgress($rootConversation)) {
                 return AgentMandateStepDecision::notApplicable('the schedule is closed and the run is over');
             }
             // a closed schedule (archived, cancelled, expired, done) ended its order: the run still in progress is not
@@ -810,6 +814,30 @@ class AgentMandatesService extends EntitiesService
             $scheduleApprovalsService->findActivePermissionRowsOfOrder((int)$activeOrder->id),
             (int)$activeOrder->id
         );
+    }
+
+    /**
+     * Whether the run a step belongs to is still in progress: a turn or a handover ({@see AIConversation::isRunInProgress()}),
+     * or work whose end wakes the run — an unreported background job or a sub-agent run
+     * ({@see AgentWakingWorkService::hasUnfinishedWorkThatWakes()}).
+     *
+     * @throws \Throwable the waking work could not be read
+     */
+    protected function isRunOfStepStillInProgress(AIConversation $rootConversation): bool
+    {
+        return $rootConversation->isRunInProgress() || $this->hasUnfinishedWorkThatWakesTheRun($rootConversation);
+    }
+
+    /**
+     * The shared question for the run of a step ({@see AgentWakingWorkService::hasUnfinishedWorkThatWakes()}).
+     *
+     * @throws \Throwable the waking work could not be read
+     */
+    protected function hasUnfinishedWorkThatWakesTheRun(AIConversation $rootConversation): bool
+    {
+        /** @var AgentWakingWorkService $agentWakingWorkService */
+        $agentWakingWorkService = DDDService::instance()->getService(AgentWakingWorkService::class);
+        return $agentWakingWorkService->hasUnfinishedWorkThatWakes($rootConversation);
     }
 
     /**

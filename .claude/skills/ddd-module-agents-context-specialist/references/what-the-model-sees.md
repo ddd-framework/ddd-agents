@@ -123,17 +123,22 @@ it from the model. Order:
 9. the host's local-situation hint (`AgentModelInput::getLocalSituationTailHint()`, null by default);
 10. `[SIGNAL:time-zone]` for an unverified zone (`everyCall` only);
 11. `[SIGNAL:client-context]`: what the owner's client showed with the owner's newest input (the client context below);
-12. `[SIGNAL:clock]` with the one instant captured for this call;
-13. `[SIGNAL:answer-step]` on a step whose tool choice is `none`, in one of four wordings: the budget closing step
+12. `[SIGNAL:background-work]` (`AgentModelInputTailEntry::KIND_BACKGROUND_WORK`, `AgentModelInput::BACKGROUND_WORK_SIGNAL_PREFIX`):
+    the root's jobs and wake-ups whose end is not reported yet (`Running in the background: #12 «…» (95 s), …`,
+    `AgentModelInput::$runningBackgroundJobsNote`, built by `AgentBackgroundJobsService::buildRunningJobsNote()`), so the
+    model never reports a job as finished before its notification. Only on the model calls of a run, only for a root
+    that ever had a job (`AIConversation::hasBackgroundJobHistory()`); a failed read renders no entry. Right before the clock;
+13. `[SIGNAL:clock]` with the one instant captured for this call;
+14. `[SIGNAL:answer-step]` on a step whose tool choice is `none`, in one of four wordings: the budget closing step
     (a plain report of what is done), the step after a platform-written widget that ends the purpose (every part that
     widget's tool result lists, in its order, no recap beyond them), the step after an owner question recorded in this
     turn (`askOwner`: the results of the items closed in the turn, never the question again), every other forced step
     (the result the owed plan item promises or its one question, never a report);
-14. `[SIGNAL:tool-expected]` on a step whose forced tool choice (`required` or a named function) went out as `auto`
+15. `[SIGNAL:tool-expected]` on a step whose forced tool choice (`required` or a named function) went out as `auto`
     because the model rejects a forced choice (catalog `supportsForcedToolChoice` false: Claude Opus 5.5, Fable 5.1;
     `ArgusAIAgentConversation::sendsForcedToolChoiceAsNote()`): it names the expected tool, or "one of your tools" for
     `required`; recorded on the snapshot (`RequestSnapshot::$forcedToolChoiceSentAsNote`) so the composition view shows it;
-15. the reply-language cue `[SIGNAL:reply-language]`, always last.
+16. the reply-language cue `[SIGNAL:reply-language]`, always last.
 
 ### The client context
 

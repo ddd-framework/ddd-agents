@@ -30,10 +30,14 @@ class MessengerTransportsContractFixtureTest extends TestCase
 
     public function testEveryHandlerConsumesTheTransportItsMessageIsRoutedTo(): void
     {
-        $handlerFiles = glob(dirname(__DIR__, 2) . '/src/Domain/AI/MessageHandlers/*Handler.php') ?: [];
+        $handlerDirectory = dirname(__DIR__, 2) . '/src/Domain/AI/MessageHandlers/';
+        $handlerFiles = [
+            ...(glob($handlerDirectory . '*Handler.php') ?: []),
+            ...(glob($handlerDirectory . 'BackgroundJobs/*Handler.php') ?: []),
+        ];
         $checkedMessageClasses = [];
         foreach ($handlerFiles as $handlerFile) {
-            $handlerClass = 'DDD\\Domain\\AI\\MessageHandlers\\' . basename($handlerFile, '.php');
+            $handlerClass = 'DDD\\Domain\\AI\\MessageHandlers\\' . str_replace('/', '\\', substr($handlerFile, strlen($handlerDirectory), -strlen('.php')));
             $handlerReflection = new ReflectionClass($handlerClass);
             if ($handlerReflection->isAbstract()) {
                 continue;

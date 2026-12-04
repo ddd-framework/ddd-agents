@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\LoopExits;
 
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes;
@@ -20,12 +21,17 @@ use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRealtimeSignalService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobNotificationsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\AI\Exceptions\AiBudgetExceededException;
 use DDD\Domain\AI\Exceptions\AIModelCallFailedException;
 use DDD\Domain\Base\Entities\StaticRegistry;
 use DDD\Tests\Agents\Domain\AI\Services\Conversations\RunRelease\RunReleaseEventLog;
 use DDD\Tests\Agents\Domain\AI\Services\Conversations\RunRelease\RunReleaseOwnerReportDeliveryServiceDouble;
 use DDD\Tests\Agents\Domain\AI\Services\Conversations\RunRelease\RunReleaseRunClaimsServiceDouble;
+use DDD\Tests\Agents\Domain\AI\Services\Conversations\RunRelease\RunReleaseWakingWorkServiceDouble;
+use DDD\Tests\Agents\Domain\AI\Services\Conversations\RunRelease\RunReleaseBackgroundJobsServiceDouble;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
@@ -62,6 +68,10 @@ EOT;
 
     protected LoopExitRunClaimsServiceDouble $runClaimsService;
 
+    protected RunReleaseWakingWorkServiceDouble $wakingWorkService;
+
+    protected RunReleaseBackgroundJobsServiceDouble $backgroundJobsService;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -80,6 +90,12 @@ EOT;
         $this->replaceService(AIConversationRealtimeSignalService::class, new LoopExitRealtimeSignalServiceDouble($this->eventLog));
         $this->replaceService(AIConversationDelegationSpawnService::class, new LoopExitDelegationSpawnServiceDouble($this->eventLog));
         $this->replaceService(AIConversationOwnerReportDeliveryService::class, new RunReleaseOwnerReportDeliveryServiceDouble($this->eventLog));
+        $this->wakingWorkService = new RunReleaseWakingWorkServiceDouble();
+        $this->replaceService(AgentWakingWorkService::class, $this->wakingWorkService);
+        $this->backgroundJobsService = new RunReleaseBackgroundJobsServiceDouble();
+        $this->replaceService(AgentBackgroundJobsService::class, $this->backgroundJobsService);
+        $this->replaceService(AgentBackgroundJobNotificationsService::class, new LoopExitBackgroundJobNotificationsServiceDouble($this->eventLog));
+        $this->replaceService(AgentToolCallBackgroundJobsService::class, new LoopExitToolCallBackgroundJobsServiceDouble());
         // an entity set memoizes its service per class for the process: emptied so the sets ask the container
         StaticRegistry::$entityServices = [];
     }
@@ -273,6 +289,52 @@ EOT;
     }
 
     /**
+     * The synchronous drive (console, eval: no worker observes a job) waits for the root's jobs at the end of each step
+     * that ran tool calls, after the step's call rows; the next model call of the same turn reads the notification. The
+     * worker drive never waits, and a conversation without jobs asks nothing beyond its job history.
+     */
+    public function testTheSynchronousDriveWaitsForTheRootsBackgroundJobsAtTheEndOfTheStep(): void
+    {
+        $scenario = ['modelResponses' => [['toolCalls' => [['startBuild', []]]], ['text' => 'The build succeeded.']], 'rootHasBackgroundJob' => true];
+
+        $agentReply = $this->agentService->runLoop($this->arrangeScenario($scenario), null, false);
+
+        self::assertSame('The build succeeded.', $agentReply->text);
+        self::assertSame(['appendNotificationsOfJobsEndedInSynchronousStep ' . self::CONVERSATION_ID, 'persist TEXT'], $this->findEventsOtherThanToolCallPersists());
+    }
+
+    public function testTheWorkerDriveAndAConversationWithoutJobsNeverWaitAtTheEndOfTheStep(): void
+    {
+        $workerDrive = ['modelResponses' => [['toolCalls' => [['startBuild', []]]], ['text' => 'The build runs.']], 'rootHasBackgroundJob' => true];
+        $this->agentService->runLoop($this->arrangeScenario($workerDrive), null, true);
+        self::assertSame(['persist TEXT'], $this->findEventsOtherThanToolCallPersists(), 'the worker drive: the job is observed by its check messages');
+
+        $this->eventLog->events = [];
+        $withoutJobs = ['modelResponses' => [['toolCalls' => [['startBuild', []]]], ['text' => 'Done.']]];
+        $this->agentService->runLoop($this->arrangeScenario($withoutJobs), null, false);
+        self::assertSame(['persist TEXT'], $this->findEventsOtherThanToolCallPersists(), 'no job history: nothing waits');
+    }
+
+    /**
+     * Whether waking work runs is read at the loop start and again after a step whose tool call started a background
+     * job (the step flag), never after a step that started none; the next step head forgets the flag.
+     */
+    public function testTheWakingWorkIsReadAgainAfterAStepThatStartedABackgroundJob(): void
+    {
+        $scenario = [
+            'modelResponses' => [['toolCalls' => [['startBuild', []]]], ['toolCalls' => [['readNotes', []]]], ['text' => 'The build runs in the background.']],
+            'startBackgroundJobOnToolName' => 'startBuild',
+        ];
+        $conversation = $this->arrangeScenario($scenario);
+
+        $this->agentService->runLoop($conversation, null, true);
+
+        $question = 'hasUnfinishedWorkThatWakesWithoutThrowing ' . self::CONVERSATION_ID;
+        self::assertSame([$question, $question], $this->wakingWorkService->questions, 'the loop start and the step that started the job');
+        self::assertFalse($conversation->hasStartedBackgroundJobInThisStep(), 'the next step head forgot the flag');
+    }
+
+    /**
      * The repeat guard's count: the identical call is executed twice, the third is not executed (the corrective), the
      * fourth aborts the loop — four model calls, two executions. The repeated-call row above carries the abort's texts.
      */
@@ -415,6 +477,8 @@ EOT;
         $this->modelCallsService->differentToolCallEveryStep = $scenario['differentToolCallEveryStep'] ?? false;
         $this->modelCallsService->budgetExceededAtModelCall = $scenario['budgetExceededAtModelCall'] ?? null;
         $this->toolCallExecutionService->loseRunClaimOnToolName = $scenario['loseRunClaimOnToolName'] ?? null;
+        $this->toolCallExecutionService->startBackgroundJobOnToolName = $scenario['startBackgroundJobOnToolName'] ?? null;
+        $this->backgroundJobsService->hasJob = $scenario['rootHasBackgroundJob'] ?? false;
         $this->runClaimsService->heartbeatHeld = $scenario['heartbeatHeld'] ?? true;
         return $conversation;
     }

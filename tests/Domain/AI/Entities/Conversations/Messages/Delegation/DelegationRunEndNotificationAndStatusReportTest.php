@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationAgentTa
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentDelegationToolRunTask;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentSubAgentRequest;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\DelegateToolArguments;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\AgentSubAgentLiveActivities;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\AgentSubAgentLiveActivity;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\AgentSubAgentLiveStep;
@@ -37,7 +38,7 @@ class DelegationRunEndNotificationAndStatusReportTest extends UnitTestCase
         $queuedRecord = DelegationSubAgentRecord::queued(5, self::buildModelRequest('Prices page'), 812347, self::moment('10:01:30'));
         $otherUnfinishedRecords->add($runningRecord, $queuedRecord);
 
-        $delegationRunEndNotification = DelegationRunEndNotification::buildFor($endedRecord, 1, $otherUnfinishedRecords, new DelegationSubAgentRecords(), $now);
+        $delegationRunEndNotification = DelegationRunEndNotification::buildFor($endedRecord, 1, $otherUnfinishedRecords, new DelegationSubAgentRecords(), new AgentBackgroundJobs(), $now);
 
         self::assertSame(
             "Sub-agent #3 «Services page» COMPLETED (run 1, 2 min). Result:\nThe page lists 6 services.\n"
@@ -60,8 +61,8 @@ class DelegationRunEndNotificationAndStatusReportTest extends UnitTestCase
             self::moment('10:00:00')
         )->withRunEnded(DelegationSubAgentRun::STATUS_FAILED, 'The opening hours were refused.', DelegationSubAgentRun::FAILURE_REASON_CHILD_FAILED, null, 0.0, $now);
 
-        $timedOutNotification = DelegationRunEndNotification::buildFor($timedOutRecord, 1, new DelegationSubAgentRecords(), new DelegationSubAgentRecords(), $now);
-        $toolRunNotification = DelegationRunEndNotification::buildFor($toolRunRecord, 1, new DelegationSubAgentRecords(), new DelegationSubAgentRecords(), $now);
+        $timedOutNotification = DelegationRunEndNotification::buildFor($timedOutRecord, 1, new DelegationSubAgentRecords(), new DelegationSubAgentRecords(), new AgentBackgroundJobs(), $now);
+        $toolRunNotification = DelegationRunEndNotification::buildFor($toolRunRecord, 1, new DelegationSubAgentRecords(), new DelegationSubAgentRecords(), new AgentBackgroundJobs(), $now);
 
         self::assertSame('Sub-agent #4 «Contact page» FAILED (timedOut — no step for 5 min). No result.', $timedOutNotification->text);
         self::assertSame(
@@ -103,11 +104,11 @@ class DelegationRunEndNotificationAndStatusReportTest extends UnitTestCase
         self::assertNotNull($firstRecord);
         self::assertNotNull($lastRecord);
 
-        $beforeTheFirstWasTold = DelegationRunEndNotification::buildFor($lastRecord, 1, new DelegationSubAgentRecords(), $requestRecords, $now);
+        $beforeTheFirstWasTold = DelegationRunEndNotification::buildFor($lastRecord, 1, new DelegationSubAgentRecords(), $requestRecords, new AgentBackgroundJobs(), $now);
         self::assertStringNotContainsString('NEXT:', $beforeTheFirstWasTold->text, 'the other run ended but its notification is not written yet');
 
         $firstRecord->getCurrentRun()->reportedToParentAt = $now;
-        $delegationRunEndNotification = DelegationRunEndNotification::buildFor($lastRecord, 1, new DelegationSubAgentRecords(), $requestRecords, $now);
+        $delegationRunEndNotification = DelegationRunEndNotification::buildFor($lastRecord, 1, new DelegationSubAgentRecords(), $requestRecords, new AgentBackgroundJobs(), $now);
 
         self::assertStringContainsString("\n… (cut — check_delegations({subAgent: 2}) shows the whole result)\n", $delegationRunEndNotification->text);
         self::assertStringEndsWith('All 2 sub-agents started by `writeAllPendingPages` have ended. NEXT: Call buildAndPreview now.', $delegationRunEndNotification->text);
@@ -120,7 +121,7 @@ class DelegationRunEndNotificationAndStatusReportTest extends UnitTestCase
             self::moment('10:00:00')
         );
         $firstRecordStillRunning->add($stillRunningPage, $lastRecord);
-        self::assertStringNotContainsString('NEXT:', DelegationRunEndNotification::buildFor($lastRecord, 1, new DelegationSubAgentRecords(), $firstRecordStillRunning, $now)->text);
+        self::assertStringNotContainsString('NEXT:', DelegationRunEndNotification::buildFor($lastRecord, 1, new DelegationSubAgentRecords(), $firstRecordStillRunning, new AgentBackgroundJobs(), $now)->text);
 
         // a request newer work replaced: a superseded run end never resumes the parent and the request owes no next step
         $supersededRecord = DelegationSubAgentRecord::queued(
@@ -131,10 +132,10 @@ class DelegationRunEndNotificationAndStatusReportTest extends UnitTestCase
         )->withRunEnded(DelegationSubAgentRun::STATUS_CANCELLED, null, DelegationSubAgentRun::FAILURE_REASON_SUPERSEDED, 'newer work replaced it before it started', null, $now);
         $supersededRecords = new DelegationSubAgentRecords();
         $supersededRecords->add($supersededRecord, $lastRecord);
-        $supersededNotification = DelegationRunEndNotification::buildFor($supersededRecord, 1, new DelegationSubAgentRecords(), $supersededRecords, $now);
+        $supersededNotification = DelegationRunEndNotification::buildFor($supersededRecord, 1, new DelegationSubAgentRecords(), $supersededRecords, new AgentBackgroundJobs(), $now);
         self::assertFalse($supersededNotification->resumesParent);
         self::assertSame('Sub-agent #1 «Edit page home» CANCELLED (superseded — newer work replaced it before it started). No result.', $supersededNotification->text);
-        self::assertStringNotContainsString('NEXT:', DelegationRunEndNotification::buildFor($lastRecord, 1, new DelegationSubAgentRecords(), $supersededRecords, $now)->text);
+        self::assertStringNotContainsString('NEXT:', DelegationRunEndNotification::buildFor($lastRecord, 1, new DelegationSubAgentRecords(), $supersededRecords, new AgentBackgroundJobs(), $now)->text);
     }
 
     /** A PLATFORM STORED line beyond the cut is kept — the setup skill reads it from the notification. */
@@ -145,7 +146,7 @@ class DelegationRunEndNotificationAndStatusReportTest extends UnitTestCase
         $warmUpRecord = self::buildRunningRecord(2, 'Own website', '10:00:00')
             ->withRunEnded(DelegationSubAgentRun::STATUS_COMPLETED, str_repeat('page text ', 1000) . "\n" . $storedLine, null, null, 0.01, $now);
 
-        $delegationRunEndNotification = DelegationRunEndNotification::buildFor($warmUpRecord, 1, new DelegationSubAgentRecords(), new DelegationSubAgentRecords(), $now);
+        $delegationRunEndNotification = DelegationRunEndNotification::buildFor($warmUpRecord, 1, new DelegationSubAgentRecords(), new DelegationSubAgentRecords(), new AgentBackgroundJobs(), $now);
 
         self::assertStringContainsString("\n… (cut — check_delegations({subAgent: 2}) shows the whole result)\n" . $storedLine, $delegationRunEndNotification->text);
     }
@@ -160,7 +161,7 @@ class DelegationRunEndNotificationAndStatusReportTest extends UnitTestCase
             $otherUnfinishedRecords->add($runningRecord);
         }
 
-        $text = DelegationRunEndNotification::buildFor($endedRecord, 1, $otherUnfinishedRecords, new DelegationSubAgentRecords(), $now)->text;
+        $text = DelegationRunEndNotification::buildFor($endedRecord, 1, $otherUnfinishedRecords, new DelegationSubAgentRecords(), new AgentBackgroundJobs(), $now)->text;
 
         self::assertStringEndsWith('#9 «Page 9» (1 min) and 2 more.', $text);
     }
@@ -181,7 +182,7 @@ class DelegationRunEndNotificationAndStatusReportTest extends UnitTestCase
         ]);
         $agentSubAgentLiveActivities->add($contactPageActivity);
 
-        $report = DelegationStatusReport::buildFor($delegationSubAgentRecords, $agentSubAgentLiveActivities, $now, null);
+        $report = DelegationStatusReport::buildFor($delegationSubAgentRecords, $agentSubAgentLiveActivities, $now, null, AgentBackgroundJobs::newInstance(), []);
 
         self::assertSame(
             "Sub-agents of this conversation (2):\n"
@@ -191,7 +192,7 @@ class DelegationRunEndNotificationAndStatusReportTest extends UnitTestCase
             . DelegationStatusReport::CLOSING_LINE,
             $report->toModelText()
         );
-        self::assertSame('No sub-agents in this conversation yet.', DelegationStatusReport::buildFor(new DelegationSubAgentRecords(), $agentSubAgentLiveActivities, $now, null)->toModelText());
+        self::assertSame(DelegationStatusReport::NOTHING_TO_REPORT_TEXT, DelegationStatusReport::buildFor(new DelegationSubAgentRecords(), $agentSubAgentLiveActivities, $now, null, AgentBackgroundJobs::newInstance(), [])->toModelText());
     }
 
     public function testTheReportListsTheNewestTwentyAndCountsTheOlderOnes(): void
@@ -206,7 +207,7 @@ class DelegationRunEndNotificationAndStatusReportTest extends UnitTestCase
             $delegationSubAgentRecords->add($record);
         }
 
-        $reportLines = explode("\n", DelegationStatusReport::buildFor($delegationSubAgentRecords, new AgentSubAgentLiveActivities(), $now, null)->toModelText());
+        $reportLines = explode("\n", DelegationStatusReport::buildFor($delegationSubAgentRecords, new AgentSubAgentLiveActivities(), $now, null, AgentBackgroundJobs::newInstance(), [])->toModelText());
 
         self::assertSame('Sub-agents of this conversation (22):', $reportLines[0]);
         self::assertSame('  (2 older sub-agents not listed, 1 of them still running)', $reportLines[1]);
@@ -247,11 +248,11 @@ class DelegationRunEndNotificationAndStatusReportTest extends UnitTestCase
             . "  - getWebPageAsMarkdown (PENDING, 10 s ago)\n"
             . "  - searchWeb (COMPLETED, 40 s ago)\n"
             . DelegationStatusReport::CLOSING_LINE,
-            DelegationStatusReport::buildFor($delegationSubAgentRecords, $agentSubAgentLiveActivities, $now, 5)->toModelText()
+            DelegationStatusReport::buildFor($delegationSubAgentRecords, $agentSubAgentLiveActivities, $now, 5, AgentBackgroundJobs::newInstance(), [])->toModelText()
         );
         self::assertSame(
             'No sub-agent #9 in this conversation — check_delegations lists them.',
-            DelegationStatusReport::buildFor($delegationSubAgentRecords, $agentSubAgentLiveActivities, $now, 9)->toModelText()
+            DelegationStatusReport::buildFor($delegationSubAgentRecords, $agentSubAgentLiveActivities, $now, 9, AgentBackgroundJobs::newInstance(), [])->toModelText()
         );
     }
 

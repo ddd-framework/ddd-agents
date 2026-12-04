@@ -6,6 +6,9 @@ namespace DDD\Presentation\Api\Agents\Conversations\Controller;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversations;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJob;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionLayerStatus;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
@@ -19,6 +22,7 @@ use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\AuthService;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AgentAccountRealtimeMessagesGetRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AgentAccountRealtimeMessagesGetResponseDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationActivityGetRequestDto;
@@ -239,7 +243,32 @@ trait AgentConversationReadsTrait
         $responseDto->turnMessageId = $agentActivityLinesService->resolveTurnMessageId($conversation, $requestDto->turnMessageId);
         $responseDto->elements = $agentActivityLinesService->findOrNarrateLinesForTurn($conversation, $responseDto->turnMessageId);
         $responseDto->turnRunning = $agentActivityLinesService->isTurnRunning($conversation, $responseDto->elements);
+        $responseDto->runningBackgroundJobs = $this->findRunningBackgroundJobsOfActivity($conversation);
         return $responseDto;
+    }
+
+    /**
+     * The background jobs of the conversation whose end is not reported yet (the lines with a Stop in the chat), oldest
+     * first; the provider's reference, the workspace, the outcome and the model's call id stay off the wire. The jobs
+     * belong to the root of a tree: the activity of a sub-agent's conversation lists none (its jobs stand in the
+     * activity of its root, the conversation the owner reads).
+     *
+     * @param AIConversation $conversation the conversation of the activity read, visible to the caller
+     * @return AgentBackgroundJobs
+     * @throws \DDD\Infrastructure\Exceptions\BadRequestException
+     * @throws \DDD\Infrastructure\Exceptions\InternalErrorException
+     * @throws \Psr\Cache\InvalidArgumentException
+     * @throws \ReflectionException
+     */
+    protected function findRunningBackgroundJobsOfActivity(AIConversation $conversation): AgentBackgroundJobs
+    {
+        if ($conversation->getTreeRootConversationId() !== (int)$conversation->id) {
+            return AgentBackgroundJobs::newInstance();
+        }
+        $this->hidePropertiesOnEveryObjectOfClass(AgentBackgroundJob::class, 'reference', 'workspaceKey', 'outcome', 'toolCallId');
+        /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+        $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+        return $agentBackgroundJobsService->findUnreportedJobsOfRootConversation($conversation);
     }
 
     /**

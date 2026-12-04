@@ -2,10 +2,10 @@
 
 **Reader:** host developer
 
-Contents: the six transports and nine messages · what the host writes · the middlewares · one job, fresh state ·
+Contents: the eight transports and twelve messages · what the host writes · the middlewares · one job, fresh state ·
 pools, limits and the stop grace · retries · a demo without workers · checking.
 
-## The six transports and nine messages
+## The eight transports and twelve messages
 
 `AgentMessengerTransports` holds the transport names (`ALL`) and the routing (`ROUTING_BY_MESSAGE_CLASS`). Every
 handler binds to its transport with `AsMessageHandler(fromTransport: …)` and extends `AIDomainMessageHandler`.
@@ -18,13 +18,15 @@ handler binds to its transport with `AsMessageHandler(fromTransport: …)` and e
 | `ai_conversation_message_embedding` (`MESSAGE_EMBEDDING`) | `AIConversationMessageEmbeddingMessage` | 600 s, 512M |
 | `ai_tool_result_screening` (`TOOL_RESULT_SCREENING`) | `AgentToolResultScreeningMessage`: the background injection screen of an untrusted tool result; the turn never waits for it | 120 s |
 | `ai_activity_lines` (`ACTIVITY_LINES`) | `AgentActivityLinesNarrateMessage`: the narration of a running turn; a stale line is worthless | 60 s |
+| `ai_background_jobs` (`BACKGROUND_JOBS`) | `AgentBackgroundJobCheckMessage`: one check of a background job, a delayed message in four fixed steps (2, 5, 10, 30 s, `AgentBackgroundJobCheckMessage::CHECK_DELAYS_SECONDS`); a check takes milliseconds, the end of a sandbox job (saving its files) up to about 90 s; `max_retries: 0` (the handler never throws; a lost check is redispatched by the reaper) | the framework's defaults |
+| `ai_tool_call_jobs` (`TOOL_CALL_JOBS`) | `AgentToolCallBackgroundJobMessage`: one tool call that runs as a background job (`MCPToolRunsAsBackgroundJob`, kind `tool.call`), as long as the tool's own limit; `max_retries: 1`, never 0 (section Retries) | 1024M; the tool's own limit (SIGALRM) |
 
 The message classes are persisted names: a message waiting in a queue during a deploy carries its class name
 ([tables-and-persisted-names.md](tables-and-persisted-names.md)).
 
 The optional voice channel has two transports of its own, `voice_live_session` and `voice_ring_deadline`
 (`AgentVoiceMessengerTransports`), which only an application that switches voice on copies; their pools have other
-rules than the six above (one process per running call, a stop grace above the longest call):
+rules than the eight above (one process per running call, a stop grace above the longest call):
 `ddd-module-agents-voice-specialist`. The template and the example list below carry them as a commented block headed
 "only when voice is enabled".
 
@@ -71,6 +73,13 @@ of the host): replicas, `limit`, `memoryLimit` and `busySilentSeconds` per trans
   turn consumers must cover a whole turn** (1830 s in the example): Messenger stops a consumer only between two
   messages, so a deploy restart then waits for the running turn instead of killing it.
 - A turn whose worker dies anyway is not lost: the reaper command takes it over ([host-duties.md](host-duties.md)).
+- `ai_background_jobs`: the four check delays are delay queues of the host's broker transport (`options: { delay: … }`,
+  one per step); one small process is enough.
+- `ai_tool_call_jobs`: keep one process warm (`min: 1`). A consumer started from zero eats the detach window of 30 s
+  and the call detaches though it ends quickly. `busySilentSeconds` and the stop grace lie above the longest tool
+  limit (the package's tools: `readDocument` and `readDocuments` 900 s as a job, `extractInformationFromWebPagesWithFastLLM`
+  180 s; an application's tool declares its own, capped by `AI.backgroundJobs.maxRunSeconds`, 3600 s; the example: 1830 s); the turn waits for nothing past its window, so the pool's size bounds only how many
+  background calls run at once (the rest wait in the queue, the live line says "waiting for a worker").
 
 ## Retries
 
@@ -80,9 +89,25 @@ owed-turn marker), and the owed-work recovery command resumes it; a Messenger re
 turn. One retry per transport is enough; the compaction and finalize handlers log failures and never rethrow, their
 sweeps select the row again. How a turn is released: `ddd-module-agents-loop-specialist`.
 
+**`ai_tool_call_jobs` needs exactly one retry.** The handler never throws, so the retry only ever carries the
+redelivery after a dead worker. Symfony rejects an AMQP redelivery before any handler
+(`RejectRedeliveredMessageException`); with `max_retries: 0` that redelivery is dropped. With the one retry it reaches
+the handler, which finds the execution already claimed and writes no substitute outcome — the call never runs twice.
+What ends such a call:
+
+| How the worker ended | What ends the job |
+|---|---|
+| the body threw or the tool's alarm fired | the worker itself: a FAILED outcome, the job ends at once |
+| a PHP fatal (memory, time limit, engine error) | the shutdown function `AgentToolCallBackgroundJobsService::storeOutcomeOfCrashedBody()` stores a FAILED outcome, the job ends at once |
+| a hard kill (OOM killer, SIGKILL, a node gone) | nothing in the process: the job's deadline (the limit plus 60 s, counted from the claim) ends it TIMED_OUT in the reaper's deadline pass (`tool.call` reports itself, no check chain) |
+| the outcome was stored, the end not written | the redelivery writes the end of the detached call; else the reaper (`detachOutcomesLeftLying()`) |
+
+`ai_background_jobs` keeps `max_retries: 0`: its handler never throws either, and a lost check is redispatched by the
+reaper (`redispatchOverdueChecks()`).
+
 ## A demo without workers
 
-The reference kernel defines the six transports with `sync://` and routes no message, so every agent message runs in
+The reference kernel defines the eight transports with `sync://` and routes no message, so every agent message runs in
 the request that dispatched it, under the envelope the controller opened. A host that routes to `sync://` instead
 gets a received stamp on each message: the host's envelope and overhead-costs middlewares act as for a consumed
 message, but the framework's fresh-worker-state reset and the resetters do not run (they need a worker's consumed

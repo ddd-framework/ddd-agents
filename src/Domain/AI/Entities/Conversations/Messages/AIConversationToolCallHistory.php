@@ -197,6 +197,8 @@ class AIConversationToolCallHistory extends ValueObject
                 || $priorCall->status !== AIConversationMessage::STATUS_COMPLETED
                 || (string)($priorCall->name ?? '') !== $toolName
                 || $priorCall->wasRefusedAsDuplicate
+                // the detached row answered "runs in the background": its result row carries the true outcome
+                || $priorCall->isDetachedToBackgroundJob()
                 // a prior call that COMPLETED but declared it did not finish is no proof the target is gone
                 || $priorCall->resultDeclaresIncompleteOutcome()
             ) {
@@ -245,6 +247,11 @@ class AIConversationToolCallHistory extends ValueObject
         }
         for ($i = count($elements) - 1; $i >= 0; $i--) {
             $priorCall = isset($elements[$i]->toolCall) ? $elements[$i]->toolCall : null;
+            // a call detached into a background job is no completed call (its row says "runs in the background"); the
+            // result row of the job (same tool, same arguments) carries its true outcome and is compared instead
+            if ($priorCall !== null && $priorCall->isDetachedToBackgroundJob()) {
+                continue;
+            }
             if ($priorCall === null
                 || $priorCall->status !== AIConversationMessage::STATUS_COMPLETED
                 || (string)($priorCall->name ?? '') !== $toolName
@@ -295,7 +302,8 @@ class AIConversationToolCallHistory extends ValueObject
         $lastFailureResult = '';
         foreach ($this->rows as $message) {
             $priorCall = isset($message->toolCall) ? $message->toolCall : null;
-            if ($priorCall === null || $priorCall === $toolCall) {
+            // the detached row is no outcome (its job's result row is)
+            if ($priorCall === null || $priorCall === $toolCall || $priorCall->isDetachedToBackgroundJob()) {
                 continue;
             }
             $priorName = (string)($priorCall->name ?? '');
@@ -629,6 +637,11 @@ class AIConversationToolCallHistory extends ValueObject
             if ($toolCall === null || $toolCall->wasRefusedByGate || $toolCall->signature() !== $signature) {
                 continue;
             }
+            // a detached call and its job's result row are ONE call: the result row (written by the platform, same
+            // tool and arguments) is not counted again
+            if ($toolCall->isBackgroundJobResult) {
+                continue;
+            }
             // A repeat the loop answered with an earlier final refusal ran nothing: counted, it would refuse the
             // identical call a later signal row lets run again.
             if ($toolCall->wasRefusedAsDuplicate && $toolCall->isRefusedAsFinal()) {
@@ -705,7 +718,8 @@ class AIConversationToolCallHistory extends ValueObject
                 continue;
             }
             $priorCall = isset($message->toolCall) ? $message->toolCall : null;
-            if ($priorCall === null || $priorCall->status !== AIConversationMessage::STATUS_COMPLETED) {
+            // the detached row holds only "runs in the background" (never a result to reuse); its job's result row does
+            if ($priorCall === null || $priorCall->status !== AIConversationMessage::STATUS_COMPLETED || $priorCall->isDetachedToBackgroundJob()) {
                 continue;
             }
             $priorName = (string)($priorCall->name ?? '');

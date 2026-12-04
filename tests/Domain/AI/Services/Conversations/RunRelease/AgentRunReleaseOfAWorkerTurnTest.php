@@ -34,6 +34,8 @@ use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationSchedulesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationSettledOwnerTurnListenersService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobNotificationsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\AI\Services\Conversations\ConversationCompactionNodesService;
 use DDD\Domain\AI\Services\Conversations\Memories\AgentMemoriesService;
 use DDD\Domain\AI\Services\Conversations\TurnEvents\AIConversationTurnEventsService;
@@ -104,6 +106,10 @@ class AgentRunReleaseOfAWorkerTurnTest extends IntegrationTestCase
 
     protected RunReleaseSettledOwnerTurnListenersServiceDouble $settledOwnerTurnListenersService;
 
+    protected RunReleaseWakingWorkServiceDouble $wakingWorkService;
+
+    protected RunReleaseBackgroundJobNotificationsServiceDouble $backgroundJobNotificationsService;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -121,6 +127,8 @@ class AgentRunReleaseOfAWorkerTurnTest extends IntegrationTestCase
         $this->memoriesService = new RunReleaseMemoriesServiceDouble($this->eventLog);
         $this->purposeRunsService = new RunReleasePurposeRunsServiceDouble($this->eventLog);
         $this->settledOwnerTurnListenersService = new RunReleaseSettledOwnerTurnListenersServiceDouble($this->eventLog);
+        $this->wakingWorkService = new RunReleaseWakingWorkServiceDouble();
+        $this->backgroundJobNotificationsService = new RunReleaseBackgroundJobNotificationsServiceDouble();
         $this->replaceService(AIConversationAgentService::class, $this->agentService);
         $this->replaceService(AIConversationMessagesService::class, $this->messagesService);
         $this->replaceService(AIConversationRunClaimsService::class, $this->runClaimsService);
@@ -140,6 +148,8 @@ class AgentRunReleaseOfAWorkerTurnTest extends IntegrationTestCase
         $this->replaceService(AgentMemoriesService::class, $this->memoriesService);
         $this->replaceService(AIConversationPurposeRunsService::class, $this->purposeRunsService);
         $this->replaceService(AIConversationSettledOwnerTurnListenersService::class, $this->settledOwnerTurnListenersService);
+        $this->replaceService(AgentWakingWorkService::class, $this->wakingWorkService);
+        $this->replaceService(AgentBackgroundJobNotificationsService::class, $this->backgroundJobNotificationsService);
         // an entity set memoizes its service per class for the process: emptied so the set of compaction nodes asks the container
         StaticRegistry::$entityServices = [];
     }
@@ -186,6 +196,8 @@ class AgentRunReleaseOfAWorkerTurnTest extends IntegrationTestCase
             'beatStillOwed' => false,
             'beatStillOwedReadFails' => false,
             'toolRunTerminalRunState' => AIConversationRunState::COMPLETED,
+            'wakingWorkRuns' => false,
+            'scheduleId' => null,
         ], $overrides);
     }
 
@@ -339,6 +351,11 @@ class AgentRunReleaseOfAWorkerTurnTest extends IntegrationTestCase
                 [$head, 'turnEnd answered (late)', 'release IDLE attempts=unchanged owedAt=none', 'probe signalWaitingAbove=1 answer=no', 'realtime running', 'promoteQueuedDelegations root=5101'],
                 null,
             ],
+            'no work, work whose end wakes the conversation still runs (a background job): realtime running, nothing promoted' => [
+                self::scenario(['initialRows' => [$owner, $assistant], 'wakingWorkRuns' => true]),
+                [$head, 'turnEnd answered (late)', 'release IDLE attempts=unchanged owedAt=none', 'probe signalWaitingAbove=1 answer=no', 'realtime running'],
+                null,
+            ],
             'no work at the first derive, answers became unread at the re-derive: no event, no probe, re-fired' => [
                 self::scenario(['initialRows' => [$owner, $assistant], 'unreadBatchIdAnswers' => [null, self::BATCH_ID]]),
                 [$head, 'release IDLE attempts=unchanged owedAt=none', 'realtime running', 'reFire async'],
@@ -472,6 +489,26 @@ class AgentRunReleaseOfAWorkerTurnTest extends IntegrationTestCase
             'answered: IDLE 0, the probe, realtime idle, then the follow-ups of an answered turn' => [
                 self::scenario(['turnRows' => [$assistant]]),
                 array_merge($answeredHead, $settledFollowUps),
+                null,
+            ],
+            'answered while background work runs: IDLE 0, the probe, realtime running, the follow-ups of an answered turn' => [
+                self::scenario(['turnRows' => [$assistant], 'wakingWorkRuns' => true]),
+                array_merge([$head, 'drive', 'turnEnd answered', 'release IDLE attempts=0 owedAt=none', 'probe signalWaitingAbove=0 answer=no', 'realtime running'], $settledFollowUps),
+                null,
+            ],
+            'answered while background work runs, a signal waits after the release: realtime running, re-fired, no follow-ups' => [
+                self::scenario(['turnRows' => [$assistant], 'wakingWorkRuns' => true, 'signalWaiting' => true]),
+                [$head, 'drive', 'turnEnd answered', 'release IDLE attempts=0 owedAt=none', 'probe signalWaitingAbove=0 answer=yes', 'realtime running', 'reFire async'],
+                null,
+            ],
+            'answered while background work runs, an owner message trails the reload: no probe, realtime running, re-fired' => [
+                self::scenario(['turnRows' => [$assistant], 'wakingWorkRuns' => true, 'rowsPersistedByOtherWritersDuringTheTurn' => [$owner]]),
+                [$head, 'drive', 'turnEnd answered', 'release IDLE attempts=0 owedAt=none', 'realtime running', 'reFire async'],
+                null,
+            ],
+            'answered without progress while background work runs: the no-progress branch keeps its precedence' => [
+                self::scenario(['turnRows' => [$nudge], 'wakingWorkRuns' => true] + $atTheCap),
+                [$head, 'drive', 'release IDLE attempts=3 owedAt=none', 'realtime running', 'reFire async'],
                 null,
             ],
             'answered, the checkpoint was dispatched: the close may not close' => [
@@ -785,6 +822,68 @@ class AgentRunReleaseOfAWorkerTurnTest extends IntegrationTestCase
         self::assertFalse($conversation->hasUnansweredInboundMessage(), 'the reply answers the tail: nothing re-fires for it');
     }
 
+    /** The lost notifications of background jobs are delivered at the head of a root's turn only: a child has no jobs of its own. */
+    public function testTheLostJobNotificationsAreDeliveredAtTheHeadOfARootsTurnOnly(): void
+    {
+        $this->agentService->resumeConversationIfReady($this->arrangeScenario(self::scenario(['turnRows' => [RunReleaseScriptedRows::ASSISTANT_TEXT]])));
+        self::assertSame([self::ROOT_CONVERSATION_ID], $this->backgroundJobNotificationsService->lostNotificationsDeliveredForConversationIds);
+
+        $this->backgroundJobNotificationsService->lostNotificationsDeliveredForConversationIds = [];
+        $this->agentService->resumeConversationIfReady($this->arrangeScenario(self::scenario(['turnRows' => [RunReleaseScriptedRows::ASSISTANT_TEXT], 'delegationChild' => true, 'delegationBatchId' => self::BATCH_ID])));
+        self::assertSame([], $this->backgroundJobNotificationsService->lostNotificationsDeliveredForConversationIds);
+    }
+
+    /** The answered release asks the shared question once, after the reload; the no-work release asks it too. */
+    public function testTheAnsweredAndTheNoWorkReleaseAskTheSharedQuestion(): void
+    {
+        $this->agentService->resumeConversationIfReady($this->arrangeScenario(self::scenario(['turnRows' => [RunReleaseScriptedRows::ASSISTANT_TEXT]])));
+        self::assertSame(['hasUnfinishedWorkThatWakesWithoutThrowing ' . self::ROOT_CONVERSATION_ID], $this->wakingWorkService->questions);
+
+        $this->wakingWorkService->questions = [];
+        $this->agentService->resumeConversationIfReady($this->arrangeScenario(self::scenario(['initialRows' => [RunReleaseScriptedRows::OWNER_MESSAGE, RunReleaseScriptedRows::ASSISTANT_TEXT]])));
+        self::assertSame(['hasUnfinishedWorkThatWakesWithoutThrowing ' . self::ROOT_CONVERSATION_ID], $this->wakingWorkService->questions);
+    }
+
+    /**
+     * A scheduled run with a background job: the turn that started the job answers and rests IDLE, but the
+     * run is not booked — no completed firing while the job still wakes it (the purpose close is asked and holds by
+     * the same shared question, {@see AIConversationPurposeRunsService::closeConversationIfPurposeGoalReached()}). The
+     * turn of the job's notification, with nothing left that wakes the run, books it.
+     */
+    public function testAScheduledRunWithAJobIsBookedOnlyAfterTheTurnOfItsNotification(): void
+    {
+        $followUpsWithoutTheBooking = [
+            'curateMemory async=yes',
+            'dispatchSupervisorCheckpointIfDue answer=no',
+            'resumeSupervisedConversationIfAnInterventionWaits answer=no',
+            'closeConversationIfPurposeGoalReached allowClose=yes',
+            'notifySettledOwnerTurnListeners',
+        ];
+        $this->agentService->resumeConversationIfReady($this->arrangeScenario(self::scenario([
+            'scheduleId' => 31,
+            'turnRows' => [RunReleaseScriptedRows::ASSISTANT_TEXT],
+            'wakingWorkRuns' => true,
+        ])));
+        self::assertSame(
+            array_merge([self::HEAD, 'drive', 'turnEnd answered', 'release IDLE attempts=0 owedAt=none', 'probe signalWaitingAbove=0 answer=no', 'realtime running'], $followUpsWithoutTheBooking),
+            $this->eventLog->events,
+            'the turn that started the job: no booking'
+        );
+
+        $this->eventLog->events = [];
+        $this->agentService->resumeConversationIfReady($this->arrangeScenario(self::scenario([
+            'scheduleId' => 31,
+            'initialRows' => [RunReleaseScriptedRows::OWNER_MESSAGE, RunReleaseScriptedRows::ASSISTANT_TEXT, RunReleaseScriptedRows::WORK_SIGNAL],
+            'turnRows' => [RunReleaseScriptedRows::ASSISTANT_TEXT],
+            'wakingWorkRuns' => false,
+        ])));
+        self::assertSame(
+            array_merge([self::HEAD, 'drive', 'turnEnd answered', 'release IDLE attempts=0 owedAt=none', 'probe signalWaitingAbove=2 answer=no', 'realtime idle', 'scheduleRunTerminal runCompleted=yes'], $followUpsWithoutTheBooking),
+            $this->eventLog->events,
+            'the turn of the notification: booked, then the close'
+        );
+    }
+
     /** The mid-turn note quotes the owner's row that landed below the answer, and owes the next turn. */
     public function testTheMidTurnNoteQuotesTheOwnersRow(): void
     {
@@ -812,6 +911,9 @@ class AgentRunReleaseOfAWorkerTurnTest extends IntegrationTestCase
         $conversation->delegatedFromMessageId = $scenario['delegationChild'] ? self::DELEGATE_CALL_MESSAGE_ID : null;
         $conversation->rootConversationId = $scenario['delegationChild'] ? self::ROOT_CONVERSATION_ID : ($scenario['insideATree'] ? self::TREE_ROOT_CONVERSATION_ID : null);
         $conversation->supervisedConversationId = $scenario['purposeName'] === AIConversationPurpose::SUPERVISOR_CHECKPOINT ? self::ROOT_CONVERSATION_ID + 100 : null;
+        if ($scenario['scheduleId'] !== null) {
+            $conversation->scheduleId = $scenario['scheduleId'];
+        }
         foreach ($scenario['initialRows'] as $initialRowName) {
             RunReleaseScriptedRows::append($conversation, $initialRowName);
         }
@@ -850,6 +952,7 @@ class AgentRunReleaseOfAWorkerTurnTest extends IntegrationTestCase
         $this->supervisorCheckpointRunsService->beatStillOwedFailure = $scenario['beatStillOwedReadFails'] ? new RuntimeException('the beat read failed') : null;
         $this->purposeRunsService->closeFailure = $scenario['purposeGoalCloseFails'] ? new RuntimeException('the close failed') : null;
         $this->settledOwnerTurnListenersService->notificationFailure = $scenario['settledListenersFail'] ? new RuntimeException('the listeners failed') : null;
+        $this->wakingWorkService->wakingWorkRuns = $scenario['wakingWorkRuns'];
         return $conversation;
     }
 

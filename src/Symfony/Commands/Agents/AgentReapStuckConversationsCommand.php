@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace DDD\Symfony\Commands\Agents;
 
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\MessageHandlers\AIConversationResumeMessage;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobNotificationsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationDelegationNotificationsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationDelegationBatchesService;
@@ -42,8 +45,9 @@ use Throwable;
  * channels ({@see closeStaleChannelSessions()}: the voice calls that lost their session worker, while the voice
  * channel is switched on; an application adds the sessions of its own channels); the settle pass over idle purposed
  * conversations whose goal is reached; settled batches whose parent never folded the result; sub-agent runs that
- * ended without their notification; the steps waiting for the owner's click (expired, interrupted runs). A pass that
- * fails is reported and the next one runs.
+ * ended without their notification; the background jobs ({@see runBackgroundJobsPass()}: lost checks, deadlines of
+ * providers that report themselves, lost reports); the steps waiting for the owner's click (expired, interrupted runs).
+ * A pass that fails is reported and the next one runs.
  *
  * Every resume carries the conversation's OWN account, so the worker restores the right rights context: the command
  * acts as that account around each dispatch ({@see actAsAccount()}) and skips a conversation whose account it cannot
@@ -162,6 +166,7 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
         $this->runPurposedConversationsSettlePass($aIConversationsService, $output);
         $this->wakeSettledUnfoldedParents($settledUnfoldedParentIds, $aIConversationsService, $output);
         $this->notifyUnreportedSubAgentRunEnds($aIConversationDelegationBatchesService, $aIConversationsService, $output);
+        $this->runBackgroundJobsPass($output);
         $this->runStepConfirmationsSweepPass($output);
 
         $output->writeln(sprintf(
@@ -449,6 +454,81 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
                 $output->writeln("<error>Reaper: failed to notify the run end of deadline {$unreportedDeadlineId}: {$reapError->getMessage()}</error>");
             }
         }
+    }
+
+    /**
+     * The background jobs of conversations, three queries of at most 200 rows each, every one under the account of its
+     * job: checks overdue by more than `overdueCheckGraceSeconds` are dispatched again
+     * ({@see AgentBackgroundJobsService::redispatchOverdueChecks()}), running jobs of providers that report themselves
+     * past their deadline end TIMED_OUT ({@see AgentBackgroundJobsService::endJobsPastDeadline()}), and ended jobs whose
+     * report is missing after `outcomeCollectGraceSeconds` are reported
+     * ({@see AgentBackgroundJobNotificationsService::notifyUnreportedJobEnds()}). Each query catches its own failure:
+     * it is reported and the next one runs.
+     *
+     * @param OutputInterface $output
+     * @return void
+     */
+    protected function runBackgroundJobsPass(OutputInterface $output): void
+    {
+        try {
+            $redispatchedCheckCount = $this->getAgentBackgroundJobsService()->redispatchOverdueChecks();
+            if ($redispatchedCheckCount > 0) {
+                $output->writeln("Reaper: dispatched {$redispatchedCheckCount} overdue background-job check(s) again.");
+            }
+        } catch (Throwable $reapError) {
+            $output->writeln("<error>Reaper: overdue background-job checks failed: {$reapError->getMessage()}</error>");
+        }
+        try {
+            // first the rescue: a tool call's outcome a dead turn never took (`tool.call`, detached, its job ended and
+            // reported) and a detached outcome whose worker died before the end; the deadline pass after it then finds
+            // those jobs ended and times out none of them
+            $detachedOutcomeCount = $this->getAgentToolCallBackgroundJobsService()->detachOutcomesLeftLying();
+            if ($detachedOutcomeCount > 0) {
+                $output->writeln("Reaper: reported {$detachedOutcomeCount} background tool-call outcome(s) no turn took.");
+            }
+        } catch (Throwable $reapError) {
+            $output->writeln("<error>Reaper: background tool-call outcomes left lying failed: {$reapError->getMessage()}</error>");
+        }
+        try {
+            $timedOutJobCount = $this->getAgentBackgroundJobsService()->endJobsPastDeadline();
+            if ($timedOutJobCount > 0) {
+                $output->writeln("Reaper: ended {$timedOutJobCount} background job(s) past their deadline (TIMED_OUT).");
+            }
+        } catch (Throwable $reapError) {
+            $output->writeln("<error>Reaper: background jobs past their deadline failed: {$reapError->getMessage()}</error>");
+        }
+        try {
+            $reportedJobCount = $this->getAgentBackgroundJobNotificationsService()->notifyUnreportedJobEnds();
+            if ($reportedJobCount > 0) {
+                $output->writeln("Reaper: wrote {$reportedJobCount} lost background-job report(s).");
+            }
+        } catch (Throwable $reapError) {
+            $output->writeln("<error>Reaper: lost background-job reports failed: {$reapError->getMessage()}</error>");
+        }
+    }
+
+    /** @return AgentBackgroundJobsService the background jobs service the container returns */
+    protected function getAgentBackgroundJobsService(): AgentBackgroundJobsService
+    {
+        /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+        $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+        return $agentBackgroundJobsService;
+    }
+
+    /** @return AgentToolCallBackgroundJobsService the background tool-call service the container returns */
+    protected function getAgentToolCallBackgroundJobsService(): AgentToolCallBackgroundJobsService
+    {
+        /** @var AgentToolCallBackgroundJobsService $agentToolCallBackgroundJobsService */
+        $agentToolCallBackgroundJobsService = DDDService::instance()->getService(AgentToolCallBackgroundJobsService::class);
+        return $agentToolCallBackgroundJobsService;
+    }
+
+    /** @return AgentBackgroundJobNotificationsService the background-job report service the container returns */
+    protected function getAgentBackgroundJobNotificationsService(): AgentBackgroundJobNotificationsService
+    {
+        /** @var AgentBackgroundJobNotificationsService $agentBackgroundJobNotificationsService */
+        $agentBackgroundJobNotificationsService = DDDService::instance()->getService(AgentBackgroundJobNotificationsService::class);
+        return $agentBackgroundJobNotificationsService;
     }
 
     /**

@@ -254,6 +254,15 @@ class AgentModelInput extends ValueObject
     public bool $uiStateNoteIsUnknown = false;
 
     /**
+     * The `[SIGNAL:background-work]` tail entry: the root's background jobs and wake-ups whose end is not reported yet
+     * ({@see \DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService::buildRunningJobsNote()}),
+     * right before the clock — never in the cached prefix, never a row of the conversation. Resolved by the loop's build
+     * phase for the model calls of a run ({@see \DDD\Domain\AI\Entities\Conversations\AIConversation::buildModelInputUpToAndIncludingMessage()});
+     * null = no entry (no unreported job, a sub-agent, a point-in-time rebuild).
+     */
+    public ?string $runningBackgroundJobsNote = null;
+
+    /**
      * @var string[] Headings of base prompt sections this call leaves out ({@see AgentModelInputOptions}, resolved by
      * the loop's build phase); empty = the base prompt as it is, byte for byte.
      */
@@ -1500,6 +1509,22 @@ class AgentModelInput extends ValueObject
     }
 
     /** The `[SIGNAL:client-context]` tail entry ({@see $clientContextTailText}); null renders none. Pure. */
+    /** The prefix of the background-work tail entry ({@see backgroundWorkTailHint()}). */
+    public const string BACKGROUND_WORK_SIGNAL_PREFIX = '[SIGNAL:background-work] ';
+
+    /**
+     * The `[SIGNAL:background-work]` line of {@see $runningBackgroundJobsNote}; null without a note. The prefix is added
+     * here (the note is the core service's plain text).
+     */
+    public function backgroundWorkTailHint(): ?string
+    {
+        $runningBackgroundJobsNote = trim((string)$this->runningBackgroundJobsNote);
+        if ($runningBackgroundJobsNote === '') {
+            return null;
+        }
+        return str_starts_with($runningBackgroundJobsNote, '[SIGNAL:') ? $runningBackgroundJobsNote : self::BACKGROUND_WORK_SIGNAL_PREFIX . $runningBackgroundJobsNote;
+    }
+
     public function clientContextTailHint(): ?string
     {
         return $this->clientContextTailText !== null && trim($this->clientContextTailText) !== '' ? $this->clientContextTailText : null;
@@ -1863,6 +1888,13 @@ class AgentModelInput extends ValueObject
         $uiStateTailHint = $this->stateDelivery === null && $this->uiStateNote !== null && trim($this->uiStateNote) !== '' ? $this->uiStateNote : null;
         if ($uiStateTailHint !== null) {
             $agentModelInputTailEntry = AgentModelInputTailEntry::ofText(AgentModelInputTailEntry::KIND_UI_STATE, AgentContextSegmentType::SIGNAL, $uiStateTailHint);
+            $agentModelInputTailEntries->add($agentModelInputTailEntry);
+        }
+        // Background work: what still runs and has not reported — against a report of a job as finished before its
+        // notification. Right before the clock; volatile by nature, never in the cached prefix.
+        $backgroundWorkTailHint = $this->backgroundWorkTailHint();
+        if ($backgroundWorkTailHint !== null) {
+            $agentModelInputTailEntry = AgentModelInputTailEntry::ofText(AgentModelInputTailEntry::KIND_BACKGROUND_WORK, AgentContextSegmentType::SIGNAL, $backgroundWorkTailHint);
             $agentModelInputTailEntries->add($agentModelInputTailEntry);
         }
         // Clock signal: the ONE captured "now" of this call in the space's zone — volatile by nature.

@@ -4,19 +4,22 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Agent\Tools;
 
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentWakingWork;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecords;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
- * The `wait_for_sub_agents` meta tool: the way a turn that sub-agent notifications
- * started ends WITHOUT a text while other sub-agents still run. No required argument. Offered only to a root conversation, only
- * on a turn opened by sub-agent notifications alone (no owner row, no other signal since the last answer) and only while
- * a sub-agent had an unfinished run at the turn's start ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentOfferedTools::buildFor()}).
+ * The `wait_for_sub_agents` meta tool: the way a turn that the notifications of ended background work (sub-agent runs,
+ * background jobs, wake-ups) started ends WITHOUT a text while other such work still runs. No required argument. Offered
+ * only to a root conversation, only on a turn opened by such notifications alone (no owner row, no other signal since the
+ * last answer) and only while work whose end wakes the conversation was unfinished at the turn's start or after a step
+ * that started such work ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentOfferedTools::buildFor()}).
  * A completed call ends the turn after its step ({@see AgentAfterStepRequest::endTurnWithoutText()}): no assistant text,
- * no owner-facing message; the next run end's notification resumes the conversation. The tool never waits itself — it
- * ends the turn, and the notifier is what resumes it.
+ * no owner-facing message; the next end's notification resumes the conversation. The tool never waits itself — it
+ * ends the turn, and the notifier is what resumes it. The name stays (stored rows and stall texts read it).
  *
  * @phpstan-consistent-constructor
  */
@@ -27,7 +30,7 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
     /** Neither a read nor a write ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPToolEffectCatalog}). */
     public const ?string DECLARED_EFFECT = null;
 
-    /** How many unfinished sub-agents the answer names by number; the rest are counted. */
+    /** How many unfinished sub-agents and background jobs the answer names by number, in all; the rest are counted. */
     public const int NAMED_SUB_AGENTS_LIMIT = 8;
 
     /** A refused call: the owner wrote while the turn ran, so the turn answers them. */
@@ -57,6 +60,9 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
      */
     public const string ALL_ENDED_MEANWHILE_TEXT = 'Every sub-agent has ended meanwhile';
 
+    /** What follows {@see ALL_ENDED_MEANWHILE_TEXT} in the answer (the start stays: it is read back). */
+    public const string ALL_ENDED_MEANWHILE_REST_TEXT = ' and no background job runs any more — every result is in the notifications (the newest follow this call).';
+
     /** @var string[] The start of each refusal answer by its reason: what {@see findRefusalReasonOfResultText()} reads back */
     public const array REFUSAL_TEXT_BY_REASON = [
         self::REFUSAL_REASON_OWNER_WROTE_DURING_TURN => self::REFUSAL_TEXT_OWNER_WROTE_DURING_TURN,
@@ -76,20 +82,22 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
     }
 
     /**
-     * The answer to a call: COMPLETED with the sub-agents it waits for when the turn was opened by
-     * sub-agent notifications only and a sub-agent still runs — the call then ends the turn. Refused (FAILED) on a turn
-     * the owner (or any other inbound) started: the owner waits for an answer. Refused with a tool-less answer step when
-     * nothing runs any more: no notification will come, so the turn must answer now. Refused with a tool-less answer step,
-     * before anything else, when the owner wrote while the turn ran (`$freshOwnerInboundNoteText`: the note quoting
-     * their rows) — the owner is never waited past.
+     * The answer to a call: COMPLETED with the sub-agents and background jobs it waits for when the turn was opened by
+     * the notifications of ended background work only and work whose end wakes the conversation still runs
+     * (`$agentWakingWork`) — the call then ends the turn. Refused (FAILED) on a turn the owner (or any other inbound)
+     * started: the owner waits for an answer. Answered with a tool-less answer step when nothing runs any more: no
+     * notification will come, so the turn must answer now. Refused with a tool-less answer step, before anything else,
+     * when the owner wrote while the turn ran (`$freshOwnerInboundNoteText`: the note quoting their rows) — the owner is
+     * never waited past.
      */
     public static function answerCall(
         bool $turnOpenedBySubAgentNotificationsOnly,
-        bool $hasUnfinishedSubAgentRun,
+        AgentWakingWork $agentWakingWork,
         DelegationSubAgentRecords $unfinishedSubAgentRecords,
         ?string $freshOwnerInboundNoteText = null,
         ?string $declaredNextStep = null
     ): AgentMetaToolCallAnswer {
+        $hasUnfinishedWorkThatWakes = $agentWakingWork->hasAny();
         if ($freshOwnerInboundNoteText !== null) {
             // the owner wrote while this turn ran (their message's resume met the held claim): this turn answers them
             return AgentMetaToolCallAnswer::failed(
@@ -104,18 +112,18 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
         }
         // the turn's notifications said another sub-agent still ran, and it ended while this call was made: the call was
         // right, so it is no refusal — the turn goes on (it does not end, see afterStep()) and the next step answers
-        if (!$hasUnfinishedSubAgentRun && $declaredNextStep !== null) {
+        if (!$hasUnfinishedWorkThatWakes && $declaredNextStep !== null) {
             // the requesting tool named what comes next (a research run's close, a build's rebuild): that step may need a
             // tool, so it is named and no tool-less answer is forced (a research root wrote its summary instead of closing
             // the research)
-            return AgentMetaToolCallAnswer::completed(self::ALL_ENDED_MEANWHILE_TEXT . ' — every result is in the notifications (the newest follow this call). ' . $declaredNextStep);
+            return AgentMetaToolCallAnswer::completed(self::ALL_ENDED_MEANWHILE_TEXT . self::ALL_ENDED_MEANWHILE_REST_TEXT . ' ' . $declaredNextStep);
         }
-        if (!$hasUnfinishedSubAgentRun) {
+        if (!$hasUnfinishedWorkThatWakes) {
             return AgentMetaToolCallAnswer::completed(
-                self::ALL_ENDED_MEANWHILE_TEXT . ' — every result is in the notifications (the newest follow this call). Do not wait: answer the owner now with every result.'
+                self::ALL_ENDED_MEANWHILE_TEXT . self::ALL_ENDED_MEANWHILE_REST_TEXT . ' Do not wait: answer the owner now with every result.'
             )->withToolLessAnswerStep();
         }
-        return AgentMetaToolCallAnswer::completed(self::buildWaitingText($unfinishedSubAgentRecords));
+        return AgentMetaToolCallAnswer::completed(self::buildWaitingText($unfinishedSubAgentRecords, $agentWakingWork->unreportedBackgroundJobs));
     }
 
     /**
@@ -141,21 +149,37 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
     }
 
     /**
-     * "Waiting for sub-agents #4, #5 — each one's end arrives as a notification." The numbered unfinished sub-agents in
-     * order, at most {@see NAMED_SUB_AGENTS_LIMIT} named; without a numbered one (a legacy delegation) no number is named.
+     * "Waiting for sub-agent #2 and background jobs #12, #14 — each one's end arrives as a notification." The numbered
+     * unfinished sub-agents in order, then the unreported background jobs (wake-ups included), at most
+     * {@see NAMED_SUB_AGENTS_LIMIT} numbers in all, the rest counted; unfinished sub-agents without a number (a legacy
+     * delegation) are named "your sub-agents".
      */
-    public static function buildWaitingText(DelegationSubAgentRecords $unfinishedSubAgentRecords): string
+    public static function buildWaitingText(DelegationSubAgentRecords $unfinishedSubAgentRecords, AgentBackgroundJobs $unreportedBackgroundJobs): string
     {
         $subAgentNumbers = [];
         foreach ($unfinishedSubAgentRecords->getNumbered()->getElements() as $unfinishedSubAgentRecord) {
             $subAgentNumbers[] = '#' . $unfinishedSubAgentRecord->number;
         }
-        if ($subAgentNumbers === []) {
+        $backgroundJobNumbers = [];
+        foreach ($unreportedBackgroundJobs->getElements() as $unreportedBackgroundJob) {
+            $backgroundJobNumbers[] = '#' . ($unreportedBackgroundJob->id ?? '?');
+        }
+        if ($subAgentNumbers === [] && $backgroundJobNumbers === []) {
             return 'Waiting for your sub-agents — each one\'s end arrives as a notification.';
         }
-        $namedNumbers = array_slice($subAgentNumbers, 0, self::NAMED_SUB_AGENTS_LIMIT);
-        $countedRest = count($subAgentNumbers) - count($namedNumbers);
-        return 'Waiting for ' . (count($subAgentNumbers) === 1 ? 'sub-agent ' : 'sub-agents ') . implode(', ', $namedNumbers)
+        $namedSubAgentNumbers = array_slice($subAgentNumbers, 0, self::NAMED_SUB_AGENTS_LIMIT);
+        $namedBackgroundJobNumbers = array_slice($backgroundJobNumbers, 0, self::NAMED_SUB_AGENTS_LIMIT - count($namedSubAgentNumbers));
+        $countedRest = count($subAgentNumbers) + count($backgroundJobNumbers) - count($namedSubAgentNumbers) - count($namedBackgroundJobNumbers);
+        $waitedForParts = [];
+        if ($namedSubAgentNumbers !== []) {
+            $waitedForParts[] = (count($subAgentNumbers) === 1 ? 'sub-agent ' : 'sub-agents ') . implode(', ', $namedSubAgentNumbers);
+        } elseif ($subAgentNumbers === [] && $unfinishedSubAgentRecords->count() > 0) {
+            $waitedForParts[] = 'your sub-agents';
+        }
+        if ($namedBackgroundJobNumbers !== []) {
+            $waitedForParts[] = (count($backgroundJobNumbers) === 1 ? 'background job ' : 'background jobs ') . implode(', ', $namedBackgroundJobNumbers);
+        }
+        return 'Waiting for ' . implode(' and ', $waitedForParts)
             . ($countedRest > 0 ? ' and ' . $countedRest . ' more' : '')
             . ' — each one\'s end arrives as a notification.';
     }
@@ -192,12 +216,12 @@ class WaitForSubAgentsTool extends ValueObject implements AgentMetaTool
             'type' => 'function',
             'function' => [
                 'name' => self::NAME,
-                'description' => 'End this turn WITHOUT a message and wait for your other sub-agents — only on a turn a '
-                    . 'sub-agent notification started whose "Still running:" line names another sub-agent, and only when '
-                    . 'nothing in it is worth telling the owner yet and no work is left that does not need them. Each '
-                    . 'sub-agent\'s end arrives as its own notification and starts your next turn. Never on the owner\'s '
-                    . 'turn (right after `delegate`: answer, saying in one sentence what still runs), never when every '
-                    . 'sub-agent has reported.',
+                'description' => 'End this turn WITHOUT a message and wait for your other sub-agents and background jobs — '
+                    . 'only on a turn a notification started whose "Still running:" line names one (or right after you set '
+                    . 'a wake-up on such a turn), and only when nothing in it is worth telling the owner yet and no work is '
+                    . 'left that does not need them. Each end arrives as its own notification and starts your next turn. '
+                    . 'Never on the owner\'s turn (answer, saying in one sentence what still runs), never when everything '
+                    . 'has reported.',
                 'parameters' => [
                     'type' => 'object',
                     // one optional property: an object schema without properties is refused by a model of the

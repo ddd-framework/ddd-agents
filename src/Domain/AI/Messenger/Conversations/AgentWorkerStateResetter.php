@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Messenger\Conversations;
 
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\ToolCalls\AgentBackgroundToolCallWriteGuard;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Evals\OutboundRecipients\EvalRunOutboundScope;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
@@ -42,6 +43,8 @@ class AgentWorkerStateResetter implements WorkerStateResetterInterface
         AgentDecisionModelCircuitBreakerService::$harnessMode = false;
         MCPToolExecutorService::$toolResultRecording = null;
         AgentToolCallForkJoinService::$forkingDisabled = false;
+        // the conversation write guard of a background tool call belongs to that call's body, never to the next job
+        AgentBackgroundToolCallWriteGuard::close();
         // an eval run's tool-call hold left open by the previous job never puts this job in eval context
         EvalRunOutboundScope::forgetScopesOpenInThisProcess();
 

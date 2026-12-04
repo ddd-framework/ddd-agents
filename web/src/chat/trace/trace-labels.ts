@@ -136,6 +136,10 @@ export const TRACE_SIGNAL_SOURCE_LABELS: Readonly<Record<string, string>> = {
   ORCHESTRATOR_MESSAGE: textKey("Message of the main agent"),
   SUB_AGENT_RUN_ENDED_REPLAY: textKey("Sub-agent finished (repeated)"),
   SUB_AGENT_RUN_ENDED_WITHOUT_RESUME_REPLAY: textKey("Sub-agent finished, read later (repeated)"),
+  BACKGROUND_JOB_ENDED: textKey("Background job finished"),
+  BACKGROUND_JOB_ENDED_WITHOUT_RESUME: textKey("Background job finished, read later"),
+  BACKGROUND_JOB_ENDED_REPLAY: textKey("Background job finished (repeated)"),
+  BACKGROUND_JOB_ENDED_WITHOUT_RESUME_REPLAY: textKey("Background job finished, read later (repeated)"),
   PHONE_VOICEMAIL: textKey("Voicemail"),
   PHONE_CALL_STARTED: textKey("Call started"),
   PHONE_CALL_ENDED: textKey("Call ended"),
@@ -338,8 +342,8 @@ const readSubAgentRunEndNote = (firstLine: string, translate: TraceLabelTranslat
 
 /**
  * The note of a SIGNAL step in the reader's words, for the notes whose form the package writes: the owner's messages
- * handed to a running turn (the owner's own words follow), and a sub-agent's run end. Null for every other note: the
- * caller shows the server's first line.
+ * handed to a running turn (the owner's own words follow), a sub-agent's run end, and the end of a background job or a
+ * wake-up that rang. Null for every other note: the caller shows the server's first line.
  */
 export const describeTraceSignalText = (
   text: string | null | undefined,
@@ -349,7 +353,107 @@ export const describeTraceSignalText = (
   if (note === null) return null;
   const ownerInbound = readOwnerInboundNote(note, translate);
   if (ownerInbound !== null) return ownerInbound;
-  return readSubAgentRunEndNote(note.split("\n")[0] ?? "", translate);
+  const firstLine = note.split("\n")[0] ?? "";
+  return readSubAgentRunEndNote(firstLine, translate) ?? readBackgroundJobEndNote(firstLine, translate);
+};
+
+/** `Background job #12 «` — the start of a job's name in the head of its end note; the label may hold « and ». */
+const BACKGROUND_JOB_HEAD_START = /^\s*Background job #\d+ «/;
+
+/** `» ` — the end of a job's name: the last one of the head (a label may hold the same characters). */
+const BACKGROUND_JOB_NAME_END = "» ";
+
+/**
+ * The end phrases of a background job's end note (`AgentBackgroundJobEndNotification::buildEndPhrase()`), each with
+ * its key; the groups after the name fill `%duration%` or `%seconds%`. Each is read up to the end of the head (with the
+ * optional starter after it, {@see BACKGROUND_JOB_STARTED_BY}): text of a label after the phrase never counts.
+ */
+const BACKGROUND_JOB_END_PHRASES: readonly { phrase: string; key: string; value?: "duration" | "seconds" }[] = [
+  { phrase: "SUCCEEDED \\(ran ([^)]+)\\)\\.", key: textKey("Background job %name% finished (ran %duration%)."), value: "duration" },
+  { phrase: "FAILED \\(ran ([^)]+)\\)\\.", key: textKey("Background job %name% failed (ran %duration%)."), value: "duration" },
+  { phrase: "TIMED OUT after its limit of (\\d+) s and was stopped\\.", key: textKey("Background job %name% reached its time limit of %seconds% s and was stopped."), value: "seconds" },
+  { phrase: "was LOST\\b.*?: its result is not available; what it changed before may persist\\.", key: textKey("Background job %name% was lost: its result is not available.") },
+  { phrase: "was stopped by the owner after (.+?)\\.", key: textKey("Background job %name% was stopped by the owner after %duration%."), value: "duration" },
+  { phrase: "was cancelled after (.+?)\\.", key: textKey("Background job %name% was cancelled after %duration%."), value: "duration" },
+];
+
+/** ` Started by sub-agent #3 «Build».` or ` Started by a sub-agent.` — the optional end of a job's head, after its end phrase. */
+const BACKGROUND_JOB_STARTED_BY = "(?: Started by (?:sub-agent (.+)|a sub-agent)\\.)?";
+
+/** Each end phrase read from the name's end to the end of the head: `[phrase groups…, sub-agent name, has starter]`. */
+const BACKGROUND_JOB_END_PATTERNS = BACKGROUND_JOB_END_PHRASES.map(({ phrase, key, value }) => ({
+  pattern: new RegExp(`^${phrase}(${BACKGROUND_JOB_STARTED_BY})$`),
+  key,
+  value,
+}));
+
+/** `Wake-up #14 (set 10 min ago): <note>` and `Wake-up #14 (set earlier): <note>` (a wake-up that rang). */
+const WAKE_UP_RANG = /^\s*Wake-up #(\d+) \(set (?:(.+?) ago|earlier)\): ([\s\S]*)$/;
+
+/** ` Started by sub-agent #3 «Build».` or ` Started by a sub-agent.` at the end of a wake-up's head. */
+const STARTED_BY_SUB_AGENT = / Started by (?:sub-agent (.+)|a sub-agent)\.$/;
+
+/** The starter of a job or wake-up in the reader's words, with its leading space; "" for none. */
+const describeStartedBy = (hasStarter: boolean, subAgentName: string | undefined, translate: TraceLabelTranslate): string =>
+  !hasStarter
+    ? ""
+    : ` ${subAgentName !== undefined ? translate(textKey("Started by sub-agent %name%."), { name: subAgentName }) : translate(textKey("Started by a sub-agent."))}`;
+
+/**
+ * The head line of a background job's end note (`AgentBackgroundJobEndNotification::buildHeadLine()`) in the reader's
+ * words: the job's name (`#12 «label»`) and its end, or the wake-up that rang with its note; the sub-agent that started
+ * it, when one did. A job's head is read from its end: the name runs to the LAST `» `, and what follows must be one
+ * known end phrase (and the optional starter) up to the end of the line, so a label that holds `» SUCCEEDED (ran 1 s). `
+ * never stands in for the real end. Null for a text in another form (it reads as the server wrote it).
+ */
+const readBackgroundJobEndNote = (firstLine: string, translate: TraceLabelTranslate): string | null => {
+  const jobHeadStart = BACKGROUND_JOB_HEAD_START.exec(firstLine);
+  if (jobHeadStart !== null) {
+    const nameEnd = firstLine.lastIndexOf(BACKGROUND_JOB_NAME_END);
+    if (nameEnd < jobHeadStart[0].length) return null;
+    const name = firstLine.slice(firstLine.indexOf("#", jobHeadStart.index), nameEnd + 1);
+    const endPhrase = firstLine.slice(nameEnd + BACKGROUND_JOB_NAME_END.length);
+    for (const { pattern, key, value } of BACKGROUND_JOB_END_PATTERNS) {
+      const match = pattern.exec(endPhrase);
+      if (match === null) continue;
+      const valueGroups = value !== undefined ? 1 : 0;
+      const replacements: Record<string, string> = { name };
+      if (value !== undefined) replacements[value] = match[1] ?? "";
+      const starter = match[1 + valueGroups] ?? "";
+      return translate(key, replacements) + describeStartedBy(starter !== "", match[2 + valueGroups], translate);
+    }
+    return null;
+  }
+  const startedBy = STARTED_BY_SUB_AGENT.exec(firstLine);
+  const head = startedBy !== null ? firstLine.slice(0, startedBy.index) : firstLine;
+  const wakeUp = WAKE_UP_RANG.exec(head);
+  if (wakeUp === null) return null;
+  const [, number, setAgo, note] = wakeUp;
+  const words =
+    setAgo !== undefined
+      ? translate(textKey("Wake-up #%number% rang (set %duration% ago): %note%"), { number, duration: setAgo, note: note.trim() })
+      : translate(textKey("Wake-up #%number% rang: %note%"), { number, note: note.trim() });
+  return words + describeStartedBy(startedBy !== null, startedBy?.[1], translate);
+};
+
+/**
+ * The line of a tool step whose call left its work running in the background and whose end is not reported yet: the
+ * narrated line was written from the call's answer and reads as if the work were done ("The command ran in the
+ * workspace …"). A command (a step with a terminal block) reads "The command runs in the background as job #12.",
+ * any other call "Runs in the background as job #12.". Null without a job, once the job has ended or its end is
+ * reported: then the step's own line holds again.
+ */
+export const describeTraceDetachedCallLine = (
+  backgroundJob: { id: number; state?: string | null; reportedAt?: string | null; reportKind?: string | null } | null | undefined,
+  isCommand: boolean,
+  translate: TraceLabelTranslate = translateWithChatTexts,
+): string | null => {
+  if (!backgroundJob || readText(backgroundJob.reportedAt) !== null || readText(backgroundJob.reportKind) !== null) return null;
+  // ended, its end not yet reported: it no longer runs, the step's own line holds
+  if (readText(backgroundJob.state) !== null && backgroundJob.state !== "RUNNING") return null;
+  return isCommand
+    ? translate(textKey("The command runs in the background as job #%number%."), { number: backgroundJob.id })
+    : translate(textKey("Runs in the background as job #%number%."), { number: backgroundJob.id });
 };
 
 /** Skill or tool names in a summary: up to the next ` · ` or ` (`, with the server's `+2 more`. */

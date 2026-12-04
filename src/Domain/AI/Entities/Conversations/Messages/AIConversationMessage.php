@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Messages;
 
+use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalBackgroundWorkEndRole;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSource;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSources;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetOrigin;
@@ -31,6 +32,8 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Tools\UpdateTaskPlanTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WaitForSubAgentsTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\MessageSubAgentTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\FindWidgetsTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\StopBackgroundJobTool;
+use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WakeMeTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Context\AgentContextSegment;
 use DDD\Domain\AI\Entities\Conversations\Agent\Context\AgentContextSegmentType;
 use DDD\Domain\AI\Entities\Conversations\Agent\Context\ModelCallComposition;
@@ -811,11 +814,29 @@ class AIConversationMessage extends Entity
     /** The loop's replay of a {@see SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME} row: neutral in the opener check, like its original. */
     public const string SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME_REPLAY = 'SUB_AGENT_RUN_ENDED_WITHOUT_RESUME_REPLAY';
 
+    /**
+     * A background job of the root ended: the one notification of that end, written into the root, which is resumed to
+     * read it ({@see \DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobNotificationsService}).
+     * Facts only — no instruction to answer.
+     */
+    public const string SIGNAL_SOURCE_BACKGROUND_JOB_ENDED = 'BACKGROUND_JOB_ENDED';
+
+    /** A background job ended whose end does not wake the root (or the owner stopped it): the notification waits for the next turn. */
+    public const string SIGNAL_SOURCE_BACKGROUND_JOB_ENDED_WITHOUT_RESUME = 'BACKGROUND_JOB_ENDED_WITHOUT_RESUME';
+
+    /** The loop's replay of a {@see SIGNAL_SOURCE_BACKGROUND_JOB_ENDED} row that landed while a model call ran. */
+    public const string SIGNAL_SOURCE_BACKGROUND_JOB_ENDED_REPLAY = 'BACKGROUND_JOB_ENDED_REPLAY';
+
+    /** The loop's replay of a {@see SIGNAL_SOURCE_BACKGROUND_JOB_ENDED_WITHOUT_RESUME} row. */
+    public const string SIGNAL_SOURCE_BACKGROUND_JOB_ENDED_WITHOUT_RESUME_REPLAY = 'BACKGROUND_JOB_ENDED_WITHOUT_RESUME_REPLAY';
+
     /** The sources of the loop's replay rows ({@see AIConversationSignalSource::replaySourceFor()}). */
     public const array MID_TURN_REPLAY_SIGNAL_SOURCES = [
         self::SIGNAL_SOURCE_MID_TURN_SIGNAL_REPLAY,
         self::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_REPLAY,
         self::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME_REPLAY,
+        self::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED_REPLAY,
+        self::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED_WITHOUT_RESUME_REPLAY,
     ];
 
     /**
@@ -2286,6 +2307,8 @@ class AIConversationMessage extends Entity
         WaitForSubAgentsTool::NAME,
         MessageSubAgentTool::NAME,
         FindWidgetsTool::NAME,
+        WakeMeTool::NAME,
+        StopBackgroundJobTool::NAME,
     ];
 
     /** The admin composition's line for a rebuilt call whose state epoch could not be read (never on the wire). */
@@ -2658,25 +2681,38 @@ class AIConversationMessage extends Entity
     }
 
     /**
-     * A sub-agent's run-end notification that resumes the parent and that no model call has read yet (WAITING, plan
-     * 103b-7). Below the newest `wait_for_sub_agents` row with nothing ending a turn after it, it owes the parent a turn
-     * (the park race, {@see AIConversationMessages::hasSubAgentRunEndWaitingForAModelCall()}).
+     * The role of this SIGNAL row's source as the end of background work (a sub-agent's run end, a background job's end,
+     * or the loop's replay of either; {@see ConversationSignalSource::getBackgroundWorkEndRole()}), read through the
+     * registry; null for every other row and every source that ends no background work.
      */
-    public function isSubAgentRunEndWaitingForAModelCall(): bool
+    public function getBackgroundWorkEndRole(): ?ConversationSignalBackgroundWorkEndRole
     {
-        return ($this->messageType ?? null) === self::MESSAGE_SIGNAL
-            && ($this->signalSource ?? null) === self::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED
+        if (($this->messageType ?? null) !== self::MESSAGE_SIGNAL) {
+            return null;
+        }
+        return ConversationSignalSources::findBackgroundWorkEndRole($this->signalSource ?? null);
+    }
+
+    /**
+     * The end of background work that resumes the conversation (role {@see ConversationSignalBackgroundWorkEndRole::RESUMES}:
+     * a sub-agent's run end, a background job's end) and that no model call has read yet (WAITING, plan 103b-7). Below
+     * the newest `wait_for_sub_agents` row with nothing ending a turn after it, it owes the conversation a turn (the park
+     * race, {@see AIConversationMessages::hasBackgroundWorkEndWaitingForAModelCall()}).
+     */
+    public function isBackgroundWorkEndWaitingForAModelCall(): bool
+    {
+        return $this->getBackgroundWorkEndRole() === ConversationSignalBackgroundWorkEndRole::RESUMES
             && ($this->status ?? null) === self::STATUS_PENDING;
     }
 
     /**
-     * A sub-agent's run-end notification whose requester asked not to resume the parent: the owed-work
-     * walks see through it like a marker — it rides the parent's next genuine turn and never owes a turn of its own.
+     * The end of background work that does not resume the conversation (role
+     * {@see ConversationSignalBackgroundWorkEndRole::WITHOUT_RESUME}): the owed-work walks see through it like a marker —
+     * it rides the conversation's next genuine turn and never owes a turn of its own.
      */
-    public function isSubAgentRunEndThatWaitsForTheNextTurn(): bool
+    public function isBackgroundWorkEndThatWaitsForTheNextTurn(): bool
     {
-        return ($this->messageType ?? null) === self::MESSAGE_SIGNAL
-            && ($this->signalSource ?? null) === self::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME;
+        return $this->getBackgroundWorkEndRole() === ConversationSignalBackgroundWorkEndRole::WITHOUT_RESUME;
     }
 
     /**

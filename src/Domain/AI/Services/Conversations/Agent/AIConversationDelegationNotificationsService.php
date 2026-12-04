@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Agent;
 
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
 use DDD\Domain\AI\Entities\Conversations\Agent\Delegation\AgentSubAgentRunEndQuietWait;
 use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentTransientMessageIds;
@@ -15,6 +16,8 @@ use DDD\Domain\AI\Entities\Conversations\Messages\DelegationResults;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationRunEndNotification;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecord;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecords;
+use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalBackgroundWorkEndRole;
+use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSources;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\MessageHandlers\AIConversationResumeMessage;
 use DDD\Presentation\Mcp\Agents\AgentConsoleStream;
@@ -23,6 +26,7 @@ use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRealtimeSignalService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -176,6 +180,7 @@ class AIConversationDelegationNotificationsService extends Service
                 $endedRun->runNumber,
                 $loadedRecords->getUnfinished()->getAllExceptNumber($delegationSubAgentRecord->number),
                 $loadedRecords,
+                $this->findUnreportedBackgroundJobsOfParent($parentConversation),
                 $reportedAt
             );
             $notificationMessage = $this->messagesService()->appendNewMessage(
@@ -200,26 +205,28 @@ class AIConversationDelegationNotificationsService extends Service
     }
 
     /**
-     * The short wait at the head of a turn that sub-agent notifications started (2 s
-     * quiet / 8 s cap): the caller holds the parent's run claim and has made no model call yet. While another sub-agent
-     * of the parent has an unfinished run, poll every {@see AgentSubAgentRunEndQuietWait::POLL_MICROSECONDS} — the
-     * waiting run-end notifications (one count read), the unfinished runs (one read of the child rows), the claim's
-     * heartbeat — until no new run end arrived for 2 s, 8 s passed, no run is unfinished, or the claim was lost. A run end
-     * in that window finds the live claim, so its notifier writes the row WAITING and dispatches nothing; the first model
-     * call takes every row. Nothing is waited for when no other sub-agent runs (the first poll ends it). Returns the wait
-     * (why it ended, how many run ends arrived — the caller reloads the rows when any did). The caller decides that the
-     * turn is one sub-agent notifications alone opened (never an owner's turn).
+     * The short wait at the head of a turn that ends of background work started (2 s quiet / 8 s cap): the caller holds
+     * the conversation's run claim and has made no model call yet. While other work whose end wakes the conversation
+     * still runs ({@see AgentWakingWorkService::hasUnfinishedWorkThatWakes()}: a sub-agent run, an unreported background
+     * job), poll every {@see AgentSubAgentRunEndQuietWait::POLL_MICROSECONDS} — the waiting resuming ends (one count
+     * read over the sources of role {@see ConversationSignalBackgroundWorkEndRole::RESUMES}), the waking work, the claim's
+     * heartbeat — until no new end arrived for 2 s, 8 s passed, nothing waking runs, or the claim was lost. An end in that
+     * window finds the live claim, so its notifier writes the row WAITING and dispatches nothing; the first model call
+     * takes every row. Nothing is waited for when no other waking work runs (the first poll ends it). Returns the wait
+     * (why it ended, how many ends arrived — the caller reloads the rows when any did). The caller decides that the
+     * turn is one ends of background work alone opened (never an owner's turn).
      *
      * @throws Throwable
      */
-    public function waitForCloseRunEndsBeforeTheFirstModelCall(AIConversation $parentConversation, string $runToken): AgentSubAgentRunEndQuietWait
+    public function waitForCloseBackgroundWorkEndsBeforeTheFirstModelCall(AIConversation $parentConversation, string $runToken): AgentSubAgentRunEndQuietWait
     {
         $runClaimsService = $this->runClaimsService();
+        $agentWakingWorkService = $this->wakingWorkService();
         $agentSubAgentRunEndQuietWait = AgentSubAgentRunEndQuietWait::startAt($this->readMonotonicMilliseconds(), $this->countWaitingRunEndNotifications($parentConversation));
         while ($agentSubAgentRunEndQuietWait->continuesAfterPoll(
             $this->readMonotonicMilliseconds(),
             $this->countWaitingRunEndNotifications($parentConversation),
-            $runClaimsService->hasUnfinishedSubAgentRunThatResumesParent($parentConversation)
+            $agentWakingWorkService->hasUnfinishedWorkThatWakes($parentConversation)
         )) {
             if (!$runClaimsService->heartbeat($parentConversation, $runToken)) {
                 $agentSubAgentRunEndQuietWait->endBecauseTheClaimWasLost();
@@ -236,10 +243,27 @@ class AIConversationDelegationNotificationsService extends Service
         return $agentSubAgentRunEndQuietWait;
     }
 
-    /** The parent's run-end notifications that wait for a model call (the source that resumes the parent). */
+    /**
+     * The conversation's ends of background work that wait for a model call and resume it (the sources of role
+     * {@see ConversationSignalBackgroundWorkEndRole::RESUMES}: a sub-agent's run end, and a background job's end, which
+     * counts for the short wait as well).
+     */
     protected function countWaitingRunEndNotifications(AIConversation $parentConversation): int
     {
-        return $this->messagesService()->countSignalsWaitingForRunningTurnOfSource($parentConversation, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED);
+        return $this->messagesService()->countSignalsWaitingForRunningTurnOfSources(
+            $parentConversation,
+            ConversationSignalSources::getValuesOfBackgroundWorkEndRole(ConversationSignalBackgroundWorkEndRole::RESUMES)
+        );
+    }
+
+    /**
+     * The unreported background jobs of `$parentConversation` whose end wakes it — named in the "Still running:" line of a
+     * run-end notification next to the other unfinished sub-agents ({@see AgentWakingWorkService::findWakingWork()};
+     * empty for a conversation without jobs).
+     */
+    protected function findUnreportedBackgroundJobsOfParent(AIConversation $parentConversation): AgentBackgroundJobs
+    {
+        return $this->wakingWorkService()->findWakingWork($parentConversation)->unreportedBackgroundJobs;
     }
 
     /** The clock of the short wait — monotonic milliseconds; a test double moves it. */
@@ -277,6 +301,7 @@ class AIConversationDelegationNotificationsService extends Service
             $runNumber,
             $recordsOfParent->getUnfinished()->getAllExceptNumber($endedRecord->number),
             $recordsOfParent,
+            $this->findUnreportedBackgroundJobsOfParent($parentConversation),
             $reportedAt
         );
         $notificationMessage = AIConversationMessage::newInstance();
@@ -395,6 +420,14 @@ class AIConversationDelegationNotificationsService extends Service
         /** @var AIConversationRunClaimsService $aIConversationRunClaimsService */
         $aIConversationRunClaimsService = DDDService::instance()->getService(AIConversationRunClaimsService::class);
         return $aIConversationRunClaimsService;
+    }
+
+    /** The shared question "does work whose end wakes the conversation still run" — resolved inline (DI rule); a test double replaces it. */
+    protected function wakingWorkService(): AgentWakingWorkService
+    {
+        /** @var AgentWakingWorkService $agentWakingWorkService */
+        $agentWakingWorkService = DDDService::instance()->getService(AgentWakingWorkService::class);
+        return $agentWakingWorkService;
     }
 
     /** The batches service (deadline rows) — resolved inline (DI rule). */

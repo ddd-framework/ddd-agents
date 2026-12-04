@@ -12,12 +12,16 @@ use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallExecutionService;
 
 /**
  * The tool execution of the loop-exit stage: every call completes with `result:<toolName>`, except the one named
- * tool during which another worker takes over the run claim.
+ * tool during which another worker takes over the run claim; the tool named to start a background job notes the start
+ * on the conversation.
  */
 class LoopExitToolCallExecutionServiceDouble extends AgentToolCallExecutionService
 {
     /** The tool during whose execution another worker takes over the run claim. */
     public ?string $loseRunClaimOnToolName = null;
+
+    /** The tool whose execution starts a background job of the conversation (the step flag a provider's start sets). */
+    public ?string $startBackgroundJobOnToolName = null;
 
     /** @var string[] the executed tool names, in order */
     public array $executedToolNames = [];
@@ -33,6 +37,9 @@ class LoopExitToolCallExecutionServiceDouble extends AgentToolCallExecutionServi
         $this->executedToolNames[] = $toolName;
         if ($toolName === $this->loseRunClaimOnToolName) {
             throw new AgentRunClaimLostException('claim lost during ' . $toolName);
+        }
+        if ($toolName === $this->startBackgroundJobOnToolName) {
+            $conversation->noteBackgroundJobStarted();
         }
         $toolCall->markCompleted();
         return new ToolResult('result:' . $toolName);

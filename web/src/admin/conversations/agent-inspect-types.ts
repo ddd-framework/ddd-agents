@@ -442,6 +442,54 @@ export interface AgentInspectWorkedSubjectsResponse {
   nextAfterId?: number | null;
 }
 
+/** `GET /{id}/backgroundJobs`: the background jobs of the conversation's tree (`AgentBackgroundJobs` under `elements`). */
+export interface AgentInspectBackgroundJobsResponse {
+  elements?: unknown;
+}
+
+/** What a background job's work answered when it ended (`AgentBackgroundJobOutcome`). */
+export interface AgentInspectBackgroundJobOutcome {
+  /** What the agent read: shortened, with the location of the whole result where the provider kept one. */
+  text: string | null;
+  fullResultLocation: string | null;
+  exitCode: number | null;
+  runSeconds: number | null;
+}
+
+/**
+ * One background job of the conversation's tree with every stored field (`AgentBackgroundJob`): the inspection sees
+ * the provider's reference and workspace the owner's chat never reads.
+ */
+export interface AgentInspectBackgroundJob {
+  id: number;
+  rootConversationId: number | null;
+  /** The conversation whose tool call started it (a sub-agent's own id when a sub-agent started it). */
+  startedByConversationId: number | null;
+  toolCallMessageId: number | null;
+  toolCallId: string | null;
+  toolName: string | null;
+  workspaceKey: string | null;
+  kind: string | null;
+  reference: string | null;
+  label: string;
+  /** `RUNNING`, `SUCCEEDED`, `FAILED`, `TIMED_OUT`, `CANCELLED` or `LOST`. */
+  state: string | null;
+  /** `RESUME` or `WITHOUT_RESUME`. */
+  delivery: string | null;
+  liveStatus: string | null;
+  liveNote: string | null;
+  startedAt: string | null;
+  dueAt: string | null;
+  deadlineAt: string | null;
+  nextCheckAt: string | null;
+  lastCheckedAt: string | null;
+  checkCount: number;
+  endedAt: string | null;
+  reportedAt: string | null;
+  reportKind: string | null;
+  outcome: AgentInspectBackgroundJobOutcome | null;
+}
+
 /**
  * One record a writing call of the conversation (or of a sub-agent of it) changed or tried to change: the
  * conversation's worked record (`AIConversationWorkedSubjectEntry`). Facts only; `name` and `link` come from the

@@ -387,12 +387,13 @@ class ToolCall extends ValueObject
 
     /**
      * Whether the result is text the platform wrote itself — the corrective notice of a call refused as a no-progress
-     * repeat — and no third party's content: such a result is never screened for injections (the notice addresses
+     * repeat, the detached answer of a background call — and no third party's content: such a result is never screened for injections (the notice addresses
      * the model by design and would read as one).
      */
     public function holdsOnlyPlatformText(): bool
     {
-        return $this->wasRefusedAsDuplicate;
+        // the detached answer of a background call (and the answer to its duplicate) names the job, nothing more
+        return $this->wasRefusedAsDuplicate || $this->isDetachedToBackgroundJob;
     }
 
     /** `update_task_plan`: the full-replace contract (before the keyed contract) applied the call — the plan was replaced. */
@@ -585,6 +586,22 @@ class ToolCall extends ValueObject
      * bound, counted here so the trace says so; 0 when nothing was cut.
      */
     public int $workedSubjectsOmittedCount = 0;
+
+    /**
+     * The background job of this call (`tool.call`): on the turn's row of a call that ran as a background job, and on
+     * the platform-written row that carries its result ({@see $isBackgroundJobResult}); null for every other call.
+     */
+    public ?int $backgroundJobId = null;
+
+    /**
+     * The turn's row of a call whose work still ran after the detach window: its result is the detached answer (the
+     * work's own result follows the job's notification as a row of its own). For the step bookkeeping it is no completed
+     * work call ({@see isDetachedToBackgroundJob()}).
+     */
+    public bool $isDetachedToBackgroundJob = false;
+
+    /** The platform-written row that carries the full result of a detached background call, after its notification. */
+    public bool $isBackgroundJobResult = false;
 
     /** The decoded result of {@see getDecodedResult()}, for the `$result` string it was decoded from. */
     #[HidePropertyOnSystemSerialization]
@@ -1286,6 +1303,39 @@ class ToolCall extends ValueObject
      * references of any images the result carried (also on an error result: the reference records what
      * was captured even though the image stays off the wire).
      */
+    /**
+     * Takes the outcome another execution of this same call produced (a forked child, the worker of a background job):
+     * every field the execution writes, so the next persist of the whole `toolCall` column erases none of them.
+     */
+    public function adoptOutcomeOf(ToolCall $outcomeToolCall): void
+    {
+        $this->result = $outcomeToolCall->result;
+        $this->resultAppendix = $outcomeToolCall->resultAppendix;
+        $this->platformNoteForModel = $outcomeToolCall->platformNoteForModel;
+        $this->bindableResult = $outcomeToolCall->bindableResult;
+        $this->dictatedWidgetType = $outcomeToolCall->dictatedWidgetType;
+        $this->returnedUntrustedContent = $outcomeToolCall->returnedUntrustedContent;
+        $this->status = $outcomeToolCall->status;
+        $this->durationSeconds = $outcomeToolCall->durationSeconds;
+        $this->executionStartedAt = $outcomeToolCall->executionStartedAt;
+        $this->imageReferences = $outcomeToolCall->imageReferences;
+        $this->wasRefusedByGate = $outcomeToolCall->wasRefusedByGate;
+        $this->wasRefusedAsFinal = $outcomeToolCall->wasRefusedAsFinal;
+        $this->executionLease = $outcomeToolCall->executionLease;
+        // what the other execution booked (the search fee, the page readings) and the endpoints it called
+        $this->executionCosts = $outcomeToolCall->executionCosts;
+        $this->argusEndpointTimings = $outcomeToolCall->argusEndpointTimings;
+        $this->recordChanges = $outcomeToolCall->recordChanges;
+        $this->workedSubjects = $outcomeToolCall->workedSubjects;
+        $this->workedSubjectsOmittedCount = $outcomeToolCall->workedSubjectsOmittedCount;
+    }
+
+    /** Whether the turn detached from this call's work: its result is the detached answer, not the work's result. */
+    public function isDetachedToBackgroundJob(): bool
+    {
+        return $this->isDetachedToBackgroundJob;
+    }
+
     public function applyExecutionOutcome(ToolResult $toolResult): void
     {
         $toolResult->isError ? $this->markFailed() : $this->markCompleted();

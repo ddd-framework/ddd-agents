@@ -6,3 +6,5 @@ consumers:
   - {transport: ai_conversation_message_embedding}
   - {transport: ai_tool_result_screening}
   - {transport: ai_activity_lines}
+  - {transport: ai_background_jobs}
+  - {transport: ai_tool_call_jobs}

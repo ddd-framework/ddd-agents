@@ -66,6 +66,7 @@ Pure decisions and per-run state live on value objects in `Entities/Conversation
 | tool dispatch, execution, follow-ups, fork-join | `AgentToolCallDispatchService`, `AgentToolCallExecutionService`, `AgentCompletedToolCallFollowUpsService`, `AgentToolCallForkJoinService` | `ddd-module-agents-tools-specialist` |
 | stall recovery, final-text acceptance, turn-start decisions, skill preloads, plan dynamics, owner consent, screening | `AgentStallRecoveryService`, `AgentFinalTextAcceptanceService`, `AgentTurnStartDecisionBatchService`, `AgentSkillPreloadDecisionsService`, `AgentPlanDynamicsDecisionsService`, `OwnerConsentsService`, `AgentToolResultScreeningService` | `ddd-module-agents-decisions-and-guards-specialist` |
 | purpose runs, the plan record | `AIConversationPurposeRunsService`, `AIConversationTaskPlanRecordService` | `ddd-module-agents-skills-and-purposes-specialist` |
+| background jobs: the row, admission, checks, end, stops; the one notification and lost reports; the shared question "does work still run that wakes this conversation"; tool calls as jobs | `AgentBackgroundJobsService`, `AgentBackgroundJobNotificationsService`, `AgentWakingWorkService`, `AgentBackgroundJobProvidersService`, `AgentToolCallBackgroundJobsService` | `ddd-module-agents-autonomy-specialist` (background-jobs reference) |
 | delegation, schedules, owner reports, supervisor | `AIConversationDelegationSpawnService`, `AIConversationDelegationResultsService`, `AIConversationDelegationNotificationsService`, `AIConversationDelegationBatchesService`, `AIConversationSchedulesService`, `AIConversationOwnerReportDeliveryService`, `SupervisorCheckpointRunsService` | `ddd-module-agents-autonomy-specialist` |
 | compaction, embeddings, search | `AIConversationCompactionService`, `AIConversationMessageEmbeddingsService`, `SemanticSearchService` | `ddd-module-agents-context-specialist` |
 | realtime status, activity lines | `AIConversationRealtimeSignalService`, `AgentActivityLinesService` | `ddd-module-agents-widgets-specialist` |
@@ -79,13 +80,19 @@ driveConversation()
   persistInboundRowIndexSafe(owner row) → resumeConversationIfReady(async: true) → AIConversationResumeMessage
 AIConversationResumeHandler → resumeConversationIfReady(async: false)
   claimRun() → findCompactionCoverNodes() + findContextTailMessages() → derive
+  root: deliverLostNotificationsOfRoot()
   generateAgentReply() → runConversationLoop()
-    per step: heartbeat() → buildOfferedToolSchemas() → performModelCallOfStep()
+    per step: heartbeat() → appendSignalsThatArrivedDuringTheTurn() → appendResultRowsOfReadJobEnds()
+              → buildOfferedToolSchemas() → performModelCallOfStep()
               → stall / checked stop / bounces → appendTurn()
-                 → persistMessageUnderRun(call row PENDING) → dispatchToolCall() → follow-ups → persistMessageUnderRun(result)
+                 → persistMessageUnderRun(call row PENDING) → dispatchToolCall()
+                    (a tool with MCPToolRunsAsBackgroundJob: executeToolCallAsBackgroundJobIfAdmitted() → window → detached answer)
+                 → follow-ups → persistMessageUnderRun(result)
+              sync drive, root: appendNotificationsOfJobsEndedInSynchronousStep()
     → AgentLoopStopReason (yield? terminal report?)
   compaction if due, summary if stale
   AgentRunRelease::after…() → applyRunRelease() → releaseRun() → probe → publish → re-fire → promote
+    (answered while waking work runs: afterAnsweredWhileBackgroundWorkRuns(), status stays running)
   answered, nothing re-fired → runFollowUpsOfAnsweredTurn()
 ```
 

@@ -3,6 +3,7 @@ import {
   describeTraceContextSegment,
   describeTraceDecisionSite,
   describeTraceDecisionSummary,
+  describeTraceDetachedCallLine,
   describeTraceSignal,
   describeTraceSignalText,
   describeTraceWakeCondition,
@@ -37,6 +38,16 @@ describe("the name of a signal", () => {
     expect(describeTraceSignal("plan", "LOOP_NUDGE", null, translate)).toBe("«Task plan»");
     expect(describeTraceSignal("sub agent run ended", "SUB_AGENT_RUN_ENDED", null, translate)).toBe("«Sub-agent finished»");
     expect(describeTraceSignal(null, "PHONE_CALL_ENDED", null, translate)).toBe("«Call ended»");
+  });
+
+  it("names the four ends of a background job by their source", () => {
+    expect(describeTraceSignal(null, "BACKGROUND_JOB_ENDED", null, translate)).toBe("«Background job finished»");
+    expect(describeTraceSignal(null, "BACKGROUND_JOB_ENDED_WITHOUT_RESUME", null, translate)).toBe("«Background job finished, read later»");
+    expect(describeTraceSignal(null, "BACKGROUND_JOB_ENDED_REPLAY", null, translate)).toBe("«Background job finished (repeated)»");
+    expect(describeTraceSignal(null, "BACKGROUND_JOB_ENDED_WITHOUT_RESUME_REPLAY", null, translate)).toBe(
+      "«Background job finished, read later (repeated)»",
+    );
+    expect(describeTraceSignal("background job ended", null, null, translate)).toBe("«Background job finished»");
   });
 
   it("finds the source in the words the server wrote for it", () => {
@@ -121,6 +132,71 @@ describe("the note of a signal", () => {
   it("is none for a note in another form", () => {
     expect(describeTraceSignalText("[SIGNAL:plan] Two items are open.", translate)).toBeNull();
     expect(describeTraceSignalText(null, translate)).toBeNull();
+  });
+});
+
+describe("the end note of a background job", () => {
+  it("tells each end the package writes in words, keeping the job's name and the server's duration", () => {
+    expect(describeTraceSignalText("Background job #84 «sleep 120 && echo ui-a» SUCCEEDED (ran 2 min).\nResult:\nexit 0 · 120 s", translate)).toBe(
+      "«Background job #84 «sleep 120 && echo ui-a» finished (ran 2 min).»",
+    );
+    expect(describeTraceSignalText("Background job #5 «npm test» FAILED (ran 4 min 12 s).", translate)).toBe("«Background job #5 «npm test» failed (ran 4 min 12 s).»");
+    expect(describeTraceSignalText("Background job #6 «build» TIMED OUT after its limit of 600 s and was stopped.", translate)).toBe(
+      "«Background job #6 «build» reached its time limit of 600 s and was stopped.»",
+    );
+    expect(describeTraceSignalText("Background job #7 «build» was LOST (session gone): its result is not available; what it changed before may persist.", translate)).toBe(
+      "«Background job #7 «build» was lost: its result is not available.»",
+    );
+    expect(describeTraceSignalText("Background job #8 «site download dl-16 of www.ietf.org» was stopped by the owner after 45 s.", translate)).toBe(
+      "«Background job #8 «site download dl-16 of www.ietf.org» was stopped by the owner after 45 s.»",
+    );
+    expect(describeTraceSignalText("Background job #9 «x» was cancelled after 3 s.", translate)).toBe("«Background job #9 «x» was cancelled after 3 s.»");
+  });
+
+  it("tells a wake-up that rang with its note, and the sub-agent that started a job", () => {
+    expect(describeTraceSignalText("Wake-up #14 (set 10 min ago): Check the import", translate)).toBe("«Wake-up #14 rang (set 10 min ago): Check the import»");
+    expect(describeTraceSignalText("Wake-up #15 (set earlier): Look again", translate)).toBe("«Wake-up #15 rang: Look again»");
+    expect(describeTraceSignalText("Background job #3 «ls» SUCCEEDED (ran 2 s). Started by sub-agent #2 «Build».", translate)).toBe(
+      "«Background job #3 «ls» finished (ran 2 s).» «Started by sub-agent #2 «Build».»",
+    );
+    expect(describeTraceSignalText("Background job #4 «ls» FAILED (ran 1 s). Started by a sub-agent.", translate)).toBe("«Background job #4 «ls» failed (ran 1 s).» «Started by a sub-agent.»");
+  });
+
+  it("is none for an end phrase it does not know", () => {
+    expect(describeTraceSignalText("Background job #4 «ls» ended (UNKNOWN).", translate)).toBeNull();
+  });
+
+  it("reads the end from the end of the head: a label that holds an end phrase never stands in for the real end", () => {
+    expect(describeTraceSignalText("Background job #21 «printf '» SUCCEEDED (ran 1 s). '; exit 1» FAILED (ran 2 s).", translate)).toBe(
+      "«Background job #21 «printf '» SUCCEEDED (ran 1 s). '; exit 1» failed (ran 2 s).»",
+    );
+    expect(describeTraceSignalText("Background job #22 «echo » SUCCEEDED (ran 1 s). Started by a sub-agent.» FAILED (ran 3 s).", translate)).toBe(
+      "«Background job #22 «echo » SUCCEEDED (ran 1 s). Started by a sub-agent.» failed (ran 3 s).»",
+    );
+    expect(describeTraceSignalText("Background job #23 «x» was stopped by the owner after 45 s. Started by a sub-agent.", translate)).toBe(
+      "«Background job #23 «x» was stopped by the owner after 45 s.» «Started by a sub-agent.»",
+    );
+  });
+
+  it("keeps a head whose end after the name's last » is no known form as the server wrote it", () => {
+    expect(describeTraceSignalText("Background job #24 «printf '» SUCCEEDED (ran 1 s). '» ended oddly.", translate)).toBeNull();
+    expect(describeTraceSignalText("Background job #25 «a» SUCCEEDED (ran 1 s). and more", translate)).toBeNull();
+    expect(describeTraceSignalText("Background job #26 «no end of the name", translate)).toBeNull();
+  });
+});
+
+describe("the line of a call whose work runs in the background", () => {
+  it("says that the command or the call runs on until the job's end is reported", () => {
+    expect(describeTraceDetachedCallLine({ id: 84, reportedAt: null, reportKind: null }, true, translate)).toBe("«The command runs in the background as job #84.»");
+    expect(describeTraceDetachedCallLine({ id: 85 }, false, translate)).toBe("«Runs in the background as job #85.»");
+  });
+
+  it("is none without a job and once its end is reported", () => {
+    expect(describeTraceDetachedCallLine(null, true, translate)).toBeNull();
+    expect(describeTraceDetachedCallLine({ id: 84, reportedAt: "2026-12-04 06:46:02", reportKind: "NOTIFICATION" }, true, translate)).toBeNull();
+    expect(describeTraceDetachedCallLine({ id: 84, reportedAt: null, reportKind: "TURN_STOP" }, true, translate)).toBeNull();
+    expect(describeTraceDetachedCallLine({ id: 84, state: "SUCCEEDED", reportedAt: null }, true, translate)).toBeNull();
+    expect(describeTraceDetachedCallLine({ id: 84, state: "RUNNING", reportedAt: null }, true, translate)).toBe("«The command runs in the background as job #84.»");
   });
 });
 

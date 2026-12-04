@@ -30,6 +30,8 @@ use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNode
 use DDD\Domain\AI\Entities\Conversations\CostSummaries\AIConversationCostRow;
 use DDD\Domain\AI\Entities\Conversations\CostSummaries\AIConversationCostRows;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChanges;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentTraceBackgroundJob;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecord;
@@ -81,6 +83,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolAttributeCatalog;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolShowsNoActivityLine;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
 use DDD\Domain\AI\Services\Conversations\RunReports\AIConversationRunReportService;
 use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\AI\Services\Conversations\FileChanges\AIConversationFileChangesService;
@@ -234,6 +237,8 @@ class AgentConversationTraceService extends Service
         $toMessageIndex = (int)($windowMessages->last()->indexInConversation ?? 0);
         $turnEvents = $this->findTurnEventsOfIndexRange($conversation, $fromMessageIndex, $toMessageIndex, $options);
         $fileChangesOfWindow = $this->findFileChangesOfToolCallMessageIds($toolCallMessageIds);
+        // at RESULT no step is delivered: the jobs the calls started are not read
+        $backgroundJobsOfWindow = $options->isResultOnly() ? AgentBackgroundJobs::newInstance() : $this->findBackgroundJobsOfToolCallMessageIds($toolCallMessageIds);
         $compactionNodes = $options->isDebug() ? $this->findCompactionNodes($conversation) : AIConversationCompactionNodes::newInstance();
         $childRunStateByConversationId = $delegateCallMessageIds !== [] ? $this->findChildRunStatesOfDelegateCalls($delegateCallMessageIds) : [];
         $costRows = $options->isDebug() && $delegateCallMessageIds !== [] ? $this->findCostRowsOfTree($conversation) : new AIConversationCostRows();
@@ -288,7 +293,8 @@ class AgentConversationTraceService extends Service
                 $options,
                 $runningLoadedCapabilities,
                 $followsLoadedCapabilities,
-                $decisionRecords
+                $decisionRecords,
+                $backgroundJobsOfWindow
             );
             $agentTurnTrace = $agentTraceTurnBuild->agentTurnTrace;
             $previousLoadedCapabilities = $agentTraceTurnBuild->previousLoadedCapabilities;
@@ -687,6 +693,7 @@ class AgentConversationTraceService extends Service
      * @param LoadedCapabilities|null $runningLoadedCapabilities the loaded set of the row before; null = unknown
      * @param bool $followsLoadedCapabilities whether the loaded set is followed from row to row (what each row loaded)
      * @param AgentDecisionRecords|null $decisionRecords the decision log of the conversation (DEBUG); null = none
+     * @param AgentBackgroundJobs|null $backgroundJobsOfWindow the background jobs the tool calls of the window started; null = none
      * @return AgentTraceTurnBuild the turn, and both loaded sets as the turn leaves them for the next one
      */
     protected function buildTurnTrace(
@@ -703,7 +710,8 @@ class AgentConversationTraceService extends Service
         AgentTraceOptions $options,
         ?LoadedCapabilities $runningLoadedCapabilities = null,
         bool $followsLoadedCapabilities = false,
-        ?AgentDecisionRecords $decisionRecords = null
+        ?AgentDecisionRecords $decisionRecords = null,
+        ?AgentBackgroundJobs $backgroundJobsOfWindow = null
     ): AgentTraceTurnBuild {
         $isDebug = $options->isDebug();
         $decisionRecords ??= new AgentDecisionRecords();
@@ -843,6 +851,13 @@ class AgentConversationTraceService extends Service
                     }
                     if ($toolCallStep->detailKind === AgentTraceStep::DETAIL_TERMINAL) {
                         $agentTurnTrace->commandCount++;
+                    }
+                    if ($backgroundJobsOfWindow !== null && $toolCallStep->kind === AgentTraceStep::KIND_TOOL_CALL) {
+                        $this->applyBackgroundJobOfToolCallMessage($toolCallStep, $backgroundJobsOfWindow, $message->id ?? null);
+                    }
+                    if ($message->toolCall->isBackgroundJobResult && $toolCallStep->kind === AgentTraceStep::KIND_TOOL_CALL) {
+                        // the platform wrote this row with the result of a detached call: no call of the model
+                        $toolCallStep->resultOfBackgroundJobId = $message->toolCall->backgroundJobId;
                     }
                 }
                 foreach ($fileChangesOfMessage->getElements() as $fileChange) {
@@ -1136,6 +1151,10 @@ class AgentConversationTraceService extends Service
                 $toolNamesByModelCallPosition[$modelCallPosition] = [];
             }
             if ($modelCallPosition === null || ($message->messageType ?? null) !== AIConversationMessage::MESSAGE_TOOL_CALL || !isset($message->toolCall)) {
+                continue;
+            }
+            // the result row of a detached call (`bgjob-<job>`) is the platform's, not a call the model step made
+            if ($message->toolCall->isBackgroundJobResult) {
                 continue;
             }
             $toolNamesByModelCallPosition[$modelCallPosition][] = (string)($message->toolCall->name ?? '');
@@ -2807,6 +2826,41 @@ class AgentConversationTraceService extends Service
         /** @var AIConversationFileChangesService $fileChangesService */
         $fileChangesService = DDDService::instance()->getService(AIConversationFileChangesService::class);
         return $fileChangesService->findOfToolCallMessageIds($toolCallMessageIds);
+    }
+
+    /**
+     * The background jobs the tool-call rows of a window started, under the caller's read rights, oldest first: one
+     * query of {@see AgentBackgroundJobsService::findJobsOfToolCallMessageIds()}; none without ids.
+     *
+     * @param int[] $toolCallMessageIds
+     * @throws Throwable
+     */
+    protected function findBackgroundJobsOfToolCallMessageIds(array $toolCallMessageIds): AgentBackgroundJobs
+    {
+        /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+        $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+        return $agentBackgroundJobsService->findJobsOfToolCallMessageIds($toolCallMessageIds);
+    }
+
+    /**
+     * Puts the job a tool-call row started on the step of that call ({@see AgentTraceStep::$backgroundJob}). A row
+     * starts at most one job; with several (a provider that started again) the newest is told.
+     *
+     * @param AgentTraceStep $agentTraceStep the TOOL_CALL step of the row
+     * @param AgentBackgroundJobs $backgroundJobsOfWindow oldest first
+     * @param int|null $toolCallMessageId the id of the row; null = a transient row, no job
+     * @return void
+     */
+    public function applyBackgroundJobOfToolCallMessage(AgentTraceStep $agentTraceStep, AgentBackgroundJobs $backgroundJobsOfWindow, ?int $toolCallMessageId): void
+    {
+        if ($toolCallMessageId === null) {
+            return;
+        }
+        foreach ($backgroundJobsOfWindow->getElements() as $agentBackgroundJob) {
+            if (($agentBackgroundJob->toolCallMessageId ?? null) === $toolCallMessageId) {
+                $agentTraceStep->backgroundJob = AgentTraceBackgroundJob::fromBackgroundJob($agentBackgroundJob);
+            }
+        }
     }
 
     /**

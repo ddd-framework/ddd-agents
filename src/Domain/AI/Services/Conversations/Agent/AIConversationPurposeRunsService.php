@@ -25,6 +25,7 @@ use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurposeStartSettings;
 use DDD\Domain\AI\Entities\Conversations\Variants\AIConversationVariantTransition;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\AI\Services\Conversations\AIConversationCompactionService;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRealtimeSignalService;
@@ -521,7 +522,10 @@ class AIConversationPurposeRunsService extends Service
      * the fully-settled release point (no checkpoint just dispatched) AND from the supervisor completion path
      * after a healthy (steer-less) milestone verdict. Defers while supervisor work is still PENDING: a seed
      * briefing newer than the newest verdict (checkpoint in flight) or an unconsumed steer-bearing verdict (the
-     * correction must materialize + run first — that turn's settle re-evaluates). The close itself is the
+     * correction must materialize + run first — that turn's settle re-evaluates), and while work whose end wakes the
+     * conversation still runs ({@see AgentWakingWorkService::hasUnfinishedWorkThatWakes()}: a sub-agent run, an
+     * unreported background job — the turn its end starts re-evaluates; the durable goal is recorded before). This is the
+     * one place every caller's close is held (release, no-work branch, a late report, the supervisor, the eval). The close itself is the
      * guarded IDLE → COMPLETED flip ({@see AIConversationRunClaimsService::closeConversation()}); the realtime signal
      * makes the frontend swap its input for the closed-conversation bar (published with the run's push-config memo).
      */
@@ -565,7 +569,11 @@ class AIConversationPurposeRunsService extends Service
             $this->aiTrace('conversation.closeDeferred.goalNotDurable', ['conversationId' => $conversation->id, 'purposeName' => $conversation->purposeName]);
             return;
         }
-        if (!$allowClose || $this->supervisorCheckpointRunsService()->supervisorWorkIsPendingFor($conversation)) {
+        // the close waits while work whose end wakes the conversation still runs (a sub-agent run, an unreported
+        // background job): that end starts a turn whose settle re-evaluates; the goal above stays recorded
+        if (!$allowClose || $this->supervisorCheckpointRunsService()->supervisorWorkIsPendingFor($conversation)
+            || $this->wakingWorkService()->hasUnfinishedWorkThatWakes($conversation)
+        ) {
             return;
         }
         /** @var AIConversationRunClaimsService $aIConversationRunClaimsService */
@@ -581,6 +589,14 @@ class AIConversationPurposeRunsService extends Service
         /** @var AIConversationTaskPlanRecordService $aIConversationTaskPlanRecordService */
         $aIConversationTaskPlanRecordService = DDDService::instance()->getService(AIConversationTaskPlanRecordService::class);
         return $aIConversationTaskPlanRecordService;
+    }
+
+    /** The shared question "does work whose end wakes the conversation still run" — resolved inline (DI rule); a test double replaces it. */
+    protected function wakingWorkService(): AgentWakingWorkService
+    {
+        /** @var AgentWakingWorkService $agentWakingWorkService */
+        $agentWakingWorkService = DDDService::instance()->getService(AgentWakingWorkService::class);
+        return $agentWakingWorkService;
     }
 
     protected function supervisorCheckpointRunsService(): SupervisorCheckpointRunsService

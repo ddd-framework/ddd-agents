@@ -19,12 +19,13 @@ class AgentMetaToolsCompactionWorkCountsTest extends UnitTestCase
     /**
      * `Wait_for_sub_agents` is the eighth member (a turn end without a text is no work);
      * `message_sub_agent` the ninth (a message to a sub-agent, like `delegate`, is orchestration, not work);
-     * `findWidgets` the tenth (a widget catalog search is no work).
+     * `findWidgets` the tenth (a widget catalog search is no work); `wake_me` the eleventh (a pause is no work;
+     * `stop_background_job` stops work and counts).
      */
-    public function testTheListHoldsTodaysTenMembers(): void
+    public function testTheListHoldsTodaysElevenMembers(): void
     {
         self::assertSame(
-            ['load_skills', 'load_tool', 'delegate', 'check_delegations', 'askOwner', 'wait_for_sub_agents', 'message_sub_agent', 'findWidgets', 'update_task_plan', 'set_task_status'],
+            ['load_skills', 'load_tool', 'delegate', 'check_delegations', 'askOwner', 'wait_for_sub_agents', 'message_sub_agent', 'findWidgets', 'wake_me', 'update_task_plan', 'set_task_status'],
             AgentMetaTools::EXCLUDED_FROM_COMPACTION_WORK_COUNTS_NAMES
         );
     }

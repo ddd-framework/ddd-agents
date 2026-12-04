@@ -78,7 +78,7 @@ class AgentFinalTextAcceptanceService extends Service
                 $taskPlan,
                 $currentTurnInitiatorMessageIndex,
                 $bounceSignalsInCurrentChunk,
-                $conversation->messages->buildCurrentTurn()->readsSubAgentResults(), // notification turns too
+                $conversation->messages->buildCurrentTurn()->readsBackgroundWorkResults(), // notification turns too
                 $conversation->messages->buildCurrentTurn()->hasCompletedWorkToolCall(),
                 $answerText
             )) {
@@ -283,7 +283,7 @@ class AgentFinalTextAcceptanceService extends Service
     /** The text of the checked-stop bounce ({@see AgentCheckedStopPolicy::buildCheckedStopBounceText()}). */
     public function buildCheckedStopBounceText(AIConversation $conversation, ?TaskPlan $currentTaskPlan): string
     {
-        return AgentCheckedStopPolicy::buildCheckedStopBounceText($currentTaskPlan, $conversation->messages->buildCurrentTurn()->readsSubAgentResults());
+        return AgentCheckedStopPolicy::buildCheckedStopBounceText($currentTaskPlan, $conversation->messages->buildCurrentTurn()->readsBackgroundWorkResults());
     }
 
     /**

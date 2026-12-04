@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\ToolCalls\AgentBackgroundToolCallWriteGuard;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceSqlCondition;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
@@ -17,6 +18,9 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentDelegationAnchor;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkingState;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJob;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRunRelease;
@@ -43,6 +47,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\ContextRetentionSettings;
 use DDD\Domain\AI\Entities\Models\AIModel;
 use DDD\Domain\AI\MessageHandlers\AIConversationSummarizeMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\Agent\DBAIConversationDelegationBatchModel;
+use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\DBAgentBackgroundJobModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Compaction\DBAIConversationCompactionNodeModel;
 use DDD\Domain\AI\Entities\UsageLogs\AIUsageBookedCosts;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
@@ -345,6 +350,9 @@ class AIConversationsService extends EntitiesService
     /** How far back the lost-resume pass looks for an IDLE conversation with an unanswered customer message (one day). */
     public const int LOST_RESUME_LOOKBACK_SECONDS = 86400;
 
+    /** @var int Seconds after the newest inbound row before an owed report counts as late ({@see findConversationIdsOwingReports()}) */
+    public const int OWED_REPORT_QUIET_SECONDS = 120;
+
     /**
      * Owed-REPORTS selector, restricted to THIS environment's conversations ({@see DBAIConversations::buildEnvironmentPredicate()}):
      * conversations whose terminal stamped a report obligation that was never
@@ -362,18 +370,37 @@ class AIConversationsService extends EntitiesService
      * An EVAL run's tree is never selected ({@see buildNotAnEvalRunTreeSqlPredicate()}): its row carries the case's
      * report channel and initiator, and a late delivery would send a real owner mail for a test run.
      *
+     * A run that waits for work whose end wakes it (an unreported background job, a sub-agent run) is not late either:
+     * it rests IDLE between its turns, and the turn after the last end writes the report with the results
+     * ({@see AgentWakingWorkService::buildHasUnfinishedWorkThatWakesSql()}, the condition of the shared question). It
+     * qualifies once that work ended and was reported and the run still owes.
+     *
+     * A run whose newest inbound row is younger than {@see OWED_REPORT_QUIET_SECONDS} is not late yet: a waking job end
+     * writes its notification (and stamps `lastInboundMessageAt`) and only then queues the resume, so between the two
+     * no work wakes the run and no turn holds it — selected there, the template report "run ended unexpectedly" went
+     * out, the run was booked as failed and the real report of the woken turn was refused.
+     *
      * @return int[]
      */
     public function findConversationIdsOwingReports(int $limit = self::OWED_CONVERSATIONS_BATCH_LIMIT): array
     {
+        $conversationsTableName = DBAIConversationModel::getTableName();
+        /** @var AgentWakingWorkService $agentWakingWorkService */
+        $agentWakingWorkService = DDDService::instance()->getService(AgentWakingWorkService::class);
         return array_map('intval', EntityManagerFactory::getInstance()->getConnection()->fetchFirstColumn(
-            'SELECT `id` FROM `' . DBAIConversationModel::getTableName() . '`'
+            'SELECT `id` FROM `' . $conversationsTableName . '`'
             . ' WHERE `reportDeliveredAt` IS NULL AND `reportOwedAt` IS NOT NULL'
             . ' AND (`runState` IS NULL OR `runState` NOT IN (:nonTerminalRunStates))'
+            . ' AND (`lastInboundMessageAt` IS NULL OR `lastInboundMessageAt` < :quietBefore)'
+            . ' AND NOT ' . $agentWakingWorkService->buildHasUnfinishedWorkThatWakesSql('`' . $conversationsTableName . '`.`id`')
             . ' AND ' . self::buildNotAnEvalRunTreeSqlPredicate(DBAIConversationModel::getTableName())
             . ' AND ' . DBAIConversations::buildEnvironmentPredicate(DBAIConversationModel::getTableName(), self::currentEnvironment())
             . ' ORDER BY `reportOwedAt` ASC LIMIT ' . $limit,
-            ['nonTerminalRunStates' => AIConversationRunState::NON_TERMINAL, 'environment' => self::currentEnvironment()],
+            [
+                'nonTerminalRunStates' => AIConversationRunState::NON_TERMINAL,
+                'environment' => self::currentEnvironment(),
+                'quietBefore' => DateTime::fromTimestamp(time() - self::OWED_REPORT_QUIET_SECONDS)->format('Y-m-d H:i:s'),
+            ],
             ['nonTerminalRunStates' => \Doctrine\DBAL\ArrayParameterType::STRING]
         ));
     }
@@ -494,10 +521,12 @@ class AIConversationsService extends EntitiesService
      * a purge, and the memories curated from it stay as they are. Deleting again is a no-op.
      *
      * A conversation with a run in flight ({@see AIConversationRunState::NON_TERMINAL}: driven, waiting for its
-     * delegation children, or queued) is refused: the owner stops it first.
+     * delegation children, or queued) is refused: the owner stops it first. Its unreported background jobs end with the
+     * delete ({@see AgentBackgroundJobsService::stampJobsOfStoppedConversationEndedAndReported()}, report kind
+     * {@see AgentBackgroundJob::REPORT_KIND_CONVERSATION_DELETED}); the work of the running ones is cancelled.
      *
      * The caller has found the conversation under the owner's rights ({@see findVisibleToCustomer()}); the write itself
-     * is a targeted two-column update.
+     * is a targeted two-column update, followed by the stamp of the jobs.
      *
      * @throws BadRequestException when a run of the conversation is in flight
      */
@@ -511,9 +540,31 @@ class AIConversationsService extends EntitiesService
                 "AIConversation {$conversation->id} is still running; stop it before deleting it."
             );
         }
-        $conversation->deletedAt = new DateTime();
-        $conversation->agentTurnOwedAt = null;
-        $conversation->updatePartialIgnoringRights('deletedAt', 'agentTurnOwedAt');
+        $deletedAt = new DateTime();
+        /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+        $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        // the delete mark and the stamp of the unreported background jobs in ONE transaction under the conversation's
+        // row lock, the lock a job's notification takes for its stamp and row: a notification either wrote first (its
+        // job is reported, the stamp skips it) or reads the mark inside its own lock and writes no row; the work of the
+        // jobs that were still running is cancelled after the commit
+        $writeScope = $aIConversationMessagesService->openClaimFencedWrite($conversation, null);
+        try {
+            $conversation->deletedAt = $deletedAt;
+            $conversation->agentTurnOwedAt = null;
+            $conversation->updatePartialIgnoringRights('deletedAt', 'agentTurnOwedAt');
+            $cancelledBackgroundJobs = $agentBackgroundJobsService->stampJobsOfStoppedConversationEndedAndReported(
+                $conversation,
+                $deletedAt,
+                AgentBackgroundJob::REPORT_KIND_CONVERSATION_DELETED
+            );
+        } catch (Throwable $deleteFailure) {
+            $conversation->deletedAt = null;
+            $aIConversationMessagesService->rollBackClaimFencedWrite($writeScope, $deleteFailure);
+        }
+        $aIConversationMessagesService->commitClaimFencedWrite($writeScope);
+        $agentBackgroundJobsService->cancelWorkOfJobsAfterCommit($cancelledBackgroundJobs);
     }
 
     /**
@@ -2055,15 +2106,32 @@ class AIConversationsService extends EntitiesService
     }
 
     // ── Idle-finalize sweeps — MEGA-EFFICIENT by requirement: pure indexed SQL on the conversations
-    //    table, no joins, no entity hydration, no per-row PHP. The two cron commands are thin wrappers over these. ──
+    //    table, no joins, no entity hydration, no per-row PHP; one indexed subquery on the small background-jobs table.
+    //    The two cron commands are thin wrappers over these. ──
 
     /**
      * The mark-finalized sweep predicate, shared by the UPDATE and the --dry-run COUNT: roots only, no live run,
-     * idle past the window, not yet finalized. Served by INDEX (finalizedAt, lastInboundMessageAt).
+     * idle past the window, not yet finalized, and no unreported background job (a job that runs for hours must not
+     * see its conversation finalized and compacted under it). Served by INDEX (finalizedAt, lastInboundMessageAt); the
+     * job subquery by the jobs' INDEX (rootConversationId, reportedAt).
+     *
+     * @param string $conversationTableName the conversations table of the statement (the subquery names its `id`)
      */
-    protected const string FINALIZE_MARK_PREDICATE = '`finalizedAt` IS NULL AND `delegatedFromMessageId` IS NULL'
-        . ' AND `runState` NOT IN (:liveRunStates)'
-        . ' AND `lastInboundMessageAt` IS NOT NULL AND `lastInboundMessageAt` < :idleBefore';
+    protected function buildFinalizeMarkPredicate(string $conversationTableName): string
+    {
+        $backgroundJobTableName = DBAgentBackgroundJobModel::getTableName();
+        /** @var AgentWakingWorkService $agentWakingWorkService */
+        $agentWakingWorkService = DDDService::instance()->getService(AgentWakingWorkService::class);
+        return '`finalizedAt` IS NULL AND `delegatedFromMessageId` IS NULL'
+            . ' AND `runState` NOT IN (:liveRunStates)'
+            . ' AND `lastInboundMessageAt` IS NOT NULL AND `lastInboundMessageAt` < :idleBefore'
+            . " AND NOT EXISTS (SELECT 1 FROM `{$backgroundJobTableName}`"
+            . " WHERE `{$backgroundJobTableName}`.`rootConversationId` = `{$conversationTableName}`.`id`"
+            . " AND `{$backgroundJobTableName}`.`reportedAt` IS NULL)"
+            // a sub-agent run that resumes the root keeps it open too (the shared question's SQL form); the condition
+            // above stays: every unreported job, also one WITHOUT_RESUME, holds the finalization back
+            . ' AND NOT ' . $agentWakingWorkService->buildHasUnfinishedWorkThatWakesSql("`{$conversationTableName}`.`id`");
+    }
 
     /** @var int Digits an amount of the stored overhead cost document is read with ({@see addOverheadCostsToConversation()}). */
     protected const int OVERHEAD_COST_DECIMAL_PRECISION = 30;
@@ -2082,7 +2150,7 @@ class AIConversationsService extends EntitiesService
     {
         $tableName = DBAIConversationModel::getTableName();
         return (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
-            "UPDATE `{$tableName}` SET `finalizedAt` = :finalizedAt WHERE " . self::FINALIZE_MARK_PREDICATE,
+            "UPDATE `{$tableName}` SET `finalizedAt` = :finalizedAt WHERE " . $this->buildFinalizeMarkPredicate($tableName),
             $this->finalizeMarkParameters($idleMinutes) + ['finalizedAt' => (new DateTime())->format('Y-m-d H:i:s')],
             ['liveRunStates' => \Doctrine\DBAL\ArrayParameterType::STRING]
         );
@@ -2097,13 +2165,13 @@ class AIConversationsService extends EntitiesService
     {
         $tableName = DBAIConversationModel::getTableName();
         return (int)EntityManagerFactory::getInstance()->getConnection()->fetchOne(
-            "SELECT COUNT(*) FROM `{$tableName}` WHERE " . self::FINALIZE_MARK_PREDICATE,
+            "SELECT COUNT(*) FROM `{$tableName}` WHERE " . $this->buildFinalizeMarkPredicate($tableName),
             $this->finalizeMarkParameters($idleMinutes),
             ['liveRunStates' => \Doctrine\DBAL\ArrayParameterType::STRING]
         );
     }
 
-    /** @return array<string, mixed> the bound parameters of {@see self::FINALIZE_MARK_PREDICATE}. */
+    /** @return array<string, mixed> the bound parameters of {@see buildFinalizeMarkPredicate()}. */
     protected function finalizeMarkParameters(int $idleMinutes): array
     {
         return [
@@ -2787,6 +2855,7 @@ class AIConversationsService extends EntitiesService
      */
     public function persistTaskPlanSliceWhileIdle(AIConversation $conversation, TaskPlan $taskPlan): bool
     {
+        AgentBackgroundToolCallWriteGuard::assertNoConversationWrite(__FUNCTION__);
         if (!isset($conversation->id)) {
             return false;
         }
@@ -2835,6 +2904,7 @@ class AIConversationsService extends EntitiesService
      */
     public function persistTaskPlanSlice(AIConversation $conversation, ?TaskPlan $taskPlan, ?string $runToken): void
     {
+        AgentBackgroundToolCallWriteGuard::assertNoConversationWrite(__FUNCTION__);
         if (!isset($conversation->id)) {
             return;
         }
@@ -2880,6 +2950,7 @@ class AIConversationsService extends EntitiesService
      */
     public function persistTaskPlanRetirementSlice(AIConversation $conversation, ?string $runToken): void
     {
+        AgentBackgroundToolCallWriteGuard::assertNoConversationWrite(__FUNCTION__);
         if (!isset($conversation->id)) {
             return;
         }
@@ -3146,6 +3217,7 @@ class AIConversationsService extends EntitiesService
      */
     public function persistDayContextTextSlice(AIConversation $conversation, string $dayContextText): void
     {
+        AgentBackgroundToolCallWriteGuard::assertNoConversationWrite(__FUNCTION__);
         $dayContextText = trim($dayContextText);
         if (!isset($conversation->id) || $dayContextText === '') {
             return;
@@ -3233,6 +3305,7 @@ class AIConversationsService extends EntitiesService
      */
     public function persistLocalSituationTextSlice(AIConversation $conversation, string $localSituationText): void
     {
+        AgentBackgroundToolCallWriteGuard::assertNoConversationWrite(__FUNCTION__);
         $localSituationText = trim($localSituationText);
         if (!isset($conversation->id) || $localSituationText === '') {
             return;
@@ -3263,6 +3336,7 @@ class AIConversationsService extends EntitiesService
      */
     public function persistSubjectDescriptionSlice(AIConversation $conversation, AIConversationSubjectDescription $aIConversationSubjectDescription): void
     {
+        AgentBackgroundToolCallWriteGuard::assertNoConversationWrite(__FUNCTION__);
         if (!isset($conversation->id) || !$aIConversationSubjectDescription->hasDescription()) {
             return;
         }
@@ -3317,6 +3391,7 @@ class AIConversationsService extends EntitiesService
      */
     protected function writeAgentWorkingStateSliceUnderRunToken(AIConversation $conversation, array $slice, ?string $runToken): void
     {
+        AgentBackgroundToolCallWriteGuard::assertNoConversationWrite(__FUNCTION__);
         if (!isset($conversation->id)) {
             return;
         }

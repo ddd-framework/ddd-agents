@@ -15,6 +15,11 @@
 //     literal, both sides of a condition, the elements of an array.
 // A text that reaches the translate function another way is wrapped in `textKey("…")` (`src/provider/text-key.ts`).
 //
+// `contexts` lists the contexts a key is asked in. A key asked only without a context has `contexts: []`; a key asked
+// with a context in one place and without one in another lists that use as the empty context `""` (first), so an export
+// that keys a text with a context as `<text>__<context>` keeps the plain `<text>` too. The marker `textKey(…)` alone is
+// no use without a context (the call that translates the key tells it); a context the generator cannot resolve is none.
+//
 // The admin screens (`src/voice/admin/`) stand on the blocks of `@mgamadeus/ddd-admin-ui`, whose status maps, filters
 // and badges translate through that package's own text store. In a file that imports from its `i18n` entry a key is
 // the first argument of the marker `m(…)` and of the `t(…)` that `useTranslate()` hands out, its context the `context`
@@ -198,11 +203,16 @@ const extractKeysOfFile = (ast) => {
     collectStrings(node, false, 0, contexts);
     return contexts;
   };
-  const addKeys = (valueNode, contextNode) => {
+  // A call without a context argument (absent, `undefined`, `null`) asks for the key without a context. A context the
+  // generator cannot resolve is neither: it adds no context and does not count as a use without one.
+  const isAbsentContext = (contextNode) =>
+    !contextNode || (contextNode.type === "Identifier" && contextNode.name === "undefined") || (contextNode.type === "Literal" && contextNode.value === null);
+  const addKeys = (valueNode, contextNode, isMarker = false) => {
     const keys = [];
     collectStrings(valueNode, false, 0, keys);
-    const contexts = contextNode ? readContexts(contextNode) : [];
-    for (const key of keys) found.push({ key, contexts });
+    const withoutContext = !isMarker && isAbsentContext(contextNode);
+    const contexts = withoutContext ? [] : readContexts(contextNode);
+    for (const key of keys) found.push({ key, contexts, withoutContext });
   };
 
   walk(ast, (node) => {
@@ -219,7 +229,8 @@ const extractKeysOfFile = (ast) => {
     if (isTranslateCall) {
       // `useTranslatedText(text, translate, replacements, context)`; the others take `(key, replacements, context)`.
       const contextArgument = callee.type === "Identifier" && callee.name === "useTranslatedText" ? node.arguments[3] : node.arguments[2];
-      addKeys(node.arguments[0], contextArgument);
+      // the marker `textKey("…")` only names a key; the call that translates it tells the context
+      addKeys(node.arguments[0], contextArgument, callee.type === "Identifier" && callee.name === "textKey");
       return;
     }
     if (callee.type !== "Identifier" || callee.name !== JSX_FACTORY) return;
@@ -255,9 +266,10 @@ export const buildI18nKeysManifest = async (sourceDir = path.join(packageDir, "s
       tsconfigRaw: { compilerOptions: { jsx: "react", jsxFactory: JSX_FACTORY } },
     });
     const ast = parseAst(transformed.code);
-    for (const { key, contexts } of extractKeysOfFile(ast)) {
-      const entry = entriesByKey.get(key) ?? { contexts: new Set(), usedIn: new Set() };
+    for (const { key, contexts, withoutContext } of extractKeysOfFile(ast)) {
+      const entry = entriesByKey.get(key) ?? { contexts: new Set(), withoutContext: false, usedIn: new Set() };
       for (const context of contexts) entry.contexts.add(context);
+      if (withoutContext) entry.withoutContext = true;
       entry.usedIn.add(`src/${file}`);
       entriesByKey.set(key, entry);
     }
@@ -268,7 +280,9 @@ export const buildI18nKeysManifest = async (sourceDir = path.join(packageDir, "s
       key,
       defaultText: key,
       placeholders: readPlaceholders(key),
-      contexts: [...entry.contexts].sort(),
+      // a key asked with a context AND without one lists the use without as the empty context `""` (first); a key asked
+      // only without a context keeps `contexts: []`
+      contexts: entry.contexts.size > 0 && entry.withoutContext ? ["", ...[...entry.contexts].sort()] : [...entry.contexts].sort(),
       usedIn: [...entry.usedIn].sort(),
     }));
   return { keys };

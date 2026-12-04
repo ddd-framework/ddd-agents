@@ -175,6 +175,32 @@ describe("createInMemoryAgentsConversationClient", () => {
   });
 });
 
+describe("the background jobs of a recorded activity", () => {
+  it("answers an empty list for a fixture without the field and stops a running job like the server", async () => {
+    const client = createInMemoryAgentsConversationClient({
+      conversations: [
+        { conversation: buildConversation({ id: 1 }), messages: [] },
+        {
+          conversation: buildConversation({ id: 2 }),
+          messages: [],
+          activity: {
+            turnMessageId: null,
+            turnRunning: false,
+            elements: [],
+            runningBackgroundJobs: [{ id: 12, kind: "sandbox.exec", label: "npm run build", state: "RUNNING", liveStatus: "RUNNING", liveNote: null, startedAt: null, deadlineAt: null, dueAt: null }, { ...{ id: 12, kind: "sandbox.exec", label: "npm run build", state: "RUNNING", liveStatus: "RUNNING", liveNote: null, startedAt: null, deadlineAt: null, dueAt: null }, id: 13, state: "SUCCEEDED" }],
+          },
+        },
+      ],
+    });
+    expect((await client.getConversationActivity(1)).runningBackgroundJobs).toEqual([]);
+    expect(await client.stopBackgroundJob(2, 12)).toEqual({ isStopped: true, state: "CANCELLED" });
+    expect((await client.getConversationActivity(2)).runningBackgroundJobs.map((backgroundJob) => backgroundJob.id)).toEqual([13]);
+    expect(await client.stopBackgroundJob(2, 13)).toEqual({ isStopped: false, state: "SUCCEEDED" });
+    await expect(client.stopBackgroundJob(2, 99)).rejects.toMatchObject({ kind: "notFound" });
+    await expect(client.stopBackgroundJob(1, 12)).rejects.toMatchObject({ kind: "notFound" });
+  });
+});
+
 describe("a client without push (the polling default's counterpart)", () => {
   afterEach(() => {
     vi.useRealTimers();

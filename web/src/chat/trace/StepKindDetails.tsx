@@ -5,11 +5,12 @@ import { translateText } from "../../provider/environment";
 import { LoadedSkillsDisclosure } from "./LoadedSkillsDisclosure";
 import { TaskPlanRow, type TaskPlanItem } from "./TaskPlanRow";
 import { TraceCodePanel } from "./ToolStepDetail";
-import { describeMessageCount } from "./trace-counts";
+import { describeCheckCount, describeMessageCount } from "./trace-counts";
 import { describeTraceSkillCause, prettyPrintTraceJson, readTraceIdInWords, readTraceMoment, readTraceStepIcon, readTraceStepState, useTraceFormat } from "./trace-format";
 import { describeTraceDecisionSite, describeTraceDecisionSummary, describeTraceSignal } from "./trace-labels";
 import { readTraceStateLabel } from "./trace-parts";
 import type {
+  TraceBackgroundJob,
   TraceCompaction,
   TraceDecision,
   TraceLoadedSkill,
@@ -209,7 +210,7 @@ export const SignalDetail = (props: SignalDetailProps) => {
           ) : null}
         </div>
       ) : null}
-      {signal.text ? <TraceCodePanel title={translateText("Signal text")} text={signal.text} isCut={signal.isTextCut === true} testId="trace-signal-text" /> : null}
+      {signal.text ? <TraceCodePanel title={translateText("Signal text")} text={signal.text} isCut={signal.isTextCut === true} testId="trace-signal-text" marksUntrustedContent /> : null}
     </div>
   );
 };
@@ -307,6 +308,20 @@ export interface TaskPlanStepDetailProps {
 /** The task plan after a step, opened: its items as a checklist. */
 export const TaskPlanStepDetail = (props: TaskPlanStepDetailProps) => <TaskPlanRow title={props.title} items={buildTaskPlanItems(props.items)} defaultOpen />;
 
+/** The state of a background job in words (`AgentBackgroundJob::STATES`); an unknown state as the server named it. */
+const BACKGROUND_JOB_STATE_LABELS: Readonly<Record<string, () => string>> = {
+  RUNNING: () => translateText("runs", undefined, "background-job-state"),
+  SUCCEEDED: () => translateText("finished", undefined, "background-job-state"),
+  FAILED: () => translateText("failed", undefined, "background-job-state"),
+  TIMED_OUT: () => translateText("timed out", undefined, "background-job-state"),
+  CANCELLED: () => translateText("stopped", undefined, "background-job-state"),
+  LOST: () => translateText("lost", undefined, "background-job-state"),
+};
+
+/** The state of a background job in the reader's language. */
+export const describeBackgroundJobState = (state: string | null | undefined): string | null =>
+  state ? (BACKGROUND_JOB_STATE_LABELS[state]?.() ?? state) : null;
+
 const EFFECT_LABELS: Readonly<Record<string, () => string>> = {
   READ: () => translateText("reads", undefined, "tool-effect"),
   WORKSPACE: () => translateText("works in the workspace", undefined, "tool-effect"),
@@ -348,6 +363,7 @@ export const StepFactsLine = (props: StepFactsLineProps) => {
           {format.duration(step.durationMs)}
         </span>
       ) : null}
+      {step.backgroundJob ? <BackgroundJobFacts backgroundJob={step.backgroundJob} /> : null}
       {(step.toolSkillNames ?? []).map((skillName) => (
         <span key={skillName} className={styles.pill} title={translateText("The skill that brought this tool")}>
           <Icon name="skill" pixelSize={12} className={styles.pillIcon} />
@@ -355,5 +371,40 @@ export const StepFactsLine = (props: StepFactsLineProps) => {
         </span>
       ))}
     </div>
+  );
+};
+
+export interface BackgroundJobFactsProps {
+  backgroundJob: TraceBackgroundJob;
+}
+
+/**
+ * The background job a tool call started, as pills in the facts of its step: its number, its state (the hint while
+ * it waits for the host), its checks and its deadline. Its end is the signal step of its notification.
+ */
+export const BackgroundJobFacts = (props: BackgroundJobFactsProps) => {
+  const { backgroundJob } = props;
+  const format = useTraceFormat();
+  const stateWords = describeBackgroundJobState(backgroundJob.state);
+  const deadlineAt = readTraceMoment(backgroundJob.deadlineAt);
+  const isWaitingForHost = backgroundJob.state === "RUNNING" && backgroundJob.liveStatus === "WAITING_FOR_HOST";
+  const isFailed = backgroundJob.state === "FAILED" || backgroundJob.state === "TIMED_OUT" || backgroundJob.state === "LOST";
+  return (
+    <>
+      <span className={styles.pill} title={backgroundJob.label ?? undefined} data-testid="trace-background-job">
+        <Icon name="stepWaiting" pixelSize={12} className={styles.pillIcon} />
+        {translateText("Background job #%number%", { number: backgroundJob.id })}
+      </span>
+      {stateWords !== null ? (
+        <span className={classNames(styles.pill, isFailed && styles.pillDanger, backgroundJob.state === "SUCCEEDED" && styles.pillSuccess)}>{stateWords}</span>
+      ) : null}
+      {isWaitingForHost ? <span className={classNames(styles.pill, styles.pillWarning)}>{translateText("waits for the host")}</span> : null}
+      {(backgroundJob.checkCount ?? 0) > 0 ? (
+        <span className={styles.pill}>{describeCheckCount(backgroundJob.checkCount ?? 0)}</span>
+      ) : null}
+      {deadlineAt !== null && backgroundJob.state === "RUNNING" ? (
+        <span className={styles.pill}>{translateText("limit %time%", { time: format.time(deadlineAt) })}</span>
+      ) : null}
+    </>
   );
 };

@@ -22,6 +22,15 @@ consumers:
   - {transport: ai_tool_result_screening, replicas: 1, limit: 100, memoryLimit: 256M}
   # the narration of what the agent does while it works (short; stale lines are worthless)
   - {transport: ai_activity_lines, replicas: 1, limit: 200, memoryLimit: 256M}
+  # the checks of background jobs (delayed messages, steps 2/5/10/30 s): a check takes milliseconds, the end of a
+  # sandbox job (saving its files) up to about 90 s
+  - {transport: ai_background_jobs, replicas: 1, min: 1, max: 2, limit: 200, memoryLimit: 384M}
+  # one tool call that runs as a background job per message (`tool.call`), as long as the tool's own limit (the
+  # package's tools: readDocument and readDocuments 900 s as a job; an application's tool declares its own, capped by
+  # `AI.backgroundJobs.maxRunSeconds`, 3600 s as shipped): busySilentSeconds and the process manager's stop grace lie
+  # above the longest limit (raise 1830 for a tool above about 1800 s). Keep one process warm (min: 1): a start from zero eats the detach
+  # window of 30 s, so the call would detach though it ends quickly
+  - {transport: ai_tool_call_jobs, replicas: 1, min: 1, max: 4, limit: 50, memoryLimit: 1024M, busySilentSeconds: 1830}
   # Only when voice is enabled (`AI.agentVoice.enabled`): the two transports of
   # DDD\Domain\AI\MessageHandlers\Voice\AgentVoiceMessengerTransports. Uncomment both; an application without voice
   # copies neither.

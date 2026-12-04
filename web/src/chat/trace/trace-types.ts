@@ -292,6 +292,25 @@ export interface TraceSubAgent {
   messageCount?: number | null;
 }
 
+/** The background job a tool call started, at the step of that call (`ConversationTraceBackgroundJob`). */
+export interface TraceBackgroundJob {
+  id: number;
+  kind?: string | null;
+  label?: string | null;
+  /** `RUNNING`, `SUCCEEDED`, `FAILED`, `TIMED_OUT`, `CANCELLED` or `LOST`. */
+  state?: string | null;
+  /** `RUNNING` or `WAITING_FOR_HOST` while it runs. */
+  liveStatus?: string | null;
+  startedAt?: string | null;
+  endedAt?: string | null;
+  deadlineAt?: string | null;
+  dueAt?: string | null;
+  checkCount?: number | null;
+  lastCheckedAt?: string | null;
+  reportKind?: string | null;
+  reportedAt?: string | null;
+}
+
 /** One step of a turn, as its row and its detail read it. */
 export interface TraceStep {
   /** A key that is stable within the turn. */
@@ -334,6 +353,10 @@ export interface TraceStep {
   terminal?: TraceTerminal | null;
   fileChanges?: TraceFileChange[];
   subAgent?: TraceSubAgent | null;
+  /** A tool call that started a background job: that job. */
+  backgroundJob?: TraceBackgroundJob | null;
+  /** The platform-written result row of a detached call: the job whose result it carries (no call of the model). */
+  resultOfBackgroundJobId?: number | null;
   argumentsJson?: string | null;
   isArgumentsCut?: boolean;
   result?: string | null;

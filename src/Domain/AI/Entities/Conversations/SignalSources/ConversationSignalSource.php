@@ -56,6 +56,13 @@ interface ConversationSignalSource extends BackedEnum
     /** The signal marks the owner's presence beyond their own action (the metrics' owner origin). */
     public function marksOwnerPresence(): bool;
 
+    /**
+     * The role of the source as the END of background work (a sub-agent's run, a background job): resumes, waits for the
+     * next turn, or the loop's replay of either; null for every source that ends no background work. The core reads the
+     * role, never a list of names ({@see ConversationSignalSources::getValuesOfBackgroundWorkEndRole()}).
+     */
+    public function getBackgroundWorkEndRole(): ?ConversationSignalBackgroundWorkEndRole;
+
     // --- presentation properties (stored and model-facing bytes; null = the reader's own fallback) ---
 
     /**

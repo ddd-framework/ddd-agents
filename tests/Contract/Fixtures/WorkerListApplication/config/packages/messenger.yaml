@@ -8,6 +8,8 @@ framework:
       ai_conversation_message_embedding: 'in-memory://'
       ai_tool_result_screening: 'in-memory://'
       ai_activity_lines: 'in-memory://'
+      ai_background_jobs: 'in-memory://'
+      ai_tool_call_jobs: 'in-memory://'
     routing:
       'DDD\Domain\AI\MessageHandlers\AIConversationResumeMessage': ai_conversation_turn
       'DDD\Domain\AI\MessageHandlers\AIConversationCompactionMessage': ai_conversation_compaction
@@ -19,3 +21,5 @@ framework:
       'DDD\Domain\AI\MessageHandlers\AIConversationMessageEmbeddingMessage': ai_conversation_message_embedding
       'DDD\Domain\AI\MessageHandlers\AgentToolResultScreeningMessage': ai_tool_result_screening
       'DDD\Domain\AI\MessageHandlers\AgentActivityLinesNarrateMessage': ai_activity_lines
+      'DDD\Domain\AI\MessageHandlers\BackgroundJobs\AgentBackgroundJobCheckMessage': ai_background_jobs
+      'DDD\Domain\AI\MessageHandlers\BackgroundJobs\AgentToolCallBackgroundJobMessage': ai_tool_call_jobs

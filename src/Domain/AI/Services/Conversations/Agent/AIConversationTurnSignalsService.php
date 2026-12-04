@@ -852,7 +852,7 @@ class AIConversationTurnSignalsService extends Service
         $this->messagesService()->persistMessageUnderRun($agentRun, $closingSignal, $consoleStream, $emitRealtimeSignal);
         $this->aiTrace('turn.budgetClosing.armed', [
             'conversationId' => $conversation->id ?? null,
-            'stepsConsumed' => $conversation->messages->buildCurrentTurn()->countModelCallSteps(),
+            'stepsConsumed' => $conversation->messages->buildCurrentTurn()->countModelCallStepsAgainstTheBudget(),
             'budget' => $totalMaxStepsPerTurn,
         ]);
     }

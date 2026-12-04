@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAgentsConversationClient } from "../../client/AgentsConversationClientContext";
+import type { ConversationBackgroundJob } from "../../contract/conversation";
 import { ActivityElement, isDifferentTurn, mergeActivityElements } from "./merge-activity-elements";
 
 /** At most one activity request per this many milliseconds per conversation, whatever the tick rate. */
@@ -33,6 +34,10 @@ type Result = {
   running: boolean;
   /** The message that started the narrated turn, as the endpoint named it; null before its first answer. */
   turnMessageId: number | null;
+  /** The background jobs of the conversation whose end is not reported yet, as the newest answer named them. */
+  runningBackgroundJobs: ConversationBackgroundJob[];
+  /** Asks for the activity at once (after the owner stopped a job), past the throttle. */
+  refresh: () => void;
 };
 
 /**
@@ -43,7 +48,14 @@ type Result = {
  * {@link ACTIVITY_REQUEST_WINDOW_MS} (or the host's `activityRequestWindowMs`) with one trailing request after a burst; a terminal status fires one request for
  * the finished lines, and the requests go on until the endpoint answers that the turn ended — then the stack rests
  * until the next turn. A failed run ends the turn with that last request, whatever it answers, and so do
- * {@link MAX_FAILED_REQUESTS_AFTER_SIGNAL_ENDED} failed requests in a row once the signal stopped saying "running".
+ * {@link MAX_FAILED_REQUESTS_AFTER_SIGNAL_ENDED} failed requests in a row once the signal stopped saying "running"
+ * (those also drop the background jobs of the last answer, so the floor rests).
+ * The answer also names the conversation's background jobs whose end is not reported yet: while it names any, the
+ * requests go on at the floor's cadence and on every signal tick, whatever the turn does (a job runs on after the turn
+ * that started it answered).
+ * Opening a conversation (a new `conversationId`, or `enabled` turning on) reads once at once — on tab return when the
+ * tab is hidden — so a job that runs while the conversation rests shows its line without waiting for a signal; with no
+ * job and no turn in flight that read is the only one until the next trigger.
  */
 export const useConversationActivity = ({
   conversationId,
@@ -57,9 +69,17 @@ export const useConversationActivity = ({
   const [elements, setElements] = useState<ActivityElement[]>([]);
   const [running, setRunning] = useState(false);
   const [turnMessageId, setTurnMessageId] = useState<number | null>(null);
+  const [runningBackgroundJobs, setRunningBackgroundJobs] = useState<ConversationBackgroundJob[]>([]);
+  // Whether the newest answer named a background job: the requests go on while one runs, without a turn.
+  const hasRunningBackgroundJobsRef = useRef(false);
   const turnMessageIdRef = useRef<number | null>(null);
   const elementsRef = useRef<ActivityElement[]>([]);
   const inFlightRef = useRef(false);
+  // The conversation the request in flight reads, and the one shown: an answer for another conversation is dropped.
+  const inFlightConversationIdRef = useRef<number | null>(null);
+  const conversationIdRef = useRef(conversationId);
+  // The conversation the read on opening was made for; null while disabled, so turning on reads again.
+  const openedConversationIdRef = useRef<number | null>(null);
   const trailingRef = useRef(false);
   const lastRequestAtRef = useRef(0);
   const trailingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -84,9 +104,12 @@ export const useConversationActivity = ({
       return;
     }
     inFlightRef.current = true;
+    inFlightConversationIdRef.current = conversationId;
     lastRequestAtRef.current = Date.now();
     try {
       const response = await conversationClient.getConversationActivity(conversationId, turnMessageIdRef.current);
+      // The viewer switched conversations while this read was out: its answer belongs to the old one.
+      if (conversationIdRef.current !== conversationId) return;
       const answeredTurn = response.turnMessageId;
       // A new turn started since the stack was pinned: the rows of the old turn fall away, the new turn starts clean.
       const newTurn = isDifferentTurn(turnMessageIdRef.current, answeredTurn);
@@ -95,27 +118,37 @@ export const useConversationActivity = ({
       const merged = mergeActivityElements(newTurn ? [] : elementsRef.current, response.elements);
       elementsRef.current = merged;
       setElements(merged);
+      const answeredBackgroundJobs = response.runningBackgroundJobs ?? [];
+      hasRunningBackgroundJobsRef.current = answeredBackgroundJobs.length > 0;
+      setRunningBackgroundJobs(answeredBackgroundJobs);
       consecutiveFailedRequestsRef.current = 0;
       // A failed run has ended, whatever its steps say: a tool call the failure left open answers "running" forever.
       answeredRunningRef.current = response.turnRunning && runStatusRef.current !== "failed";
       setRunning(answeredRunningRef.current);
     } catch {
+      if (conversationIdRef.current !== conversationId) return;
       // best-effort: the states of the next answer replace whatever is missing now — unless the turn is known to have
       // ended (the run failed) or the endpoint keeps failing after the signal stopped saying "running".
       consecutiveFailedRequestsRef.current += 1;
-      if (
-        runStatusRef.current === "failed" ||
-        (runStatusRef.current !== "running" &&
-          consecutiveFailedRequestsRef.current >= MAX_FAILED_REQUESTS_AFTER_SIGNAL_ENDED)
-      ) {
+      const keepsFailingAfterSignalEnded =
+        runStatusRef.current !== "running" && consecutiveFailedRequestsRef.current >= MAX_FAILED_REQUESTS_AFTER_SIGNAL_ENDED;
+      if (runStatusRef.current === "failed" || keepsFailingAfterSignalEnded) {
         answeredRunningRef.current = false;
         setRunning(false);
       }
+      if (keepsFailingAfterSignalEnded) {
+        // the jobs of the last answer would keep the floor asking and their lines with clock and stop button standing:
+        // they go too; the next signal tick or opening reads them again
+        hasRunningBackgroundJobsRef.current = false;
+        setRunningBackgroundJobs([]);
+      }
     } finally {
       inFlightRef.current = false;
+      inFlightConversationIdRef.current = null;
       if (trailingRef.current) {
         trailingRef.current = false;
-        requestActivityRef.current?.();
+        // held back behind a read of the previous conversation: the opened one reads at once, not after the window
+        requestActivityRef.current?.(conversationIdRef.current !== conversationId);
       }
     }
   }, [conversationId, conversationClient, enabled]);
@@ -180,7 +213,7 @@ export const useConversationActivity = ({
 
   // Every signal tick the host acts on asks for the activity too (throttled above).
   useEffect(() => {
-    if (signalVersion > 0 && runningRef.current) {
+    if (signalVersion > 0 && (runningRef.current || hasRunningBackgroundJobsRef.current)) {
       requestActivity();
     }
   }, [signalVersion, requestActivity]);
@@ -191,7 +224,7 @@ export const useConversationActivity = ({
   // skipped), and that request can fail. Stopping at the signal would leave `running` true until the next turn. The
   // catch in performRequest bounds it: a failed run, or failed requests in a row, set `running` false.
   useEffect(() => {
-    if (!enabled || (runStatus !== "running" && !running)) return;
+    if (!enabled || (runStatus !== "running" && !running && runningBackgroundJobs.length === 0)) return;
     const interval = setInterval(() => requestActivity(), runningFloorMs);
     const onVisibilityChange = () => {
       if (!document.hidden) requestActivity(true);
@@ -201,15 +234,18 @@ export const useConversationActivity = ({
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [enabled, runStatus, running, requestActivity, runningFloorMs]);
+  }, [enabled, runStatus, running, runningBackgroundJobs.length, requestActivity, runningFloorMs]);
 
   // A different conversation: nothing of the old one is shown.
   useEffect(() => {
+    conversationIdRef.current = conversationId;
     turnMessageIdRef.current = null;
     setTurnMessageId(null);
     elementsRef.current = [];
     setElements([]);
     setRunning(false);
+    hasRunningBackgroundJobsRef.current = false;
+    setRunningBackgroundJobs([]);
     consecutiveFailedRequestsRef.current = 0;
     return () => {
       if (trailingTimerRef.current !== null) {
@@ -219,5 +255,33 @@ export const useConversationActivity = ({
     };
   }, [conversationId]);
 
-  return { elements, running, turnMessageId };
+  // Opening a conversation reads once: the route names the running background jobs on every read, also while the
+  // conversation rests, so a job that does not wake the agent shows its line at once instead of after the next signal.
+  // A hidden tab reads when it shows again. A read already out for this conversation (a turn that runs on opening)
+  // counts as this read.
+  useEffect(() => {
+    if (!enabled || !Number.isFinite(conversationId) || conversationId <= 0) {
+      openedConversationIdRef.current = null;
+      return;
+    }
+    if (openedConversationIdRef.current === conversationId) return;
+    const readOnOpening = () => {
+      openedConversationIdRef.current = conversationId;
+      if (inFlightRef.current && inFlightConversationIdRef.current === conversationId) return;
+      requestActivity(true);
+    };
+    if (typeof document === "undefined" || !document.hidden) {
+      readOnOpening();
+      return;
+    }
+    const onVisibilityChange = () => {
+      if (!document.hidden && openedConversationIdRef.current !== conversationId) readOnOpening();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [conversationId, enabled, requestActivity]);
+
+  const refresh = useCallback(() => requestActivity(true), [requestActivity]);
+
+  return { elements, running, turnMessageId, runningBackgroundJobs, refresh };
 };

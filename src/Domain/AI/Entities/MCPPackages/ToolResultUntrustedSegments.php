@@ -90,18 +90,25 @@ class ToolResultUntrustedSegments
 
     /**
      * The marked passages of a text, without their marks, in order — both the multi-line form of {@see wrap()} and the
-     * one-line form of {@see wrapSingleLine()}.
+     * one-line form of {@see wrapSingleLine()}. An opening mark without its closing mark (a text cut to its length
+     * limit inside a passage) is marked up to the end of the text: skipping it let unscreened third-party text through.
      *
      * @return string[]
      */
     public static function findSegmentsInText(string $text): array
     {
-        if (preg_match_all('/<untrusted-content source="[^"]*">(?:\n(.*?)\n|(?!\n)(.*?))<\/untrusted-content>/su', $text, $matches, PREG_SET_ORDER) < 1) {
-            return [];
-        }
         $segments = [];
-        foreach ($matches as $match) {
-            $segments[] = ($match[1] ?? '') !== '' ? $match[1] : ($match[2] ?? '');
+        $endOfLastSegment = 0;
+        if (preg_match_all('/<untrusted-content source="[^"]*">(?:\n(.*?)\n|(?!\n)(.*?))<\/untrusted-content>/su', $text, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) > 0) {
+            foreach ($matches as $match) {
+                $segments[] = ($match[1][0] ?? '') !== '' ? $match[1][0] : ($match[2][0] ?? '');
+                $endOfLastSegment = $match[0][1] + strlen($match[0][0]);
+            }
+        }
+        if (preg_match('/<untrusted-content source="[^"]*">\n?(.*)\z/su', substr($text, $endOfLastSegment), $unclosedMatch) === 1
+            && trim($unclosedMatch[1]) !== ''
+        ) {
+            $segments[] = $unclosedMatch[1];
         }
         return $segments;
     }

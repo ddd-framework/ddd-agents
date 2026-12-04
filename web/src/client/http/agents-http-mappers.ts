@@ -1,6 +1,8 @@
 import {
   AGENTS_CLIENT_CONTEXT_LIMITS,
   AgentsClientError,
+  CONVERSATION_BACKGROUND_JOB_LIVE_STATUSES,
+  CONVERSATION_BACKGROUND_JOB_STATES,
   type AgentsClientContext,
   type AgentsClientErrorKind,
   type AgentsConversation,
@@ -8,6 +10,8 @@ import {
   type BoundConversationSubject,
   type ConversationActivity,
   type ConversationActivityElement,
+  type ConversationBackgroundJob,
+  type ConversationBackgroundJobStop,
   type ConversationMessageAuthorType,
   type ConversationMessageRole,
   type ConversationMessageSearchHit,
@@ -22,6 +26,8 @@ import {
 } from "../../contract/conversation";
 import type {
   WireActivityLine,
+  WireBackgroundJob,
+  WireBackgroundJobStopResponse,
   WireBoundConversationSubject,
   WireClientContext,
   WireClientContextRouteParameter,
@@ -208,12 +214,45 @@ const mapWireActivityLine = (wireLine: WireActivityLine): ConversationActivityEl
   line: readStringOrNull(wireLine.line),
 });
 
+/** A background job of the activity answer (`AgentBackgroundJob`); a job without an id is no job. */
+export const mapWireBackgroundJob = (wireJob: WireBackgroundJob): ConversationBackgroundJob | null => {
+  const id = readNumberOrNull(wireJob.id);
+  if (id === null) return null;
+  return {
+    id,
+    kind: readStringOrNull(wireJob.kind),
+    label: readStringOrNull(wireJob.label) ?? "",
+    state: readVocabularyValue(CONVERSATION_BACKGROUND_JOB_STATES, wireJob.state),
+    liveStatus: readVocabularyValue(CONVERSATION_BACKGROUND_JOB_LIVE_STATUSES, wireJob.liveStatus),
+    liveNote: readStringOrNull(wireJob.liveNote),
+    startedAt: readStringOrNull(wireJob.startedAt),
+    deadlineAt: readStringOrNull(wireJob.deadlineAt),
+    dueAt: readStringOrNull(wireJob.dueAt),
+  };
+};
+
+/** The background jobs of an activity answer (`runningBackgroundJobs`); an answer without the field has none. */
+export const mapWireRunningBackgroundJobs = (wireJobs: WireSet<WireBackgroundJob> | null | undefined): ConversationBackgroundJob[] =>
+  readWireSetElements(wireJobs)
+    .map(mapWireBackgroundJob)
+    .filter((backgroundJob): backgroundJob is ConversationBackgroundJob => backgroundJob !== null);
+
 /** The activity of a turn (`AIConversationActivityGetResponseDto`). */
 export const mapWireConversationActivity = (wireActivity: WireConversationActivityResponse): ConversationActivity => ({
   turnMessageId: readNumberOrNull(wireActivity.turnMessageId),
   turnRunning: wireActivity.turnRunning === true,
   elements: readWireSetElements(wireActivity.elements).map(mapWireActivityLine),
+  runningBackgroundJobs: mapWireRunningBackgroundJobs(wireActivity.runningBackgroundJobs),
 });
+
+/** The answer of the owner's stop of one background job (`AIConversationBackgroundJobStopPostResponseDto`). */
+export const mapWireBackgroundJobStop = (response: WireBackgroundJobStopResponse | null | undefined): ConversationBackgroundJobStop => {
+  const wireStop: WireBackgroundJobStopResponse = response !== null && typeof response === "object" ? response : {};
+  return {
+    isStopped: wireStop.isStopped === true,
+    state: readVocabularyValue(CONVERSATION_BACKGROUND_JOB_STATES, wireStop.state),
+  };
+};
 
 /** A `SemanticSearchHit`. */
 export const mapWireSearchHit = (wireHit: WireSemanticSearchHit): ConversationMessageSearchHit => ({

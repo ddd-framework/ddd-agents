@@ -35,9 +35,29 @@ class AgentOfferedToolsInputs extends ValueObject
     public bool $hasTaskPlan = false;
 
     /**
+     * The conversation unlocked the background-work follow-ups ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK}:
+     * the root has or had a background job, or the host offers the follow-ups from the start; never a delegation child):
+     * `check_delegations` and `stop_background_job` are offered from then on (with {@see $offersBackgroundWorkTools}),
+     * also without a `delegate` row and without the delegation tools.
+     */
+    public bool $hasBackgroundJobHistory = false;
+
+    /** The background-work tools may be offered (`AgentModelInputOptions::$offersBackgroundWorkTools`); false = no `wake_me`, no `stop_background_job`, no status report for jobs alone. */
+    public bool $offersBackgroundWorkTools = true;
+
+    /**
+     * `wake_me` is offered: a root conversation (never a sub-agent), a scheduled run included, with
+     * {@see $offersBackgroundWorkTools} — from the first call on, at a fixed place after `wait_for_sub_agents`.
+     */
+    public bool $offersWakeMe = false;
+
+    /**
      * `wait_for_sub_agents` is offered although the conversation offers the delegation follow-ups only on such turns: a root
-     * conversation, a turn opened by sub-agent notifications only, and a sub-agent with an unfinished run at the loop's
-     * start. With {@see $hasDelegateCall} and the conditional meta tools offered from the start it is offered anyway.
+     * conversation, a turn opened by the ends of background work only (sub-agent runs, background jobs), and work whose
+     * end wakes the conversation unfinished at the loop's start or after a step that started such work. With
+     * {@see $hasDelegateCall} (or {@see $hasBackgroundJobHistory}) and the follow-ups offered from the start it is offered
+     * anyway. Offered with the delegation tools, or with the background-work tools once the root has a background job
+     * (also without a `delegate` row).
      */
     public bool $offersWaitForSubAgents = false;
 

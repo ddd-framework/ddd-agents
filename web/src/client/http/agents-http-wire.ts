@@ -222,11 +222,31 @@ export interface WireAccountRealtimeMessagesResponse {
   realtimeListenerCredential?: { transportName: string; credential: string; listenPath?: string | null; expiresAt?: string | null } | null;
 }
 
+/** `AgentBackgroundJob` as the activity answer carries it (without reference, workspace, outcome and call id). */
+export interface WireBackgroundJob {
+  id?: number | null;
+  kind?: string | null;
+  label?: string | null;
+  state?: string | null;
+  liveStatus?: string | null;
+  liveNote?: string | null;
+  startedAt?: string | null;
+  deadlineAt?: string | null;
+  dueAt?: string | null;
+}
+
 /** `AIConversationActivityGetResponseDto`. */
 export interface WireConversationActivityResponse {
   turnMessageId?: number | null;
   turnRunning?: boolean | null;
   elements?: WireSet<WireActivityLine> | null;
+  runningBackgroundJobs?: WireSet<WireBackgroundJob> | null;
+}
+
+/** `AIConversationBackgroundJobStopPostResponseDto`. */
+export interface WireBackgroundJobStopResponse {
+  isStopped?: boolean | null;
+  state?: string | null;
 }
 
 /** `AIConversationSearchGetResponseDto`. */

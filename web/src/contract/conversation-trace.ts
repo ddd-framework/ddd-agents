@@ -490,6 +490,33 @@ export interface ConversationTraceMessage {
   foldSignalMessageId?: number | null;
 }
 
+/**
+ * The background job a tool call started (`AgentTraceBackgroundJob`), at the step of that call: its state, deadline
+ * and checks. Its end is the signal step of its notification.
+ */
+export interface ConversationTraceBackgroundJob {
+  /** The job's number (`#12`). */
+  id: number;
+  /** The provider's key (`sandbox.exec`, `timer`, …). */
+  kind: string | null;
+  label: string;
+  /** `RUNNING`, `SUCCEEDED`, `FAILED`, `TIMED_OUT`, `CANCELLED` or `LOST`, as the server stores it. */
+  state: string | null;
+  /** The last reading while it runs: `RUNNING` or `WAITING_FOR_HOST`. */
+  liveStatus: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  deadlineAt: string | null;
+  /** The known end of a wake-up. */
+  dueAt: string | null;
+  /** The checks made so far. */
+  checkCount: number;
+  lastCheckedAt: string | null;
+  /** How its end was reported (`NOTIFICATION`, `OWNER_STOP`, `TURN_STOP`, …); null while unreported. */
+  reportKind: string | null;
+  reportedAt: string | null;
+}
+
 /** One step of a turn. */
 export interface ConversationTraceStep {
   /** A key that is stable within the turn: the server's step id, else the row's message id, its kind and its position. */
@@ -514,6 +541,10 @@ export interface ConversationTraceStep {
   backgroundOperationName?: string | null;
   /** That step: the stable id of the job, `<operation>:<tool name>` or the operation. */
   backgroundJobKey?: string | null;
+  /** A tool call that started a background job (a command still running after the detach window, a wake-up): that job. */
+  backgroundJob?: ConversationTraceBackgroundJob | null;
+  /** The platform-written result row of a detached call: the job whose result it carries (no call of the model). */
+  resultOfBackgroundJobId?: number | null;
   startedAt: string | null;
   durationMs: number | null;
   /** The narrated activity line, as the owner read it; null when none was narrated. */

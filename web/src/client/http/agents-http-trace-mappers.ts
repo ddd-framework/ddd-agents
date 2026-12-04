@@ -1,4 +1,5 @@
 import type {
+  ConversationTraceBackgroundJob,
   ConversationContextComposition,
   ConversationContextSegment,
   ConversationFileChange,
@@ -58,6 +59,7 @@ import type {
   WireTraceRecordChanges,
   WireTraceSkillLoad,
   WireTraceSkillLoadEntry,
+  WireTraceBackgroundJob,
   WireTraceStep,
   WireTraceSubAgent,
   WireTraceSubAgentRun,
@@ -501,6 +503,28 @@ const mapWireTraceRecordChanges = (
   };
 };
 
+/** The background job a tool call started (`AgentTraceBackgroundJob`); null without one or without an id. */
+export const mapWireTraceBackgroundJob = (wireJob: WireTraceBackgroundJob | null | undefined): ConversationTraceBackgroundJob | null => {
+  if (!isWireObject(wireJob)) return null;
+  const id = readNumberOrNull(wireJob.id);
+  if (id === null) return null;
+  return {
+    id,
+    kind: readStringOrNull(wireJob.kind),
+    label: readStringOrNull(wireJob.label) ?? "",
+    state: readStringOrNull(wireJob.state),
+    liveStatus: readStringOrNull(wireJob.liveStatus),
+    startedAt: readStringOrNull(wireJob.startedAt),
+    endedAt: readStringOrNull(wireJob.endedAt),
+    deadlineAt: readStringOrNull(wireJob.deadlineAt),
+    dueAt: readStringOrNull(wireJob.dueAt),
+    checkCount: readNumberOrNull(wireJob.checkCount) ?? 0,
+    lastCheckedAt: readStringOrNull(wireJob.lastCheckedAt),
+    reportKind: readStringOrNull(wireJob.reportKind),
+    reportedAt: readStringOrNull(wireJob.reportedAt),
+  };
+};
+
 /**
  * An `AgentTraceStep` as the contract's step. A step of a kind the binding does not know is mapped to null and left
  * out of its turn. `position` is the step's place in its turn (part of its key when the server sends no step id).
@@ -529,6 +553,8 @@ export const mapWireTraceStep = (wireStep: WireTraceStep, position: number): Con
       wireStep.refusalReason == null ? null : (readVocabularyValue(REFUSAL_REASONS, wireStep.refusalReason) ?? "other"),
     backgroundOperationName: readStringOrNull(wireStep.backgroundOperationName),
     backgroundJobKey: readStringOrNull(wireStep.backgroundJobKey),
+    backgroundJob: mapWireTraceBackgroundJob(wireStep.backgroundJob),
+    resultOfBackgroundJobId: readNumberOrNull(wireStep.resultOfBackgroundJobId),
     startedAt: readStringOrNull(wireStep.startedAt),
     durationMs: readNumberOrNull(wireStep.durationMs),
     line: readStringOrNull(wireStep.line),

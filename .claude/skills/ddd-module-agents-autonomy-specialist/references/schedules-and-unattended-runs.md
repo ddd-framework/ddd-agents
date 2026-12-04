@@ -82,7 +82,7 @@ line, every minute to every five minutes (the entry skill's host duties). A host
 
 | Check, in order | Outcome |
 |---|---|
-| the newest run of the schedule is still in progress | recurring: the occurrence is refunded, the anchor stays on the next slot (no re-arm); one-time: left as it is; `OCCURRENCE_SKIP_REASON_PREVIOUS_RUN_IN_PROGRESS` |
+| the newest run of the schedule is still in progress (a turn, a handover, or work whose end wakes it: an unreported background job, a sub-agent run) | recurring: the occurrence is refunded, the anchor stays on the next slot (no re-arm); one-time: left as it is; `OCCURRENCE_SKIP_REASON_PREVIOUS_RUN_IN_PROGRESS` |
 | the agent space is gone (or a schedule without one is not allowed: `AgentSpacesService::isScheduleWithoutAgentSpaceAllowed()`, default allowed — see the agent-space reference of the entry skill `ddd-module-agents-specialist`) | the schedule is closed CANCELLED with `AGENT_SPACE_ENDED`; `OCCURRENCE_SKIP_REASON_AGENT_SPACE_MISSING` |
 | eligibility, read fresh, refuses `scheduleFire` | recurring: the occurrence is refunded; `OCCURRENCE_SKIP_REASON_AGENT_SPACE_NOT_ELIGIBLE` |
 | the budget pot is exhausted | one notice per month to the owner; one-time: EXPIRED, recurring: refunded; `OCCURRENCE_SKIP_REASON_BUDGET_POT_EXHAUSTED` |
@@ -223,10 +223,33 @@ as the run's account, the run settings of the schedule (the per-run cost cap fol
   holds for a CHAT run when the turn settled, for an EMAIL run once `reportDeliveredAt` is set (owner reports
   reference). A closed run accepts no further owner input.
 
+### Background work in a run
+
+A run may start background jobs (a command that moves to the background, a tool run as a job) and set wake-ups
+(`wake_me`), like an owner's conversation; its sub-agents keep the rules of a sub-agent. The run waits for them:
+
+- **Admission.** `AgentBackgroundJobsService::decideAdmission()` admits a run's jobs up to
+  `AI.backgroundJobs.scheduledRun.maxJobsPerRun` (default 20, every job of the run's tree counted, reported ones
+  included; then `REFUSAL_REASON_SCHEDULE_RUN`: "Not run in the background: this scheduled run has started 20
+  background jobs already. …"). The cap ends a chain "a job ends, the strand starts the next" that no owner stops.
+- **Not done while work runs.** A run resting IDLE between its turns while a job or a sub-agent still wakes it is in
+  progress: the next occurrence is skipped (`PREVIOUS_RUN_IN_PROGRESS`), the completed firing is booked only by the
+  turn after the last end (`AIConversationTurnEndFollowUpsService`, trace `schedule.runTerminalDeferred.backgroundWorkRuns`),
+  the purpose close holds, `send_owner_report` is refused and the late-delivery pass leaves the run (owner-reports
+  reference). One shared question decides all of it: `AgentWakingWorkService::hasUnfinishedWorkThatWakes()`.
+- **Limits.** A job ends at its deadline (at most `AI.backgroundJobs.maxRunSeconds`), a wake-up fires at most
+  `maxRunSeconds` ahead; at most 3 open wake-ups and 10 since the seed; the cost cap of the turn
+  (`perRunCostCapUsd` folded into `RunSettings::$maxTurnCostUsd`) covers the whole run, because a job's end starts no
+  turn; the step budget counts per strand. The budget pot is read only when a schedule fires; the AI budget on every
+  model call.
+- **Close.** The state sweep that cancels a schedule for an ended scope stops the jobs of its runs (one stamp
+  `REPORT_KIND_RUN_CANCEL` per job). A pause, an archive or a revoke by the owner leaves a running run as before: its
+  later steps are NOT_COVERED (mandates reference); the owner stops it with the turn stop.
+
 ## After the run
 
 The loop calls `AIConversationSchedulesService::recordRunTerminalOfConversation()` at the run's end (no-op without
-`scheduleId`):
+`scheduleId`; a success only once no work whose end wakes the run still runs, see "Background work in a run"):
 
 - `recordRunTerminal()` — success resets `failureStreak`, failure counts it and stamps `lastFailedAt`; the backoff skips
   2^streak − 1 occurrences, capped.

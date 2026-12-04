@@ -6,6 +6,7 @@ import type {
   ChangedMessagesRequest,
   ConversationActivity,
   ConversationAttachmentReference,
+  ConversationBackgroundJobStop,
   ConversationChangeSignal,
   ConversationListQueryOptions,
   ConversationMessageSearchHit,
@@ -175,6 +176,14 @@ export interface AgentsConversationClient {
    * The answer says whether a turn was stopped (false: none ran). Optional: without it the chat offers no stop.
    */
   stopTurn?: (conversationId: number) => Promise<ConversationTurnStop>;
+
+  /**
+   * Stops one background job of the conversation (`POST …/{id}/backgroundJobs/{backgroundJobId}/stop`): the job ends
+   * CANCELLED and the agent reads "stopped by the owner" in its next turn (the stop does not wake it). The answer says
+   * whether this call stopped it (false: it had ended before). Optional: without it the job lines offer no Stop; the
+   * turn's Stop stays the stop of everything.
+   */
+  stopBackgroundJob?: (conversationId: number, backgroundJobId: number) => Promise<ConversationBackgroundJobStop>;
 
   /**
    * What the agent did, turn by turn (`GET …/{id}/trace`): the newest turns without options, a window of turns, or the

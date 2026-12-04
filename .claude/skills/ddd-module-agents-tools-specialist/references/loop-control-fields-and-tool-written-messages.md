@@ -44,6 +44,15 @@ and the task plan by the loop skill (`ddd-module-agents-loop-specialist`). The l
 COMPLETED call only (`AgentCompletedToolCallFollowUpsService::runFollowUpsOfCompletedToolCall()`): step floor first,
 then background work, then the requested sub-agents.
 
+**A call that ran as a background job** (`MCPToolRunsAsBackgroundJob`, detached after the step's window) carries its
+control fields on its result row, not on the turn's row: the turn's row holds only the detached answer and counts as
+no completed work call (`ToolCall::isDetachedToBackgroundJob()`). After the job's notification the platform writes the
+result row (`toolCallId` `bgjob-<job>`, `ToolCall::$isBackgroundJobResult`) at a step head and runs the work after a
+call on it once (`AgentToolCallBackgroundJobsService::appendResultRowsOfReadJobEnds()` →
+`AgentCompletedToolCallFollowUpsService::runAfterStepWorkOfToolCall()`): a step floor, background work or sub-agents a
+background tool asks for start then, in the turn the notification opened. A call whose outcome arrived inside the
+window keeps everything in its own row, as in the turn.
+
 `preservedFacts` is not a DTO field: the executor fills it on the response from `AgentToolResultFactsService` (default:
 none; a host's same-path subclass extracts the numbers it wants to keep), it is stored with the result and stripped
 from the wire. A tool that wants a derived number kept exposes it as a DTO property.

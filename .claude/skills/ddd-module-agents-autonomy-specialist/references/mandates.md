@@ -193,7 +193,10 @@ Lifecycle, all in `AgentScheduleApprovalsService`:
   `AIConversationSchedulesService::transitionStatus()` or `transitionStatusForAutomationState()`, the archive of
   `deleteScheduleFollowingArchivePolicy()` included) calls `endOrderOfClosedSchedule()`: the order in force and its
   permissions end as EXPIRED, a waiting draft is removed. A step of a run still in progress under a closed schedule is
-  NOT_COVERED (also for an order a closing before this rule left ACTIVE).
+  NOT_COVERED (also for an order a closing before this rule left ACTIVE). In progress: a turn, a handover, or work
+  whose end wakes the run (a background job, a sub-agent; `isRunOfStepStillInProgress()`), so a step of the strand a
+  job's end opens after the close is NOT_COVERED too, not NOT_APPLICABLE. That strand is still the turn of the run's
+  seed (an end writes a signal row, no owner row): the order's permission rows decide its steps.
 - **Delete.** A schedule with approval evidence (`hasApprovalEvidence()`: any of its rows left PROPOSED) is archived,
   never removed; a draft without evidence goes with its schedule.
 

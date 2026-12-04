@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Messages;
 
 use DDD\Domain\AI\Entities\Conversations\Metrics\AIConversationMetrics;
+use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalBackgroundWorkEndRole;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSource;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSourceDefaultAnswers;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSources;
@@ -107,6 +108,14 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
     case SUB_AGENT_RUN_ENDED_REPLAY = 'SUB_AGENT_RUN_ENDED_REPLAY';
     /** The replay of a {@see SUB_AGENT_RUN_ENDED_WITHOUT_RESUME} row: neutral in the opener check, like its original. */
     case SUB_AGENT_RUN_ENDED_WITHOUT_RESUME_REPLAY = 'SUB_AGENT_RUN_ENDED_WITHOUT_RESUME_REPLAY';
+    /** A background job of the root ended; the root is resumed to read the notification. */
+    case BACKGROUND_JOB_ENDED = 'BACKGROUND_JOB_ENDED';
+    /** A background job of the root ended whose end does not wake it (or the owner stopped it): the notification waits for the next turn. */
+    case BACKGROUND_JOB_ENDED_WITHOUT_RESUME = 'BACKGROUND_JOB_ENDED_WITHOUT_RESUME';
+    /** The loop's replay of a {@see BACKGROUND_JOB_ENDED} row that landed while a model call ran. */
+    case BACKGROUND_JOB_ENDED_REPLAY = 'BACKGROUND_JOB_ENDED_REPLAY';
+    /** The replay of a {@see BACKGROUND_JOB_ENDED_WITHOUT_RESUME} row. */
+    case BACKGROUND_JOB_ENDED_WITHOUT_RESUME_REPLAY = 'BACKGROUND_JOB_ENDED_WITHOUT_RESUME_REPLAY';
 
     // --- the replay of a stored source ---
 
@@ -122,6 +131,8 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
         return match ($storedSignalSource) {
             self::SUB_AGENT_RUN_ENDED->value => self::SUB_AGENT_RUN_ENDED_REPLAY->value,
             self::SUB_AGENT_RUN_ENDED_WITHOUT_RESUME->value => self::SUB_AGENT_RUN_ENDED_WITHOUT_RESUME_REPLAY->value,
+            self::BACKGROUND_JOB_ENDED->value => self::BACKGROUND_JOB_ENDED_REPLAY->value,
+            self::BACKGROUND_JOB_ENDED_WITHOUT_RESUME->value => self::BACKGROUND_JOB_ENDED_WITHOUT_RESUME_REPLAY->value,
             default => self::MID_TURN_SIGNAL_REPLAY->value,
         };
     }
@@ -138,13 +149,15 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
             self::SUPERVISOR_STEERING, self::SUPERVISOR_CORRECTION => ConversationSignalSpeaker::SUPERVISOR,
             self::LOOP_NUDGE, self::MID_TURN_OWNER_INBOUND, self::KICKOFF_OWNER_INBOUND, self::MID_TURN_SIGNAL_REPLAY,
             self::SUB_AGENT_RUN_ENDED_REPLAY, self::SUB_AGENT_RUN_ENDED_WITHOUT_RESUME_REPLAY,
+            self::BACKGROUND_JOB_ENDED_REPLAY, self::BACKGROUND_JOB_ENDED_WITHOUT_RESUME_REPLAY,
             self::TASK_PLAN_OPEN_BOUNCE, self::TASK_PLAN_OPEN_BOUNCE_DECISION, self::TURN_OBLIGATION_BOUNCE, self::PLAN_BOOKKEEPING,
             self::OWNER_QUESTION_PICK, self::CONTINUE_AFTER_PAUSE, self::BUDGET_CLOSING, self::OWNER_REPORT_FORCED_CALL,
             self::REPEATED_TEXT_SUPPRESSED, self::WIDGET_TREE_FINDINGS => ConversationSignalSpeaker::LOOP,
             self::INJECTION_REMOVED, self::MEMORY_CONFLICT, self::MEMORY_CLARIFY,
             self::PURPOSE_CONSEQUENCE, self::FRONTEND_WIDGET_INVALID, self::FRONTEND_WIDGET_RENDER_REPORT, self::DASHBOARD_WIDGET_CONTEXT,
             self::PURPOSE_KICKOFF, self::OWNER_WIDGET_EDIT_APPLIED, self::LEGACY_OWNER_CARD_EDIT_APPLIED,
-            self::PLATFORM_WIDGET_EMITTED, self::CONNECTION_APPROVAL, self::STEP_CONFIRMATION, self::TURN_STOPPED_BY_OWNER => ConversationSignalSpeaker::PLATFORM,
+            self::PLATFORM_WIDGET_EMITTED, self::CONNECTION_APPROVAL, self::STEP_CONFIRMATION, self::TURN_STOPPED_BY_OWNER,
+            self::BACKGROUND_JOB_ENDED, self::BACKGROUND_JOB_ENDED_WITHOUT_RESUME => ConversationSignalSpeaker::PLATFORM,
         };
     }
 
@@ -170,6 +183,8 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
             self::SUB_AGENT_RUN_ENDED,
             self::SUB_AGENT_RUN_ENDED_WITHOUT_RESUME,
             self::ORCHESTRATOR_MESSAGE,
+            self::BACKGROUND_JOB_ENDED,
+            self::BACKGROUND_JOB_ENDED_WITHOUT_RESUME,
         ], true);
     }
 
@@ -201,7 +216,24 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
             self::BACKGROUND_WORK_FINISHED,
             self::SUB_AGENT_RUN_ENDED,
             self::SUB_AGENT_RUN_ENDED_WITHOUT_RESUME,
+            self::BACKGROUND_JOB_ENDED,
+            self::BACKGROUND_JOB_ENDED_WITHOUT_RESUME,
         ], true);
+    }
+
+    /**
+     * The ends of background work: a sub-agent's run end and a background job's end (each resuming or not) and the
+     * loop's replays of both. Every other core source ends no background work.
+     */
+    public function getBackgroundWorkEndRole(): ?ConversationSignalBackgroundWorkEndRole
+    {
+        return match ($this) {
+            self::SUB_AGENT_RUN_ENDED, self::BACKGROUND_JOB_ENDED => ConversationSignalBackgroundWorkEndRole::RESUMES,
+            self::SUB_AGENT_RUN_ENDED_WITHOUT_RESUME, self::BACKGROUND_JOB_ENDED_WITHOUT_RESUME => ConversationSignalBackgroundWorkEndRole::WITHOUT_RESUME,
+            self::SUB_AGENT_RUN_ENDED_REPLAY, self::BACKGROUND_JOB_ENDED_REPLAY => ConversationSignalBackgroundWorkEndRole::RESUMES_REPLAY,
+            self::SUB_AGENT_RUN_ENDED_WITHOUT_RESUME_REPLAY, self::BACKGROUND_JOB_ENDED_WITHOUT_RESUME_REPLAY => ConversationSignalBackgroundWorkEndRole::WITHOUT_RESUME_REPLAY,
+            default => null,
+        };
     }
 
     /**

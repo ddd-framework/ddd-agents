@@ -45,6 +45,11 @@ previous run's outcome line and continues from it.
   system converts — never do timezone math yourself). A stated clock time ALWAYS goes into `runAtLocalTime`; pass
   exactly ONE of the two. Fires once, then closes. A timed call to the owner is a one-time task whose text says to
   call, with `reportChannel: "CHAT"` (the call itself is the delivery).
+- **A look again in a few minutes, inside THIS conversation → `wake_me`, never a task**: "check in a minute whether
+  the workers run again", "look after the import in five minutes" is a pause of your own work here: set a wake-up
+  (seconds, a note what you will check), then do the check yourself when it rings and answer in this chat. A task runs
+  unattended in a run of its own, waits for the owner's approval and reports elsewhere. A clock time, a later day or a
+  wish for a report later stays `scheduleOneTimeTask`.
 - **Repeatedly → `createRecurringTaskSchedule`**: a cron whose digits are LOCAL time of day (`"0 7 * * 1"` = Mondays
   07:00 local time; the schedule carries its own zone — never convert). Pass `timezoneIdentifier` only when the user
   names another zone. The firings per day are capped per account (the tool names the cap when a cron exceeds it; for

@@ -204,7 +204,7 @@ class AgentStallRecoveryService extends Service
         // "call your loaded tools" below, which made a weak model re-run a sub-agent's tool. The data is here.
         // A turn sub-agent notifications opened — the results are in those notifications. Answer, continue
         // the work, or (offered while other sub-agents still run) end the turn without a message.
-        if ($conversation->messages->buildCurrentTurn()->isOpenedBySubAgentNotificationsOnly()) {
+        if ($conversation->messages->buildCurrentTurn()->isOpenedByBackgroundWorkEndsOnly()) {
             return 'Sub-agent notifications started this turn and their results are in the notifications above — you '
                 . 'produced no usable output. Answer the owner from those results, or continue the work they unblock (never '
                 . 're-run a tool a sub-agent already ran)'
@@ -462,7 +462,7 @@ class AgentStallRecoveryService extends Service
         // or wait), once per owner turn. Mode `on` acts on it; `shadow` records it and the ladder runs as
         // today. Every non-verdict = today's ladder step. A turn sub-agent notifications
         // opened counts like the legacy DELEGATIONS_SETTLED turn.
-        $isFoldStall = $conversation->messages->buildCurrentTurn()->readsSubAgentResults();
+        $isFoldStall = $conversation->messages->buildCurrentTurn()->readsBackgroundWorkResults();
         $stallShape = (string)$stallClassification->getStallShape();
         // the answer misses only the dictated block: its own nudge, never the decision or a forced tool call
         $isDictatedBlockMissingStall = $stallShape === AgentStallRecoveryDecision::SHAPE_DICTATED_BLOCK_MISSING;

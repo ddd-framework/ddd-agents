@@ -69,11 +69,13 @@ host provides the rest and registers the cron lines of the scheduled commands: [
    `AgentAccountRightsService::isAccountReaderOfAllAgentRows()` in a same-path subclass
    ([agent-space.md](agent-space.md), section "Read rights").
 9. **The chat controller.** A host controller extends `DDD\Presentation\Base\Controller\HttpController` and uses `DDD\Presentation\Api\Agents\Conversations\Controller\AgentConversationReadsTrait`,
-   `AgentConversationWritesTrait` and `AgentConversationStartTrait` (optionally `AgentSelectableModelsTrait`). It
+   `AgentConversationWritesTrait`, `AgentConversationStartTrait` and `AgentConversationBackgroundJobsTrait` (the owner's
+   stop of one background job; without it the job lines of the chat show no Stop), optionally `AgentSelectableModelsTrait`. It
    declares the start route itself, opens a usage envelope around it and passes the agent space, or null for a start
    at account level. Template: the minimal template of the skill and `ReferenceConversationsController`. Hooks and
    their defaults: [override-points.md](override-points.md).
-10. **Messenger.** Six transports, the routing and two middlewares: [transports-and-workers.md](transports-and-workers.md).
+10. **Messenger.** Eight transports (among them `ai_background_jobs` with its delay queues and `ai_tool_call_jobs` with
+    one retry), the routing and two middlewares: [transports-and-workers.md](transports-and-workers.md).
 11. **The cron list and the host commands.** Without the cron lines of the package's scheduled commands and the host's
     sweep, owed-work and reaper commands nothing fires schedules, recovers a lost turn, reaps a dead worker, finalizes
     a conversation or purges the event tables: [host-duties.md](host-duties.md), `templates/crons.sh`.
@@ -87,7 +89,8 @@ host provides the rest and registers the cron lines of the scheduled commands: [
     from a model hits a missing table ([tables-and-persisted-names.md](tables-and-persisted-names.md)).
 14. **The schema.** `app:entity:show-sql` prints the DDL (the reference kernel's `bin/print-schema-sql.php` prints it
     with the committed table names). A foreign key may name a table created further down: apply with the foreign key
-    checks off. There is no command that creates the schema.
+    checks off. There is no command that creates the schema. The tables `AgentBackgroundJobs` and
+    `AgentBackgroundToolCalls` must exist before the code runs: the activity read and the trace read them without a guard.
 15. **An HTTP MCP route (optional).** A controller that extends `DDD\Presentation\Mcp\MCPController` exposes tool packages to an outside
     MCP client. `tools/call` refuses a call without an authenticated account, but `initialize` and `tools/list` have no
     check of their own: the host's firewall must cover the route, otherwise the tool catalogue is public. The tools
@@ -101,7 +104,7 @@ curl -X POST 127.0.0.1:8088/api/conversations/start -H 'Content-Type: applicatio
   -d '{"aiConversationMessage": {"message": "Note: order coffee beans on Friday"}}'
 ```
 
-The reference kernel defines the six transports with `sync://` and routes no message, so the turn runs inside the
+The reference kernel defines the eight transports with `sync://` and routes no message, so the turn runs inside the
 request, and its model answers come from a recording (`ReferenceScriptedModelTransport`), so no provider is called. It
 needs a database with the schema and the demo account (`bin/seed-demo-owner.sql`).
 

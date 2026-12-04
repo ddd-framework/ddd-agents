@@ -13,7 +13,7 @@ use Symfony\Component\Yaml\Yaml;
 
 /**
  * The voice transports in the two files a host copies, the Messenger template of the developer skill and
- * `examples/workers.yaml`: as shipped both hold the six agent transports only; with the commented voice lines
+ * `examples/workers.yaml`: as shipped both hold the agent transports only; with the commented voice lines
  * uncommented the Messenger template holds exactly {@see AgentVoiceMessengerTransports::ALL} beside them and routes
  * exactly {@see AgentVoiceMessengerTransports::ROUTING_BY_MESSAGE_CLASS}, and the worker list has one consumer per voice
  * transport without an unknown key.
@@ -46,12 +46,12 @@ class VoiceTransportsInTheHostTemplatesTest extends UnitTestCase
         parent::tearDown();
     }
 
-    public function testTheMessengerTemplateAsShippedHoldsTheSixAgentTransportsOnly(): void
+    public function testTheMessengerTemplateAsShippedHoldsTheAgentTransportsOnly(): void
     {
         $messengerConfiguration = Yaml::parse((string)file_get_contents(static::MESSENGER_TEMPLATE))['framework']['messenger'];
 
         static::assertSame(static::sortedList(AgentMessengerTransports::ALL), static::sortedList(array_keys($messengerConfiguration['transports'])));
-        static::assertCount(6, $messengerConfiguration['transports']);
+        static::assertCount(count(AgentMessengerTransports::ALL), $messengerConfiguration['transports']);
         static::assertSame(static::sortedMap(AgentMessengerTransports::ROUTING_BY_MESSAGE_CLASS), static::sortedMap($messengerConfiguration['routing']));
     }
 

@@ -7,8 +7,10 @@ namespace DDD\Domain\AI\Entities\Conversations\Agent\Tools;
 /**
  * The follow-up tools of an opening meta tool: tools that only make sense once the conversation has used the opening
  * tool. `delegate` opens the delegation group (`check_delegations`, `message_sub_agent`, `wait_for_sub_agents`),
- * `update_task_plan` (or a plan the purpose seeded) opens the task-plan group (`set_task_status`, `get_task_plans`).
- * The opening tool is always offered; a group's follow-ups join the offer once the conversation unlocked the group
+ * `update_task_plan` (or a plan the purpose seeded) opens the task-plan group (`set_task_status`, `get_task_plans`),
+ * the root's first background job opens the background-work group (`check_delegations`, `stop_background_job`) — a
+ * group without an opening tool: a job is started by a provider's tool or `wake_me`, never by one meta tool. A tool of
+ * two groups (`check_delegations`) is offered once either group is open. The opening tool is always offered; a group's follow-ups join the offer once the conversation unlocked the group
  * ({@see \DDD\Domain\AI\Entities\Conversations\AIConversation::unlocksMetaToolFollowUps()}) and stay for the rest of the
  * conversation, also after a compaction or a cold start. Under append-only loading they join through the history
  * (an `additional_tools` item, or the "Tools added now" text block under the `call_tool` delivery,
@@ -25,7 +27,10 @@ class AgentMetaToolFollowUps
     /** The group `update_task_plan` (or a seeded plan) opens. */
     public const string GROUP_TASK_PLAN = 'taskPlan';
 
-    /** @var array<string, string> The opening meta tool of each group. */
+    /** The group the root's first background job opens ({@see \DDD\Domain\AI\Entities\Conversations\AIConversation::hasBackgroundJobHistory()}). */
+    public const string GROUP_BACKGROUND_WORK = 'backgroundWork';
+
+    /** @var array<string, string> The opening meta tool of each group that has one (the background-work group has none). */
     public const array OPENING_TOOL_NAME_BY_GROUP = [
         self::GROUP_DELEGATION => DelegateTool::NAME,
         self::GROUP_TASK_PLAN => UpdateTaskPlanTool::NAME,
@@ -35,6 +40,7 @@ class AgentMetaToolFollowUps
     public const array FOLLOW_UP_TOOL_NAMES_BY_GROUP = [
         self::GROUP_DELEGATION => [CheckDelegationsTool::NAME, MessageSubAgentTool::NAME, WaitForSubAgentsTool::NAME],
         self::GROUP_TASK_PLAN => [SetTaskStatusTool::NAME, GetTaskPlansTool::NAME],
+        self::GROUP_BACKGROUND_WORK => [CheckDelegationsTool::NAME, StopBackgroundJobTool::NAME],
     ];
 
     /** @return string[] The groups, in a fixed order. */
@@ -44,7 +50,7 @@ class AgentMetaToolFollowUps
     }
 
     /**
-     * Every follow-up tool of the named groups (all groups when null).
+     * Every follow-up tool of the named groups (all groups when null), each name once, in the order it first appears.
      *
      * @param string[]|null $groups
      * @return string[]
@@ -53,8 +59,13 @@ class AgentMetaToolFollowUps
     {
         $followUpToolNames = [];
         foreach (self::FOLLOW_UP_TOOL_NAMES_BY_GROUP as $group => $groupToolNames) {
-            if ($groups === null || in_array($group, $groups, true)) {
-                array_push($followUpToolNames, ...$groupToolNames);
+            if ($groups !== null && !in_array($group, $groups, true)) {
+                continue;
+            }
+            foreach ($groupToolNames as $groupToolName) {
+                if (!in_array($groupToolName, $followUpToolNames, true)) {
+                    $followUpToolNames[] = $groupToolName;
+                }
             }
         }
         return $followUpToolNames;

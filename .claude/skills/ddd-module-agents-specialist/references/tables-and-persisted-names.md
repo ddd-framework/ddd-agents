@@ -7,7 +7,7 @@ leave the process.
 
 ## The database entities
 
-Thirty-eight entities of the package have a database repository; every other entity is a value object, a config file or
+Forty entities of the package have a database repository; every other entity is a value object, a config file or
 an Argus load.
 
 | Entity (set) | What a row is | Skill that explains it |
@@ -32,6 +32,8 @@ an Argus load.
 | `AgentVoiceCall` (`AgentVoiceCalls`) | one voice call: its account, its conversation, the provider's session, its times, its end reason, its booked seconds (required only while `AI.agentVoice.enabled` is on and the call store is `entity`) | `ddd-module-agents-voice-specialist` |
 | `AIConversationSubjectBinding` (`AIConversationSubjectBindings`) | the record of the host a conversation is about (its subject), with space and purpose copied at creation | `ddd-module-agents-skills-and-purposes-specialist` |
 | `AIConversationWorkedSubject` (`AIConversationWorkedSubjects`) | one record a conversation's WRITE or DELETE calls changed or tried to change (worked record): counts, first and last call; goes with its conversation (FK cascade); the code works without the table | `ddd-module-agents-observability-specialist`, `ddd-module-agents-tools-specialist` |
+| `AgentBackgroundJob` (`AgentBackgroundJobs`) | one background job of a root conversation: kind, reference, label, state, delivery, deadlines, checks, end, the report stamp and the outcome (JSON); goes with its root (FK cascade). Required: the activity read, the trace and the loop read it | `ddd-module-agents-autonomy-specialist` (background-jobs reference) |
+| `AgentBackgroundToolCall` (`AgentBackgroundToolCalls`) | the data of one tool call that runs as a background job (`tool.call`): its gate pass, anchors, delivery mode, claim, outcome and the result-row stamp; one per job (unique, FK cascade to the job) | `ddd-module-agents-autonomy-specialist`, `ddd-module-agents-tools-specialist` |
 | `AgentGoal` (`AgentGoals`) | one goal of the goal register (owner or agent goal) | `ddd-module-agents-context-specialist` |
 | `AgentRuntimeSetting` (`AgentRuntimeSettings`), `AgentRuntimeSettingChange` (`AgentRuntimeSettingChanges`) | the runtime settings of one environment for new conversations, and each recorded change (optional tables: without them a conversation is created without runtime settings) | this skill, [admin-views.md](admin-views.md) |
 | `AgentConnection` and its 13 neighbours in `Entities/Connections/` (`AgentConnectionPermission`, `AgentConnectionRelease`, `AgentConnectionCredentials`, `AgentConnectionAddress`, `AgentConnectionAccountLink`, `AgentConnectionThread`, `AgentConnectionTrigger`, `AgentConnectionAction`, `AgentConnectionActionTarget`, `AgentConnectionApprovalRequest`, `AgentConnectionInboundEvent`, `AgentConnectionDriveRoot`, `AgentConnectionDriveRootRelease`) | the external accounts of AgentConnections, their levels, releases, drive roots and audit (needed only while `AI.agentConnections.enabled` is on) | `ddd-module-agents-tools-specialist` |
@@ -94,8 +96,8 @@ creates one ([agent-space.md](agent-space.md)).
 | Group | Where | Rule |
 |---|---|---|
 | `objectType` values in stored JSON | every value object stored in a JSON column (the conversation's working state, a message's tool call, a widget) carries its class name | never move or rename such a class without a `Common.objectTypeMigrations` entry (old name to new) |
-| Messenger message classes | the nine classes of `AgentMessengerTransports::ROUTING_BY_MESSAGE_CLASS` and the two of `AgentVoiceMessengerTransports::ROUTING_BY_MESSAGE_CLASS`, in a broker queue during a deploy | a rename needs drained queues or a `class_alias` of the old name in the host |
-| Stored kinds and wire names | a state note kind (`agentSpaceContextStateKind` of the wording), signal sources, widget wire names | a host that changes one no longer reads the rows stored under the earlier value |
+| Messenger message classes | the twelve classes of `AgentMessengerTransports::ROUTING_BY_MESSAGE_CLASS` (among them `AgentBackgroundJobCheckMessage` and `AgentToolCallBackgroundJobMessage`) and the two of `AgentVoiceMessengerTransports::ROUTING_BY_MESSAGE_CLASS`, in a broker queue during a deploy | a rename needs drained queues or a `class_alias` of the old name in the host |
+| Stored kinds and wire names | a state note kind (`agentSpaceContextStateKind` of the wording), signal sources, widget wire names, the `kind` of a background job (`timer`, `tool.call`, a module's own) and its `reference` | a host that changes one no longer reads the rows stored under the earlier value |
 
 Package maintainer: a rename of a persisted class ships with its migration entry in the same release, and the
 skill that owns the class names it ([source-ownership.md](source-ownership.md)).

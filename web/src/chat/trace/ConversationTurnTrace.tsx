@@ -8,7 +8,9 @@ import { ConsentRequestCard } from "./ConsentRequestCard";
 import { ConversationChildTrace } from "./ConversationChildTrace";
 import { FileChangesSummary } from "./FileChangesSummary";
 import { QueuedMessageChip } from "./QueuedMessageChip";
+import { RunningBackgroundJobLines } from "./RunningBackgroundJobLines";
 import { RunStatusLine } from "./RunStatusLine";
+import { useRunningBackgroundJobs } from "./running-background-jobs-context";
 import { buildTaskPlanItems } from "./StepKindDetails";
 import { TaskPlanRow, type TaskPlanItem } from "./TaskPlanRow";
 import { readTaskPlanCountsOfStep } from "./task-plan-counts";
@@ -118,9 +120,35 @@ const sumModelCalls = (turn: ConversationTurnTraceData): { tokens: number | null
  * narrated line, sub-agents with their own steps, commands and file edits. Verbose (debug readers): the steps open,
  * with tool names, thinking, arguments and results, the loaded skills and the turn's figures with the links to what
  * the model saw and to the analysis. While the turn runs: the status line with the clock and Stop, and the task plan.
- * A failed read renders nothing: the thread stays as it is.
+ * A failed read renders nothing: the thread stays as it is. Under the newest turn of the chat (the context of the chat
+ * controller names it) stand the lines of the conversation's background jobs whose end is not reported yet, each with
+ * its own Stop — also once that turn has answered.
  */
 export const ConversationTurnTrace = (props: ConversationTurnTraceProps) => {
+  const runningBackgroundJobs = useRunningBackgroundJobs();
+  const showsBackgroundJobLines =
+    runningBackgroundJobs !== null &&
+    runningBackgroundJobs.conversationId === props.conversationId &&
+    runningBackgroundJobs.anchorTurnMessageId !== null &&
+    String(runningBackgroundJobs.anchorTurnMessageId) === String(props.turnMessageId) &&
+    runningBackgroundJobs.backgroundJobs.length > 0;
+  return (
+    <>
+      <ConversationTurnTraceBody {...props} />
+      {showsBackgroundJobLines ? (
+        <RunningBackgroundJobLines
+          backgroundJobs={runningBackgroundJobs.backgroundJobs}
+          onStop={runningBackgroundJobs.stopBackgroundJob}
+          onStopped={runningBackgroundJobs.refresh}
+          isCompact={props.isCompact}
+        />
+      ) : null}
+    </>
+  );
+};
+
+/** The trace of one turn itself: its steps, its status line and plan while it runs, its consent card. */
+const ConversationTurnTraceBody = (props: ConversationTurnTraceProps) => {
   const {
     conversationId,
     turnMessageId,

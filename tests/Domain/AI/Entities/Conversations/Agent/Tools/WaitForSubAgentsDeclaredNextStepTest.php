@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Domain\AI\Entities\Conversations\Agent\Tools;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\WaitForSubAgentsTool;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobs;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentWakingWork;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecord;
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecords;
 use DDD\Tests\Agents\Support\UnitTestCase;
@@ -18,14 +20,14 @@ class WaitForSubAgentsDeclaredNextStepTest extends UnitTestCase
 {
     public function testADeclaredNextStepIsNamedAndNoToolLessAnswerIsForced(): void
     {
-        $answer = WaitForSubAgentsTool::answerCall(true, false, new DelegationSubAgentRecords(), null, 'The research is back. Call finishLocalSignalResearch ONCE now.');
+        $answer = WaitForSubAgentsTool::answerCall(true, AgentWakingWork::create(false, AgentBackgroundJobs::newInstance()), new DelegationSubAgentRecords(), null, 'The research is back. Call finishLocalSignalResearch ONCE now.');
         self::assertStringContainsString('Call finishLocalSignalResearch ONCE now.', $answer->text);
         self::assertFalse($answer->forcesToolLessAnswerStep);
     }
 
     public function testWithoutADeclaredNextStepTheTurnAnswers(): void
     {
-        $answer = WaitForSubAgentsTool::answerCall(true, false, new DelegationSubAgentRecords());
+        $answer = WaitForSubAgentsTool::answerCall(true, AgentWakingWork::create(false, AgentBackgroundJobs::newInstance()), new DelegationSubAgentRecords());
         self::assertStringContainsString('answer the owner now', $answer->text);
         self::assertFalse($answer->failed, 'the sub-agents ended while the call was made: no refusal');
     }

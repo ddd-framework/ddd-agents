@@ -107,6 +107,32 @@ class ConversationSignalSources
         return static::findValuesAnsweringTrue('isTaskPlanOpenBounce');
     }
 
+    /** The role of the stored source `$signalSource` as the end of background work; null for an unknown string or no end. */
+    public static function findBackgroundWorkEndRole(?string $signalSource): ?ConversationSignalBackgroundWorkEndRole
+    {
+        if ($signalSource === null) {
+            return null;
+        }
+        return static::tryFrom($signalSource)?->getBackgroundWorkEndRole();
+    }
+
+    /**
+     * The values of every registered source whose background-work end role is `$role`
+     * ({@see ConversationSignalSource::getBackgroundWorkEndRole()}), registry order — the SQL `IN (…)` list of the role.
+     *
+     * @return string[]
+     */
+    public static function getValuesOfBackgroundWorkEndRole(ConversationSignalBackgroundWorkEndRole $role): array
+    {
+        $values = [];
+        foreach (static::getSignalSourcesByValue() as $storedValue => $signalSource) {
+            if ($signalSource->getBackgroundWorkEndRole() === $role) {
+                $values[] = (string)$storedValue;
+            }
+        }
+        return $values;
+    }
+
     /**
      * The values of every registered source answering the interface question `$questionName` (a method of
      * {@see ConversationSignalSource} without parameters) with true, registry order.

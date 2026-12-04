@@ -18,7 +18,8 @@ declare(strict_types=1);
  * its load, also below `appendOnlyReachableToolSetCeilingTokens`. `offersMetaToolFollowUpsFromTheStart`: true = the
  * follow-up tools of `delegate` (`check_delegations`, `message_sub_agent`, `wait_for_sub_agents`) and of the first task
  * plan (`set_task_status`, `get_task_plans`) are offered from the first call; false (default) = they join once the
- * conversation delegated or has a plan, and stay.
+ * conversation delegated or has a plan, and stay. `offersBackgroundWorkTools`: false = no `wake_me`, no
+ * `stop_background_job` and no status report for background jobs alone (a job a provider starts still reports its end).
  */
 return [
     'offersDelegationTools' => true,
@@ -30,4 +31,5 @@ return [
     'dropsMemorySectionWithoutMemoryTool' => false,
     'offersReachableToolsFromTheFirstCall' => true,
     'offersMetaToolFollowUpsFromTheStart' => false,
+    'offersBackgroundWorkTools' => true,
 ];

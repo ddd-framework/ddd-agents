@@ -148,7 +148,7 @@ class AIConversationTurnBudget extends ValueObject
         if ($agentWorkingState?->budgetClosingStepTurnInitiatorMessageIndex === $currentTurnInitiatorMessageIndex) {
             return false; // granted once per owner turn, chunk-proof
         }
-        $stepsConsumedInTurn = $conversation->messages->buildCurrentTurn()->countModelCallSteps();
+        $stepsConsumedInTurn = $conversation->messages->buildCurrentTurn()->countModelCallStepsAgainstTheBudget();
         $runSettings = isset($conversation->runSettings) ? $conversation->runSettings : null;
         $evalStopAfterToolName = $runSettings?->evalStopAfterToolName;
         if ($stepsConsumedInTurn >= 1 && $evalStopAfterToolName !== null && !$conversation->isDelegation()

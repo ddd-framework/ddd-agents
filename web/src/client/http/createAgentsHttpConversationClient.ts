@@ -12,6 +12,7 @@ import {
   type ChangedMessagesRequest,
   type ConversationActivity,
   type ConversationAttachmentReference,
+  type ConversationBackgroundJobStop,
   type ConversationListQueryOptions,
   type ConversationMessageSearchHit,
   type ConversationMessagesPage,
@@ -49,6 +50,7 @@ import { withPollingChangeSubscription } from "../polling/withPollingChangeSubsc
 import {
   mapClientContextToWire,
   mapHttpFailureToAgentsClientError,
+  mapWireBackgroundJobStop,
   mapWireBoundConversationSubject,
   mapWireConversation,
   mapWireConversationActivity,
@@ -75,6 +77,7 @@ import type {
 import type { AccountRealtimeRead } from "../../ui/account-realtime";
 import type {
   WireAccountRealtimeMessagesResponse,
+  WireBackgroundJobStopResponse,
   WireConversationActivityResponse,
   WireConversationMessageSearchResponse,
   WireConversationMessagesResponse,
@@ -526,6 +529,16 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       method: "POST",
       path: `/${conversationId}/retry`,
     });
+  };
+
+  /** Stops one background job of the conversation; the agent reads the stop in its next turn (it is not woken). */
+  stopBackgroundJob = async (conversationId: number, backgroundJobId: number): Promise<ConversationBackgroundJobStop> => {
+    const response = await this.request<WireBackgroundJobStopResponse>({
+      operation: "stopBackgroundJob",
+      method: "POST",
+      path: `/${conversationId}/backgroundJobs/${backgroundJobId}/stop`,
+    });
+    return mapWireBackgroundJobStop(response);
   };
 
   /** Stops the running turn (the conversation stays open); the run status follows through the live updates. */

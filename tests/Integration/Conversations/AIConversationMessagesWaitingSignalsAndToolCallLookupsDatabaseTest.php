@@ -72,8 +72,13 @@ class AIConversationMessagesWaitingSignalsAndToolCallLookupsDatabaseTest extends
         $signalOfAnotherSource = $this->buildSignal(AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED, 'a sub-agent ended');
         self::assertFalse($messagesService->persistSignalWaitingForRunningTurn($conversation, $signalOfAnotherSource, false), 'no merge was asked for');
 
-        self::assertSame(2, $messagesService->countSignalsWaitingForRunningTurnOfSource($conversation, AIConversationMessage::SIGNAL_SOURCE_FRONTEND_WIDGET_CLICK));
-        self::assertSame(1, $messagesService->countSignalsWaitingForRunningTurnOfSource($conversation, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED));
+        self::assertSame(2, $messagesService->countSignalsWaitingForRunningTurnOfSources($conversation, [AIConversationMessage::SIGNAL_SOURCE_FRONTEND_WIDGET_CLICK]));
+        self::assertSame(1, $messagesService->countSignalsWaitingForRunningTurnOfSources($conversation, [AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED]));
+        self::assertSame(3, $messagesService->countSignalsWaitingForRunningTurnOfSources(
+            $conversation,
+            [AIConversationMessage::SIGNAL_SOURCE_FRONTEND_WIDGET_CLICK, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED]
+        ));
+        self::assertSame(0, $messagesService->countSignalsWaitingForRunningTurnOfSources($conversation, []), 'an empty list counts nothing');
         self::assertSame(
             (int)$differentClick->id,
             $messagesService->findNewestSignalWaitingForRunningTurnOfSource($conversation, AIConversationMessage::SIGNAL_SOURCE_FRONTEND_WIDGET_CLICK)?->messageId
@@ -132,7 +137,7 @@ class AIConversationMessagesWaitingSignalsAndToolCallLookupsDatabaseTest extends
         self::assertSame(AIConversationMessage::STATUS_PENDING, $this->findStoredRow($messageTableName, 602)['status']);
     }
 
-    public function testATerminalTurnEndMarksOnlyTheWaitingRunEndNotificationsRead(): void
+    public function testATerminalTurnEndMarksOnlyTheWaitingResumingEndsOfBackgroundWorkRead(): void
     {
         $messagesService = $this->getMessagesService();
         $conversation = $this->buildConversation();
@@ -140,15 +145,34 @@ class AIConversationMessagesWaitingSignalsAndToolCallLookupsDatabaseTest extends
         $this->insertSignalRow(602, 4, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED, AIConversationMessage::STATUS_PENDING, 'the second run ended');
         $this->insertSignalRow(603, 5, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED, AIConversationMessage::STATUS_COMPLETED, 'a run end a loop has read');
         $this->insertSignalRow(604, 6, AIConversationMessage::SIGNAL_SOURCE_FRONTEND_WIDGET_CLICK, AIConversationMessage::STATUS_PENDING, 'a click');
+        $this->insertSignalRow(605, 7, AIConversationMessage::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED, AIConversationMessage::STATUS_PENDING, 'a background job ended');
+        $this->insertSignalRow(606, 8, AIConversationMessage::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED_WITHOUT_RESUME, AIConversationMessage::STATUS_PENDING, 'a job ended that wakes nothing');
 
-        self::assertSame(2, $messagesService->markWaitingSubAgentRunEndNotificationsReadAtTerminalTurnEnd($conversation));
-        self::assertSame(0, $messagesService->markWaitingSubAgentRunEndNotificationsReadAtTerminalTurnEnd($conversation));
+        self::assertSame(3, $messagesService->markWaitingBackgroundWorkEndsReadAtTerminalTurnEnd($conversation));
+        self::assertSame(0, $messagesService->markWaitingBackgroundWorkEndsReadAtTerminalTurnEnd($conversation));
 
         $messageTableName = DBAIConversationMessageModel::getTableName();
         self::assertSame(AIConversationMessage::STATUS_COMPLETED, $this->findStoredRow($messageTableName, 601)['status']);
         self::assertSame(AIConversationMessage::STATUS_COMPLETED, $this->findStoredRow($messageTableName, 602)['status']);
         self::assertSame(AIConversationMessage::STATUS_PENDING, $this->findStoredRow($messageTableName, 604)['status'], 'the click still waits for its turn');
+        self::assertSame(AIConversationMessage::STATUS_COMPLETED, $this->findStoredRow($messageTableName, 605)['status'], 'a job end is an end of background work');
+        self::assertSame(AIConversationMessage::STATUS_PENDING, $this->findStoredRow($messageTableName, 606)['status'], 'an end without resume waits for the next turn');
         self::assertFalse($this->getDatabaseConnection()->isTransactionActive());
+    }
+
+    public function testAnEndOfBackgroundWorkWithoutResumeNeverResumesTheConversation(): void
+    {
+        $messagesService = $this->getMessagesService();
+        $conversation = $this->buildConversation();
+        $this->insertSignalRow(601, 3, AIConversationMessage::SIGNAL_SOURCE_SUB_AGENT_RUN_ENDED_WITHOUT_RESUME, AIConversationMessage::STATUS_PENDING, 'a run end for the next turn');
+        $this->insertSignalRow(602, 4, AIConversationMessage::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED_WITHOUT_RESUME, AIConversationMessage::STATUS_PENDING, 'a job end for the next turn');
+
+        self::assertTrue($messagesService->hasSignalWaitingForRunningTurn($conversation), 'the hand-over takes every waiting row');
+        self::assertFalse($messagesService->hasSignalWaitingThatResumesTheConversation($conversation), 'neither end resumes');
+
+        $this->insertSignalRow(603, 5, AIConversationMessage::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED, AIConversationMessage::STATUS_PENDING, 'a job end that wakes');
+        self::assertTrue($messagesService->hasSignalWaitingThatResumesTheConversation($conversation));
+        self::assertFalse($messagesService->hasSignalWaitingThatResumesTheConversation($conversation, 5), 'only rows above the index');
     }
 
     public function testACapabilitySetAboveAnIndexIsFoundOnlyOnRowsThatAreNotTruncated(): void

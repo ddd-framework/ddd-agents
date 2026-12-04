@@ -10,9 +10,11 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
- * The `check_delegations` meta-tool: read-only status of the sub-agents
- * this conversation started — offered from its first `delegate` row on. Without arguments every sub-agent in a line;
- * with `subAgent` one sub-agent in full. The report is {@see DelegationStatusReport}, gathered by the dispatch.
+ * The `check_delegations` meta-tool: read-only status of the sub-agents this conversation started and of the root's
+ * background jobs — offered from its first `delegate` row on (the delegation group) and from the root's first background
+ * job on (the background-work group, {@see AgentMetaToolFollowUps::GROUP_BACKGROUND_WORK}). Without arguments every
+ * sub-agent and the newest jobs in a line each; with `subAgent` one sub-agent in full. The report is
+ * {@see DelegationStatusReport}, gathered by the dispatch. The name stays (stored rows and texts read it).
  *
  * @phpstan-consistent-constructor
  */
@@ -85,10 +87,11 @@ class CheckDelegationsTool extends ValueObject implements AgentMetaTool
             'type' => 'function',
             'function' => [
                 'name' => self::NAME,
-                'description' => 'Show your sub-agents: each one\'s number, label, status (QUEUED, RUNNING, COMPLETED, '
-                    . 'FAILED, TIMED_OUT, CANCELLED, NOT_RUN) and result, and what a running one is doing right now. Pass subAgent to see one sub-agent in '
-                    . 'full (every run, its whole result, its last steps). Each sub-agent\'s end also arrives as a notification '
-                    . 'by itself — no need to poll. Read-only.',
+                'description' => 'Show your sub-agents and background jobs: each sub-agent\'s number, label, status (QUEUED, '
+                    . 'RUNNING, COMPLETED, FAILED, TIMED_OUT, CANCELLED, NOT_RUN) and result, and what a running one is doing '
+                    . 'right now; each background job\'s number (#N), label, state and how long it has run. Pass subAgent to see '
+                    . 'one sub-agent in full (every run, its whole result, its last steps). Each end also arrives as a '
+                    . 'notification by itself — no need to poll. Read-only.',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [

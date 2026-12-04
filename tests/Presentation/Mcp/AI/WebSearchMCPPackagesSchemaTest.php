@@ -58,7 +58,9 @@ class WebSearchMCPPackagesSchemaTest extends UnitTestCase
             $reflectionMethod = new ReflectionMethod(AgentWebSearchMCPPackage::class, $toolName);
             self::assertCount(1, $reflectionMethod->getAttributes(MCPToolReturnsUntrustedContent::class), $toolName);
             self::assertCount(1, $reflectionMethod->getAttributes(MCPToolResultIsNeverStubbedByTheBudget::class), $toolName);
-            self::assertSame(45, $reflectionMethod->getAttributes(MCPToolExecutionTimeout::class)[0]->newInstance()->seconds, $toolName);
+            // the fast-model reading runs as a background job past the detach window: its limit has room for slow sites
+            $expectedLimitSeconds = $toolName === 'extractInformationFromWebPagesWithFastLLM' ? 180 : 45;
+            self::assertSame($expectedLimitSeconds, $reflectionMethod->getAttributes(MCPToolExecutionTimeout::class)[0]->newInstance()->seconds, $toolName);
         }
     }
 

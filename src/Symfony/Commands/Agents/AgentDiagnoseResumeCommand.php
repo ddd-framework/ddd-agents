@@ -247,6 +247,7 @@ class AgentDiagnoseResumeCommand extends AgentConsoleCommand
         ));
         $output->writeln(sprintf('· oldest settled-unfolded forked batch id    : %s', $diagnosis->settledUnfoldedBatchId !== null ? (string)$diagnosis->settledUnfoldedBatchId : '— (none)'));
         $output->writeln(sprintf('· has any unsettled forked batch             : %s', $diagnosis->hasUnsettledBatch ? 'YES' : 'no'));
+        $output->writeln(sprintf('· has any unreported background job          : %s', $diagnosis->hasUnreportedBackgroundJob ? 'YES' : 'no'));
 
         if ($diagnosis->tailsDisagree()) {
             $output->writeln("\n<fg=red;options=bold>⛔ DISAGREEMENT — the bounded derive tail hides an unanswered inbound message the full tail ends on.</>");

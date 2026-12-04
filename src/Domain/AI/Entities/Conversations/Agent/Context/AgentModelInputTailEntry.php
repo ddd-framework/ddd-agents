@@ -53,6 +53,12 @@ class AgentModelInputTailEntry extends ValueObject
     /** The `[SIGNAL:ui]` note of the user's UI (`Agent.UI`) when no state delivery carries it */
     public const string KIND_UI_STATE = 'UI_STATE';
 
+    /**
+     * The `[SIGNAL:background-work]` line: the root's background jobs and wake-ups whose end is not reported yet — their
+     * results are not available. Right before the clock.
+     */
+    public const string KIND_BACKGROUND_WORK = 'BACKGROUND_WORK';
+
     /** The `[SIGNAL:clock]` line: the captured "now" of this model call. */
     public const string KIND_CLOCK = 'CLOCK';
 

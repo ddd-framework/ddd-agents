@@ -4,6 +4,7 @@ import { translateText } from "../../provider/environment";
 import { EntityChip } from "./EntityChip";
 import { FileEditBlock } from "./FileEditBlock";
 import {
+  BackgroundJobFacts,
   CompactionDetail,
   DecisionDetail,
   describeTraceCompaction,
@@ -24,7 +25,7 @@ import { ToolStepRow } from "./ToolStepRow";
 import { readTaskPlanCountsOfStep } from "./task-plan-counts";
 import { describeFileCount, describeStepCount } from "./trace-counts";
 import { describeTraceModelName, readTraceStepIcon, readTraceStepState, useTraceFormat, type TraceFormat } from "./trace-format";
-import { describeTraceDecisionSummary, describeTraceSignal, describeTraceSignalText } from "./trace-labels";
+import { describeTraceDecisionSummary, describeTraceDetachedCallLine, describeTraceSignal, describeTraceSignalText } from "./trace-labels";
 import { TraceLink } from "./trace-parts";
 import type { TraceHostBindings, TraceStep, TraceStepKind, TraceViewMode } from "./trace-types";
 import styles from "./trace-steps.module.scss";
@@ -156,7 +157,9 @@ export const TraceStepRow = (props: TraceStepRowProps) => {
     );
   }
 
-  const narratedLine = step.line || null;
+  // A call whose work still runs in the background: its narrated line was written from the detach answer and reads as
+  // done; until the job's end is reported the line says that it runs on.
+  const narratedLine = (step.kind === "TOOL_CALL" ? describeTraceDetachedCallLine(step.backgroundJob, step.terminal != null) : null) ?? (step.line || null);
   const words = step.toolNameInWords || null;
   const target = readStepTarget(step, format);
   const fileChanges = step.fileChanges ?? [];
@@ -254,6 +257,14 @@ export const TraceStepRow = (props: TraceStepRowProps) => {
       </span>,
     );
   }
+  // the row the platform wrote with the result of a detached call: no call of the model, the job's result
+  if (step.kind === "TOOL_CALL" && step.resultOfBackgroundJobId != null) {
+    metaParts.push(
+      <span key="job-result" className={styles.badge} data-testid="trace-step-job-result">
+        {translateText("Result of job #%number%", { number: step.resultOfBackgroundJobId })}
+      </span>,
+    );
+  }
   if (linesAdded > 0 || linesRemoved > 0) {
     metaParts.push(
       <span key="lines">
@@ -278,6 +289,7 @@ export const TraceStepRow = (props: TraceStepRowProps) => {
     Boolean(step.argumentsJson) ||
     Boolean(step.result) ||
     step.modelCall != null ||
+    step.backgroundJob != null ||
     (step.loadedSkills ?? []).length > 0 ||
     ((step.loadedSkillNames ?? []).length > 0 && step.kind !== "SKILL_LOAD" && skillLoad === null);
   // What the verbose view adds below the terminal and the file edits; the normal view shows the step's plain facts.
@@ -304,7 +316,15 @@ export const TraceStepRow = (props: TraceStepRowProps) => {
           formatCost={host?.formatCost}
           toolSkillNames={step.toolSkillNames}
           onOpenContext={openModelCallContext && contextMessageId !== null ? () => openModelCallContext(contextMessageId) : undefined}
-        />
+        >
+          {/* the job the call started: the verbose view replaces the plain facts, so its pills come here (otherwise
+              the verbose view showed no job at the step) */}
+          {step.backgroundJob ? (
+            <div className={styles.facts} data-testid="trace-step-background-job-facts">
+              <BackgroundJobFacts backgroundJob={step.backgroundJob} />
+            </div>
+          ) : null}
+        </ToolStepDetail>
       ) : null}
     </>
   );
@@ -341,6 +361,7 @@ export const TraceStepRow = (props: TraceStepRowProps) => {
       variant={state === "waiting" ? "waiting" : "step"}
       defaultOpen={defaultOpen}
       isCompact={isCompact}
+      className={step.kind === "TOOL_CALL" && step.resultOfBackgroundJobId != null ? styles.rowWrapsMeta : undefined}
       testId="trace-step"
       anchorId={step.stepId ?? null}
     >

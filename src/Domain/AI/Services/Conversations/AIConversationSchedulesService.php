@@ -36,6 +36,7 @@ use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Services\Conversations\Schedules\ScheduleBudgetPotsService;
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\AI\Repo\Argus\Conversations\Schedules\ArgusScheduleDoneCriteriaJudgment;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationOwnerReportDeliveryService;
@@ -1328,6 +1329,25 @@ class AIConversationSchedulesService extends EntitiesService
     }
 
     /**
+     * Whether the newest run of a schedule is still in progress, so a due occurrence is skipped
+     * (`PREVIOUS_RUN_IN_PROGRESS`): a turn in progress or a handover ({@see AIConversation::isRunInProgress()}), or a
+     * run resting IDLE between its turns while work whose end wakes it still runs — an unreported background job or a
+     * sub-agent run ({@see AgentWakingWorkService::hasUnfinishedWorkThatWakes()}): the run is over only after the turn
+     * that read the last end. `isRunInProgress()` itself keeps meaning the turn (its other readers ask that).
+     *
+     * @throws Throwable the waking work could not be read (the fire command catches per schedule)
+     */
+    protected function isPreviousRunInProgress(AIConversation $previousRunConversation): bool
+    {
+        if ($previousRunConversation->isRunInProgress()) {
+            return true;
+        }
+        /** @var AgentWakingWorkService $agentWakingWorkService */
+        $agentWakingWorkService = DDDService::instance()->getService(AgentWakingWorkService::class);
+        return $agentWakingWorkService->hasUnfinishedWorkThatWakes($previousRunConversation);
+    }
+
+    /**
      * Spawn the run conversation for a schedule whose occurrence the caller has ALREADY claimed
      * ({@see claimFireOccurrence}) — the shared fire tail of the cron command and the admin `fire-now`:
      * guardrails first (the previous run still in progress → SKIP this occurrence, streak untouched — a long run
@@ -1352,7 +1372,7 @@ class AIConversationSchedulesService extends EntitiesService
         /** @var AIConversationsService $aIConversationsService */
         $aIConversationsService = AIConversation::getService();
         $previousRunConversation = $aIConversationsService->findNewestScheduleRunConversation((int)$schedule->id);
-        if ($previousRunConversation !== null && $previousRunConversation->isRunInProgress()) {
+        if ($previousRunConversation !== null && $this->isPreviousRunInProgress($previousRunConversation)) {
             // The claim already counted the iteration: a recurring row gets it back like the skips below, or a
             // schedule with maxRuns would lose one real run per such skip. The anchor stays moved (no re-arm): the
             // next chance is the next slot, not an immediate retry while the previous run still works.

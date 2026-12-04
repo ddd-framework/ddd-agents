@@ -1,4 +1,4 @@
-# The six agent transports (DDD\Domain\AI\MessageHandlers\AgentMessengerTransports) in memory: the package kernel
+# The seven agent transports (DDD\Domain\AI\MessageHandlers\AgentMessengerTransports) in memory: the package kernel
 # consumes nothing, a test reads what was sent from the in-memory transport.
 framework:
   messenger:
@@ -16,3 +16,4 @@ framework:
       ai_conversation_message_embedding: 'in-memory://'
       ai_tool_result_screening: 'in-memory://'
       ai_activity_lines: 'in-memory://'
+      ai_background_jobs: 'in-memory://'
