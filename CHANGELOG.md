@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed: the rename field of a connection card was about one character wide.** The field sat in a wrapping row with
+  no minimum width, so Save and Cancel took the room. It now takes the width of the line, at least 12rem and never
+  below 10rem (`AgentConnectionName`); on a narrow card Save and Cancel wrap below it, the menu stays at the top right.
+  The whole name is selected when the field opens; Enter saves, Escape cancels (as before).
 - **Fixed: an empty `dateLocale` (or `locale`, `timeZone`) in the owner settings broke the chat's times.** The chat
   took `dateLocale ?? locale`, so an empty string reached `Intl` and threw "Invalid language tag". An empty value now
   falls back like a missing one (`createMessageTimeFormat()`, the drive file card's date and size).

@@ -106,7 +106,8 @@ export interface AgentConnectionNameProps {
 }
 
 /**
- * The connection's name, renamed in place: the pencil opens a field with Save / Cancel, Enter saves, Esc cancels. Only
+ * The connection's name, renamed in place: the pencil opens a field with Save / Cancel, Enter saves, Esc cancels. The
+ * field takes the width of the line (at least 12rem, never below 10rem); on a narrow card Save / Cancel wrap below it. Only
  * the name is sent (`POST connections/{id}/settings`, `displayName`): the route leaves every field it does not get
  * unchanged.
  */
@@ -154,7 +155,7 @@ export const AgentConnectionName = ({ connectionId, name, canRename, editRequest
   if (isEditing) {
     return (
       <form
-        className="flex min-w-0 flex-wrap items-center gap-2"
+        className="flex w-full min-w-0 flex-wrap items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -173,7 +174,7 @@ export const AgentConnectionName = ({ connectionId, name, canRename, editRequest
           }}
           maxLength={100}
           aria-label={t("Name", { context: "agent-connection" })}
-          className={cn("min-w-0 flex-1", size === "md" ? "h-9 max-w-80" : "h-8 max-w-64")}
+          className={cn("min-w-40 flex-[1_1_12rem]", size === "md" ? "h-9" : "h-8")}
         />
         <Button type="submit" size="sm" disabled={!writesAllowed || saveState.isLoading}>
           {t("Save")}

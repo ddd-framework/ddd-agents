@@ -100,6 +100,21 @@ describe("AgentConnectionsPanel", () => {
     expect(within(cardOf(1)).getByRole("button", { name: "Rename Mail & Calendar" })).toBeTruthy();
   });
 
+  it("opens the rename field with the whole name selected, wide enough to read it, and Escape cancels", () => {
+    renderPanel({ api: apiOf([connected]) });
+    fireEvent.click(within(cardOf(1)).getByRole("button", { name: "Rename Mail & Calendar" }));
+    const field = within(cardOf(1)).getByRole("textbox", { name: "Name" }) as HTMLInputElement;
+    expect(field.value).toBe("Mail & Calendar");
+    expect(document.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, "Mail & Calendar".length]);
+    // the field grows with the line and never shrinks below 10rem; Save / Cancel wrap below it on a narrow card
+    expect(field.className).toContain("min-w-40");
+    expect(field.className).toContain("flex-[1_1_12rem]");
+    expect(field.closest("form")?.className).toContain("flex-wrap");
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(within(cardOf(1)).queryByRole("textbox", { name: "Name" })).toBeNull();
+  });
+
   it("gives a holder of the system right the controls of the agent's own connections", () => {
     const agentOwned: AgentConnectionSummary = { ...connected, connectionId: 9, name: "Bot", provider: "SLACK", externalAddress: null, ownership: "AGENT_OWNED", ownerAccountId: null, visibility: "AGENT_SPACE", levels: "CHAT=READ (read)" };
     renderPanel({ api: createStaticAgentConnectionsApi({ list: () => listOf([agentOwned], { mayManageSystemConnections: true }) }) });
