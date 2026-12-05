@@ -70,7 +70,11 @@ request DTO it fills normally. The placeholder rule below runs for request DTOs 
   `MCPContainsFilterProperties` names the text properties that take a contains search `city eq '*Berlin*'` (the
   framework's `*` wildcard, a LIKE without a fulltext index; marked "contains" in the `filters` list) and makes the
   executor refuse a `*` in the value of every other property of the tool
-  (`MCPToolExecutorService::refuseWildcardOutsideContainsFilterProperties()`).
+  (`MCPToolExecutorService::refuseWildcardOutsideContainsFilterProperties()`; raw arguments and hydrated objects alike).
+  A tool without the two attributes behaves as before. The contains marker needs the filter allow-list beside it, and
+  the shared grammar block never mentions `*` — the per-tool list is the only place the model sees the form. A
+  subclass that overrides `refusePropertyNamesOutsideExposedFilterProperties()` takes its two new optional parameters
+  (the sort-only properties and the sorted names).
 
 ## Properties and their docblocks
 

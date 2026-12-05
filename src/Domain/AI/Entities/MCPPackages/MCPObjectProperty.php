@@ -165,7 +165,8 @@ class MCPObjectProperty extends ValueObject
                 )) . ']';
             } elseif (($filtersDefinition->temporalKind ?? null) === FiltersDefinition::TEMPORAL_KIND_MOMENT) {
                 $description .= ' - a moment, the ' . AgentApplicationWording::current()->agentSpaceContextSubjectName . "'s local time `'YYYY-MM-DD HH:MM:SS'`";
-            } elseif ($containsFilterProperties?->allowsWildcard($exposedPropertyName) === true) {
+            }
+            if ($containsFilterProperties?->allowsWildcard($exposedPropertyName) === true) {
                 $description .= ' - contains: `' . sprintf(MCPContainsFilterProperties::CONTAINS_FORM, $exposedPropertyName) . '`';
             }
         }

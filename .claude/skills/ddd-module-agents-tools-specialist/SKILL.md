@@ -215,7 +215,7 @@ A host or purpose takes groups of them off the offer to save tokens (`offersDele
 | Task or symptom | Reference |
 |---|---|
 | Add a package, bind it to a skill, mount it over HTTP; "Tool not found in this domain"; "AMBIGUOUS" | [package, bundle and controller](references/package-bundle-and-controller.md) |
-| What an attribute does; which one a tool needs | [tool attributes](references/tool-attributes.md) |
+| What an attribute does; which one a tool needs; a list tool's filter, sort-only and contains properties (`MCPExposedFilterProperties`, `MCPExposedSortProperties`, `MCPContainsFilterProperties`), a call refused with "does not filter or sort on" or "searches for a part of a value (`*`) only on" | [tool attributes](references/tool-attributes.md) |
 | Write the request DTO; a schema is wrong or a build throws `TypeDefinitionMissingOrWrong`; an argument arrives empty; dates in the wrong zone | [schema and DTOs](references/schema-and-dtos.md) |
 | The tool needs the conversation, the space or the account; `agentSpaceId` is filled or not; AI costs and budget of a tool | [call context and agent-space defaults](references/call-context-and-agent-space-defaults.md) |
 | Shape the result; a result is too large; pictures; failures and refusal texts; a list page | [results and their size](references/results-and-their-size.md) |
