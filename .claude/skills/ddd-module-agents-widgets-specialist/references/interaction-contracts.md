@@ -30,7 +30,8 @@ labels the model wrote are the model proposing.
 - `AIConversationTurnSignalsService::injectSignal()` sanitizes the text, cuts it to
   `AIConversationMessage::MAX_SIGNAL_TEXT_CHARS`, stores the row, then: a source that owes no work is stored for the
   next turn and nothing else happens; a source a running turn picks up (`isPickedUpByRunningTurn()`) waits for that
-  turn's next model call; otherwise the conversation is resumed.
+  turn's next model call; otherwise the conversation is resumed. The endpoint always resumes; only server code passes
+  `resumesConversation: false` (the row without a resume, for a caller that drives the next turn itself).
 
 The signal is stored as a SIGNAL row the owner does not see in the chat and the model reads as
 `[SIGNAL:<source>] <text>` (signal sources reference). Sending a click as a TEXT row instead would show the owner a

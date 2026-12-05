@@ -50,6 +50,8 @@ override points are in [console-commands](console-commands.md#evaluation), the f
 | start and run turn 1 | `AIConversationAgentService::driveConversation()` with the run settings and the case's space, scope `AIConversationDriveScope::ADMIN` for a synchronous turn (a `CUSTOMER` drive is always async); or create the conversation with those run settings and call `generateAgentReply()` inside a turn envelope |
 | next owner turns | the same, by conversation id; the run settings are stamped only when the conversation is created — run settings passed on a continue are ignored. A simulated owner is a model call of the host between turns |
 | the worker path | drive with `async: true` and run the turn transport in this process (`sync://`), or wait for the run state to come back to `IDLE`. **Mandatory for a run with the supervisor on:** an inline (synchronous) owner turn holds no run claim, so when the supervisor resumes the supervised conversation (`AIConversationAgentService::resumeConversationIfReady()` with `async: true`) that resume claims it and runs a second agent run beside the inline one. On the worker path the turn holds the claim and a concurrent resume is dropped. The supervisor's side: `ddd-module-agents-autonomy-specialist` |
+| the owner's click on a shown step | a typed yes runs nothing: the step the agent showed for confirmation (widget OwnerStepConfirmation) runs only on its button. Read the newest open step from the widget rows (`AgentEvalShownOwnerSteps::fromMessagesNewestFirst()`: step id and hash as the frontend reads them), click it with `AgentStepConfirmationsService::execute(conversationId, stepId, contentHash, ownerAccountId, resumesConversation: false)` / `discard(…, resumesConversation: false)` (every check of the button; the outcome lands as a STEP_CONFIRMATION signal and no worker is asked to resume), then drive the next turn yourself. The package's runner does all of it for a `followUpPrompts` click entry (`clickShownOwnerStep()`) |
+| after an inline turn | the signals that waited for a running turn when it started are handed to the model but stay WAITING (the inline turn holds no run claim); mark them read (`AIConversationMessagesService::markSignalReadUnlessItsTextChanged()`, as `AgentEvalRunnerService::markSignalsReadThatWaitedBeforeTheInlineTurn()` does), or the next claimed turn answers them again |
 | budget | a runner process may lift the budget for itself (`grantBudgetBypassForTheProcess()` with `AIBudgetBypassGrant::REASON_CONSOLE_OPTION`); the spend is still booked |
 | seeded history | a conversation the case seeds as the owner's past gets `evalSeededHistory = true` beside `evalRun` |
 
@@ -103,7 +105,9 @@ provider's message and runs the remaining cases) instead of sending the "please 
 Override points of the application's same-path subclass (each default is neutral):
 `applyCaseFixtures()` (its own case keys on the new conversation, read with `AgentEvalSimCase::getApplicationValue()`),
 `buildHostEndStateTextForJudge()` (the end-state section of the trace; null = none),
-`buildTextOfHostWidgetShownToOwner()` (a widget block as the owner reads it in the driver's transcript),
+`buildTextOfHostWidgetShownToOwner()` (a widget block as the owner reads it in the driver's transcript; it comes before
+the package's `buildTextOfOwnerStepWidgetShownToOwner()`, which shows an open step as `TRANSCRIPT_OWNER_STEP_OPEN` with
+the exact click answers and an answered one as `TRANSCRIPT_OWNER_STEP_ANSWERED`),
 `applyHostSectionsToVerdictPrompt()` (`HOST_RULES` / `HOST_SECTIONS`), `buildHostGateFailures(conversation, scope, case):
 string[]` (the application's own deterministic gates of a judged run, e.g. a document check; one sentence per missed
 gate, counted like the case's), `isHostOwnerReplyRow()` (a signal row counted
@@ -120,6 +124,10 @@ earlier is):
 | `APP_AI_AGENT_EVALUATION_VERDICT` | `…/Verdict.md` | GOAL, OPENING, RUBRIC, HOST_RULES, HOST_SECTIONS, TRACE |
 | `APP_AI_AGENT_EVALUATION_COMPACTION_TREE_DRIVER` | `…/CompactionTreeDriver.md` | GOAL, FACTS, COMPACTION_PARAMETERS, TRANSCRIPT |
 | `APP_AI_AGENT_EVALUATION_COMPACTION_TREE_VERDICT` | `…/CompactionTreeVerdict.md` | COMPACTION_PARAMETERS, GOAL, RUBRIC, TREE_EVOLUTION, FINAL_TREE, TRACE |
+
+The package's `Driver.md` carries the rule for a step waiting for the owner's click: answer exactly
+`[[ownerStep:run]]` or `[[ownerStep:discard]]`, never `[DONE]` or `[GIVE-UP]` while it waits. An application with its
+own `Driver.md` copies that rule from the package's file; without it the simulated owner types a yes that runs nothing.
 
 An application that keeps its own verdict text keeps its legend in step with the trace's labels (the markers are
 the renderer's: `(owner reply k)`, `SIGNAL(SOURCE — owner action …)`, `TOOL_MESSAGE`, `(READ — persists nothing)`,
