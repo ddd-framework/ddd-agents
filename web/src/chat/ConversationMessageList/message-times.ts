@@ -108,8 +108,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Builds the formatters (undefined locale / zone: the runtime's). `now` is injected for tests. */
 export const createMessageTimeFormat = (locale?: string | null, timeZone?: string | null, now: () => number = Date.now): MessageTimeFormat => {
-  const localeOrDefault = locale ?? undefined;
-  const zone = timeZone ?? undefined;
+  const localeOrDefault = locale || undefined; // "" is no language tag (Intl would throw)
+  const zone = timeZone || undefined; // "" is no time zone (Intl would throw)
   const clock = new Intl.DateTimeFormat(localeOrDefault, { hour: "2-digit", minute: "2-digit", timeZone: zone });
   const exactFormat = new Intl.DateTimeFormat(localeOrDefault, {
     weekday: "short",
@@ -145,7 +145,8 @@ export const createMessageTimeFormat = (locale?: string | null, timeZone?: strin
 /** The formatters of the owner's locale and time zone (`AgentsEnvironment.useOwnerSettings`), else the runtime's. */
 export const useMessageTimeFormat = (): MessageTimeFormat => {
   const { locale, dateLocale, timeZone } = useAgentsOwnerSettings();
-  const shownLocale = dateLocale ?? locale;
+  // an empty string is no locale (Intl throws "Invalid language tag"): it falls back like a missing one
+  const shownLocale = dateLocale || locale || undefined;
   return useMemo(() => createMessageTimeFormat(shownLocale, timeZone), [shownLocale, timeZone]);
 };
 

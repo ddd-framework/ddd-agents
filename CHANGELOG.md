@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: an empty `dateLocale` (or `locale`, `timeZone`) in the owner settings broke the chat's times.** The chat
+  took `dateLocale ?? locale`, so an empty string reached `Intl` and threw "Invalid language tag". An empty value now
+  falls back like a missing one (`createMessageTimeFormat()`, the drive file card's date and size).
+
 ## 0.17.0
 
 - **Changed: the `ComposedView` node schema is split per package.** `ComposedViewNodeSchemaParts` decides by the

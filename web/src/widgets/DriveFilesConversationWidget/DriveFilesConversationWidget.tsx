@@ -123,11 +123,11 @@ const useCardFacts = (card: DriveFileCard): string => {
       );
     }
   } else if (typeof card.sizeBytes === "number") {
-    facts.push(formatDriveFileSize(card.sizeBytes, locale ?? dateLocale));
+    facts.push(formatDriveFileSize(card.sizeBytes, locale || dateLocale || undefined));
   }
   const modifiedAtMs = parseDriveDateTimeMs(card.modifiedAt);
   if (modifiedAtMs !== null) {
-    facts.push(new Intl.DateTimeFormat(dateLocale ?? locale ?? undefined, { dateStyle: "medium" }).format(modifiedAtMs));
+    facts.push(new Intl.DateTimeFormat(dateLocale || locale || undefined, { dateStyle: "medium" }).format(modifiedAtMs));
   }
   return facts.join(" · ");
 };

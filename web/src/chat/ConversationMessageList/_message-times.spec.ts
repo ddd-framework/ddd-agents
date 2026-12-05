@@ -98,6 +98,12 @@ describe("createMessageTimeFormat", () => {
     expect(format.finished(moment)).toBe("finished 09:58");
   });
 
+  it("treats an empty locale or time zone as missing (Intl would throw)", () => {
+    const emptySettings = createMessageTimeFormat("", "", () => Date.parse("2026-11-30T12:00:00Z"));
+    expect(() => emptySettings.time(Date.parse("2026-11-30T08:58:14Z"))).not.toThrow();
+    expect(() => emptySettings.day(Date.parse("2025-11-24T10:00:00Z"))).not.toThrow();
+  });
+
   it("writes a voice chat's length compact", () => {
     expect(formatCallLength(252)).toBe("4:12 min");
     expect(formatCallLength(42)).toBe("0:42 min");
