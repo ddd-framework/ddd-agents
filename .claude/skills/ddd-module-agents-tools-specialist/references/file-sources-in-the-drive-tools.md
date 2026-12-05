@@ -191,7 +191,7 @@ The copy has its own reference (`drive/…`) and lives under the drive's rights 
 
 | Variant | Answer |
 |---|---|
-| a PERSONAL file into a shared space | `"refusedLines": ["support/4711: <refusalReason of the rule>"]`, `"note": "Nothing was copied."` |
+| the application's flow rule refuses the file (e.g. a PERSONAL file into a shared space under `decideFileFlowWithinItsAudience()`; Core's default refuses none since ddd 3.55.0) | `"refusedLines": ["support/4711: <refusalReason of the rule>"]`, `"note": "Nothing was copied."` |
 | the rule asks for consent (`requiresOwnerConsent`) and the mount is no `WRITE_WITH_CONSENT` mount | a refused line ("… the owner has to say yes to this copy first"); the agent cannot pass a consent itself — consent comes only from the mount's mode, so the copy goes to a target mounted with consent or the owner copies it |
 | the target is read-only for the caller | `ForbiddenException`: `drivespaces/<space> is read-only for you: nothing was copied.` |
 | the file is too large | a refused line from the cap; nothing cut |
