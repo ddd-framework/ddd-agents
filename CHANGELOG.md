@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **New: a list tool lets the agent sort on a property it does not filter on, and search a part of a text property.**
+  `#[MCPExposedSortProperties('name')]` beside `#[MCPExposedFilterProperties]`: the property is listed under the
+  tool's `orderBy` ("Sortable properties") and accepted there, still refused in `filters`; the model stops spending a
+  call to learn that it cannot sort a list by name. `#[MCPContainsFilterProperties('city')]`: the property is marked
+  "contains: `city eq '*text*'`" in the tool's `filters` list (the framework's `*` wildcard, a LIKE without a fulltext
+  index), and the executor refuses a `*` on every other property of that tool, naming the ones that take it — per
+  property, since a leading wildcard reads the whole table. A tool without the attributes behaves as before. A subclass
+  that overrides `MCPToolExecutorService::refusePropertyNamesOutsideExposedFilterProperties()` takes its new optional
+  parameters (the sort-only properties and the sorted names).
+
 ## 0.18.0
 
 - **New: an evaluation case clicks the step the agent showed for confirmation.** Since the confirmation in the chat is

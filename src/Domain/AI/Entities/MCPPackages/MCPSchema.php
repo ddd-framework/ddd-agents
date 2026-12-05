@@ -209,6 +209,11 @@ class MCPSchema extends ValueObject
                 /** @var MCPExposedFilterProperties $exposedFilterProperties */
                 $exposedFilterProperties = $exposedFilterPropertiesAttributes[0]->newInstance();
             }
+            // beside it: the sort-only properties and the properties that take a contains search
+            $exposedSortPropertiesAttributes = $reflectionMethod->getAttributes(MCPExposedSortProperties::class);
+            $exposedSortProperties = $exposedSortPropertiesAttributes !== [] ? $exposedSortPropertiesAttributes[0]->newInstance() : null;
+            $containsFilterPropertiesAttributes = $reflectionMethod->getAttributes(MCPContainsFilterProperties::class);
+            $containsFilterProperties = $containsFilterPropertiesAttributes !== [] ? $containsFilterPropertiesAttributes[0]->newInstance() : null;
 
             $parameters = $reflectionMethod->getParameters();
             foreach ($parameters as $parameter) {
@@ -262,7 +267,10 @@ class MCPSchema extends ValueObject
                         }
                     }
                     if ($exposedFilterProperties !== null && isset($mcpSchema->properties['filters'])) {
-                        $mcpSchema->properties['filters']->narrowAllowedFilterPropertiesTo($exposedFilterProperties, $type->getName());
+                        $mcpSchema->properties['filters']->narrowAllowedFilterPropertiesTo($exposedFilterProperties, $type->getName(), $containsFilterProperties);
+                    }
+                    if ($exposedFilterProperties !== null && $exposedSortProperties !== null && isset($mcpSchema->properties['orderBy'])) {
+                        $mcpSchema->properties['orderBy']->narrowAllowedSortPropertiesTo($exposedFilterProperties, $exposedSortProperties, $type->getName());
                     }
                     $mcpSchema->markFilterFeaturesShown($type->getName(), $exposedFilterProperties);
                 } elseif ($type instanceof ReflectionUnionType) {

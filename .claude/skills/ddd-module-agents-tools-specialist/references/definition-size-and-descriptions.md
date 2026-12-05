@@ -44,6 +44,7 @@ Do not repeat in any tool what is already sent once:
 | `DtoQueryOptions(expose: …)` | a family is dead for every consumer of the DTO — and only where the repository does not apply it for the caller (a database repository applies select, expand and order; narrow only what is provably unused) |
 | `MCPHiddenQueryOptions` | a family or a paging property is dead for the agent only (the DTO is shared with a REST endpoint, or the tool forces the option itself); a family no loaded tool shows also leaves the shared grammar block |
 | `MCPExposedFilterProperties` | the base entity has many columns and the owner asks about few; exposing only plain, non-fulltext properties also keeps `ft` / `fb` and dot-notation out of the shared grammar block |
+| `MCPExposedSortProperties` / `MCPContainsFilterProperties` | the model sorts on a column it never filters on, or searches a part of a text column without a fulltext index: one line in the tool's `orderBy` / `filters` list saves the failed call that teaches it otherwise |
 | `MCPOutputOnlyProperty` | a value object travels both ways and its resolved half is server-filled |
 | `MCPToolAlwaysLoad` / `MCPToolNoEviction` | residency: small and always needed / must never leave — keep the pinned set few and small |
 

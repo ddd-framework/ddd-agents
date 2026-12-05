@@ -65,7 +65,12 @@ request DTO it fills normally. The placeholder rule below runs for request DTOs 
   (call-context-and-agent-space-defaults.md).
 - A list tool that declares `MCPExposedFilterProperties` is refused when its `filters` or `orderBy` names another
   property: the raw arguments are checked before the hydration and the refusal lists the tool's properties; the
-  hydrated request objects are checked once more.
+  hydrated request objects are checked once more. `MCPExposedSortProperties` adds properties the tool sorts on but
+  does not filter on (accepted in `orderBy` only, listed under the `orderBy` parameter as "Sortable properties");
+  `MCPContainsFilterProperties` names the text properties that take a contains search `city eq '*Berlin*'` (the
+  framework's `*` wildcard, a LIKE without a fulltext index; marked "contains" in the `filters` list) and makes the
+  executor refuse a `*` in the value of every other property of the tool
+  (`MCPToolExecutorService::refuseWildcardOutsideContainsFilterProperties()`).
 
 ## Properties and their docblocks
 

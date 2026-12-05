@@ -38,7 +38,9 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConse
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\StepTexts\OwnerConsentStepTexts;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\MCPPackages\MCPContainsFilterProperties;
 use DDD\Domain\AI\Entities\MCPPackages\MCPExposedFilterProperties;
+use DDD\Domain\AI\Entities\MCPPackages\MCPExposedSortProperties;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentToolCallRefusedTemporarilyException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
@@ -2578,8 +2580,10 @@ class MCPToolExecutorService extends Service
 
     /**
      * Refuses a call whose `filters` or `orderBy` names a property the tool does not expose
-     * ({@see MCPExposedFilterProperties}); null when the tool declares no allow-list or the call stays inside it.
-     * The refusal names the allowed properties, so the model corrects the call instead of guessing again.
+     * ({@see MCPExposedFilterProperties}, sort-only properties {@see MCPExposedSortProperties}), or whose filter puts a
+     * `*` wildcard on a property the tool does not open for a contains search ({@see MCPContainsFilterProperties});
+     * null when the tool declares none of these lists or the call stays inside them. The refusal names the allowed
+     * properties, so the model corrects the call instead of guessing again.
      *
      * @param array<array-key, mixed> $methodArguments The hydrated arguments the tool method is about to receive
      */
@@ -2589,30 +2593,47 @@ class MCPToolExecutorService extends Service
         array $methodArguments
     ): ?MCPToolResponse {
         $exposedFilterProperties = $this->findExposedFilterPropertiesOfToolMethod($reflectionMethod);
-        if ($exposedFilterProperties === null) {
+        $containsFilterProperties = $this->findContainsFilterPropertiesOfToolMethod($reflectionMethod);
+        if ($exposedFilterProperties === null && $containsFilterProperties === null) {
             return null;
         }
-        $usedPropertyNames = [];
+        $filterPropertyNames = [];
+        $orderByPropertyNames = [];
+        $wildcardPropertyNames = [];
         foreach ($methodArguments as $methodArgument) {
             if (!$methodArgument instanceof RequestDto) {
                 continue;
             }
             if (isset($methodArgument->filters) && $methodArgument->filters instanceof FiltersOptions) {
-                $usedPropertyNames = array_merge($usedPropertyNames, $this->collectFilterPropertyNames($methodArgument->filters));
+                $filterPropertyNames = array_merge($filterPropertyNames, $this->collectFilterPropertyNames($methodArgument->filters));
+                $wildcardPropertyNames = array_merge($wildcardPropertyNames, $this->collectWildcardFilterPropertyNames($methodArgument->filters));
             }
             if (isset($methodArgument->orderBy) && $methodArgument->orderBy instanceof OrderByOptions) {
-                $usedPropertyNames = array_merge($usedPropertyNames, $this->collectOrderByPropertyNames($methodArgument->orderBy));
+                $orderByPropertyNames = array_merge($orderByPropertyNames, $this->collectOrderByPropertyNames($methodArgument->orderBy));
             }
         }
-        return $this->refusePropertyNamesOutsideExposedFilterProperties($toolName, $exposedFilterProperties, $usedPropertyNames);
+        if ($exposedFilterProperties !== null) {
+            $refusal = $this->refusePropertyNamesOutsideExposedFilterProperties(
+                $toolName,
+                $exposedFilterProperties,
+                $filterPropertyNames,
+                $this->findExposedSortPropertiesOfToolMethod($reflectionMethod),
+                $orderByPropertyNames
+            );
+            if ($refusal !== null) {
+                return $refusal;
+            }
+        }
+        return $this->refuseWildcardOutsideContainsFilterProperties($toolName, $containsFilterProperties, $wildcardPropertyNames);
     }
 
     /**
-     * Refuses a call whose raw `filters` or `orderBy` argument names a property the tool does not expose
-     * ({@see MCPExposedFilterProperties}); null when the tool declares no allow-list or no name read from the two
-     * arguments lies outside it. An argument that is no string contributes no name and is left to hydration; a
-     * `filters` string that does not parse or does not validate leaves the whole call to hydration, which reports
-     * the error. An empty entry of an `orderBy` string that parses is refused under the name
+     * Refuses a call whose raw `filters` or `orderBy` argument names a property the tool does not expose, or puts a
+     * `*` wildcard on a property the tool does not open for a contains search
+     * ({@see refuseQueryOptionsOutsideExposedFilterProperties()}); null when the tool declares none of these lists or
+     * no name read from the two arguments lies outside them. An argument that is no string contributes no name and is
+     * left to hydration; a `filters` string that does not parse or does not validate leaves the whole call to
+     * hydration, which reports the error. An empty entry of an `orderBy` string that parses is refused under the name
      * {@see self::EMPTY_ORDER_BY_ENTRY_LABEL}. Runs before the arguments are hydrated, so a property outside the
      * allow-list is answered with the tool's allowed properties instead of the entity's full list of filterable
      * properties that a failed hydration names.
@@ -2625,18 +2646,31 @@ class MCPToolExecutorService extends Service
         array $arguments
     ): ?MCPToolResponse {
         $exposedFilterProperties = $this->findExposedFilterPropertiesOfToolMethod($reflectionMethod);
-        if ($exposedFilterProperties === null) {
+        $containsFilterProperties = $this->findContainsFilterPropertiesOfToolMethod($reflectionMethod);
+        if ($exposedFilterProperties === null && $containsFilterProperties === null) {
             return null;
         }
-        $filterPropertyNames = $this->readPropertyNamesOfFiltersArgument($arguments['filters'] ?? null);
-        if ($filterPropertyNames === null) {
+        $filtersOptions = $this->readFiltersOptionsOfArgument($arguments['filters'] ?? null);
+        if ($filtersOptions === false) {
             return null;
         }
-        $usedPropertyNames = array_merge(
-            $filterPropertyNames,
-            $this->readPropertyNamesOfOrderByArgument($arguments['orderBy'] ?? null)
+        if ($exposedFilterProperties !== null) {
+            $refusal = $this->refusePropertyNamesOutsideExposedFilterProperties(
+                $toolName,
+                $exposedFilterProperties,
+                $filtersOptions !== null ? $this->collectFilterPropertyNames($filtersOptions) : [],
+                $this->findExposedSortPropertiesOfToolMethod($reflectionMethod),
+                $this->readPropertyNamesOfOrderByArgument($arguments['orderBy'] ?? null)
+            );
+            if ($refusal !== null) {
+                return $refusal;
+            }
+        }
+        return $this->refuseWildcardOutsideContainsFilterProperties(
+            $toolName,
+            $containsFilterProperties,
+            $filtersOptions !== null ? $this->collectWildcardFilterPropertyNames($filtersOptions) : []
         );
-        return $this->refusePropertyNamesOutsideExposedFilterProperties($toolName, $exposedFilterProperties, $usedPropertyNames);
     }
 
     /**
@@ -2652,28 +2686,135 @@ class MCPToolExecutorService extends Service
     }
 
     /**
+     * The sort-only properties a tool method declares with {@see MCPExposedSortProperties}; null when it declares none.
+     */
+    protected function findExposedSortPropertiesOfToolMethod(ReflectionMethod $reflectionMethod): ?MCPExposedSortProperties
+    {
+        $exposedSortPropertiesAttributes = $reflectionMethod->getAttributes(MCPExposedSortProperties::class);
+        return $exposedSortPropertiesAttributes !== [] ? $exposedSortPropertiesAttributes[0]->newInstance() : null;
+    }
+
+    /**
+     * The contains properties a tool method declares with {@see MCPContainsFilterProperties}; null when it declares none.
+     */
+    protected function findContainsFilterPropertiesOfToolMethod(ReflectionMethod $reflectionMethod): ?MCPContainsFilterProperties
+    {
+        $containsFilterPropertiesAttributes = $reflectionMethod->getAttributes(MCPContainsFilterProperties::class);
+        return $containsFilterPropertiesAttributes !== [] ? $containsFilterPropertiesAttributes[0]->newInstance() : null;
+    }
+
+    /**
      * The refusal of a call that filters or sorts on a property outside the tool's allow-list, naming the allowed
      * properties so the model corrects the call instead of guessing again; null when every used name is allowed.
-     * Empty names are ignored (the raw `orderBy` reader names an empty entry {@see self::EMPTY_ORDER_BY_ENTRY_LABEL}).
+     * A filter takes the exposed filter properties; a sort takes those, the sort-only ones and `id`. Empty names are
+     * ignored (the raw `orderBy` reader names an empty entry {@see self::EMPTY_ORDER_BY_ENTRY_LABEL}).
      *
-     * @param string[] $usedPropertyNames The property names the call's `filters` and `orderBy` compare or sort on
+     * @param string[] $usedFilterPropertyNames The property names the call's `filters` compare
+     * @param string[] $usedOrderByPropertyNames The property names the call's `orderBy` sorts on
      */
     protected function refusePropertyNamesOutsideExposedFilterProperties(
         string $toolName,
         MCPExposedFilterProperties $exposedFilterProperties,
-        array $usedPropertyNames
+        array $usedFilterPropertyNames,
+        ?MCPExposedSortProperties $exposedSortProperties = null,
+        array $usedOrderByPropertyNames = []
     ): ?MCPToolResponse {
+        $refusedPropertyNames = array_values(array_unique(array_merge(
+            array_filter(
+                $usedFilterPropertyNames,
+                static fn (string $usedPropertyName): bool => $usedPropertyName !== '' && !$exposedFilterProperties->exposes($usedPropertyName)
+            ),
+            array_filter(
+                $usedOrderByPropertyNames,
+                static fn (string $usedPropertyName): bool => $usedPropertyName !== '' && !$exposedFilterProperties->exposes($usedPropertyName)
+                    && $exposedSortProperties?->exposes($usedPropertyName) !== true
+            )
+        )));
+        if ($refusedPropertyNames === []) {
+            return null;
+        }
+        if ($exposedSortProperties === null) {
+            return MCPToolResponse::error(
+                "Tool '{$toolName}' does not filter or sort on " . implode(', ', $refusedPropertyNames)
+                . ' — allowed properties: ' . implode(', ', $exposedFilterProperties->propertyNames) . ' (and id for sorting).'
+            );
+        }
+        return MCPToolResponse::error(
+            "Tool '{$toolName}' does not filter or sort on " . implode(', ', $refusedPropertyNames)
+            . ' as asked — filter on: ' . implode(', ', $exposedFilterProperties->propertyNames)
+            . '; sort on: ' . implode(', ', [...$exposedFilterProperties->propertyNames, ...$exposedSortProperties->propertyNames]) . ', id.'
+        );
+    }
+
+    /**
+     * The refusal of a filter that puts the `*` wildcard on a property the tool does not open for a contains search
+     * ({@see MCPContainsFilterProperties}), naming the properties that take one; null when the tool declares no such
+     * list or every wildcard stands on one of them.
+     *
+     * @param string[] $wildcardPropertyNames The properties whose filter value carries a `*`
+     */
+    protected function refuseWildcardOutsideContainsFilterProperties(
+        string $toolName,
+        ?MCPContainsFilterProperties $containsFilterProperties,
+        array $wildcardPropertyNames
+    ): ?MCPToolResponse {
+        if ($containsFilterProperties === null) {
+            return null;
+        }
         $refusedPropertyNames = array_values(array_unique(array_filter(
-            $usedPropertyNames,
-            static fn (string $usedPropertyName): bool => $usedPropertyName !== '' && !$exposedFilterProperties->exposes($usedPropertyName)
+            $wildcardPropertyNames,
+            static fn (string $wildcardPropertyName): bool => !$containsFilterProperties->allowsWildcard($wildcardPropertyName)
         )));
         if ($refusedPropertyNames === []) {
             return null;
         }
         return MCPToolResponse::error(
-            "Tool '{$toolName}' does not filter or sort on " . implode(', ', $refusedPropertyNames)
-            . ' — allowed properties: ' . implode(', ', $exposedFilterProperties->propertyNames) . ' (and id for sorting).'
+            "Tool '{$toolName}' searches for a part of a value (`*`) only on " . implode(', ', $containsFilterProperties->propertyNames)
+            . ' — compare ' . implode(', ', $refusedPropertyNames) . ' with its whole value, without `*`.'
         );
+    }
+
+    /**
+     * The filter tree of a raw `filters` argument, parsed with {@see FiltersOptions::fromString()}; null when the value
+     * is no string or an empty one (`''`, `'0'`), false when the string does not parse or does not validate.
+     */
+    protected function readFiltersOptionsOfArgument(mixed $filtersArgument): FiltersOptions|false|null
+    {
+        if (!is_string($filtersArgument)) {
+            return null;
+        }
+        try {
+            return FiltersOptions::fromString($filtersArgument);
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * The properties of a filter tree whose value carries the `*` wildcard (a scalar or an item of a list), operation
+     * nodes walked recursively.
+     *
+     * @return string[]
+     */
+    protected function collectWildcardFilterPropertyNames(FiltersOptions $filtersOptions): array
+    {
+        if (($filtersOptions->type ?? null) === FiltersOptions::TYPE_OPERATION) {
+            $propertyNames = [];
+            foreach ($filtersOptions->getElements() as $childFiltersOptions) {
+                $propertyNames = array_merge($propertyNames, $this->collectWildcardFilterPropertyNames($childFiltersOptions));
+            }
+            return $propertyNames;
+        }
+        if (!isset($filtersOptions->property)) {
+            return [];
+        }
+        $values = is_array($filtersOptions->value ?? null) ? $filtersOptions->value : [$filtersOptions->value ?? null];
+        foreach ($values as $value) {
+            if (is_string($value) && str_contains($value, '*')) {
+                return [$filtersOptions->property];
+            }
+        }
+        return [];
     }
 
     /**

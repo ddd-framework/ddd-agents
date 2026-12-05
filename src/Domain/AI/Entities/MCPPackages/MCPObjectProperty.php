@@ -133,12 +133,16 @@ class MCPObjectProperty extends ValueObject
      * ({@see MCPExposedFilterProperties}) — the short grammar pointer, then one line per exposed property with its
      * allowed values (where the base entity declares them) and, for a moment, the literal form the model writes.
      * A name the base entity does not know as a filter is left out: documenting it would promise a filter the query
-     * refuses.
+     * refuses. A property the tool lets the agent search for a part of its value ({@see MCPContainsFilterProperties})
+     * carries the contains form.
      *
      * @param class-string $requestDtoClassName The tool's request DTO carrying `#[DtoQueryOptions]`
      */
-    public function narrowAllowedFilterPropertiesTo(MCPExposedFilterProperties $exposedFilterProperties, string $requestDtoClassName): void
-    {
+    public function narrowAllowedFilterPropertiesTo(
+        MCPExposedFilterProperties $exposedFilterProperties,
+        string $requestDtoClassName,
+        ?MCPContainsFilterProperties $containsFilterProperties = null
+    ): void {
         if (!method_exists($requestDtoClassName, 'getDtoQueryOptions')) {
             return;
         }
@@ -161,9 +165,40 @@ class MCPObjectProperty extends ValueObject
                 )) . ']';
             } elseif (($filtersDefinition->temporalKind ?? null) === FiltersDefinition::TEMPORAL_KIND_MOMENT) {
                 $description .= ' - a moment, the ' . AgentApplicationWording::current()->agentSpaceContextSubjectName . "'s local time `'YYYY-MM-DD HH:MM:SS'`";
+            } elseif ($containsFilterProperties?->allowsWildcard($exposedPropertyName) === true) {
+                $description .= ' - contains: `' . sprintf(MCPContainsFilterProperties::CONTAINS_FORM, $exposedPropertyName) . '`';
             }
         }
         $this->description = $description . '</details>';
+    }
+
+    /**
+     * Rewrites THIS `orderBy` parameter's description for a tool that lets the agent sort on more than its filter
+     * properties ({@see MCPExposedSortProperties}): the short grammar pointer, then the sortable properties — the
+     * exposed filter properties, then the sort-only ones. A sort-only name the base entity does not know as a filter is
+     * left out: the query sorts only on properties of its filter definitions.
+     *
+     * @param class-string $requestDtoClassName The tool's request DTO carrying `#[DtoQueryOptions]`
+     */
+    public function narrowAllowedSortPropertiesTo(
+        MCPExposedFilterProperties $exposedFilterProperties,
+        MCPExposedSortProperties $exposedSortProperties,
+        string $requestDtoClassName
+    ): void {
+        if (!method_exists($requestDtoClassName, 'getDtoQueryOptions')) {
+            return;
+        }
+        $filtersDefinitions = $requestDtoClassName::getDtoQueryOptions()?->getQueryOptions()?->getFiltersDefinitions();
+        if ($filtersDefinitions === null) {
+            return;
+        }
+        $sortablePropertyNames = [];
+        foreach ([...$exposedFilterProperties->propertyNames, ...$exposedSortProperties->propertyNames] as $propertyName) {
+            if ($filtersDefinitions->getFilterDefinitionForPropertyName($propertyName) !== null) {
+                $sortablePropertyNames[$propertyName] = '`' . $propertyName . '`';
+            }
+        }
+        $this->description = OrderByOptions::getParameterSummary() . ' Sortable properties: ' . implode(', ', $sortablePropertyNames) . '.';
     }
 
     /**
