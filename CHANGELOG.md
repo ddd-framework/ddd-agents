@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.0
 
 - **New: an evaluation case clicks the step the agent showed for confirmation.** Since the confirmation in the chat is
   a step with a button (widget OwnerStepConfirmation), a typed yes runs nothing, and no case with an owner confirmation
