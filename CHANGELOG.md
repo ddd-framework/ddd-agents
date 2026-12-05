@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.2
 
 Needs `mgamadeus/ddd` ^3.57.0 (`QueryOptionsSyntaxScope`).
 
