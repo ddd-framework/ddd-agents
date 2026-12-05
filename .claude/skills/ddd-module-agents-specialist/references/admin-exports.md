@@ -177,7 +177,7 @@ The skill catalog screen: skills, token costs, purposes, usage, load sources, sh
 | `isSkillPreloadCandidate` | function | A skill the chat model loaded itself while no preload brought it in the period: a preload candidate. |
 | `SKILL_LOAD_SOURCES_COLLAPSED_ROW_COUNT` | constant | The rows the card shows before "show all". |
 | `SkillLoadSourcesPanel` | component | How the skills came into conversations in a period, by source: the decision model's preloads (first pass and the follow-up pass under a preloaded root) and the chat model's own calls of the skill-loading tool, with the share of the … |
-| `SharedBlocksPanel` | component | The blocks the system message carries once per turn whatever is loaded (the query-options grammar, the shared request parameters): title, tokens, and the markdown the agent reads on opening one. |
+| `SharedBlocksPanel` | component | The blocks the system message carries once per turn when a loaded tool needs them (the query-options grammar, the shared request parameters): title, tokens, and the markdown the agent reads on opening one. The grammar shown is the whole one, an upper bound: a turn carries only the families and features its loaded tools show. |
 | `SKILL_INSTRUCTIONS_FILL_CLASS_NAME` | constant | The fill of a skill's instruction tokens (the hue of the skills family of the context composition). |
 | `SKILL_TOOL_DEFINITIONS_FILL_CLASS_NAME` | constant | The fill of tool-definition tokens (the neutral of the tool schemas of the context composition). |
 | `skillToolTokenPartFillClassNameOf` | function | The fill of a part of a tool's wire schema: one hue per kind of part; parameters and definitions, of which a tool has many, take their hue's steps in turn (`positionInKind`, 0-based). |

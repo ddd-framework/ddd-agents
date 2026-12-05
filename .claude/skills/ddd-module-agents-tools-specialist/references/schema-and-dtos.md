@@ -118,7 +118,11 @@ itself; on the HTTP path no zone is set.
   but the shared block lists only the marked properties of `RequestDto` and `DtoQueryOptionsTrait`
   (`SharedRequestParametersSyntax`), so the model would see the parameter with no explanation at all. A parameter
   that is genuinely universal belongs on the framework's `RequestDto` — a change of `mgamadeus/ddd`.
-- Narrow per tool with `MCPHiddenQueryOptions`, for every consumer of a DTO with `DtoQueryOptions(expose: …)`.
+- Narrow per tool with `MCPHiddenQueryOptions`, for every consumer of a DTO with `DtoQueryOptions(expose: …)`. The
+  narrowing also shrinks the agent's shared QueryOptions grammar: `MCPSchema::markQueryOptionsFamilyShown()` records
+  only the families the schema keeps, `markFilterFeaturesShown()` only the fulltext and dot-notation of the filter
+  properties offered (after `MCPExposedFilterProperties`); `MCPPackageDocumentation::findQueryOptionsSyntaxScopeOfPackage()`
+  merges them per package. The HTTP `initialize` still carries the whole grammar.
 
 ## The output side
 

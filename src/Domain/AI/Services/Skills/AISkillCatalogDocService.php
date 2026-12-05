@@ -377,8 +377,9 @@ class AISkillCatalogDocService extends Service
      * The two once-per-turn system-context blocks that are emitted ONCE (not per tool) when any loaded skill exposes a
      * QueryOptions parameter / shared request parameter — the QueryOptions grammar and the shared request-parameters
      * doc. They were factored OUT of the per-tool schemas (each tool param now carries only a short pointer back here),
-     * so their cost is shown separately. Mirrors
-     * {@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentModelInput} buildSystemSegments().
+     * so their cost is shown separately. Follows
+     * {@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentModelInput} buildSystemSegments(), but shows the whole
+     * grammar: a turn carries only the families and features its loaded tools show, so this is an upper bound.
      */
     public function buildSharedBlocks(): AISkillCatalogSharedBlocks
     {

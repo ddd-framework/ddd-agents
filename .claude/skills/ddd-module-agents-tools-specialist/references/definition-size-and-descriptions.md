@@ -27,7 +27,9 @@ shape must also stay byte-stable from call to call, or the prompt-cache prefix b
 Do not repeat in any tool what is already sent once:
 
 - the query-options grammar (`QueryOptionsSyntax`) — a query-option property carries only its allowed properties and
-  a pointer;
+  a pointer; the agent's block covers only the families the loaded tools show, `ft` / `fb` only when an offered filter
+  property supports fulltext, dot-notation only for a relation path or a shown `expand`
+  (`MCPSchema::getQueryOptionsSyntaxScope()`; context specialist › tool-call-efficiency.md › 5);
 - the shared request parameters (`SharedRequestParametersSyntax`) — the paging parameters carry no description per
   tool; `outputFormat` and `noCache` are not in the MCP schema at all (`MCPObjectProperty::MCP_HIDDEN_SHARED_PARAMETERS`);
 - `expand` lists relation names only, without nested filter lists;
@@ -40,8 +42,8 @@ Do not repeat in any tool what is already sent once:
 | `MCPToolSummary` | always: the `load_tool` catalog shows this line instead of the whole docblock while the tool is not loaded |
 | a request DTO without `DtoQueryOptions` | the tool does not let the model filter, sort or expand: a `DtoQueryOptions` on a large entity reflects its whole expandable graph into the schema |
 | `DtoQueryOptions(expose: …)` | a family is dead for every consumer of the DTO — and only where the repository does not apply it for the caller (a database repository applies select, expand and order; narrow only what is provably unused) |
-| `MCPHiddenQueryOptions` | a family or a paging property is dead for the agent only (the DTO is shared with a REST endpoint, or the tool forces the option itself) |
-| `MCPExposedFilterProperties` | the base entity has many columns and the owner asks about few |
+| `MCPHiddenQueryOptions` | a family or a paging property is dead for the agent only (the DTO is shared with a REST endpoint, or the tool forces the option itself); a family no loaded tool shows also leaves the shared grammar block |
+| `MCPExposedFilterProperties` | the base entity has many columns and the owner asks about few; exposing only plain, non-fulltext properties also keeps `ft` / `fb` and dot-notation out of the shared grammar block |
 | `MCPOutputOnlyProperty` | a value object travels both ways and its resolved half is server-filled |
 | `MCPToolAlwaysLoad` / `MCPToolNoEviction` | residency: small and always needed / must never leave — keep the pinned set few and small |
 
