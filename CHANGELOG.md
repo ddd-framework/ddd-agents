@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0
 
 - **New: a list tool lets the agent sort on a property it does not filter on, and search a part of a text property.**
   `#[MCPExposedSortProperties('name')]` beside `#[MCPExposedFilterProperties]`: the property is listed under the
