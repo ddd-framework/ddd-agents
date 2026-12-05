@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.1
 
 - **Fixed: the rename field of a connection card was about one character wide.** The field sat in a wrapping row with
   no minimum width, so Save and Cancel took the room. It now takes the width of the line, at least 12rem and never
