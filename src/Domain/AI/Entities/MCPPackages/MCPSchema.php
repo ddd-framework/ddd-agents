@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\MCPPackages;
 
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceToolArgument;
+use DDD\Domain\Base\Entities\QueryOptions\ExpandOptions;
+use DDD\Domain\Base\Entities\QueryOptions\FiltersOptions;
+use DDD\Domain\Base\Entities\QueryOptions\OrderByOptions;
+use DDD\Domain\Base\Entities\QueryOptions\QueryOptionsSyntaxScope;
+use DDD\Domain\Base\Entities\QueryOptions\SelectOptions;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Reflection\ReflectionClass;
 use DDD\Infrastructure\Reflection\ReflectionDocComment;
@@ -61,6 +66,21 @@ class MCPSchema extends ValueObject
     public bool $usesQueryOptions = false;
 
     /**
+     * Which parts of the QueryOptions grammar this tool needs: the families it shows (hidden ones never get here), and
+     * whether a filter it offers supports `ft` / `fb` or is a relation path. Set during doc-gen
+     * ({@see markQueryOptionsFamilyShown()}, {@see markFilterFeaturesShown()}); null without QueryOptions.
+     * Protected (read with {@see getQueryOptionsSyntaxScope()}): an internal build signal that must not reach the
+     * wire JSON-Schema, nor any plain encoding of the schema.
+     */
+    protected ?QueryOptionsSyntaxScope $queryOptionsSyntaxScope = null;
+
+    /** The parts of the QueryOptions grammar this tool needs; null without QueryOptions. */
+    public function getQueryOptionsSyntaxScope(): ?QueryOptionsSyntaxScope
+    {
+        return $this->queryOptionsSyntaxScope;
+    }
+
+    /**
      * True if any parameter is a #[SharedRequestParameter] (outputFormat/noCache/skip/top/skiptoken). Set during
      * doc-gen by {@see MCPObjectProperty}; consumed by the agent loop to emit the shared-request-parameters doc once in
      * the system context. {@see HideProperty} — internal build signal, never part of the wire JSON-Schema.
@@ -83,6 +103,48 @@ class MCPSchema extends ValueObject
      * properties and a `$defs` definition ({@see MCPObjectProperty}, {@see MCPObjectDefinition}) — so a value
      * object costs its resolved half only where it is actually returned.
      */
+    /** Records that this tool shows the QueryOptions family of `$queryOptionsClassName` (FiltersOptions, …). */
+    public function markQueryOptionsFamilyShown(string $queryOptionsClassName): void
+    {
+        $this->queryOptionsSyntaxScope ??= new QueryOptionsSyntaxScope();
+        match ($queryOptionsClassName) {
+            FiltersOptions::class => $this->queryOptionsSyntaxScope->showsFilters = true,
+            OrderByOptions::class => $this->queryOptionsSyntaxScope->showsOrderBy = true,
+            ExpandOptions::class => $this->queryOptionsSyntaxScope->showsExpand = true,
+            SelectOptions::class => $this->queryOptionsSyntaxScope->showsSelect = true,
+            default => null,
+        };
+        // a sort or filter on an expanded relation is a path (`relation.field`)
+        if ($this->queryOptionsSyntaxScope->showsExpand) {
+            $this->queryOptionsSyntaxScope->showsDottedPaths = true;
+        }
+    }
+
+    /**
+     * After the request DTO's properties are documented: whether a filter property the tool offers (all of the DTO's,
+     * or those of {@see MCPExposedFilterProperties}) supports the fulltext operators or is a relation path — the
+     * grammar shows `ft` / `fb` and dot-notation only then.
+     */
+    public function markFilterFeaturesShown(string $requestDtoClassName, ?MCPExposedFilterProperties $exposedFilterProperties): void
+    {
+        if (!($this->queryOptionsSyntaxScope?->showsFilters ?? false) || !method_exists($requestDtoClassName, 'getDtoQueryOptions')) {
+            return;
+        }
+        $filtersDefinitions = $requestDtoClassName::getDtoQueryOptions()?->getQueryOptions()?->getFiltersDefinitions();
+        foreach ($filtersDefinitions?->getElements() ?? [] as $filtersDefinition) {
+            $propertyName = (string)$filtersDefinition->propertyName;
+            if ($exposedFilterProperties !== null && !$exposedFilterProperties->exposes($propertyName)) {
+                continue;
+            }
+            if ($filtersDefinition->supportsFulltext) {
+                $this->queryOptionsSyntaxScope->showsFulltext = true;
+            }
+            if (str_contains($propertyName, '.')) {
+                $this->queryOptionsSyntaxScope->showsDottedPaths = true;
+            }
+        }
+    }
+
     public function omitsOutputOnlyProperty(\ReflectionProperty $reflectionProperty): bool
     {
         return $this->isInputSchema && $reflectionProperty->getAttributes(MCPOutputOnlyProperty::class) !== [];
@@ -202,6 +264,7 @@ class MCPSchema extends ValueObject
                     if ($exposedFilterProperties !== null && isset($mcpSchema->properties['filters'])) {
                         $mcpSchema->properties['filters']->narrowAllowedFilterPropertiesTo($exposedFilterProperties, $type->getName());
                     }
+                    $mcpSchema->markFilterFeaturesShown($type->getName(), $exposedFilterProperties);
                 } elseif ($type instanceof ReflectionUnionType) {
                     throw new TypeDefinitionMissingOrWrong(
                         "MCP Tool does not support Union Types as input parameters, Pacakge $bundleOrPackageDocumentation->name in function $function->name parameter $parameter->name"

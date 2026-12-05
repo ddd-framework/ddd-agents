@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+Needs `mgamadeus/ddd` ^3.57.0 (`QueryOptionsSyntaxScope`).
+
+- **Changed: the QueryOptions grammar in the model's context covers only what the loaded tools show.** The block
+  (`QUERY_OPTIONS_SYNTAX`) used to carry all four families with fulltext and dot-notation examples whenever a loaded
+  skill had any QueryOptions tool (about 1,700 tokens per turn). It now leaves out a family every tool hides
+  (`#[MCPHiddenQueryOptions]`), shows `ft` / `fb` and score ordering only when an offered filter property supports
+  fulltext, and dot-notation only when an offered property is a relation path or a tool shows `expand`. For list tools
+  with filters and orderBy only it is about 40 % of the old block, and the model stops writing `name fb …` or
+  `relation.field ft …` filters its tools cannot take. New: `MCPPackageDocumentation::findQueryOptionsSyntaxScopeOfPackage()`,
+  `MCPSchema::getQueryOptionsSyntaxScope()`, `markQueryOptionsFamilyShown()`, `markFilterFeaturesShown()`,
+  `AgentModelInput::findQueryOptionsSyntaxScopeOfSkills()`; `buildQueryOptionsSyntaxText()` takes the scope. Under
+  append-only loading an appended skill adds a block only when it needs more than the epoch showed. The system content
+  of a conversation with QueryOptions tools changes once with the deploy (one uncached call).
+
 ## 0.17.1
 
 - **Fixed: the rename field of a connection card was about one character wide.** The field sat in a wrapping row with

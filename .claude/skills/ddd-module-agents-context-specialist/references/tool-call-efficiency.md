@@ -76,6 +76,15 @@ When a loaded skill's package exposes query options or shared request parameters
 (`QUERY_OPTIONS_SYNTAX`, `SHARED_PARAMS` with `AgentModelInput::OPTIONAL_PARAMETERS_RULE`) instead of being repeated
 in every parameter description. The rule tells the model to pass only the parameters the task needs.
 
+The QueryOptions block covers only what the loaded tools show (`AgentModelInput::findQueryOptionsSyntaxScopeOfSkills()`,
+from `MCPPackageDocumentation::findQueryOptionsSyntaxScopeOfPackage()`; Core's `QueryOptionsSyntaxScope`): a family a
+tool hides with `#[MCPHiddenQueryOptions]` is left out, `ft` / `fb` and score ordering appear only when an offered
+filter property supports fulltext (`FiltersDefinition::$supportsFulltext`), dot-notation only when an offered property
+is a relation path or a tool shows `expand`. A list tool with filters and orderBy only costs about 40 % of the whole
+block, and the model no longer imitates `name ft …` or `x.y` examples its tools cannot take. Under append-only
+loading an appended skill carries a block only when its tools need more than the epoch has shown; that block then
+covers both (`QueryOptionsSyntaxScope::covers()`, `mergedWith()`).
+
 ## 6. Answering what was done
 
 `[SIGNAL:answer-content]` (`AgentModelInput::completedWritesAnswerContractHint()`) names the writes and picture reads

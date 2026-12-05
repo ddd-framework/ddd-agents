@@ -432,6 +432,7 @@ class MCPObjectProperty extends ValueObject
             // type:'string' and the QueryOptions-ness is no longer detectable downstream.
             if (in_array($typeName, [FiltersOptions::class, OrderByOptions::class, ExpandOptions::class, SelectOptions::class], true)) {
                 $mcpSchema->usesQueryOptions = true;
+                $mcpSchema->markQueryOptionsFamilyShown($typeName);
             }
             $this->appendQueryOptionsDocumentationIfApplicable(
                 schemaReflectionClass: $reflectionClass,

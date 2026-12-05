@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Agent\Wire;
 
+use DDD\Domain\Base\Entities\QueryOptions\QueryOptionsSyntaxScope;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentModelInput;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\CheckDelegationsTool;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\GetTaskPlansTool;
@@ -182,7 +183,9 @@ class AgentAppendOnlyCall
         // a skill text or a tool a second time
         $appendedSkillNames = [];
         $appendedToolNames = [];
-        $queryOptionsSyntaxShown = AgentModelInput::skillsExposeQueryOptions($prefixEpoch->getSystemContentAISkills());
+        // the QueryOptions grammar shown so far in this epoch: an appended skill owes a block only when its tools need
+        // more of it (a family, fulltext, dot-notation) than what was shown; the block then covers both
+        $queryOptionsSyntaxScopeShown = AgentModelInput::findQueryOptionsSyntaxScopeOfSkills($prefixEpoch->getSystemContentAISkills());
         $sharedParamsShown = AgentModelInput::skillsExposeSharedParams($prefixEpoch->getSystemContentAISkills());
         // the epoch's `# Situation` entries, read in history order (the system content carries none)
         $agentAppendedSituation = new AgentAppendedSituation();
@@ -210,9 +213,9 @@ class AgentAppendOnlyCall
                 && $requestSnapshot->appendedSituationNames !== null && $requestSnapshot->appendedSituationKind !== null
                 ? $agentAppendedSituation->renderEntryAndRecordIt($agentModelInput, $resolvedSkills, $requestSnapshot->appendedSituationKind, $requestSnapshot->appendedSituationNames, $callVariants)
                 : '';
-            $includesQueryOptionsSyntax = !$queryOptionsSyntaxShown && self::namedSkillsExposeQueryOptions($resolvedSkills, $recordedSkillNames);
+            $includedQueryOptionsSyntaxScope = self::findQueryOptionsSyntaxScopeOwed($resolvedSkills, $recordedSkillNames, $queryOptionsSyntaxScopeShown);
             $includesSharedParams = !$sharedParamsShown && self::namedSkillsExposeSharedParams($resolvedSkills, $recordedSkillNames);
-            $queryOptionsSyntaxShown = $queryOptionsSyntaxShown || $includesQueryOptionsSyntax;
+            $queryOptionsSyntaxScopeShown = $includedQueryOptionsSyntaxScope ?? $queryOptionsSyntaxScopeShown;
             $sharedParamsShown = $sharedParamsShown || $includesSharedParams;
             $agentAppendedHistoryInsertion = self::buildInsertion(
                 $agentModelInput,
@@ -221,7 +224,7 @@ class AgentAppendOnlyCall
                 $recordedToolNames,
                 $toolSchemasByName,
                 $recordedSituationText,
-                $includesQueryOptionsSyntax,
+                $includedQueryOptionsSyntaxScope,
                 $includesSharedParams
             );
             $recordedPreloadSkillNames = $rendersSkillTextOfRow ? array_values(array_intersect($requestSnapshot->appendedPreloadLoadCallSkillNames ?? [], $recordedSkillNames)) : [];
@@ -260,7 +263,7 @@ class AgentAppendOnlyCall
             $toolNamesToAppendNow,
             $toolSchemasByName,
             $situationText,
-            !$queryOptionsSyntaxShown && self::namedSkillsExposeQueryOptions($resolvedSkills, $skillNamesToAppendNow),
+            self::findQueryOptionsSyntaxScopeOwed($resolvedSkills, $skillNamesToAppendNow, $queryOptionsSyntaxScopeShown),
             !$sharedParamsShown && self::namedSkillsExposeSharedParams($resolvedSkills, $skillNamesToAppendNow)
         );
         // skills the platform loaded before the turn's first model call (no model step since the newest owner row) go on
@@ -358,7 +361,7 @@ class AgentAppendOnlyCall
         array $toolNames,
         array $toolSchemasByName,
         string $situationText,
-        bool $includesQueryOptionsSyntax,
+        ?QueryOptionsSyntaxScope $includedQueryOptionsSyntaxScope,
         bool $includesSharedParams
     ): AgentAppendedHistoryInsertion {
         $agentAppendedHistoryInsertion = new AgentAppendedHistoryInsertion();
@@ -392,8 +395,8 @@ class AgentAppendOnlyCall
                 . $agentModelInput->fillWidgetKitPlaceholdersOf($prefixEpochOfCall !== null && $prefixEpochOfCall->rebuildsOnSituationChange
                     ? $appendedSkills->getInstructions($agentModelInput->featureFlags, $agentModelInput->accountRights, $agentModelInput->offeredSkillCatalog, $prefixEpochOfCall->variantsAtEpochStart ?? $agentModelInput->variants)
                     : $appendedSkills->getInstructionsWithoutConditionalSections($agentModelInput->featureFlags, $agentModelInput->accountRights, $agentModelInput->offeredSkillCatalog));
-            if ($includesQueryOptionsSyntax) {
-                $skillsText .= "\n\n" . AgentModelInput::buildQueryOptionsSyntaxText();
+            if ($includedQueryOptionsSyntaxScope !== null) {
+                $skillsText .= "\n\n" . AgentModelInput::buildQueryOptionsSyntaxText($includedQueryOptionsSyntaxScope);
             }
             if ($includesSharedParams) {
                 $skillsText .= "\n\n" . AgentModelInput::buildSharedParamsText();
@@ -408,13 +411,25 @@ class AgentAppendOnlyCall
     }
 
     /**
-     * Whether a skill of `$skillNames` exposes a QueryOptions parameter (its grammar is owed once per epoch).
+     * The QueryOptions grammar an item of `$skillNames` owes: null when their tools need nothing the epoch has not shown
+     * yet (`$queryOptionsSyntaxScopeShown`), else the scope of what was shown and what they need together (the block
+     * the item carries).
      *
      * @param string[] $skillNames
      */
-    protected static function namedSkillsExposeQueryOptions(AISkills $resolvedSkills, array $skillNames): bool
+    protected static function findQueryOptionsSyntaxScopeOwed(AISkills $resolvedSkills, array $skillNames, ?QueryOptionsSyntaxScope $queryOptionsSyntaxScopeShown): ?QueryOptionsSyntaxScope
     {
-        return $skillNames !== [] && AgentModelInput::skillsExposeQueryOptions($resolvedSkills->filterToNames($skillNames));
+        if ($skillNames === []) {
+            return null;
+        }
+        $queryOptionsSyntaxScopeNeeded = AgentModelInput::findQueryOptionsSyntaxScopeOfSkills($resolvedSkills->filterToNames($skillNames));
+        if ($queryOptionsSyntaxScopeNeeded === null) {
+            return null;
+        }
+        if ($queryOptionsSyntaxScopeShown === null) {
+            return $queryOptionsSyntaxScopeNeeded;
+        }
+        return $queryOptionsSyntaxScopeShown->covers($queryOptionsSyntaxScopeNeeded) ? null : $queryOptionsSyntaxScopeShown->mergedWith($queryOptionsSyntaxScopeNeeded);
     }
 
     /**

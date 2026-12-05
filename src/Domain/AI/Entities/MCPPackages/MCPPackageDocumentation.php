@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\MCPPackages;
 
+use DDD\Domain\Base\Entities\QueryOptions\QueryOptionsSyntaxScope;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use ReflectionMethod;
@@ -44,6 +45,12 @@ class MCPPackageDocumentation extends ValueObject
     protected static array $usesSharedParamsByClass = [];
 
     /**
+     * @var array<string, QueryOptionsSyntaxScope|null> Per-package-class cache of the QueryOptions grammar the
+     *     package's tools need (deterministic per class; null: no QueryOptions)
+     */
+    protected static array $queryOptionsSyntaxScopeByClass = [];
+
+    /**
      * @var array<string, self> Per-(class|flags) in-process cache of the FULL built documentation — so the per-turn
      * agent path ({@see \DDD\Domain\AI\Entities\MCPPackages\ToolDefinitions::forPackages()}) reflects each package ONCE
      * per worker instead of every step. Mirrors the Redis layer ({@see \DDD\Domain\AI\Entities\MCPPackages\MCPPackage::buildDocumentation()})
@@ -64,6 +71,18 @@ class MCPPackageDocumentation extends ValueObject
             self::$usesQueryOptionsByClass[$className] = self::createFromClassName($className)->usesQueryOptions;
         }
         return self::$usesQueryOptionsByClass[$className];
+    }
+
+    /**
+     * The parts of the QueryOptions grammar the package's tools need (families shown, fulltext, dot-notation), merged
+     * over its tools; null when no tool shows QueryOptions. Cached like {@see self::packageUsesQueryOptions()}.
+     */
+    public static function findQueryOptionsSyntaxScopeOfPackage(string $className): ?QueryOptionsSyntaxScope
+    {
+        if (!array_key_exists($className, self::$queryOptionsSyntaxScopeByClass)) {
+            self::createFromClassName($className);
+        }
+        return self::$queryOptionsSyntaxScopeByClass[$className] ?? null;
     }
 
     /** Cheap, cached "does this package expose any #[SharedRequestParameter]?" — mirror of {@see self::packageUsesQueryOptions()}. */
@@ -97,6 +116,7 @@ class MCPPackageDocumentation extends ValueObject
 
         $methods = $reflectionClass->getMethods(ReflectionMethod::IS_PUBLIC);
         $mcpPackageDocumentation->functions = [];
+        $queryOptionsSyntaxScope = null;
         foreach ($methods as $method) {
             if (!$method->getAttributes(MCPTool::class)) {
                 continue;
@@ -112,6 +132,10 @@ class MCPPackageDocumentation extends ValueObject
             if (isset($mcpFunction->inputSchema) && $mcpFunction->inputSchema->usesQueryOptions) {
                 $mcpPackageDocumentation->usesQueryOptions = true;
             }
+            $toolQueryOptionsSyntaxScope = isset($mcpFunction->inputSchema) ? $mcpFunction->inputSchema->getQueryOptionsSyntaxScope() : null;
+            if ($toolQueryOptionsSyntaxScope !== null) {
+                $queryOptionsSyntaxScope = $queryOptionsSyntaxScope?->mergedWith($toolQueryOptionsSyntaxScope) ?? $toolQueryOptionsSyntaxScope;
+            }
             if (isset($mcpFunction->inputSchema) && $mcpFunction->inputSchema->usesSharedParams) {
                 $mcpPackageDocumentation->usesSharedParams = true;
             }
@@ -120,6 +144,7 @@ class MCPPackageDocumentation extends ValueObject
         // only from input schemas), so a later packageUsesQueryOptions()/packageUsesSharedParams() lookup is a hit.
         self::$usesQueryOptionsByClass[$className] = $mcpPackageDocumentation->usesQueryOptions;
         self::$usesSharedParamsByClass[$className] = $mcpPackageDocumentation->usesSharedParams;
+        self::$queryOptionsSyntaxScopeByClass[$className] = $queryOptionsSyntaxScope;
         self::$documentationByClass[$memoKey] = $mcpPackageDocumentation;
         return $mcpPackageDocumentation;
     }

@@ -30,6 +30,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentFeatureFlagsInterface;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRightsInterface;
 use DDD\Domain\Base\Entities\QueryOptions\QueryOptionsSyntax;
+use DDD\Domain\Base\Entities\QueryOptions\QueryOptionsSyntaxScope;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Presentation\Base\Dtos\SharedRequestParametersSyntax;
@@ -1072,10 +1073,13 @@ class AgentModelInput extends ValueObject
         // carry only their endpoint's allowed-property list + the short summary whose "QueryOptions syntax" phrase points
         // back to this block. The flag lives on MCPPackageDocumentation (the structured tool-catalog object) and is
         // cache-warmed by the per-turn tool-schema build, so this lookup does not re-scan.
-        if (self::skillsExposeQueryOptions($systemAISkills)) {
+        // The block covers only what the loaded tools show: their families, fulltext and dot-notation only where an
+        // offered property can use them (the model imitates the examples it reads).
+        $queryOptionsSyntaxScope = self::findQueryOptionsSyntaxScopeOfSkills($systemAISkills);
+        if ($queryOptionsSyntaxScope !== null) {
             $systemSegments[] = AgentContextSegment::of(
                 AgentContextSegmentType::QUERY_OPTIONS_SYNTAX,
-                "\n\n" . self::buildQueryOptionsSyntaxText()
+                "\n\n" . self::buildQueryOptionsSyntaxText($queryOptionsSyntaxScope)
             );
         }
         // Shared, endpoint-independent request parameters (outputFormat/noCache/skip/top/skiptoken) — documented once
@@ -1236,10 +1240,29 @@ class AgentModelInput extends ValueObject
         return false;
     }
 
-    /** The QueryOptions grammar block text (the QUERY_OPTIONS_SYNTAX segment without its leading separator). */
-    public static function buildQueryOptionsSyntaxText(): string
+    /**
+     * The parts of the QueryOptions grammar the skills' packages need, merged
+     * ({@see MCPPackageDocumentation::findQueryOptionsSyntaxScopeOfPackage()}); null when none shows QueryOptions.
+     */
+    public static function findQueryOptionsSyntaxScopeOfSkills(?AISkills $aiSkills): ?QueryOptionsSyntaxScope
     {
-        return QueryOptionsSyntax::getSyntaxDocumentation();
+        $queryOptionsSyntaxScope = null;
+        foreach ($aiSkills?->getPackages() ?? [] as $packageClass) {
+            $packageQueryOptionsSyntaxScope = MCPPackageDocumentation::findQueryOptionsSyntaxScopeOfPackage($packageClass);
+            if ($packageQueryOptionsSyntaxScope !== null) {
+                $queryOptionsSyntaxScope = $queryOptionsSyntaxScope?->mergedWith($packageQueryOptionsSyntaxScope) ?? $packageQueryOptionsSyntaxScope;
+            }
+        }
+        return $queryOptionsSyntaxScope !== null && $queryOptionsSyntaxScope->showsAnyFamily() ? $queryOptionsSyntaxScope : null;
+    }
+
+    /**
+     * The QueryOptions grammar block text (the QUERY_OPTIONS_SYNTAX segment without its leading separator): for a
+     * scope the families and features it shows, without one the whole grammar.
+     */
+    public static function buildQueryOptionsSyntaxText(?QueryOptionsSyntaxScope $queryOptionsSyntaxScope = null): string
+    {
+        return QueryOptionsSyntax::getSyntaxDocumentation($queryOptionsSyntaxScope);
     }
 
     /** The shared request parameters block text (the SHARED_PARAMS segment without its leading separator). */

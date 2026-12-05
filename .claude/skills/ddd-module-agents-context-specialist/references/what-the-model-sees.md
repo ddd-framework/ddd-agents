@@ -52,7 +52,7 @@ loaded skills' resident schemas, `load_tool` last); the tools skill owns the sch
 | `PRODUCT_CAPABILITIES`, `AI_BUDGET_AWARENESS`, `RESTRICTED_CAPABILITIES` | the entitlement services render something | the account |
 | `SKILL_CATALOG` | an account exists: the skills the call may load (`LoadSkillsTool::renderCatalogBlock()`); the lines of the skills the `LOADED_SKILLS` segment renders are marked LOADED | the loaded set of the system content (top level only under the default `hierarchy` discovery mode, both strategies; the prefix epoch's base set under append-only) |
 | `LOADED_SKILLS` | a skill is loaded: header, "Currently loaded: …", the situation line when a skill is cut by variants, the instruction blocks filtered by entitlement | the loaded set (the prefix epoch under append-only) |
-| `QUERY_OPTIONS_SYNTAX`, `SHARED_PARAMS` | a loaded skill's package exposes them; emitted once instead of on every parameter | the loaded set |
+| `QUERY_OPTIONS_SYNTAX`, `SHARED_PARAMS` | a loaded skill's package exposes them; emitted once instead of on every parameter; the QueryOptions block holds only the families and features the loaded tools show (tool-call-efficiency.md › 5) | the loaded set |
 | `COMPACTION_SUMMARY` | a compaction cover exists: the preserved facts and identifiers, then the node gists | the cover |
 
 `AgentModelInput::estimateFixedOverheadTokens()` sums every segment except the compaction summary plus the offered
