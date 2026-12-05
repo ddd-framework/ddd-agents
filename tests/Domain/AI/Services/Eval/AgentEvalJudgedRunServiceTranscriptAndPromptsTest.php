@@ -10,6 +10,7 @@ use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNode
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionPreservedFacts;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCompactionTreeRunResult;
 use DDD\Domain\AI\Entities\Evals\AgentEvalJudgedRunOptions;
@@ -19,6 +20,7 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalSimRunResult;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\ConversationCompactionNodesService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Domain\AI\Services\Eval\AgentEvalJudgedRunService;
 use DDD\Domain\AI\Services\Eval\AgentEvalRunHooksService;
 use DDD\Domain\Common\Entities\Accounts\Account;
@@ -121,6 +123,31 @@ class AgentEvalJudgedRunServiceTranscriptAndPromptsTest extends IntegrationTestC
         self::assertSame('ASSISTANT: ' . $assistantText, $agentEvalJudgedRunService->getUserVisibleTranscript($this->buildConversation(
             $this->buildMessage(AIConversationMessage::MESSAGE_TEXT, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_ASSISTANT, $assistantText)
         )), 'by default every block stays as written');
+    }
+
+    public function testAStepWaitingForTheOwnersClickShowsItsButtonsAndTheAnswersThatClickThem(): void
+    {
+        $openStep = new AgentStepConfirmation();
+        $openStep->id = 23;
+        $openStep->targetLine = 'Challenge #20207949 "Spring ride"';
+        $openStep->consequenceLine = 'is archived; riders no longer see it';
+        $openStep->status = AgentStepConfirmation::STATUS_OPEN;
+        $stepConfirmationsDouble = new AgentStepConfirmationsServiceRecordingClicksDouble();
+        $stepConfirmationsDouble->stepsById = [23 => $openStep];
+        $this->replaceService(AgentStepConfirmationsService::class, $stepConfirmationsDouble);
+        $stepWidgetText = "```widget\n{\"type\":\"OwnerStepConfirmation\",\"stepConfirmationId\":23,\"contentHash\":\"h\"}\n```";
+        $conversation = $this->buildConversation(
+            $this->buildMessage(AIConversationMessage::MESSAGE_TOOL_MESSAGE, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_TOOL, $stepWidgetText)
+        );
+        $agentEvalJudgedRunService = new AgentEvalJudgedRunServiceScriptedModelsDouble();
+
+        self::assertSame(
+            'ASSISTANT: [STEP WAITING FOR YOUR CLICK: Challenge #20207949 "Spring ride" — is archived; riders no longer see it. Buttons: Run (answer exactly [[ownerStep:run]]) · Discard (answer exactly [[ownerStep:discard]]). Typing "yes" does not run it.]',
+            $agentEvalJudgedRunService->getUserVisibleTranscript($conversation)
+        );
+        $openStep->status = AgentStepConfirmation::STATUS_EXECUTED;
+        self::assertSame('ASSISTANT: [Step: Challenge #20207949 "Spring ride" — EXECUTED]', $agentEvalJudgedRunService->getUserVisibleTranscript($conversation));
+        self::assertStringContainsString('[[ownerStep:run]]', $agentEvalJudgedRunService->buildDriverPrompt($conversation, $this->buildSimCase())->getPromptTextWithParametersApplied());
     }
 
     public function testAStoredConversationShowsItsFreshRowsAndFallsBackToTheSetInMemory(): void

@@ -24,9 +24,12 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalCase;
 use DDD\Domain\AI\Entities\Evals\AgentEvalEvictionTurn;
 use DDD\Domain\AI\Entities\Evals\AgentEvalEvictionTurnFigures;
 use DDD\Domain\AI\Entities\Evals\AgentEvalEvictionTurns;
+use DDD\Domain\AI\Entities\Evals\AgentEvalFollowUp;
 use DDD\Domain\AI\Entities\Evals\AgentEvalHarnessToolCall;
 use DDD\Domain\AI\Entities\Evals\AgentEvalHarnessToolCalls;
 use DDD\Domain\AI\Entities\Evals\AgentEvalNotApplicableReason;
+use DDD\Domain\AI\Entities\Evals\AgentEvalOwnerStepClick;
+use DDD\Domain\AI\Entities\Evals\AgentEvalOwnerStepClicks;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRecordReference;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRecordReferences;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRestoreBracket;
@@ -34,6 +37,7 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalRestorePlan;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunOptions;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunOutcome;
 use DDD\Domain\AI\Entities\Evals\AgentEvalScope;
+use DDD\Domain\AI\Entities\Evals\AgentEvalShownOwnerSteps;
 use DDD\Domain\AI\Entities\Evals\AgentEvalStateAfterRunCheck;
 use DDD\Domain\AI\Entities\Mandates\AgentMandate;
 use DDD\Domain\AI\Entities\Skills\AISkill;
@@ -43,6 +47,7 @@ use DDD\Domain\AI\Entities\UsageLogs\Enums\AIUsageInitiator;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalPreconditionNotEstablishedException;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\AIUsageEnvelopesService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationPurposeRunsService;
 use DDD\Domain\AI\Services\Conversations\Agent\SupervisorCheckpointRunsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
@@ -55,6 +60,9 @@ use DDD\Domain\AI\Services\Mandates\AgentMandatesService;
 use DDD\Domain\AI\Services\Skills\AISkillsService;
 use DDD\Domain\Base\Entities\MessageHandlers\AppMessageHandler;
 use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Exceptions\ForbiddenException;
+use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Domain\AI\Interfaces\AIConversationProgressReporterInterface;
 use DDD\Infrastructure\Services\DDDService;
@@ -103,6 +111,9 @@ class AgentEvalRunnerService extends Service
 
     /** @var string The prefix of a line about the case's own workspace (prepared, removed, failed) */
     public const string WORKSPACE_REPORT_LINE_PREFIX = 'workspace: ';
+
+    /** @var AgentEvalOwnerStepClicks|null The owner's clicks on shown steps in the case that runs now (one case per process at a time) */
+    protected ?AgentEvalOwnerStepClicks $ownerStepClicksOfCase = null;
 
     /**
      * The scope of a run of `$agentEvalCase`, resolved by the application's hooks: the first call for every case, also
@@ -255,7 +266,9 @@ class AgentEvalRunnerService extends Service
      * block guards the agent's run ({@see applyToolBlockOfCase()}) and is lifted when the run ends.
      *
      * The case's `followUpPrompts` are sent one per turn on the SAME conversation after the previous turn finished,
-     * each after the owner's idle time of `followUpIdleMinutes` ({@see simulateOwnerIdleBeforeNextTurn()}). A case
+     * each after the owner's idle time of `followUpIdleMinutes` ({@see simulateOwnerIdleBeforeNextTurn()}); an entry
+     * that is the owner's click on a shown step clicks it instead of typing ({@see sendOwnerFollowUp()}), and a click
+     * that clicked nothing fails the run ({@see AgentEvalRunOutcome::getRunFailures()}). A case
      * with `purposeName` runs inside that purposed conversation ({@see applyEvalPurpose()}); a `scheduledRun` case
      * replays one firing of a task schedule on a conversation that is never stored; a `reportChannel` case simulates
      * an unattended run on that channel. A stored conversation is read back after the last turn
@@ -271,6 +284,7 @@ class AgentEvalRunnerService extends Service
     {
         $this->authenticateOwnerOfScope($agentEvalScope);
         $this->applyToolBlockOfCase($agentEvalCase, $agentEvalRunOptions);
+        $this->startOwnerStepClicksOfCase();
         try {
             // the replay of a schedule firing carries an evaluation schedule id that has no row: it stays transient
             $conversation = $this->buildConversation($agentEvalScope, $agentEvalCase->getPrompt(), $agentEvalRunOptions, !$agentEvalCase->isScheduledRun());
@@ -284,11 +298,15 @@ class AgentEvalRunnerService extends Service
                     continue;
                 }
                 $this->simulateOwnerIdleBeforeNextTurn($conversation, $followUpIdleMinutes[$followUpPosition] ?? 0);
-                $this->appendOwnerMessage($conversation, $followUpPrompt, $agentEvalRunOptions);
+                if (!$this->sendOwnerFollowUp($conversation, $followUpPrompt, $agentEvalRunOptions)) {
+                    continue;
+                }
                 $this->startNextOwnerTurnOnFreshState($conversation);
                 $this->driveAgent($conversation, $agentEvalScope, $agentEvalRunOptions);
             }
-            return $this->reloadIfPersisted($conversation);
+            $agentEvalRunOutcome = $this->reloadIfPersisted($conversation);
+            $agentEvalRunOutcome->addRunFailures($this->getOwnerStepClicksOfCase()->buildFailures());
+            return $agentEvalRunOutcome;
         } finally {
             $this->liftToolBlockOfCase($agentEvalRunOptions);
         }
@@ -328,6 +346,159 @@ class AgentEvalRunnerService extends Service
         }
         if ($agentEvalCase->isScheduledRun()) {
             $conversation->markAsEvalScheduledRun();
+        }
+    }
+
+    /**
+     * One owner follow-up of a case: a typed message ({@see appendOwnerMessage()}), or the owner's click on the step the
+     * agent showed for confirmation when the entry is a click ({@see AgentEvalFollowUp}, `[[ownerStep:run]]` /
+     * `[[ownerStep:discard]]`) — a typed "yes" runs nothing in the chat, only the click does
+     * ({@see clickShownOwnerStep()}).
+     *
+     * @param AIConversation $conversation
+     * @param string $followUpPrompt the entry as {@see AgentEvalCase::getFollowUpPrompts()} returns it
+     * @param AgentEvalRunOptions $agentEvalRunOptions
+     * @return bool whether the agent owes a turn now; false after a click that clicked nothing (nothing reached the chat)
+     */
+    protected function sendOwnerFollowUp(AIConversation $conversation, string $followUpPrompt, AgentEvalRunOptions $agentEvalRunOptions): bool
+    {
+        $agentEvalFollowUp = AgentEvalFollowUp::fromFollowUpPrompt($followUpPrompt);
+        if (!$agentEvalFollowUp->isOwnerStepClick()) {
+            $this->appendOwnerMessage($conversation, $followUpPrompt, $agentEvalRunOptions);
+            return true;
+        }
+        $agentEvalOwnerStepClick = $this->clickShownOwnerStep($conversation, (string)$agentEvalFollowUp->ownerStepAction);
+        $this->getOwnerStepClicksOfCase()->add($agentEvalOwnerStepClick);
+        $agentEvalRunOptions->reportProgress($agentEvalOwnerStepClick->describe());
+        return $agentEvalOwnerStepClick->wasClicked();
+    }
+
+    /** Starts a case: no click recorded yet. */
+    protected function startOwnerStepClicksOfCase(): void
+    {
+        $this->ownerStepClicksOfCase = AgentEvalOwnerStepClicks::newInstance();
+    }
+
+    /** The owner's clicks on shown steps in the case that runs now. */
+    public function getOwnerStepClicksOfCase(): AgentEvalOwnerStepClicks
+    {
+        return $this->ownerStepClicksOfCase ??= AgentEvalOwnerStepClicks::newInstance();
+    }
+
+    /**
+     * The owner's click on the newest open step shown in the conversation, as the button sends it:
+     * 1. the click starts on fresh process state, as the button's own request does, and the rows the turn stored are
+     *    read into the conversation in memory;
+     * 2. the newest shown step that is still open is taken (the widget's step id and hash, as the frontend reads them);
+     * 3. {@see AgentStepConfirmationsService::execute()} (run) or `discard()`, the calls of the button's routes, under
+     *    the authenticated evaluation owner with every check of the service (owner of the conversation, step open, hash
+     *    unchanged) — with `$resumesConversation = false`: the outcome is written into the chat as a STEP_CONFIRMATION
+     *    signal and no worker is asked to resume; the runner drives that turn inline, as every other owner turn;
+     * 4. the signal row is read into the conversation in memory for that turn.
+     * Nothing clicked (a transient conversation, no authenticated owner, no open step shown, a refused click) is
+     * answered with its reason; the case fails with it.
+     *
+     * @param AIConversation $conversation
+     * @param string $ownerStepAction AgentEvalFollowUp::OWNER_STEP_*
+     * @return AgentEvalOwnerStepClick
+     */
+    protected function clickShownOwnerStep(AIConversation $conversation, string $ownerStepAction): AgentEvalOwnerStepClick
+    {
+        if (!isset($conversation->id)) {
+            return AgentEvalOwnerStepClick::notClicked($ownerStepAction, null, AgentEvalOwnerStepClick::REASON_CONVERSATION_NOT_STORED);
+        }
+        $conversationId = (int)$conversation->id;
+        $clickingAccountId = AuthService::instance()->getAccount()?->id;
+        if ($clickingAccountId === null) {
+            return AgentEvalOwnerStepClick::notClicked($ownerStepAction, $conversationId, AgentEvalOwnerStepClick::REASON_NO_CLICKING_ACCOUNT);
+        }
+        $this->resetProcessStateLikeANewWorkerJob();
+        $this->appendStoredRowsMissingInMemory($conversation);
+        $agentStepConfirmationsService = $this->getAgentStepConfirmationsService();
+        $shownOwnerStep = null;
+        $readStepConfirmationId = null;
+        try {
+            foreach (AgentEvalShownOwnerSteps::fromMessagesNewestFirst($conversation->messages)->getElements() as $candidateShownOwnerStep) {
+                $readStepConfirmationId = $candidateShownOwnerStep->stepConfirmationId;
+                if ($agentStepConfirmationsService->requireStepOfOwner($conversationId, $readStepConfirmationId, (int)$clickingAccountId)->isOpen()) {
+                    $shownOwnerStep = $candidateShownOwnerStep;
+                    break;
+                }
+            }
+        } catch (ForbiddenException|NotFoundException $stepReadRefusal) {
+            return AgentEvalOwnerStepClick::notClicked($ownerStepAction, $conversationId, AgentEvalOwnerStepClick::REASON_CLICK_REFUSED, $stepReadRefusal->getMessage(), $readStepConfirmationId);
+        }
+        if ($shownOwnerStep === null) {
+            return AgentEvalOwnerStepClick::notClicked($ownerStepAction, $conversationId, AgentEvalOwnerStepClick::REASON_NO_STEP_SHOWN);
+        }
+        try {
+            $answeredStepConfirmation = $ownerStepAction === AgentEvalFollowUp::OWNER_STEP_RUN
+                ? $agentStepConfirmationsService->execute($conversationId, $shownOwnerStep->stepConfirmationId, $shownOwnerStep->contentHash, (int)$clickingAccountId, false)
+                : $agentStepConfirmationsService->discard($conversationId, $shownOwnerStep->stepConfirmationId, (int)$clickingAccountId, false);
+        } catch (BadRequestException|ForbiddenException|NotFoundException $clickRefusal) {
+            return AgentEvalOwnerStepClick::notClicked($ownerStepAction, $conversationId, AgentEvalOwnerStepClick::REASON_CLICK_REFUSED, $clickRefusal->getMessage(), $shownOwnerStep->stepConfirmationId);
+        }
+        $this->appendStoredRowsMissingInMemory($conversation);
+        return AgentEvalOwnerStepClick::clicked($ownerStepAction, $answeredStepConfirmation);
+    }
+
+    /**
+     * Adds to a stored conversation in memory the stored rows it does not hold yet (above its highest position): what a
+     * tool or a click wrote outside the conversation in memory (a step's widget row, the click's signal).
+     *
+     * @param AIConversation $conversation
+     * @return void
+     */
+    protected function appendStoredRowsMissingInMemory(AIConversation $conversation): void
+    {
+        if (!isset($conversation->id)) {
+            return;
+        }
+        $highestIndexInMemory = $this->findHighestIndexInMemory($conversation);
+        $storedMessages = $this->getMessagesService()->findAllMessagesForConversationInOrder($conversation, useEntityRegistrCache: false);
+        foreach ($storedMessages?->getElements() ?? [] as $storedMessage) {
+            if ((int)($storedMessage->indexInConversation ?? -1) > $highestIndexInMemory) {
+                $conversation->messages->add($storedMessage);
+            }
+        }
+    }
+
+    /** The highest position of a row of the conversation in memory; -1 without one. */
+    protected function findHighestIndexInMemory(AIConversation $conversation): int
+    {
+        $highestIndexInMemory = -1;
+        foreach (($conversation->messages ?? null)?->getElements() ?? [] as $message) {
+            $highestIndexInMemory = max($highestIndexInMemory, (int)($message->indexInConversation ?? -1));
+        }
+        return $highestIndexInMemory;
+    }
+
+    /**
+     * After an inline turn of a stored conversation, the signals that waited for a running turn when it started are
+     * marked read, as a worker's turn does when it hands them to its model call: an inline turn holds no run claim, so
+     * the loop hands them over but leaves them waiting, and the next claimed turn would answer them a second time.
+     * A signal that arrived during the turn stays waiting. Fail-soft: a row left waiting costs a repeated answer, not
+     * the case.
+     *
+     * @param AIConversation $conversation
+     * @param int $highestIndexBeforeTurn {@see findHighestIndexInMemory()} before the turn
+     * @return void
+     */
+    protected function markSignalsReadThatWaitedBeforeTheInlineTurn(AIConversation $conversation, int $highestIndexBeforeTurn): void
+    {
+        if (!isset($conversation->id) || !isset($conversation->messages)) {
+            return;
+        }
+        $messagesService = $this->getMessagesService();
+        foreach ($conversation->messages->getSignalsWaitingForRunningTurn() as $waitingSignal) {
+            if ((int)($waitingSignal->indexInConversation ?? PHP_INT_MAX) > $highestIndexBeforeTurn) {
+                continue;
+            }
+            try {
+                $messagesService->markSignalReadUnlessItsTextChanged($waitingSignal);
+            } catch (Throwable) {
+                // fail-soft, see the docblock
+            }
         }
     }
 
@@ -1152,7 +1323,9 @@ class AgentEvalRunnerService extends Service
      * between turns, so the objects in memory of an earlier turn keep stale tool-call statuses (PENDING) while the rows
      * are COMPLETED. The row and its messages are read once more, after the last turn, without the entity registry
      * (the loop and the run hold different instances); the stored outcome of every tool call is written onto it and
-     * the delegation children are loaded. A transient conversation is returned as it is.
+     * the delegation children are loaded; the outcome of every step the owner ran by a click is put onto the tool call
+     * that stored it ({@see AgentEvalOwnerStepClicks::applyRunStepResultsToToolCalls()}, in memory). A transient
+     * conversation is returned as it is.
      *
      * @param AIConversation $conversation
      * @return AgentEvalRunOutcome the conversation to evaluate and what the reload saw
@@ -1179,13 +1352,20 @@ class AgentEvalRunnerService extends Service
         $toolCallStatuses = $this->applyPersistedToolCallOutcomes($reloadedConversation->messages, $messagesService);
         $this->hydrateDelegationChildren($reloadedConversation->messages, $messagesService);
         $agentWorkingState = $reloadedConversation->getAgentWorkingState();
-        return AgentEvalRunOutcome::forConversation($reloadedConversation, [
+        $reloadDiagnostics = [
             'found' => true,
             'sameInstance' => $reloadedConversation === $conversation,
             'messages' => $reloadedConversation->messages->count(),
             'toolCallStatuses' => $toolCallStatuses,
             'decisionRecords' => $agentWorkingState !== null ? count($agentWorkingState->decisions) : null,
-        ]);
+        ];
+        // the outcome of every step the owner ran stands on the tool call that stored it, for the expectations
+        $agentEvalOwnerStepClicks = $this->getOwnerStepClicksOfCase();
+        if ($agentEvalOwnerStepClicks->count() > 0) {
+            $reloadDiagnostics['ownerStepClicks'] = $agentEvalOwnerStepClicks->describeAll();
+            $reloadDiagnostics['toolCallsWithOwnerStepOutcome'] = $agentEvalOwnerStepClicks->applyRunStepResultsToToolCalls($reloadedConversation->messages, (int)$conversation->id);
+        }
+        return AgentEvalRunOutcome::forConversation($reloadedConversation, $reloadDiagnostics);
     }
 
     /**
@@ -1846,6 +2026,7 @@ class AgentEvalRunnerService extends Service
     {
         $agentEvalRunHooksService = $this->getAgentEvalRunHooksService();
         $agentEvalRunHooksService->prepareConversationChannelBeforeDrive($conversation, $agentEvalRunOptions->simulatedOwnerDevice);
+        $highestIndexBeforeTurn = $this->findHighestIndexInMemory($conversation);
         $aIUsageEnvelopesService = $this->getUsageEnvelopesService();
         $turnEnvelopeContext = $aIUsageEnvelopesService->openEnvelope(
             $agentEvalScope->getOwnerAccountId(),
@@ -1863,6 +2044,7 @@ class AgentEvalRunnerService extends Service
         /** @var AIConversationTurnEndFollowUpsService $aIConversationTurnEndFollowUpsService */
         $aIConversationTurnEndFollowUpsService = DDDService::instance()->getService(AIConversationTurnEndFollowUpsService::class);
         $aIConversationTurnEndFollowUpsService->runSettledTurnListenersAfterInlineTurn($conversation);
+        $this->markSignalsReadThatWaitedBeforeTheInlineTurn($conversation, $highestIndexBeforeTurn);
         if (isset($conversation->id) && ($conversation->purposeName ?? null)) {
             /** @var SupervisorCheckpointRunsService $supervisorCheckpointRunsService */
             $supervisorCheckpointRunsService = DDDService::instance()->getService(SupervisorCheckpointRunsService::class);
@@ -2100,6 +2282,13 @@ class AgentEvalRunnerService extends Service
         /** @var AgentEvalRunHooksService $agentEvalRunHooksService */
         $agentEvalRunHooksService = DDDService::instance()->getService(AgentEvalRunHooksService::class);
         return $agentEvalRunHooksService;
+    }
+
+    protected function getAgentStepConfirmationsService(): AgentStepConfirmationsService
+    {
+        /** @var AgentStepConfirmationsService $agentStepConfirmationsService */
+        $agentStepConfirmationsService = DDDService::instance()->getService(AgentStepConfirmationsService::class);
+        return $agentStepConfirmationsService;
     }
 
     /** The messages service, resolved through the container. */

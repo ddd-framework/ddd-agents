@@ -82,7 +82,10 @@ class AgentEvalSimCase extends ValueObject
             $judgedFields['purposeName'] = (string)$caseFields['purposeName'];
         }
         if (is_array($caseFields['followUpPrompts'] ?? null) && $caseFields['followUpPrompts'] !== []) {
-            $judgedFields['followUpPrompts'] = array_values(array_map('strval', $caseFields['followUpPrompts']));
+            $judgedFields['followUpPrompts'] = array_values(array_map(
+                static fn (mixed $followUpEntry): string => AgentEvalFollowUp::fromFollowUpEntry($followUpEntry)->toFollowUpPrompt(),
+                $caseFields['followUpPrompts']
+            ));
             if (is_array($caseFields['followUpIdleMinutes'] ?? null)) {
                 $judgedFields['followUpIdleMinutes'] = array_values(array_map('intval', $caseFields['followUpIdleMinutes']));
             }
@@ -152,13 +155,17 @@ class AgentEvalSimCase extends ValueObject
     }
 
     /**
-     * `followUpPrompts`: the scripted owner messages after the first turn, in order, trimmed, blank ones dropped.
+     * `followUpPrompts`: the scripted owner messages after the first turn, in order, trimmed, blank ones dropped; a
+     * click on a shown step in its short form `[[ownerStep:run]]` ({@see AgentEvalFollowUp}).
      *
      * @return string[]
      */
     public function getFollowUpPrompts(): array
     {
-        $trimmedFollowUpPrompts = array_map('trim', array_map('strval', (array)($this->caseFields['followUpPrompts'] ?? [])));
+        $trimmedFollowUpPrompts = array_map(
+            static fn (mixed $followUpEntry): string => trim(AgentEvalFollowUp::fromFollowUpEntry($followUpEntry)->toFollowUpPrompt()),
+            (array)($this->caseFields['followUpPrompts'] ?? [])
+        );
         return array_values(array_filter($trimmedFollowUpPrompts, 'strlen'));
     }
 

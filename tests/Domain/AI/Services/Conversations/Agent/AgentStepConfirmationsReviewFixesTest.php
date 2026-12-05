@@ -76,6 +76,17 @@ class AgentStepConfirmationsReviewFixesTest extends UnitTestCase
         self::assertStringContainsString('Call the tool again with the same arguments', $agentStepConfirmationsService->signals[0]);
     }
 
+    public function testAClickOfACallerThatDrivesTheTurnItselfResumesNothing(): void
+    {
+        $agentStepConfirmationsService = new AgentStepConfirmationsServiceDouble();
+        $agentStepConfirmationsService->storedStep = $this->openStoredStep();
+        $agentStepConfirmationsService->execute(501, 41, (string)$agentStepConfirmationsService->storedStep->contentHash, 7, false);
+        $agentStepConfirmationsService->storedStep = $this->openStoredStep();
+        $agentStepConfirmationsService->discard(501, 41, 7);
+
+        self::assertSame([false, true], $agentStepConfirmationsService->signalsResume, 'the evaluation runner drives the turn itself; the button resumes');
+    }
+
     public function testAFailureInOurCodeReachesTheOwnerAsASentenceAndGoesOn(): void
     {
         $agentStepConfirmationsService = new AgentStepConfirmationsServiceDouble();
@@ -250,9 +261,13 @@ class AgentStepConfirmationsServiceDouble extends AgentStepConfirmationsService
         $this->outcomes[] = [$outcomeStatus, $resultText];
     }
 
-    protected function signalConversation(AgentStepConfirmation $agentStepConfirmation, string $signalText): void
+    /** @var bool[] Whether each signal resumes the conversation */
+    public array $signalsResume = [];
+
+    protected function signalConversation(AgentStepConfirmation $agentStepConfirmation, string $signalText, bool $resumesConversation = true): void
     {
         $this->signals[] = $signalText;
+        $this->signalsResume[] = $resumesConversation;
     }
 }
 

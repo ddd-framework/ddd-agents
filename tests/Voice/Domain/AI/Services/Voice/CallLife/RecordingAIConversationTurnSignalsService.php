@@ -29,7 +29,8 @@ class RecordingAIConversationTurnSignalsService extends AIConversationTurnSignal
         string $signalSource = AIConversationMessage::SIGNAL_SOURCE_FRONTEND_WIDGET_CLICK,
         bool $async = true,
         ?OwnerDevice $ownerDevice = null,
-        ?AgentClientContext $clientContext = null
+        ?AgentClientContext $clientContext = null,
+        bool $resumesConversation = true
     ): AIConversationMessage {
         $signedInAccount = AuthService::instance()->getAccount();
         $this->injectedSignals[] = [

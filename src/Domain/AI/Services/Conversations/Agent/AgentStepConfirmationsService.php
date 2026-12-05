@@ -130,11 +130,13 @@ class AgentStepConfirmationsService extends EntitiesService
 
     /**
      * The owner's click: runs the stored step once. Refused unless the clicking account owns the conversation, the
-     * step is open and not expired, and the hash the click sent matches the stored step.
+     * step is open and not expired, and the hash the click sent matches the stored step. The outcome reaches the chat as
+     * a STEP_CONFIRMATION signal that resumes the conversation; with `$resumesConversation = false` the signal is
+     * written and the caller drives the next turn itself (the evaluation runner's click).
      *
      * @throws ForbiddenException|NotFoundException|BadRequestException
      */
-    public function execute(int $aiConversationId, int $stepConfirmationId, string $contentHash, int $clickingAccountId): AgentStepConfirmation
+    public function execute(int $aiConversationId, int $stepConfirmationId, string $contentHash, int $clickingAccountId, bool $resumesConversation = true): AgentStepConfirmation
     {
         $agentStepConfirmation = $this->requireStepOfOwner($aiConversationId, $stepConfirmationId, $clickingAccountId);
         if ($agentStepConfirmation->contentHash !== $contentHash) {
@@ -151,7 +153,7 @@ class AgentStepConfirmationsService extends EntitiesService
         $toolArguments = $agentStepConfirmation->getToolArguments();
         if (AgentStepConfirmation::computeContentHash($agentStepConfirmation->toolName ?? '', $toolArguments) !== $agentStepConfirmation->contentHash) {
             $this->markOutcome($agentStepConfirmation, AgentStepConfirmation::STATUS_FAILED, 'the stored step does not match its hash');
-            $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_FAILED, $clickingAccountId, $agentStepConfirmation->id, $label, 'the stored step does not match its hash'));
+            $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_FAILED, $clickingAccountId, $agentStepConfirmation->id, $label, 'the stored step does not match its hash'), $resumesConversation);
             return $agentStepConfirmation;
         }
         $callProvenance = $this->buildStoredStepProvenance($agentStepConfirmation, $toolArguments);
@@ -161,7 +163,7 @@ class AgentStepConfirmationsService extends EntitiesService
             // a failure in our code, not the tool's answer: the owner and the agent read a plain sentence, the error
             // itself goes on to the application's error handling (logged there, the click answers with an error)
             $this->markOutcome($agentStepConfirmation, AgentStepConfirmation::STATUS_FAILED, static::INTERNAL_FAILURE_TEXT);
-            $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_FAILED, $clickingAccountId, $agentStepConfirmation->id, $label, static::INTERNAL_FAILURE_TEXT));
+            $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_FAILED, $clickingAccountId, $agentStepConfirmation->id, $label, static::INTERNAL_FAILURE_TEXT), $resumesConversation);
             throw $executionFailure;
         }
         $changedStepConsentRequest = $callProvenance->changedStepConsentRequest;
@@ -176,31 +178,31 @@ class AgentStepConfirmationsService extends EntitiesService
                 $label,
                 $changedStepConsentRequest->targetLine,
                 $changedStepConsentRequest->consequenceLine
-            ));
+            ), $resumesConversation);
             return $agentStepConfirmation;
         }
         if ($toolResult->isError) {
             $this->markOutcome($agentStepConfirmation, AgentStepConfirmation::STATUS_FAILED, $toolResult->content);
-            $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_FAILED, $clickingAccountId, $agentStepConfirmation->id, $label, $agentStepConfirmation->resultExcerpt ?? ''));
+            $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_FAILED, $clickingAccountId, $agentStepConfirmation->id, $label, $agentStepConfirmation->resultExcerpt ?? ''), $resumesConversation);
             return $agentStepConfirmation;
         }
         $this->markOutcome($agentStepConfirmation, AgentStepConfirmation::STATUS_EXECUTED, $toolResult->content);
-        $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_EXECUTED, $clickingAccountId, $agentStepConfirmation->id, $label, $agentStepConfirmation->resultExcerpt ?? ''));
+        $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_EXECUTED, $clickingAccountId, $agentStepConfirmation->id, $label, $agentStepConfirmation->resultExcerpt ?? ''), $resumesConversation);
         return $agentStepConfirmation;
     }
 
     /**
-     * The owner discards the step: it never runs.
+     * The owner discards the step: it never runs. `$resumesConversation` as for {@see execute()}.
      *
      * @throws ForbiddenException|NotFoundException
      */
-    public function discard(int $aiConversationId, int $stepConfirmationId, int $clickingAccountId): AgentStepConfirmation
+    public function discard(int $aiConversationId, int $stepConfirmationId, int $clickingAccountId, bool $resumesConversation = true): AgentStepConfirmation
     {
         $agentStepConfirmation = $this->requireStepOfOwner($aiConversationId, $stepConfirmationId, $clickingAccountId);
         if (!$this->claimOpen($agentStepConfirmation, AgentStepConfirmation::STATUS_DISCARDED, $clickingAccountId)) {
             throw new ForbiddenException('This step was answered meanwhile.');
         }
-        $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_DISCARDED, $clickingAccountId, $agentStepConfirmation->id, $agentStepConfirmation->targetLine ?? ''));
+        $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_DISCARDED, $clickingAccountId, $agentStepConfirmation->id, $agentStepConfirmation->targetLine ?? ''), $resumesConversation);
         return $agentStepConfirmation;
     }
 
@@ -453,7 +455,7 @@ class AgentStepConfirmationsService extends EntitiesService
     }
 
     /** The outcome reaches the conversation as a statement of the platform; the agent continues */
-    protected function signalConversation(AgentStepConfirmation $agentStepConfirmation, string $signalText): void
+    protected function signalConversation(AgentStepConfirmation $agentStepConfirmation, string $signalText, bool $resumesConversation = true): void
     {
         $conversation = $this->findConversationIgnoringRights($agentStepConfirmation->aiConversationId ?? 0);
         if (!$conversation instanceof AIConversation) {
@@ -463,7 +465,7 @@ class AgentStepConfirmationsService extends EntitiesService
         $aIConversationTurnSignalsService = DDDService::instance()->getService(AIConversationTurnSignalsService::class);
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
-            $aIConversationTurnSignalsService->injectSignal($conversation, $signalText, static::getSignalSource());
+            $aIConversationTurnSignalsService->injectSignal($conversation, $signalText, static::getSignalSource(), resumesConversation: $resumesConversation);
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }

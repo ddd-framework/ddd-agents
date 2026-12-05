@@ -156,7 +156,7 @@ token), the claim-fenced writers, the widget writer, the task plan, the working 
 conversation must not declare `MCPToolRunsAsBackgroundJob`.
 
 From host code, the usual call is `AIConversationTurnSignalsService::injectSignal()` (inbound signal plus the right
-resume decision) or `driveConversation()` (an owner message plus the drive). A widget written by a tool:
+resume decision; `resumesConversation: false` writes the row only, for a caller that drives the next turn itself) or `driveConversation()` (an owner message plus the drive). A widget written by a tool:
 `appendWidget()` (`ddd-module-agents-widgets-specialist`).
 
 ## 7. The worker reset

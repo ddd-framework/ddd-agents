@@ -13,15 +13,18 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSources;
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
+use DDD\Domain\AI\Entities\Conversations\Widgets\OwnerStepConfirmationConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlock;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlocks;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCase;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCompactionTreeRunResult;
 use DDD\Domain\AI\Entities\Evals\AgentEvalExpectation;
+use DDD\Domain\AI\Entities\Evals\AgentEvalFollowUp;
 use DDD\Domain\AI\Entities\Evals\AgentEvalHarnessCosts;
 use DDD\Domain\AI\Entities\Evals\AgentEvalJudgedRunOptions;
 use DDD\Domain\AI\Entities\Evals\AgentEvalJudgeTraceMessageLines;
 use DDD\Domain\AI\Entities\Evals\AgentEvalJudgeVerdict;
+use DDD\Domain\AI\Entities\Evals\AgentEvalOwnerStepClick;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunCounts;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunOptions;
 use DDD\Domain\AI\Entities\Evals\AgentEvalScope;
@@ -43,6 +46,7 @@ use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
 use LogicException;
 use RuntimeException;
+use Throwable;
 
 /**
  * The judged run of an evaluation case: a second model plays the owner (the driver) and chats with the agent toward the
@@ -105,6 +109,15 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
 
     /** @var string The note of an owner action in a widget in the driver's transcript; `%s` = the signal's text */
     public const string TRANSCRIPT_OWNER_WIDGET_ACTION_NOTE = '[Owner action in the widget: %s]';
+
+    /**
+     * @var string A step waiting for the owner's click in the driver's transcript; `%s` = what it does, `%s` = what
+     * follows, `%s` = the answer that runs it, `%s` = the answer that discards it
+     */
+    public const string TRANSCRIPT_OWNER_STEP_OPEN = '[STEP WAITING FOR YOUR CLICK: %s — %s. Buttons: Run (answer exactly %s) · Discard (answer exactly %s). Typing "yes" does not run it.]';
+
+    /** @var string A step the owner answered already in the driver's transcript; `%s` = what it does, `%s` = its status */
+    public const string TRANSCRIPT_OWNER_STEP_ANSWERED = '[Step: %s — %s]';
 
     /** @var string The tree text before the first compaction */
     public const string TREE_EMPTY_TEXT = '(tree empty — nothing compacted yet)';
@@ -325,6 +338,7 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
     ): AgentEvalSimRunResult {
         $maxTurns = $agentEvalSimCase->resolveMaxTurns(static::DEFAULT_MAX_TURNS);
         $purposeName = $this->resolvePurposeNameOfSimCase($agentEvalSimCase);
+        $this->startOwnerStepClicksOfCase();
         $scriptedFollowUpPrompts = $agentEvalSimCase->getFollowUpPrompts();
         $scriptedFollowUpIdleMinutes = $agentEvalSimCase->getFollowUpIdleMinutes();
         $ownerMessageText = $agentEvalSimCase->getOpeningPrompt();
@@ -368,8 +382,9 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
      * FAIL, the missed gates are listed on the verdict ({@see AgentEvalJudgeVerdict::applyDeterministicGateFailures()}).
      * The gates are the case's `expect` assertions that hold across owner turns
      * ({@see AgentEvalExpectation::evaluateConversationForJudgedRun()}, with the arguments the platform fills — the same
-     * reading as the single shot) and the application's own checks ({@see buildHostGateFailures()}). A judge never
-     * overrules them.
+     * reading as the single shot), an owner click on a shown step that clicked nothing
+     * ({@see AgentEvalOwnerStepClick::buildFailure()}) and the application's own checks ({@see buildHostGateFailures()}).
+     * A judge never overrules them.
      *
      * @param AgentEvalSimRunResult $agentEvalSimRunResult the run with the judge's verdict
      * @param AgentEvalScope $agentEvalScope
@@ -384,7 +399,12 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
         $conversation = $agentEvalSimRunResult->getConversation();
         $deterministicGateFailures = AgentEvalExpectation::fromExpectBlock($this->buildRunCaseOfSimCase($agentEvalSimCase)->getExpect())
             ->evaluateConversationForJudgedRun($conversation, $this->getAgentEvalRunHooksService()->getHarnessToolCallArguments($agentEvalScope));
-        $deterministicGateFailures = array_merge($deterministicGateFailures, $this->buildHostGateFailures($conversation, $agentEvalScope, $agentEvalSimCase));
+        // an owner click on a shown step that clicked nothing, then the application's own gates
+        $deterministicGateFailures = array_merge(
+            $deterministicGateFailures,
+            $this->getOwnerStepClicksOfCase()->buildFailures(),
+            $this->buildHostGateFailures($conversation, $agentEvalScope, $agentEvalSimCase)
+        );
         $agentEvalSimRunResult->getAgentEvalJudgeVerdict()->applyDeterministicGateFailures($deterministicGateFailures);
         return $agentEvalSimRunResult;
     }
@@ -406,7 +426,9 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
 
     /**
      * One owner turn of a judged case: the database connection is healed after the idle phases of the model calls, the
-     * owner's idle time is simulated, the owner message is written like a live one, the purpose is applied on the first
+     * owner's idle time is simulated, the owner message is written like a live one — or, for a click on a shown step
+     * (`[[ownerStep:run]]`, `[[ownerStep:discard]]`, scripted or the simulated owner's answer), the step is clicked
+     * ({@see sendOwnerFollowUp()}) and a click that clicked nothing drives no turn —, the purpose is applied on the first
      * owner message, a later turn starts on fresh process state, and the agent is driven.
      *
      * @param AIConversation $conversation
@@ -429,7 +451,9 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
     ): void {
         $this->healIdleDatabaseConnections();
         $this->simulateOwnerIdleBeforeNextTurn($conversation, $idleMinutesBeforeTurn);
-        $this->appendOwnerMessage($conversation, $ownerMessageText, $agentEvalRunOptions);
+        if (!$this->sendOwnerFollowUp($conversation, $ownerMessageText, $agentEvalRunOptions)) {
+            return;
+        }
         if ($turn === 1 && $purposeName !== null) {
             $this->applyEvalPurpose($conversation, $purposeName, $conversation->messages->last(), $agentEvalRunOptions);
         }
@@ -860,7 +884,8 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
     {
         $textShownToOwner = $assistantText;
         foreach (array_reverse(WidgetBlocks::fromMarkdown($assistantText)->getElements()) as $widgetBlock) {
-            $hostWidgetText = $this->buildTextOfHostWidgetShownToOwner($conversation, $widgetBlock);
+            $hostWidgetText = $this->buildTextOfHostWidgetShownToOwner($conversation, $widgetBlock)
+                ?? $this->buildTextOfOwnerStepWidgetShownToOwner($widgetBlock);
             if ($hostWidgetText === null) {
                 continue;
             }
@@ -1294,6 +1319,42 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
     protected function buildTextOfHostWidgetShownToOwner(AIConversation $conversation, WidgetBlock $widgetBlock): ?string
     {
         return null;
+    }
+
+    /**
+     * The text of a step the owner confirms with a click (widget OwnerStepConfirmation) as the simulated owner reads it:
+     * what the step does, its buttons and the exact answers that click them while it is open, else what became of it;
+     * null for every other widget. The application's own text of a widget ({@see buildTextOfHostWidgetShownToOwner()})
+     * comes first.
+     *
+     * @param WidgetBlock $widgetBlock
+     * @return string|null
+     */
+    protected function buildTextOfOwnerStepWidgetShownToOwner(WidgetBlock $widgetBlock): ?string
+    {
+        $widgetFields = $widgetBlock->getFieldsAsArray() ?? [];
+        if (($widgetFields['type'] ?? null) !== OwnerStepConfirmationConversationWidget::WIDGET_TYPE) {
+            return null;
+        }
+        $stepConfirmationId = is_numeric($widgetFields['stepConfirmationId'] ?? null) ? (int)$widgetFields['stepConfirmationId'] : 0;
+        try {
+            $agentStepConfirmation = $stepConfirmationId > 0 ? $this->getAgentStepConfirmationsService()->findIgnoringRights($stepConfirmationId) : null;
+        } catch (Throwable) {
+            $agentStepConfirmation = null;
+        }
+        if ($agentStepConfirmation === null) {
+            return sprintf(static::TRANSCRIPT_OWNER_STEP_OPEN, '(the step could not be read)', '', AgentEvalFollowUp::forOwnerStepAction(AgentEvalFollowUp::OWNER_STEP_RUN)->toFollowUpPrompt(), AgentEvalFollowUp::forOwnerStepAction(AgentEvalFollowUp::OWNER_STEP_DISCARD)->toFollowUpPrompt());
+        }
+        if (!$agentStepConfirmation->isOpen()) {
+            return sprintf(static::TRANSCRIPT_OWNER_STEP_ANSWERED, (string)($agentStepConfirmation->targetLine ?? ''), $agentStepConfirmation->status);
+        }
+        return sprintf(
+            static::TRANSCRIPT_OWNER_STEP_OPEN,
+            (string)($agentStepConfirmation->targetLine ?? ''),
+            (string)($agentStepConfirmation->consequenceLine ?? ''),
+            AgentEvalFollowUp::forOwnerStepAction(AgentEvalFollowUp::OWNER_STEP_RUN)->toFollowUpPrompt(),
+            AgentEvalFollowUp::forOwnerStepAction(AgentEvalFollowUp::OWNER_STEP_DISCARD)->toFollowUpPrompt()
+        );
     }
 
     /**

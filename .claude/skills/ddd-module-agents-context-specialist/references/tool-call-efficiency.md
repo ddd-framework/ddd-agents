@@ -6,6 +6,10 @@ The mechanisms that keep the model from spending calls on work it already did. E
 dispatch) first; prose hints are the second line. What a tool declares to take part (`#[MCPToolEffect]`, result size,
 `toLlmMarkdown()`) belongs to the tools skill.
 
+**Contents:** 1. Re-loading a skill · 2. Repeating a read · 3. The repeat guard · 4. Optional "already fetched" hint ·
+5. Shared documentation once, not per parameter · 6. Answering what was done · 7. Stubs that would be longer than the
+result · Symptoms
+
 ## 1. Re-loading a skill
 
 - **Under `systemPromptSwap`** the `load_skills` enum leaves out the loaded skills

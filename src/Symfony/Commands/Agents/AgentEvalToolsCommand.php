@@ -764,6 +764,8 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             $agentEvalRunFigures = AgentEvalRunFigures::fromConversation($conversation);
             $agentEvalResult = $this->addFailuresToResult($agentEvalResult, $this->evaluatePerformanceBudgetOfCase($agentEvalCase, $agentEvalRunFigures));
             $agentEvalResult = $this->addFailuresToResult($agentEvalResult, $this->evaluateStateAfterRunOfCase($agentEvalToolsCaseRun, $conversation, $agentEvalScope, false));
+            // failures of the run itself (an owner click on a shown step that clicked nothing)
+            $agentEvalResult = $this->addFailuresToResult($agentEvalResult, $agentEvalRunOutcome->getRunFailures());
         } catch (AgentEvalPreconditionNotEstablishedException $preconditionNotEstablished) {
             // a preparation step failed and the agent was not run: neither a pass nor a fail
             $agentEvalNotApplicableReason = AgentEvalNotApplicableReason::buildPreconditionNotEstablishedReason($preconditionNotEstablished->getMessage());

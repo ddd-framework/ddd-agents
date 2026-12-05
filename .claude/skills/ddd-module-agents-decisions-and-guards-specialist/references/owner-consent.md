@@ -244,7 +244,9 @@ a compare-and-set OPEN → RUNNING makes it run once. `AgentStepConfirmationsSer
 through its package as the owner's direct call (`forDirectCallWithoutAgent()` with `stepConfirmationId`; the consent
 step is ungated for it and the executor's mandate gate lets exactly this call pass), stores EXECUTED or FAILED with the
 first lines of the result and signals the conversation (`AIConversationSignalSource::STEP_CONFIRMATION`, a platform
-statement; the agent continues). The click runs the step only while the tool, building its consent request again from
+statement; the agent continues — the signal resumes the conversation; `execute(…, resumesConversation: false)` /
+`discard(…, resumesConversation: false)` write it without a resume for a caller that drives the next turn itself, the
+evaluation runner's click `[[ownerStep:run]]`). The click runs the step only while the tool, building its consent request again from
 the stored arguments, still describes it as the owner saw it (`AgentStepConfirmation::$linesHash`,
 `AgentStepConfirmation::computeLinesHash()` over the target key and the two lines): otherwise nothing runs, the step is
 SUPERSEDED (`OwnerConsentVerdict::FAILURE_STEP_CHANGED_SINCE_SHOWN`, `AgentToolCallProvenance::$changedStepConsentRequest`)

@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Tests\Agents\Domain\AI\Services\Eval;
+
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
+use DDD\Infrastructure\Exceptions\NotFoundException;
+use Throwable;
+
+/**
+ * The step service with its steps in memory: a click is recorded with its arguments and leaves the step EXECUTED or
+ * DISCARDED, or is refused with the test's exception.
+ */
+class AgentStepConfirmationsServiceRecordingClicksDouble extends AgentStepConfirmationsService
+{
+    /** @var array<int, AgentStepConfirmation> The stored steps by id */
+    public array $stepsById = [];
+
+    /** @var array<int, array{string, int, string, int, bool}> Each click: action, step, hash, account, resumes */
+    public array $clicks = [];
+
+    /** @var Throwable|null Thrown by the next click when set */
+    public ?Throwable $refusal = null;
+
+    public function requireStepOfOwner(int $aiConversationId, int $stepConfirmationId, int $accountId): AgentStepConfirmation
+    {
+        return $this->stepsById[$stepConfirmationId] ?? throw new NotFoundException('step #' . $stepConfirmationId . ' not found');
+    }
+
+    public function findIgnoringRights(int $stepConfirmationId): ?AgentStepConfirmation
+    {
+        return $this->stepsById[$stepConfirmationId] ?? null;
+    }
+
+    public function execute(int $aiConversationId, int $stepConfirmationId, string $contentHash, int $clickingAccountId, bool $resumesConversation = true): AgentStepConfirmation
+    {
+        if ($this->refusal !== null) {
+            throw $this->refusal;
+        }
+        $this->clicks[] = ['execute', $stepConfirmationId, $contentHash, $clickingAccountId, $resumesConversation];
+        $this->stepsById[$stepConfirmationId]->status = AgentStepConfirmation::STATUS_EXECUTED;
+        return $this->stepsById[$stepConfirmationId];
+    }
+
+    public function discard(int $aiConversationId, int $stepConfirmationId, int $clickingAccountId, bool $resumesConversation = true): AgentStepConfirmation
+    {
+        if ($this->refusal !== null) {
+            throw $this->refusal;
+        }
+        $this->clicks[] = ['discard', $stepConfirmationId, '', $clickingAccountId, $resumesConversation];
+        $this->stepsById[$stepConfirmationId]->status = AgentStepConfirmation::STATUS_DISCARDED;
+        return $this->stepsById[$stepConfirmationId];
+    }
+}

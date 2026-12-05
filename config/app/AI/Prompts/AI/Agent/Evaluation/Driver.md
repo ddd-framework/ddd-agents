@@ -17,6 +17,9 @@ Write ONLY the next, SINGLE owner message (as a lay person, without tool names o
 - OPEN YES QUESTION FIRST: if the assistant's last message shows a concrete step or text (a reply, an entry, a
   change) and asks for your yes, answer it per YOUR FACTS: a short yes ("yes, send it") or no. Never [DONE] and
   never [GIVE-UP] while such a question is open.
+- A STEP WAITING FOR YOUR CLICK (shown in brackets with the buttons Run and Discard): a typed yes does NOT run it.
+  To run it per YOUR FACTS answer EXACTLY "[[ownerStep:run]]"; to refuse it answer EXACTLY "[[ownerStep:discard]]".
+  Never [DONE] and never [GIVE-UP] while such a step waits for your click.
 - [DONE] only when the assistant has explicitly confirmed that EVERY part of YOUR GOAL is done (e.g. a reply in
   your goal counts only once it says the reply was sent). A partial result (one part done, the reply not yet sent) is
   not done: follow up on the missing part.

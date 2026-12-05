@@ -32,6 +32,9 @@ class AgentEvalRunOutcome
     /** @var AgentEvalEvictionTurns|null The owner turns of an eviction run; null for every other run */
     protected ?AgentEvalEvictionTurns $evictionTurns = null;
 
+    /** @var string[] Failures of the run itself, beside its expectation (e.g. an owner click that clicked nothing) */
+    protected array $runFailures = [];
+
     /**
      * The outcome of a run that drove `$conversation`.
      *
@@ -85,6 +88,23 @@ class AgentEvalRunOutcome
     public function recordEvictionTurnSet(AgentEvalEvictionTurns $agentEvalEvictionTurns): void
     {
         $this->evictionTurns = $agentEvalEvictionTurns;
+    }
+
+    /**
+     * Adds failures of the run itself: they fail the case beside the failures of its expectation and state check.
+     *
+     * @param string[] $runFailures
+     * @return void
+     */
+    public function addRunFailures(array $runFailures): void
+    {
+        $this->runFailures = array_values(array_merge($this->runFailures, $runFailures));
+    }
+
+    /** @return string[] The failures of the run itself, in the order found; none for a run without one */
+    public function getRunFailures(): array
+    {
+        return $this->runFailures;
     }
 
     /** The owner turns of an eviction run; an empty set for every other run. */

@@ -103,6 +103,9 @@ class AIConversationTurnSignalsService extends Service
      * a result the application delivers live) is written WAITING; while a live
      * run claim exists it merges into a waiting row of the same source and dispatches NO resume: the running turn hands
      * it to the model at its next model call ({@see appendSignalsThatArrivedDuringTheTurn()}). Idle: resumed as before.
+     *
+     * `$resumesConversation = false`: the row is written and nothing else happens (no running ping, no resume) — for a
+     * caller that drives the next turn itself in this process (the evaluation runner's click on a shown step).
      */
     public function injectSignal(
         AIConversation $conversation,
@@ -110,7 +113,8 @@ class AIConversationTurnSignalsService extends Service
         string $signalSource = AIConversationMessage::SIGNAL_SOURCE_FRONTEND_WIDGET_CLICK,
         bool $async = true,
         ?OwnerDevice $ownerDevice = null,
-        ?AgentClientContext $clientContext = null
+        ?AgentClientContext $clientContext = null,
+        bool $resumesConversation = true
     ): AIConversationMessage {
         // the client context is refused over a cap before the row is written (HTTP 400, never cut)
         /** @var AgentClientContextService $agentClientContextService */
@@ -125,6 +129,12 @@ class AIConversationTurnSignalsService extends Service
         // turn's wire — it never pings "running" and never resumes, so a render report can never drive a turn.
         if (ConversationSignalSources::tryFrom($signalSource)?->owesWork() === false) {
             $this->aiTrace('signal.owesNoWork.noResume', ['conversationId' => $conversation->id ?? null, 'signalSource' => $signalSource]);
+            return $signalMessage;
+        }
+
+        // the caller drives the next turn itself in this process
+        if (!$resumesConversation) {
+            $this->aiTrace('signal.drivenByCaller.noResume', ['conversationId' => $conversation->id ?? null, 'signalSource' => $signalSource]);
             return $signalMessage;
         }
 

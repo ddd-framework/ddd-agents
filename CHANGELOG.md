@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- **New: an evaluation case clicks the step the agent showed for confirmation.** Since the confirmation in the chat is
+  a step with a button (widget OwnerStepConfirmation), a typed yes runs nothing, and no case with an owner confirmation
+  could pass. A `followUpPrompts` entry `{"ownerStep": "run"}` or `{"ownerStep": "discard"}` (short form
+  `"[[ownerStep:run]]"`, `"[[ownerStep:discard]]"`; `AgentEvalFollowUp`) clicks the newest open step through
+  `AgentStepConfirmationsService::execute()` / `discard()` under the evaluation owner, with every check of the button,
+  and the runner drives the turn that answers it in its own process (no worker resume). A click that clicks nothing
+  fails the case with its reason, in the deterministic run (`AgentEvalRunOutcome::getRunFailures()`, read by
+  `app:agent:eval-tools`) and as a deterministic gate of the judged run; a run step's outcome stands on the tool call
+  that stored it, so `tool`, `status` and `resultContains` read what the confirmed call did
+  (`AgentEvalOwnerStepClicks`, `AgentEvalOwnerStepClick`, `AgentEvalShownOwnerSteps`, `AgentEvalShownOwnerStep`).
+  The judged run's simulated owner sees the step with its buttons and clicks it by answering `[[ownerStep:run]]`; an
+  application with its own `config/app/AI/Prompts/AI/Agent/Evaluation/Driver.md` adds that rule from the package's.
+- **New:** `AIConversationTurnSignalsService::injectSignal(…, resumesConversation: false)` and
+  `AgentStepConfirmationsService::execute()` / `discard()` with `resumesConversation: false` write the signal without
+  a resume, for a caller that drives the next turn itself. A subclass that overrides one of the three adds the
+  parameter.
+- **Fixed:** after an inline evaluation turn, the signals that waited for a running turn when it started are marked
+  read (`AgentEvalRunnerService::markSignalsReadThatWaitedBeforeTheInlineTurn()`): the inline turn holds no run claim,
+  so they stayed waiting and the next claimed turn answered them again.
+- Hosts that built the click themselves (a resume-hold middleware, a click trait on the runners) remove it.
+
 ## 0.17.2
 
 Needs `mgamadeus/ddd` ^3.57.0 (`QueryOptionsSyntaxScope`).

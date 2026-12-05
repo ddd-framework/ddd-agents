@@ -122,13 +122,19 @@ class AgentEvalCase extends ValueObject
     }
 
     /**
-     * `followUpPrompts`: the owner messages sent one per turn after the first turn settled, in order, as written.
+     * `followUpPrompts`: the owner messages sent one per turn after the first turn settled, in order, as written. An
+     * entry may be the owner's click on the step the agent showed ({@see AgentEvalFollowUp}): its object form
+     * `{"ownerStep": "run"}` is returned in its short form `[[ownerStep:run]]`.
      *
      * @return string[]
+     * @throws \InvalidArgumentException when an entry names an unknown click
      */
     public function getFollowUpPrompts(): array
     {
-        return array_values(array_map('strval', (array)($this->caseFields['followUpPrompts'] ?? [])));
+        return array_values(array_map(
+            static fn (mixed $followUpEntry): string => AgentEvalFollowUp::fromFollowUpEntry($followUpEntry)->toFollowUpPrompt(),
+            (array)($this->caseFields['followUpPrompts'] ?? [])
+        ));
     }
 
     /**
