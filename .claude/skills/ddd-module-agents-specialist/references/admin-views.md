@@ -208,7 +208,10 @@ A screen that finds a connection expired links "Reconnect" to the connections pa
 parameter names `AGENT_CONNECTION_RECONNECT_LINK_PARAMETERS`). The host passes the request to `AgentConnectionsPanel`
 as `reconnectRequest`; once the list is loaded the panel scrolls to the connection and starts its reconnect once, then
 calls `onReconnectRequestHandled`, where the host drops the parameters so a reload does not start it again. A
-reconnect address opens no drive selection. The connection routes, levels, releases and drive roots:
+reconnect address opens no drive selection. A connection card renames its connection in place (the pencil, for a
+caller who may rename): the field takes the width of the line (at least 12rem, never below 10rem), on a narrow card
+Save and Cancel wrap below it and the menu stays at the top right; the whole name is selected, Enter saves, Escape
+cancels, and only `displayName` is sent (`POST connections/{id}/settings`). The connection routes, levels, releases and drive roots:
 `ddd-module-agents-tools-specialist`, agent-connections reference.
 
 ## Value objects of the admin reads

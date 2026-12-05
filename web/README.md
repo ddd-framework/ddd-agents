@@ -366,8 +366,8 @@ and `ConversationMessageList` take `messageTimes` (`MessageTimesMode`): `null` (
 - a message without `createdAt` (optimistic, or a client that does not send it) gets no marks.
 The moment is `AgentsConversationMessage.createdAt` (server date-time, UTC, from `ChangeHistory.createdTime`;
 `createdDate` is the calendar date only). The package's HTTP client maps `changeHistory.createdTime`; a host client of
-its own maps it too. Formats follow the owner settings (`dateLocale ?? locale`, `timeZone`): `createMessageTimeFormat()`
-/ `useMessageTimeFormat()` answer a `MessageTimeFormat` (`time`, `exact`, `day`, `dayKey`, `finished`). The day separator's text sits in one `span` (`daySeparatorLabel`, design role
+its own maps it too. Formats follow the owner settings (`dateLocale`, else `locale`, and `timeZone`; an empty value falls back
+like a missing one, to the runtime's): `createMessageTimeFormat()` / `useMessageTimeFormat()` answer a `MessageTimeFormat` (`time`, `exact`, `day`, `dayKey`, `finished`). The day separator's text sits in one `span` (`daySeparatorLabel`, design role
 `--agents-day-pill`). Text keys: `Yesterday` (`chat-day`), `finished %time%` (`chat-turn-end`), `Today`.
 
 ## The trace of a turn in the chat (`TurnTrace`)
