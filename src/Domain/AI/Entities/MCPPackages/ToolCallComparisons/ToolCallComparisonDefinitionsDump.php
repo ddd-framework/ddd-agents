@@ -68,7 +68,7 @@ class ToolCallComparisonDefinitionsDump extends ValueObject
     {
         $toolCallComparisonDefinitionsDump = static::newInstance();
         $toolFieldsByName = [];
-        foreach (ToolDefinitions::forPackages([$packageClass])->getElements() as $toolDefinition) {
+        foreach (ToolDefinitions::forPackages([$packageClass], applyCapabilityLevelCeilings: false)->getElements() as $toolDefinition) {
             $toolFieldValues = [
                 'loopSchemaAgentSpaceBound' => $toolDefinition->toOpenAiToolSchema($descriptionPrefixesOfToolArgumentsFilledFromAgentSpace),
                 'loopSchemaAgentSpaceLess' => $toolDefinition->toOpenAiToolSchema(),

@@ -76,6 +76,34 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   level stored before the limit (`getEffectiveLevel()`). The connection detail carries `allowedLevels`
   (`AgentConnectionLevelRequests`, per capability); the levels drawer and the drive scope dialog offer nothing above
   it (the stored level stays shown).
+- **Tools above the application's ceiling are not offered.** Every tool of a connection package declares the
+  operation of its main step: `#[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_CREATE)]` (optional
+  second argument: the capability, default the package's `CAPABILITY`). Its needed level is
+  `AgentConnectionPermission::levelNeededFor()` of that operation without people reached (`getNeededLevel()`), the
+  same mapping the runtime check applies; a call that reaches people may need more at run time, never less.
+  `ToolDefinitions::forPackages()` drops a tool whose needed level is above the application-wide ceiling of its
+  capability (`getCapabilityLevelCeiling($capability)` WITHOUT a provider;
+  `ToolDefinitions::withoutToolsAboveCapabilityLevelCeilings()`): no tool schema, no skill tool line
+  (`AISkill::getToolNames()`), no `load_tool` catalog entry, no "Capabilities restricted for this user" line
+  (`AISkills::buildRestrictedCapabilitiesMarkdown()`). Example `['FILES' => 'READ']`: Agent.Connections.Documents
+  keeps its five read tools; Agent.Connections.Files has none left.
+  - **A skill left without tools** (`AISkill::isEmptiedByCapabilityLevelCeilings()`: it has tools and the ceiling
+    drops all of them) is not offered (`AISkills::filterByCapabilityLevelCeilings()`, offer step
+    `capabilityLevelCeilings` in `OfferedSkillCatalog`, also in `AIConversationEntitlement::filterSkills()`) and not
+    listed as restricted: its instructions describe only steps the application never allows, and nobody can grant
+    them. A skill without tools (knowledge only) is never dropped by this.
+  - **Only the application-wide ceiling.** A ceiling of one adapter (`adapters.<PROVIDER>.capabilityLevelCeilings`)
+    and a host override of `findHighestAllowedLevel()` differ per connection; the tools stay offered and a call is
+    refused at run time, as before.
+  - Read from the configuration on every build (the tool catalog memo holds code only); without a ceiling nothing
+    changes. `forPackages(..., applyCapabilityLevelCeilings: false)` gives the full catalog (surface documents,
+    tool-call comparisons, the agent-relevant flag scan).
+  - **Declaration and step agree:** `AgentConnectionsBaseMCPPackage::createOperation()` throws a `LogicException`
+    (`requireOperationWithinToolDeclaration()`) when a step's capability differs from the tool's declaration or its
+    operation needs more than the declared one, before anything runs. A host's own connection package declares its
+    tools the same way; a tool without a declaration is never dropped and never checked.
+  - A host that hid such tools with a tool overlay requiring a right nobody holds drops that overlay: it put every
+    tool into the restricted block of every conversation, as if an administrator could grant it.
 - **Scopes (Google).** The connect asks for the read scopes of the chosen capabilities plus identity. A level whose
   scopes are missing is refused with `AgentConnectionConsentRequiredException` (409 `consent_required`) until a
   reconsent (`POST …/oauth/start` with `connectionId` and `requestedLevels`,

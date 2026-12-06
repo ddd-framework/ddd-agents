@@ -332,7 +332,7 @@ class AgentSurfaceDocumentBuilder
     public function buildWireEntriesByToolName(string $packageClass): array
     {
         $wireEntriesByToolName = [];
-        foreach (ToolDefinitions::forPackages([$packageClass])->toOpenAiToolSchemas() as $openAiToolSchema) {
+        foreach (ToolDefinitions::forPackages([$packageClass], applyCapabilityLevelCeilings: false)->toOpenAiToolSchemas() as $openAiToolSchema) {
             $openAiToolSchema = $this->convertToPlainArray($openAiToolSchema);
             $toolName = (string)($openAiToolSchema['function']['name'] ?? '');
             if ($toolName === '') {

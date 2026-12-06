@@ -75,7 +75,7 @@ children of kind `toolsCase`; "runner" = `AgentEvalRunnerService`.
 | `blockedTools` | list of strings | `[]` | runner: tools the executor refuses during the agent's run |
 | `blockedToolSimulatedErrors` | object tool → text | `{}` | runner: the error text a blocked tool answers |
 | `allowExternalWrites` | list of strings | `[]` | runner: the external-write tools (`AgentEvalRunHooksService::getExternalWriteToolNames()`) this case may call; every other one is blocked; `blockedTools` still wins |
-| `requires` | list of strings | `[]` | the application's hook `findUnmetRequirementDetails()`: names of what the case needs from its space; an unmet one makes the case not applicable |
+| `requires` | list of strings | `[]` | the application's hook `findUnmetRequirementDetails()`: names of what the case needs from its space; an unmet one makes the case not applicable. The module's own name `usableAgentConnection` (`AgentEvalCase::REQUIREMENT_USABLE_AGENT_CONNECTION`): the owner has a usable connection in the case's space, else not applicable with reason `connectionNotAvailable` (checked by the runner after the hook; the hook's reason for the same name wins) |
 | `requiresVision` | `true` | false | tools, planning: runs only on a model that can see images |
 | `executionMode` | `sync` or `async` | `sync` | tools, planning: `async` = the flow exists only on the job queue; skipped unless `--include-async` |
 | `runsOnIneligibleScope` | `true` | false | applicability: stays applicable on a space not eligible for automation |

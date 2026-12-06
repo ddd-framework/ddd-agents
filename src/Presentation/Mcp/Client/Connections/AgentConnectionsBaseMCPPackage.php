@@ -6,7 +6,9 @@ namespace DDD\Presentation\Mcp\Client\Connections;
 
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnections;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
@@ -20,6 +22,9 @@ use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionResultMcpResponseDto;
+use LogicException;
+use ReflectionClass;
+use ReflectionMethod;
 use Throwable;
 
 /**
@@ -32,6 +37,9 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
 {
     /** The capability of the package; empty = all */
     public const string CAPABILITY = '';
+
+    /** @var array<string, AgentConnectionToolOperation|null> Per-process memo of the tools' declarations (code), keyed by `class::tool` */
+    protected static array $toolOperationDeclarations = [];
 
     public static function isAvailable(): bool
     {
@@ -79,7 +87,47 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
 
     protected function createOperation(AgentConnection $agentConnection, string $operation, string $toolName, AgentToolCallProvenance $callProvenance, string $capability = ''): AgentConnectionOperation
     {
-        return AgentConnectionOperation::create($agentConnection, $capability !== '' ? $capability : static::CAPABILITY, $operation, $toolName, $this->findActingAccountId($callProvenance), $callProvenance);
+        $capability = $capability !== '' ? $capability : static::CAPABILITY;
+        $this->requireOperationWithinToolDeclaration($toolName, $capability, $operation);
+        return AgentConnectionOperation::create($agentConnection, $capability, $operation, $toolName, $this->findActingAccountId($callProvenance), $callProvenance);
+    }
+
+    /**
+     * The step must agree with the tool's #[AgentConnectionToolOperation]: the same capability, and an operation that
+     * needs no more than the declared one ({@see AgentConnectionPermission::levelNeededFor()} without people reached;
+     * the people a call reaches may raise it at run time). The offer hides a tool by its declaration
+     * ({@see \DDD\Domain\AI\Entities\MCPPackages\ToolDefinitions::withoutToolsAboveCapabilityLevelCeilings()}) and the
+     * runtime check refuses by the step: a step above its declaration would be offered under a ceiling and always refused,
+     * so it is a programming error, thrown before anything runs. A tool without a declaration is not checked.
+     *
+     * @throws LogicException
+     */
+    protected function requireOperationWithinToolDeclaration(string $toolName, string $capability, string $operation): void
+    {
+        $declarationKey = static::class . '::' . $toolName;
+        if (!array_key_exists($declarationKey, self::$toolOperationDeclarations)) {
+            self::$toolOperationDeclarations[$declarationKey] = method_exists($this, $toolName)
+                ? AgentConnectionToolOperation::findOnToolMethod(new ReflectionMethod($this, $toolName))
+                : null;
+        }
+        $agentConnectionToolOperation = self::$toolOperationDeclarations[$declarationKey];
+        if ($agentConnectionToolOperation === null) {
+            return;
+        }
+        $declaredCapability = $agentConnectionToolOperation->resolveCapability(new ReflectionClass($this));
+        $neededLevel = AgentConnectionPermission::levelNeededFor($operation, false);
+        if ($declaredCapability !== $capability
+            || AgentConnectionPermission::rankOfLevel($neededLevel) > AgentConnectionPermission::rankOfLevel($agentConnectionToolOperation->getNeededLevel())) {
+            throw new LogicException(sprintf(
+                'The tool %s declares %s at %s (#[AgentConnectionToolOperation]) but runs a %s step on %s (needs %s): correct the declaration.',
+                $declarationKey,
+                (string)$declaredCapability,
+                $agentConnectionToolOperation->getNeededLevel(),
+                $operation,
+                $capability,
+                $neededLevel
+            ));
+        }
     }
 
     /**

@@ -295,7 +295,7 @@ class MCPCompareToolCallsCommand extends AgentConsoleCommand
     protected function findToolNamesOfPackages(string $packageClass, array $additionalPackageClasses): array
     {
         $availableToolNames = [];
-        foreach (ToolDefinitions::forPackages(array_merge([$packageClass], $additionalPackageClasses))->getElements() as $toolDefinition) {
+        foreach (ToolDefinitions::forPackages(array_merge([$packageClass], $additionalPackageClasses), applyCapabilityLevelCeilings: false)->getElements() as $toolDefinition) {
             $availableToolNames[] = $toolDefinition->name;
         }
         return $availableToolNames;

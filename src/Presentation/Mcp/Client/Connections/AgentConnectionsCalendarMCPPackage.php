@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
+use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsAccountRights;
@@ -48,6 +49,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_LIST)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolSummary('The calendars of a connected account.')]
     public function listCalendars(AgentConnectionCalendarsListRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
@@ -77,6 +79,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"fromTime": "2026-12-01T08:00:00+01:00", "toTime": "2026-12-01T18:00:00+01:00"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_READ)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolSummary('Busy periods of calendars between two times (ISO 8601 with offset).')]
     public function getCalendarFreeBusy(AgentConnectionCalendarFreeBusyRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
@@ -109,6 +112,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"fromTime": "2026-12-01T00:00:00+01:00", "toTime": "2026-12-08T00:00:00+01:00"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_SEARCH)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('event texts are written by others')]
     #[MCPToolSummary('Events of a calendar between two times.')]
@@ -133,6 +137,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"title": "Fokuszeit", "startsAt": "2026-12-02T09:00:00+01:00", "endsAt": "2026-12-02T11:00:00+01:00"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_CREATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, isOutwardAction: true)]
     #[MCPToolSummary('Create a calendar event; with attendees it invites them and needs the owner\'s yes.')]
     public function createCalendarEvent(AgentConnectionCalendarEventCreateRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto

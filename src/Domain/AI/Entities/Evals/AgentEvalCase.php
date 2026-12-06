@@ -29,6 +29,14 @@ use DDD\Domain\Base\Entities\ValueObject;
  */
 class AgentEvalCase extends ValueObject
 {
+    /**
+     * The module's own requirement name (`requires: ["usableAgentConnection"]`): the case needs a connection the
+     * scope's owner can use in the case's agent space (connected in this stage, adapter switched on, released to the
+     * space). Without one the case is not applicable ({@see AgentEvalNotApplicableReason::REASON_CONNECTION_NOT_AVAILABLE})
+     * instead of failing.
+     */
+    public const string REQUIREMENT_USABLE_AGENT_CONNECTION = 'usableAgentConnection';
+
     /** @var string The key that lists the external-write tools the case may call */
     public const string KEY_ALLOW_EXTERNAL_WRITES = 'allowExternalWrites';
 
@@ -296,7 +304,8 @@ class AgentEvalCase extends ValueObject
 
     /**
      * `requires`: the names of what the case needs from its agent space beyond skills and tools, as written. The
-     * names are the application's; the requirements an application derives from the expected tools are its own
+     * names are the application's, except the module's own {@see self::REQUIREMENT_USABLE_AGENT_CONNECTION}; the
+     * requirements an application derives from the expected tools are its own
      * ({@see \DDD\Domain\AI\Services\Eval\AgentEvalRunHooksService::findUnmetRequirementDetails()}).
      *
      * @return string[]
@@ -304,6 +313,12 @@ class AgentEvalCase extends ValueObject
     public function getRequirementNames(): array
     {
         return is_array($this->caseFields['requires'] ?? null) ? array_values(array_map('strval', $this->caseFields['requires'])) : [];
+    }
+
+    /** Whether `requires` names {@see self::REQUIREMENT_USABLE_AGENT_CONNECTION} */
+    public function requiresUsableAgentConnection(): bool
+    {
+        return in_array(self::REQUIREMENT_USABLE_AGENT_CONNECTION, $this->getRequirementNames(), true);
     }
 
     /**

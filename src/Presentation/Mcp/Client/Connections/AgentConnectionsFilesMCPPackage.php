@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
+use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsAccountRights;
@@ -51,6 +52,7 @@ class AgentConnectionsFilesMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"name": "Kickoff.txt", "text": "Start on 1 April", "parentFolderId": "drivespaces/Sales"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_CREATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, isOutwardAction: true)]
     #[MCPToolSummary('Create a text file in a released folder of a connected drive; needs the owner\'s yes.')]
     public function createFile(AgentConnectionFileCreateRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
@@ -86,6 +88,7 @@ class AgentConnectionsFilesMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"itemId": "external/412"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_DELETE)]
     #[MCPToolEffect(MCPToolEffect::DELETE, isOutwardAction: true)]
     #[MCPToolSummary('Move an item of a connected drive to the trash; needs the delete level and the owner\'s yes.')]
     public function trashDriveItem(AgentConnectionDriveItemRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionDriveResultMcpResponseDto
@@ -102,6 +105,7 @@ class AgentConnectionsFilesMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"itemId": "external/22", "newName": "Logo old.png"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_UPDATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, isOutwardAction: true)]
     #[MCPToolSummary('Rename a file or folder of a connected drive; needs the write level and the owner\'s yes.')]
     public function renameFile(AgentConnectionItemRenameRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionDriveResultMcpResponseDto
@@ -125,6 +129,7 @@ class AgentConnectionsFilesMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"itemId": "external/22", "targetFolderId": "drivespaces/Vertrieb/Archiv"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_UPDATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, isOutwardAction: true)]
     #[MCPToolSummary('Move a file or folder into another folder of the same connected drive; needs the write level and the owner\'s yes.')]
     public function moveItem(AgentConnectionItemMoveRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionDriveResultMcpResponseDto

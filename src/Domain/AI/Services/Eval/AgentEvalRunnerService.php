@@ -6,6 +6,10 @@ namespace DDD\Domain\AI\Services\Eval;
 
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationTurnEndFollowUpsService;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
+use DDD\Domain\AI\Entities\Connections\AgentConnections;
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentApplicationWording;
+use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
+use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationEntitlement;
@@ -28,6 +32,7 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalFollowUp;
 use DDD\Domain\AI\Entities\Evals\AgentEvalHarnessToolCall;
 use DDD\Domain\AI\Entities\Evals\AgentEvalHarnessToolCalls;
 use DDD\Domain\AI\Entities\Evals\AgentEvalNotApplicableReason;
+use DDD\Domain\AI\Entities\Evals\AgentEvalNotApplicableReasons;
 use DDD\Domain\AI\Entities\Evals\AgentEvalOwnerStepClick;
 use DDD\Domain\AI\Entities\Evals\AgentEvalOwnerStepClicks;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRecordReference;
@@ -2160,11 +2165,46 @@ class AgentEvalRunnerService extends Service
             $agentEvalApplicabilityFacts = AgentEvalApplicabilityFacts::forCase($agentEvalCase);
             $agentEvalApplicabilityFacts->ineligibleScopeReason = $agentEvalRunHooksService->findIneligibleScopeReason($agentEvalScope);
             $this->addCatalogFactsOfProbeConversation($agentEvalApplicabilityFacts, $this->buildProbeConversationOfCase($agentEvalScope, $agentEvalCase));
-            $agentEvalApplicabilityFacts->unmetRequirementReasons = $agentEvalRunHooksService->findUnmetRequirementDetails($agentEvalScope, $agentEvalCase);
+            $unmetRequirementReasons = $agentEvalRunHooksService->findUnmetRequirementDetails($agentEvalScope, $agentEvalCase);
+            // the module's own requirements after the application's (a name the application answered keeps its reason)
+            foreach ($this->findUnmetModuleRequirementReasons($agentEvalScope, $agentEvalCase)->getElements() as $unmetModuleRequirementReason) {
+                if ($unmetRequirementReasons->getByRequirementName($unmetModuleRequirementReason->getRequirementName()) === null) {
+                    $unmetRequirementReasons->add($unmetModuleRequirementReason);
+                }
+            }
+            $agentEvalApplicabilityFacts->unmetRequirementReasons = $unmetRequirementReasons;
             return $agentEvalApplicabilityFacts;
         } finally {
             $authService->setAccount($previouslyAuthenticatedAccount);
         }
+    }
+
+    /**
+     * The requirements of `$agentEvalCase` the module itself knows and the scope cannot meet now:
+     * {@see AgentEvalCase::REQUIREMENT_USABLE_AGENT_CONNECTION} without a usable connection of the scope's owner in the
+     * scope's agent space ({@see findUsableAgentConnectionsOfScope()}). Read in the name of the scope's owner.
+     */
+    protected function findUnmetModuleRequirementReasons(AgentEvalScope $agentEvalScope, AgentEvalCase $agentEvalCase): AgentEvalNotApplicableReasons
+    {
+        $unmetModuleRequirementReasons = AgentEvalNotApplicableReasons::newInstance();
+        if ($agentEvalCase->requiresUsableAgentConnection() && $this->findUsableAgentConnectionsOfScope($agentEvalScope)->count() === 0) {
+            $unmetRequirementReason = AgentEvalNotApplicableReason::forUnmetRequirement(
+                AgentEvalCase::REQUIREMENT_USABLE_AGENT_CONNECTION,
+                AgentEvalNotApplicableReason::REASON_CONNECTION_NOT_AVAILABLE,
+                'the case requires a usable connection, and its owner has none in this ' . AgentApplicationWording::current()->agentSpaceName
+                . ' (connected in this stage, its adapter switched on, released to the space)'
+            );
+            $unmetModuleRequirementReasons->add($unmetRequirementReason);
+        }
+        return $unmetModuleRequirementReasons;
+    }
+
+    /** The connections the scope's owner can use in the scope's agent space (the reach of a turn there) */
+    protected function findUsableAgentConnectionsOfScope(AgentEvalScope $agentEvalScope): AgentConnections
+    {
+        /** @var AgentConnectionsService $agentConnectionsService */
+        $agentConnectionsService = DDDService::instance()->getService(AgentConnectionsService::class);
+        return $agentConnectionsService->findUsableConnectionsOfAccount($agentEvalScope->getOwnerAccountId(), AgentConnectionReach::inSpace($agentEvalScope->getAgentSpaceId()));
     }
 
     /**

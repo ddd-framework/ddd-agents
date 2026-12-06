@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Entities\MCPPackages;
 
 
 use Attribute;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
 use DDD\Domain\Base\Entities\Attributes\BaseAttributeTrait;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Reflection\ReflectionDocComment;
@@ -56,6 +57,14 @@ class MCPTool extends ValueObject
     /** The method's #[MCPToolEffect]; null when it declares none. Platform-internal — never on the documentation wire. */
     #[HideProperty]
     public ?MCPToolEffect $effect = null;
+
+    /** The capability of a connection tool (#[AgentConnectionToolOperation]); null for every other tool. Platform-internal — never on the documentation wire. */
+    #[HideProperty]
+    public ?string $connectionCapability = null;
+
+    /** The least level of {@see $connectionCapability} a call of the tool needs ({@see AgentConnectionToolOperation::getNeededLevel()}); null for every other tool. Never on the wire. */
+    #[HideProperty]
+    public ?string $connectionNeededLevel = null;
 
     /** True if this tool returns untrusted content ({@see MCPToolContentTrust}: declared untrusted, or a READ / WORKSPACE tool not declared trusted) — its results are screened for injections and hold the turn's writes for the owner's consent. */
     public bool $returnsUntrustedContent = false;
@@ -117,6 +126,11 @@ class MCPTool extends ValueObject
         // #[MCPToolEffect] — the METHOD's own declaration only (the same read as MCPToolEffectCatalog)
         $effectAttributes = $reflectionMethod->getAttributes(MCPToolEffect::class);
         $mcpFunction->effect = $effectAttributes !== [] ? $effectAttributes[0]->newInstance() : null;
+        // #[AgentConnectionToolOperation] — the METHOD's own declaration: the capability and the least level the tool needs,
+        // read by the offer's capability-ceiling filter (ToolDefinitions::forPackages())
+        $agentConnectionToolOperation = AgentConnectionToolOperation::findOnToolMethod($reflectionMethod);
+        $mcpFunction->connectionCapability = $agentConnectionToolOperation?->resolveCapability($mcpPackageReflectionClass);
+        $mcpFunction->connectionNeededLevel = $mcpFunction->connectionCapability !== null ? $agentConnectionToolOperation->getNeededLevel() : null;
         // untrusted unless declared trusted ({@see MCPToolContentTrust}); the MCP annotations keep the explicit declaration
         $mcpFunction->returnsUntrustedContent = MCPToolContentTrust::isUntrustedToolMethod($mcpPackageReflectionClass, $reflectionMethod);
         $declaresUntrustedContent = $reflectionMethod->getAttributes(MCPToolReturnsUntrustedContent::class) !== []

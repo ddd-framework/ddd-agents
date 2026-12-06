@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
+use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
@@ -47,6 +48,7 @@ class AgentConnectionsChatMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"channelId": "C0123456", "threadId": "1732700000.123456"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_READ)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('chat messages are written by others')]
     #[MCPToolSummary('Read a chat thread of a connected workspace.')]
@@ -70,6 +72,7 @@ class AgentConnectionsChatMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"channelId": "C0123456", "text": "Bericht: …"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_SEND)]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, isOutwardAction: true)]
     #[MCPToolSummary('Post a message into a chat channel or thread of a connected workspace.')]
     public function postChatMessage(AgentConnectionChatPostRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto

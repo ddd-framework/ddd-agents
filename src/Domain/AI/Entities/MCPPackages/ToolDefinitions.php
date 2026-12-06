@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\MCPPackages;
 
+use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentFeatureFlagsInterface;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRightsInterface;
 use DDD\Domain\Base\Entities\ObjectSet;
@@ -33,23 +35,55 @@ class ToolDefinitions extends ObjectSet
      */
     public bool $usesSharedParams = false;
 
-    /**
-     * Build the tool catalog from the given loaded MCP package classes (in order).
-     *
-     * @param array<int, class-string> $packageClasses
-     */
     /** @var array<string, self> Per-process memo of the assembled definitions per package-class list (pure code, like the documentation memo it builds on). */
     protected static array $definitionsByPackageList = [];
 
-    public static function forPackages(array $packageClasses): self
+    /**
+     * The tools of the packages as offered: a connection tool whose needed level is above the application-wide ceiling
+     * of its capability is left out ({@see withoutToolsAboveCapabilityLevelCeilings()}), so it is in no tool list, no
+     * skill's tool line, no restricted-capabilities line and no `load_tool` catalog. The memo holds the full catalog
+     * (code); the ceiling (configuration) is applied on every call. `$applyCapabilityLevelCeilings` false = every
+     * tool of the packages, for descriptions of the package surface that do not depend on the host's configuration.
+     *
+     * @param array<int, class-string> $packageClasses the loaded MCP package classes, in order
+     */
+    public static function forPackages(array $packageClasses, bool $applyCapabilityLevelCeilings = true): self
     {
         $packageListKey = implode('|', array_unique(array_map('strval', $packageClasses)));
-        if (isset(self::$definitionsByPackageList[$packageListKey])) {
-            return clone self::$definitionsByPackageList[$packageListKey];
+        if (!isset(self::$definitionsByPackageList[$packageListKey])) {
+            self::$definitionsByPackageList[$packageListKey] = self::assembleForPackages($packageClasses);
         }
-        $definitions = self::assembleForPackages($packageClasses);
-        self::$definitionsByPackageList[$packageListKey] = $definitions;
-        return clone $definitions;
+        $definitions = clone self::$definitionsByPackageList[$packageListKey];
+        return $applyCapabilityLevelCeilings ? $definitions->withoutToolsAboveCapabilityLevelCeilings() : $definitions;
+    }
+
+    /**
+     * A NEW catalog without the connection tools (#[AgentConnectionToolOperation]) whose needed level is above the
+     * application-wide ceiling of their capability (`AI.agentConnections` `capabilityLevelCeilings`,
+     * {@see AgentConnectionsConfiguration::getCapabilityLevelCeiling()} WITHOUT a provider) — the same ceiling and the
+     * same operation-to-level mapping ({@see \DDD\Domain\AI\Entities\Connections\AgentConnectionPermission::levelNeededFor()})
+     * the runtime check refuses with. Such a tool can never run in this application, so it is neither offered nor a
+     * restriction a person could lift. A per-provider ceiling (`adapters.<PROVIDER>.capabilityLevelCeilings`) differs
+     * per connection and is left to the runtime refusal. Without a ceiling (or without a connection tool) the catalog
+     * is unchanged. Read from the configuration on every call (no per-account state). The grammar flags are carried over
+     * like the other filters.
+     */
+    public function withoutToolsAboveCapabilityLevelCeilings(?AgentConnectionsConfiguration $agentConnectionsConfiguration = null): ToolDefinitions
+    {
+        $offeredToolDefinitions = new static();
+        $offeredToolDefinitions->usesQueryOptions = $this->usesQueryOptions;
+        $offeredToolDefinitions->usesSharedParams = $this->usesSharedParams;
+        foreach ($this->getElements() as $toolDefinition) {
+            if ($toolDefinition->connectionCapability !== null && $toolDefinition->connectionNeededLevel !== null) {
+                $agentConnectionsConfiguration ??= AgentConnectionsConfiguration::current();
+                $capabilityLevelCeiling = $agentConnectionsConfiguration->getCapabilityLevelCeiling($toolDefinition->connectionCapability);
+                if (AgentConnectionPermission::rankOfLevel($toolDefinition->connectionNeededLevel) > AgentConnectionPermission::rankOfLevel($capabilityLevelCeiling)) {
+                    continue;
+                }
+            }
+            $offeredToolDefinitions->add($toolDefinition);
+        }
+        return $offeredToolDefinitions;
     }
 
     /** The assembly itself — reflection-backed documentation per package, one {@see ToolDefinition} per tool. */

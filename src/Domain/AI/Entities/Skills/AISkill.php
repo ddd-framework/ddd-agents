@@ -768,6 +768,23 @@ class AISkill extends Entity
     }
 
     /**
+     * Whether the application-wide capability ceilings (`AI.agentConnections` `capabilityLevelCeilings`) leave this
+     * skill without a tool: it has tools, and every one is a connection tool above the ceiling of its capability
+     * ({@see ToolDefinitions::withoutToolsAboveCapabilityLevelCeilings()}). Such a skill is not offered and not listed
+     * as restricted: its instructions describe only steps this application never allows. A skill without tools (pure
+     * knowledge) is never emptied; a skill with one tool left stays.
+     */
+    public function isEmptiedByCapabilityLevelCeilings(): bool
+    {
+        $packageClasses = $this->getPackages();
+        if ($packageClasses === []) {
+            return false;
+        }
+        return ToolDefinitions::forPackages($packageClasses)->count() === 0
+            && ToolDefinitions::forPackages($packageClasses, applyCapabilityLevelCeilings: false)->count() > 0;
+    }
+
+    /**
      * The tool/function names this skill exposes (reflected off its packages' `#[MCPTool]` methods). Lets the loaded
      * context state the skill→tools relationship explicitly, so the model knows which tools it already has.
      * With `$entitlement` only the tools the plan includes (#[MCPRequiresFeatureFlags]) and the user may call

@@ -458,7 +458,7 @@ class AISkillsService extends Service
             foreach (array_merge($aiSkill->requiredFeatureFlags, $aiSkill->anyOfRequiredFeatureFlags) as $featureFlagName) {
                 $flagNameSet[$featureFlagName] = true;
             }
-            foreach (ToolDefinitions::forPackages($aiSkill->getPackages())->getElements() as $toolDefinition) {
+            foreach (ToolDefinitions::forPackages($aiSkill->getPackages(), applyCapabilityLevelCeilings: false)->getElements() as $toolDefinition) {
                 foreach (array_merge($toolDefinition->requiredFeatureFlagNames, $toolDefinition->anyOfRequiredFeatureFlagNames) as $featureFlagName) {
                     $flagNameSet[$featureFlagName] = true;
                 }

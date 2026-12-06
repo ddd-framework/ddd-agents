@@ -15,6 +15,7 @@ is not authorization · what the model is told · purposes · traps
 | the budget policy | — (`Agent.Budget` only) | `AIConversationEntitlementsService::isExactAIBudgetReportable()` | the skill is not offered |
 | the model can see | `requiresVisionCapabilities` | `AIModel::$hasVisionCapabilities` | a load refusal on a blind model |
 | purpose and initiator | `onlyUnderPurposeNames`, `notUnderPurposeNames`, `onlyOnInitiatorTypes` | the conversation | not offered, load refused |
+| the application's connection ceilings | `#[AgentConnectionToolOperation]` on a connection tool | `AI.agentConnections` `capabilityLevelCeilings` (no provider) | the tool is not offered, a skill left without tools neither; nothing is said (no restricted line: nobody can grant it) |
 
 The predicate of the flag axis is `AISkill::isIncludedInFeatureFlags()`: all required flags AND, when declared, one of
 the any-of flags. Flag and right names are opaque strings: only the host interprets them.

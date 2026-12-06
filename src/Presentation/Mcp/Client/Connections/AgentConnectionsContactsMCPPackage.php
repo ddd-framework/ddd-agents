@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
+use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
@@ -62,6 +63,7 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"query": "example.org", "domainOrOrganization": true}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_SEARCH)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('contact fields and notes are written by others')]
     #[MCPToolSummary('Find people in the contacts of one or all usable connections (prefix search, or e-mail domain / organization).')]
@@ -107,6 +109,7 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"connection": "Team contacts", "contactId": "people/c123"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_READ)]
     #[MCPToolEffect(MCPToolEffect::READ, resultIsReusedWithinTurn: false)]
     #[MCPToolReturnsUntrustedContent('contact fields and notes are written by others')]
     #[MCPToolSummary('Read one person of a contacts connection with labels, etag and linked records.')]
@@ -132,6 +135,7 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"connection": "Team contacts"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_LIST)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolSummary('List the labels of a contacts connection.')]
     public function listContactGroups(AgentConnectionContactGroupsRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
@@ -152,6 +156,7 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"connection": "Team contacts", "groupId": "contactGroups/abc"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_LIST)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('contact fields and notes are written by others')]
     #[MCPToolSummary('List the members of a label of a contacts connection.')]
@@ -170,6 +175,7 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"name": "Anna Schmidt", "emailAddresses": ["anna@example.org"], "organization": "Example GmbH"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_CREATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, isOutwardAction: true)]
     #[MCPToolSummary('Create a contact (or copy one from Other contacts) in a connected account; needs the owner\'s yes.')]
     public function createContact(AgentConnectionContactCreateRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
@@ -203,6 +209,7 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"contactId": "people/c123", "etag": "%EgUBAi43PRoEAQIFByIM", "phoneNumbers": ["+49 30 1234567"]}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_UPDATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, isOutwardAction: true)]
     #[MCPToolSummary('Change fields of a contact (etag-bound); needs the owner\'s yes to the before/after.')]
     public function updateContact(AgentConnectionContactUpdateRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
@@ -256,6 +263,7 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"groupId": "contactGroups/abc", "addContactIds": ["people/c1", "people/c2"]}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_LINK)]
     #[MCPToolEffect(MCPToolEffect::WRITE, isOutwardAction: true)]
     #[MCPToolSummary('Add/remove people of a label or create a label; needs the owner\'s yes.')]
     public function changeContactGroupMembers(AgentConnectionContactGroupMembersChangeRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
@@ -294,6 +302,7 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"survivorContactId": "people/c1", "donorContactId": "people/c2"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_MERGE)]
     #[MCPToolEffect(MCPToolEffect::DELETE, isOutwardAction: true)]
     #[MCPToolSummary('Merge two contacts into one under one approval of the plan (the donor is deleted).')]
     public function mergeContacts(AgentConnectionContactMergeRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
@@ -327,6 +336,7 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"contactId": "people/c123"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_DELETE)]
     #[MCPToolEffect(MCPToolEffect::DELETE, isOutwardAction: true)]
     #[MCPToolSummary('Delete one contact; needs its own yes.')]
     public function deleteContact(AgentConnectionContactDeleteRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto

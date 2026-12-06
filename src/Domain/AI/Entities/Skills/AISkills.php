@@ -201,6 +201,22 @@ class AISkills extends EntitySet
     }
 
     /**
+     * A NEW set without the skills the application-wide capability ceilings leave without a tool
+     * ({@see AISkill::isEmptiedByCapabilityLevelCeilings()}). Not a right and not a plan: nobody can lift it, so the
+     * skill is neither offered nor named in the restricted-capabilities block. Unchanged without a ceiling.
+     */
+    public function filterByCapabilityLevelCeilings(): AISkills
+    {
+        $offerableSkills = new AISkills();
+        foreach ($this->getElements() as $aiSkill) {
+            if (!$aiSkill->isEmptiedByCapabilityLevelCeilings()) {
+                $offerableSkills->add($aiSkill);
+            }
+        }
+        return $offerableSkills;
+    }
+
+    /**
      * The RESTRICTED-capabilities awareness block: what the space HAS but this USER may not
      * use, one line per capability with the right that unlocks it. Empty string when nothing is restricted.
      *
@@ -213,11 +229,18 @@ class AISkills extends EntitySet
      * Two levels, both real: a whole SKILL the user may not use, and single TOOLS inside a skill they otherwise may
      * (the view/manage split — they can read bookings but not change them). A pure pass over this set; the caller
      * passes the full catalog.
+     *
+     * A tool above the application-wide capability ceiling (and a skill it leaves without tools) is no restriction of
+     * the user: the application never allows it, nobody can grant it, so it gets no line
+     * ({@see ToolDefinitions::withoutToolsAboveCapabilityLevelCeilings()}).
      */
     public function buildRestrictedCapabilitiesMarkdown(AgentAccountRightsInterface $accountRightsSetting): string
     {
         $restrictedLines = [];
         foreach ($this->getElements() as $aiSkill) {
+            if ($aiSkill->isEmptiedByCapabilityLevelCeilings()) {
+                continue;
+            }
             $missingSkillRightNames = $aiSkill->getMissingAccountRightNames($accountRightsSetting);
             if ($missingSkillRightNames !== []) {
                 $restrictedLines[] = '- ' . ($aiSkill->shortDescription !== '' ? $aiSkill->shortDescription : $aiSkill->name)

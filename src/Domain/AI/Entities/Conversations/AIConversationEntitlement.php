@@ -129,12 +129,14 @@ class AIConversationEntitlement extends ValueObject
     }
 
     /**
-     * The skills the plan includes AND this user may use — the flag filter, then the rights filter. Billing and the
-     * AI-budget policy are steps of the OFFER only ({@see \DDD\Domain\AI\Entities\Conversations\Agent\OfferedSkillCatalog::buildFor()}).
+     * The skills the plan includes AND this user may use — the flag filter, then the rights filter — without the skills
+     * the application-wide capability ceilings leave without a tool ({@see AISkills::filterByCapabilityLevelCeilings()};
+     * configuration, applied on every axis). Billing and the AI-budget policy are steps of the OFFER only
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Agent\OfferedSkillCatalog::buildFor()}).
      */
     public function filterSkills(AISkills $aiSkills): AISkills
     {
-        return $this->filterSkillsByAccountRights($this->filterSkillsByFeatureFlags($aiSkills));
+        return $this->filterSkillsByAccountRights($this->filterSkillsByFeatureFlags($aiSkills))->filterByCapabilityLevelCeilings();
     }
 
     /**

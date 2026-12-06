@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
+use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
@@ -51,6 +52,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"connection": "Team mailbox", "query": "from:example.com"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_SEARCH)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('mails are written by third parties')]
     #[MCPToolSummary('Search a connected mailbox (provider search syntax); headers and snippets, newest first.')]
@@ -74,6 +76,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"threadId": "18c2f0a9d1e2b3c4"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_READ)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('mails are written by third parties')]
     #[MCPToolSummary('Read a mail thread of a connected mailbox with bodies.')]
@@ -100,6 +103,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"to": ["anna@example.org"], "subject": "Termin", "bodyText": "Hallo Anna, …"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_DRAFT)]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true)]
     #[MCPToolSummary('Save a mail draft in a connected mailbox (nothing is sent).')]
     public function draftMail(AgentConnectionMailComposeRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
@@ -126,6 +130,7 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"to": ["anna@example.org"], "subject": "Termin am Dienstag", "bodyText": "Hallo Anna, …"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_SEND)]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, isOutwardAction: true)]
     #[MCPToolSummary('Send a mail through a connected mailbox: needs the owner\'s yes to the exact mail (or an approval in unattended runs).')]
     public function sendMail(AgentConnectionMailComposeRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto

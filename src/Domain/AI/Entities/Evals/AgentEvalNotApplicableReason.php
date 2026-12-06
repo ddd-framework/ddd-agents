@@ -32,6 +32,9 @@ class AgentEvalNotApplicableReason extends ValueObject
     /** @var string A preparation step of the case failed: the agent was not run */
     public const string REASON_PRECONDITION_NOT_ESTABLISHED = 'preconditionNotEstablished';
 
+    /** @var string The case requires a usable connection ({@see AgentEvalCase::REQUIREMENT_USABLE_AGENT_CONNECTION}) and its agent space has none */
+    public const string REASON_CONNECTION_NOT_AVAILABLE = 'connectionNotAvailable';
+
     /** @var string The reason key */
     protected string $reason = '';
 

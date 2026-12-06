@@ -20,7 +20,7 @@ use DDD\Domain\Base\Entities\ValueObject;
  *
  * `skills` is exactly what {@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationModelCallsService::buildOfferedToolSchemas()}
  * offered before the extraction: the general catalog plus the sub-skills of the loaded roots, then the flag, budget
- * policy, rights, billing, purpose binding, initiator binding and purpose-rail filters. The names each step dropped are
+ * policy, rights, billing, capability ceilings, purpose binding, initiator binding and purpose-rail filters. The names each step dropped are
  * kept per step (`rejectedSkillNamesByStep`) so a preload decision can be traced ("why was X not offered?").
  *
  * Vision is deliberately NOT an offer filter: the offer ignores it (the wire gate degrades pictures on a blind model)
@@ -46,7 +46,7 @@ class OfferedSkillCatalog extends ValueObject
     /**
      * The offer of one anchor, pure: the catalog narrowed to the general skills plus the sub-skills
      * of the loaded roots (`$assumeLoadedSkillNames` count as loaded too — a shadow follow-up pass), then every offer
-     * step in order — flags, budget policy, rights, billing, purpose binding, initiator binding, purpose rail — each
+     * step in order — flags, budget policy, rights, billing, capability ceilings, purpose binding, initiator binding, purpose rail — each
      * step's drops recorded. Vision only records the locked names; it never filters the offer.
      *
      * @param string[] $assumeLoadedSkillNames skills treated as loaded, so their sub-skills join the offer
@@ -78,6 +78,8 @@ class OfferedSkillCatalog extends ValueObject
         if ($entitlement->accountHasBillingAccess === false) {
             $skillCatalog = $offeredSkillCatalog->recordStep('billingAccess', $skillCatalog, $skillCatalog->filterByAccountBillingAccess(false));
         }
+        // a skill the application-wide capability ceilings leave without a tool is never offered (configuration, no axis)
+        $skillCatalog = $offeredSkillCatalog->recordStep('capabilityLevelCeilings', $skillCatalog, $skillCatalog->filterByCapabilityLevelCeilings());
         $skillCatalog = $offeredSkillCatalog->recordStep('purposeBinding', $skillCatalog, $skillCatalog->filterByPurposeName($aISkillOfferRestrictions->purposeName, $aISkillOfferRestrictions->rootPurposeName));
         $skillCatalog = $offeredSkillCatalog->recordStep('initiatorBinding', $skillCatalog, $skillCatalog->filterByInitiatorType($aISkillOfferRestrictions->initiatorType));
         if ($aISkillOfferRestrictions->railLoadableSkillNames !== null) {

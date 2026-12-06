@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
+use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionItemReference;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
@@ -86,6 +87,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"itemId": "1DoC…"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_READ)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('document text is written by others')]
     #[MCPToolSummary('Read a Google Doc as markdown with anchors and its revision.')]
@@ -110,6 +112,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"itemId": "1DoC…", "revisionId": "ALm…", "edits": [{"action": "REPLACE", "anchor": "p:4", "text": "New paragraph"}]}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_UPDATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, isOutwardAction: true)]
     #[MCPToolSummary('Edit a Google Doc at anchors of your read; needs the owner\'s yes.')]
     public function editGoogleDoc(AgentConnectionDocumentEditRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionDriveResultMcpResponseDto
@@ -124,6 +127,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"itemId": "1ShE…"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_READ)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('sheet names are written by others')]
     #[MCPToolSummary('Describe a Google Sheet: sheets, sizes, named ranges.')]
@@ -147,6 +151,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"itemId": "1ShE…", "range": "'Budget'!A1:F20"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_READ)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('cell values are written by others')]
     #[MCPToolSummary('Read a range of a Google Sheet (values as entered) with its fingerprint.')]
@@ -173,6 +178,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"itemId": "1ShE…", "range": "'Budget'!B2:B3", "rowsJson": "[[1200],[\"=B2*2\"]]", "readFingerprint": "9f…"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_UPDATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, isOutwardAction: true)]
     #[MCPToolSummary('Overwrite a range of a Google Sheet; needs your read\'s fingerprint and the owner\'s yes.')]
     public function updateSheetRange(AgentConnectionSheetWriteRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionDriveResultMcpResponseDto
@@ -190,6 +196,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"itemId": "1ShE…", "range": "'Log'!A:D", "rowsJson": "[[\"2027-01-05\", \"Visit\", 12.4, true]]"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_UPDATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, isOutwardAction: true)]
     #[MCPToolSummary('Append rows to a Google Sheet; needs the owner\'s yes.')]
     public function appendSheetRows(AgentConnectionSheetWriteRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionDriveResultMcpResponseDto
@@ -205,6 +212,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"itemId": "1SlD…"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_READ)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('slide text is written by others')]
     #[MCPToolSummary('Read Google Slides per slide with anchors and the revision.')]
@@ -228,6 +236,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"itemId": "1SlD…", "revisionId": "ALm…", "edits": [{"action": "REPLACE", "anchor": "s:2 obj:g12ab", "text": "Q1: +18 %"}]}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_UPDATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, isOutwardAction: true)]
     #[MCPToolSummary('Edit text on Google Slides at anchors of your read; needs the owner\'s yes.')]
     public function editSlides(AgentConnectionDocumentEditRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionDriveResultMcpResponseDto
@@ -242,6 +251,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"itemId": "1DoC…"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_READ)]
     #[MCPToolEffect(MCPToolEffect::READ)]
     #[MCPToolReturnsUntrustedContent('comments are written by others')]
     #[MCPToolSummary('List the comments of a drive file.')]
@@ -265,6 +275,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"itemId": "1DoC…", "content": "Proposal: …", "quotedText": "the pricing paragraph"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_CREATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, isOutwardAction: true)]
     #[MCPToolSummary('Comment on a drive file (a proposal without editing); needs the owner\'s yes.')]
     public function commentOnGoogleFile(AgentConnectionCommentRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionDriveResultMcpResponseDto
@@ -279,6 +290,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"itemId": "1DoC…", "commentId": "AAAB…", "content": "Done."}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_CREATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, isOutwardAction: true)]
     #[MCPToolSummary('Reply to a comment on a drive file; needs the owner\'s yes.')]
     public function replyToGoogleComment(AgentConnectionCommentReplyRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionDriveResultMcpResponseDto
@@ -293,6 +305,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"itemId": "1DoC…", "commentId": "AAAB…"}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_UPDATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, isOutwardAction: true)]
     #[MCPToolSummary('Resolve a comment on a drive file; needs the owner\'s yes.')]
     public function resolveGoogleComment(AgentConnectionCommentReplyRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionDriveResultMcpResponseDto
@@ -310,6 +323,7 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
      * @example {"in": "external/23", "name": "Kickoff notes", "kind": "DOC", "text": "Start on 1 April."}
      */
     #[MCPTool]
+    #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_CREATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, isOutwardAction: true)]
     #[MCPToolSummary('Create a new, filled Google Sheet, Doc or Slides file in a folder of a connected drive; needs the owner\'s yes.')]
     public function createGoogleDocument(AgentConnectionDocumentCreateRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionDriveResultMcpResponseDto

@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- **Changed: a connection tool above the application's ceiling is not offered.** A tool of a connection package
+  declares its operation with `#[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_*)]` (every tool of
+  Mail, Calendar, Contacts, Files, Documents and Chat does); its needed level is
+  `AgentConnectionPermission::levelNeededFor()` of that operation, the same mapping the runtime check refuses with.
+  When the needed level is above the application-wide `capabilityLevelCeilings` of its capability (no provider),
+  `ToolDefinitions::forPackages()` leaves the tool out: it is in no tool list, no skill's tool line, no `load_tool`
+  catalog and no "Capabilities restricted for this user" line. A skill left without tools (`Agent.Connections.Files`
+  under `FILES => READ`) is neither offered (`AISkills::filterByCapabilityLevelCeilings()`, offer step
+  `capabilityLevelCeilings`) nor listed as restricted. A ceiling of one adapter
+  (`adapters.<PROVIDER>.capabilityLevelCeilings`) differs per connection and keeps the tools offered (refused at run
+  time, as before). Without a ceiling nothing changes. A host that hid such tools with a tool overlay requiring a right
+  nobody holds can remove that overlay. A connection step above its tool's declaration throws a `LogicException`
+  before it runs (`AgentConnectionsBaseMCPPackage::requireOperationWithinToolDeclaration()`); an application's own
+  connection package declares its tools the same way. `ToolDefinitions::forPackages(..., applyCapabilityLevelCeilings: false)`
+  gives the full catalog (surface documents, tool-call comparisons).
+- **Added: eval requirement `usableAgentConnection`.** A case with `requires: ["usableAgentConnection"]`
+  (`AgentEvalCase::REQUIREMENT_USABLE_AGENT_CONNECTION`) is not applicable, reason `connectionNotAvailable`
+  (`AgentEvalNotApplicableReason::REASON_CONNECTION_NOT_AVAILABLE`), when the scope's owner has no usable connection
+  in the case's agent space, instead of failing. Checked by the runner after the application's
+  `findUnmetRequirementDetails()` (a reason the application gives for the same name wins).
+
 ## 0.21.6
 
 - **Fixed:** `findFiles` put its own next steps ("Next, in ONE round: readDocument …", "To show them: showFiles …") and compute hints into the result, where the injection screening read them as instructions to an assistant and could remove a clean result (one eval run: a five-line price list removed at 0.88). They now go into the platform note beside the result, which is not screened. A flagged result's screened text is logged at DEBUG (`[AgentToolResultScreening] flagged text`, `AgentToolResultScreeningService::FLAGGED_TEXT_TRACE_CHARACTERS`).

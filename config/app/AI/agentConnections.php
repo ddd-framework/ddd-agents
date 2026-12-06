@@ -41,7 +41,9 @@ return [
     // the highest level the application allows per capability (AgentConnectionPermission::CAPABILITIES) on every
     // connection: no level above it can be set, consented to or released, and a stored higher level counts as this one.
     // OFF = the capability is not offered. Not named = no limit. Example: ['FILES' => 'READ']. An adapter lowers it
-    // further with its own 'capabilityLevelCeilings' (below, per provider); it never raises it.
+    // further with its own 'capabilityLevelCeilings' (below, per provider); it never raises it. A connection tool that
+    // needs more than this application-wide ceiling is not offered at all (no tool, no skill line, no restricted line);
+    // an adapter's ceiling only refuses at run time.
     'capabilityLevelCeilings' => [],
     /** env-file values starting with one of these prefixes are unresolved secret references and count as unset */
     'unresolvedSecretReferencePrefixes' => [],

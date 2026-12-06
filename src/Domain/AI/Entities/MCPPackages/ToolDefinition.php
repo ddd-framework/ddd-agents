@@ -62,6 +62,14 @@ class ToolDefinition extends ValueObject
     #[HideProperty]
     public ?MCPToolEffect $effect = null;
 
+    /** The capability of a connection tool (#[AgentConnectionToolOperation]); null for every other tool. Never on the wire. */
+    #[HideProperty]
+    public ?string $connectionCapability = null;
+
+    /** The least level of {@see $connectionCapability} a call of the tool needs; null for every other tool. Never on the wire. */
+    #[HideProperty]
+    public ?string $connectionNeededLevel = null;
+
     /** True if the tool returns untrusted content ({@see MCPToolContentTrust}) — the loop screens its results for injections. */
     public bool $returnsUntrustedContent = false;
 
@@ -97,6 +105,8 @@ class ToolDefinition extends ValueObject
         $definition->runsAsBackgroundJob = $function->runsAsBackgroundJob;
         $definition->backgroundJobLimitSeconds = $function->backgroundJobLimitSeconds;
         $definition->effect = $function->effect;
+        $definition->connectionCapability = $function->connectionCapability;
+        $definition->connectionNeededLevel = $function->connectionNeededLevel;
         $definition->returnsUntrustedContent = $function->returnsUntrustedContent;
         $definition->imageBudget = $function->imageBudget;
         $definition->requiredFeatureFlagNames = $function->requiredFeatureFlagNames;
