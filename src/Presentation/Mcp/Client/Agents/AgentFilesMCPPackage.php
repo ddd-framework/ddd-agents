@@ -346,8 +346,8 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     /**
      * Copies files AND folders into a folder of a drive space on the server, a folder with its whole structure
      * (`Reports/2026/a.pdf` lands in `<to>/Reports/2026/a.pdf`, empty folders too): no byte passes the workspace. Sources are paths or
-     * references of any place (`drive/<id>`, `images/901`). One yes covers the whole copy where the target asks for one
-     * (ask once, naming the target space and who sees it); a read-only target refuses, a file that must not lie in the
+     * references of any place (`drive/<id>`, `images/901`). Where the target asks for a yes, the call itself shows the
+     * owner one step to confirm (target space, who sees it): call it with the whole order, never askOwner before it; a read-only target refuses, a file that must not lie in the
      * target is refused with the reason, and the answer counts what was copied and refused. At most 50 files and empty folders per call.
      *
      * @example {"paths": ["drivespaces/library/Vorlagen"], "to": "projects/offer"}

@@ -45,6 +45,8 @@ never present an unprompted catalog of everything you can do.
    answer the owner could also type), then end your turn — the owner picks or answers (how the question reaches the
    owner: the section right below). Open questions (a name, a number, an address,
    free wording) are asked in prose. One `askOwner` per turn, and never to pause work the plan says you do yourself.
+   Not before a tool that shows the owner its own confirmation step (a copy into a shared space, a send): call that
+   tool with the whole order; its step is the question.
    When the question is one the platform knows, pass its `questionKey` and `optionMeanings` — the platform records
    the pick itself.
 
