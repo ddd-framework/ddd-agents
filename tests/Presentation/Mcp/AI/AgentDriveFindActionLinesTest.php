@@ -18,6 +18,7 @@ use DDD\Domain\AI\Services\Drives\AgentDriveReferenceResolver;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
 use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFilesFindRequestDto;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFindMcpResponseDto;
 use DDD\Tests\Agents\Domain\AI\Services\Drives\Fixtures\InMemoryAgentDriveStore;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
@@ -64,24 +65,37 @@ class AgentDriveFindActionLinesTest extends UnitTestCase
         self::assertStringContainsString('Next, in ONE round: readDocument per file (drive/21, drive/22, drive/23, drive/24)', $answerText);
         self::assertStringContainsString('showFiles {"paths": ["drive/21","drive/22","drive/23","drive/24"]}', $answerText);
         self::assertStringContainsString('Computing over these 4 .pdf files (sums, counts, fields): Agent.Sandbox.Shell with `drive get <path>`', $answerText);
-        self::assertSame('No further hits: act on these; search again only with another term.', end($agentDriveFindAnswer->lines));
+        self::assertSame(['No further hits: act on these; search again only with another term.'], $agentDriveFindAnswer->guidanceLines, 'the end goes beside the result, not into it');
+        self::assertStringNotContainsString('No further hits', $answerText);
 
         $agentDriveFindAnswer = new AgentDriveFindAnswer();
         $agentDriveMCPPackage->addActionLinesForTest($agentDriveFindAnswer, $agentDriveStoresService);
-        self::assertSame(['Nothing found: try another term once, or list the folder with listFiles. If that finds nothing either, the file is not here: say so and stop searching.'], $agentDriveFindAnswer->lines);
+        self::assertSame(['Nothing found: try another term once, or list the folder with listFiles. If that finds nothing either, the file is not here: say so and stop searching.'], $agentDriveFindAnswer->guidanceLines);
+        self::assertSame([], $agentDriveFindAnswer->lines, 'an answer without hits holds no text the screening could read as an instruction');
 
         $agentDriveFindAnswer = new AgentDriveFindAnswer();
         $agentDriveMCPPackage->addActionLinesForTest($agentDriveFindAnswer, $agentDriveStoresService, 'Gehaltsliste');
-        self::assertSame(['Nothing found: try another term once, or list the folder with listFiles. If that finds nothing either, the file is not here: say so and stop searching.'], $agentDriveFindAnswer->lines, 'one word: no one-word hint');
+        self::assertSame(['Nothing found: try another term once, or list the folder with listFiles. If that finds nothing either, the file is not here: say so and stop searching.'], $agentDriveFindAnswer->guidanceLines, 'one word: no one-word hint');
 
         $agentDriveFindAnswer = new AgentDriveFindAnswer();
         $agentDriveMCPPackage->addActionLinesForTest($agentDriveFindAnswer, $agentDriveStoresService, 'Gehaltsliste 2026');
-        self::assertSame(['Nothing found: no file holds all these words. Search again ONCE with ONE word (the most telling one), or list the folder with listFiles. If that finds nothing either, the file is not here: say so and stop searching.'], $agentDriveFindAnswer->lines, 'several words: one-word hint with a stop');
+        self::assertSame(['Nothing found: no file holds all these words. Search again ONCE with ONE word (the most telling one), or list the folder with listFiles. If that finds nothing either, the file is not here: say so and stop searching.'], $agentDriveFindAnswer->guidanceLines, 'several words: one-word hint with a stop');
 
         $agentDriveFindAnswer = new AgentDriveFindAnswer();
         $agentDriveFindAnswer->continuation = 'more';
         $agentDriveMCPPackage->addActionLinesForTest($agentDriveFindAnswer, $agentDriveStoresService);
-        self::assertSame(['More hits exist: pass the continuation only if these are not enough.'], $agentDriveFindAnswer->lines);
+        self::assertSame(['More hits exist: pass the continuation only if these are not enough.'], $agentDriveFindAnswer->guidanceLines);
+    }
+
+    public function testTheGuidanceIsThePlatformNoteAndNeverPartOfTheScreenedResult(): void
+    {
+        $agentDriveFindMcpResponseDto = new AgentDriveFindMcpResponseDto();
+        $agentDriveFindMcpResponseDto->continuation = 'next-page';
+        $agentDriveFindMcpResponseDto->setGuidanceLines(['Nothing found: try another term once.', ' ']);
+
+        self::assertSame("(nothing found)\ncontinuation: next-page", $agentDriveFindMcpResponseDto->toLlmMarkdown());
+        self::assertSame("Nothing found: try another term once.\nMore hits: call findFiles again with the continuation of the result.", $agentDriveFindMcpResponseDto->buildPlatformNoteForModel());
+        self::assertNull((new AgentDriveFindMcpResponseDto())->buildPlatformNoteForModel());
     }
 
     public function testAWordNamingOneMountBecomesWhereToSearch(): void

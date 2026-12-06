@@ -72,7 +72,7 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
   const isOpen = connection !== null;
   const rootsQuery = api.useAgentConnectionDriveRootsQuery({ connectionId: connectionId ?? 0 }, { skip: connectionId === undefined });
   const isGoogle = connection?.provider === "GOOGLE";
-  const { currentData: detail } = api.useAgentConnectionQuery({ connectionId: connectionId ?? 0 }, { skip: connectionId === undefined || !isGoogle });
+  const { currentData: detail } = api.useAgentConnectionQuery({ connectionId: connectionId ?? 0 }, { skip: connectionId === undefined });
   const [saveSettings, settingsState] = api.useUpdateAgentConnectionSettingsMutation();
   const [saveLevel, levelState] = api.useSetAgentConnectionLevelMutation();
   const [addRoot, addState] = api.useAddAgentConnectionDriveRootMutation();
@@ -128,6 +128,11 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
 
   const grantedFilesLevel = useMemo(() => {
     const entry = detail?.grantedLevels?.find((granted) => granted.capability === "FILES");
+    return entry?.level !== undefined && isAgentConnectionLevel(entry.level) ? entry.level : null;
+  }, [detail]);
+  // the highest Files level the application allows (`allowedLevels`): a level above it is not offered
+  const allowedFilesLevel = useMemo(() => {
+    const entry = wireElementsOf(detail?.allowedLevels).find((allowed) => allowed.capability === "FILES");
     return entry?.level !== undefined && isAgentConnectionLevel(entry.level) ? entry.level : null;
   }, [detail]);
   const needsConsent = isGoogle && detail !== undefined && filesLevel !== "OFF" && (grantedFilesLevel === null || agentConnectionLevelRank(filesLevel) > agentConnectionLevelRank(grantedFilesLevel));
@@ -435,7 +440,7 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
                 </SelectTrigger>
                 <SelectContent>
                   {filesLevelOptions.map((level) => (
-                    <SelectItem key={level} value={level}>
+                    <SelectItem key={level} value={level} disabled={allowedFilesLevel !== null && agentConnectionLevelRank(level) > agentConnectionLevelRank(allowedFilesLevel)}>
                       {levelLabel(level)}
                     </SelectItem>
                   ))}

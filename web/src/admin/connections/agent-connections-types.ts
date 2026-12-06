@@ -138,6 +138,8 @@ export interface AgentConnectionDetailResponse {
   grantedScopes?: string[];
   /** Per capability the highest level the provider's grant covers; a higher level needs a consent first. */
   grantedLevels?: AgentConnectionLevelRequest[];
+  /** Per capability the highest level the application allows; no level above it can be set, consented to or released. */
+  allowedLevels?: AdminWireSet<AgentConnectionLevelRequest> | null;
 }
 
 export interface AgentConnectionIdArg {
@@ -155,7 +157,7 @@ export interface AgentConnectionSettingsArg extends AgentConnectionIdArg {
   displayName?: string | null;
   visibility?: AgentConnectionVisibility | null;
   targetAgentSpaceId?: number | null;
-  /** With `visibility` AGENT_SPACE: the capabilities the space gets, each at most READ (left out = every one). */
+  /** With `visibility` AGENT_SPACE: the capabilities the space gets, each at most READ (required: left out or empty is refused). */
   sharedCapabilities?: string[] | null;
   scopeBoundaries?: { elements: AgentConnectionScopeBoundary[] } | null;
   isDefaultForItsCapabilities?: boolean | null;

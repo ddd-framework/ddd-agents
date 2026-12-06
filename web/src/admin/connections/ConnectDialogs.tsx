@@ -184,7 +184,8 @@ export const ConnectImapDialog = ({ open, onOpenChange }: ConnectDialogProps) =>
       }).unwrap();
       const connectionId = response.connection?.connectionId;
       if (visibility === "AGENT_SPACE" && connectionId !== undefined && sharedAgentSpaceId !== null) {
-        await saveSettings({ connectionId, visibility, targetAgentSpaceId: sharedAgentSpaceId }).unwrap();
+        // a mailbox has mail alone: the space gets it for reading (a share names what the space gets)
+        await saveSettings({ connectionId, visibility, targetAgentSpaceId: sharedAgentSpaceId, sharedCapabilities: ["MAIL"] }).unwrap();
       }
       notify.success(t("Mailbox connected"));
       onOpenChange(false);

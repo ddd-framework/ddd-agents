@@ -194,7 +194,32 @@ class AgentConnectionsService extends EntitiesService
                 $level = $agentConnectionPermission->level;
             }
         }
+        $level = AgentConnectionPermission::lowerLevel($level, $this->findHighestAllowedLevel($agentConnection, $capability));
         return AgentConnectionPermission::lowerLevel($level, $agentConnectionAccess->getCeiling($capability));
+    }
+
+    /**
+     * The highest level the application allows for `$capability` on this connection: the configured
+     * `capabilityLevelCeilings`, lowered by those of the connection's adapter
+     * (see {@see AgentConnectionsConfiguration::getCapabilityLevelCeiling()}). OFF = not
+     * offered. Enforced on connect, reconsent, {@see setLevel()} and every release, and applied at read time to a level
+     * stored before the limit existed. An application with a rule per provider, ownership or account overrides this
+     * method at the same path.
+     */
+    public function findHighestAllowedLevel(AgentConnection $agentConnection, string $capability): string
+    {
+        return AgentConnectionsConfiguration::current()->getCapabilityLevelCeiling($capability, isset($agentConnection->provider) ? (string)$agentConnection->provider : null);
+    }
+
+    /** `$capabilityCeilings` with every ceiling lowered to what the application allows ({@see findHighestAllowedLevel()}) */
+    public function capCeilingsToAllowedLevels(AgentConnection $agentConnection, AgentConnectionCapabilityCeilings $capabilityCeilings): AgentConnectionCapabilityCeilings
+    {
+        $ceilingsByCapability = [];
+        foreach ($capabilityCeilings->getElements() as $capabilityCeiling) {
+            $capability = (string)$capabilityCeiling->capability;
+            $ceilingsByCapability[$capability] = AgentConnectionPermission::lowerLevel((string)$capabilityCeiling->level, $this->findHighestAllowedLevel($agentConnection, $capability));
+        }
+        return AgentConnectionCapabilityCeilings::fromLevelsByCapability($ceilingsByCapability);
     }
 
     /**
@@ -304,9 +329,12 @@ class AgentConnectionsService extends EntitiesService
      * Releases the connection to a space with a ceiling per capability (replaces an active release to the same
      * space), audited.
      *
-     * @param AgentConnectionCapabilityCeilings|null $capabilityCeilings null = every capability the connection offers,
-     *                                                                  at most READ
-     * @throws AgentConnectionRefusedException a target the application does not offer or allow
+     * Every ceiling is lowered to what the application allows ({@see findHighestAllowedLevel()}); a capability the
+     * ceilings do not name stays OFF in that space.
+     *
+     * @param AgentConnectionCapabilityCeilings|null $capabilityCeilings what the space gets; null or a set that leaves
+     *                                                                  every capability OFF is refused (nothing would be released)
+     * @throws AgentConnectionRefusedException a target the application does not offer or allow, no capability above OFF
      */
     public function releaseToAgentSpace(AgentConnection $agentConnection, int $agentSpaceId, ?AgentConnectionCapabilityCeilings $capabilityCeilings, int $changedByAccountId): AgentConnectionRelease
     {
@@ -315,16 +343,13 @@ class AgentConnectionsService extends EntitiesService
             || !$this->mayShareToAgentSpace($agentConnection, $changedByAccountId, $agentSpaceId)) {
             throw new AgentConnectionRefusedException('This connection cannot be shared with that space by this account.');
         }
-        if ($capabilityCeilings === null) {
-            $ceilingsByCapability = [];
-            // no ceilings named: the released space reads only; the owner raises a ceiling explicitly
-            foreach ($this->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
-                $ceilingsByCapability[(string)$agentConnectionPermission->capability] = AgentConnectionPermission::lowerLevel($agentConnectionPermission->level, AgentConnectionPermission::LEVEL_READ);
-            }
-            $capabilityCeilings = AgentConnectionCapabilityCeilings::fromLevelsByCapability($ceilingsByCapability);
+        $cappedCeilings = $this->capCeilingsToAllowedLevels($agentConnection, $capabilityCeilings ?? AgentConnectionCapabilityCeilings::fromLevelsByCapability([]))->normalized();
+        if ($cappedCeilings->count() === 0) {
+            // nothing named is nothing shared: a release never opens capabilities the owner did not pick
+            throw new AgentConnectionRefusedException('capabilityCeilings: name at least one capability the space gets, with a level above OFF the application allows.');
         }
         $this->revokeReleases($agentConnection, $changedByAccountId, $agentSpaceId);
-        return $this->createRelease($agentConnection, $agentSpaceId, $capabilityCeilings->normalized(), $changedByAccountId);
+        return $this->createRelease($agentConnection, $agentSpaceId, $cappedCeilings, $changedByAccountId);
     }
 
     /**
@@ -386,6 +411,7 @@ class AgentConnectionsService extends EntitiesService
                 $connectionFilesLevel = (string)$agentConnectionPermission->level;
             }
         }
+        $connectionFilesLevel = AgentConnectionPermission::lowerLevel($connectionFilesLevel, $this->findHighestAllowedLevel($agentConnection, AgentConnectionPermission::CAPABILITY_FILES));
         $requestedFilesLevel = $filesLevel ?? $driveRootsOnlyRelease?->getCeilingOfCapability(AgentConnectionPermission::CAPABILITY_FILES) ?? AgentConnectionPermission::LEVEL_READ;
         if (!in_array($requestedFilesLevel, AgentConnectionPermission::LEVELS, true) || $requestedFilesLevel === AgentConnectionPermission::LEVEL_OFF) {
             $requestedFilesLevel = AgentConnectionPermission::LEVEL_READ;
@@ -438,13 +464,13 @@ class AgentConnectionsService extends EntitiesService
 
     /**
      * Sets the visibility. AGENT_SPACE needs the target space (one of {@see findShareableAgentSpaceIdsOfAccount()};
-     * without one, the only offered space) and releases `$sharedCapabilities` there, each at most READ (null = every
-     * capability of the connection at most READ, the behaviour before the list existed); OWNER_ONLY revokes every
+     * without one, the only offered space) and releases `$sharedCapabilities` there, each at most READ (null or an
+     * empty list is refused: nothing named is nothing shared); OWNER_ONLY revokes every
      * share of the whole connection and is refused for a system connection. Releases that exist only for drive roots
      * released to a space stay: those roots are taken back one by one.
      *
-     * @param string[]|null $sharedCapabilities AgentConnectionPermission::CAPABILITY_*: what the space gets; an empty
-     *                                          list is refused (nothing would be shared)
+     * @param string[]|null $sharedCapabilities AgentConnectionPermission::CAPABILITY_*: what the space gets; null or an
+     *                                          empty list is refused for AGENT_SPACE (nothing would be shared)
      * @throws AgentConnectionRefusedException
      */
     public function setVisibility(AgentConnection $agentConnection, string $visibility, int $changedByAccountId, ?int $targetAgentSpaceId = null, ?array $sharedCapabilities = null): void
@@ -471,12 +497,12 @@ class AgentConnectionsService extends EntitiesService
         if ($visibility !== self::VISIBILITY_AGENT_SPACE) {
             throw new AgentConnectionRefusedException('Unknown visibility.');
         }
-        $this->releaseToAgentSpace($agentConnection, $this->resolveShareTarget($agentConnection, $changedByAccountId, $targetAgentSpaceId), $this->buildReadCeilingsOfCapabilities($agentConnection, $sharedCapabilities), $changedByAccountId);
+        $this->releaseToAgentSpace($agentConnection, $this->resolveShareTarget($agentConnection, $changedByAccountId, $targetAgentSpaceId), $this->buildReadCeilingsOfCapabilities($agentConnection, $sharedCapabilities ?? []), $changedByAccountId);
     }
 
     /**
      * The ceilings of a share that releases only the named capabilities, each at most READ (never above the
-     * connection's own level); null for null (the default of {@see releaseToAgentSpace()}: every capability at most READ)
+     * connection's own level, never above what the application allows); null for null
      *
      * @param string[]|null $sharedCapabilities
      * @throws AgentConnectionRefusedException an empty list, or a capability the connection does not have
@@ -493,7 +519,7 @@ class AgentConnectionsService extends EntitiesService
         $ceilingsByCapability = [];
         foreach ($sharedCapabilities as $sharedCapability) {
             $sharedCapability = strtoupper(trim((string)$sharedCapability));
-            $levelOfConnection = $levelsOfConnection[$sharedCapability] ?? AgentConnectionPermission::LEVEL_OFF;
+            $levelOfConnection = AgentConnectionPermission::lowerLevel($levelsOfConnection[$sharedCapability] ?? AgentConnectionPermission::LEVEL_OFF, $this->findHighestAllowedLevel($agentConnection, $sharedCapability));
             if ($levelOfConnection === AgentConnectionPermission::LEVEL_OFF) {
                 throw new AgentConnectionRefusedException("sharedCapabilities: the connection has no $sharedCapability to share.");
             }
@@ -774,7 +800,8 @@ class AgentConnectionsService extends EntitiesService
                 $agentConnectionPermission = AgentConnectionPermission::newInstance();
                 $agentConnectionPermission->agentConnectionId = (int)$agentConnection->id;
                 $agentConnectionPermission->capability = $capability;
-                $agentConnectionPermission->level = $initialLevel;
+                // never above what the application allows for this capability (OFF when it is not offered)
+                $agentConnectionPermission->level = AgentConnectionPermission::lowerLevel($initialLevel, $this->findHighestAllowedLevel($agentConnection, $capability));
                 $agentConnectionPermission->grantedByAccountId = $grantedByAccountId;
                 $agentConnectionPermission->update();
             }
@@ -794,6 +821,7 @@ class AgentConnectionsService extends EntitiesService
         if (!in_array($level, AgentConnectionPermission::LEVELS, true)) {
             throw new AgentConnectionRefusedException('Unknown level.');
         }
+        $this->requireLevelAllowed($agentConnection, $capability, $level);
         $missingScopes = $this->findMissingScopes($agentConnection, $capability, $level);
         if ($missingScopes !== []) {
             // incremental consent: the level takes effect only after the provider granted its additional scopes
@@ -817,6 +845,22 @@ class AgentConnectionsService extends EntitiesService
             return;
         }
         throw new AgentConnectionRefusedException("The connection does not offer $capability; connect it again with that permission.");
+    }
+
+    /**
+     * Refuses a level above what the application allows for the capability ({@see findHighestAllowedLevel()})
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function requireLevelAllowed(AgentConnection $agentConnection, string $capability, string $level): void
+    {
+        $highestAllowedLevel = $this->findHighestAllowedLevel($agentConnection, $capability);
+        if (AgentConnectionPermission::rankOfLevel($level) <= AgentConnectionPermission::rankOfLevel($highestAllowedLevel)) {
+            return;
+        }
+        throw new AgentConnectionRefusedException($highestAllowedLevel === AgentConnectionPermission::LEVEL_OFF
+            ? "$capability is not offered in this application."
+            : "This application allows $capability at most at $highestAllowedLevel.");
     }
 
     /**

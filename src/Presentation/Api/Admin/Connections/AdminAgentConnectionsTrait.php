@@ -15,6 +15,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionOAuthStart;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequest;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequests;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAccountLink;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAccountLinks;
@@ -182,7 +183,7 @@ trait AdminAgentConnectionsTrait
             if ($requestDto->visibility !== AgentConnectionsService::VISIBILITY_OWNER_ONLY) {
                 $this->requireNoWholeAccountDriveRoot($agentConnection);
             }
-            $agentConnectionsService->setVisibility($agentConnection, $requestDto->visibility, (int)$account->id, $requestDto->targetAgentSpaceId, $requestDto->sharedCapabilities);
+            $agentConnectionsService->setVisibility($agentConnection, $requestDto->visibility, (int)$account->id, $requestDto->targetAgentSpaceId, $this->resolveSharedCapabilities($requestDto, $agentConnection, $account));
         }
         return $this->buildDetail($agentConnection, $account);
     }
@@ -208,7 +209,7 @@ trait AdminAgentConnectionsTrait
         $account = $this->requireConnectionsAccount();
         $agentConnection = $this->requireManageableConnection($account, $requestDto->connectionId);
         $this->requireNoWholeAccountDriveRoot($agentConnection);
-        $agentConnectionRelease = $this->getAgentConnectionsServiceOfEndpoints()->releaseToAgentSpace($agentConnection, $requestDto->agentSpaceId, $requestDto->capabilityCeilings, (int)$account->id);
+        $agentConnectionRelease = $this->getAgentConnectionsServiceOfEndpoints()->releaseToAgentSpace($agentConnection, $requestDto->agentSpaceId, $this->buildReleaseCeilings($requestDto, $agentConnection, $account), (int)$account->id);
         if ($requestDto->scopeBoundaries !== null) {
             $agentConnectionRelease->scopeBoundaries = $requestDto->scopeBoundaries->normalized();
             DDDService::instance()->deactivateEntityRightsRestrictions();
@@ -253,7 +254,7 @@ trait AdminAgentConnectionsTrait
             $agentSpaceId = $this->findSystemConnectionsAgentSpaceId($account);
         }
         $connectsService = $this->getConnectsServiceOfEndpoints();
-        $agentConnectionOAuthStart = $connectsService->startOAuthConnect($provider, $ownership, (int)$account->id, $requestDto->capabilities, $requestDto->displayName, $requestDto->loginHint, $agentSpaceId, $requestDto->visibility, $requestDto->targetAgentSpaceId);
+        $agentConnectionOAuthStart = $connectsService->startOAuthConnect($provider, $ownership, (int)$account->id, $this->resolveConnectCapabilities($requestDto, $account), $requestDto->displayName, $requestDto->loginHint, $agentSpaceId, $requestDto->visibility, $requestDto->targetAgentSpaceId);
         return $this->buildOAuthStartResponse($agentConnectionOAuthStart, $connectsService->buildRedirectUri($provider));
     }
 
@@ -261,6 +262,26 @@ trait AdminAgentConnectionsTrait
     protected function startAgentConnectionReconsent(AdminAgentConnectionOAuthStartPostRequestDto $requestDto, Account $account): AdminAgentConnectionOAuthStartPostResponseDto
     {
         $agentConnection = $this->requireManageableConnection($account, (int)$requestDto->connectionId);
+        $connectsService = $this->getConnectsServiceOfEndpoints();
+        $agentConnectionOAuthStart = $connectsService->startOAuthReconsent($agentConnection, (int)$account->id, $this->resolveReconsentLevelRequests($requestDto, $agentConnection, $account));
+        return $this->buildOAuthStartResponse($agentConnectionOAuthStart, $connectsService->buildRedirectUri((string)$agentConnection->provider));
+    }
+
+    /**
+     * Seam: the capabilities a new OAuth connect asks the provider for (empty = every capability of the provider).
+     * The service drops those the application does not offer ({@see AgentConnectionsService::findHighestAllowedLevel()}).
+     * Override to narrow them per account without copying the action.
+     *
+     * @return string[] AgentConnectionPermission::CAPABILITY_*
+     */
+    protected function resolveConnectCapabilities(AdminAgentConnectionOAuthStartPostRequestDto $requestDto, Account $account): array
+    {
+        return array_values(array_map('strval', $requestDto->capabilities));
+    }
+
+    /** Seam: the levels an incremental consent asks for; each is checked against what the application allows */
+    protected function resolveReconsentLevelRequests(AdminAgentConnectionOAuthStartPostRequestDto $requestDto, AgentConnection $agentConnection, Account $account): AgentConnectionLevelRequests
+    {
         $levelRequests = AgentConnectionLevelRequests::newInstance();
         foreach ($requestDto->requestedLevels as $requestedLevel) {
             $levelRequest = $requestedLevel instanceof AgentConnectionLevelRequest
@@ -268,9 +289,27 @@ trait AdminAgentConnectionsTrait
                 : AgentConnectionLevelRequest::of((string)(((array)$requestedLevel)['capability'] ?? ''), (string)(((array)$requestedLevel)['level'] ?? ''));
             $levelRequests->add($levelRequest);
         }
-        $connectsService = $this->getConnectsServiceOfEndpoints();
-        $agentConnectionOAuthStart = $connectsService->startOAuthReconsent($agentConnection, (int)$account->id, $levelRequests);
-        return $this->buildOAuthStartResponse($agentConnectionOAuthStart, $connectsService->buildRedirectUri((string)$agentConnection->provider));
+        return $levelRequests;
+    }
+
+    /**
+     * Seam: the ceilings of a release to a space. The service lowers each to what the application allows and refuses
+     * a release that leaves every capability OFF (null = nothing released).
+     */
+    protected function buildReleaseCeilings(AdminAgentConnectionReleasePostRequestDto $requestDto, AgentConnection $agentConnection, Account $account): ?AgentConnectionCapabilityCeilings
+    {
+        return $requestDto->capabilityCeilings;
+    }
+
+    /**
+     * Seam: what a share of the whole connection to a space releases (each at most READ); null or an empty list is
+     * refused for AGENT_SPACE
+     *
+     * @return string[]|null AgentConnectionPermission::CAPABILITY_*
+     */
+    protected function resolveSharedCapabilities(AdminAgentConnectionSettingsPostRequestDto $requestDto, AgentConnection $agentConnection, Account $account): ?array
+    {
+        return $requestDto->sharedCapabilities;
     }
 
     protected function buildOAuthStartResponse(AgentConnectionOAuthStart $agentConnectionOAuthStart, string $redirectUri): AdminAgentConnectionOAuthStartPostResponseDto
@@ -450,6 +489,7 @@ trait AdminAgentConnectionsTrait
         foreach ($responseDto->permissions->getElements() as $agentConnectionPermission) {
             $capability = (string)$agentConnectionPermission->capability;
             $responseDto->grantedLevels[] = AgentConnectionLevelRequest::of($capability, $agentConnectionsService->findHighestGrantedLevel($agentConnection, $capability));
+            $responseDto->allowedLevels->add(AgentConnectionLevelRequest::of($capability, $agentConnectionsService->findHighestAllowedLevel($agentConnection, $capability)));
         }
         return $responseDto;
     }

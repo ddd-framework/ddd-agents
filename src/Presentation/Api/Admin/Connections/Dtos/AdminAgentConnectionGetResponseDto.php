@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionAccountLinks;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionActions;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddresses;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequest;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequests;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissions;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionReleases;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionSummaryDto;
@@ -41,4 +42,14 @@ class AdminAgentConnectionGetResponseDto extends RestResponseDto
     /** @var AgentConnectionLevelRequest[] per capability the highest level the provider's grant covers; a higher level needs a consent first (OAuth start with connectionId) */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public array $grantedLevels = [];
+
+    /** @var AgentConnectionLevelRequests per capability the highest level the application allows (`capabilityLevelCeilings`); no level above it can be set, consented to or released */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public AgentConnectionLevelRequests $allowedLevels;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->allowedLevels = AgentConnectionLevelRequests::newInstance();
+    }
 }

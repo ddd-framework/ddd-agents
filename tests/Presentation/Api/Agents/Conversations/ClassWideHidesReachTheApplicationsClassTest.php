@@ -37,15 +37,13 @@ class ClassWideHidesReachTheApplicationsClassTest extends UnitTestCase
         parent::tearDown();
     }
 
-    public function testAHideRegisteredOnTheModulesClassAloneLeavesTheApplicationsObjectVisible(): void
+    public function testAHideRegisteredOnTheModulesClassAloneReachesTheApplicationsObjectThroughItsParentClass(): void
     {
         AIConversation::addStaticPropertiesToHide(true, 'runToken');
 
         self::assertFalse((new AIConversation())->isPropertyVisible('runToken'));
-        self::assertTrue(
-            (new ApplicationConversationFixture())->isPropertyVisible('runToken'),
-            'the framework behaviour the controller traits have to work around'
-        );
+        // the framework reads the hides of every parent class: the application's subclass inherits the module's hide
+        self::assertFalse((new ApplicationConversationFixture())->isPropertyVisible('runToken'));
     }
 
     public function testTheControllerHidesThePropertyOnTheModulesObjectAndOnTheApplicationsObject(): void

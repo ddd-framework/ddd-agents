@@ -23,6 +23,7 @@ import { useAgentConnectionLevelHelp, useAgentConnectionsContext, useAgentConnec
 import type { AgentConnectionCapability, AgentConnectionLevel, AgentConnectionSummary, AgentConnectionVisibility } from "./agent-connections-types";
 import { CapabilityIcon, ProviderMark } from "./connection-logos";
 import { useAgentConnect } from "./use-agent-connect";
+import { wireElementsOf } from "../wire/admin-wire";
 
 /** The server refused a level whose scopes the provider has not granted. */
 const isConsentRequired = (error: unknown): boolean => isAgentConnectionConsentRequiredMessage(toFormSubmitError(error, "").message);
@@ -62,7 +63,7 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
   // What Google's current grant covers per capability (`grantedLevels`; Google only: a connect asks for read scopes, a
   // higher level needs a consent first).
   const isGoogle = connection?.provider === "GOOGLE";
-  const { currentData: detail } = api.useAgentConnectionQuery({ connectionId: connectionId ?? 0 }, { skip: connectionId === undefined || !isGoogle });
+  const { currentData: detail } = api.useAgentConnectionQuery({ connectionId: connectionId ?? 0 }, { skip: connectionId === undefined });
   const grantedLevelOf = useMemo(() => {
     const granted = new Map<string, AgentConnectionLevel>();
     for (const entry of detail?.grantedLevels ?? []) {
@@ -70,6 +71,18 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
     }
     return granted;
   }, [detail]);
+  // What the application allows per capability (`allowedLevels`): a level above it is not offered.
+  const allowedLevelOf = useMemo(() => {
+    const allowed = new Map<string, AgentConnectionLevel>();
+    for (const entry of wireElementsOf(detail?.allowedLevels)) {
+      if (entry.capability !== undefined && entry.level !== undefined && isAgentConnectionLevel(entry.level)) allowed.set(entry.capability, entry.level);
+    }
+    return allowed;
+  }, [detail]);
+  const isAboveAllowed = (capability: AgentConnectionCapability, level: AgentConnectionLevel): boolean => {
+    const allowed = allowedLevelOf.get(capability);
+    return allowed !== undefined && agentConnectionLevelRank(level) > agentConnectionLevelRank(allowed);
+  };
   /** The level needs Google's consent first: above what the grant covers (nothing granted = only OFF is free). */
   const needsConsent = (capability: AgentConnectionCapability, level: AgentConnectionLevel): boolean => {
     if (!isGoogle || detail === undefined || level === "OFF") return false;
@@ -256,7 +269,12 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
                     </SelectTrigger>
                     <SelectContent>
                       {AGENT_CONNECTION_LEVELS.map((option) => (
-                        <SelectItem key={option} value={option} className={option !== savedLevel ? "[&>[data-slot=select-item-indicator]]:hidden" : undefined}>
+                        <SelectItem
+                          key={option}
+                          value={option}
+                          disabled={option !== savedLevel && isAboveAllowed(entry.capability, option)}
+                          className={option !== savedLevel ? "[&>[data-slot=select-item-indicator]]:hidden" : undefined}
+                        >
                           {levelLabel(option)}
                         </SelectItem>
                       ))}

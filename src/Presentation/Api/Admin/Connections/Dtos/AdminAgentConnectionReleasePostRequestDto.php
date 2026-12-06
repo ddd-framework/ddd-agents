@@ -15,7 +15,7 @@ class AdminAgentConnectionReleasePostRequestDto extends RequestDto
     public int $connectionId;
     #[Parameter(in: Parameter::BODY, required: true)]
     public int $agentSpaceId;
-    /** @var AgentConnectionCapabilityCeilings|null the ceiling per capability; null = every capability, at most READ */
+    /** @var AgentConnectionCapabilityCeilings|null the ceiling per capability, each lowered to what the application allows; a capability not named stays OFF, and null or no level above OFF is refused (400) */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?AgentConnectionCapabilityCeilings $capabilityCeilings = null;
     /** @var AgentConnectionScopeBoundaries|null boundaries for this space; null = unchanged */

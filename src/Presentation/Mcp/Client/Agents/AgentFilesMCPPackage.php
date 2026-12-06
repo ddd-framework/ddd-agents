@@ -334,6 +334,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $agentDriveFindMcpResponseDto->lines = $agentDriveFindAnswer->lines;
         $agentDriveFindMcpResponseDto->continuation = $agentDriveFindAnswer->continuation;
         $agentDriveFindMcpResponseDto->note = $agentDriveFindAnswer->notes !== [] ? implode(' ', $agentDriveFindAnswer->notes) : null;
+        $agentDriveFindMcpResponseDto->setGuidanceLines($agentDriveFindAnswer->guidanceLines);
         return $agentDriveFindMcpResponseDto;
     }
 
@@ -1019,7 +1020,9 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         if ($sandboxHint !== null) {
             $agentDriveFindAnswer->lines[] = $sandboxHint;
         }
-        $agentDriveFindAnswer->lines[] = match (true) {
+        // the platform's own guidance goes beside the result: inside it the screening reads it as an instruction aimed at
+        // an assistant and removes the whole answer
+        $agentDriveFindAnswer->guidanceLines[] = match (true) {
             $agentDriveFindAnswer->hits->isEmpty() && $agentDriveFindAnswer->continuation === null && str_contains(trim((string)($requestDto->query ?? '')), ' ')
                 => 'Nothing found: no file holds all these words. Search again ONCE with ONE word (the most telling one), or list the folder with listFiles. If that finds nothing either, the file is not here: say so and stop searching.',
             $agentDriveFindAnswer->hits->isEmpty() && $agentDriveFindAnswer->continuation === null => 'Nothing found: try another term once, or list the folder with listFiles. If that finds nothing either, the file is not here: say so and stop searching.',

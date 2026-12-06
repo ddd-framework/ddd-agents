@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissions;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionReleases;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Services\Connections\Adapters\OAuthAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 
@@ -28,6 +29,9 @@ class InMemoryAgentConnectionsService extends AgentConnectionsService
 
     /** @var int[] the conversations others read (every other conversation is read by its owner alone) */
     public array $conversationIdsReadByOthers = [];
+
+    /** @var array<string, string> the application's `capabilityLevelCeilings` of the test (capability => highest level) */
+    public array $capabilityLevelCeilings = [];
 
     public function __construct()
     {
@@ -78,6 +82,11 @@ class InMemoryAgentConnectionsService extends AgentConnectionsService
     protected function recordSettingChange(AgentConnection $agentConnection, string $operation, int $accountId, string $text): void
     {
         $this->recordedSettingChanges[] = $text;
+    }
+
+    public function findHighestAllowedLevel(AgentConnection $agentConnection, string $capability): string
+    {
+        return AgentConnectionsConfiguration::fromArray(['capabilityLevelCeilings' => $this->capabilityLevelCeilings])->getCapabilityLevelCeiling($capability, (string)$agentConnection->provider);
     }
 
     public function findPermissionsOfConnection(AgentConnection $agentConnection): AgentConnectionPermissions

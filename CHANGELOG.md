@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking: a release or share that names nothing releases nothing.** `releaseToAgentSpace()` (`POST
+  connections/{id}/release`) without `capabilityCeilings`, or with ceilings that leave every capability OFF, is refused
+  (400) instead of releasing every capability at READ; a capability the ceilings do not name stays OFF there.
+  `setVisibility()` AGENT_SPACE (`POST connections/{id}/settings`) needs `sharedCapabilities` (null or an empty list is
+  refused). A share chosen at an OAuth connect releases the capabilities picked at the start (`capabilities`) that the
+  grant covers, each at READ. **For applications:** a client that releases or shares names what the space gets; the
+  package's screens already do (the IMAP connect now sends `sharedCapabilities: ["MAIL"]`).
+- **Added: the application's highest level per capability.** `AI.agentConnections` `capabilityLevelCeilings`
+  (capability => level, OFF = not offered), lowered further per adapter by `adapters.<PROVIDER>.capabilityLevelCeilings`
+  (`AgentConnectionsConfiguration::getCapabilityLevelCeiling()`). Enforced on connect (a capability not offered is not
+  asked for), reconsent and `setLevel()` (a level above it is refused: `requireLevelAllowed()`), on every release and
+  share (ceilings lowered: `capCeilingsToAllowedLevels()`), on initial levels (`ensurePermissions()`), and at read time
+  for a level stored before the limit (`getEffectiveLevel()`). A host with a rule per account or ownership overrides
+  `AgentConnectionsService::findHighestAllowedLevel()`. The detail response carries `allowedLevels`; the level choices of
+  the connection drawer and the drive scope dialog offer nothing above it.
+- **Added: seams of the connection routes** (`AdminAgentConnectionsTrait`, protected): `resolveConnectCapabilities()`,
+  `resolveReconsentLevelRequests()`, `buildReleaseCeilings()`, `resolveSharedCapabilities()`. A host changes one rule
+  without copying the action (a class method replaces the trait method together with its route).
+- **Fixed: a `findFiles` answer without hits was removed as an injection.** Its guidance ("Nothing found: … say so and
+  stop searching", the end line of every answer, the continuation hint) is now the platform note
+  (`AgentDriveFindAnswer::$guidanceLines`, `AgentDriveFindMcpResponseDto::buildPlatformNoteForModel()`), outside the
+  screened result; the result keeps only places, hits and what was left out.
+- **Changed (tests): a class-wide hide of a module class reaches the application's subclass** (the framework reads the
+  hides of every parent class); the test that recorded the former behaviour asserts the current one.
+
 ## 0.20.0
 
 - **Changed: a drive root released to a space works there by itself, files only.** Until now a root released to a

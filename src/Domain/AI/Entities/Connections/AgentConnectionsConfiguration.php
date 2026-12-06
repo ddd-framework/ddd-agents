@@ -126,6 +126,31 @@ class AgentConnectionsConfiguration extends ValueObject
         return (int)($this->configuration['limits'][$limitName] ?? $fallback);
     }
 
+    /**
+     * The highest level the application allows for `$capability` (`capabilityLevelCeilings`), lowered further by the
+     * provider's own `adapters.<PROVIDER>.capabilityLevelCeilings` when `$provider` is named: OFF = the capability is
+     * not offered; the highest level when neither names one. An unknown configured value counts as OFF (fails closed).
+     */
+    public function getCapabilityLevelCeiling(string $capability, ?string $provider = null): string
+    {
+        $ceiling = static::readCapabilityLevelCeiling($this->configuration['capabilityLevelCeilings'] ?? [], $capability);
+        if ($provider !== null) {
+            $adapterCeiling = static::readCapabilityLevelCeiling($this->configuration['adapters'][$provider]['capabilityLevelCeilings'] ?? [], $capability);
+            $ceiling = AgentConnectionPermission::lowerLevel($ceiling, $adapterCeiling);
+        }
+        return $ceiling;
+    }
+
+    /** @param mixed $capabilityLevelCeilings capability => level as configured */
+    protected static function readCapabilityLevelCeiling(mixed $capabilityLevelCeilings, string $capability): string
+    {
+        if (!is_array($capabilityLevelCeilings) || !array_key_exists($capability, $capabilityLevelCeilings)) {
+            return AgentConnectionPermission::LEVEL_SEND_BY_RULE;
+        }
+        $configuredLevel = strtoupper(trim((string)$capabilityLevelCeilings[$capability]));
+        return in_array($configuredLevel, AgentConnectionPermission::LEVELS, true) ? $configuredLevel : AgentConnectionPermission::LEVEL_OFF;
+    }
+
 
     /** The value of an environment variable: the process environment first, then the env files; null when unset */
     public static function readEnvironmentValue(string $variableName): ?string

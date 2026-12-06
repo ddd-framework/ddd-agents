@@ -228,6 +228,16 @@ describe("What may the agent see? after a connect", () => {
     expect(calls.settings.mock.invocationCallOrder[0]).toBeLessThan(calls.add.mock.invocationCallOrder[0] ?? 0);
   });
 
+  it("offers no Files level above what the application allows", async () => {
+    renderAfterConnect({
+      data: { detail: () => ({ connection: { connectionId: 5 }, allowedLevels: { elements: [{ capability: "FILES", level: "READ" }] } }) },
+    });
+    fireEvent.click(dialog().getByRole("combobox", { name: "Level of Files" }));
+    const aboveTheLimit = await screen.findByRole("option", { name: "Change with approval" });
+    await waitFor(() => expect(aboveTheLimit.getAttribute("aria-disabled")).toBe("true"));
+    expect(screen.getByRole("option", { name: "Read" }).getAttribute("aria-disabled")).not.toBe("true");
+  });
+
   it("saves the level of Files and opens the picker for certain areas", async () => {
     const { calls } = renderAfterConnect();
     fireEvent.click(dialog().getByRole("combobox", { name: "Level of Files" }));

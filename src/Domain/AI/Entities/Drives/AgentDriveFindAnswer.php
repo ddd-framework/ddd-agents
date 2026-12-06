@@ -18,6 +18,12 @@ class AgentDriveFindAnswer extends ValueObject
     /** @var string|null The continuation over every place that has more (opaque) */
     public ?string $continuation = null;
 
+    /**
+     * @var string[] The platform's own guidance for the model (what to do with these hits, what to do on none). Static
+     *      texts without file names: they travel as the platform note, outside the screened result.
+     */
+    public array $guidanceLines = [];
+
     /** @var string[] What the answer leaves out: the cut, places without a search, filters not applied, refusals */
     public array $notes = [];
 

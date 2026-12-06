@@ -66,16 +66,22 @@ class AgentConnectionConnectsService
             throw new AgentConnectionRefusedException("The provider $provider is not configured in this stage.");
         }
         $capabilities = $capabilities !== [] ? array_values(array_intersect($capabilities, array_keys($oAuthAdapter->getScopesByCapability()))) : array_keys($oAuthAdapter->getScopesByCapability());
+        $plannedConnection = AgentConnection::newInstance();
+        $plannedConnection->ownership = $ownership;
+        $plannedConnection->provider = $provider;
+        $plannedConnection->accountId = $accountId;
+        $plannedConnection->agentSpaceId = $agentSpaceId;
+        // a capability the application does not offer is never asked for at the provider
+        $capabilities = array_values(array_filter($capabilities, fn(string $capability): bool => $this->getAgentConnectionsService()->findHighestAllowedLevel($plannedConnection, $capability) !== AgentConnectionPermission::LEVEL_OFF));
+        if ($capabilities === []) {
+            throw new AgentConnectionRefusedException("None of the requested capabilities of $provider is offered in this application.");
+        }
         $this->requireOwningSpace($ownership, $agentSpaceId);
         $shareTargetAgentSpaceId = null;
         if ($visibility !== null && $visibility !== AgentConnectionsService::VISIBILITY_OWNER_ONLY) {
             if ($visibility !== AgentConnectionsService::VISIBILITY_AGENT_SPACE || $ownership !== AgentConnection::OWNERSHIP_ACCOUNT_GRANTED) {
                 throw new AgentConnectionRefusedException('Only an account\'s own connection takes a visibility at the connect.');
             }
-            $plannedConnection = AgentConnection::newInstance();
-            $plannedConnection->ownership = $ownership;
-            $plannedConnection->provider = $provider;
-            $plannedConnection->accountId = $accountId;
             $shareTargetAgentSpaceId = $this->getAgentConnectionsService()->resolveShareTarget($plannedConnection, $accountId, $targetAgentSpaceId);
         }
         $agentConnection = $this->getAgentConnectionsService()->createPendingConnection($ownership, $provider, $accountId, $accountId, $displayName, $agentSpaceId);
@@ -93,6 +99,8 @@ class AgentConnectionConnectsService
             'browserNonceHash' => hash('sha256', $browserNonce),
             'encryptedCodeVerifier' => (string)Encrypt::encrypt($codeVerifier, $this->getAgentConnectionCredentialSetsService()->requireEncryptionKey()),
             'shareTargetAgentSpaceId' => $shareTargetAgentSpaceId,
+            // the space of a share at the connect gets what was picked here, each at most READ
+            'sharedCapabilities' => $capabilities,
         ], static::STATE_VALIDITY_SECONDS);
         $agentConnectionOAuthStart = AgentConnectionOAuthStart::newInstance();
         $agentConnectionOAuthStart->agentConnection = $agentConnection;
@@ -125,6 +133,7 @@ class AgentConnectionConnectsService
             if (!in_array($levelRequest->level, AgentConnectionPermission::LEVELS, true) || !array_key_exists($levelRequest->capability, $oAuthAdapter->getScopesByCapability())) {
                 throw new AgentConnectionRefusedException("Unknown capability or level: {$levelRequest->capability} {$levelRequest->level}.");
             }
+            $this->getAgentConnectionsService()->requireLevelAllowed($agentConnection, $levelRequest->capability, $levelRequest->level);
             $requestedScopes = [...$requestedScopes, ...$oAuthAdapter->getScopesFor($levelRequest->capability, $levelRequest->level)];
         }
         $codeVerifier = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
@@ -222,7 +231,8 @@ class AgentConnectionConnectsService
         // a capability is offered when the grant covers reading it (the owner may have unticked a scope)
         $coveredCapabilities = [];
         foreach (array_keys($oAuthAdapter->getScopesByCapability()) as $capability) {
-            if ($oAuthAdapter->findMissingScopes($oAuthGrant->grantedScopes, $capability, AgentConnectionPermission::LEVEL_READ) === []) {
+            if ($oAuthAdapter->findMissingScopes($oAuthGrant->grantedScopes, $capability, AgentConnectionPermission::LEVEL_READ) === []
+                && $agentConnectionsService->findHighestAllowedLevel($agentConnection, $capability) !== AgentConnectionPermission::LEVEL_OFF) {
                 $coveredCapabilities[] = $capability;
             }
         }
@@ -243,7 +253,10 @@ class AgentConnectionConnectsService
         $shareTargetAgentSpaceId = $stateParameters['shareTargetAgentSpaceId'] ?? null;
         if (is_int($shareTargetAgentSpaceId)) {
             try {
-                $agentConnectionsService->setVisibility($agentConnection, AgentConnectionsService::VISIBILITY_AGENT_SPACE, $accountId, $shareTargetAgentSpaceId);
+                // the capabilities picked at the start that the grant covers; a state issued before the list existed shares what the grant covers
+                $pickedCapabilities = $stateParameters['sharedCapabilities'] ?? null;
+                $sharedCapabilities = is_array($pickedCapabilities) ? array_values(array_intersect(array_map('strval', $pickedCapabilities), $coveredCapabilities)) : $coveredCapabilities;
+                $agentConnectionsService->setVisibility($agentConnection, AgentConnectionsService::VISIBILITY_AGENT_SPACE, $accountId, $shareTargetAgentSpaceId, $sharedCapabilities);
             } catch (AgentConnectionRefusedException $refused) {
                 // the connection stays with its owner; the page names why it was not shared
                 throw new AgentConnectionRefusedException('Connected as "' . $agentConnection->getLabel() . '", but not shared: ' . $refused->getMessage() . ' Share it in the connection settings.');
