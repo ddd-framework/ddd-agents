@@ -7,7 +7,7 @@
   the start without redeclaring `startAgentConnectionOAuth()`.
 - **Changed: a reconsent of a disconnected connection is refused** (409 `connection_revoked`), and a reconsent
   without `requestedLevels` asks again for the connection's current levels above OFF instead of asking for nothing
-  (`AgentConnectionConnectsService::startOAuthReconsent()`).
+  (400 when it has none; `AgentConnectionConnectsService::startOAuthReconsent()`).
 - **Added: `AgentConnectionsService::findAddressesOfConnection()` / `findAccountLinksOfConnection()`**; the connection
   detail reads through them (the trait's `findRowsOfConnection()` is deprecated).
 - **Fixed: a PHP notice "Only variables should be passed by reference" in every connection detail** (`allowedLevels`).

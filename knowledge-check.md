@@ -1,62 +1,74 @@
-# Knowledge check 0.21.2
+# Knowledge check 0.21.3
 
-Version: 0.21.2
-Since: v0.21.1
+Version: 0.21.3
+Since: v0.21.2
 
 ## Changelog entries
 
-- **Added: an eval case keeps chosen drive mounts writable.** The case key `writableMounts`
-  (`AgentEvalCase::KEY_WRITABLE_MOUNTS`, `AgentEvalCase::getWritableMountNamePatterns()`),
-  `AgentEvalRunOptions::$writableMountNamePatterns`, `RunSettings::$writableMountNamePatterns` (inherited by
-  delegation children), `AgentToolCallProvenance::getWritableMountNamePatterns()` /
-  `isMountWritableInEvalWorkspace()`. — `ddd-module-agents-observability-specialist`
-  references/evaluation-fixtures.md (case-key table row `writableMounts`, section "The case's own workspace"), SKILL.md
-  (task row of the evaluation-fixtures reference); `ddd-module-agents-tools-specialist` references/tool-attributes.md
-  (the workspace paragraph after the WORKSPACE table), SKILL.md (task row of the tool-attributes reference)
+- **Added: seam `AdminAgentConnectionsTrait::resolveConnectShareTarget()`** (returns `AgentConnectionShareTarget`). —
+  `ddd-module-agents-tools-specialist` references/agent-connections.md (section "Host hooks": the seam, its default,
+  fix / create / refuse; the levels paragraph on a share chosen at connect time), SKILL.md (task row of the
+  AgentConnections reference)
+- **Changed: a reconsent of a disconnected connection is refused** (409 `connection_revoked`), and a reconsent without
+  `requestedLevels` asks again for the current levels above OFF (400 when none). — `ddd-module-agents-tools-specialist`
+  references/agent-connections.md (the "Scopes (Google)" paragraph; "Host hooks" at `resolveReconsentLevelRequests()`),
+  SKILL.md (task row of the AgentConnections reference)
+- **Added: `AgentConnectionsService::findAddressesOfConnection()` / `findAccountLinksOfConnection()`**, the trait's
+  `findRowsOfConnection()` deprecated. — `ddd-module-agents-tools-specialist` references/agent-connections.md (section
+  "Host hooks"), SKILL.md (task row of the AgentConnections reference)
+- **Fixed: a PHP notice "Only variables should be passed by reference" in every connection detail.** — no knowledge
+  change (no behaviour a host or reader acts on)
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
+| `AgentConnectionShareTarget` | `src/Domain/AI/Entities/Connections/AgentConnectionShareTarget.php` | `ddd-module-agents-tools-specialist` references/agent-connections.md ("Host hooks") |
 
-The gate counts no new symbol (no new class, web export or config key). The new PHP members
-(`AgentEvalCase::KEY_WRITABLE_MOUNTS`, `AgentEvalCase::getWritableMountNamePatterns()`,
-`AgentEvalRunOptions::$writableMountNamePatterns`, `RunSettings::$writableMountNamePatterns`,
-`AgentToolCallProvenance::getWritableMountNamePatterns()`, `AgentToolCallProvenance::isMountWritableInEvalWorkspace()`)
-are named in evaluation-fixtures.md and tool-attributes.md.
+The new PHP members (`AdminAgentConnectionsTrait::resolveConnectShareTarget()`,
+`AgentConnectionShareTarget::of()`, `AgentConnectionsService::findAddressesOfConnection()`,
+`AgentConnectionsService::findAccountLinksOfConnection()`) are named in agent-connections.md. No web export, wire field
+or config key changed.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no description change — the observability-specialist
-  description already routes "an eval case is written or run" and eval fixtures (case keys), the tools-specialist
-  description routes tool attributes and the call context. Task rows extended: observability-specialist SKILL.md
-  (put files into a case's own workspace with `scratchFiles`, keep a drive mount writable there with
-  `writableMounts`), tools-specialist SKILL.md (the workspace of a WORKSPACE tool, a mount kept writable in an eval
-  case's workspace with `isMountWritableInEvalWorkspace()`).
-- References and READMEs updated in this pass: evaluation-fixtures.md (section "The case's own workspace": a store
-  mounts further spaces read-only in a case's workspace, `writableMounts` keeps the named ones writable, how the
-  patterns travel and how the store asks; the package only carries them), tool-attributes.md (the store side:
-  `isMountWritableInEvalWorkspace()`, false outside a case's workspace). README.md and AGENTS.md need no change (they
-  do not describe eval case keys or case workspaces).
-- Stale knowledge removed: none found — no reference stated that every further mount is always read-only in a case's
-  workspace.
+- Skills new or updated, their `description` triggers: no description change — the tools-specialist description is at
+  1018 of 1024 characters and already routes connected drives; the connections task row of its SKILL.md now names the
+  share-target seam `resolveConnectShareTarget()`, the refused reconsent of a disconnected connection (409
+  `connection_revoked`) and the renewal of the current levels, and the detail's reads (`findAddressesOfConnection()`).
+- References and READMEs updated in this pass: agent-connections.md ("Scopes (Google)": the reconsent rules incl. 400
+  when no level is above OFF, and that the web's reconnect is a new connect; the levels paragraph: a share chosen at
+  connect time comes from the request or the seam and is still checked by `resolveShareTarget()`; "Host hooks": the
+  seam's default and `AgentConnectionShareTarget::of()`, an empty `resolveReconsentLevelRequests()` asks again for the
+  current levels, the detail reads without rights and `findRowsOfConnection()` is deprecated; paragraphs reflowed).
+  CHANGELOG.md: the 400 for a reconsent without levels on a connection with none above OFF. README.md and AGENTS.md
+  need no change (they do not describe the connection routes' seams); admin-exports / admin-views need no change (no
+  web export or wire shape changed).
+- Stale knowledge removed: none found — no reference stated that a reconsent of a disconnected connection works or that
+  an empty reconsent asks for nothing.
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "My eval case copies a file into a host space the eval world owns, and the drive answers read-only — how do I let
-    the case write there?" -> ddd-module-agents-observability-specialist -> references/evaluation-fixtures.md (case
-    key `writableMounts`, section "The case's own workspace").
-  - "Our drive store mounts other spaces into the eval workspace — how does it know which mounts a case keeps
-    writable, also for sub-agents?" -> ddd-module-agents-tools-specialist -> references/tool-attributes.md
-    (`AgentToolCallProvenance::isMountWritableInEvalWorkspace()`, `RunSettings::$writableMountNamePatterns`).
-- Findings and fixes: the key was only in the case-key table; the section on the case's own workspace did not say
-  that further mounts are read-only there nor how a store reads the patterns (added); the tools reference on the
-  workspace of a call did not name the provenance methods (added); neither SKILL.md task row surfaced the key or the
-  methods (added).
+  - "Every work context of our app has its own agent space — how do I make a new Google connect always share into the
+    context's space, or refuse it when the context already has one, without copying the start action?" ->
+    ddd-module-agents-tools-specialist -> references/agent-connections.md ("Host hooks",
+    `resolveConnectShareTarget()` returning `AgentConnectionShareTarget`).
+  - "The provider lost the consent of a connection; can I renew it without naming levels, and why does the reconsent
+    of a disconnected connection answer 409 `connection_revoked`?" -> ddd-module-agents-tools-specialist ->
+    references/agent-connections.md ("Scopes (Google)", `AgentConnectionConnectsService::startOAuthReconsent()`).
+  - "My host controller test replaces services; where does the connection detail read addresses and account links?"
+    -> ddd-module-agents-tools-specialist -> references/agent-connections.md ("Host hooks",
+    `AgentConnectionsService::findAddressesOfConnection()`).
+- Findings and fixes: the reference did not say where the share chosen at connect time comes from now (added), nor
+  the 400 for an empty reconsent of a connection without levels above OFF (added, also to the changelog), nor that an
+  empty `resolveReconsentLevelRequests()` now means the current levels (added); the SKILL.md task row named none of
+  the three changes (added). The web client (`web/src/admin/connections`) relies on neither case: its reconnect is a
+  new connect (`connect.start` with `reconnectOf`), and every `connect.extend` call sends at least one level.
 
 ## Open points
 
 Not doc fixes, for the maintainer:
-- The read-only default for further mounts and the enforcement of `writableMounts` live in the drive store
-  (ddd-clouddrive, unreleased entry naming 0.12.4, which guards with `method_exists()`); release ddd-agents 0.21.2
-  first, then ddd-clouddrive.
-- `writableMounts` given as a string instead of a list is ignored silently (`AgentEvalCase::getWritableMountNamePatterns()`
-  keeps lists only); no fixture validation names it.
+- The request DTO docblock of `requestedLevels` (`AdminAgentConnectionOAuthStartPostRequestDto`, line 34) still reads
+  "the levels to set once the provider granted their scopes" and does not say that an empty list asks again for the
+  current levels; the OpenAPI text therefore omits it.
+- `findRowsOfConnection()` (deprecated) has no caller left in `src/`; it can go with the next minor.
+- A 409 `connection_revoked` would reach the web as a generic submit error (no dedicated text); the web does not
+  start a reconsent of a REVOKED connection today.

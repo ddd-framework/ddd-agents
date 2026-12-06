@@ -31,7 +31,7 @@ class AdminAgentConnectionOAuthStartPostRequestDto extends RequestDto
     /** @var int|null an existing connection: asks the provider for the additional scopes of `requestedLevels` (incremental consent) */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?int $connectionId = null;
-    /** @var AgentConnectionLevelRequest[] with `connectionId`: the levels to set once the provider granted their scopes */
+    /** @var AgentConnectionLevelRequest[] with `connectionId`: the levels to set once the provider granted their scopes; empty = the connection's current levels above OFF again */
     #[Parameter(in: Parameter::BODY, required: false)]
     public array $requestedLevels = [];
 }

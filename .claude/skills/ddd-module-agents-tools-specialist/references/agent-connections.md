@@ -56,8 +56,9 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   (400). A share through `POST …/settings` (`setVisibility()` AGENT_SPACE) names what the space gets with
   `sharedCapabilities`, each at most READ — `buildReadCeilingsOfCapabilities()`; left out (null) or an empty list is
   refused, as is a capability the connection does not have. A share chosen at connect time
-  (`shareTargetAgentSpaceId`) releases the capabilities picked at the start (`capabilities`) that the grant covers,
-  each at most READ. The sharing dialog and the levels drawer tick nothing by default and name the drive roots that go
+  (`shareTargetAgentSpaceId`; the request's `visibility` / `targetAgentSpaceId`, or what the host seam
+  `resolveConnectShareTarget()` answers, still checked by `resolveShareTarget()`) releases the capabilities picked at
+  the start (`capabilities`) that the grant covers, each at most READ. The sharing dialog and the levels drawer tick nothing by default and name the drive roots that go
   along with Files, the drive dialog shares FILES alone, the IMAP connect sends `sharedCapabilities: ["MAIL"]`; a
   release for released drive roots only is FILES alone and does not make the connection AGENT_SPACE, see
   agent-files-and-connected-drives.md. A release also narrows boundaries
@@ -77,10 +78,12 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   it (the stored level stays shown).
 - **Scopes (Google).** The connect asks for the read scopes of the chosen capabilities plus identity. A level whose
   scopes are missing is refused with `AgentConnectionConsentRequiredException` (409 `consent_required`) until a
-  reconsent (`POST …/oauth/start` with `connectionId` and `requestedLevels`) granted them (0.21.3: a disconnected
-  connection is refused with 409 `connection_revoked`, connect again; without `requestedLevels` the connection's
-  current levels above OFF are asked again); the gate refuses a tool the
-  same way and shows the owner `ExtendConnectionPermission`. Map: `GoogleAgentConnectionAdapter::SCOPES_BY_CAPABILITY_AND_LEVEL`
+  reconsent (`POST …/oauth/start` with `connectionId` and `requestedLevels`,
+  `AgentConnectionConnectsService::startOAuthReconsent()`) granted them; the gate refuses a tool the same way and shows
+  the owner `ExtendConnectionPermission`. A reconsent of a disconnected (REVOKED) connection is refused with 409
+  `connection_revoked` (connect again; the web's reconnect is a new connect); without `requestedLevels` it asks again
+  for the connection's current levels above OFF (renewing a consent the provider lost), and with none above OFF it is
+  refused (400). Map: `GoogleAgentConnectionAdapter::SCOPES_BY_CAPABILITY_AND_LEVEL`
   (cumulative), broader grants cover narrower ones (`SCOPE_IMPLICATIONS`). The widget's button calls the host's
   `AgentsEnvironment.openConnectionPermissions(target)` (npm root entry) with an `AgentsConnectionPermissionTarget`
   (`connectionId`, `capability` MAIL / CALENDAR / CONTACTS / FILES / CHAT, `level` the step needs, e.g.
@@ -119,17 +122,21 @@ answer as the single check), `findShareableAgentSpaceIdsOfAccount`, `mayShareToA
 `AdminAgentConnectionsTrait`: `throwForbiddenUnlessConnectionsAccessAllowed`, `mayManageSystemConnections`,
 `findSystemConnectionsAgentSpaceId`, `mayLinkChatUserToAccount`, and the protected seams of its routes (0.21.0), each
 changing one rule without copying the action: `resolveConnectCapabilities()` (what a new OAuth connect asks for; the
-service still drops what the application does not offer), `resolveConnectShareTarget()` (0.21.3: visibility and target space of a new OAuth connect as
-`AgentConnectionShareTarget`; fix the target per work context, create the space first, or throw — e.g. 409 when the
-context already has a connection), `resolveReconsentLevelRequests()` (the levels of an
-incremental consent; each still checked by `requireLevelAllowed()`), `buildReleaseCeilings()` (the ceilings of
+service still drops what the application does not offer), `resolveConnectShareTarget()` (0.21.3: visibility and
+target space of a new OAuth connect as `AgentConnectionShareTarget::of($visibility, $targetAgentSpaceId)`, default the
+request's fields; fix the target per work context, create the space first, or throw, e.g. a `ConflictException` when
+the context already has a connection; the service still checks the share), `resolveReconsentLevelRequests()` (the
+levels of an incremental consent; each still checked by `requireLevelAllowed()`; an empty set asks again for the
+current levels), `buildReleaseCeilings()` (the ceilings of
 `POST …/release`; still capped and refused when nothing is left), `resolveSharedCapabilities()` (the
 `sharedCapabilities` of a share through `POST …/settings`), `buildOAuthCallbackReturnUrl()` (0.21.1: where the browser
 lands after the consent, default public base URL + `settingsPagePath`; must answer a URL of the application). A class
 method of the same name replaces the trait method. The connection detail reads addresses and account links through
-`AgentConnectionsService::findAddressesOfConnection()` / `findAccountLinksOfConnection()` (0.21.3; a route test
-replaces the service). A level above the application's limit is refused with 400 (`AgentConnectionRefusedException`):
-the request names something not offered; 403 stays for the caller's own rights. Rights: `AgentConnectionsAccountRights` (use, manage own, manage system).
+`AgentConnectionsService::findAddressesOfConnection()` / `findAccountLinksOfConnection()` (0.21.3, without rights;
+a host or a route test overrides or replaces the service; the trait's `findRowsOfConnection()` is deprecated). A
+level above the application's limit is refused with 400 (`AgentConnectionRefusedException`): the request names
+something not offered; 403 stays for the caller's own rights. Rights: `AgentConnectionsAccountRights` (use, manage
+own, manage system).
 
 ## Committed values instead of env (0.21.1)
 
