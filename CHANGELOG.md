@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.23.1
 
 - **Fixed: `showFiles` results removed as an injection.** The tool-result screening reads only the result
   (`ToolResultUntrustedSegments::buildTextToScreen()`), and `showFiles` wrote its instruction to the model ("Write one
