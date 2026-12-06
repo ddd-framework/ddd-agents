@@ -41,6 +41,10 @@ class AgentConnectionReconsentStartTest extends UnitTestCase
         $connectsService = new InMemoryPermissionsAgentConnectionConnectsService($agentConnectionsService);
 
         self::assertSame(['FILES' => 'READ', 'CALENDAR' => 'DRAFT'], $connectsService->buildCurrentLevelRequestsForTest($agentConnection)->toLevelsByCapability());
+
+        // a level stored above today's application limit is asked at the limit; a capability limited to OFF is left out
+        $agentConnectionsService->capabilityLevelCeilings = [AgentConnectionPermission::CAPABILITY_CALENDAR => AgentConnectionPermission::LEVEL_READ, AgentConnectionPermission::CAPABILITY_FILES => AgentConnectionPermission::LEVEL_OFF];
+        self::assertSame(['CALENDAR' => 'READ'], $connectsService->buildCurrentLevelRequestsForTest($agentConnection)->toLevelsByCapability());
     }
 
     public function testTheShareTargetCarriesVisibilityAndSpace(): void

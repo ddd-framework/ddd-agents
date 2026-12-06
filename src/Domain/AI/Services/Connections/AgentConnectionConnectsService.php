@@ -175,15 +175,27 @@ class AgentConnectionConnectsService
         return $agentConnectionOAuthStart;
     }
 
-    /** The connection's current levels above OFF, as a reconsent asks for them again */
+    /**
+     * The connection's current levels above OFF, as a reconsent asks for them again; a level stored above what the
+     * application allows now is asked at the allowed level ({@see AgentConnectionsService::findHighestAllowedLevel()}),
+     * one allowed only at OFF is left out
+     */
     protected function buildCurrentLevelRequests(AgentConnection $agentConnection): AgentConnectionLevelRequests
     {
+        $agentConnectionsService = $this->getAgentConnectionsService();
         $levelRequests = AgentConnectionLevelRequests::newInstance();
-        foreach ($this->getAgentConnectionsService()->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
-            if ($agentConnectionPermission->capability === null || $agentConnectionPermission->level === AgentConnectionPermission::LEVEL_OFF) {
+        foreach ($agentConnectionsService->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+            if ($agentConnectionPermission->capability === null) {
                 continue;
             }
-            $levelRequest = AgentConnectionLevelRequest::of($agentConnectionPermission->capability, $agentConnectionPermission->level);
+            $level = AgentConnectionPermission::lowerLevel(
+                $agentConnectionPermission->level,
+                $agentConnectionsService->findHighestAllowedLevel($agentConnection, $agentConnectionPermission->capability)
+            );
+            if ($level === AgentConnectionPermission::LEVEL_OFF) {
+                continue;
+            }
+            $levelRequest = AgentConnectionLevelRequest::of($agentConnectionPermission->capability, $level);
             $levelRequests->add($levelRequest);
         }
         return $levelRequests;

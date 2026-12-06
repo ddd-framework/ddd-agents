@@ -239,6 +239,7 @@ trait AdminAgentConnectionsTrait
     {
         $account = $this->requireConnectionsAccount();
         $provider = strtoupper($requestDto->provider);
+        $this->requireProviderOffered($provider, $account);
         if ($requestDto->connectionId !== null) {
             return $this->startAgentConnectionReconsent($requestDto, $account);
         }
@@ -256,6 +257,24 @@ trait AdminAgentConnectionsTrait
         $agentConnectionShareTarget = $this->resolveConnectShareTarget($requestDto, $account);
         $agentConnectionOAuthStart = $connectsService->startOAuthConnect($provider, $ownership, (int)$account->id, $this->resolveConnectCapabilities($requestDto, $account), $requestDto->displayName, $requestDto->loginHint, $agentSpaceId, $agentConnectionShareTarget->visibility, $agentConnectionShareTarget->targetAgentSpaceId);
         return $this->buildOAuthStartResponse($agentConnectionOAuthStart, $connectsService->buildRedirectUri($provider));
+    }
+
+    /**
+     * Seam: whether this mounted controller offers a provider for a connect or reconsent (OAuth start, IMAP connect).
+     * Default: every provider the application configured. A host that mounts the routes for one work context with
+     * fewer providers overrides it (e.g. GOOGLE only).
+     */
+    protected function isProviderOffered(string $provider, Account $account): bool
+    {
+        return true;
+    }
+
+    /** @throws AgentConnectionRefusedException a provider this controller does not offer (400 `provider_not_offered`) */
+    protected function requireProviderOffered(string $provider, Account $account): void
+    {
+        if (!$this->isProviderOffered($provider, $account)) {
+            throw new AgentConnectionRefusedException(sprintf('provider_not_offered: %s is not offered here.', $provider));
+        }
     }
 
     /**
@@ -390,6 +409,7 @@ trait AdminAgentConnectionsTrait
     public function connectAgentConnectionImap(AdminAgentConnectionImapPostRequestDto $requestDto): AdminAgentConnectionGetResponseDto
     {
         $account = $this->requireConnectionsAccount();
+        $this->requireProviderOffered(AgentConnection::PROVIDER_IMAP, $account);
         $ownership = AgentConnection::OWNERSHIP_ACCOUNT_GRANTED;
         $agentSpaceId = null;
         if (!$requestDto->systemConnection) {
