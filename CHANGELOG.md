@@ -57,9 +57,13 @@
   `SEARCH_FAILED_GUIDANCE_LINE`) and `searchConversations` without a match
   (`AgentConversationsSearchMcpResponseDto::NO_MATCH_GUIDANCE_LINE`). A result of `Agent.UI` that holds server lines
   only (a refusal, a client that did not answer, a cap) declares its call trusted
-  (`AgentUIToolResponseDto::isTrustedContent()`, `TRUSTED_OUTCOME_PATTERN`). The texts of
-  `AgentConnectionsService::explainLowerLevel()` changed ("Tell the owner exactly this" is gone): a host that compares
-  them updates its expectation.
+  (`AgentUIToolResponseDto::isTrustedContent()`, `TRUSTED_OUTCOME_PATTERN`); such a call no longer counts as an
+  untrusted read for the write gate after an untrusted read. A result with the client's screen text or a picture keeps
+  its trust as before. The texts of `AgentConnectionsService::explainLowerLevel()` changed ("Tell the owner exactly
+  this" is gone): they are host-visible, because the admin connection endpoints (`AdminAgentConnectionsTrait`, the
+  list and the single connection, both through `AgentConnectionsOverviewMCPPackage::summarize()`) answer the same
+  `lowerLevelNote`; a host that shows or compares them updates its expectation. `stageRecipientNote` of
+  `listConnections` ends on "Drafts are never limited." (the drafting advice is `STAGE_RECIPIENTS_GUIDANCE_LINE`).
 - **Documented: `AgentDriveFindRequest::$pathInMount` may be a reference.** With `in: drive/<id>` (or another reference)
   `findFiles` passes the reference itself, not a path, and a bare `drive/<id>` goes to the own drive's mount (else the
   first) without a lookup. A finder that supports `in` resolves the reference to its folder itself and names one it

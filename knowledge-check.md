@@ -122,6 +122,52 @@ class, config key, route, console command, server message or web export is new; 
   screened), `viewEarlierToolImage` answers advice only as an error, the connection refusals are exceptions, and the
   mail, calendar, contacts, documents, chat and voice READ results carry facts only.
 
+## Knowledge pass of the fixes (a fresh session, not the one that built them)
+
+- Checked the diff `f9b7b8cd..HEAD` (AgentRunReport.php, AgentRunTerminalReport.php, AgentRepeatedToolCallCheck.php,
+  AgentToolCallDispatchService.php, AIConversationMessage.php, AIConversationMessages.php,
+  AIConversationMessagesService.php, AIConversationOwnerReportDeliveryService.php, AgentConnectionsService.php,
+  AgentDriveFindService.php, AgentFilesMCPPackage.php, the five response DTOs, the tests, the six references,
+  CHANGELOG.md) against the code around it, with `v0.23.0..HEAD` for context:
+  - `AgentUIToolResponseDto::isTrustedContent()`: every field that reaches the stored result was traced (`lines`,
+    `screenText`, `closingLines`, `outcome`, the picture) through `AgentUIMCPPackage`, `AgentUIActionsMCPPackage` and
+    `AgentUIWindowMCPPackage`. Client text (screen text, the opened screen's title and route, `filtersNotSet`, the
+    route after an action, a refusal's text) always lands in `screenText` and keeps the content flag; a line-only
+    result carries server constants, the model's own validated arguments and the outcome code, which the answer
+    endpoint already restricts to `^[A-Z][A-Z_]{1,47}$` (`AgentClientToolRequestsService::answerRequest()`). No path
+    makes page-derived text pass as trusted.
+  - Closing message: only `forLoopStopWithSavedWrites()` carries an untranslated stop reason, so only the step and the
+    cost budget reach `stoppedOnSafetyBrake()`; the translated stop sentences (monthly budget, provider error) never
+    match. Every comparison with `OWNER_REPORT` was read: the e-mail body (`getNewestOwnerReportMessage()`), the
+    delivered checks (`getNewestOwnerReportWithContentForRun()`, `findOwnerReportsOfCurrentRun()`) read both sources;
+    the continue-after-pause note (`AIConversationTurnSignalsService`) skips `OWNER_REPORT_WITH_QUESTION`; the
+    retention window (`AIConversationOwnerTurns::getOwnerContinuePositionsAfterPauseReports()`, `marksAnOwnerReport()`)
+    treats both alike, as before. No double and no missed delivery found: the late delivery and the late-bound report
+    see a closing message as the run's report.
+  - Repeat while screening is `pending`: the verdict is re-read once by primary key; removed gives the removal notice,
+    still `pending` the pointer without text, so a verdict that lands after the re-read reaches no copy.
+  - Advice in screened READ results: a grep of the READ tools (connections, web search, files, system, goals, tasks)
+    found no further advice in a COMPLETED unmarked result; the remaining hits are failures (exceptions), WRITE results,
+    or packages declared trusted.
+- Read as the model and as the owner: the four first lines of the closing message read well; the pointer notice names
+  the earlier row and says the call completed.
+- Skills new or updated, their `description` triggers: no description changed; the topics stay routed by the
+  autonomy, loop, decisions-and-guards and tools skills.
+- References and READMEs updated in this pass: CHANGELOG.md (the `lowerLevelNote` wording is host-visible through the
+  admin connection endpoints; the shortened `stageRecipientNote`; a trusted `Agent.UI` result no longer arms the write
+  gate); references/agent-ui-and-system-tools.md (row "Trust per call": an outcome outside the pattern is untrusted,
+  the declaration wins in both directions, not the tool's rule). No README names these behaviours.
+- Stale knowledge removed: the "Trust per call" row said an outcome outside the pattern keeps the tool's rule (fixed).
+- Trigger questions (1–2 per feature, a fresh session picks the right skill):
+  - "The run hit the step budget on the owner's next request and said the task is done although nothing happened" ->
+    ddd-module-agents-loop-specialist -> references/task-plan-and-long-tasks.md (§ 8, the current-turn condition).
+  - "The model repeated a web read while the screening was still running and got 'NOT run again … message 14'" ->
+    ddd-module-agents-decisions-and-guards-specialist -> references/injection-defence.md ("A repeat of a removed
+    result").
+  - "Why does a NO_CLIENT answer of getCurrentScreen no longer trip the write gate?" ->
+    ddd-module-agents-tools-specialist -> references/agent-ui-and-system-tools.md (row "Trust per call").
+- Findings and fixes: two doc gaps (fixed above); the code findings without a doc fix are the open points below.
+
 ## Open points
 
 Not doc fixes, for the maintainer:
@@ -130,6 +176,22 @@ Not doc fixes, for the maintainer:
 - `STOP_REASON_REPEATED_STEP_WITHOUT_PROGRESS` keeps the pause report also when the plan written in this turn owes
   nothing (the closing message is limited to the step and the cost budget); a repeat give-up after finished work
   still says "reply continue".
-- The knowledge pass of these fixes is still to be done by a session that did not build them.
-- Verification of the fixes: PHPUnit 9418 tests green (9400 before, 18 new), the `web/` typecheck passes,
-  `ddd-knowledge-check check` passes.
+- `AgentEvalJudgeTraceMessageLines.php:427`: the eval judge labels only `OWNER_REPORT` rows as the turn's terminal
+  report; the template closing message (now `OWNER_REPORT_WITH_QUESTION`) and the budget closing step's text render as
+  a plain assistant message line, so the judge may read the platform's closing message as the agent's own text.
+- `AgentToolCallDispatchService.php:1687`: a removal applied by the repeat's verdict re-read is consumed in memory; the
+  step check (`discardCandidateWrittenOnRemovedToolResult()`) then no longer sees that call as pending, so no
+  `turn.toolResultScreening.removedSeen` trace and no `INJECTION_REMOVED` row for it; the model only gets the removal
+  notice of the repeat. The re-read traces only a failed read.
+- `AgentUIMCPPackage.php` / `AgentUIActionsMCPPackage.php`: a trusted line-only result still echoes up to 40
+  characters of the model's own rejected argument (`INVALID_ARGUMENT`) and the client's outcome code in
+  `REFUSED_OTHER`; neither is page text (the argument is already in the model's call, the code is restricted by the
+  answer endpoint), noted only for completeness.
+- `AgentFilesMCPPackage.php:616`: the mount-name hint now rides the unscreened platform note with the mount path and
+  place lines, which may hold a connected drive's name; the name is one the model's own query named, and the omission
+  notes already name drives there since 0.21.6.
+- `AIConversationOwnerTurns.php:221` and `AgentUIToolResponseDto.php:25`: docblocks lag the code (the retention reads
+  both report markers; screen text keeps its content flag, not the tool's rule).
+- Verification of the fixes: PHPUnit 9418 tests green (9400 before, 18 new; `AgentLiveVoiceSessionDelegationTest`
+  failed once in the full run and passed alone, known flaky), the `web/` typecheck passes, vitest 2526 tests green,
+  `ddd-knowledge-check release --since v0.23.0` reports only the version (`composer.json` is still 0.23.0).
