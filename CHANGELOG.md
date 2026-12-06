@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.4
 
 - **Changed: the voice answer token and the OAuth connect state are purpose JWTs of Core** (`JWTPayload` with a
   purpose, Core's signed-token standard). The answer token of a ring is a JWT of the purpose `agents.voice.answer`
