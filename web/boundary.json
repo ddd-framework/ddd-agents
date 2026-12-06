@@ -18,6 +18,9 @@
    "@mgamadeus/ddd-admin-ui",
    "@mgamadeus/ddd-web",
    "lucide-react"
+  ],
+  "./admin/connections-api": [
+   "@mgamadeus/ddd-admin-ui"
   ]
  },
  "serverLoadableSubpaths": [
@@ -27,6 +30,7 @@
   "./provider",
   "./ui",
   "./voice/admin",
-  "./admin"
+  "./admin",
+  "./admin/connections-api"
  ]
 }

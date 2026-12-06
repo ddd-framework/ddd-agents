@@ -13,12 +13,14 @@ npm install @mgamadeus/ddd-agents@~0.1.1 @types/google.maps@^3.55.0 apexcharts@^
 ```
 
 The second part is the peer set (React 19 assumed present). `@mgamadeus/ddd-admin-ui`, `@mgamadeus/ddd-web` and
-`lucide-react` are optional peers: only `/voice/admin`, `/admin` and `/admin/chat-widgets` load them.
+`lucide-react` are optional peers: only `/voice/admin`, `/admin` and `/admin/chat-widgets` load them; `/admin/connections-api` loads
+`@mgamadeus/ddd-admin-ui/logic/pure` alone.
 `react-apexcharts` stays below 1.6.0: from 1.6.0 it needs apexcharts 4, the package draws with apexcharts 3.
 The agent skills come with the Composer package (`vendor/mgamadeus/ddd-agents/.claude/skills`), not with this one.
 
 Entries: `@mgamadeus/ddd-agents` (provider and setup), `/provider` (the provider alone), `/chat`, `/renderer`, `/widgets`, `/kit`, `/contract`,
-`/client`, `/client/testing`, `/preview`, `/image-render`, `/ui`, `/voice`, `/voice/admin`, `/admin`, `/admin/chat-widgets`, and the stylesheet `@mgamadeus/ddd-agents/styles.css`
+`/client`, `/client/testing`, `/preview`, `/image-render`, `/ui`, `/voice`, `/voice/admin`, `/admin`, `/admin/connections-api` (the connections api, wire types, values and OAuth helpers
+without screens, icons or texts), `/admin/chat-widgets`, and the stylesheet `@mgamadeus/ddd-agents/styles.css`
 (import it once). Non-code files (widget documentation, preview fixtures, contracts, the node schema, the
 sandbox frame, SCSS tokens) are exported one subpath per file at their path below `src`. React 19 and the libraries listed under `peerDependencies` come from the application.
 

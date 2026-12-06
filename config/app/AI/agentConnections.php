@@ -27,8 +27,13 @@ return [
     // the key the credentials are encrypted with at rest (AES-256-CBC through DDD\Infrastructure\Libs\Encrypt); one
     // key per stage, so a copied row cannot even be decrypted
     'credentialsKeyEnvironmentVariable' => 'AGENT_CONNECTIONS_CREDENTIALS_KEY',
-    // the public base URL the OAuth redirect URIs are built on (…/api/admin/agent-connections/oauth/<provider>/callback)
+    // the public base URL the OAuth redirect URIs are built on (…/api/admin/agent-connections/oauth/<provider>/callback):
+    // the committed 'publicBaseUrl' when set (no secret), else the value of the environment variable
+    'publicBaseUrl' => '',
     'publicBaseUrlEnvironmentVariable' => 'PUBLIC_URL',
+    // the path of the OAuth callback route when the application mounts the connections routes under another prefix
+    // (`%s` = the provider in lower case); empty = /api/admin/agent-connections/oauth/%s/callback
+    'oAuthCallbackPath' => '',
     // where the browser lands after a connect (relative to the public base URL)
     'settingsPagePath' => '/admin/agent/connections',
     // recipients of these e-mail domains count as the team (a standing rule may reach them without a yes); empty = none
@@ -50,6 +55,8 @@ return [
         ],
         'GOOGLE' => [
             'enabled' => false,
+            // the client id is no secret: commit it as 'clientId', or leave it empty to read the environment variable
+            'clientId' => '',
             'clientIdEnvironmentVariable' => 'AGENT_CONNECTIONS_GOOGLE_CLIENT_ID',
             'clientSecretEnvironmentVariable' => 'AGENT_CONNECTIONS_GOOGLE_CLIENT_SECRET',
             // the account's Google Workspace domains that may connect; empty = any

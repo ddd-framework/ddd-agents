@@ -63,6 +63,8 @@ export { normalizeServerMessageToMarkdown } from "../chat/normalize-server-messa
 export {
   PHONE_CALL_LIFECYCLE_SIGNAL_SOURCES,
   SIGNAL_SOURCES_THAT_OWE_NO_WORK,
+  isSignalSourceThatOwesNoWork,
+  registerSignalSourcesThatOweNoWork,
 } from "../chat/last-wire-message-is-unanswered-user-message";
 // The widget provider bound to the chat store (the chat-free callbacks are in `./renderer`), the canvas restore and the
 // mount of a widget a page opens (`?agentWidget=`) with its feature gate and error boundary.

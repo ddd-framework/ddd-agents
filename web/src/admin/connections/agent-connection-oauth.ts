@@ -1,5 +1,5 @@
 import type { AgentConnectionCapability, AgentConnectionLevel } from "./agent-connections-types";
-import { isAgentConnectionCapability, isAgentConnectionLevel } from "./agent-connection-format";
+import { isAgentConnectionCapability, isAgentConnectionLevel } from "./agent-connection-values";
 
 /**
  * The way to a provider's consent page and back, pure. A connect leaves the application: the start route answers the

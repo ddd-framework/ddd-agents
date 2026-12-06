@@ -1118,7 +1118,9 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
 
     protected function getClientId(): ?string
     {
-        return AgentConnectionsConfiguration::readEnvironmentValue($this->getSettings()->clientIdEnvironmentVariable) ?: null;
+        // the committed value first (a client id is no secret), else the environment
+        $settings = $this->getSettings();
+        return $settings->clientId !== '' ? $settings->clientId : (AgentConnectionsConfiguration::readEnvironmentValue($settings->clientIdEnvironmentVariable) ?: null);
     }
 
     protected function getClientSecret(): ?string

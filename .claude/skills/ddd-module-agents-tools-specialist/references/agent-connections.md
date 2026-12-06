@@ -5,6 +5,16 @@
 External accounts the agent works with: mailboxes (Google, IMAP/SMTP), calendars, contacts, drives (Google Drive,
 native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentConnections.enabled`, every adapter off).
 
+## Contents
+
+1. [Files](#files)
+2. [Rules the code keeps](#rules-the-code-keeps)
+3. [Drives of a connection](#drives-of-a-connection)
+4. [Host hooks](#host-hooks)
+5. [Committed values instead of env](#committed-values-instead-of-env-0211)
+6. [Firewall](#firewall)
+7. [Tests](#tests)
+
 ## Files
 
 | Area | Where |
@@ -110,8 +120,20 @@ changing one rule without copying the action: `resolveConnectCapabilities()` (wh
 service still drops what the application does not offer), `resolveReconsentLevelRequests()` (the levels of an
 incremental consent; each still checked by `requireLevelAllowed()`), `buildReleaseCeilings()` (the ceilings of
 `POST …/release`; still capped and refused when nothing is left), `resolveSharedCapabilities()` (the
-`sharedCapabilities` of a share through `POST …/settings`). A class method of the same name replaces the trait
-method. Rights: `AgentConnectionsAccountRights` (use, manage own, manage system).
+`sharedCapabilities` of a share through `POST …/settings`), `buildOAuthCallbackReturnUrl()` (0.21.1: where the browser
+lands after the consent, default public base URL + `settingsPagePath`; must answer a URL of the application). A class
+method of the same name replaces the trait method. Rights: `AgentConnectionsAccountRights` (use, manage own, manage system).
+
+## Committed values instead of env (0.21.1)
+
+Values that are no secret may be committed in `config/app/AI/agentConnections.php`; each wins over its environment
+variable, which stays the fallback: `publicBaseUrl` (else `publicBaseUrlEnvironmentVariable`, default `PUBLIC_URL`;
+`AgentConnectionsConfiguration::getPublicBaseUrl()`), `adapters.GOOGLE.clientId` (else the client id variable;
+`AgentConnectionAdapterSettings::$clientId`). Secrets (client secret, credentials key) stay in the environment.
+`oAuthCallbackPath` (`getOAuthCallbackPath()`) is the path of the OAuth callback when the application mounts the
+connection routes under another prefix: it starts with `/`, holds `%s` exactly once (the provider in lower case) and
+must match the mounted route and the redirect URI registered at the provider; any other value falls back to
+`AgentConnectionConnectsService::CALLBACK_PATH`.
 
 ## Firewall
 

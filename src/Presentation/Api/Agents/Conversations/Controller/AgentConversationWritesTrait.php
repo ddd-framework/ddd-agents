@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Agents\Conversations\Controller;
 
+use DDD\Domain\AI\Entities\Conversations\Widgets\AttachedFilesConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationDriveScope;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -80,6 +81,7 @@ trait AgentConversationWritesTrait
         AIConversationAgentService $aiConversationAgentService
     ): AIConversationGetResponseDto {
         $this->hideAgentForensicsUnlessImpersonating();
+        AttachedFilesConversationWidget::requireAttachedFilesWithinLimit((string)($requestDto->aiConversationMessage->message ?? ''));
         $this->stampUIClientOfConversationId($requestDto->aiConversationId ?? null, $requestDto->clientId ?? null, $requestDto->uiState ?? null);
         $responseDto = new AIConversationGetResponseDto();
         $responseDto->aiConversation = $aiConversationAgentService->driveConversation(

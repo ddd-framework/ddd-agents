@@ -1,6 +1,6 @@
 import { assistantMessageHasRenderableMarkdown } from "../assistant-message-has-renderable-markdown";
 import type { ChatMessage } from "../chat-message";
-import { SIGNAL_SOURCES_THAT_OWE_NO_WORK } from "../last-wire-message-is-unanswered-user-message";
+import { isSignalSourceThatOwesNoWork } from "../last-wire-message-is-unanswered-user-message";
 
 /**
  * Whether a message can start a turn of the agent: the owner's own message, or a signal that owes work (a widget
@@ -12,7 +12,7 @@ export const isTurnInitiatorMessage = (message: ChatMessage): boolean => {
   if (message.messageType === "ERROR" || message.messageType === "CHECKPOINT" || message.messageType === "TOOL_MESSAGE") {
     return false;
   }
-  if (message.messageType === "SIGNAL") return !SIGNAL_SOURCES_THAT_OWE_NO_WORK.includes(message.signalSource ?? "");
+  if (message.messageType === "SIGNAL") return !isSignalSourceThatOwesNoWork(message.signalSource);
   if (message.role !== "USER") return false;
   if (message.messageType === "TOOL_CALL") return false;
   return !(message.message ?? "").startsWith("/toolresult ");

@@ -18,6 +18,8 @@ declare(strict_types=1);
  * (upright, without metadata, at most 2048 pixels on its long edge), brought to the wire profile and kept by the tool
  * picture store (`AI.toolCallImageStore`): process cache, shared cache with a TTL, object store. A picture the
  * application's flow rule forbids to keep durably (a person's own file) never reaches the object store.
+ * `attachedFiles`: `maxFiles`, the most files one `AttachedFiles` block of an owner's message carries (at most 50): a
+ * message with more is refused (400); the composer reads the same value (`AgentsEnvironment.attachedFilesMax`).
  */
 return [
     'findTools' => [],
@@ -25,5 +27,8 @@ return [
         'maxPerCall' => 4,
         'maxSourceBytes' => 20_971_520,
         'maxSourcePixels' => 50_000_000,
+    ],
+    'attachedFiles' => [
+        'maxFiles' => 12,
     ],
 ];

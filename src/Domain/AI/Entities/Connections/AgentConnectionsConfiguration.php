@@ -110,10 +110,27 @@ class AgentConnectionsConfiguration extends ValueObject
         return (string)($this->configuration['credentialsKeyEnvironmentVariable'] ?? 'AGENT_CONNECTIONS_CREDENTIALS_KEY');
     }
 
+    /** The committed `publicBaseUrl` when set, else the value of `publicBaseUrlEnvironmentVariable`; without a trailing slash */
     public function getPublicBaseUrl(): string
     {
+        $configuredBaseUrl = trim((string)($this->configuration['publicBaseUrl'] ?? ''));
+        if ($configuredBaseUrl !== '') {
+            return rtrim($configuredBaseUrl, '/');
+        }
         $variableName = (string)($this->configuration['publicBaseUrlEnvironmentVariable'] ?? 'PUBLIC_URL');
         return rtrim((string)static::readEnvironmentValue($variableName), '/');
+    }
+
+    /**
+     * The path of the OAuth callback route, `%s` = the provider in lower case (`oAuthCallbackPath`, default
+     * {@see \DDD\Domain\AI\Services\Connections\AgentConnectionConnectsService::CALLBACK_PATH}): set it when the
+     * application mounts the connections routes under another prefix. It must match the mounted route exactly; the
+     * provider's console registers the resulting redirect URI.
+     */
+    public function getOAuthCallbackPath(string $fallbackPath): string
+    {
+        $configuredPath = trim((string)($this->configuration['oAuthCallbackPath'] ?? ''));
+        return $configuredPath !== '' && str_starts_with($configuredPath, '/') && substr_count($configuredPath, '%s') === 1 ? $configuredPath : $fallbackPath;
     }
 
     public function getSettingsPagePath(): string

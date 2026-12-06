@@ -347,7 +347,7 @@ trait AdminAgentConnectionsTrait
     protected function buildOAuthCallbackRedirect(AdminAgentConnectionOAuthCallbackGetRequestDto $requestDto, ?string $browserNonce): RedirectResponseDto
     {
         $agentConnectionsConfiguration = AgentConnectionsConfiguration::current();
-        $settingsUrl = $agentConnectionsConfiguration->getPublicBaseUrl() . $agentConnectionsConfiguration->getSettingsPagePath();
+        $settingsUrl = $this->buildOAuthCallbackReturnUrl($requestDto);
         if (!$agentConnectionsConfiguration->isEnabled()) {
             return new RedirectResponseDto($settingsUrl . '?connectError=feature_not_available');
         }
@@ -360,6 +360,17 @@ trait AdminAgentConnectionsTrait
             return new RedirectResponseDto($settingsUrl . '?connectError=' . rawurlencode(mb_substr($refused->getMessage(), 0, 200)));
         }
         return new RedirectResponseDto($settingsUrl . '?connected=' . $agentConnection->id);
+    }
+
+    /**
+     * Seam: where the browser lands after the consent (without the `connected` / `connectError` parameter). Default:
+     * the public base URL plus `settingsPagePath`. A host with a page per audience or a return URL per connection
+     * overrides this; it must answer a URL of the application (an open redirect is the host's to avoid).
+     */
+    protected function buildOAuthCallbackReturnUrl(AdminAgentConnectionOAuthCallbackGetRequestDto $requestDto): string
+    {
+        $agentConnectionsConfiguration = AgentConnectionsConfiguration::current();
+        return $agentConnectionsConfiguration->getPublicBaseUrl() . $agentConnectionsConfiguration->getSettingsPagePath();
     }
 
     /** Connects an IMAP/SMTP mailbox after a verified login; the password is stored encrypted. */

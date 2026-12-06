@@ -1,3 +1,4 @@
+import { getAttachedFilesMax } from "../../provider/environment";
 import type { ConversationComposerWidget } from "../../renderer/conversation-composer-widget";
 
 /**
@@ -15,7 +16,7 @@ export interface AttachedFile {
 
 export const ATTACHED_FILES_WIDGET_TYPE = "AttachedFiles";
 
-/** The most files one message carries. */
+/** The most files one message carries by default; the app's value is `AgentsEnvironment.attachedFilesMax` (`getAttachedFilesMax()`). */
 export const ATTACHED_FILES_MAX = 12;
 
 const FILE_REFERENCE_PATTERN = /^[a-z][a-z0-9-]{0,31}\/[A-Za-z0-9_-]{1,128}$/;
@@ -25,8 +26,9 @@ export const readAttachedFiles = (fields: unknown): AttachedFile[] => {
   const rawFiles = fields && typeof fields === "object" ? (fields as { files?: unknown }).files : undefined;
   if (!Array.isArray(rawFiles)) return [];
   const attachedFiles: AttachedFile[] = [];
+  const maxFiles = getAttachedFilesMax();
   for (const rawFile of rawFiles) {
-    if (attachedFiles.length >= ATTACHED_FILES_MAX || !rawFile || typeof rawFile !== "object") continue;
+    if (attachedFiles.length >= maxFiles || !rawFile || typeof rawFile !== "object") continue;
     const { reference, name, isImage } = rawFile as Record<string, unknown>;
     if (typeof reference !== "string" || !FILE_REFERENCE_PATTERN.test(reference)) continue;
     attachedFiles.push({
@@ -56,5 +58,5 @@ export const buildAttachedFilesComposerWidget = (
 ): ConversationComposerWidget => ({
   composerWidgetId,
   widgetName: ATTACHED_FILES_WIDGET_TYPE,
-  fields: { files: attachedFiles.slice(0, ATTACHED_FILES_MAX).map((file) => ({ ...file })) },
+  fields: { files: attachedFiles.slice(0, getAttachedFilesMax()).map((file) => ({ ...file })) },
 });

@@ -15,6 +15,8 @@ class AgentConnectionAdapterSettings extends ValueObject
     public bool $enabled = false;
     /** @var string OAuth client id and secret (Google) */
     public string $clientIdEnvironmentVariable = '';
+    /** @var string The OAuth client id as a committed value (no secret); empty = read `clientIdEnvironmentVariable` */
+    public string $clientId = '';
     public string $clientSecretEnvironmentVariable = '';
     /** @var string[] Workspace domains whose accounts may connect (Google `hd`); empty = any */
     public array $allowedHostedDomains = [];
@@ -37,6 +39,7 @@ class AgentConnectionAdapterSettings extends ValueObject
         $adapterSettings = static::newInstance();
         $adapterSettings->enabled = (bool)($configuredSettings['enabled'] ?? false);
         $adapterSettings->clientIdEnvironmentVariable = (string)($configuredSettings['clientIdEnvironmentVariable'] ?? '');
+        $adapterSettings->clientId = trim((string)($configuredSettings['clientId'] ?? ''));
         $adapterSettings->clientSecretEnvironmentVariable = (string)($configuredSettings['clientSecretEnvironmentVariable'] ?? '');
         $adapterSettings->allowedHostedDomains = array_values(array_map('strval', (array)($configuredSettings['allowedHostedDomains'] ?? [])));
         $adapterSettings->botTokenEnvironmentVariable = (string)($configuredSettings['botTokenEnvironmentVariable'] ?? '');

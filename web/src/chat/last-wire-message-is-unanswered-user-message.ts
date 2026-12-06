@@ -1,3 +1,4 @@
+import { getFurtherSignalSourcesThatOweNoWork } from "../provider/environment";
 import type { ChatMessage } from "./chat-message";
 
 /** The phone call's started / ended markers — the call marker chip, structural context, never owed work. */
@@ -24,6 +25,27 @@ export const SIGNAL_SOURCES_THAT_OWE_NO_WORK: readonly string[] = [
   FRONTEND_WIDGET_RENDER_REPORT_SIGNAL_SOURCE,
   TURN_STOPPED_BY_OWNER_SIGNAL_SOURCE,
 ];
+
+/** The sources another package registered as owing no work (`registerSignalSourcesThatOweNoWork`) */
+const registeredSignalSourcesThatOweNoWork = new Set<string>();
+
+/**
+ * Registers sources of a package beside this one whose SIGNAL rows owe no work (its backend registry answers
+ * `owesWork() === false`), so a package registers its own once at import; an app lists its own in
+ * `AgentsEnvironment.furtherSignalSourcesThatOweNoWork`.
+ */
+export const registerSignalSourcesThatOweNoWork = (...signalSources: string[]): void => {
+  for (const signalSource of signalSources) {
+    if (signalSource.trim() !== "") registeredSignalSourcesThatOweNoWork.add(signalSource);
+  }
+};
+
+/** Whether a SIGNAL row of `signalSource` owes no work: the package's own, a registered one or the app's further ones. */
+export const isSignalSourceThatOwesNoWork = (signalSource: string | undefined | null): boolean =>
+  signalSource != null &&
+  (SIGNAL_SOURCES_THAT_OWE_NO_WORK.includes(signalSource) ||
+    registeredSignalSourcesThatOweNoWork.has(signalSource) ||
+    getFurtherSignalSourcesThatOweNoWork().includes(signalSource));
 
 /**
  * Whether the newest WIRE message is the customer's own, still unanswered — the backend's `hasUnansweredInboundMessage`
@@ -53,7 +75,7 @@ export const lastWireMessageIsUnansweredUserMessage = (messages: ChatMessage[] |
       continue;
     }
     if (message.messageType === "SIGNAL") {
-      if (SIGNAL_SOURCES_THAT_OWE_NO_WORK.includes(message.signalSource ?? "")) {
+      if (isSignalSourceThatOwesNoWork(message.signalSource)) {
         continue;
       }
       return true;

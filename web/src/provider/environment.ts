@@ -300,6 +300,17 @@ export interface AgentsEnvironment {
    */
   furtherWidgetClickSignalSources?: string[];
   /**
+   * Further `signalSource`s whose SIGNAL rows owe no work (the backend registry's `owesWork() === false` for a source of
+   * another package or the app, e.g. a drive's `DRIVE_FILE_CHANGED_BY_PERSON`), beside the package's own
+   * (`SIGNAL_SOURCES_THAT_OWE_NO_WORK`): the chat does not show the agent as working for such a newest row. Default: none.
+   */
+  furtherSignalSourcesThatOweNoWork?: string[];
+  /**
+   * The most files one `AttachedFiles` block carries: the backend's `AI.fileSources` `attachedFiles.maxFiles` (a message
+   * with more is refused). Default 12; at most 50.
+   */
+  attachedFilesMax?: number;
+  /**
    * The canvases of the app's widgets (canvas id → behaviour), beside the package's own (`packageCanvasBehaviours`):
    * every canvas an app widget lists in `opensCanvases`. The app registers each one's body with `registerCanvasBodies`
    * and, when gated, its requirement with `registerCanvasFeatureFlags`. A package canvas id here is ignored. Default:
@@ -417,6 +428,16 @@ export const getGoogleMapWidgetNames = (): readonly string[] => appEnvironment.g
 /** The app's further widget click signal sources (`AgentsEnvironment.furtherWidgetClickSignalSources`). */
 export const getFurtherWidgetClickSignalSources = (): readonly string[] =>
   appEnvironment.furtherWidgetClickSignalSources ?? [];
+
+/** The app's further signal sources that owe no work (`AgentsEnvironment.furtherSignalSourcesThatOweNoWork`). */
+export const getFurtherSignalSourcesThatOweNoWork = (): readonly string[] =>
+  appEnvironment.furtherSignalSourcesThatOweNoWork ?? [];
+
+/** The most files of one `AttachedFiles` block (`AgentsEnvironment.attachedFilesMax`; default 12, at most 50). */
+export const getAttachedFilesMax = (): number => {
+  const configuredMax = appEnvironment.attachedFilesMax;
+  return typeof configuredMax === "number" && Number.isInteger(configuredMax) && configuredMax > 0 ? Math.min(50, configuredMax) : 12;
+};
 
 /** The canvases of the app's widgets (`AgentsEnvironment.furtherCanvasBehaviours`). */
 export const getFurtherCanvasBehaviours = (): Readonly<Record<string, CanvasBehaviour>> =>

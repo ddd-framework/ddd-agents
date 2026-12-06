@@ -29,6 +29,12 @@ class AgentFileSourceSettings extends ValueObject
     /** @var int The most pixels of a source picture viewImages renders */
     public int $maxViewedImageSourcePixels = 50_000_000;
 
+    /** @var int The most files one AttachedFiles block of an owner's message may carry, whatever the configuration says */
+    public const int MAX_ATTACHED_FILES_CEILING = 50;
+
+    /** @var int The most files one AttachedFiles block of an owner's message carries (`attachedFiles.maxFiles`) */
+    public int $maxAttachedFiles = 12;
+
     public static function fromConfigNode(mixed $configNode): AgentFileSourceSettings
     {
         $settings = new static();
@@ -49,6 +55,10 @@ class AgentFileSourceSettings extends ValueObject
         }
         if (is_int($viewImagesNode['maxSourcePixels'] ?? null) && $viewImagesNode['maxSourcePixels'] > 0) {
             $settings->maxViewedImageSourcePixels = $viewImagesNode['maxSourcePixels'];
+        }
+        $attachedFilesNode = is_array($configNode['attachedFiles'] ?? null) ? $configNode['attachedFiles'] : [];
+        if (is_int($attachedFilesNode['maxFiles'] ?? null) && $attachedFilesNode['maxFiles'] > 0) {
+            $settings->maxAttachedFiles = min(static::MAX_ATTACHED_FILES_CEILING, $attachedFilesNode['maxFiles']);
         }
         return $settings;
     }

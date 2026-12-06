@@ -1,7 +1,7 @@
 import type { ConversationMessageStatus } from "../../contract/conversation";
 import type { ChatMessage } from "../chat-message";
 import { textKey } from "../../provider/text-key";
-import { SIGNAL_SOURCES_THAT_OWE_NO_WORK } from "../last-wire-message-is-unanswered-user-message";
+import { isSignalSourceThatOwesNoWork } from "../last-wire-message-is-unanswered-user-message";
 
 /** Mirrors App\Domain\AI\Entities\Conversations\Agent\Tools\DelegateTool::NAME. */
 const DELEGATE_TOOL_NAME = "delegate";
@@ -31,7 +31,7 @@ const UNRESOLVED_RUN_STATUSES: string[] = ["QUEUED", "RUNNING"];
 const isRowThatOwesNoWork = (message: ChatMessage): boolean =>
   message.messageType === "ERROR" ||
   message.messageType === "CHECKPOINT" ||
-  (message.messageType === "SIGNAL" && SIGNAL_SOURCES_THAT_OWE_NO_WORK.includes(message.signalSource ?? ""));
+  (message.messageType === "SIGNAL" && isSignalSourceThatOwesNoWork(message.signalSource));
 
 /** The marker the voice session writes when a phone call ends — mirrors PhoneConversationSignalSource::PHONE_CALL_ENDED. */
 const PHONE_CALL_ENDED_SIGNAL_SOURCE = "PHONE_CALL_ENDED";

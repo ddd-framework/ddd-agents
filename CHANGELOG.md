@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- **Added: values that are no secret can be committed.** `AI.agentConnections` `publicBaseUrl` and
+  `adapters.GOOGLE.clientId` win over their environment variables (which stay the fallback); `oAuthCallbackPath`
+  (`AgentConnectionsConfiguration::getOAuthCallbackPath()`, one `%s` for the provider) names the callback path when the
+  application mounts the connection routes under another prefix. Seam `AdminAgentConnectionsTrait::buildOAuthCallbackReturnUrl()`:
+  where the browser lands after the consent.
+- **Added: the files per `AttachedFiles` block are limited.** `AI.fileSources` `attachedFiles.maxFiles` (default 12,
+  at most 50); the message route refuses a message with more (400,
+  `AttachedFilesConversationWidget::requireAttachedFilesWithinLimit()`), and the composer takes no more (web
+  environment `attachedFilesMax`, `getAttachedFilesMax()`).
+- **Fixed: a signal source of a module or the application that owes no work kept the agent shown as working.** The
+  web names such sources through the environment (`furtherSignalSourcesThatOweNoWork`) or
+  `registerSignalSourcesThatOweNoWork()` (`@mgamadeus/ddd-agents/chat`); activity, turn initiators and the unanswered
+  walk ask `isSignalSourceThatOwesNoWork()`.
+- **Added: `@mgamadeus/ddd-agents/admin/connections-api`**, the connections without their screens: the api
+  (`createAgentConnectionsApi`), the wire types, the values and pure rules (now in `agent-connection-values.ts`,
+  re-exported by `agent-connection-format.ts`) and the OAuth return helpers. It loads only
+  `@mgamadeus/ddd-admin-ui/logic/pure` and loads in Node.
+- **Not yet: pictures in an owner message reach the model only through a tool result** (`viewImages`); handing them
+  to the model with the message itself is planned for a later minor.
+
 ## 0.21.0
 
 - **Breaking: a release or share that names nothing releases nothing.** `releaseToAgentSpace()` (`POST

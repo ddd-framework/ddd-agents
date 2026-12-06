@@ -72,6 +72,13 @@ the host mounted the trait under (`apiPrefix`, no trailing slash); a screen take
 The admin entry alone loads the optional peers `@mgamadeus/ddd-admin-ui` and `@mgamadeus/ddd-web` (the version
 ranges are the peer ranges of the package's `package.json`); texts are keys of the package's `i18n-keys.json`.
 
+`@mgamadeus/ddd-agents/admin/connections-api` holds the connections without their screens: `createAgentConnectionsApi`
+(and its static twin, route table and tag), the wire types, the values and pure rules (`AGENT_CONNECTION_LEVELS`,
+`parseAgentConnectionLevels()`, `canManageAgentConnection()`, `filterAgentConnections()`, …, source
+`agent-connection-values.ts`, re-exported by `agent-connection-format.ts`) and the OAuth return helpers
+(`resolveAgentConnectReturn()`, …). It loads `@mgamadeus/ddd-admin-ui/logic/pure` alone and loads in Node: a host
+with its own connection UI, a worker or a test imports it instead of `./admin`.
+
 ## The control panel and the runtime settings
 
 The statistics, spaces and budgets count one population (`AgentConversationPopulation::ofCurrentEnvironment()`):

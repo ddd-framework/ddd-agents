@@ -139,6 +139,16 @@ build.
 | `BACKGROUND_JOB_ENDED`, `BACKGROUND_JOB_ENDED_WITHOUT_RESUME` | the platform | the one notification of a background job's end (`AIConversationMessage::SIGNAL_SOURCE_BACKGROUND_JOB_ENDED`, `…_WITHOUT_RESUME`): speaker PLATFORM, picked up by a running turn, owes work, invalidates earlier reads, starts no turn; role `RESUMES` / `WITHOUT_RESUME` like the sub-agent run ends (autonomy skill, background-jobs reference) |
 | `BACKGROUND_JOB_ENDED_REPLAY`, `BACKGROUND_JOB_ENDED_WITHOUT_RESUME_REPLAY` | the loop | the replay of a job end that landed while a model call ran (`AIConversationSignalSource::replaySourceFor()`); speaker LOOP, not picked up, role `RESUMES_REPLAY` / `WITHOUT_RESUME_REPLAY` |
 
+## The web side: sources that owe no work (0.21.1)
+
+The client decides from the loaded messages whether the agent still owes an answer (activity, the unanswered walk,
+`isTurnInitiatorMessage()`). It knows the package's sources that owe no work (`SIGNAL_SOURCES_THAT_OWE_NO_WORK` of
+`@mgamadeus/ddd-agents/chat`); a source of a module or the application whose `owesWork()` answers false is named to the
+client as well, or a row of it shows the agent as working forever: in the environment
+(`furtherSignalSourcesThatOweNoWork`, `getFurtherSignalSourcesThatOweNoWork()`) or once at start-up with
+`registerSignalSourcesThatOweNoWork([...])` (a package such as a drive registers its own this way).
+`isSignalSourceThatOwesNoWork(source)` answers for all three. Keep the list equal to the server's `owesWork()`.
+
 ## Traps
 
 - `isPostedByTheClient()` is the only gate between a browser and the turn semantics of a source. Never answer true for

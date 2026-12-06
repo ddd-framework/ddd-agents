@@ -121,6 +121,7 @@ export {
   type ImageGalleryPayload,
 } from "../widgets/ImageGalleryConversationWidget/shared/image-gallery-payload";
 export { AttachedFilesConversationWidget } from "../widgets/AttachedFilesConversationWidget/AttachedFilesConversationWidget";
+export { getAttachedFilesMax } from "../provider/environment";
 export { AttachedFilesStrip, type AttachedFileUpload } from "../widgets/AttachedFilesConversationWidget/AttachedFilesStrip";
 export {
   ATTACHED_FILES_MAX,

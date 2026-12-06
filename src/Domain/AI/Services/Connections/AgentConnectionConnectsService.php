@@ -44,7 +44,7 @@ class AgentConnectionConnectsService
         if ($publicBaseUrl === '') {
             throw new AgentConnectionRefusedException('The public base URL of this installation is not configured.');
         }
-        return $publicBaseUrl . sprintf(static::CALLBACK_PATH, strtolower($provider));
+        return $publicBaseUrl . sprintf(AgentConnectionsConfiguration::current()->getOAuthCallbackPath(static::CALLBACK_PATH), strtolower($provider));
     }
 
     /**
