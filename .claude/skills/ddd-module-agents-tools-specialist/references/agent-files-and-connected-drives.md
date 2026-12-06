@@ -44,7 +44,7 @@ All in `DDD\Domain\AI\Services\Drives`, collected by their tag (autoconfigured);
 
 | Port | Tag | Required | What the tools get from it |
 |---|---|---|---|
-| `AgentDriveStore` | `ai.agent_drive_store` | yes | mounts of a call, `listDriveFiles()`, `findDriveFiles()`, `saveDriveFiles()`, `findFileCards()` |
+| `AgentDriveStore` | `ai.agent_drive_store` | yes | mounts of a call (`findMountsOfCall()`; a place it leaves out for this call, e.g. a connected drive set "Only for me" in a conversation others read, as `AgentDriveMounts::addOmissionNote()`), `listDriveFiles()`, `findDriveFiles()`, `saveDriveFiles()`, `findFileCards()` |
 | `AgentDriveFileFinder` | `ai.agent_drive_file_finder` | for `findFiles` | one page of hits in one mount (`searchesMount()`, `findFiles()`); a store without it is left out of the search and named |
 | `AgentDriveFileContentReader` | (on the store) | for the read tools | `readDriveFileContent()`: the bytes of a released version through the backend, under the call's rights |
 | `AgentDriveSavePrecheck` | `ai.agent_drive_save_precheck` | no | the sources a copy would refuse anyway, before the consent question |
@@ -93,6 +93,12 @@ place (the same as no `in`, with a note), in `listFiles` it lists the mounts; el
 mounts (the own drive named by its title). `findPlaceInQuery()` takes a word naming a mount or the own drive's title as
 `in` (`buildPlaceArgument()`); a query that is only such a name answers no hit with the `listFiles` hint.
 
+Places a store does not mount for the call (0.21.6): `AgentDriveStoresService::findMountsOfCall()` keeps the omission
+notes of every store (each text once, `AgentDriveMounts::$omissionNotes`). They speak to the model, so they go into the
+platform note beside the screened result as `Not mounted here: <note>` (`buildOmissionNoteLines()`): with every
+`listFiles` answer, and with a `findFiles` answer that found nothing. A refused `in` and the other tools do not name an
+omitted place. `listFiles` puts its compute hint there too (`AgentDriveFilesMcpResponseDto::addGuidanceLine()`).
+
 Words and filters: `query` may be empty when `in` or a filter is given; kinds without words list every such file of the
 place (the finder of the ddd-clouddrive package sends the kinds to the service). `*.json` in the query is an extension
 search: the finders of the ddd-clouddrive package split such words off (its DriveNameQuery) and keep
@@ -100,14 +106,18 @@ only files with that ending; a store without that support searches the literal w
 
 The platform's guidance is the platform note, never the result (0.21.0): the injection screening reads only the
 result and removed a whole "nothing found" answer for the instructions in it. `AgentDriveFindAnswer::$guidanceLines`
-(static texts without file names) go to `AgentDriveFindMcpResponseDto::setGuidanceLines()`, and
-`buildPlatformNoteForModel()` (`MCPToolResponsePlatformNoteProvider`) sends them after the result, with "More hits:
-call findFiles again with the continuation of the result" when there is one. The result keeps only the place lines,
-the hits, what was left out and the bare `continuation: <token>` line. A fruitless search's note carries the stop
-rule: search again ONCE with one word (or `listFiles` the folder); if that finds nothing either, the file is not
-there — say so and stop. Many hits of one type in a connected drive carry the batch hint in the result: ONE
-`readDocuments` with their references, never one read each, never the sandbox (`buildBatchReadHint()`; also on
-`listFiles`).
+go to `AgentDriveFindMcpResponseDto::setGuidanceLines()`, and `buildPlatformNoteForModel()`
+(`MCPToolResponsePlatformNoteProvider`) sends them after the result, with "More hits: call findFiles again with the
+continuation of the result" when there is one. Since 0.21.6 the guidance holds the next steps of the file hits
+(`buildNextStepLines()`: "Next, in ONE round: readDocument …", sheets, pictures, "To show them: showFiles …"), the
+compute hints (`buildComputeHint()`: the sandbox for many files of one type, `buildSandboxHint()`, or ONE
+`readDocuments` for a connected drive, `buildBatchReadHint()`), also those of an expanded folder hit, and the end line.
+They name references, folder paths and extensions that the result names too, so the screening of the result covers
+them, and a removed result drops its note. The result keeps the place lines, the hits, the first level of a folder hit
+(`Inside <folder>/: …`), the first page of a single file hit, what was left out and the bare `continuation: <token>`
+line. A fruitless search's note carries the stop rule: search again ONCE with one word (or `listFiles` the folder); if
+that finds nothing either, the file is not there — say so and stop. `listFiles` gives its compute hint beside the
+result too (`AgentDriveFilesMcpResponseDto::addGuidanceLine()`, platform note).
 
 ## Reading documents (readDocument, readDocuments, viewDocumentPages)
 
@@ -284,6 +294,7 @@ Namespaces `DDD\Domain\AI\Entities\Drives`, `…\Entities\Connections` and `DDD\
 |---|---|
 | `AgentDriveFindRequest` | what `findFiles` asks one mount: name words (an external drive also searches content), a folder below which to look, kinds, a change date, a page; one request object for every store's finder |
 | `AgentDriveFindResult` | one mount's answer: hits (paths and references of the call's workspace), the place's identity (drive, connection, account), the store's continuation, the filters it could not apply (named, never dropped) |
+| `AgentDriveMounts` | the mounts of a call (own drive first) and `$omissionNotes`, the places a store does not mount for it (`addOmissionNote()`); `buildStateLines()` is the mount list of `listFiles`, `buildOmissionNoteLines()` the notes for the platform note |
 | `AgentDriveFindAnswer` | the merged answer over the mounts of a call (`AgentDriveFindService`) |
 | `AgentDriveFindPlace` | a query word that names exactly one mounted space: the query without it, and that mount as `in` |
 | `AgentDrivePlaceLines` | the identity lines of the searched places of one call, one per mount path |

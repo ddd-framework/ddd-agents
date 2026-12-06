@@ -32,7 +32,10 @@ interface AgentDriveStore
     /** The store's name in mounts and file references, e.g. `clouddrive` */
     public function getStoreName(): string;
 
-    /** The mounts of the call's agent space: the own drive and the spaces it may read; empty when it has none */
+    /**
+     * The mounts of the call's agent space: the own drive and the spaces it may read; empty when it has none. A place the
+     * call does not mount (and why) goes into {@see AgentDriveMounts::addOmissionNote()}.
+     */
     public function findMountsOfCall(AgentToolCallProvenance $callProvenance): AgentDriveMounts;
 
     /**

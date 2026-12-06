@@ -157,7 +157,7 @@ A file store module (e.g. a cloud drive) implements `DDD\Domain\AI\Services\Driv
 `trashDriveItem`, `createFile`) are `Agent.Connections.Files`; a module that mirrors such a drive registers
 `AgentConnectionDriveItemWrittenListener`. Ports, findFiles, copyFiles, roots and listeners:
 [references/agent-files-and-connected-drives.md](references/agent-files-and-connected-drives.md). The store answers under the caller's rights, hands out facts only (no content URL; at most `AgentDriveFile::$openLink`, the host screen showing the
-file, set through `setOpenLinkIfSafe()`) and copies on the server; a place it does not mount for the call goes into `AgentDriveMounts::addOmissionNote()` (printed as `Not mounted here: …` in the mount list, e.g. a connected drive set "Only for me" in a conversation others read); the tool checks the mount's mode and asks the owner for a `WRITE_WITH_CONSENT` mount. A store may
+file, set through `setOpenLinkIfSafe()`) and copies on the server; a place it does not mount for the call goes into `AgentDriveMounts::addOmissionNote()` (given to the model as `Not mounted here: …` in the platform note of `listFiles` and of a `findFiles` without hits, e.g. a connected drive set "Only for me" in a conversation others read); the tool checks the mount's mode and asks the owner for a `WRITE_WITH_CONSENT` mount. A store may
 add `DDD\Domain\AI\Services\Drives\AgentDriveSavePrecheck` (tag `ai.agent_drive_save_precheck`, same store name): before
 the consent question `copyFiles` asks it for the sources the save would refuse anyway (not readable, kept out by
 the flow rule; `AgentDriveSaveRefusals`) — those are refused lines and never put to the owner, and the consent names

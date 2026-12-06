@@ -311,8 +311,10 @@ registerFilePreviewSource({
 is shown in (the backend's `agentSpaceId`): the chat's agent space, else the active one
 (`AgentsEnvironment.useActiveAgentSpaceKey`); absent when neither is known. The package always passes the object; a
 source written for three arguments keeps working. Without a source a tile says the files are not connected. A widget
-of the host reads a picture with `useFilePictureUrl(reference, variant, { agentSpaceKey? })` and the conversation's
-agent space with `useFilePreviewAgentSpaceKey()` (both `/widgets`).
+of the host reads a picture with `useFilePictureUrl(reference, variant, { agentSpaceKey? })` (options
+`FilePictureUrlOptions`: a positive `agentSpaceKey` replaces the conversation's) and the conversation's agent space with
+`useFilePreviewAgentSpaceKey()` (all `/widgets`). A source whose route needs the agent space rejects when
+`context.agentSpaceKey` is absent (the tile shows the read as failed) instead of building a URL without it.
 
 ## Canvas kinds
 

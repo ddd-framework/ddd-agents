@@ -133,7 +133,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $agentDriveFilesMcpResponseDto->files = $agentDriveListing->agentDriveFiles ?? new AgentDriveFiles();
         $agentDriveFilesMcpResponseDto->nextCursor = $agentDriveListing->nextCursor;
         $agentDriveFilesMcpResponseDto->totalCount = $agentDriveListing->totalCount;
-        $agentDriveFilesMcpResponseDto->note = $this->buildComputeHint($agentDriveFilesMcpResponseDto->files, $agentDriveStoresService);
+        $agentDriveFilesMcpResponseDto->addGuidanceLine($this->buildComputeHint($agentDriveFilesMcpResponseDto->files, $agentDriveStoresService));
         return $agentDriveFilesMcpResponseDto;
     }
 
@@ -334,7 +334,12 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $agentDriveFindMcpResponseDto->lines = $agentDriveFindAnswer->lines;
         $agentDriveFindMcpResponseDto->continuation = $agentDriveFindAnswer->continuation;
         $agentDriveFindMcpResponseDto->note = $agentDriveFindAnswer->notes !== [] ? implode(' ', $agentDriveFindAnswer->notes) : null;
-        $agentDriveFindMcpResponseDto->setGuidanceLines($agentDriveFindAnswer->guidanceLines);
+        $guidanceLines = $agentDriveFindAnswer->guidanceLines;
+        if ($agentDriveFindAnswer->hits->isEmpty()) {
+            // nothing found: a place this call does not mount may be why (a drive set "Only for me" in a shared conversation)
+            array_push($guidanceLines, ...$agentDriveMounts->buildOmissionNoteLines());
+        }
+        $agentDriveFindMcpResponseDto->setGuidanceLines($guidanceLines);
         return $agentDriveFindMcpResponseDto;
     }
 

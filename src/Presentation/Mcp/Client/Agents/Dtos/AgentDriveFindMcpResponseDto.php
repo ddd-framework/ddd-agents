@@ -16,7 +16,7 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
  */
 class AgentDriveFindMcpResponseDto extends RestResponseDto implements LlmMarkdownRenderable, MCPToolResponsePlatformNoteProvider
 {
-    /** @var string[] The platform's guidance lines for the model (static texts, no file names) */
+    /** @var string[] The platform's guidance lines for the model (next steps with references and paths, hints, places not mounted) */
     protected array $guidanceLines = [];
 
     /** @var string[] The answer, line by line: a place line (`## …`) followed by its hits */

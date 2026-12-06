@@ -116,7 +116,10 @@ to):
   under `on` a flagged result is replaced by `ToolCall::RESULT_REMOVED_FOR_SECURITY` (`removed`); under `shadow` it is
   `flagged`; otherwise `clean`, or `failed` when a chunk stayed unanswered. A flagged result's screened text is logged
   at DEBUG (`[AgentToolResultScreening] flagged text`: sha256, length, probability, the first
-  `FLAGGED_TEXT_TRACE_CHARACTERS` characters), so a false positive can be read afterwards.
+  `FLAGGED_TEXT_TRACE_CHARACTERS` characters), so a false positive can be read afterwards. It is logged in every site
+  mode and without `AGENT_TRACE`, through the application's logger: that head is third-party text (a mail, a file, a
+  page) and may hold personal data or the injection itself, so a host that ships DEBUG logs keeps their retention and
+  access as for conversation content, or raises the channel's level above DEBUG.
 - **In the turn:** the turn never waits. When a candidate response comes back,
   `discardCandidateWrittenOnRemovedToolResult()` reads which pending results were removed meanwhile; if one was, the
   candidate is discarded, a signal tells the model why, and the step runs again — at most once per owner turn and only

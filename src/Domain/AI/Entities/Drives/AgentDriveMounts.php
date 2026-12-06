@@ -18,7 +18,8 @@ class AgentDriveMounts extends ObjectSet
 {
     /**
      * @var string[] Places the call does NOT mount and why, for the model to tell the owner (a connected drive set "Only
-     *     for me" in a conversation others read); a store adds them, {@see buildStateLines()} prints them
+     *     for me" in a conversation others read); a store adds them, {@see buildOmissionNoteLines()} gives them to the platform note of the drive
+     *     tools (beside the screened result: they speak to the model)
      */
     public array $omissionNotes = [];
 
@@ -61,9 +62,12 @@ class AgentDriveMounts extends ObjectSet
         foreach ($this->getElements() as $agentDriveMount) {
             $stateLines[] = $agentDriveMount->buildStateLine();
         }
-        foreach ($this->omissionNotes as $omissionNote) {
-            $stateLines[] = 'Not mounted here: ' . $omissionNote;
-        }
         return implode("\n", $stateLines);
+    }
+
+    /** @return string[] One `Not mounted here: …` line per omission note */
+    public function buildOmissionNoteLines(): array
+    {
+        return array_map(static fn (string $omissionNote): string => 'Not mounted here: ' . $omissionNote, $this->omissionNotes);
     }
 }

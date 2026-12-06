@@ -7,7 +7,7 @@
 - **Added (web):** `./widgets` exports `parseDriveDateTimeMs` (milliseconds of an offsetless UTC `Y-m-d H:i:s` or ISO date-time, `null` otherwise).
 - **Added (web):** `FilePreviewSource.readPictureUrl` receives a fourth argument `context: FilePreviewReadContext` with `agentSpaceKey`, the conversation's agent space (the chat's, else the active one; absent when none); sources written for three arguments keep working. New: `FilePreviewReadContext` (root and `./widgets`), `useFilePreviewAgentSpaceKey`, `useFilePictureUrl(reference, variant, { agentSpaceKey? })`.
 - **Added:** `app:agent:connections:seed-fake --status=EXPIRED|PAUSED|ERROR` (default `CONNECTED`): the status is set last, after levels, release and drive roots, so an eval case of an expired or paused connection needs no hand-set row.
-- **Added:** `AgentDriveMounts::$omissionNotes` / `addOmissionNote()`: a drive store names a place the call does not mount and why; `AgentDriveStoresService::findMountsOfCall()` keeps the notes of every store, and the mount list of the drive tools prints them as `Not mounted here: …` (also when nothing is mounted).
+- **Added:** `AgentDriveMounts::$omissionNotes` / `addOmissionNote()`: a drive store names a place the call does not mount and why; `AgentDriveStoresService::findMountsOfCall()` keeps the notes of every store, and `listFiles` (and a `findFiles` that found nothing) gives them to the model as `Not mounted here: …` in the platform note beside the result. `listFiles` puts its compute hint there too (`AgentDriveFilesMcpResponseDto::addGuidanceLine()`), so neither is read by the injection screening.
 
 ## 0.21.5
 

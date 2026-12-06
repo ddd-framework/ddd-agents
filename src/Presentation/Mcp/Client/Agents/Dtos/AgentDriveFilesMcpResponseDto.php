@@ -6,13 +6,21 @@ namespace DDD\Presentation\Mcp\Client\Agents\Dtos;
 
 use DDD\Domain\AI\Entities\Drives\AgentDriveFiles;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMounts;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolResponsePlatformNoteProvider;
 use DDD\Domain\Base\Entities\LlmMarkdownRenderable;
 use DDD\Presentation\Base\Dtos\RestResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
-/** The answer of the drive tools: the files (one line each), the mounts when listed, the next page and a note. */
-class AgentDriveFilesMcpResponseDto extends RestResponseDto implements LlmMarkdownRenderable
+/**
+ * The answer of the drive tools: the files (one line each), the mounts when listed, the next page and a note. The
+ * platform's own guidance (a compute hint, the places not mounted) goes beside the result ({@see buildPlatformNoteForModel()}):
+ * inside it the injection screening reads it as an instruction to an assistant.
+ */
+class AgentDriveFilesMcpResponseDto extends RestResponseDto implements LlmMarkdownRenderable, MCPToolResponsePlatformNoteProvider
 {
+    /** @var string[] The platform's guidance for the model, beside the result */
+    protected array $guidanceLines = [];
+
     /** @var string|null The listed folder's workspace path */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?string $path = null;
@@ -48,7 +56,7 @@ class AgentDriveFilesMcpResponseDto extends RestResponseDto implements LlmMarkdo
             $markdownLines[] = $this->note;
         }
         if ($this->mounts !== null) {
-            $markdownLines[] = $this->mounts->count() > 0 || $this->mounts->omissionNotes !== [] ? $this->mounts->buildStateLines() : '(no drive mounted)';
+            $markdownLines[] = $this->mounts->count() > 0 ? $this->mounts->buildStateLines() : '(no drive mounted)';
         }
         if ($this->files !== null) {
             if ($this->path !== null) {
@@ -65,4 +73,21 @@ class AgentDriveFilesMcpResponseDto extends RestResponseDto implements LlmMarkdo
         }
         return implode("\n", $markdownLines);
     }
+
+    public function addGuidanceLine(?string $guidanceLine): void
+    {
+        if ($guidanceLine !== null && trim($guidanceLine) !== '') {
+            $this->guidanceLines[] = $guidanceLine;
+        }
+    }
+
+    public function buildPlatformNoteForModel(): ?string
+    {
+        $noteLines = $this->guidanceLines;
+        if ($this->mounts !== null) {
+            array_push($noteLines, ...$this->mounts->buildOmissionNoteLines());
+        }
+        return $noteLines !== [] ? implode("\n", $noteLines) : null;
+    }
+
 }
