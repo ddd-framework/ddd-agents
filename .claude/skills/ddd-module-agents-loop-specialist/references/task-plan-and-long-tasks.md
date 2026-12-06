@@ -221,7 +221,12 @@ usage-stamped rows.
 A worker invocation runs at most `AIConversationTurnBudget::MAX_STEPS` steps, then yields: a `TURN_CONTINUATION`
 signal, the handover marker, a re-fire. The next invocation re-claims, reloads the cover and the tail and continues
 the same turn. Sync paths run the remainder inline. One step before the budget, the last call runs without tools (the
-budget closing step); its text becomes the owner's message with a pause footer when work remains.
+budget closing step); its text becomes the owner's message with a pause footer when work remains
+(`AIConversation::closingTextNeedsPauseFooter()`). A stop without a closing text delivers the template report
+(`AgentRunReport::toChatMessageText()`): "I paused here", the progress and "reply continue" while the plan owes items or
+there is no plan; when the plan owes nothing (`AgentRunReport::endsWithoutOwedWork()`: every item done, or the rest
+blocked or not applicable) it is the closing message (`toClosingMessageText()`): "The task is done" (or "done as far as
+I could take it"), the done count and every blocked item with its reason, no stop reason and no "continue".
 
 ## 9. The checked stop and the brakes
 

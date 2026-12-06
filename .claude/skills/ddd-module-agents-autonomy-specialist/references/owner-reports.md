@@ -82,8 +82,10 @@ text of the strand the last end opened.
 An abnormal stop delivers a report built **without a model call** (a model call at a budget stop would fail again):
 `AgentRunTerminalReport` (`forLoopStopWithSavedWrites()`, `forOwnerFacingStopSentence()`, `forStallGiveUp()`) and
 `AgentRunReport::composeFromConversation()`: the stop reason (`AgentRunReport` `STOP_REASON_*`), the done, open and
-blocked items of the task plan, "will be retried" where it applies. The lines are translation keys; the words for the
-billed entity come from `agentApplicationWording.php`.
+blocked items of the task plan, "will be retried" where it applies, and "reply continue". A plan that owes no item
+any more (all done, the rest blocked or not applicable: `AgentRunReport::endsWithoutOwedWork()`) gets the closing
+message instead (`toClosingMessageText()`): no stop reason, no "continue", the done count and the blocked items. The
+lines are translation keys; the words for the billed entity come from `agentApplicationWording.php`.
 
 **Translation.** Every text the module writes for the owner outside the model's answer (the template report, the stop
 reason, the plan-less stall reply, schedule notices and schedule refusals) goes through

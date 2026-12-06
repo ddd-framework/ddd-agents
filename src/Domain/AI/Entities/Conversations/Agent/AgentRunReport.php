@@ -86,6 +86,16 @@ class AgentRunReport extends ValueObject
      */
     public array $notApplicableItemLines = [];
 
+    /** @var bool Whether the conversation has a task plan — without one, whether work remains is unknown. */
+    public bool $hasTaskPlan = false;
+
+    /**
+     * @var bool Whether the plan still has items the agent owes ({@see TaskPlanItems::hasOwedOpenItems()}). A plan
+     *      without them (all done, or the rest blocked or not applicable) gets the closing message
+     *      ({@see toChatMessageText()}): "reply continue" there asked the owner to resume work that was over.
+     */
+    public bool $hasOwedOpenItems = false;
+
     /** @var string|null The last persisted summary OUTCOME — enrichment only, never freshly generated. */
     public ?string $summaryOutcome = null;
 
@@ -119,6 +129,8 @@ class AgentRunReport extends ValueObject
 
         $taskPlan = $conversation->getTaskPlan();
         if ($taskPlan?->items !== null) {
+            $agentRunReport->hasTaskPlan = true;
+            $agentRunReport->hasOwedOpenItems = $taskPlan->items->hasOwedOpenItems();
             $agentRunReport->collectItemPaths($taskPlan->items);
         }
         return $agentRunReport;
@@ -225,6 +237,9 @@ class AgentRunReport extends ValueObject
      */
     public function toChatMessageText(): string
     {
+        if ($this->endsWithoutOwedWork()) {
+            return $this->toClosingMessageText();
+        }
         $reportLines = [
             $this->translate('I paused here: %reason%', ['reason' => $this->translate($this->stopReason)]),
         ];
@@ -287,6 +302,57 @@ class AgentRunReport extends ValueObject
         }
         $reportLines[] = '';
         $reportLines[] = $this->translate('Just reply "continue" and I will pick up exactly where I stopped.');
+        return implode("\n", $reportLines);
+    }
+
+    /**
+     * Whether the run stopped after its work: a task plan without owed open items (every item done, or the rest
+     * blocked or not applicable). Without a plan whether work remains is unknown, so the pause report stays.
+     */
+    public function endsWithoutOwedWork(): bool
+    {
+        return $this->hasTaskPlan && !$this->hasOwedOpenItems;
+    }
+
+    /**
+     * The terminal message of a run that stopped (step budget, cost budget, …) after its plan had no owed item left:
+     * no "I paused here", no stop reason and no "reply continue" — there is nothing to continue. It names what was
+     * saved, the done count and every blocked item with its reason and call to action, which is what the owner
+     * acts on.
+     */
+    public function toClosingMessageText(): string
+    {
+        $reportLines = [
+            $this->blockedItemLines === []
+                ? $this->translate('The task is done.')
+                : $this->translate('The task is done as far as I could take it.'),
+        ];
+        if ($this->savedTitles !== []) {
+            $reportLines[] = '';
+            $reportLines[] = $this->translate('Saved in this stretch:') . ' ' . implode(', ', array_map(fn (string $savedTitle): string => $this->translate($savedTitle), $this->savedTitles)) . '.';
+        }
+        $doneCount = count($this->doneItemPaths);
+        $totalCount = $doneCount + count($this->openItemPaths) + count($this->blockedItemLines) + count($this->notApplicableItemLines);
+        if ($totalCount > 0) {
+            $reportLines[] = '';
+            $reportLines[] = $this->translatePlural(
+                'Done: %done% of %total% step.',
+                'Done: %done% of %total% steps.',
+                $totalCount,
+                ['done' => (string)$doneCount, 'total' => (string)$totalCount]
+            );
+        }
+        if ($this->blockedItemLines !== []) {
+            $reportLines[] = '';
+            $reportLines[] = $this->translate('Blocked: %items%.', ['items' => implode(' | ', $this->blockedItemLines)]);
+        }
+        if ($this->notApplicableItemLines !== []) {
+            $reportLines[] = '';
+            $reportLines[] = $this->translate(
+                AgentApplicationWording::current()->runReportNotApplicableItemsSentence,
+                ['items' => implode(' | ', $this->notApplicableItemLines)]
+            );
+        }
         return implode("\n", $reportLines);
     }
 
