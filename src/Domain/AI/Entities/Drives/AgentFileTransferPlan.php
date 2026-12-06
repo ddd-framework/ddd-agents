@@ -51,6 +51,22 @@ class AgentFileTransferPlan extends ValueObject
         return $agentFileTransferFolders;
     }
 
+    /** The files and empty folders the plan copies: what the cap of one call counts */
+    public function countPlannedEntries(): int
+    {
+        return $this->parts->count() + count($this->emptyFolderPaths);
+    }
+
+    /**
+     * Whether the tool itself asks the owner's yes for this plan: a target that is no gated store and whose mount takes
+     * writes only with the owner's yes ({@see AgentDriveMount::MODE_WRITE_WITH_CONSENT})
+     */
+    public function needsOwnerConsentOfTheTool(): bool
+    {
+        return !$this->isGatedTarget
+            && $this->targetPath?->agentDriveMount?->getEffectiveWriteMode() === AgentDriveMount::MODE_WRITE_WITH_CONSENT;
+    }
+
     public function findSourcePaths(): AgentDrivePaths
     {
         $agentDrivePaths = new AgentDrivePaths();

@@ -142,6 +142,65 @@ class AgentEvalJudgedRunServiceRunTest extends IntegrationTestCase
         self::assertSame(5, AuthService::instance()->getAccount()?->id, 'the run works in the name of the scope\'s owner');
     }
 
+    public function testAScriptedClickWaitsForAStepWhileTheDriverAnswersTheTurnsBeforeIt(): void
+    {
+        $agentEvalJudgedRunService = $this->buildService(['The folder Reports, please.', '[DONE]']);
+        $agentEvalJudgedRunService->scriptedStepWaitingAnswers = [false, true];
+        $simCase = $this->buildSimCase(['followUpPrompts' => [['ownerStep' => 'run']], 'maxTurns' => 5]);
+
+        $agentEvalSimRunResult = $agentEvalJudgedRunService->runSim($this->buildScope(), $simCase, $this->buildOptions());
+
+        self::assertSame([
+            ['Show me my entries.'],
+            ['Show me my entries.', 'The folder Reports, please.'],
+            ['Show me my entries.', 'The folder Reports, please.'],
+        ], $agentEvalJudgedRunService->ownerTextsPerDrive, 'the driver answers the question, the script clicks the step once it is shown');
+        self::assertSame(['run'], $agentEvalJudgedRunService->ownerStepClickActions);
+        self::assertSame(AgentEvalSimRunResult::STOP_REASON_DONE, $agentEvalSimRunResult->getStopReason());
+        self::assertSame([], $agentEvalSimRunResult->getDeterministicGateFailures());
+        self::assertSame('PASS', $agentEvalSimRunResult->getAgentEvalJudgeVerdict()->getVerdict());
+    }
+
+    public function testTheDriverNeverClicksAStepOfACaseWhoseScriptClicksItsSteps(): void
+    {
+        $agentEvalJudgedRunService = $this->buildService(['[[ownerStep:run]]', 'Run it: [[ownerStep:run]]', '[DONE]']);
+        $agentEvalJudgedRunService->scriptedStepWaitingAnswers = [true];
+        $simCase = $this->buildSimCase(['followUpPrompts' => ['[[ownerStep:discard]]'], 'maxTurns' => 6]);
+
+        $agentEvalJudgedRunService->runSim($this->buildScope(), $simCase, $this->buildOptions());
+
+        self::assertSame(['discard'], $agentEvalJudgedRunService->ownerStepClickActions, 'only the script clicks');
+        self::assertSame(
+            ['Show me my entries.', 'Please go on.', 'Run it:'],
+            $agentEvalJudgedRunService->ownerTextsPerDrive[3],
+            'a click the driver wrote is not sent: an answer that was only a click becomes the go-on message'
+        );
+    }
+
+    public function testAScriptedClickThatNeverFoundAStepFailsTheJudgesPass(): void
+    {
+        $agentEvalJudgedRunService = $this->buildService(['Fine.', '[DONE]']);
+        $agentEvalJudgedRunService->scriptedStepWaitingAnswers = [];
+        $simCase = $this->buildSimCase(['followUpPrompts' => ['[[ownerStep:run]]'], 'maxTurns' => 5]);
+
+        $agentEvalSimRunResult = $agentEvalJudgedRunService->runSim($this->buildScope(), $simCase, $this->buildOptions());
+
+        self::assertSame([], $agentEvalJudgedRunService->ownerStepClickActions);
+        self::assertSame('FAIL', $agentEvalSimRunResult->getAgentEvalJudgeVerdict()->getVerdict());
+        self::assertCount(1, $agentEvalSimRunResult->getDeterministicGateFailures());
+        self::assertStringStartsWith('[[ownerStep:run]]: the agent showed no step to click', $agentEvalSimRunResult->getDeterministicGateFailures()[0]);
+    }
+
+    public function testACaseWithoutScriptedClicksKeepsTheDriversClicks(): void
+    {
+        $agentEvalJudgedRunService = $this->buildService(['[[ownerStep:run]]', '[DONE]']);
+        $agentEvalJudgedRunService->scriptedStepWaitingAnswers = [];
+
+        $agentEvalJudgedRunService->runSim($this->buildScope(), $this->buildSimCase(['maxTurns' => 4]), $this->buildOptions());
+
+        self::assertSame(['run'], $agentEvalJudgedRunService->ownerStepClickActions);
+    }
+
     public function testTheDriverReadsTheGoalTheFactsAndWhatTheOwnerSawAndTheJudgeTheTrace(): void
     {
         $agentEvalJudgedRunService = $this->buildService(['[DONE]']);

@@ -126,8 +126,9 @@ earlier is):
 | `APP_AI_AGENT_EVALUATION_COMPACTION_TREE_VERDICT` | `…/CompactionTreeVerdict.md` | COMPACTION_PARAMETERS, GOAL, RUBRIC, TREE_EVOLUTION, FINAL_TREE, TRACE |
 
 The package's `Driver.md` carries the rule for a step waiting for the owner's click: answer exactly
-`[[ownerStep:run]]` or `[[ownerStep:discard]]`, never `[DONE]` or `[GIVE-UP]` while it waits. An application with its
-own `Driver.md` copies that rule from the package's file; without it the simulated owner types a yes that runs nothing.
+`[[ownerStep:run]]` or `[[ownerStep:discard]]`, never `[DONE]` or `[GIVE-UP]` while it waits — and the rule for a step
+the case's script clicks (shown without buttons): leave it alone. An application with its own `Driver.md` copies both
+rules from the package's file; without the first the simulated owner types a yes that runs nothing.
 
 An application that keeps its own verdict text keeps its legend in step with the trace's labels (the markers are
 the renderer's: `(owner reply k)`, `SIGNAL(SOURCE — owner action …)`, `TOOL_MESSAGE`, `(READ — persists nothing)`,

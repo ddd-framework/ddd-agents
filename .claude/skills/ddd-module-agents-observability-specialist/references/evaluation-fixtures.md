@@ -162,7 +162,8 @@ Order in a case with a `restore` block: preparation and capture, the agent's run
 then `cleanup`, then `restore.writeTool`, the `after` steps and the removals
 (`AgentEvalRunOptions::$stateAfterRunCheckInsideRestore`, run by `AgentEvalRunnerService::evaluateStateAfterRunInsideRestore()`).
 The read sees what the agent wrote, never the restored value. A case without `restore` is checked after its run. The
-judged flavor runs the cleanup half only, in the same place.
+judged flavor runs the whole check too, in the same place: its failures stand in the judged row's `failures` (after
+the performance budget's) and fail the row whatever the judge said (`AgentEvalCaseRow::buildForJudgedRun()`).
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -200,6 +201,17 @@ The case's `expect` gates hold for the judged flavor too: after the judge, `skil
 `forbiddenTools` are checked on the whole tree; a missed gate turns the judge's PASS into FAIL and is listed under the
 verdict's `deterministicGateFailures`. The assertions about one turn's shape (`emitsWidget`, `finalAnswerNotContains`,
 `emitsProgressText`, `taskPlan`, `signalSources`, `toolCallCountMax`/`Min`) are not gates of a judged run.
+
+**Scripted owner steps in the judged flavor.** A case whose `followUpPrompts` click a shown step
+(`AgentEvalSimCase::scriptsOwnerStepClicks()`) leaves every step to the script: the driver never answers or clicks one.
+Its transcript shows an open step without buttons (`AgentEvalJudgedRunService::TRANSCRIPT_OWNER_STEP_OPEN_LEFT_TO_SCRIPT`,
+the package's `Driver.md` tells it to leave such a step alone), and a click the driver writes anyway is taken out of its
+answer (an answer that was only a click becomes the go-on message). A scripted click is sent once a step waits for its
+click (`isScriptedFollowUpDueNow()`, `isOwnerStepWaitingForClick()`: a shown step whose stored row is open; a transient
+conversation sends it at once and fails as in the deterministic run); until then the driver answers the agent's turns.
+A scripted typed message is sent in its turn as before. A scripted click left when the run ends (no step was ever shown
+for it) is recorded as a click that clicked nothing and fails the case through the deterministic gates. A case without
+scripted clicks keeps the driver's own clicks (`[[ownerStep:run]]` / `[[ownerStep:discard]]`).
 
 The driver ends a run with `[DONE]` or `[GIVE-UP]`. A judged case that writes needs `access: write` in a suite, or every
 write tool is refused. The judge and the driver run `AI.evalSuite.judgeModelName` / `driverModelName` unless the run

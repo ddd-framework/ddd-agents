@@ -107,6 +107,16 @@ class AgentEvalCaseRowFactoriesTest extends UnitTestCase
         );
         self::assertFalse($overBudgetRow->isPassed(), 'a pass verdict over its budget fails');
 
+        $missedStateRow = AgentEvalCaseRow::buildForJudgedRun(
+            AgentEvalCaseRowHeader::forCase('Catalog.Items', 'catalog.list', 'listItems'),
+            AgentEvalSimRunResult::forRun($verdict, AgentEvalSimRunResult::STOP_REASON_DONE, 2, $conversation),
+            $measurement,
+            ['model calls 9 > 5'],
+            ['status: expected "ARCHIVED", got "ACTIVE"']
+        );
+        self::assertFalse($missedStateRow->isPassed(), 'a pass verdict whose state check missed a field fails');
+        self::assertSame(['model calls 9 > 5', 'status: expected "ARCHIVED", got "ACTIVE"'], $missedStateRow->getValue('failures'));
+
         $errorVerdict = AgentEvalJudgeVerdict::fromArray(['verdict' => 'FAIL', 'reasons' => 'cut off']);
         $errorVerdict->markAsEvaluationError('cut off twice');
         $errorRow = AgentEvalCaseRow::buildForJudgedRun(

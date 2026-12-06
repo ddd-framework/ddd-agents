@@ -28,6 +28,7 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalOwnerStepClick;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunCounts;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunOptions;
 use DDD\Domain\AI\Entities\Evals\AgentEvalScope;
+use DDD\Domain\AI\Entities\Evals\AgentEvalShownOwnerSteps;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSimCase;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSimRunResult;
 use DDD\Domain\AI\Entities\Models\AIModel;
@@ -116,6 +117,15 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
      */
     public const string TRANSCRIPT_OWNER_STEP_OPEN = '[STEP WAITING FOR YOUR CLICK: %s — %s. Buttons: Run (answer exactly %s) · Discard (answer exactly %s). Typing "yes" does not run it.]';
 
+    /**
+     * @var string A step waiting for a click in the driver's transcript of a case whose script clicks its steps; `%s` =
+     * what it does, `%s` = what follows. No button and no answer that clicks it: the script decides the step.
+     */
+    public const string TRANSCRIPT_OWNER_STEP_OPEN_LEFT_TO_SCRIPT = '[STEP WAITING FOR A CLICK: %s — %s. This step is clicked by the test script, not by you: do not click it, do not confirm or refuse it in your message, and do not ask about it; go on with your goal otherwise.]';
+
+    /** @var string The short form of a click inside a driver's answer, which a case whose script clicks its steps never sends */
+    public const string OWNER_STEP_CLICK_IN_TEXT_PATTERN = '/\[\[ownerStep:[A-Za-z]*\]\]/';
+
     /** @var string A step the owner answered already in the driver's transcript; `%s` = what it does, `%s` = its status */
     public const string TRANSCRIPT_OWNER_STEP_ANSWERED = '[Step: %s — %s]';
 
@@ -148,6 +158,12 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
      * null outside a judged run
      */
     protected ?AgentEvalHarnessCosts $harnessCostsOfCurrentRun = null;
+
+    /**
+     * @var bool Whether the case driven now scripts the clicks of its steps ({@see AgentEvalSimCase::scriptsOwnerStepClicks()}):
+     * the driver's transcript then shows an open step without its buttons and a click the driver writes is not sent
+     */
+    protected bool $ownerStepsLeftToScript = false;
 
     /**
      * The model that returns the verdict when the options name none: the configured `AI.evalSuite.judgeModelName`,
@@ -341,32 +357,41 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
         $this->startOwnerStepClicksOfCase();
         $scriptedFollowUpPrompts = $agentEvalSimCase->getFollowUpPrompts();
         $scriptedFollowUpIdleMinutes = $agentEvalSimCase->getFollowUpIdleMinutes();
+        $this->ownerStepsLeftToScript = $agentEvalSimCase->scriptsOwnerStepClicks();
         $ownerMessageText = $agentEvalSimCase->getOpeningPrompt();
         $idleMinutesBeforeTurn = 0;
         $stopReason = AgentEvalSimRunResult::STOP_REASON_MAX_TURNS;
-        for ($turn = 1; $turn <= $maxTurns; $turn++) {
-            $this->driveOwnerTurn($conversation, $agentEvalScope, $agentEvalJudgedRunOptions, $ownerMessageText, $turn, $idleMinutesBeforeTurn, $purposeName);
-            $idleMinutesBeforeTurn = 0;
-            // a purpose that closed its conversation on the settled turn ends the case: no later owner message is answered
-            $closedStopReason = $this->stopReasonWhenConversationIsClosed($conversation);
-            if ($closedStopReason !== null) {
-                $stopReason = $closedStopReason;
-                break;
+        try {
+            for ($turn = 1; $turn <= $maxTurns; $turn++) {
+                $this->driveOwnerTurn($conversation, $agentEvalScope, $agentEvalJudgedRunOptions, $ownerMessageText, $turn, $idleMinutesBeforeTurn, $purposeName);
+                $idleMinutesBeforeTurn = 0;
+                // a purpose that closed its conversation on the settled turn ends the case: no later owner message is answered
+                $closedStopReason = $this->stopReasonWhenConversationIsClosed($conversation);
+                if ($closedStopReason !== null) {
+                    $stopReason = $closedStopReason;
+                    break;
+                }
+                // the case's scripted owner words come first; a scripted click waits for a step to click (the driver
+                // answers the turns before it); the driver takes over once the script is used up
+                if ($scriptedFollowUpPrompts !== [] && $this->isScriptedFollowUpDueNow($conversation, $scriptedFollowUpPrompts[0])) {
+                    $ownerMessageText = (string)array_shift($scriptedFollowUpPrompts);
+                    $idleMinutesBeforeTurn = (int)(array_shift($scriptedFollowUpIdleMinutes) ?? 0);
+                    continue;
+                }
+                $driverReply = $this->askDriverForNextOwnerMessage($conversation, $agentEvalScope, $agentEvalSimCase, $agentEvalJudgedRunOptions);
+                $driverStopReason = $this->findStopReasonOfDriverReply($driverReply);
+                if ($driverStopReason !== null) {
+                    $stopReason = $driverStopReason;
+                    break;
+                }
+                $driverReply = $this->removeOwnerStepClicksLeftToScript($driverReply);
+                $ownerMessageText = $driverReply !== '' ? $driverReply : $this->getEmptyDriverReplyText();
             }
-            // the case's scripted owner words come first; the driver takes over once they are used up
-            if ($scriptedFollowUpPrompts !== []) {
-                $ownerMessageText = (string)array_shift($scriptedFollowUpPrompts);
-                $idleMinutesBeforeTurn = (int)(array_shift($scriptedFollowUpIdleMinutes) ?? 0);
-                continue;
-            }
-            $driverReply = $this->askDriverForNextOwnerMessage($conversation, $agentEvalScope, $agentEvalSimCase, $agentEvalJudgedRunOptions);
-            $driverStopReason = $this->findStopReasonOfDriverReply($driverReply);
-            if ($driverStopReason !== null) {
-                $stopReason = $driverStopReason;
-                break;
-            }
-            $ownerMessageText = $driverReply !== '' ? $driverReply : $this->getEmptyDriverReplyText();
+        } finally {
+            $this->ownerStepsLeftToScript = false;
         }
+        // a scripted click that never found a step to click fails the case like one that clicked nothing
+        $this->recordScriptedOwnerStepClicksNeverSent($conversation, $scriptedFollowUpPrompts);
         $conversation = $this->reloadIfPersisted($conversation)->getConversation();
         $agentEvalJudgeVerdict = $this->judgeVerdict(
             $agentEvalScope,
@@ -375,6 +400,92 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
         );
         $agentEvalSimRunResult = AgentEvalSimRunResult::forRun($agentEvalJudgeVerdict, $stopReason, min($turn, $maxTurns), $conversation);
         return $this->applyDeterministicGatesToRunResult($agentEvalSimRunResult, $agentEvalScope, $agentEvalSimCase);
+    }
+
+    /**
+     * Whether the next scripted follow-up is sent now: a typed message always; a click on a shown step only while a
+     * step waits for its click ({@see isOwnerStepWaitingForClick()}) — before that the driver answers the agent's
+     * turns, so the script's click lands on the step it was written for, never on nothing.
+     *
+     * @param AIConversation $conversation
+     * @param string $scriptedFollowUpPrompt the next entry of the script
+     * @return bool
+     */
+    protected function isScriptedFollowUpDueNow(AIConversation $conversation, string $scriptedFollowUpPrompt): bool
+    {
+        if (!AgentEvalFollowUp::fromFollowUpPrompt($scriptedFollowUpPrompt)->isOwnerStepClick()) {
+            return true;
+        }
+        return $this->isOwnerStepWaitingForClick($conversation);
+    }
+
+    /**
+     * Whether a step shown in the conversation waits for the owner's click (its stored row is still open). A
+     * conversation that is not stored stores no step: its scripted click is sent and fails with its reason, as in the
+     * deterministic run.
+     *
+     * @param AIConversation $conversation
+     * @return bool
+     */
+    protected function isOwnerStepWaitingForClick(AIConversation $conversation): bool
+    {
+        if (!isset($conversation->id)) {
+            return true;
+        }
+        $messagesShownToTheOwner = $this->findMessagesShownToTheOwner($conversation);
+        if (!$messagesShownToTheOwner instanceof AIConversationMessages) {
+            return false;
+        }
+        $agentStepConfirmationsService = $this->getAgentStepConfirmationsService();
+        foreach (AgentEvalShownOwnerSteps::fromMessagesNewestFirst($messagesShownToTheOwner)->getElements() as $shownOwnerStep) {
+            try {
+                if ($agentStepConfirmationsService->findIgnoringRights($shownOwnerStep->stepConfirmationId)?->isOpen() === true) {
+                    return true;
+                }
+            } catch (Throwable) {
+                continue;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A driver's answer in a case whose script clicks its steps, without the clicks it wrote: the simulated owner never
+     * clicks a step there. Unchanged in every other case.
+     *
+     * @param string $driverReply
+     * @return string
+     */
+    protected function removeOwnerStepClicksLeftToScript(string $driverReply): string
+    {
+        if (!$this->ownerStepsLeftToScript) {
+            return $driverReply;
+        }
+        return trim((string)preg_replace(static::OWNER_STEP_CLICK_IN_TEXT_PATTERN, '', $driverReply));
+    }
+
+    /**
+     * Records the scripted clicks left when the run ended as clicks that clicked nothing (no step to click was shown
+     * before the end): they fail the case through its deterministic gates ({@see AgentEvalOwnerStepClick::buildFailure()}).
+     *
+     * @param AIConversation $conversation
+     * @param string[] $remainingScriptedFollowUpPrompts the script's entries that were not sent
+     * @return void
+     */
+    protected function recordScriptedOwnerStepClicksNeverSent(AIConversation $conversation, array $remainingScriptedFollowUpPrompts): void
+    {
+        foreach ($remainingScriptedFollowUpPrompts as $remainingScriptedFollowUpPrompt) {
+            $agentEvalFollowUp = AgentEvalFollowUp::fromFollowUpPrompt($remainingScriptedFollowUpPrompt);
+            if (!$agentEvalFollowUp->isOwnerStepClick()) {
+                continue;
+            }
+            $agentEvalOwnerStepClick = AgentEvalOwnerStepClick::notClicked(
+                (string)$agentEvalFollowUp->ownerStepAction,
+                isset($conversation->id) ? (int)$conversation->id : null,
+                AgentEvalOwnerStepClick::REASON_NO_STEP_SHOWN
+            );
+            $this->getOwnerStepClicksOfCase()->add($agentEvalOwnerStepClick);
+        }
     }
 
     /**
@@ -1323,8 +1434,9 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
 
     /**
      * The text of a step the owner confirms with a click (widget OwnerStepConfirmation) as the simulated owner reads it:
-     * what the step does, its buttons and the exact answers that click them while it is open, else what became of it;
-     * null for every other widget. The application's own text of a widget ({@see buildTextOfHostWidgetShownToOwner()})
+     * what the step does, its buttons and the exact answers that click them while it is open (in a case whose script
+     * clicks its steps: no buttons, the script decides — {@see TRANSCRIPT_OWNER_STEP_OPEN_LEFT_TO_SCRIPT}), else what
+     * became of it; null for every other widget. The application's own text of a widget ({@see buildTextOfHostWidgetShownToOwner()})
      * comes first.
      *
      * @param WidgetBlock $widgetBlock
@@ -1342,11 +1454,17 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
         } catch (Throwable) {
             $agentStepConfirmation = null;
         }
+        if ($agentStepConfirmation === null && $this->ownerStepsLeftToScript) {
+            return sprintf(static::TRANSCRIPT_OWNER_STEP_OPEN_LEFT_TO_SCRIPT, '(the step could not be read)', '');
+        }
         if ($agentStepConfirmation === null) {
             return sprintf(static::TRANSCRIPT_OWNER_STEP_OPEN, '(the step could not be read)', '', AgentEvalFollowUp::forOwnerStepAction(AgentEvalFollowUp::OWNER_STEP_RUN)->toFollowUpPrompt(), AgentEvalFollowUp::forOwnerStepAction(AgentEvalFollowUp::OWNER_STEP_DISCARD)->toFollowUpPrompt());
         }
         if (!$agentStepConfirmation->isOpen()) {
             return sprintf(static::TRANSCRIPT_OWNER_STEP_ANSWERED, (string)($agentStepConfirmation->targetLine ?? ''), $agentStepConfirmation->status);
+        }
+        if ($this->ownerStepsLeftToScript) {
+            return sprintf(static::TRANSCRIPT_OWNER_STEP_OPEN_LEFT_TO_SCRIPT, (string)($agentStepConfirmation->targetLine ?? ''), (string)($agentStepConfirmation->consequenceLine ?? ''));
         }
         return sprintf(
             static::TRANSCRIPT_OWNER_STEP_OPEN,

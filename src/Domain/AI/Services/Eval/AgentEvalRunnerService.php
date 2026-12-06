@@ -914,7 +914,7 @@ class AgentEvalRunnerService extends Service
      *
      * @param AIConversation $conversation the driven conversation
      * @param AgentEvalScope $agentEvalScope
-     * @param AgentEvalStateAfterRunCheck $agentEvalStateAfterRunCheck the case's block (a judged run passes its cleanup only)
+     * @param AgentEvalStateAfterRunCheck $agentEvalStateAfterRunCheck the case's block
      * @param array<int, class-string> $packageClasses the tool packages the executor searches
      * @param AgentEvalRunOptions $agentEvalRunOptions
      * @return string[] failure sentences; empty when the state matches

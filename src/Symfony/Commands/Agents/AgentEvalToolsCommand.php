@@ -597,8 +597,8 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
     }
 
     /**
-     * The state check of the case (`expect.stateAfterRun`), null without one; the judged flavor keeps the cleanup half
-     * only.
+     * The state check of the case (`expect.stateAfterRun`), null without one; `$cleanupOnly` keeps the cleanup half
+     * only (both flavors of the package run the whole check).
      */
     protected function buildStateAfterRunCheckOfCase(AgentEvalToolsCaseRun $agentEvalToolsCaseRun, bool $cleanupOnly): ?AgentEvalStateAfterRunCheck
     {
@@ -626,8 +626,7 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
 
     /**
      * Checks the case's state after the run and cleans up what the agent created ({@see AgentEvalRunnerService::evaluateStateAfterRun()}),
-     * with the harness's packages ({@see AgentEvalRunnerService::getHarnessPackageClasses()}); the judged flavor runs the
-     * cleanup half only. A case with a `restore` block was checked inside its bracket, before the revert write: its
+     * with the harness's packages ({@see AgentEvalRunnerService::getHarnessPackageClasses()}), in both flavors. A case with a `restore` block was checked inside its bracket, before the revert write: its
      * failures are taken from there. No check without `expect.stateAfterRun`.
      *
      * @return string[] the failures of the check
@@ -659,8 +658,9 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
 
     /**
      * The judged run of a case: a simulated owner drives it over several turns and the judge gives the verdict (a case
-     * with a `restore` block inside its restore bracket); the cleanup of its state check; the teardown of what its
-     * conversation left, also after an error.
+     * with a `restore` block inside its restore bracket); its state check after the run (`expect.stateAfterRun`, read,
+     * field checks and cleanup, as in the deterministic flavor — a missed field fails the row whatever the judge said);
+     * the teardown of what its conversation left, also after an error.
      */
     protected function runJudgedCase(AgentEvalToolsRunSettings $runSettings, AgentEvalToolsCaseRun $agentEvalToolsCaseRun, OutputInterface $output): AgentEvalCaseRow
     {
@@ -671,11 +671,12 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             $agentEvalCase = $this->resolveRecordReferencesOfCaseRun($agentEvalToolsCaseRun, $agentEvalScope);
             $agentEvalSimCase = AgentEvalSimCase::fromEvaluatedCase($agentEvalCase, AgentEvalJudgedCaseTexts::forCase($agentEvalCase));
             $agentEvalJudgedRunService = $this->getJudgedRunService();
-            $this->handStateAfterRunCheckToRestoreBracket($agentEvalToolsCaseRun, true);
+            // the state check runs whole in the judged flavor too: its failures fail the row like the budget's
+            $this->handStateAfterRunCheckToRestoreBracket($agentEvalToolsCaseRun, false);
             $agentEvalSimRunResult = $agentEvalCase->getRestore() !== null
                 ? $agentEvalJudgedRunService->runSimWithRestore($agentEvalScope, $agentEvalSimCase, $agentEvalToolsCaseRun->runOptions)
                 : $agentEvalJudgedRunService->runSim($agentEvalScope, $agentEvalSimCase, $agentEvalToolsCaseRun->runOptions);
-            $this->evaluateStateAfterRunOfCase($agentEvalToolsCaseRun, $agentEvalSimRunResult->getConversation(), $agentEvalScope, true);
+            $stateAfterRunFailures = $this->evaluateStateAfterRunOfCase($agentEvalToolsCaseRun, $agentEvalSimRunResult->getConversation(), $agentEvalScope, false);
         } catch (AgentEvalPreconditionNotEstablishedException $preconditionNotEstablished) {
             // a preparation step failed and the agent was not run: neither a pass nor a fail
             $agentEvalNotApplicableReason = AgentEvalNotApplicableReason::buildPreconditionNotEstablishedReason($preconditionNotEstablished->getMessage());
@@ -690,7 +691,8 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             $agentEvalToolsCaseRun->buildRowHeader(),
             $agentEvalSimRunResult,
             $agentEvalCaseRunMeasurement,
-            $this->evaluatePerformanceBudgetOfCase($agentEvalCase, $agentEvalCaseRunMeasurement->runFigures)
+            $this->evaluatePerformanceBudgetOfCase($agentEvalCase, $agentEvalCaseRunMeasurement->runFigures),
+            $stateAfterRunFailures
         );
         if (!$runSettings->jsonOutput) {
             $this->printJudgedCaseLines($runSettings, $agentEvalToolsCaseRun, $agentEvalCaseRow, $agentEvalSimRunResult, $agentEvalCaseRunMeasurement, $output);
@@ -730,6 +732,9 @@ class AgentEvalToolsCommand extends AgentEvalConsoleCommand
             $loadedSkillNames === [] ? '<fg=red>none</>' : implode(',', $loadedSkillNames),
             implode(',', $messagesOfTree->buildToolCallHistory()->getCalledToolNames())
         ));
+        foreach ((array)($agentEvalCaseRow->getValue('failures') ?? []) as $rowFailure) {
+            $output->writeln(sprintf('        <fg=red>✗ %s</>', (string)$rowFailure));
+        }
         foreach ((array)($agentEvalJudgeVerdict->getValue('ungroundedClaims') ?? []) as $ungroundedClaim) {
             $output->writeln(sprintf('        <fg=red>⚠ ungrounded: %s</>', (string)$ungroundedClaim));
         }

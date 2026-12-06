@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Agents\Dtos;
 
+use DDD\Domain\AI\Entities\Drives\AgentDriveCopyTargetResults;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFiles;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMounts;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolResponsePlatformNoteProvider;
@@ -45,6 +46,10 @@ class AgentDriveFilesMcpResponseDto extends RestResponseDto implements LlmMarkdo
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public array $refusedLines = [];
 
+    /** @var AgentDriveCopyTargetResults|null One result per target of a `copyFiles` call with several targets (`copies`) */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?AgentDriveCopyTargetResults $targets = null;
+
     /** @var string|null What happened, for the model */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?string $note = null;
@@ -65,8 +70,13 @@ class AgentDriveFilesMcpResponseDto extends RestResponseDto implements LlmMarkdo
             }
             $markdownLines[] = $this->files->toLlmMarkdown();
         }
-        foreach ($this->refusedLines as $refusedLine) {
-            $markdownLines[] = 'not saved: ' . $refusedLine;
+        if ($this->targets !== null) {
+            // several targets: each with its own files and refused entries
+            $markdownLines[] = $this->targets->toLlmMarkdown();
+        } else {
+            foreach ($this->refusedLines as $refusedLine) {
+                $markdownLines[] = 'not saved: ' . $refusedLine;
+            }
         }
         if ($this->nextCursor !== null) {
             $markdownLines[] = 'more: call again with cursor "' . $this->nextCursor . '"';

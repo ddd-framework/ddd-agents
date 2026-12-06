@@ -40,9 +40,25 @@
             ]
         },
         {
+            "key": "afterwards the people named for each place can open and download the files copied there",
+            "text": "afterwards the people named for each place can open and download the files copied there",
+            "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): consequence line when the agent copies files into several shared drive spaces at once; each place's audience is named in the line above.",
+            "origins": [
+                "OwnerConsentStepTexts"
+            ]
+        },
+        {
             "key": "afterwards the people of that space can open and download the files",
             "text": "afterwards the people of that space can open and download the files",
             "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): consequence line of copying files into a shared drive space whose readers are not described: its people can open and download the files.",
+            "origins": [
+                "OwnerConsentStepTexts"
+            ]
+        },
+        {
+            "key": "copy %fileCount% file(s) into %targetCount% places: %targetList%",
+            "text": "copy %fileCount% file(s) into %targetCount% places: %targetList%",
+            "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): target line when the agent copies files into several shared drive spaces with one confirmation. %targetList% is a list of places (path, space, file count, who sees it) shown as it is; %placeholders% stay.",
             "origins": [
                 "OwnerConsentStepTexts"
             ]

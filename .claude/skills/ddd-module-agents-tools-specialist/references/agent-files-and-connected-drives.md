@@ -178,6 +178,29 @@ count toward the 50): a store that implements `AgentDriveFolderTarget::ensureDri
 the call's own: the tool description tells the model to call `copyFiles` with the whole order and never to ask with
 `askOwner` before it (rule 7 of `Agentic.md`; reference asking-the-owner-a-closed-question).
 
+**Several targets in one call (`copies`).** `AgentDriveFileSaveRequestDto::$copies` (`AgentDriveCopyOrders` of
+`AgentDriveCopyOrder` `{paths, to}`) replaces `paths` + `to` (both at once is a 400; the single form is unchanged and
+answers as before). At most `AgentFileTransfersService::MAXIMUM_COPY_TARGETS` (10) targets; the cap of 50 files and
+empty folders holds over all targets together (above it nothing starts). Each target is planned on its own: a target
+refused while planning (unknown, read-only, no `paths`) is that target's result, the others go on. The targets the tool
+asks a yes for (`AgentFileTransferPlan::needsOwnerConsentOfTheTool()`, after the save precheck) share ONE consent step:
+one such target reads as the single form's step; several read
+`OwnerConsentStepTexts::COPY_FILES_SEVERAL_TARGETS_LINE_MESSAGE` (`copy %fileCount% file(s) into %targetCount% places:
+%targetList%`, each place `path (space): n file(s), seen by <audience>`, the audience `AgentDriveMount::$audienceDescription`
+or "the people of that space"; the list is a value, shown as it is) with
+`COPY_FILES_SEVERAL_TARGETS_CONSEQUENCE_LINE_MESSAGE`; the target key binds every target path with its sorted sources.
+Targets that need no yes of the tool are copied right away, also while the step waits. While the step is decided the
+call's arguments (`AgentToolCallProvenance::$toolArguments`) are the orders of exactly the targets under it, whenever
+other targets of the call run outside it: a stored step (the owner's click) copies only those, never the other targets
+again; a gated target runs with only its own order for the same reason. The answer carries one
+`AgentDriveCopyTargetResult` per target in `AgentDriveFilesMcpResponseDto::$targets` (an `AgentDriveCopyTargetResults`; `COPIED`, `NOTHING_COPIED`,
+`REFUSED`, `WAITING_FOR_OWNER`, `FAILED` — an internal error of one target is reported through the issues log and never
+stops the others), the summary line in `note`. Nothing ran in the call (every target with entries waits for the yes):
+the gate refusal of the single form, its text followed by the other targets' outcome. Something ran: a normal answer
+whose note says which targets wait — for a stored step "NOT DONE YET … do NOT call copyFiles again for these targets"
+(`AgentFilesMCPPackage::buildWaitingTargetsText()`), else the call to make once the owner said yes, with exactly the
+waiting targets.
+
 A gated target (a connected drive, `AgentDriveTransferTarget`) asks its own one yes in the connection gate with
 account, connection, drive and target named; the batch runs as the step `STEP_COPY_BATCH`
 (`AgentConnectionDriveStepsService`, at most `MAXIMUM_COPY_PARTS` 50); the plan's empty folders go as folder parts

@@ -170,6 +170,20 @@ class AgentEvalSimCase extends ValueObject
     }
 
     /**
+     * Whether the scripted follow-ups click a shown step (`[[ownerStep:run]]`, `[[ownerStep:discard]]`): then the
+     * case's script owns the clicks of its steps and the simulated owner never answers or clicks one.
+     */
+    public function scriptsOwnerStepClicks(): bool
+    {
+        foreach ($this->getFollowUpPrompts() as $followUpPrompt) {
+            if (AgentEvalFollowUp::fromFollowUpPrompt($followUpPrompt)->isOwnerStepClick()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * `followUpIdleMinutes`: how long the owner was away before each scripted follow-up, aligned with
      * {@see getFollowUpPrompts()}; a missing entry means no idle time.
      *

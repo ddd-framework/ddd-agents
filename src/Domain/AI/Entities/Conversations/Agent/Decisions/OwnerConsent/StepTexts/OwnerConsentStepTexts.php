@@ -30,6 +30,15 @@ class OwnerConsentStepTexts
 
     public const string COPY_FILES_CONSEQUENCE_LINE_MESSAGE = 'afterwards the people of that space can open and download the files';
 
+    /**
+     * Copying files into several places with one yes (`copyFiles` with `copies`): `%targetList%` lists every place that
+     * needs the yes with its space, its file count and who sees it (`AgentFilesMCPPackage::COPY_FILES_TARGET_LIST_ITEM`,
+     * joined by " · "; the list is a value, shown as it is)
+     */
+    public const string COPY_FILES_SEVERAL_TARGETS_LINE_MESSAGE = 'copy %fileCount% file(s) into %targetCount% places: %targetList%';
+
+    public const string COPY_FILES_SEVERAL_TARGETS_CONSEQUENCE_LINE_MESSAGE = 'afterwards the people named for each place can open and download the files copied there';
+
     /** A new status of an issue group (`SystemIssuesMCPPackage::setIssueGroupStatus`) */
     public const string ISSUE_GROUP_STATUS_TARGET_LINE_MESSAGE = 'set issue group #%issueGroupId% in %environment% to %status%';
 

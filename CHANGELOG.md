@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- **Added: `copyFiles` with several targets under one consent step.** The optional argument `copies`
+  (`[{paths, to}, …]`, `AgentDriveCopyOrders`) replaces `paths` + `to` for a copy into several folders; the single form
+  is unchanged. At most 10 targets (`AgentFileTransfersService::MAXIMUM_COPY_TARGETS`), at most 50 files and empty
+  folders over all targets together. The targets that need the owner's yes share ONE consent step, which lists each
+  place with its space, its file count and who sees it (new server messages
+  `COPY_FILES_SEVERAL_TARGETS_LINE_MESSAGE`, `COPY_FILES_SEVERAL_TARGETS_CONSEQUENCE_LINE_MESSAGE` in
+  `i18n/server-messages.json`; one such target reads as before); targets without a yes are copied right away. The
+  answer carries one result per target (`AgentDriveFilesMcpResponseDto::$targets`, `AgentDriveCopyTargetResult`); a
+  refused or failing target never stops the others. A stored step carries only the targets under it, so the owner's
+  click never copies the other targets again. Host steps: a host that translates the package's server messages
+  translates the two new keys; the consent widget keeps its payload (no change for a host renderer).
+- **Fixed (evaluation, judged flavor):** `expect.stateAfterRun` runs whole in the judged flavor too (before only its
+  cleanup ran): a missed field fails the judged row whatever the judge said (`AgentEvalCaseRow::buildForJudgedRun()`
+  takes the failures of the check).
+- **Fixed (evaluation, judged flavor):** a case whose `followUpPrompts` click a shown step leaves its steps to the
+  script: the simulated owner never answers or clicks one (its transcript shows such a step without buttons, a click it
+  writes is not sent), and a scripted click waits until a step waits for it (the driver answers the turns before). A
+  scripted click no step was ever shown for fails the case. Host step: a host with its own
+  `config/app/AI/Prompts/AI/Agent/Evaluation/Driver.md` copies the new rule "A STEP THE TEST SCRIPT CLICKS" from the
+  package's file.
+
 ## 0.22.2
 
 - **Changed (schema):** `agentSpaceId` is indexed on `AgentBackgroundJob`, `AIConversationWorkedSubject` and `AIConversationFileChange` (reads by space, e.g. a host's purge of a space, no longer scan the table). Upgrade: three additive single-column indexes on `agentSpaceId` (tables `AgentBackgroundJobs`, `AIConversationWorkedSubjects`, `AIConversationFileChanges`), applied through the host's schema diff; no column changes, no model regeneration, and the code works before and after the indexes exist. A host whose same-path subclass redeclares `agentSpaceId` on one of these entities copies the `#[DatabaseIndex(indexType: DatabaseIndex::TYPE_INDEX)]` line.

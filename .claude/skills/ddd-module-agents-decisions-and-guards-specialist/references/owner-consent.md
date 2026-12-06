@@ -274,7 +274,8 @@ keep the English line for the decision model; the text keys go to `OwnerConsentR
 and fills in the values. A free line has no key: the screen shows the English line.
 
 Every template is a message constant (`const string …MESSAGE… = '…'`) of a class a text export scans. The package's
-own steps (the write after an untrusted read, `copyFiles`, `setIssueGroupStatus`) use the templates of
+own steps (the write after an untrusted read, `copyFiles` — with several targets one step over all of them,
+`COPY_FILES_SEVERAL_TARGETS_LINE_MESSAGE` —, `setIssueGroupStatus`) use the templates of
 `OwnerConsentStepTexts`, listed in the package's `i18n/server-messages.json` (its only scan directory is
 `…/OwnerConsent/StepTexts`), so `ddd-server-messages collect` of the framework hands them to an application's text
 export. An application keeps the templates of its own tools in a class its own export scans and translates both sets

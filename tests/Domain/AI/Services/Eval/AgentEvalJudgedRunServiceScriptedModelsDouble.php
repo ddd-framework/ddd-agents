@@ -10,6 +10,9 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\RequestSnapshot;
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlock;
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
+use DDD\Domain\AI\Entities\Evals\AgentEvalFollowUp;
+use DDD\Domain\AI\Entities\Evals\AgentEvalOwnerStepClick;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunOptions;
 use DDD\Domain\AI\Entities\Evals\AgentEvalScope;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSimCase;
@@ -98,6 +101,32 @@ class AgentEvalJudgedRunServiceScriptedModelsDouble extends AgentEvalJudgedRunSe
 
     /** @var string|null The signal source {@see isHostOwnerReplyRow()} declares an owner reply */
     public ?string $hostOwnerReplySignalSource = null;
+
+    /**
+     * @var bool[]|null Whether a step waits for its click, answered in order at each check (an exhausted list answers
+     *     false); null = the service's own check
+     */
+    public ?array $scriptedStepWaitingAnswers = null;
+
+    /** @var string[] The clicks on a shown step the run sent, in order (each clicks a scripted open step) */
+    public array $ownerStepClickActions = [];
+
+    protected function isOwnerStepWaitingForClick(AIConversation $conversation): bool
+    {
+        if ($this->scriptedStepWaitingAnswers === null) {
+            return parent::isOwnerStepWaitingForClick($conversation);
+        }
+        return (bool)(array_shift($this->scriptedStepWaitingAnswers) ?? false);
+    }
+
+    protected function clickShownOwnerStep(AIConversation $conversation, string $ownerStepAction): AgentEvalOwnerStepClick
+    {
+        $this->ownerStepClickActions[] = $ownerStepAction;
+        $clickedStepConfirmation = new AgentStepConfirmation();
+        $clickedStepConfirmation->id = 40 + count($this->ownerStepClickActions);
+        $clickedStepConfirmation->status = $ownerStepAction === AgentEvalFollowUp::OWNER_STEP_RUN ? AgentStepConfirmation::STATUS_EXECUTED : AgentStepConfirmation::STATUS_DISCARDED;
+        return AgentEvalOwnerStepClick::clicked($ownerStepAction, $clickedStepConfirmation);
+    }
 
     public function callModel(AgentEvalScope $agentEvalScope, string $aiModelName, string $promptText, string $aiUsageScope): string
     {

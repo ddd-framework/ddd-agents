@@ -29,6 +29,9 @@ class AgentFileTransfersService extends Service
     /** @var int Files one call copies inline (a job takes more later) */
     public const int MAXIMUM_INLINE_PARTS = 50;
 
+    /** @var int Targets one `copyFiles` call takes (`copies`); the cap of {@see MAXIMUM_INLINE_PARTS} holds over all of them */
+    public const int MAXIMUM_COPY_TARGETS = 10;
+
     /** @var int Folder levels an expansion walks down */
     public const int MAXIMUM_FOLDER_DEPTH = 12;
 
@@ -72,7 +75,7 @@ class AgentFileTransfersService extends Service
                 $this->addPart($agentFileTransferPlan, $sourcePath, $targetPath->pathInMount);
             }
         }
-        $plannedEntryCount = $agentFileTransferPlan->parts->count() + count($agentFileTransferPlan->emptyFolderPaths);
+        $plannedEntryCount = $agentFileTransferPlan->countPlannedEntries();
         if ($plannedEntryCount > static::MAXIMUM_INLINE_PARTS) {
             throw new BadRequestException(sprintf(
                 'These are %d files and empty folders; one copy takes at most %d. Copy fewer items or a smaller folder per call.',

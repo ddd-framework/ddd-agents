@@ -36,6 +36,20 @@ class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFi
 
     public bool $libraryIsOutwardVisible = false;
 
+    /** @var string|null Who sees the library, as the space describes it */
+    public ?string $libraryAudienceDescription = null;
+
+    /** @var string|null The mode of a second space `partners`; null = not mounted */
+    public ?string $partnersMode = null;
+
+    public bool $partnersIsOutwardVisible = false;
+
+    /** @var string|null Who sees the partners space, as the space describes it */
+    public ?string $partnersAudienceDescription = null;
+
+    /** @var array<string, \Throwable> A save into the mount of this name (`''` = the own drive) throws this */
+    public array $saveFailuresByMountName = [];
+
     /** @var string[] Spaces the store opens by name although it does not mount them: mount name => mode */
     public array $namedSpaceModesByMountName = [];
 
@@ -62,7 +76,18 @@ class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFi
         $library->title = 'Library';
         $library->mode = $this->libraryMode;
         $library->isOutwardVisible = $this->libraryIsOutwardVisible;
+        $library->audienceDescription = $this->libraryAudienceDescription;
         $agentDriveMounts->add($library);
+        if ($this->partnersMode !== null) {
+            $partners = new AgentDriveMount();
+            $partners->storeName = self::STORE_NAME;
+            $partners->mountName = 'partners';
+            $partners->title = 'Partners';
+            $partners->mode = $this->partnersMode;
+            $partners->isOutwardVisible = $this->partnersIsOutwardVisible;
+            $partners->audienceDescription = $this->partnersAudienceDescription;
+            $agentDriveMounts->add($partners);
+        }
         return $agentDriveMounts;
     }
 
@@ -112,6 +137,10 @@ class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFi
 
     public function saveDriveFiles(AgentToolCallProvenance $callProvenance, array $sourcePaths, AgentDriveMount $targetMount, string $targetFolderPath): AgentDriveSaveResult
     {
+        $saveFailure = $this->saveFailuresByMountName[$targetMount->mountName ?? ''] ?? null;
+        if ($saveFailure !== null) {
+            throw $saveFailure;
+        }
         $agentDriveSaveResult = new AgentDriveSaveResult();
         $agentDriveSaveResult->savedFiles = new AgentDriveFiles();
         foreach ($sourcePaths as $sourcePath) {

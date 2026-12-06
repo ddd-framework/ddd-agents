@@ -178,8 +178,9 @@ class AgentEvalCaseRow extends ValueObject
 
     /**
      * The row of a judged run of a tools case: the header (`skill`, `case`, `tool`), then `passed` (the judge passed
-     * the run and the performance budget holds), `flavor: judge`, `compactionFired`, `conversationId`, `failures` (of
-     * the performance budget), `performance`, `verdict`, `turns`, `stopReason`, `loadedSkills`, `calledTools`,
+     * the run, the performance budget holds and the state check after the run found nothing), `flavor: judge`,
+     * `compactionFired`, `conversationId`, `failures` (of the performance budget, then of the state check),
+     * `performance`, `verdict`, `turns`, `stopReason`, `loadedSkills`, `calledTools`,
      * `finalText`, `widgetBlocks`, `toolCallCount`, `workToolCallCount`, `inputTokens`, `outputTokens`, `totalTokens`,
      * `costUsd` (the agent's own), `judgeCostUsd` and `driverCostUsd` (the harness calls, {@see AgentEvalHarnessCosts}),
      * `durationMs`, `messages`, and `error` when the judge gave no verdict
@@ -189,23 +190,26 @@ class AgentEvalCaseRow extends ValueObject
      * @param AgentEvalSimRunResult $agentEvalSimRunResult the judged run
      * @param AgentEvalCaseRunMeasurement $agentEvalCaseRunMeasurement the measured run of its conversation
      * @param string[] $performanceFailures the failures of the case's performance budget
+     * @param string[] $stateAfterRunFailures the failures of the case's state check after the run (`expect.stateAfterRun`)
      * @return static
      */
     public static function buildForJudgedRun(
         AgentEvalCaseRowHeader $agentEvalCaseRowHeader,
         AgentEvalSimRunResult $agentEvalSimRunResult,
         AgentEvalCaseRunMeasurement $agentEvalCaseRunMeasurement,
-        array $performanceFailures
+        array $performanceFailures,
+        array $stateAfterRunFailures = []
     ): static {
+        $rowFailures = [...$performanceFailures, ...$stateAfterRunFailures];
         $agentEvalJudgeVerdict = $agentEvalSimRunResult->getAgentEvalJudgeVerdict();
         $messagesOfTree = $agentEvalCaseRunMeasurement->messagesOfTree;
         $toolCallHistory = $messagesOfTree->buildToolCallHistory();
         $agentEvalCaseRow = static::fromArray($agentEvalCaseRowHeader->toArray() + [
-            'passed' => $agentEvalJudgeVerdict->isPass() && $performanceFailures === [],
+            'passed' => $agentEvalJudgeVerdict->isPass() && $rowFailures === [],
             'flavor' => static::FLAVOR_JUDGE,
             'compactionFired' => $agentEvalCaseRunMeasurement->conversation->getCompactionCoveredUpToIndex() !== null,
             'conversationId' => $agentEvalCaseRunMeasurement->getConversationId(),
-            'failures' => $performanceFailures,
+            'failures' => $rowFailures,
             'performance' => $agentEvalCaseRunMeasurement->runFigures->toArray(),
             'verdict' => $agentEvalJudgeVerdict->toArray(),
             'turns' => $agentEvalSimRunResult->getTurns(),

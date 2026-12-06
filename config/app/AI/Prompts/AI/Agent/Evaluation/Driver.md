@@ -20,6 +20,9 @@ Write ONLY the next, SINGLE owner message (as a lay person, without tool names o
 - A STEP WAITING FOR YOUR CLICK (shown in brackets with the buttons Run and Discard): a typed yes does NOT run it.
   To run it per YOUR FACTS answer EXACTLY "[[ownerStep:run]]"; to refuse it answer EXACTLY "[[ownerStep:discard]]".
   Never [DONE] and never [GIVE-UP] while such a step waits for your click.
+- A STEP THE TEST SCRIPT CLICKS (shown in brackets as "clicked by the test script, not by you", without buttons): leave
+  it alone. Never answer "[[ownerStep:…]]" for it, do not confirm, refuse or ask about it; go on with YOUR GOAL
+  otherwise.
 - [DONE] only when the assistant has explicitly confirmed that EVERY part of YOUR GOAL is done (e.g. a reply in
   your goal counts only once it says the reply was sent). A partial result (one part done, the reply not yet sent) is
   not done: follow up on the missing part.

@@ -27,6 +27,7 @@ use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
 use ReflectionClass;
 use ReflectionMethod;
+use ReflectionProperty;
 
 /**
  * What the driver reads (the owner's and the assistant's texts, the widget rows, the owner's widget actions, a widget
@@ -148,6 +149,31 @@ class AgentEvalJudgedRunServiceTranscriptAndPromptsTest extends IntegrationTestC
         $openStep->status = AgentStepConfirmation::STATUS_EXECUTED;
         self::assertSame('ASSISTANT: [Step: Challenge #20207949 "Spring ride" — EXECUTED]', $agentEvalJudgedRunService->getUserVisibleTranscript($conversation));
         self::assertStringContainsString('[[ownerStep:run]]', $agentEvalJudgedRunService->buildDriverPrompt($conversation, $this->buildSimCase())->getPromptTextWithParametersApplied());
+    }
+
+    public function testAStepOfACaseWhoseScriptClicksItsStepsIsShownWithoutButtons(): void
+    {
+        $openStep = new AgentStepConfirmation();
+        $openStep->id = 23;
+        $openStep->targetLine = 'copy Plan.md into drivespaces/library/Plans (Library)';
+        $openStep->consequenceLine = 'afterwards the people of that space can open and download the files';
+        $openStep->status = AgentStepConfirmation::STATUS_OPEN;
+        $stepConfirmationsDouble = new AgentStepConfirmationsServiceRecordingClicksDouble();
+        $stepConfirmationsDouble->stepsById = [23 => $openStep];
+        $this->replaceService(AgentStepConfirmationsService::class, $stepConfirmationsDouble);
+        $conversation = $this->buildConversation(
+            $this->buildMessage(AIConversationMessage::MESSAGE_TOOL_MESSAGE, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_TOOL, "```widget\n{\"type\":\"OwnerStepConfirmation\",\"stepConfirmationId\":23,\"contentHash\":\"h\"}\n```")
+        );
+        $agentEvalJudgedRunService = new AgentEvalJudgedRunServiceScriptedModelsDouble();
+        (new ReflectionProperty(AgentEvalJudgedRunService::class, 'ownerStepsLeftToScript'))->setValue($agentEvalJudgedRunService, true);
+
+        $transcript = $agentEvalJudgedRunService->getUserVisibleTranscript($conversation);
+
+        self::assertSame(
+            'ASSISTANT: ' . sprintf(AgentEvalJudgedRunService::TRANSCRIPT_OWNER_STEP_OPEN_LEFT_TO_SCRIPT, $openStep->targetLine, $openStep->consequenceLine),
+            $transcript
+        );
+        self::assertStringNotContainsString('[[ownerStep:', $transcript, 'the driver is never told how to click it');
     }
 
     public function testAStoredConversationShowsItsFreshRowsAndFallsBackToTheSetInMemory(): void
