@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Changed: `Agent.Files` is chosen for a fact a named file states.** Its `decisionCriteria` now name a figure or
+  fact a named document states ("laut Preisliste", a list someone keeps as a file): the model reads that file instead
+  of answering from a host skill's database rows.
+
 ## 0.21.3
 
 - **Added: seam `AdminAgentConnectionsTrait::resolveConnectShareTarget()`** (returns `AgentConnectionShareTarget`):
