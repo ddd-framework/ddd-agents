@@ -1,10 +1,24 @@
 import { useEffect, useState } from "react";
+import { useAgentsActiveAgentSpaceKey } from "../../provider/AgentsProvider";
+import { useConversationWidgetContext } from "../../renderer/ConversationWidgetCallbacksContext";
 
 /**
  * The size of a picture a widget asks for: `THUMBNAIL` for a tile (the host renders at most 320 px), `PREVIEW` for the
  * lightbox (at most 2048 px). The variants of Core's file route (`FileSourcesControllerTrait`).
  */
 export type FilePreviewVariant = "THUMBNAIL" | "PREVIEW";
+
+/**
+ * What a picture read knows beyond the reference and the size: an object, so a later field never breaks a source.
+ */
+export interface FilePreviewReadContext {
+  /**
+   * The key of the agent space of the conversation the widget is shown in (the backend's `agentSpaceId`): the chat's
+   * agent space (`chatAgentSpaceKey`), else the active one (`AgentsEnvironment.useActiveAgentSpaceKey`). Absent when
+   * neither is known (a host without agent spaces, a widget outside a chat).
+   */
+  agentSpaceKey?: number;
+}
 
 /**
  * Where the widgets that show files by reference (`ImageGallery`, `AttachedFiles`) read their pictures: a URL the
@@ -16,9 +30,12 @@ export type FilePreviewVariant = "THUMBNAIL" | "PREVIEW";
 export interface FilePreviewSource {
   /**
    * The URL of the picture; rejects when the viewer may not read the file, it is no picture, or the read failed. The
-   * source may cache the answer per reference and variant; a widget asks again whenever it mounts.
+   * source may cache the answer per reference, variant and agent space; a widget asks again whenever it mounts.
+   *
+   * `context` carries the agent space of the conversation (`context.agentSpaceKey`) for a host whose file route is
+   * below the agent space. The package always passes it; a source written for three arguments ignores it.
    */
-  readPictureUrl: (reference: string, variant: FilePreviewVariant, signal: AbortSignal) => Promise<string>;
+  readPictureUrl: (reference: string, variant: FilePreviewVariant, signal: AbortSignal, context?: FilePreviewReadContext) => Promise<string>;
 }
 
 /** The error of a picture read while no source is registered: the tile says the files are not connected. */
@@ -44,8 +61,32 @@ export interface FilePictureState {
   status: "loading" | "loaded" | "failed" | "notConnected";
 }
 
-/** The picture of one file reference in one size, read through the registered source; `null` reference reads nothing. */
-export const useFilePictureUrl = (reference: string | null, variant: FilePreviewVariant): FilePictureState => {
+/** A positive integer key, else `undefined` (0 is the chat's "no agent space"). */
+const positiveAgentSpaceKeyOf = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isInteger(value) && value > 0 ? value : undefined;
+
+/**
+ * The agent space of the conversation a widget is shown in: the chat's (`chatAgentSpaceKey` of the widget context),
+ * else the active one; `undefined` when neither is a positive key.
+ */
+export const useFilePreviewAgentSpaceKey = (): number | undefined => {
+  const { chatAgentSpaceKey } = useConversationWidgetContext();
+  const activeAgentSpaceKey = useAgentsActiveAgentSpaceKey();
+  return positiveAgentSpaceKeyOf(chatAgentSpaceKey) ?? positiveAgentSpaceKeyOf(activeAgentSpaceKey);
+};
+
+export interface FilePictureUrlOptions {
+  /** The agent space handed to the source instead of the conversation's (a widget that knows better). */
+  agentSpaceKey?: number;
+}
+
+/**
+ * The picture of one file reference in one size, read through the registered source with the conversation's agent
+ * space ({@link FilePreviewReadContext}); `null` reference reads nothing.
+ */
+export const useFilePictureUrl = (reference: string | null, variant: FilePreviewVariant, options?: FilePictureUrlOptions): FilePictureState => {
+  const conversationAgentSpaceKey = useFilePreviewAgentSpaceKey();
+  const agentSpaceKey = positiveAgentSpaceKeyOf(options?.agentSpaceKey) ?? conversationAgentSpaceKey;
   const [state, setState] = useState<FilePictureState>({ url: null, status: "loading" });
   useEffect(() => {
     if (reference === null) return undefined;
@@ -57,7 +98,7 @@ export const useFilePictureUrl = (reference: string | null, variant: FilePreview
     const abortController = new AbortController();
     setState({ url: null, status: "loading" });
     source
-      .readPictureUrl(reference, variant, abortController.signal)
+      .readPictureUrl(reference, variant, abortController.signal, agentSpaceKey === undefined ? {} : { agentSpaceKey })
       .then((url) => {
         if (!abortController.signal.aborted) setState({ url, status: "loaded" });
       })
@@ -65,6 +106,6 @@ export const useFilePictureUrl = (reference: string | null, variant: FilePreview
         if (!abortController.signal.aborted) setState({ url: null, status: "failed" });
       });
     return () => abortController.abort();
-  }, [reference, variant]);
+  }, [reference, variant, agentSpaceKey]);
   return reference === null ? { url: null, status: "failed" } : state;
 };

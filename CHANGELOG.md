@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Added (web):** entry `@mgamadeus/ddd-agents/connections/pure`: the connection request builders (`buildAgentConnectionsRequests`, `AgentConnectionsRequest`, `AgentConnectionsRequests`), wire types, values and pure rules and the OAuth return helpers, importing no package at all (type-only imports included), for a host without `@mgamadeus/ddd-admin-ui`. The builders moved to a module of their own; `./admin` and `./admin/connections-api` export the same bindings, unchanged.
+- **Added (web):** `./widgets` exports `parseDriveDateTimeMs` (milliseconds of an offsetless UTC `Y-m-d H:i:s` or ISO date-time, `null` otherwise).
+- **Added (web):** `FilePreviewSource.readPictureUrl` receives a fourth argument `context: FilePreviewReadContext` with `agentSpaceKey`, the conversation's agent space (the chat's, else the active one; absent when none); sources written for three arguments keep working. New: `FilePreviewReadContext` (root and `./widgets`), `useFilePreviewAgentSpaceKey`, `useFilePictureUrl(reference, variant, { agentSpaceKey? })`.
 - **Added:** `app:agent:connections:seed-fake --status=EXPIRED|PAUSED|ERROR` (default `CONNECTED`): the status is set last, after levels, release and drive roots, so an eval case of an expired or paused connection needs no hand-set row.
 - **Added:** `AgentDriveMounts::$omissionNotes` / `addOmissionNote()`: a drive store names a place the call does not mount and why; `AgentDriveStoresService::findMountsOfCall()` keeps the notes of every store, and the mount list of the drive tools prints them as `Not mounted here: …` (also when nothing is mounted).
 

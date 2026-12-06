@@ -8,6 +8,7 @@ import {
   formatDriveFileSize,
   isDriveFileCardExpired,
   nodeIdOfReference,
+  parseDriveDateTimeMs,
   parseDriveFilesPayload,
   safeDriveFileOpenLink,
 } from "./shared/drive-files";
@@ -131,6 +132,26 @@ describe("isDriveFileCardExpired", () => {
   it("counts a card without an expiry as expired", () => {
     expect(isDriveFileCardExpired({ urlsExpireAt: null }, now)).toBe(true);
     expect(isDriveFileCardExpired({}, now)).toBe(true);
+  });
+});
+
+describe("parseDriveDateTimeMs", () => {
+  it("reads an offsetless date-time as UTC, with or without seconds, and an ISO one with its offset", () => {
+    expect(parseDriveDateTimeMs("2026-11-23 12:10:05")).toBe(Date.UTC(2026, 10, 23, 12, 10, 5));
+    expect(parseDriveDateTimeMs(" 2026-11-23T12:10 ")).toBe(Date.UTC(2026, 10, 23, 12, 10, 0));
+    expect(parseDriveDateTimeMs("2026-11-23T12:10:05+02:00")).toBe(Date.UTC(2026, 10, 23, 10, 10, 5));
+  });
+
+  it("answers null for nothing and for text that is no date-time", () => {
+    expect(parseDriveDateTimeMs(null)).toBeNull();
+    expect(parseDriveDateTimeMs(undefined)).toBeNull();
+    expect(parseDriveDateTimeMs("  ")).toBeNull();
+    expect(parseDriveDateTimeMs("yesterday")).toBeNull();
+  });
+
+  it("is exported by ./widgets beside the other DriveFiles helpers", async () => {
+    const widgetsEntry = await import("../../entries/widgets");
+    expect(widgetsEntry.parseDriveDateTimeMs).toBe(parseDriveDateTimeMs);
   });
 });
 

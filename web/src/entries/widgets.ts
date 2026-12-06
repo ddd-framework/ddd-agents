@@ -41,6 +41,7 @@ export {
   formatDriveFileSize,
   isDriveFileCardExpired,
   nodeIdOfReference,
+  parseDriveDateTimeMs,
   parseDriveFilesPayload,
   safeDriveFileOpenLink,
 } from "../widgets/DriveFilesConversationWidget/shared/drive-files";
@@ -108,7 +109,10 @@ export {
   readFilePreviewSource,
   unregisterFilePreviewSource,
   useFilePictureUrl,
+  useFilePreviewAgentSpaceKey,
   type FilePictureState,
+  type FilePictureUrlOptions,
+  type FilePreviewReadContext,
 } from "../widgets/_shared/file-preview-source";
 export { ImageGalleryConversationWidget } from "../widgets/ImageGalleryConversationWidget/ImageGalleryConversationWidget";
 export {

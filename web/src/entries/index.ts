@@ -23,6 +23,7 @@ export type { DriveFileCard, DriveFileContent, DriveFilesRequest } from "../widg
 export {
   registerFilePreviewSource,
   type FilePreviewSource,
+  type FilePreviewReadContext,
   type FilePreviewVariant,
 } from "../widgets/_shared/file-preview-source";
 // The canvas a store's files and folders open in (a file viewer, a folder browser); stores without one keep the tab.

@@ -609,7 +609,9 @@ The list with its figures, one conversation with its trace, delegation, sandbox,
 ## Connections
 
 The accounts the agent works with (one block for a page and for a dialog column). The api, wire types, values and OAuth
-helpers below are also exported without the screens by `@mgamadeus/ddd-agents/admin/connections-api` ([admin-views](admin-views.md)).
+helpers below are also exported without the screens by `@mgamadeus/ddd-agents/admin/connections-api`, the request
+builders, wire types, values and OAuth helpers without any package by `@mgamadeus/ddd-agents/connections/pure`
+([admin-views](admin-views.md)).
 
 | Export | Kind | What |
 |---|---|---|

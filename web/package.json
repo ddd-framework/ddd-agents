@@ -98,6 +98,10 @@
       "types": "./dist/types/entries/admin-connections-api.d.ts",
       "import": "./dist/admin-connections-api.js"
     },
+    "./connections/pure": {
+      "types": "./dist/types/entries/connections-pure.d.ts",
+      "import": "./dist/connections-pure.js"
+    },
     "./admin/chat-widgets": {
       "types": "./dist/types/entries/admin-chat-widgets.d.ts",
       "import": "./dist/admin-chat-widgets.js"

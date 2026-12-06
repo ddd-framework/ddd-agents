@@ -21,7 +21,8 @@
   ],
   "./admin/connections-api": [
    "@mgamadeus/ddd-admin-ui"
-  ]
+  ],
+  "./connections/pure": []
  },
  "serverLoadableSubpaths": [
   "./widgets",
@@ -31,6 +32,7 @@
   "./ui",
   "./voice/admin",
   "./admin",
-  "./admin/connections-api"
+  "./admin/connections-api",
+  "./connections/pure"
  ]
 }

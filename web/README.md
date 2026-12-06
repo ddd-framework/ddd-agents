@@ -14,13 +14,14 @@ npm install @mgamadeus/ddd-agents@~0.1.1 @types/google.maps@^3.55.0 apexcharts@^
 
 The second part is the peer set (React 19 assumed present). `@mgamadeus/ddd-admin-ui`, `@mgamadeus/ddd-web` and
 `lucide-react` are optional peers: only `/voice/admin`, `/admin` and `/admin/chat-widgets` load them; `/admin/connections-api` loads
-`@mgamadeus/ddd-admin-ui/logic/pure` alone.
+`@mgamadeus/ddd-admin-ui/logic/pure` alone, `/connections/pure` no package at all.
 `react-apexcharts` stays below 1.6.0: from 1.6.0 it needs apexcharts 4, the package draws with apexcharts 3.
 The agent skills come with the Composer package (`vendor/mgamadeus/ddd-agents/.claude/skills`), not with this one.
 
 Entries: `@mgamadeus/ddd-agents` (provider and setup), `/provider` (the provider alone), `/chat`, `/renderer`, `/widgets`, `/kit`, `/contract`,
 `/client`, `/client/testing`, `/preview`, `/image-render`, `/ui`, `/voice`, `/voice/admin`, `/admin`, `/admin/connections-api` (the connections api, wire types, values and OAuth helpers
-without screens, icons or texts), `/admin/chat-widgets`, and the stylesheet `@mgamadeus/ddd-agents/styles.css`
+without screens, icons or texts), `/connections/pure` (the request builders, wire types, values and OAuth helpers of
+the connections without any package), `/admin/chat-widgets`, and the stylesheet `@mgamadeus/ddd-agents/styles.css`
 (import it once). Non-code files (widget documentation, preview fixtures, contracts, the node schema, the
 sandbox frame, SCSS tokens) are exported one subpath per file at their path below `src`. React 19 and the libraries listed under `peerDependencies` come from the application.
 
@@ -285,6 +286,33 @@ registerDriveFileCanvasOpener("drive", (card) =>
 The opener answers per entry (`null` = no canvas for this one); the instance id carries the store's reference only, and
 the body reads the file itself under the viewer's rights. `@mgamadeus/ddd-clouddrive/agents` brings both for the cloud
 drive (`registerCloudDriveFileCanvas`).
+
+The pure helpers of the cards come from `/widgets`: `parseDriveFilesPayload`, `driveFileFamilyOf`,
+`driveFileTypeLabelOf`, `formatDriveFileSize`, `driveFileCardToOpen`, `safeDriveFileOpenLink`, `nodeIdOfReference`,
+`isDriveFileCardExpired` and `parseDriveDateTimeMs` (the milliseconds of an offsetless UTC `Y-m-d H:i:s` or an ISO
+date-time, `null` for anything else: how the card reads `modifiedAt` and `urlsExpireAt`).
+
+## Pictures of files by reference (`ImageGallery`, `AttachedFiles`)
+
+The widgets that show files by reference (`<source>/<id>`) read their pictures through one source the host registers
+before the first chat; the block never holds a URL:
+
+```ts
+import { registerFilePreviewSource } from "@mgamadeus/ddd-agents";
+
+registerFilePreviewSource({
+  // variant: "THUMBNAIL" (a tile) or "PREVIEW" (the lightbox); context.agentSpaceKey: the conversation's agent space
+  readPictureUrl: (reference, variant, signal, context) =>
+    fetchPictureAsObjectUrl(`/api/agent-spaces/${context?.agentSpaceKey}/files/${reference}?variant=${variant}`, signal),
+});
+```
+
+`context` (`FilePreviewReadContext`) carries `agentSpaceKey`, the key of the agent space of the conversation the widget
+is shown in (the backend's `agentSpaceId`): the chat's agent space, else the active one
+(`AgentsEnvironment.useActiveAgentSpaceKey`); absent when neither is known. The package always passes the object; a
+source written for three arguments keeps working. Without a source a tile says the files are not connected. A widget
+of the host reads a picture with `useFilePictureUrl(reference, variant, { agentSpaceKey? })` and the conversation's
+agent space with `useFilePreviewAgentSpaceKey()` (both `/widgets`).
 
 ## Canvas kinds
 
@@ -576,7 +604,8 @@ call routes (`AdminAgentVoiceCallsTrait`) and two screens. This entry, `/admin` 
 `@mgamadeus/ddd-admin-ui` (≥ 0.7.0), `@mgamadeus/ddd-web` (≥ 0.13.0) and `lucide-react`; an application that uses the
 other entries installs none of them (`boundary.json` names the three for this entry, `scripts/check-package.mjs` fails
 the build when another entry loads one). `boundary.json` also names the entries a server render may import
-(`serverLoadableSubpaths`: `./widgets`, `./contract`, `./client`, `./provider`, `./ui`, `./voice/admin`, `./admin`);
+(`serverLoadableSubpaths`: `./widgets`, `./contract`, `./client`, `./provider`, `./ui`, `./voice/admin`, `./admin`,
+`./admin/connections-api`, `./connections/pure`);
 the build imports each from `dist` in Node without `window` and `document` and fails on a throw.
 
 ```tsx
@@ -789,6 +818,25 @@ the outcome (`AgentInspectBackgroundJobOutcome`). It reads `useBackgroundJobsQue
 `GET <prefix>/{conversationId}/backgroundJobs` (`AgentInspectBackgroundJobsResponse`, mapped by
 `mapAgentInspectBackgroundJobs` to `AgentInspectBackgroundJob`; empty at the trace level RESULT);
 `createStaticAgentInspectApi` answers it from `backgroundJobs`.
+
+### The connections without the screens (`/admin/connections-api`, `/connections/pure`)
+
+`/admin/connections-api` holds the connections without screens, icons or texts: `createAgentConnectionsApi` (with its
+static twin, route table and tag), the wire types, the values and pure rules and the OAuth return helpers; it loads
+`@mgamadeus/ddd-admin-ui/logic/pure` alone (the endpoint injection). `/connections/pure` holds the same request
+builders, wire types, values and OAuth helpers and imports no package at all, type-only imports included: for a host
+that installs no admin-ui and sends the requests itself (its own client, a worker, server code, a test).
+
+```ts
+import { buildAgentConnectionsRequests, canManageAgentConnection } from "@mgamadeus/ddd-agents/connections/pure";
+
+const requests = buildAgentConnectionsRequests("/api/admin/agent-connections");
+const { url, method, body } = requests.setLevel({ connectionId: 12, capability: "MAIL", level: "DRAFT" });
+await fetch(url, { method: method ?? "GET", body: body === undefined ? undefined : JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+```
+
+A request is `AgentConnectionsRequest` (`url` with its query string, `method`, `body`; the shape of admin-ui's
+`InjectedRequest`), the builders' type `AgentConnectionsRequests`. All three entries hand out the same bindings.
 
 ## Stylesheet and theme
 

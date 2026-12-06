@@ -3,14 +3,13 @@ import {
   type ApiQueryHook,
   type InjectableBaseApi,
   type InjectedEndpointDefinition,
-  type InjectedRequest,
   injectEndpointsOnce,
   staticMutationHook,
   type StaticQueryFailure,
   staticQueryHook,
-  toQueryString,
   trimApiPrefix,
 } from "@mgamadeus/ddd-admin-ui/logic/pure";
+import { buildAgentConnectionsRequests } from "./agent-connections-requests";
 import type {
   AgentConnectionAccountLinkArg,
   AgentConnectionAddressArg,
@@ -115,66 +114,7 @@ export interface CreateAgentConnectionsApiOptions {
   apiPrefix: string;
 }
 
-/** The request of every operation, on `apiPrefix`. Pure: no RTK runtime. */
-export const buildAgentConnectionsRequests = (apiPrefix: string) => {
-  const prefix = trimApiPrefix(apiPrefix);
-  const connectionUrl = (connectionId: number, action?: string) => `${prefix}/connections/${encodeURIComponent(String(connectionId))}${action !== undefined ? `/${action}` : ""}`;
-  const driveRootUrl = (driveRootId: number, action: string) => `${prefix}/driveRoots/${encodeURIComponent(String(driveRootId))}/${action}`;
-  const post = (url: string, body?: unknown): InjectedRequest => (body === undefined ? { url, method: "POST" } : { url, method: "POST", body });
-  return {
-    list: (): InjectedRequest => ({ url: `${prefix}/connections` }),
-    detail: ({ connectionId }: AgentConnectionIdArg): InjectedRequest => ({ url: connectionUrl(connectionId) }),
-    setLevel: ({ connectionId, ...body }: AgentConnectionLevelArg): InjectedRequest => post(connectionUrl(connectionId, "level"), body),
-    updateSettings: ({ connectionId, ...body }: AgentConnectionSettingsArg): InjectedRequest => post(connectionUrl(connectionId, "settings"), body),
-    release: ({ connectionId, ...body }: AgentConnectionReleaseArg): InjectedRequest => post(connectionUrl(connectionId, "release"), body),
-    disconnect: ({ connectionId }: AgentConnectionIdArg): InjectedRequest => post(connectionUrl(connectionId, "disconnect")),
-    startOAuth: ({ provider, ...body }: AgentConnectionOAuthStartArg): InjectedRequest => post(`${prefix}/oauth/${encodeURIComponent(provider.toLowerCase())}/start`, body),
-    connectImap: (body: AgentConnectionImapArg): InjectedRequest => post(`${prefix}/connections/imap`, body),
-    connectSlack: (body: AgentConnectionSlackArg): InjectedRequest => post(`${prefix}/system/slack`, body),
-    upsertAddress: ({ connectionId, ...body }: AgentConnectionAddressArg): InjectedRequest => post(connectionUrl(connectionId, "addresses"), body),
-    linkAccount: ({ connectionId, ...body }: AgentConnectionAccountLinkArg): InjectedRequest => post(connectionUrl(connectionId, "accountLinks"), body),
-    approvals: (arg: AgentConnectionApprovalsArg | void): InjectedRequest => ({ url: `${prefix}/approvals${toQueryString({ includeAnswered: arg?.includeAnswered === true ? 1 : undefined })}` }),
-    answerApproval: ({ approvalRequestId, option }: AgentConnectionApprovalAnswerArg): InjectedRequest => post(`${prefix}/approvals/${encodeURIComponent(String(approvalRequestId))}/answer`, { option }),
-    driveRoots: ({ connectionId, includeRevoked }: AgentConnectionDriveRootsArg): InjectedRequest => ({
-      // the server's default is true: only "without the ended ones" is sent
-      url: `${connectionUrl(connectionId, "driveRoots")}${toQueryString({ includeRevoked: includeRevoked === false ? 0 : undefined })}`,
-    }),
-    // a filter is sent only with a value (the caller sends only the ones the server applies); the kinds as one list
-    searchDriveItems: ({ connectionId, query, pageToken, modifiedFrom, modifiedTo, createdFrom, createdTo, types, minSizeBytes, maxSizeBytes, inFolderId }: AgentConnectionDriveItemsSearchArg): InjectedRequest => ({
-      url: `${connectionUrl(connectionId, "driveItems/search")}${toQueryString({
-        query,
-        pageToken: pageToken ?? undefined,
-        modifiedFrom: modifiedFrom || undefined,
-        modifiedTo: modifiedTo || undefined,
-        createdFrom: createdFrom || undefined,
-        createdTo: createdTo || undefined,
-        types: types != null && types.length > 0 ? types.join(",") : undefined,
-        minSizeBytes: minSizeBytes ?? undefined,
-        maxSizeBytes: maxSizeBytes ?? undefined,
-        inFolderId: inFolderId || undefined,
-      })}`,
-    }),
-    // the section names a top of the drive: a folder's children are asked for by the folder alone
-    driveItems: ({ connectionId, section, folderId, pageToken }: AgentConnectionDriveItemsArg): InjectedRequest => ({
-      url: `${connectionUrl(connectionId, "driveItems")}${toQueryString({ section: (folderId ?? "") === "" ? (section ?? undefined) : undefined, folderId: folderId ?? undefined, pageToken: pageToken ?? undefined })}`,
-    }),
-    addDriveRoot: ({ connectionId, ...body }: AgentConnectionDriveRootAddArg): InjectedRequest => post(connectionUrl(connectionId, "driveRoots"), body),
-    // a rule root is named by its kind, an item by its id
-    removeDriveRoot: ({ connectionId, itemId, rootKind }: AgentConnectionDriveRootItemArg): InjectedRequest => post(connectionUrl(connectionId, "driveRoots/remove"), rootKind !== undefined ? { rootKind } : { itemId }),
-    assignDriveRoot: ({ connectionId, itemId }: AgentConnectionDriveRootItemArg): InjectedRequest => post(connectionUrl(connectionId, "driveRoots/assign"), { itemId }),
-    discoverDriveItems: ({ connectionId }: AgentConnectionIdArg): InjectedRequest => post(connectionUrl(connectionId, "driveRoots/discover")),
-    releaseDriveItemToAgent: ({ connectionId, ...body }: AgentConnectionReleaseToAgentArg): InjectedRequest => post(connectionUrl(connectionId, "releaseToAgent"), body),
-    revokeDriveRelease: ({ driveRootId }: AgentConnectionDriveRootRevokeArg): InjectedRequest => post(driveRootUrl(driveRootId, "revoke")),
-    checkDriveRoots: ({ connectionId }: AgentConnectionIdArg): InjectedRequest => post(connectionUrl(connectionId, "driveRoots/check")),
-    driveRootReleases: ({ driveRootId, includeRevoked }: AgentConnectionDriveRootReleasesArg): InjectedRequest => ({
-      url: `${driveRootUrl(driveRootId, "releases")}${toQueryString({ includeRevoked: includeRevoked === false ? 0 : undefined })}`,
-    }),
-    releaseDriveRootToAgentSpace: ({ driveRootId, agentSpaceId }: AgentConnectionDriveRootReleaseArg): InjectedRequest => post(driveRootUrl(driveRootId, "releases"), { agentSpaceId }),
-    revokeDriveRootRelease: ({ driveRootReleaseId }: AgentConnectionDriveRootReleaseRevokeArg): InjectedRequest => post(`${prefix}/driveRootReleases/${encodeURIComponent(String(driveRootReleaseId))}/revoke`),
-    restrictDriveRoot: ({ driveRootId }: AgentConnectionDriveRootRevokeArg): InjectedRequest => post(driveRootUrl(driveRootId, "restrict")),
-    followConnectionWithDriveRoot: ({ driveRootId }: AgentConnectionDriveRootRevokeArg): InjectedRequest => post(driveRootUrl(driveRootId, "followConnection")),
-  };
-};
+export { buildAgentConnectionsRequests };
 
 const LIST = { type: AGENT_CONNECTIONS_TAG, id: "LIST" } as const;
 const DETAIL = { type: AGENT_CONNECTIONS_TAG, id: "DETAIL" } as const;

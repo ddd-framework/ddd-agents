@@ -79,6 +79,12 @@ ranges are the peer ranges of the package's `package.json`); texts are keys of t
 (`resolveAgentConnectReturn()`, …). It loads `@mgamadeus/ddd-admin-ui/logic/pure` alone and loads in Node: a host
 with its own connection UI, a worker or a test imports it instead of `./admin`.
 
+`@mgamadeus/ddd-agents/connections/pure` (subpath `./connections/pure`) holds the request builders
+(`buildAgentConnectionsRequests()`, source `agent-connections-requests.ts`, each request an `AgentConnectionsRequest`:
+url with query string, method, body), the wire types, the values and the OAuth return helpers, and imports no package
+at all, type-only imports included (`_connections-pure-entry.spec.ts` walks its import graph). A host that installs no
+admin-ui sends the requests with its own client. The three entries hand out the same bindings.
+
 ## The control panel and the runtime settings
 
 The statistics, spaces and budgets count one population (`AgentConversationPopulation::ofCurrentEnvironment()`):

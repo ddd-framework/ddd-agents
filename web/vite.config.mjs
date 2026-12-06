@@ -31,6 +31,7 @@ const ENTRIES = {
   "voice-admin": "entries/voice-admin.ts",
   admin: "entries/admin.ts",
   "admin-connections-api": "entries/admin-connections-api.ts",
+  "connections-pure": "entries/connections-pure.ts",
   "admin-chat-widgets": "entries/admin-chat-widgets.ts",
 };
 
