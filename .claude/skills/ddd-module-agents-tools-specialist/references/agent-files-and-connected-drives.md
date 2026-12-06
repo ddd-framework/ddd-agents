@@ -31,8 +31,8 @@ document's name before or beside the records, and answers from the file. A host 
 paragraph. `Agent.Files` also declares `preloadOnWidgetTypes: [AttachedFiles]` (0.21.0): an owner
 message with files attached loads it for that turn, and its text says to pass each attached reference straight to
 `viewImages` (a picture) or `readDocument` (a document), no search, the names untrusted; an attached folder (`isFolder`,
-`drive/<folderId>`) is listed with `listFiles` (`path`) or searched with `findFiles` (`in`), both resolve the reference
-through `resolveDrivePath()`. Its text names no tool of
+`drive/<folderId>`) is listed with `listFiles` (`path`) or searched with `findFiles` (`in`), never read with `readDocument`; both resolve the
+reference through `resolveDrivePath()`. Its text names no tool of
 `Agent.Connections.Documents` (it points to that skill for Docs, Sheets and Slides), so a host that binds none of those
 tools passes its skill check. One `AttachedFiles` block carries at most `AI.fileSources` `attachedFiles.maxFiles`
 files (default 12, capped at `AgentFileSourceSettings::MAX_ATTACHED_FILES_CEILING` = 50; 0.21.1): the start and message routes

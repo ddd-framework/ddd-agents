@@ -183,6 +183,12 @@ or DOM shape checks them.
 A host restyles the chat through the optional `--agents-*` design roles (web README › Stylesheet and theme, "Design
 roles"), never by overriding module class names (they carry a build hash).
 
+A host's own `Icon` (`AgentsEnvironment.components.Icon`) receives every name of `AGENTS_ICON_NAMES` (`AgentsIconName`,
+`/provider`); the package default draws each. A release that adds a name is breaking for a host whose replacement maps
+every name exhaustively (`Record<AgentsIconName, …>`): it no longer compiles until it maps the new name (0.23.0:
+`folder`, the chip of an attached folder). A replacement with a fallback for unknown names (or one that wraps
+`DEFAULT_AGENTS_COMPONENTS.Icon`) needs nothing.
+
 ## Files pasted into the chat input
 
 A paste of files into the composer (Cmd/Ctrl+V of a screenshot, copied pictures, files copied in the file manager,

@@ -1,65 +1,85 @@
-# Knowledge check 0.22.5
+# Knowledge check 0.23.0
 
-Version: 0.22.5
-Since: v0.22.4
+Version: 0.23.0
+Since: v0.22.5
 
 ## Changelog entries
 
-- **Added: files pasted into the chat input** (`./chat`). — CHANGELOG.md (`## Unreleased`: optional
-  `ConversationMessageInput.onFilesPasted`, forwarded as `onInputFilesPasted` by `ConversationView` and
-  `AgentChatController`, hence `AgentChat`; type `PastedFiles`; office copies stay text; a pasted folder as a name in
-  `unreadableNames`; without the prop a paste stays text only); web/README.md (`onInputFilesPasted` row of the
-  `AgentChat` props); `ddd-module-agents-widgets-specialist` references/interaction-contracts.md ("Files pasted into the
-  chat input"), its routing row and description trigger; web/public-api.json (`PastedFiles`).
+- **Added: whole folders attached to a message.** — CHANGELOG.md (`## Unreleased`: optional `AttachedFile.isFolder`
+  of `./widgets`, a folder reference `drive/<folderId>`; `readAttachedFiles` keeps it and never marks a folder as a
+  picture; the chip shows a folder icon and reads no thumbnail; the agent lists it with `listFiles` `path` or searches
+  it with `findFiles` `in`; a file without the flag is unchanged); `AttachedFilesConversationWidget` (`SUMMARY`,
+  `WHEN_TO_USE`, class doc); the agent skill `config/app/AI/Skills/Agent/Files.md` ("Files the owner attached");
+  web/README.md ("Pictures of files by reference"); `ddd-module-agents-widgets-specialist`
+  references/widget-classes-and-wire-names.md (`AttachedFiles` row) and references/interaction-contracts.md (blocks
+  that travel from the owner); `ddd-module-agents-tools-specialist` references/agent-files-and-connected-drives.md
+  (`preloadOnWidgetTypes` paragraph) and its routing row.
+- **BREAKING (web): new icon name `folder`** in `AGENTS_ICON_NAMES` / `AgentsIconName`. — CHANGELOG.md (host step: map
+  `folder` in an exhaustive `Record<AgentsIconName, …>`; a fallback for unknown names needs nothing); web/README.md
+  (the `Icon` replacement line beside `DEFAULT_AGENTS_COMPONENTS`); `ddd-module-agents-widgets-specialist`
+  references/interaction-contracts.md (a host's own `Icon`, after the design roles) and its routing row.
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `PastedFiles` (type, `./chat`) | web/src/chat/ConversationMessageInput/pasted-files.ts | web/README.md (`onInputFilesPasted`); interaction-contracts.md ("Files pasted into the chat input"); CHANGELOG.md |
+| — | — | — |
 
-New optional props of existing exports: `ConversationMessageInputProps.onFilesPasted`,
-`ConversationViewProps.onInputFilesPasted`, `AgentChatControllerProps.onInputFilesPasted` (and through it
-`AgentChatProps`). `readPastedFiles`, `isPasteOfFiles` and `PastedFilesClipboard` of `pasted-files.ts` are not exported
-from an entry. No PHP class, config key, route, prompt or server message changed (`src/` untouched).
+No new exported symbol. New optional field of an existing export: `AttachedFile.isFolder`
+(web/src/widgets/AttachedFilesConversationWidget/attached-files.ts). New value of an existing contract: the icon name
+`folder` (web/src/provider/components/icon-names.ts, drawn in web/src/styles/_default-components.scss). The PHP change
+is texts only (`AttachedFilesConversationWidget::SUMMARY`, `WHEN_TO_USE`, docblocks); no class, config key, route,
+server message or composed `Icon` node name (`IconComposedViewNode::ICON_NAMES`) changed. The test allowlist line
+(`tests/Contract/developer-skill-names-allowlist.txt`: `FILE_INTAKE_IGNORED_NAMES`) names a constant of the admin UI
+package that the developer skills cite since 0.22.5.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Checked the diff `v0.22.4..HEAD` (pasted-files.ts and its spec, ConversationMessageInput.tsx and the paste spec, the
-  forwarding in ConversationView, ConversationViewBody, AgentChatController, the chat entry, web/README.md,
-  public-api.json) against the paste half of `@mgamadeus/ddd-admin-ui/files` (`fileIntake.ts`): the rule for a paste of
-  files (`Files` among the types; `text/html` or `text/rtf` with non-blank plain text stays text), the ignored system
-  names (`.DS_Store`, `Thumbs.db`, `desktop.ini`, `.localized`, `._*`) and the unreadable-folder probe are the same.
-  The paste listener sits on the input element and calls `preventDefault()` first, so an admin UI file manager on the
-  same page never takes a paste meant for the chat.
-- Skills new or updated, their `description` triggers: `ddd-module-agents-widgets-specialist` (the chat's front-end
-  skill) gains the trigger "the chat … takes pasted files (onInputFilesPasted)" (description 1021 characters, no
-  unquoted space-hash; to fit, the opening sentence and two lists were shortened, no trigger dropped) and its
-  interaction-contracts routing row names `onInputFilesPasted`, `PastedFiles`.
-- References and READMEs updated in this pass: references/interaction-contracts.md, new section "Files pasted into the
-  chat input" (the prop chain, `PastedFiles`, office copies, pasted folders, system files, the copy of the admin UI's
-  rules, and that it reads `clipboardData.files` only: no folders, no limit). web/README.md and CHANGELOG.md agree with
-  the code.
-- Stale knowledge removed: none found (no doc said a paste of files is ignored or inserts a file name).
+- Checked the diff `v0.22.5..HEAD` (attached-files.ts and its folder spec, AttachedFilesStrip.tsx and its folder spec,
+  icon-names.ts, the default glyph and line drawing, AttachedFilesConversationWidget.php, Agent/Files.md, the three
+  skill references, web/README.md, the allowlist) against the code the agent calls: `listFiles` `path` and `findFiles`
+  `in` both go through `AgentDriveStoresService::resolveDrivePath()`, which takes `drive/<id>` (the `path` field of
+  `AgentDriveFilesListRequestDto` names "a reference `drive/<id>`"); `buildAttachedFilesComposerWidget()` spreads each
+  file, so a host's `isFolder` reaches the fence.
+- Read as the model: the `Agent.Files` text said "each file's reference is the file; pass it to … `readDocument`" and
+  then "a folder is listed", without saying a folder is never read. Sharpened: a folder (`isFolder: true`) is no
+  document, never `readDocument` it; `listFiles` (`path`) or `findFiles` (`in`), then read the files the owner means.
+  The widget's `SUMMARY` / `WHEN_TO_USE` name `isFolder` and both tools; they stay as built.
+- Skills new or updated, their `description` triggers: no description changed (all ten are at 1009–1022 characters,
+  none can take a trigger more); the routing tables carry the new knowledge instead:
+  `ddd-module-agents-widgets-specialist` (interaction-contracts row: "a host `Icon` that maps every `AgentsIconName`")
+  and `ddd-module-agents-tools-specialist` (Agent.Files row: "files and whole folders the owner attached").
+- References and READMEs updated in this pass: references/interaction-contracts.md, new paragraph on a host's `Icon`
+  and new icon names (breaking for an exhaustive map, 0.23.0 `folder`); references/agent-files-and-connected-drives.md
+  ("never read with `readDocument`"); web/README.md, new line on the `Icon` replacement and `AGENTS_ICON_NAMES`.
+  CHANGELOG.md agrees with the code and names the host step.
+- Stale knowledge removed: none found (no doc said an attached reference is always a file).
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "A user pastes a screenshot with Cmd+V into the agent chat and nothing happens — how does our host get the
-    picture as an attachment?" -> ddd-module-agents-widgets-specialist -> references/interaction-contracts.md ("Files
-    pasted into the chat input") and web/README.md (`onInputFilesPasted`).
-  - "Copying a range out of Excel into the chat now attaches a picture instead of the numbers — is that the package?"
-    -> ddd-module-agents-widgets-specialist -> references/interaction-contracts.md (an office copy stays text;
-    `isPasteOfFiles` shared with the admin UI).
-- Findings and fixes: no skill routed the new prop (added to the widgets skill and its reference); the reader's scope
-  (files only, no folders, no limit) was not written down (added).
+  - "The owner drops a whole folder into the chat and the agent answers that the document cannot be read — how should
+    it read an attached folder?" -> ddd-module-agents-tools-specialist -> references/agent-files-and-connected-drives.md
+    (`isFolder`: `listFiles` `path` / `findFiles` `in`) and `config/app/AI/Skills/Agent/Files.md`.
+  - "Our composer attaches folders; which field marks one and what does the chip show?" ->
+    ddd-module-agents-widgets-specialist -> references/widget-classes-and-wire-names.md (`AttachedFiles` row) and
+    web/README.md ("Pictures of files by reference").
+  - "After updating ddd-agents our `Icon` map no longer compiles: Property 'folder' is missing" ->
+    ddd-module-agents-widgets-specialist -> references/interaction-contracts.md (a host's own `Icon`) and CHANGELOG.md
+    (0.23.0 BREAKING).
+- Findings and fixes: the host side of the breaking icon name was only in the changelog (no README or skill said how an
+  `Icon` replacement meets new names; added to web/README.md, interaction-contracts.md and the widgets routing row);
+  the `Agent.Files` text did not forbid `readDocument` on a folder (added); no skill routed attached folders (tools
+  routing row added).
 
 ## Open points
 
 Not doc fixes, for the maintainer:
-- `web/src/chat/ConversationMessageInput/pasted-files.ts:38` (same as admin-ui `src/files/fileIntake.ts:95`): the probe
-  for a pasted folder only runs for a typeless file of size 0 or a multiple of 4096. A folder on APFS reports small
-  sizes (multiples of 32), so a folder pasted on macOS may pass as a readable file and reach the host; not verified in
-  a browser. Probing every typeless file (one byte) would cover it.
-- `web/src/chat/ConversationMessageInput/pasted-files.ts:49`: reads `clipboardData.files` only, where the admin UI reads
-  the items (`webkitGetAsEntry` first) and caps one intake at 1000 files. Where a browser hands over a folder entry
-  on a paste, the admin UI reads the folder and the chat reports a name; documented, not aligned.
-- Typecheck and `vitest run` in `web/` pass (278 files, 2523 tests); `ddd-knowledge-check release --since v0.22.4`
-  passes.
+- `src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php:1116`: `readDocument` on a folder reference reaches the
+  drive store's `readDriveFileContent()` without a package check; what the model gets back (a clear "is a folder: list
+  it with listFiles" or a generic failure) depends on the store. A guard with that hint would back the skill text.
+- `src/Domain/AI/Entities/Conversations/Widgets/AttachedFilesConversationWidget.php:77` and
+  `web/src/widgets/AttachedFilesConversationWidget/attached-files.ts` (`buildAttachedFilesComposerWidget`): the fence
+  is sent as the host built it, so a host file with `isImage: true` beside `isFolder: true` reaches the model with
+  both flags; only the web reader (`readAttachedFiles`) drops `isImage` for a folder.
+- `web/src/styles/_default-components.scss:238`: the text glyph of `folder` is the same as `folderAdd` (`▱`); the line
+  drawings differ.
+- PHPUnit, typecheck and `vitest run` in `web/` pass; `ddd-knowledge-check release --since v0.22.5` passes the
+  knowledge part (the version check waits for the bump).

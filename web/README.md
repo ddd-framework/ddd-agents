@@ -244,6 +244,9 @@ their keys with their contexts.
   as a link: model text is foreign, and an image URL would carry what the model knows to that host.
 - `DEFAULT_AGENTS_COMPONENTS` (root, `/provider`) holds the package's default components, so a replacement can wrap one;
   `MarkdownLink` (`/renderer`) is the chat's link component, which a `Markdown` replacement receives as `components.a`.
+- An `Icon` replacement receives every name of `AGENTS_ICON_NAMES` (`AgentsIconName`, root and `/provider`). A release
+  that adds a name breaks a replacement that maps every name exhaustively (`Record<AgentsIconName, …>`) until it maps
+  the new one (0.23.0: `folder`); a fallback for unknown names, or `DEFAULT_AGENTS_COMPONENTS.Icon`, needs nothing.
 
 ## Drive file cards (`DriveFiles`)
 
