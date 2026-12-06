@@ -6,6 +6,7 @@ namespace DDD\Tests\Agents\Support\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissions;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionReleases;
 use DDD\Domain\AI\Services\Connections\Adapters\OAuthAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
@@ -39,9 +40,44 @@ class InMemoryAgentConnectionsService extends AgentConnectionsService
         return $this->connectionsById[$agentConnectionId] ?? null;
     }
 
+    /** @var string[] the texts of the recorded setting changes, in order */
+    public array $recordedSettingChanges = [];
+
     public function findActiveReleasesOfConnection(AgentConnection $agentConnection): AgentConnectionReleases
     {
-        return $this->releases;
+        $activeReleases = new AgentConnectionReleases();
+        foreach ($this->releases->getElements() as $agentConnectionRelease) {
+            if ($agentConnectionRelease->isActive()) {
+                $activeReleases->add($agentConnectionRelease);
+            }
+        }
+        return $activeReleases;
+    }
+
+    /** @return AgentConnectionRelease|null the active release of the connection to one space */
+    public function findActiveReleaseToAgentSpace(int $agentSpaceId): ?AgentConnectionRelease
+    {
+        foreach ($this->releases->getElements() as $agentConnectionRelease) {
+            if ($agentConnectionRelease->isActive() && (int)$agentConnectionRelease->agentSpaceId === $agentSpaceId) {
+                return $agentConnectionRelease;
+            }
+        }
+        return null;
+    }
+
+    protected function persistRelease(AgentConnectionRelease $agentConnectionRelease): void
+    {
+        if (!isset($agentConnectionRelease->id)) {
+            $agentConnectionRelease->id = 1000 + $this->releases->count();
+        }
+        if (!$this->releases->contains($agentConnectionRelease)) {
+            $this->releases->add($agentConnectionRelease);
+        }
+    }
+
+    protected function recordSettingChange(AgentConnection $agentConnection, string $operation, int $accountId, string $text): void
+    {
+        $this->recordedSettingChanges[] = $text;
     }
 
     public function findPermissionsOfConnection(AgentConnection $agentConnection): AgentConnectionPermissions

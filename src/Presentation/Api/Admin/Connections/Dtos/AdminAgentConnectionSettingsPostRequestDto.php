@@ -19,6 +19,13 @@ class AdminAgentConnectionSettingsPostRequestDto extends RequestDto
     public ?string $visibility = null;
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?int $targetAgentSpaceId = null;
+    /**
+     * @var string[]|null With `visibility` AGENT_SPACE: the capabilities the space gets (MAIL, CALENDAR, CONTACTS,
+     * FILES, …), each at most READ; null = every capability of the connection at most READ (the default before this
+     * list existed). An empty list is refused. The package's screens always send it, nothing selected by default.
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?array $sharedCapabilities = null;
     /** @var AgentConnectionScopeBoundaries|null the boundaries (an empty set = the whole granted account); null = unchanged */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?AgentConnectionScopeBoundaries $scopeBoundaries = null;

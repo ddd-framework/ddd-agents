@@ -3,9 +3,10 @@ import { useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { type FormSubmitError, notify, toFormSubmitError } from "@mgamadeus/ddd-admin-ui/logic";
 import { SegmentedControl } from "@mgamadeus/ddd-admin-ui/primitives";
 import { useEffect, useState } from "react";
+import { AgentConnectionShareCapabilitiesField } from "./AgentConnectionShareCapabilitiesField";
 import { agentConnectionVisibilityOf } from "./agent-connection-format";
 import { useAgentConnectionsContext, useAgentConnectionVisibilityOptions } from "./agent-connections-context";
-import type { AgentConnectionSummary, AgentConnectionVisibility } from "./agent-connections-types";
+import type { AgentConnectionCapability, AgentConnectionSummary, AgentConnectionVisibility } from "./agent-connections-types";
 
 interface AgentConnectionSharingDialogProps {
   /** The connection whose sharing is open, `null` = closed. */
@@ -23,20 +24,30 @@ export const AgentConnectionSharingDialog = ({ connection, onClose }: AgentConne
   const visibilityOptions = useAgentConnectionVisibilityOptions();
   const initial = agentConnectionVisibilityOf(connection);
   const [visibility, setVisibility] = useState<AgentConnectionVisibility>(initial);
+  const [sharedCapabilities, setSharedCapabilities] = useState<AgentConnectionCapability[]>([]);
   const [submitError, setSubmitError] = useState<FormSubmitError | null>(null);
   const [saveSettings, saveState] = api.useUpdateAgentConnectionSettingsMutation();
 
   useEffect(() => {
     if (connection === null) return;
     setVisibility(initial);
+    setSharedCapabilities([]);
     setSubmitError(null);
   }, [connection, initial]);
 
+  const isSharing = visibility === "AGENT_SPACE";
+  const isSubmittable = visibility !== initial && (!isSharing || sharedCapabilities.length > 0);
+
   const handleSubmit = async () => {
-    if (connection === null || !writesAllowed || visibility === initial) return;
+    if (connection === null || !writesAllowed || !isSubmittable) return;
     setSubmitError(null);
     try {
-      await saveSettings({ connectionId: connection.connectionId, visibility, targetAgentSpaceId: visibility === "AGENT_SPACE" ? sharedAgentSpaceId : null }).unwrap();
+      await saveSettings({
+        connectionId: connection.connectionId,
+        visibility,
+        targetAgentSpaceId: isSharing ? sharedAgentSpaceId : null,
+        sharedCapabilities: isSharing ? sharedCapabilities : null,
+      }).unwrap();
       notify.success(visibility === "AGENT_SPACE" ? texts.sharedToast : t("Only you see it now"));
       onClose();
     } catch (error) {
@@ -58,7 +69,7 @@ export const AgentConnectionSharingDialog = ({ connection, onClose }: AgentConne
       pendingLabel={t("Saving…")}
       isPending={saveState.isLoading}
       isDirty={visibility !== initial}
-      submitDisabled={!writesAllowed || visibility === initial}
+      submitDisabled={!writesAllowed || !isSubmittable}
       onSubmit={(event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -80,6 +91,9 @@ export const AgentConnectionSharingDialog = ({ connection, onClose }: AgentConne
           fullWidth
         />
         <p className="text-sm text-muted-foreground">{texts.sharedVisibilityHelp}</p>
+        {connection !== null && isSharing && visibility !== initial && (
+          <AgentConnectionShareCapabilitiesField connection={connection} selectedCapabilities={sharedCapabilities} onSelectedCapabilitiesChange={setSharedCapabilities} />
+        )}
       </div>
     </FormDialog>
   );

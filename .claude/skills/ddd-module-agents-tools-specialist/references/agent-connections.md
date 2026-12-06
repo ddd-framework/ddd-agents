@@ -38,7 +38,10 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   application says the account belongs to (`isAccountMemberOfAgentSpace()`, fail closed). Every reach names its
   `AgentConnectionReach`: a tool `inSpace(callProvenance->agentSpaceId)` (only a release to the conversation's own
   space counts), the admin screens and approval answers `acrossMemberSpaces()`, a trigger `inSpace(null)`. A release
-  caps each capability (`AgentConnectionCapabilityCeilings`; none named = READ) and narrows boundaries
+  caps each capability (`AgentConnectionCapabilityCeilings`; none named = READ; a share through `POST …/settings`
+  names what the space gets with `sharedCapabilities`, each at most READ — `buildReadCeilingsOfCapabilities()`, an
+  empty list refused; the package's screens tick nothing by default; a release for released drive roots only is FILES
+  alone, see agent-files-and-connected-drives.md) and narrows boundaries
   (`AgentConnectionScopeBoundaries`, kinds FOLDER, LABEL, CALENDAR, CONTACT_LABEL, CONTACT_SOURCE; disjoint = nothing).
   Both are typed sets in JSON columns, also on the wire.
 - **Scopes (Google).** The connect asks for the read scopes of the chosen capabilities plus identity. A level whose

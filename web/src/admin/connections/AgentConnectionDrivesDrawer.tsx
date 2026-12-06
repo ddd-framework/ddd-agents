@@ -593,6 +593,7 @@ export const AgentConnectionDrivesDrawer = ({
       releases: wireElementsOf(query.currentData?.driveRootReleases),
       releasableAgentSpaceIds: query.currentData?.releasableAgentSpaceIds ?? [],
       connectionAgentSpaceIds: query.currentData?.connectionAgentSpaceIds ?? [],
+      driveRootsOnlyAgentSpaceIds: query.currentData?.driveRootsOnlyAgentSpaceIds ?? [],
       agentSpaceLabels: wireElementsOf(query.currentData?.agentSpaceLabels),
     }),
     [query.currentData],

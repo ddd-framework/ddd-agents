@@ -39,8 +39,19 @@ class AgentConnectionScopeBoundary extends ValueObject
     public const string FOLDER_RULE_WHOLE_ACCOUNT = 'WHOLE_ACCOUNT';
     public const array FOLDER_RULES = [self::FOLDER_RULE_ALL_SHARED_DRIVES, self::FOLDER_RULE_WHOLE_ACCOUNT];
 
+    /**
+     * @var string Marks a release of the connection to an agent space that exists only because single drive roots were
+     * released to that space ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionDriveReleasesService::syncDriveRootsOnlyRelease()}): it releases
+     * FILES alone, its folder lines are exactly those roots, and the drive releases service keeps it in step with them
+     * (removed with the last one, replaced by a share of the whole connection). {@see $value} is
+     * {@see DRIVE_ROOTS_ONLY_VALUE}. Stands on a release, never on a connection.
+     */
+    public const string KIND_DRIVE_ROOTS_ONLY = 'DRIVE_ROOTS_ONLY';
+
+    public const string DRIVE_ROOTS_ONLY_VALUE = 'FILES';
+
     /** @var string[] kinds the package writes itself: never taken from a request ({@see AgentConnectionScopeBoundaries::normalized()}) */
-    public const array SYSTEM_KINDS = [self::KIND_FOLDER_AGENT_SPACE, self::KIND_FOLDER_RULE];
+    public const array SYSTEM_KINDS = [self::KIND_FOLDER_AGENT_SPACE, self::KIND_FOLDER_RULE, self::KIND_DRIVE_ROOTS_ONLY];
 
     public const array ALL_KINDS = [...self::KINDS, ...self::SYSTEM_KINDS];
 

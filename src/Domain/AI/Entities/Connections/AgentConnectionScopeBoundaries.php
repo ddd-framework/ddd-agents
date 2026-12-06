@@ -36,6 +36,26 @@ class AgentConnectionScopeBoundaries extends ObjectSet
         return $values;
     }
 
+    /** Whether these are the boundaries of a release made only for released drive roots ({@see AgentConnectionScopeBoundary::KIND_DRIVE_ROOTS_ONLY}) */
+    public function isDriveRootsOnly(): bool
+    {
+        return $this->getValuesOfKind(AgentConnectionScopeBoundary::KIND_DRIVE_ROOTS_ONLY) !== [];
+    }
+
+    /**
+     * The boundaries of a release made only for released drive roots: the marker and one folder line per root
+     *
+     * @param string[] $driveRootItemIds
+     */
+    public static function forDriveRootsOnly(array $driveRootItemIds): static
+    {
+        $scopeBoundaries = static::ofBoundaries(AgentConnectionScopeBoundary::of(AgentConnectionScopeBoundary::KIND_DRIVE_ROOTS_ONLY, AgentConnectionScopeBoundary::DRIVE_ROOTS_ONLY_VALUE));
+        foreach ($driveRootItemIds as $driveRootItemId) {
+            $scopeBoundaries = $scopeBoundaries->withBoundary(AgentConnectionScopeBoundary::KIND_FOLDER, (string)$driveRootItemId, true);
+        }
+        return $scopeBoundaries;
+    }
+
     /** Whether one stored boundary cannot be read (an unknown kind, no value): the boundaries then limit to nothing */
     public function hasUnreadableBoundary(): bool
     {

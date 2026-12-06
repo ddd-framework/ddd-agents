@@ -22,8 +22,13 @@ export interface AgentConnectionDriveSpaces {
   releases: readonly AgentConnectionDriveRootRelease[];
   releasableAgentSpaceIds: readonly number[];
   connectionAgentSpaceIds: readonly number[];
+  /** The spaces that use the connection only for the roots released to them (FILES alone). */
+  driveRootsOnlyAgentSpaceIds?: readonly number[];
   agentSpaceLabels: readonly AgentConnectionDriveLabel[];
 }
+
+/** The FILES levels a released root can carry into a space the whole connection is not shared with; READ first (the default). */
+const ROOT_RELEASE_FILES_LEVELS = ["READ", "WRITE_WITH_APPROVAL", "DELETE_WITH_APPROVAL"] as const;
 
 interface ReleaseToSpaceDialogProps {
   root: AgentConnectionDriveRoot;
@@ -49,13 +54,21 @@ const ReleaseToSpaceDialog = ({ root, rootName, isOpen, isFirstRelease, agentSpa
   const [release, releaseState] = api.useReleaseAgentConnectionDriveRootToAgentSpaceMutation();
   const firstAgentSpaceId = agentSpaceIds[0] ?? null;
   const [agentSpaceId, setAgentSpaceId] = useState<number | null>(firstAgentSpaceId);
+  const [filesLevel, setFilesLevel] = useState<string>(ROOT_RELEASE_FILES_LEVELS[0]);
   const [submitError, setSubmitError] = useState<FormSubmitError | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setAgentSpaceId(firstAgentSpaceId);
+    setFilesLevel(ROOT_RELEASE_FILES_LEVELS[0]);
     setSubmitError(null);
   }, [isOpen, firstAgentSpaceId]);
+
+  const filesLevelLabelOf = (level: string): string => {
+    if (level === "WRITE_WITH_APPROVAL") return t("Read and write with approval", { context: "agent-connection-drive" });
+    if (level === "DELETE_WITH_APPROVAL") return t("Also delete with approval", { context: "agent-connection-drive" });
+    return t("Read only", { context: "agent-connection-drive" });
+  };
 
   const driveRootId = agentConnectionDriveRootIdOf(root);
   const isSharedWithSpace = agentSpaceId === null || connectionAgentSpaceIds.includes(agentSpaceId);
@@ -64,7 +77,7 @@ const ReleaseToSpaceDialog = ({ root, rootName, isOpen, isFirstRelease, agentSpa
     if (driveRootId === null || agentSpaceId === null || !writesAllowed) return;
     setSubmitError(null);
     try {
-      await release({ driveRootId, agentSpaceId }).unwrap();
+      await release({ driveRootId, agentSpaceId, filesLevel: isSharedWithSpace ? null : filesLevel }).unwrap();
       notify.success(t("“%name%” released to %spaceName%", { replacements: { name: rootName, spaceName: spaceNameOf(agentSpaceId) } }));
       onClose();
     } catch (error) {
@@ -102,7 +115,11 @@ const ReleaseToSpaceDialog = ({ root, rootName, isOpen, isFirstRelease, agentSpa
         <FormErrors error={submitError} />
         <FormFieldFrame
           label={t("Space", { context: "agent-connection-drive" })}
-          description={isSharedWithSpace ? undefined : t("The connection is not shared with this space yet: it uses “%name%” only once the connection is shared with it too.", { replacements: { name: rootName } })}
+          description={
+            isSharedWithSpace
+              ? undefined
+              : t("The connection is not shared with this space: it gets “%name%” and the other folders released to it, files only at the level below — no mail, calendar or contacts.", { replacements: { name: rootName } })
+          }
         >
           {(control) => (
             <Select value={agentSpaceId === null ? "" : String(agentSpaceId)} onValueChange={(value) => setAgentSpaceId(Number(value))}>
@@ -119,6 +136,27 @@ const ReleaseToSpaceDialog = ({ root, rootName, isOpen, isFirstRelease, agentSpa
             </Select>
           )}
         </FormFieldFrame>
+        {!isSharedWithSpace && (
+          <FormFieldFrame
+            label={t("Files in this space", { context: "agent-connection-drive" })}
+            description={t("Holds for every folder released to this space; never more than the connection itself allows.")}
+          >
+            {(control) => (
+              <Select value={filesLevel} onValueChange={setFilesLevel}>
+                <SelectTrigger {...control} className="w-full" data-testid="agent-connection-drive-release-files-level">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ROOT_RELEASE_FILES_LEVELS.map((level) => (
+                    <SelectItem key={level} value={level}>
+                      {filesLevelLabelOf(level)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </FormFieldFrame>
+        )}
       </div>
     </FormDialog>
   );
@@ -147,6 +185,7 @@ export const AgentConnectionDriveRootSpaces = ({ root, connection, actions, spac
   const [revokeRelease, revokeState] = api.useRevokeAgentConnectionDriveRootReleaseMutation();
   const [restrict, restrictState] = api.useRestrictAgentConnectionDriveRootMutation();
   const [followConnection, followState] = api.useFollowAgentConnectionSharingWithDriveRootMutation();
+  const [releaseAgain, releaseAgainState] = api.useReleaseAgentConnectionDriveRootToAgentSpaceMutation();
   const [isReleasing, setIsReleasing] = useState(false);
 
   const driveRootId = agentConnectionDriveRootIdOf(root);
@@ -154,12 +193,27 @@ export const AgentConnectionDriveRootSpaces = ({ root, connection, actions, spac
   const state = agentConnectionDriveRootSpaceStateOf(root, spaces.releases);
   const activeReleases = activeAgentConnectionDriveRootReleasesOf(root, spaces.releases);
   const releasableAgentSpaceIds = releasableAgentSpaceIdsOfDriveRoot(root, spaces.releases, spaces.releasableAgentSpaceIds);
-  const isBusy = revokeState.isLoading || restrictState.isLoading || followState.isLoading;
+  const isBusy = revokeState.isLoading || restrictState.isLoading || followState.isLoading || releaseAgainState.isLoading;
   const isOwnConnection = viewer.accountId !== null && connection.ownerAccountId != null && String(connection.ownerAccountId) === String(viewer.accountId);
 
   const spaceNameOf = (agentSpaceId: number): string => agentConnectionDriveLabelOf(spaces.agentSpaceLabels, agentSpaceId) ?? t("Space #%id%", { replacements: { id: agentSpaceId } });
   const connectionSpaceNames = spaces.connectionAgentSpaceIds.map(spaceNameOf);
-  const unsharedReleases = activeReleases.filter((release) => release.agentSpaceId != null && !spaces.connectionAgentSpaceIds.includes(release.agentSpaceId));
+  const driveRootsOnlyAgentSpaceIds = spaces.driveRootsOnlyAgentSpaceIds ?? [];
+  // a release that works nowhere yet: its space has neither a share of the whole connection nor one for its released roots
+  const unsharedReleases = activeReleases.filter(
+    (release) => release.agentSpaceId != null && !spaces.connectionAgentSpaceIds.includes(release.agentSpaceId) && !driveRootsOnlyAgentSpaceIds.includes(release.agentSpaceId),
+  );
+
+  const handleMakeReleaseWork = async (release: AgentConnectionDriveRootRelease) => {
+    if (driveRootId === null || release.agentSpaceId == null || !writesAllowed) return;
+    const spaceName = spaceNameOf(release.agentSpaceId);
+    try {
+      await releaseAgain({ driveRootId, agentSpaceId: release.agentSpaceId }).unwrap();
+      notify.success(t("“%name%” works in %spaceName% now, files only", { replacements: { name, spaceName } }));
+    } catch (error) {
+      notify.submitError(toFormSubmitError(error, t("The release to the space could not be created")));
+    }
+  };
 
   const handleRevokeRelease = async (release: AgentConnectionDriveRootRelease) => {
     const driveRootReleaseId = agentConnectionDriveRootReleaseIdOf(release);
@@ -245,10 +299,19 @@ export const AgentConnectionDriveRootSpaces = ({ root, connection, actions, spac
           activeReleases.map((release) => {
             const driveRootReleaseId = agentConnectionDriveRootReleaseIdOf(release);
             const spaceName = release.agentSpaceId == null ? "" : spaceNameOf(release.agentSpaceId);
+            const isNotInEffect = unsharedReleases.includes(release);
+            const isFilesOnly = release.agentSpaceId != null && driveRootsOnlyAgentSpaceIds.includes(release.agentSpaceId);
             return (
-              <span key={driveRootReleaseId ?? spaceName} className="inline-flex max-w-full items-center gap-1 rounded-full border bg-muted px-2 py-0.5 font-medium" data-drive-root-release={driveRootReleaseId ?? undefined}>
+              <span
+                key={driveRootReleaseId ?? spaceName}
+                className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 font-medium ${isNotInEffect ? "border-dashed text-muted-foreground" : "bg-muted"}`}
+                data-drive-root-release={driveRootReleaseId ?? undefined}
+                data-release-state={isNotInEffect ? "not-in-effect" : isFilesOnly ? "files-only" : "connection"}
+              >
                 <Users aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                 <span className="truncate">{spaceName}</span>
+                {isNotInEffect && <span className="shrink-0 font-normal">{t("· not in effect yet", { context: "agent-connection-drive" })}</span>}
+                {isFilesOnly && <span className="shrink-0 font-normal text-muted-foreground">{t("· files only", { context: "agent-connection-drive" })}</span>}
                 {canRevokeAgentConnectionDriveRootRelease(release, viewer) && (
                   <button
                     type="button"
@@ -265,9 +328,19 @@ export const AgentConnectionDriveRootSpaces = ({ root, connection, actions, spac
           })}
       </div>
       {unsharedReleases.map((release) => (
-        <p key={agentConnectionDriveRootReleaseIdOf(release) ?? release.agentSpaceId} className="text-muted-foreground">
-          {t("%spaceName%: the connection is not shared with this space yet", { replacements: { spaceName: release.agentSpaceId == null ? "" : spaceNameOf(release.agentSpaceId) } })}
-        </p>
+        <div key={agentConnectionDriveRootReleaseIdOf(release) ?? release.agentSpaceId} className="flex flex-wrap items-center gap-1.5 text-muted-foreground" data-testid="agent-connection-drive-release-not-in-effect">
+          <span>
+            {t("%spaceName% does not use “%name%” yet: the space has neither the connection nor its released folders.", {
+              replacements: { name, spaceName: release.agentSpaceId == null ? "" : spaceNameOf(release.agentSpaceId) },
+            })}
+          </span>
+          {actions.canReleaseToSpace && (
+            <Button type="button" variant="outline" size="sm" disabled={!writesAllowed || isBusy} onClick={() => void handleMakeReleaseWork(release)}>
+              <Share2 aria-hidden />
+              {t("Put it in effect, files only", { context: "agent-connection-drive" })}
+            </Button>
+          )}
+        </div>
       ))}
       {hasActions && (
         <div className="flex flex-wrap items-center gap-1.5">

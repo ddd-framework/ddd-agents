@@ -162,6 +162,8 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
           connectionId,
           visibility: plan.visibility,
           targetAgentSpaceId: plan.visibility === "AGENT_SPACE" ? sharedAgentSpaceId : null,
+          // the drive dialog shares the files of the connection, nothing else
+          sharedCapabilities: plan.visibility === "AGENT_SPACE" ? ["FILES"] : null,
         }).unwrap();
       }
       let consentLevel: AgentConnectionLevel | null = plan.filesLevel !== null && needsConsent ? plan.filesLevel : null;
@@ -396,7 +398,7 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
                 ? t("“Everything” keeps the connection yours alone.", {
                     context: "agent-connection-drive-scope",
                   })
-                : texts.sharedVisibilityHelp
+                : `${texts.sharedVisibilityHelp} ${t("Shared from here: the files only, for reading; mail, calendar and contacts stay with you.", { context: "agent-connection-drive-scope" })}`
             }
           >
             {() => (

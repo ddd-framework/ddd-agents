@@ -182,7 +182,7 @@ trait AdminAgentConnectionsTrait
             if ($requestDto->visibility !== AgentConnectionsService::VISIBILITY_OWNER_ONLY) {
                 $this->requireNoWholeAccountDriveRoot($agentConnection);
             }
-            $agentConnectionsService->setVisibility($agentConnection, $requestDto->visibility, (int)$account->id, $requestDto->targetAgentSpaceId);
+            $agentConnectionsService->setVisibility($agentConnection, $requestDto->visibility, (int)$account->id, $requestDto->targetAgentSpaceId, $requestDto->sharedCapabilities);
         }
         return $this->buildDetail($agentConnection, $account);
     }

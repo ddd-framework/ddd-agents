@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- **Changed: a drive root released to a space works there by itself, files only.** Until now a root released to a
+  space was used there only once the whole connection was shared with that space too, which shared mail, calendar
+  and contacts as well. Now `releaseRootToAgentSpace()` (`POST driveRoots/{id}/releases`) gives a space the
+  connection is not shared with a release for its released roots only: FILES alone at `filesLevel` (new, optional;
+  default READ, never above the connection's own FILES level), one folder line per released root, nothing else
+  (`AgentConnectionRelease::isDriveRootsOnly()`, boundary kind `DRIVE_ROOTS_ONLY`, kept in step by
+  `AgentConnectionDriveReleasesService::syncDriveRootsOnlyRelease()`). It goes with the last root; a share of the whole
+  connection replaces it. It is no share: `getVisibility()` stays OWNER_ONLY, and "only for me" ends the whole shares
+  but keeps the released roots (taken back one by one). Stored as JSON in the existing release columns: no schema
+  change. **For applications:** a root released before 0.20.0 to a space without the connection starts working
+  there with the next root release to that space or the screen's "put it in effect" (nothing changes by itself).
+- **Changed: sharing a connection names what the space gets.** `POST connections/{id}/settings` takes
+  `sharedCapabilities` (with `visibility` AGENT_SPACE; each at most READ, an empty list is refused; left out keeps the
+  old default, every capability at most READ). The sharing dialog and the levels drawer list the connection's
+  capabilities with none ticked and save only when one is; with Files ticked they name the folders that go along. The
+  drive dialog shares Files alone.
+- **Changed (screen):** a root's release chip says "files only" for a space with its released folders only, and
+  "not in effect yet" with the action "Put it in effect, files only" where the space has neither; the release dialog
+  asks for the Files level when the space does not have the connection. The drive answer adds
+  `driveRootsOnlyAgentSpaceIds`; `connectionAgentSpaceIds` lists whole shares only.
+
 ## 0.19.0
 
 - **New: a list tool lets the agent sort on a property it does not filter on, and search a part of a text property.**

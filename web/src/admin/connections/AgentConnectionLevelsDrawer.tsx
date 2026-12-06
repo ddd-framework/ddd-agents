@@ -18,6 +18,7 @@ import {
   isAgentConnectionLevel,
   parseAgentConnectionLevels,
 } from "./agent-connection-format";
+import { AgentConnectionShareCapabilitiesField } from "./AgentConnectionShareCapabilitiesField";
 import { useAgentConnectionLevelHelp, useAgentConnectionsContext, useAgentConnectionVisibilityOptions } from "./agent-connections-context";
 import type { AgentConnectionCapability, AgentConnectionLevel, AgentConnectionSummary, AgentConnectionVisibility } from "./agent-connections-types";
 import { CapabilityIcon, ProviderMark } from "./connection-logos";
@@ -84,12 +85,14 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
     return [...parsed, { capability: preset.capability, level: "OFF" as const }];
   }, [connection?.levels, preset]);
   const [visibility, setVisibility] = useState<AgentConnectionVisibility>(initialVisibility);
+  const [sharedCapabilities, setSharedCapabilities] = useState<AgentConnectionCapability[]>([]);
   const [levels, setLevels] = useState<Partial<Record<AgentConnectionCapability, AgentConnectionLevel>>>({});
   const [isSuggestionApplied, setSuggestionApplied] = useState(false);
 
   useEffect(() => {
     if (connection === null) return;
     setVisibility(initialVisibility);
+    setSharedCapabilities([]);
     setLevels(Object.fromEntries(initialLevels.map((entry) => [entry.capability, entry.level])));
     setSubmitError(null);
   }, [connection, initialVisibility, initialLevels]);
@@ -112,6 +115,8 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
     return level !== undefined && level !== entry.level;
   });
   const isDirty = visibilityChanged || changedLevels.length > 0;
+  // a share names what the space gets: nothing is ticked by default
+  const isShareIncomplete = visibilityChanged && visibility === "AGENT_SPACE" && sharedCapabilities.length === 0;
   const consentLevels = changedLevels.flatMap((entry) => {
     const level = levels[entry.capability];
     return level !== undefined && needsConsent(entry.capability, level) ? [{ capability: entry.capability, level }] : [];
@@ -156,11 +161,16 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
    * drawer read it) joins the consent.
    */
   const handleSubmit = async () => {
-    if (connectionId === undefined || !writesAllowed || !isDirty) return;
+    if (connectionId === undefined || !writesAllowed || !isDirty || isShareIncomplete) return;
     setSubmitError(null);
     try {
       if (visibilityChanged) {
-        await saveSettings({ connectionId, visibility, targetAgentSpaceId: visibility === "AGENT_SPACE" ? sharedAgentSpaceId : null }).unwrap();
+        await saveSettings({
+          connectionId,
+          visibility,
+          targetAgentSpaceId: visibility === "AGENT_SPACE" ? sharedAgentSpaceId : null,
+          sharedCapabilities: visibility === "AGENT_SPACE" ? sharedCapabilities : null,
+        }).unwrap();
       }
       const toConsent = [...consentLevels];
       for (const entry of changedLevels) {
@@ -304,6 +314,9 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
               height={36}
             />
             <p className="text-xs text-muted-foreground">{texts.sharedVisibilityHelp}</p>
+            {connection !== null && visibilityChanged && visibility === "AGENT_SPACE" && (
+              <AgentConnectionShareCapabilitiesField connection={connection} selectedCapabilities={sharedCapabilities} onSelectedCapabilitiesChange={setSharedCapabilities} />
+            )}
           </div>
         </div>
         <FormActions
@@ -314,7 +327,7 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
             </Button>
           }
           primary={
-            <Button type="submit" disabled={!writesAllowed || !isDirty || isPending}>
+            <Button type="submit" disabled={!writesAllowed || !isDirty || isShareIncomplete || isPending}>
               {isPending ? t("Saving…") : consentLevels.length > 0 ? t("Save and ask Google") : t("Save")}
             </Button>
           }

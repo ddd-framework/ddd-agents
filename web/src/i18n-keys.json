@@ -1313,6 +1313,18 @@
       ]
     },
     {
+      "key": "%spaceName% does not use “%name%” yet: the space has neither the connection nor its released folders.",
+      "defaultText": "%spaceName% does not use “%name%” yet: the space has neither the connection nor its released folders.",
+      "placeholders": [
+        "name",
+        "spaceName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+      ]
+    },
+    {
       "key": "%spaceName% stops using “%name%” at once. It is the last space: afterwards only the owner uses it.",
       "defaultText": "%spaceName% stops using “%name%” at once. It is the last space: afterwards only the owner uses it.",
       "placeholders": [
@@ -1329,17 +1341,6 @@
       "defaultText": "%spaceName% stops using “%name%” at once. The other spaces it is released to keep it.",
       "placeholders": [
         "name",
-        "spaceName"
-      ],
-      "contexts": [],
-      "usedIn": [
-        "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
-      ]
-    },
-    {
-      "key": "%spaceName%: the connection is not shared with this space yet",
-      "defaultText": "%spaceName%: the connection is not shared with this space yet",
-      "placeholders": [
         "spaceName"
       ],
       "contexts": [],
@@ -2259,6 +2260,17 @@
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
+      "key": "Also delete with approval",
+      "defaultText": "Also delete with approval",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
       ]
     },
     {
@@ -5543,6 +5555,15 @@
       ]
     },
     {
+      "key": "Each ticked area for reading only; you raise a level afterwards. Nothing is shared that you do not tick.",
+      "defaultText": "Each ticked area for reading only; you raise a level afterwards. Nothing is shared that you do not tick.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionShareCapabilitiesField.tsx"
+      ]
+    },
+    {
       "key": "Edit",
       "defaultText": "Edit",
       "placeholders": [],
@@ -6246,6 +6267,17 @@
       ]
     },
     {
+      "key": "Files in this space",
+      "defaultText": "Files in this space",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+      ]
+    },
+    {
       "key": "Filters",
       "defaultText": "Filters",
       "placeholders": [],
@@ -6439,6 +6471,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Folders that go along: %names%. Folders released to single spaces keep their own releases.",
+      "defaultText": "Folders that go along: %names%. Folders released to single spaces keep their own releases.",
+      "placeholders": [
+        "names"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionShareCapabilitiesField.tsx"
       ]
     },
     {
@@ -6845,6 +6888,15 @@
       ],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
+      ]
+    },
+    {
+      "key": "Holds for every folder released to this space; never more than the connection itself allows.",
+      "defaultText": "Holds for every folder released to this space; never more than the connection itself allows.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
       ]
     },
     {
@@ -8694,6 +8746,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/ChangedFilesPane.tsx"
+      ]
+    },
+    {
+      "key": "No folder follows the connection: only folders released to single spaces are used, each in its spaces.",
+      "defaultText": "No folder follows the connection: only folders released to single spaces are used, each in its spaces.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionShareCapabilitiesField.tsx"
       ]
     },
     {
@@ -10924,6 +10985,17 @@
       ]
     },
     {
+      "key": "Put it in effect, files only",
+      "defaultText": "Put it in effect, files only",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+      ]
+    },
+    {
       "key": "Quality",
       "defaultText": "Quality",
       "placeholders": [],
@@ -11108,6 +11180,28 @@
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
+      "key": "Read and write with approval",
+      "defaultText": "Read and write with approval",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+      ]
+    },
+    {
+      "key": "Read only",
+      "defaultText": "Read only",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
       ]
     },
     {
@@ -12788,6 +12882,17 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Shared from here: the files only, for reading; mail, calendar and contacts stay with you.",
+      "defaultText": "Shared from here: the files only, for reading; mail, calendar and contacts stay with you.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive-scope"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
       ]
     },
     {
@@ -14747,8 +14852,8 @@
       ]
     },
     {
-      "key": "The connection is not shared with this space yet: it uses “%name%” only once the connection is shared with it too.",
-      "defaultText": "The connection is not shared with this space yet: it uses “%name%” only once the connection is shared with it too.",
+      "key": "The connection is not shared with this space: it gets “%name%” and the other folders released to it, files only at the level below — no mail, calendar or contacts.",
+      "defaultText": "The connection is not shared with this space: it gets “%name%” and the other folders released to it, files only at the level below — no mail, calendar or contacts.",
       "placeholders": [
         "name"
       ],
@@ -18507,6 +18612,17 @@
       ]
     },
     {
+      "key": "What the space gets",
+      "defaultText": "What the space gets",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionShareCapabilitiesField.tsx"
+      ]
+    },
+    {
       "key": "When",
       "defaultText": "When",
       "placeholders": [],
@@ -22025,6 +22141,28 @@
       ]
     },
     {
+      "key": "· files only",
+      "defaultText": "· files only",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+      ]
+    },
+    {
+      "key": "· not in effect yet",
+      "defaultText": "· not in effect yet",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+      ]
+    },
+    {
       "key": "Ø size",
       "defaultText": "Ø size",
       "placeholders": [],
@@ -22167,6 +22305,18 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "“%name%” works in %spaceName% now, files only",
+      "defaultText": "“%name%” works in %spaceName% now, files only",
+      "placeholders": [
+        "name",
+        "spaceName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
       ]
     },
     {

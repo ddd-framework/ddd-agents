@@ -170,9 +170,11 @@ describe("released to", () => {
     expect([...released.querySelectorAll<HTMLElement>("[data-drive-root-release]")].map((chip) => chip.dataset.driveRootRelease)).toEqual(["61", "62"]);
     expect(within(released).getByText("Marketing team")).toBeTruthy();
     expect(within(released).getByText("Space #9")).toBeTruthy();
-    // space 9 is released to, yet the connection itself is not shared with it
-    expect(within(released).getByText("Space #9: the connection is not shared with this space yet")).toBeTruthy();
-    expect(within(released).queryByText("Marketing team: the connection is not shared with this space yet")).toBeNull();
+    // space 9 is released to, yet it has neither the connection nor a release for its roots: not in effect yet
+    expect(released.querySelector<HTMLElement>('[data-drive-root-release="62"]')?.dataset.releaseState).toBe("not-in-effect");
+    expect(released.querySelector<HTMLElement>('[data-drive-root-release="61"]')?.dataset.releaseState).toBe("connection");
+    expect(within(released).getByText("Space #9 does not use “Projects” yet: the space has neither the connection nor its released folders.")).toBeTruthy();
+    expect(within(released).getAllByTestId("agent-connection-drive-release-not-in-effect")).toHaveLength(1);
     expect(within(released).getByRole("button", { name: "Follow the connection again" })).toBeTruthy();
     expect(within(released).queryByRole("button", { name: "Only for the owner" })).toBeNull();
 
@@ -193,7 +195,32 @@ describe("released to", () => {
     fireEvent.click(within(spacesOf(31)).getByRole("button", { name: "Release to a space" }));
     expect(screen.getByText("From now on only the spaces you release it to use “Marketing”; the connection’s other spaces lose it.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Release" }));
-    await waitFor(() => expect(releaseDriveRootToAgentSpace).toHaveBeenCalledWith({ driveRootId: 31, agentSpaceId: 5 }));
+    await waitFor(() => expect(releaseDriveRootToAgentSpace).toHaveBeenCalledWith({ driveRootId: 31, agentSpaceId: 5, filesLevel: null }));
+  });
+
+  it("puts a release that is not in effect yet into effect, files only", async () => {
+    const releaseDriveRootToAgentSpace = vi.fn(() => driveAnswer());
+    renderDrawer({ data: { releaseDriveRootToAgentSpace } });
+    fireEvent.click(within(spacesOf(32)).getByRole("button", { name: "Put it in effect, files only" }));
+    await waitFor(() => expect(releaseDriveRootToAgentSpace).toHaveBeenCalledWith({ driveRootId: 32, agentSpaceId: 9 }));
+  });
+
+  it("marks a space that uses the connection for its released folders only", () => {
+    renderDrawer({ data: { driveRoots: () => driveAnswer({ driveRootsOnlyAgentSpaceIds: [9] }) } });
+    const released = spacesOf(32);
+    expect(released.querySelector<HTMLElement>('[data-drive-root-release="62"]')?.dataset.releaseState).toBe("files-only");
+    expect(within(released).getByText("· files only")).toBeTruthy();
+    expect(within(released).queryByTestId("agent-connection-drive-release-not-in-effect")).toBeNull();
+  });
+
+  it("releases a root to a space the connection is not shared with at the chosen files level", async () => {
+    const releaseDriveRootToAgentSpace = vi.fn(() => driveAnswer());
+    renderDrawer({ data: { driveRoots: () => driveAnswer({ releasableAgentSpaceIds: [6] }), releaseDriveRootToAgentSpace } });
+    fireEvent.click(within(spacesOf(31)).getByRole("button", { name: "Release to a space" }));
+    expect(screen.getByText("The connection is not shared with this space: it gets “Marketing” and the other folders released to it, files only at the level below — no mail, calendar or contacts.")).toBeTruthy();
+    expect(screen.getByTestId("agent-connection-drive-release-files-level").textContent).toContain("Read only");
+    fireEvent.click(screen.getByRole("button", { name: "Release" }));
+    await waitFor(() => expect(releaseDriveRootToAgentSpace).toHaveBeenCalledWith({ driveRootId: 31, agentSpaceId: 6, filesLevel: "READ" }));
   });
 
   it("offers a restricted root only the spaces it is not released to yet", () => {

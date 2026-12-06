@@ -34,9 +34,19 @@ class AdminAgentConnectionDriveRootsGetResponseDto extends RestResponseDto
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public array $releasableAgentSpaceIds = [];
 
-    /** @var int[] The agent spaces the connection itself is released to (what a root follows while it is not restricted) */
+    /**
+     * @var int[] The agent spaces the whole connection is shared with (what a root follows while it is not restricted);
+     * a space that has only released roots is in `driveRootsOnlyAgentSpaceIds` instead
+     */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public array $connectionAgentSpaceIds = [];
+
+    /**
+     * @var int[] The agent spaces that use this connection only for the roots released to them (FILES alone, no mail,
+     * calendar or contacts): a release of a root there works without sharing the whole connection
+     */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public array $driveRootsOnlyAgentSpaceIds = [];
 
     /** @var AgentInspectLabels The application's labels of the agent spaces named here (empty when it supplies none) */
     #[Parameter(in: Parameter::RESPONSE, required: true)]

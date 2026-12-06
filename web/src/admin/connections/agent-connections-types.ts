@@ -155,6 +155,8 @@ export interface AgentConnectionSettingsArg extends AgentConnectionIdArg {
   displayName?: string | null;
   visibility?: AgentConnectionVisibility | null;
   targetAgentSpaceId?: number | null;
+  /** With `visibility` AGENT_SPACE: the capabilities the space gets, each at most READ (left out = every one). */
+  sharedCapabilities?: string[] | null;
   scopeBoundaries?: { elements: AgentConnectionScopeBoundary[] } | null;
   isDefaultForItsCapabilities?: boolean | null;
   paused?: boolean | null;
@@ -384,8 +386,10 @@ export interface AgentConnectionDriveRootsResponse {
   driveRootReleases?: AdminWireSet<AgentConnectionDriveRootRelease> | null;
   /** The agent spaces the viewer may release a root of this connection to; empty = none. */
   releasableAgentSpaceIds?: number[] | null;
-  /** The agent spaces the connection itself is shared with (what a root follows while it is not restricted). */
+  /** The agent spaces the whole connection is shared with (what a root follows while it is not restricted). */
   connectionAgentSpaceIds?: number[] | null;
+  /** The agent spaces that use the connection only for the roots released to them (FILES alone, nothing else). */
+  driveRootsOnlyAgentSpaceIds?: number[] | null;
   /** `AgentInspectLabels`, an object set; read through `wireElementsOf`. */
   agentSpaceLabels?: AdminWireSet<AgentConnectionDriveLabel> | null;
   /** `AgentInspectLabels`, an object set; read through `wireElementsOf`. */
@@ -439,6 +443,12 @@ export interface AgentConnectionDriveRootReleaseArg {
   driveRootId: number;
   /** One of `releasableAgentSpaceIds`. */
   agentSpaceId: number;
+  /**
+   * The FILES level the space gets for its released roots while the whole connection is not shared with it
+   * (`READ`, `DRAFT`, `WRITE_WITH_APPROVAL`, …; never above the connection's own); left out keeps the stored level,
+   * READ for the space's first root.
+   */
+  filesLevel?: string | null;
 }
 
 /** `POST /driveRootReleases/{driveRootReleaseId}/revoke`. */

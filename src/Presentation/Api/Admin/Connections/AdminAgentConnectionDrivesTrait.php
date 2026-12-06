@@ -402,8 +402,9 @@ trait AdminAgentConnectionDrivesTrait
     }
 
     /**
-     * Releases a root to one agent space. From the first release on only the spaces the root is released to use it
-     * (each only while the connection itself is released there); until then it follows the connection.
+     * Releases a root to one agent space. From the first release on only the spaces the root is released to use it;
+     * until then it follows the connection. The root works in the space at once: where the whole connection is not
+     * shared, the space gets FILES for its released roots only (`filesLevel`, default READ), nothing else.
      */
     #[Post('/driveRoots/{driveRootId}/releases', requirements: ['driveRootId' => '\d+'])]
     #[Summary('AgentConnection Release Drive Root To Agent Space')]
@@ -412,7 +413,7 @@ trait AdminAgentConnectionDrivesTrait
         $account = $this->requireConnectionsAccount();
         $agentConnectionDriveRoot = $this->requireDriveRoot($requestDto->driveRootId);
         $agentConnection = $this->requireManageableConnection($account, (int)$agentConnectionDriveRoot->agentConnectionId);
-        $this->getDriveReleasesServiceOfEndpoints()->releaseRootToAgentSpace($agentConnection, $agentConnectionDriveRoot, $requestDto->agentSpaceId, (int)$account->id);
+        $this->getDriveReleasesServiceOfEndpoints()->releaseRootToAgentSpace($agentConnection, $agentConnectionDriveRoot, $requestDto->agentSpaceId, (int)$account->id, $requestDto->filesLevel);
         return $this->buildDriveRootsWriteResponse($agentConnection, 'Root released to the space.', $account);
     }
 
@@ -502,11 +503,17 @@ trait AdminAgentConnectionDrivesTrait
             $namedAccountIds[] = $agentConnectionDriveRoot->revokedByAccountId;
         }
         foreach ($agentConnectionsService->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
-            if ($agentConnectionRelease->agentSpaceId !== null) {
+            if ($agentConnectionRelease->agentSpaceId === null) {
+                continue;
+            }
+            if ($agentConnectionRelease->isDriveRootsOnly()) {
+                $responseDto->driveRootsOnlyAgentSpaceIds[] = $agentConnectionRelease->agentSpaceId;
+            } else {
                 $responseDto->connectionAgentSpaceIds[] = $agentConnectionRelease->agentSpaceId;
             }
         }
         $responseDto->connectionAgentSpaceIds = array_values(array_unique($responseDto->connectionAgentSpaceIds));
+        $responseDto->driveRootsOnlyAgentSpaceIds = array_values(array_unique($responseDto->driveRootsOnlyAgentSpaceIds));
         if ($account !== null) {
             foreach ($agentConnectionsService->findShareableAgentSpaceIdsOfAccount($agentConnection, (int)$account->id) as $shareableAgentSpaceId) {
                 if ($agentConnectionsService->mayShareToAgentSpace($agentConnection, (int)$account->id, $shareableAgentSpaceId)) {
@@ -514,7 +521,7 @@ trait AdminAgentConnectionDrivesTrait
                 }
             }
             $namedAgentSpaceIds = array_values(array_unique(array_filter(
-                [...$namedAgentSpaceIds, ...$responseDto->connectionAgentSpaceIds, ...$responseDto->releasableAgentSpaceIds],
+                [...$namedAgentSpaceIds, ...$responseDto->connectionAgentSpaceIds, ...$responseDto->driveRootsOnlyAgentSpaceIds, ...$responseDto->releasableAgentSpaceIds],
                 static fn(?int $agentSpaceId): bool => $agentSpaceId !== null
             )));
             $namedAccountIds = array_values(array_unique(array_filter($namedAccountIds, static fn(?int $accountId): bool => $accountId !== null)));

@@ -219,6 +219,17 @@ ACTIVE roots carry a `FOLDER:` boundary line; an ended root keeps its row and is
   (`releaseRootToAgentSpace()`, `restrictRootToAgentSpaces()`, `revokeRootRelease()`, `followConnectionSharing()`); the
   rows are `AgentConnectionDriveRootRelease` (`AgentConnectionDriveRootReleasesService`), what is enforced are the
   `KIND_FOLDER_AGENT_SPACE` boundary lines.
+- **A released root works in its space at once (0.20.0):** where the whole connection is not shared with the space,
+  `syncDriveRootsOnlyRelease()` keeps one `AgentConnectionRelease` of the connection to that space for its released
+  roots only (`AgentConnectionRelease::isDriveRootsOnly()`, marker line `KIND_DRIVE_ROOTS_ONLY`, written by
+  `AgentConnectionsService::writeDriveRootsOnlyRelease()`): FILES alone at `filesLevel` (`POST driveRoots/{id}/releases`;
+  default READ, a later release without it keeps the stored level, never above the connection's own FILES level), no
+  mail, calendar or contacts, one FOLDER line per released root. It follows the roots (taken back, following the
+  connection again, ended: the line goes; with the last root the release is revoked). A share of the whole connection
+  to the space replaces it and is never changed by a root release. It does not count as sharing: `getVisibility()`
+  stays OWNER_ONLY, and OWNER_ONLY ends whole shares only (`revokeReleases(..., keepDriveRootsOnly: true)`). The drive
+  answer lists such spaces in `driveRootsOnlyAgentSpaceIds` (not in `connectionAgentSpaceIds`); the screen marks a
+  root's release "files only", or "not in effect yet" with an action that releases it again.
 
 ## Connections for a list or for a read
 

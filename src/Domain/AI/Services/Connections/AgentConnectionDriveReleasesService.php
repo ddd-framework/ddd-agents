@@ -475,15 +475,23 @@ class AgentConnectionDriveReleasesService
 
     /**
      * Releases an ACTIVE root to one agent space (the caller checked that `$accountId` manages the connection). From
-     * the first release on the root is restricted to agent spaces: only the spaces it is released to use it, and each
-     * of them only while the connection itself is released there (a release of a root narrows, it never grants).
+     * the first release on the root is restricted to agent spaces: only the spaces it is released to use it. The root
+     * works there at once: while the whole connection is not shared with the space, a release of the connection for
+     * its released roots only stands there ({@see syncDriveRootsOnlyRelease()}): FILES at `$filesLevel` (default
+     * READ, never above the connection's own FILES level), no mail, calendar or contacts, no other root. A share of
+     * the whole connection to the space keeps its own ceilings; the root works inside them.
      * Refused when the host does not let the account publish the connection into that space. A space the root is
-     * already released to answers that release.
+     * already released to answers that release (with `$filesLevel`, the level of the space's roots-only release changes).
      *
+     * @param string|null $filesLevel AgentConnectionPermission::LEVEL_*: the FILES level of the space's roots-only
+     *                                release; null keeps the stored one (READ for a new one)
      * @throws AgentConnectionRefusedException
      */
-    public function releaseRootToAgentSpace(AgentConnection $agentConnection, AgentConnectionDriveRoot $agentConnectionDriveRoot, int $agentSpaceId, int $accountId): AgentConnectionDriveRootRelease
+    public function releaseRootToAgentSpace(AgentConnection $agentConnection, AgentConnectionDriveRoot $agentConnectionDriveRoot, int $agentSpaceId, int $accountId, ?string $filesLevel = null): AgentConnectionDriveRootRelease
     {
+        if ($filesLevel !== null && (!in_array($filesLevel, AgentConnectionPermission::LEVELS, true) || $filesLevel === AgentConnectionPermission::LEVEL_OFF)) {
+            throw new AgentConnectionRefusedException('filesLevel: one of ' . implode(', ', array_diff(AgentConnectionPermission::LEVELS, [AgentConnectionPermission::LEVEL_OFF])) . '.');
+        }
         $this->requireActiveRootOfConnection($agentConnection, $agentConnectionDriveRoot);
         $agentConnectionsService = $this->getAgentConnectionsService();
         if ($agentSpaceId <= 0 || !in_array($agentSpaceId, $agentConnectionsService->findShareableAgentSpaceIdsOfAccount($agentConnection, $accountId), true)
@@ -492,6 +500,7 @@ class AgentConnectionDriveReleasesService
         }
         foreach ($this->findRootReleasesOfConnection($agentConnection)->getElements() as $existingRelease) {
             if ($existingRelease->agentConnectionDriveRootId === $agentConnectionDriveRoot->id && $existingRelease->agentSpaceId === $agentSpaceId) {
+                $this->syncDriveRootsOnlyRelease($agentConnection, $agentSpaceId, $accountId, $filesLevel);
                 return $existingRelease;
             }
         }
@@ -506,6 +515,7 @@ class AgentConnectionDriveReleasesService
             $this->persistRoot($agentConnectionDriveRoot, 'restrictedToAgentSpaces');
         }
         $this->writeFolderBoundary($agentConnection, (string)$agentConnectionDriveRoot->itemId, true, $agentConnectionDriveRoot);
+        $this->syncDriveRootsOnlyRelease($agentConnection, $agentSpaceId, $accountId, $filesLevel);
         $this->recordAndAnnounce($agentConnection, $accountId, sprintf('root %s released to agent space #%d (restricted to its released spaces)', (string)$agentConnectionDriveRoot->itemId, $agentSpaceId));
         return $storedRelease;
     }
@@ -553,6 +563,7 @@ class AgentConnectionDriveReleasesService
         if ($agentConnectionDriveRoot !== null && $agentConnectionDriveRoot->isActive()) {
             $this->writeFolderBoundary($agentConnection, (string)$agentConnectionDriveRoot->itemId, true, $agentConnectionDriveRoot);
         }
+        $this->syncDriveRootsOnlyRelease($agentConnection, (int)$agentConnectionDriveRootRelease->agentSpaceId, $accountId);
         $this->recordAndAnnounce($agentConnection, $accountId, sprintf('release of root %s to agent space #%d taken back', (string)($agentConnectionDriveRoot?->itemId ?? '?'), (int)$agentConnectionDriveRootRelease->agentSpaceId));
     }
 
@@ -571,11 +582,14 @@ class AgentConnectionDriveReleasesService
         if (!$agentConnectionDriveRoot->isRestrictedToAgentSpaces()) {
             return;
         }
-        $this->revokeActiveReleasesOfRoot($agentConnection, $agentConnectionDriveRoot, $accountId);
+        $releasedAgentSpaceIds = $this->revokeActiveReleasesOfRoot($agentConnection, $agentConnectionDriveRoot, $accountId);
         $agentConnectionDriveRoot->restrictedToAgentSpaces = false;
         $this->persistRoot($agentConnectionDriveRoot, 'restrictedToAgentSpaces');
         if ($agentConnectionDriveRoot->isActive()) {
             $this->writeFolderBoundary($agentConnection, (string)$agentConnectionDriveRoot->itemId, true, $agentConnectionDriveRoot);
+        }
+        foreach ($releasedAgentSpaceIds as $releasedAgentSpaceId) {
+            $this->syncDriveRootsOnlyRelease($agentConnection, $releasedAgentSpaceId, $accountId);
         }
         $this->recordAndAnnounce($agentConnection, $accountId, sprintf('root %s follows the releases of its connection again', (string)$agentConnectionDriveRoot->itemId));
     }
@@ -604,9 +618,14 @@ class AgentConnectionDriveReleasesService
         }
     }
 
-    /** Revokes every active release of one root to an agent space (the root ended, or follows its connection again) */
-    protected function revokeActiveReleasesOfRoot(AgentConnection $agentConnection, AgentConnectionDriveRoot $agentConnectionDriveRoot, ?int $accountId): void
+    /**
+     * Revokes every active release of one root to an agent space (the root ended, or follows its connection again)
+     *
+     * @return int[] the agent spaces the root was released to
+     */
+    protected function revokeActiveReleasesOfRoot(AgentConnection $agentConnection, AgentConnectionDriveRoot $agentConnectionDriveRoot, ?int $accountId): array
     {
+        $agentSpaceIds = [];
         foreach ($this->findRootReleasesOfConnection($agentConnection)->getElements() as $agentConnectionDriveRootRelease) {
             if ($agentConnectionDriveRootRelease->agentConnectionDriveRootId !== $agentConnectionDriveRoot->id) {
                 continue;
@@ -614,7 +633,37 @@ class AgentConnectionDriveReleasesService
             $agentConnectionDriveRootRelease->revokedAt = new DateTime();
             $agentConnectionDriveRootRelease->revokedByAccountId = $accountId;
             $this->persistRootRelease($agentConnectionDriveRootRelease, 'revokedAt', 'revokedByAccountId');
+            if ($agentConnectionDriveRootRelease->agentSpaceId !== null) {
+                $agentSpaceIds[$agentConnectionDriveRootRelease->agentSpaceId] = $agentConnectionDriveRootRelease->agentSpaceId;
+            }
         }
+        return array_values($agentSpaceIds);
+    }
+
+    /**
+     * Brings the release of the connection to `$agentSpaceId` that exists only for released drive roots in step with
+     * the roots released there ({@see AgentConnectionsService::writeDriveRootsOnlyRelease()}): its folder lines are
+     * the active roots released to the space, it goes with the last one. A share of the whole connection to the space
+     * stays as it is. Without an account (a root lost at the provider) the connection's owner is recorded.
+     *
+     * @param string|null $filesLevel the FILES level to set; null keeps the stored one
+     */
+    public function syncDriveRootsOnlyRelease(AgentConnection $agentConnection, int $agentSpaceId, ?int $accountId, ?string $filesLevel = null): void
+    {
+        if ($agentSpaceId <= 0) {
+            return;
+        }
+        $agentConnectionDriveRootReleases = $this->findRootReleasesOfConnection($agentConnection);
+        $driveRootItemIds = [];
+        foreach ($this->findRootsOfConnection($agentConnection)->getElements() as $agentConnectionDriveRoot) {
+            if (isset($agentConnectionDriveRoot->id) && $agentConnectionDriveRoot->isActive() && $agentConnectionDriveRoot->isRestrictedToAgentSpaces()
+                && !AgentConnectionDriveRootRulesService::isRuleRoot($agentConnectionDriveRoot)
+                && in_array($agentSpaceId, $agentConnectionDriveRootReleases->getActiveAgentSpaceIdsOfRoot((int)$agentConnectionDriveRoot->id), true)) {
+                $driveRootItemIds[] = (string)$agentConnectionDriveRoot->itemId;
+            }
+        }
+        $recordedAccountId = $accountId ?? (int)($agentConnection->accountId ?? 0);
+        $this->getAgentConnectionsService()->writeDriveRootsOnlyRelease($agentConnection, $agentSpaceId, $driveRootItemIds, $filesLevel, $recordedAccountId);
     }
 
     public function findRoot(AgentConnection $agentConnection, string $itemId): ?AgentConnectionDriveRoot
@@ -651,14 +700,18 @@ class AgentConnectionDriveReleasesService
     protected function endRoot(AgentConnection $agentConnection, string $itemId, string $endedStatus, ?int $accountId): void
     {
         $agentConnectionDriveRoot = $this->findRoot($agentConnection, $itemId);
+        $releasedAgentSpaceIds = [];
         if ($agentConnectionDriveRoot !== null && !$agentConnectionDriveRoot->hasEnded()) {
             $agentConnectionDriveRoot->status = $endedStatus;
             $agentConnectionDriveRoot->revokedAt = new DateTime();
             $agentConnectionDriveRoot->revokedByAccountId = $accountId;
             $this->persistRoot($agentConnectionDriveRoot, 'status', 'revokedAt', 'revokedByAccountId');
-            $this->revokeActiveReleasesOfRoot($agentConnection, $agentConnectionDriveRoot, $accountId);
+            $releasedAgentSpaceIds = $this->revokeActiveReleasesOfRoot($agentConnection, $agentConnectionDriveRoot, $accountId);
         }
         $this->writeFolderBoundary($agentConnection, $itemId, false);
+        foreach ($releasedAgentSpaceIds as $releasedAgentSpaceId) {
+            $this->syncDriveRootsOnlyRelease($agentConnection, $releasedAgentSpaceId, $accountId);
+        }
     }
 
     /**

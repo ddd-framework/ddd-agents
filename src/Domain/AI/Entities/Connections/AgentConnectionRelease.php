@@ -87,6 +87,15 @@ class AgentConnectionRelease extends Entity
         return $this->revokedAt === null;
     }
 
+    /**
+     * Whether the release exists only for drive roots released to its space: FILES alone, on those roots
+     * ({@see AgentConnectionScopeBoundary::KIND_DRIVE_ROOTS_ONLY}); a share of the whole connection answers false
+     */
+    public function isDriveRootsOnly(): bool
+    {
+        return ($this->scopeBoundaries ?? null)?->isDriveRootsOnly() ?? false;
+    }
+
     public function uniqueKey(): string
     {
         return static::uniqueKeyStatic($this->id ?? spl_object_id($this));

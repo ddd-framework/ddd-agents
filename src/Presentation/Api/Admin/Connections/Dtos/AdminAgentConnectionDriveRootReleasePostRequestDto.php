@@ -15,4 +15,12 @@ class AdminAgentConnectionDriveRootReleasePostRequestDto extends RequestDto
     /** @var int The agent space that may use the root (one of `releasableAgentSpaceIds`) */
     #[Parameter(in: Parameter::BODY, required: true)]
     public int $agentSpaceId;
+
+    /**
+     * @var string|null The FILES level the space gets for its released roots while the whole connection is not shared
+     * with it (READ, DRAFT, WRITE_WITH_APPROVAL, …; never above the connection's own FILES level); null keeps the
+     * stored level, READ for the first root of the space. Without effect where the whole connection is shared.
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $filesLevel = null;
 }

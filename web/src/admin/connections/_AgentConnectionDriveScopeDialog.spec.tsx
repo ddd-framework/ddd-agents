@@ -222,6 +222,7 @@ describe("What may the agent see? after a connect", () => {
       connectionId: 5,
       visibility: "OWNER_ONLY",
       targetAgentSpaceId: null,
+      sharedCapabilities: null,
     });
     // the visibility is saved before the rule
     expect(calls.settings.mock.invocationCallOrder[0]).toBeLessThan(calls.add.mock.invocationCallOrder[0] ?? 0);
