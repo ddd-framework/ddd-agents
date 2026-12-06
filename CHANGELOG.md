@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- **Fixed:** the agent asked with `askOwner` before a tool that shows its own confirmation step and then did not call the tool (`copyFiles` into a space that asks for a yes). The `copyFiles` description now says the call itself shows the owner the step (call it with the whole order, never askOwner before it), and rule 7 of `Agentic.md` names the exception. A host with its own `Agentic.md` copies the added sentence.
+- **Fixed:** the agent asked with `askOwner` before a tool that shows its own confirmation step and then did not call the tool (`copyFiles` into a space that asks for a yes). The `copyFiles` description now says the call itself shows the owner the step (call it with the whole order, never askOwner before it), and rule 7 of `Agentic.md` names the exception. A host with its own `Agentic.md` copies the added sentence into its
+  rule on closed questions: "Not before a tool that shows the owner its own confirmation step (a copy into a shared
+  space, a send): call that tool with the whole order; its step is the question."
 
 - **Added: routing texts when tools are not offered.** The skill frontmatter key `whenToolsNotOffered` is a list of
   entries `{tools: [...], shortDescription?, decisionCriteria?, description?}`; the first entry none of whose tools the
@@ -10,10 +12,14 @@
   (`AISkillToolsNotOfferedVariants`, `AISkillsService::applyToolsNotOfferedVariant()`, run in `getAISkillByName()`).
   The catalog, the sub-skill lines, the decision model and a host's lint of the effective skill read the replaced
   values; without a ceiling nothing changes. The skill-file lint checks the shape and holds `decisionCriteria` to one
-  line of `AISkill::MAX_DECISION_CRITERIA_CHARS` (200). The connection skills use it: Documents, Calendar, Chat and
-  Agent.Files under READ, Mail under READ and DRAFT, Contacts under READ and WRITE, Files under WRITE (under READ it
-  has no tool and is not offered). A host with its own copy of these files adds the key to keep its routing texts
-  honest under a ceiling.
+  line of `AISkill::MAX_DECISION_CRITERIA_CHARS` (200). The connection skills use it: Documents, Calendar and
+  Agent.Files under READ and DRAFT; Chat under every ceiling below SEND_WITH_APPROVAL; Mail under READ (read only) and
+  DRAFT to DELETE_WITH_APPROVAL (drafts, no send); Contacts under READ and DRAFT (read only) and WRITE_WITH_APPROVAL
+  (no merge, no delete); Files under WRITE_WITH_APPROVAL (below it the skill has no tool and is not offered). Nothing
+  to do without `capabilityLevelCeilings`. A host with a ceiling and its own copy of `Agent/Files.md` or of
+  `Agent/Connections/{Documents,Calendar,Chat,Mail,Contacts,Files}.md` (same path under `config/app/AI/Skills/`) copies
+  the `whenToolsNotOffered` block of the package file into its frontmatter; its own `decisionCriteria`,
+  `shortDescription` or `description` wording goes into the entries.
 
 ## 0.22.0
 

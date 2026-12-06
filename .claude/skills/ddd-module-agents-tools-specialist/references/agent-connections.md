@@ -108,8 +108,11 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
     Chat: post; Overview: the `sendMail` sentence; Agent.Files: "as a new Google Sheet / Doc"), decided at load time
     against the offered tools, so neither the model nor a host's lint of the effective text
     (`AISkillsService::getAISkillByName()`) sees a hidden tool. Their routing texts (`shortDescription`,
-    `decisionCriteria`, `description`) follow through the frontmatter key `whenToolsNotOffered` (Documents, Agent.Files
-    and Chat, Calendar under READ; Mail under READ and DRAFT; Contacts under READ and WRITE; Files under WRITE).
+    `decisionCriteria`, `description`) follow through the frontmatter key `whenToolsNotOffered`: Documents, Agent.Files
+    and Calendar under READ and DRAFT (no write); Chat under every ceiling below SEND_WITH_APPROVAL (no post); Mail
+    under READ (read only) and DRAFT to DELETE_WITH_APPROVAL (drafts, no send); Contacts under READ and DRAFT (read
+    only) and WRITE_WITH_APPROVAL (no merge, no delete); Files under WRITE_WITH_APPROVAL (no trash; below it the skill
+    has no tool and is not offered). A host with its own copy of one of these files adds the key from the package file.
     Syntax: skill `ddd-module-agents-skills-and-purposes-specialist`, reference skill-file-format, "Passages gated on
     an offered tool" and "Routing texts when tools are not offered".
   - A host that hid such tools with a tool overlay requiring a right nobody holds drops that overlay: it put every

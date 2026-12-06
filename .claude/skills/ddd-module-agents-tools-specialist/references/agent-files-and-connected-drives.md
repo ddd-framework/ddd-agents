@@ -174,7 +174,9 @@ is marked used only when a file was saved, else released. The store decides each
 Empty folders of a copied folder (no file part would make them) are `AgentFileTransferPlan::$emptyFolderPaths` (they
 count toward the 50): a store that implements `AgentDriveFolderTarget::ensureDriveFolder()` makes them (the answer's
 `createdFolderPaths`, the summary "N empty folder(s) made"), a store without it names them as left out; into a
-`WRITE_WITH_CONSENT` mount empty folders alone are named as left out (no yes for folders only).
+`WRITE_WITH_CONSENT` mount empty folders alone are named as left out (no yes for folders only). The consent step is
+the call's own: the tool description tells the model to call `copyFiles` with the whole order and never to ask with
+`askOwner` before it (rule 7 of `Agentic.md`; reference asking-the-owner-a-closed-question).
 
 A gated target (a connected drive, `AgentDriveTransferTarget`) asks its own one yes in the connection gate with
 account, connection, drive and target named; the batch runs as the step `STEP_COPY_BATCH`

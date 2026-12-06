@@ -19,6 +19,12 @@ options; the platform renders them as a widget under the model's final text, and
 questions (a name, a number, an address, free wording) are asked in prose. It is offered in every purpose, and
 nothing refuses a closed question asked in prose.
 
+Not before a tool that shows the owner its own confirmation step (`copyFiles` into a space that asks for a yes, a
+connection step such as a send): the model calls that tool with the whole order, and the tool's step is the question.
+An `askOwner` first made the model stop after the answer without calling the tool. Rule 7 of the base prompt
+`Agentic.md` and the `copyFiles` description say so; a host with its own `Agentic.md` copies the sentence "Not before
+a tool that shows the owner its own confirmation step …" into its rule on closed questions.
+
 ## The round trip
 
 | Step | Where | What |
