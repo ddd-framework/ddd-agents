@@ -8,6 +8,7 @@ import React, {
   useLayoutEffect,
   useMemo,
 } from "react";
+import { isPasteOfFiles, type PastedFiles, readPastedFiles } from "./pasted-files";
 import styles from "./ConversationMessageInput.module.scss";
 import type { ConversationAttachmentReference } from "../../contract/conversation";
 import { SendMessageHandler } from "../conversation-send-message";
@@ -174,6 +175,14 @@ export interface ConversationMessageInputProps {
 
   /** Imperative handle for host-owned controls to put text into the input. */
   apiRef?: React.Ref<ConversationMessageInputHandle>;
+
+  /**
+   * Files pasted into the input (Cmd/Ctrl+V of a screenshot, of copied pictures, of files copied in the file manager),
+   * read by `readPastedFiles`: the host attaches them as it attaches dropped or picked files. A copy out of an office
+   * program or a web page stays text (`isPasteOfFiles`); a pasted folder arrives as a name in `unreadableNames` (a
+   * browser hands over no folder content on a paste). Absent: a paste takes its plain text only.
+   */
+  onFilesPasted?: (pasted: PastedFiles) => void;
 }
 
 export const ConversationMessageInput = (props: ConversationMessageInputProps) => {
@@ -200,6 +209,7 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
     compactStackedSlots = false,
     collapsed = false,
     onCollapsedPillWidthChange,
+    onFilesPasted,
   } = props;
 
   const { removeComposerWidget, replaceComposerWidgetFields } = useConversationWidgetContext();
@@ -344,9 +354,22 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
     wasProcessingRef.current = isProcessing;
   }, [isProcessing, disabled]);
 
+  // The paste listener is bound once; it reads the host's current handler through the ref.
+  const onFilesPastedRef = useRef(onFilesPasted);
+  onFilesPastedRef.current = onFilesPasted;
+
   useEffect(() => {
     const handlePasteEvent = (e: ClipboardEvent) => {
       e.preventDefault();
+
+      // Files: to the host, which attaches them; none of the clipboard's text goes into the input then.
+      const takePastedFiles = onFilesPastedRef.current;
+      if (takePastedFiles && e.clipboardData && isPasteOfFiles(e.clipboardData)) {
+        void readPastedFiles(e.clipboardData).then((pasted) => {
+          if (pasted.files.length > 0 || pasted.unreadableNames.length > 0) takePastedFiles(pasted);
+        });
+        return;
+      }
 
       // Plain text (works across modern browsers)
       const text = e.clipboardData?.getData("text/plain");

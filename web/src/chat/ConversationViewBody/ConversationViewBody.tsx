@@ -1,3 +1,4 @@
+import type { PastedFiles } from "../ConversationMessageInput/pasted-files";
 import { Text } from "../../provider/components";
 import type { ChatAssistantCategory, ChatAssistantIdentity, ChatAssistantOpening } from "../chat-assistant-identity";
 import { classNames } from "../../provider/class-names";
@@ -183,6 +184,8 @@ export interface ConversationViewProps {
   inputSendReplacementWhenEmpty?: React.ReactNode;
   /** Forwarded to ConversationMessageInput's `glowUnderlay`. */
   inputGlowUnderlay?: React.ReactNode;
+  /** Forwarded to ConversationMessageInput's `onFilesPasted`. */
+  onInputFilesPasted?: (pasted: PastedFiles) => void;
   /**
    * Host-owned layer over the message column, the same size — e.g. the voice chat's focus mode. The message column
    * stays mounted under it (scroll position and widget state kept); `isContentOverlayShown` switches between them.
@@ -287,6 +290,7 @@ export const ConversationViewBody = (props: ConversationViewProps) => {
     inputPlaceholder,
     inputSendReplacementWhenEmpty,
     inputGlowUnderlay,
+    onInputFilesPasted,
     contentOverlaySlot,
     isContentOverlayShown = false,
     outgoingAttachmentImages,
@@ -774,6 +778,7 @@ export const ConversationViewBody = (props: ConversationViewProps) => {
             placeholder={inputPlaceholder}
             sendReplacementWhenEmpty={inputSendReplacementWhenEmpty}
             glowUnderlay={inputGlowUnderlay}
+            onFilesPasted={onInputFilesPasted}
           />
         </>
       )}

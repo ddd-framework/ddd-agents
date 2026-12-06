@@ -1,3 +1,4 @@
+import type { PastedFiles } from "../ConversationMessageInput/pasted-files";
 import {
   type ComponentType,
   type HTMLAttributes,
@@ -195,6 +196,8 @@ export interface AgentChatControllerProps {
   inputPlaceholder?: string;
   inputSendReplacementWhenEmpty?: ReactNode;
   inputGlowUnderlay?: ReactNode;
+  /** Files pasted into the chat input, for the host to attach (ConversationMessageInput's `onFilesPasted`). */
+  onInputFilesPasted?: (pasted: PastedFiles) => void;
   isContentOverlayShown?: boolean;
   isQuestionPinSuspended?: boolean;
   /** The attachments that ride along on the next send. */
@@ -317,6 +320,7 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
     inputPlaceholder,
     inputSendReplacementWhenEmpty,
     inputGlowUnderlay,
+    onInputFilesPasted,
     isContentOverlayShown,
     isQuestionPinSuspended,
     outgoingAttachments,
@@ -913,6 +917,7 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
                   inputPlaceholder={inputPlaceholder}
                   inputSendReplacementWhenEmpty={inputSendReplacementWhenEmpty}
                   inputGlowUnderlay={inputGlowUnderlay}
+                  onInputFilesPasted={onInputFilesPasted}
                   contentOverlaySlot={ContentOverlay ? <ContentOverlay {...activityProps} /> : undefined}
                   isContentOverlayShown={isContentOverlayShown}
                   outgoingAttachmentImages={outgoingAttachments}

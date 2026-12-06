@@ -111,6 +111,7 @@ export {
   type ConversationMessageInputHandle,
   type ConversationMessageInputProps,
 } from "../chat/ConversationMessageInput/ConversationMessageInput";
+export type { PastedFiles } from "../chat/ConversationMessageInput/pasted-files";
 export {
   ConversationMessageInputAttachmentPreviewWidget,
   type ConversationMessageInputAttachmentPreview,

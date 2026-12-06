@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Added: files pasted into the chat input** (`./chat`). New optional prop `ConversationMessageInput.onFilesPasted`
+  (forwarded as `onInputFilesPasted` by `ConversationView` and `AgentChatController`): a paste of files (⌘ / Ctrl+V of a
+  screenshot, of copied pictures, of files copied in the file manager, several at once) hands the files to the host,
+  which attaches them as it attaches dropped or picked ones, and puts no text into the input. A copy out of an office
+  program or a web page (text together with a picture of it) stays text. A pasted folder arrives as a name in
+  `unreadableNames` (a browser hands over no folder content on a paste) for the host to explain. New type `PastedFiles`.
+  The reading is a dependency-free module of the chat entry (`pasted-files.ts`), the paste half of the admin UI's file
+  intake (the chat loads no optional peer). Without the prop a paste stays text only, as before.
+
 ## 0.22.4
 
 - **Changed: the voice answer token and the OAuth connect state are purpose JWTs of Core** (`JWTPayload` with a
