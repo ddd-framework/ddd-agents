@@ -165,9 +165,12 @@ class AgentDriveStoresService extends Service
     {
         $ownDriveMounts = [];
         $furtherMounts = [];
+        $omissionNotes = [];
         foreach ($this->agentDriveStores as $agentDriveStore) {
             try {
-                foreach ($agentDriveStore->findMountsOfCall($callProvenance)->getElements() as $agentDriveMount) {
+                $storeMounts = $agentDriveStore->findMountsOfCall($callProvenance);
+                array_push($omissionNotes, ...$storeMounts->omissionNotes);
+                foreach ($storeMounts->getElements() as $agentDriveMount) {
                     if ($agentDriveMount->isOwnDrive) {
                         $ownDriveMounts[] = $agentDriveMount;
                     } else {
@@ -181,6 +184,9 @@ class AgentDriveStoresService extends Service
         $agentDriveMounts = new AgentDriveMounts();
         foreach ([...$ownDriveMounts, ...$furtherMounts] as $agentDriveMount) {
             $agentDriveMounts->add($agentDriveMount);
+        }
+        foreach ($omissionNotes as $omissionNote) {
+            $agentDriveMounts->addOmissionNote($omissionNote);
         }
         return $agentDriveMounts;
     }

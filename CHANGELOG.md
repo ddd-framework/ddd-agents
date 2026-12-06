@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Added:** `AgentDriveMounts::$omissionNotes` / `addOmissionNote()`: a drive store names a place the call does not mount and why; `AgentDriveStoresService::findMountsOfCall()` keeps the notes of every store, and the mount list of the drive tools prints them as `Not mounted here: …` (also when nothing is mounted).
+
 ## 0.21.5
 
 - **Changed:** a document named as the source ("laut Teilnehmerliste", "according to the price list") wins over records whose words match: the base rules (`Agentic.md`, section "The customer's own records") have the agent search the files first and answer from the file, and the decision criterion of Agent.Files names "Laut <named list or file>: read that file, even if records match".

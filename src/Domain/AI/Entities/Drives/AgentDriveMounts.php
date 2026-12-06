@@ -16,6 +16,22 @@ use DDD\Domain\Base\Entities\ObjectSet;
  */
 class AgentDriveMounts extends ObjectSet
 {
+    /**
+     * @var string[] Places the call does NOT mount and why, for the model to tell the owner (a connected drive set "Only
+     *     for me" in a conversation others read); a store adds them, {@see buildStateLines()} prints them
+     */
+    public array $omissionNotes = [];
+
+    /** Adds a note on a place this call does not mount (each text once) */
+    public function addOmissionNote(string $omissionNote): static
+    {
+        $omissionNote = trim($omissionNote);
+        if ($omissionNote !== '' && !in_array($omissionNote, $this->omissionNotes, true)) {
+            $this->omissionNotes[] = $omissionNote;
+        }
+        return $this;
+    }
+
     /** The agent space's own drive, null when no store gives one */
     public function findOwnDrive(): ?AgentDriveMount
     {
@@ -44,6 +60,9 @@ class AgentDriveMounts extends ObjectSet
         $stateLines = [];
         foreach ($this->getElements() as $agentDriveMount) {
             $stateLines[] = $agentDriveMount->buildStateLine();
+        }
+        foreach ($this->omissionNotes as $omissionNote) {
+            $stateLines[] = 'Not mounted here: ' . $omissionNote;
         }
         return implode("\n", $stateLines);
     }

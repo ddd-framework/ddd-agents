@@ -48,7 +48,7 @@ class AgentDriveFilesMcpResponseDto extends RestResponseDto implements LlmMarkdo
             $markdownLines[] = $this->note;
         }
         if ($this->mounts !== null) {
-            $markdownLines[] = $this->mounts->count() > 0 ? $this->mounts->buildStateLines() : '(no drive mounted)';
+            $markdownLines[] = $this->mounts->count() > 0 || $this->mounts->omissionNotes !== [] ? $this->mounts->buildStateLines() : '(no drive mounted)';
         }
         if ($this->files !== null) {
             if ($this->path !== null) {
