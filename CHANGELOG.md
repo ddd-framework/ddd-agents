@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Changed (schema):** `agentSpaceId` is indexed on `AgentBackgroundJob`, `AIConversationWorkedSubject` and `AIConversationFileChange` (reads by space, e.g. a host's purge of a space, no longer scan the table). Upgrade: three additive indexes; apply them with the host's schema diff (no column changes, the code works before and after).
+- **Changed (schema):** `agentSpaceId` is indexed on `AgentBackgroundJob`, `AIConversationWorkedSubject` and `AIConversationFileChange` (reads by space, e.g. a host's purge of a space, no longer scan the table). Upgrade: three additive single-column indexes on `agentSpaceId` (tables `AgentBackgroundJobs`, `AIConversationWorkedSubjects`, `AIConversationFileChanges`), applied through the host's schema diff; no column changes, no model regeneration, and the code works before and after the indexes exist. A host whose same-path subclass redeclares `agentSpaceId` on one of these entities copies the `#[DatabaseIndex(indexType: DatabaseIndex::TYPE_INDEX)]` line.
 
 ## 0.22.1
 

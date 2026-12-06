@@ -86,7 +86,11 @@ regenerate, then clear the cache.
 `app:entity:show-sql` prints the DDL generated from the entity attributes (MariaDB 11.8 or newer for the VECTOR
 columns, or PostgreSQL). The generator orders tables by entity, so a foreign key may name a table created further down:
 apply with the foreign key checks off. There is no command that creates or migrates the schema; schema changes of a
-release reach a host as a difference between the generated DDL and its database.
+release reach a host as a difference between the generated DDL and its database: the host applies them through its
+schema diff, and the changelog of the release names each one and whether the code runs before it is applied.
+
+`agentSpaceId` carries a single-column index on `AgentBackgroundJobs`, `AIConversationWorkedSubjects` and
+`AIConversationFileChanges` since 0.22.2 (reads by space, such as a host's purge of one space).
 
 A host that derives `AgentSpace` with a required column of its own creates the space rows itself; the package never
 creates one ([agent-space.md](agent-space.md)).

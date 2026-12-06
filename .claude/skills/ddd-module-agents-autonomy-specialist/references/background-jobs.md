@@ -51,7 +51,7 @@ documents and runs a long command answers after about 30 s, not 60 s. Every prov
 |---|---|
 | `rootConversationId`, `startedByConversationId` | the root it belongs to; the conversation whose call started it (root or sub-agent) |
 | `toolCallMessageId`, `toolCallId`, `toolName` | the starting tool-call row (the trace finds the job of a step by it); null for a start without a tool call |
-| `accountId`, `agentSpaceId`, `workspaceKey` | copied for the read rights (own column, no join) and for the provider |
+| `accountId`, `agentSpaceId`, `workspaceKey` | copied for the read rights (own column, no join) and for the provider; `agentSpaceId` is indexed (reads by space) |
 | `kind`, `reference`, `label` | the provider's key; where it finds its work (only the provider reads it); what owner and model read |
 | `state` | `RUNNING`, `SUCCEEDED`, `FAILED`, `TIMED_OUT`, `CANCELLED`, `LOST` (`AgentBackgroundJob::STATES`, `ENDED_STATES`) |
 | `delivery` | `RESUME` (the end wakes the conversation) or `WITHOUT_RESUME` (the end waits for its next turn) |
