@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Added: seam `AdminAgentConnectionsTrait::resolveConnectShareTarget()`** (returns `AgentConnectionShareTarget`):
+  the visibility and target space of a new OAuth connect; a host fixes the target, creates the space first or refuses
+  the start without redeclaring `startAgentConnectionOAuth()`.
+- **Changed: a reconsent of a disconnected connection is refused** (409 `connection_revoked`), and a reconsent
+  without `requestedLevels` asks again for the connection's current levels above OFF instead of asking for nothing
+  (`AgentConnectionConnectsService::startOAuthReconsent()`).
+- **Added: `AgentConnectionsService::findAddressesOfConnection()` / `findAccountLinksOfConnection()`**; the connection
+  detail reads through them (the trait's `findRowsOfConnection()` is deprecated).
+- **Fixed: a PHP notice "Only variables should be passed by reference" in every connection detail** (`allowedLevels`).
+
 ## 0.21.2
 
 - **Added: an eval case keeps chosen drive mounts writable.** The case key `writableMounts` (patterns of mount names

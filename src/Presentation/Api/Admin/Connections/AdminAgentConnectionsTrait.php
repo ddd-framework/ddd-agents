@@ -12,15 +12,14 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use Symfony\Component\HttpFoundation\Cookie;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionImapCredentials;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionShareTarget;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionOAuthStart;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequest;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequests;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAccountLink;
-use DDD\Domain\AI\Entities\Connections\AgentConnectionAccountLinks;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
-use DDD\Domain\AI\Entities\Connections\AgentConnectionAddresses;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionApprovalRequest;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissions;
@@ -254,8 +253,20 @@ trait AdminAgentConnectionsTrait
             $agentSpaceId = $this->findSystemConnectionsAgentSpaceId($account);
         }
         $connectsService = $this->getConnectsServiceOfEndpoints();
-        $agentConnectionOAuthStart = $connectsService->startOAuthConnect($provider, $ownership, (int)$account->id, $this->resolveConnectCapabilities($requestDto, $account), $requestDto->displayName, $requestDto->loginHint, $agentSpaceId, $requestDto->visibility, $requestDto->targetAgentSpaceId);
+        $agentConnectionShareTarget = $this->resolveConnectShareTarget($requestDto, $account);
+        $agentConnectionOAuthStart = $connectsService->startOAuthConnect($provider, $ownership, (int)$account->id, $this->resolveConnectCapabilities($requestDto, $account), $requestDto->displayName, $requestDto->loginHint, $agentSpaceId, $agentConnectionShareTarget->visibility, $agentConnectionShareTarget->targetAgentSpaceId);
         return $this->buildOAuthStartResponse($agentConnectionOAuthStart, $connectsService->buildRedirectUri($provider));
+    }
+
+    /**
+     * Seam: where a new OAuth connection is shared once its consent completes. Default: the request's `visibility`
+     * and `targetAgentSpaceId` (the service still checks the share: an account's own connection only, a space the
+     * account is a member of). Override to fix the target per host (one space per work context), to create the space
+     * first, or to refuse the start (throw, e.g. a ConflictException when the context already has a connection).
+     */
+    protected function resolveConnectShareTarget(AdminAgentConnectionOAuthStartPostRequestDto $requestDto, Account $account): AgentConnectionShareTarget
+    {
+        return AgentConnectionShareTarget::of($requestDto->visibility, $requestDto->targetAgentSpaceId);
     }
 
     /** Incremental consent of an existing connection: the levels take effect when the consent completes */
@@ -488,23 +499,20 @@ trait AdminAgentConnectionsTrait
         foreach ($agentConnectionsService->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
             $responseDto->releases->add($agentConnectionRelease);
         }
-        DDDService::instance()->deactivateEntityRightsRestrictions();
-        try {
-            $responseDto->addresses = $this->findRowsOfConnection(AgentConnectionAddresses::getRepoClassInstance(), $agentConnection) ?? AgentConnectionAddresses::newInstance();
-            $responseDto->accountLinks = $agentConnection->isAgentOwned() ? ($this->findRowsOfConnection(AgentConnectionAccountLinks::getRepoClassInstance(), $agentConnection) ?? AgentConnectionAccountLinks::newInstance()) : null;
-        } finally {
-            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
-        }
+        $responseDto->addresses = $agentConnectionsService->findAddressesOfConnection($agentConnection);
+        $responseDto->accountLinks = $agentConnection->isAgentOwned() ? $agentConnectionsService->findAccountLinksOfConnection($agentConnection) : null;
         $responseDto->actions = $this->getActionsServiceOfEndpoints()->findLatestOfConnection((int)$agentConnection->id, 100);
         $responseDto->grantedScopes = $agentConnection->getGrantedScopeList();
         foreach ($responseDto->permissions->getElements() as $agentConnectionPermission) {
             $capability = (string)$agentConnectionPermission->capability;
             $responseDto->grantedLevels[] = AgentConnectionLevelRequest::of($capability, $agentConnectionsService->findHighestGrantedLevel($agentConnection, $capability));
-            $responseDto->allowedLevels->add(AgentConnectionLevelRequest::of($capability, $agentConnectionsService->findHighestAllowedLevel($agentConnection, $capability)));
+            $allowedLevelRequest = AgentConnectionLevelRequest::of($capability, $agentConnectionsService->findHighestAllowedLevel($agentConnection, $capability));
+            $responseDto->allowedLevels->add($allowedLevelRequest);
         }
         return $responseDto;
     }
 
+    /** @deprecated since 0.21.3: the detail reads through {@see AgentConnectionsService::findAddressesOfConnection()} / {@see AgentConnectionsService::findAccountLinksOfConnection()} */
     protected function findRowsOfConnection(DBEntitySet $repository, AgentConnection $agentConnection): mixed
     {
         $alias = $repository::getBaseModelAlias();

@@ -10,6 +10,8 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionReleaseModel;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissions;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddresses;
+use DDD\Domain\Base\Repo\DB\DBEntitySet;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionAccountLinks;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionReleases;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionModel;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
@@ -930,6 +932,32 @@ class AgentConnectionsService extends EntitiesService
         $agentConnectionAdaptersService = DDDService::instance()->getService(AgentConnectionAdaptersService::class);
         $agentConnectionAdapter = $agentConnectionAdaptersService->getAdapter((string)$agentConnection->provider);
         return $agentConnectionAdapter instanceof OAuthAgentConnectionAdapter ? $agentConnectionAdapter : null;
+    }
+
+    /** The addresses of a connection (its mailbox addresses, aliases), regardless of the caller's rights */
+    public function findAddressesOfConnection(AgentConnection $agentConnection): AgentConnectionAddresses
+    {
+        return $this->findRowsOfConnectionIgnoringRights(AgentConnectionAddresses::getRepoClassInstance(), $agentConnection) ?? AgentConnectionAddresses::newInstance();
+    }
+
+    /** The chat users linked to accounts of an agent-owned connection, regardless of the caller's rights */
+    public function findAccountLinksOfConnection(AgentConnection $agentConnection): AgentConnectionAccountLinks
+    {
+        return $this->findRowsOfConnectionIgnoringRights(AgentConnectionAccountLinks::getRepoClassInstance(), $agentConnection) ?? AgentConnectionAccountLinks::newInstance();
+    }
+
+    /** The rows of a per-connection set (`agentConnectionId`), read without rights */
+    protected function findRowsOfConnectionIgnoringRights(DBEntitySet $repository, AgentConnection $agentConnection): mixed
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.agentConnectionId = :agentConnectionId")->setParameter('agentConnectionId', (int)$agentConnection->id);
+            return $repository->find($queryBuilder, false);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
     }
 
     public function findPermissionsOfConnection(AgentConnection $agentConnection): AgentConnectionPermissions

@@ -77,7 +77,9 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   it (the stored level stays shown).
 - **Scopes (Google).** The connect asks for the read scopes of the chosen capabilities plus identity. A level whose
   scopes are missing is refused with `AgentConnectionConsentRequiredException` (409 `consent_required`) until a
-  reconsent (`POST …/oauth/start` with `connectionId` and `requestedLevels`) granted them; the gate refuses a tool the
+  reconsent (`POST …/oauth/start` with `connectionId` and `requestedLevels`) granted them (0.21.3: a disconnected
+  connection is refused with 409 `connection_revoked`, connect again; without `requestedLevels` the connection's
+  current levels above OFF are asked again); the gate refuses a tool the
   same way and shows the owner `ExtendConnectionPermission`. Map: `GoogleAgentConnectionAdapter::SCOPES_BY_CAPABILITY_AND_LEVEL`
   (cumulative), broader grants cover narrower ones (`SCOPE_IMPLICATIONS`). The widget's button calls the host's
   `AgentsEnvironment.openConnectionPermissions(target)` (npm root entry) with an `AgentsConnectionPermissionTarget`
@@ -117,12 +119,17 @@ answer as the single check), `findShareableAgentSpaceIdsOfAccount`, `mayShareToA
 `AdminAgentConnectionsTrait`: `throwForbiddenUnlessConnectionsAccessAllowed`, `mayManageSystemConnections`,
 `findSystemConnectionsAgentSpaceId`, `mayLinkChatUserToAccount`, and the protected seams of its routes (0.21.0), each
 changing one rule without copying the action: `resolveConnectCapabilities()` (what a new OAuth connect asks for; the
-service still drops what the application does not offer), `resolveReconsentLevelRequests()` (the levels of an
+service still drops what the application does not offer), `resolveConnectShareTarget()` (0.21.3: visibility and target space of a new OAuth connect as
+`AgentConnectionShareTarget`; fix the target per work context, create the space first, or throw — e.g. 409 when the
+context already has a connection), `resolveReconsentLevelRequests()` (the levels of an
 incremental consent; each still checked by `requireLevelAllowed()`), `buildReleaseCeilings()` (the ceilings of
 `POST …/release`; still capped and refused when nothing is left), `resolveSharedCapabilities()` (the
 `sharedCapabilities` of a share through `POST …/settings`), `buildOAuthCallbackReturnUrl()` (0.21.1: where the browser
 lands after the consent, default public base URL + `settingsPagePath`; must answer a URL of the application). A class
-method of the same name replaces the trait method. Rights: `AgentConnectionsAccountRights` (use, manage own, manage system).
+method of the same name replaces the trait method. The connection detail reads addresses and account links through
+`AgentConnectionsService::findAddressesOfConnection()` / `findAccountLinksOfConnection()` (0.21.3; a route test
+replaces the service). A level above the application's limit is refused with 400 (`AgentConnectionRefusedException`):
+the request names something not offered; 403 stays for the caller's own rights. Rights: `AgentConnectionsAccountRights` (use, manage own, manage system).
 
 ## Committed values instead of env (0.21.1)
 

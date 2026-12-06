@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionOAuthStart;
 use DDD\Infrastructure\Libs\Encrypt;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionImapCredentials;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequest;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequests;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddress;
@@ -18,6 +19,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\Imap\ImapSmtpAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\OAuthAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\Slack\SlackAgentConnectionAdapter;
+use DDD\Infrastructure\Exceptions\ConflictException;
 use DDD\Infrastructure\Libs\JWTPayload;
 use DDD\Infrastructure\Services\DDDService;
 
@@ -119,10 +121,25 @@ class AgentConnectionConnectsService
      * (incremental consent). The levels take effect at the completion, and only those the grant covers; until then
      * the connection keeps working at its current levels.
      *
-     * @throws AgentConnectionRefusedException a provider without a consent screen, an unknown capability or level
+     * A disconnected connection (REVOKED) is refused: it is connected again with a new connect. A request without
+     * levels asks again for the connection's current levels above OFF ({@see buildCurrentLevelRequests()}): the
+     * renewal of a consent the provider lost.
+     *
+     * @throws AgentConnectionRefusedException a provider without a consent screen, an unknown capability or level, no
+     *     level to ask for
+     * @throws ConflictException a disconnected connection
      */
     public function startOAuthReconsent(AgentConnection $agentConnection, int $accountId, AgentConnectionLevelRequests $levelRequests): AgentConnectionOAuthStart
     {
+        if ($agentConnection->status === AgentConnection::STATUS_REVOKED) {
+            throw new ConflictException('connection_revoked: a disconnected connection is connected again with a new connect.');
+        }
+        if ($levelRequests->count() === 0) {
+            $levelRequests = $this->buildCurrentLevelRequests($agentConnection);
+            if ($levelRequests->count() === 0) {
+                throw new AgentConnectionRefusedException('Name the levels to ask the provider for: the connection has none above OFF.');
+            }
+        }
         $provider = (string)$agentConnection->provider;
         $oAuthAdapter = $this->getAdaptersService()->getAdapter($provider);
         if (!$oAuthAdapter instanceof OAuthAgentConnectionAdapter || !$oAuthAdapter->isConfigured()) {
@@ -156,6 +173,20 @@ class AgentConnectionConnectsService
         $agentConnectionOAuthStart->authorizationUrl = $oAuthAdapter->buildAuthorizationUrl($state, $this->buildRedirectUri($provider), array_values(array_unique($requestedScopes)), $agentConnection->externalAddress, $codeChallenge);
         $agentConnectionOAuthStart->browserNonce = $browserNonce;
         return $agentConnectionOAuthStart;
+    }
+
+    /** The connection's current levels above OFF, as a reconsent asks for them again */
+    protected function buildCurrentLevelRequests(AgentConnection $agentConnection): AgentConnectionLevelRequests
+    {
+        $levelRequests = AgentConnectionLevelRequests::newInstance();
+        foreach ($this->getAgentConnectionsService()->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+            if ($agentConnectionPermission->capability === null || $agentConnectionPermission->level === AgentConnectionPermission::LEVEL_OFF) {
+                continue;
+            }
+            $levelRequest = AgentConnectionLevelRequest::of($agentConnectionPermission->capability, $agentConnectionPermission->level);
+            $levelRequests->add($levelRequest);
+        }
+        return $levelRequests;
     }
 
     /**
