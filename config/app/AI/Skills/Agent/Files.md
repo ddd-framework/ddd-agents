@@ -1,5 +1,5 @@
 ---
-decisionCriteria: "Find, list, read, look at, copy or show a file in any place. A fact a named file states (laut Preisliste): read that file. A sum over connected-drive files: readDocuments, not the sandbox."
+decisionCriteria: "Find, list, read, look at, copy or show a file anywhere. Laut <named list or file>: read that file, even if records match. A sum over connected-drive files: readDocuments, not the sandbox."
 shortDescription: 'files in every place: find, list, read, look at, copy, show'
 baseSubSkillCandidateNames: [Agent.Connections.Documents, Agent.Connections.Files]
 preloadOnWidgetTypes: [AttachedFiles]
