@@ -52,6 +52,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationStatusRep
 use DDD\Domain\AI\Entities\Conversations\Messages\Delegation\DelegationSubAgentRecords;
 use DDD\Domain\AI\Entities\Conversations\Messages\DelegationResults;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
+use DDD\Domain\AI\Services\Conversations\AgentToolResultScreeningService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\MCPPackages\ToolDefinitions;
@@ -344,13 +345,22 @@ class AgentToolCallDispatchService extends Service
                 // outline another conversation may have edited, a build status) — the conversation-scoped read
                 // dedup must never answer it from an earlier result.
                 ($reusablePriorReadCall = $repeatedCallCheck->findReusablePriorRead()) !== null
-                && $reusablePriorReadCall->isRemovedForSecurity()
+                && $this->isPriorReadRemovedForSecurityAfterVerdictReread($repeatedCallCheck, $reusablePriorReadCall, $conversation)
             ) {
                 // The earlier identical read's result was REMOVED by the tool-result screening: serving the removal
                 // notice as "the same result again" told the model the step had failed (a card tool whose card was
                 // shown got its plan item marked blocked). Not run again either — a read returns the same text, a card
                 // tool writes its card twice — the notice says the call completed and only its text was withheld.
                 $resultContent = $repeatedCallCheck->buildRepeatOfRemovedResultNotice();
+                $toolCall->markCompleted();
+                $toolCall->wasRefusedAsDuplicate = true;
+            } elseif ($reusablePriorReadCall !== null && $reusablePriorReadCall->injectionScreening === ToolCall::INJECTION_SCREENING_PENDING) {
+                // The earlier result is still being screened (its verdict re-read once above): a copy of its text here
+                // would sit in a platform-text row that is never screened, and a later removal of the original would
+                // leave the text in the copy. The repeat points at the earlier row instead; its removal covers both.
+                $resultContent = $repeatedCallCheck->buildRepeatWhileScreeningPendingNotice(
+                    $repeatedCallCheck->findCallMessageOfEarlierCallInTurn($reusablePriorReadCall)?->indexInConversation
+                );
                 $toolCall->markCompleted();
                 $toolCall->wasRefusedAsDuplicate = true;
             } elseif ($reusablePriorReadCall !== null) {
@@ -1656,5 +1666,41 @@ class AgentToolCallDispatchService extends Service
             }
         }
         return false;
+    }
+
+    /**
+     * Whether the earlier identical read's result was removed by the tool-result screening. A verdict still `pending`
+     * in memory is re-read once from its row ({@see AgentToolResultScreeningService::findCallMessagesRemovedSinceLastRead()},
+     * one primary-key query): a removal that landed meanwhile is applied to the earlier call in memory and answered
+     * with the removal notice; a clean verdict serves the earlier text again. A read that fails keeps `pending` — the
+     * repeat then gets the pointer, never the text.
+     */
+    protected function isPriorReadRemovedForSecurityAfterVerdictReread(
+        AgentRepeatedToolCallCheck $repeatedCallCheck,
+        ToolCall $priorReadCall,
+        AIConversation $conversation
+    ): bool {
+        if ($priorReadCall->injectionScreening === ToolCall::INJECTION_SCREENING_PENDING && isset($conversation->id)) {
+            $priorCallMessage = $repeatedCallCheck->findCallMessageOfEarlierCallInTurn($priorReadCall);
+            if ($priorCallMessage !== null && isset($priorCallMessage->id)) {
+                try {
+                    $this->toolResultScreeningService()->findCallMessagesRemovedSinceLastRead([$priorCallMessage]);
+                } catch (Throwable $verdictReadError) {
+                    $this->aiTrace('turn.toolResultScreening.repeatVerdictReadFailed', [
+                        'conversationId' => $conversation->id ?? null,
+                        'message' => $verdictReadError->getMessage(),
+                    ]);
+                }
+            }
+        }
+        return $priorReadCall->isRemovedForSecurity();
+    }
+
+    /** The tool-result screening service — resolved inline (DI rule); a test double replaces it. */
+    protected function toolResultScreeningService(): AgentToolResultScreeningService
+    {
+        /** @var AgentToolResultScreeningService $agentToolResultScreeningService */
+        $agentToolResultScreeningService = DDDService::instance()->getService(AgentToolResultScreeningService::class);
+        return $agentToolResultScreeningService;
     }
 }

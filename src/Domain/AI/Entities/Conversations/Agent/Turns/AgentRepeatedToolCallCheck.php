@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Entities\Conversations\Agent\Turns;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\AgentMetaTools;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\ContextRetentionSettings;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCallFailedReadStreak;
 use DDD\Domain\Base\Entities\ValueObject;
@@ -177,6 +178,43 @@ class AgentRepeatedToolCallCheck extends ValueObject
     public function buildRepeatOfRemovedResultNotice(): string
     {
         return sprintf(self::REPEAT_OF_REMOVED_RESULT_NOTICE, $this->getToolName());
+    }
+
+    /**
+     * The answer to an identical read while the tool-result screening of the earlier result is still `pending`: a
+     * POINTER to the earlier call's row, without its text. A copy of the text would sit in a row that holds only
+     * platform text ({@see ToolCall::holdsOnlyPlatformText()}) and is never screened, so a later removal of the original
+     * would leave the text in the copy; with the pointer the original's removal covers the repeat too. `%1$s` is the
+     * tool name, `%2$s` the earlier row ("message 14" or "earlier in this turn").
+     */
+    public const string REPEAT_WHILE_SCREENING_PENDING_NOTICE = 'NOT run again: `%1$s` with these exact arguments already ran in this turn '
+        . '(%2$s) and COMPLETED; nothing changed its data since. Its result is that earlier result, unchanged — it is not repeated here.';
+
+    /**
+     * The answer to a repeat of a read whose earlier result is still being screened ({@see REPEAT_WHILE_SCREENING_PENDING_NOTICE}),
+     * naming the earlier call's row by its index when it has one.
+     */
+    public function buildRepeatWhileScreeningPendingNotice(?int $earlierCallMessageIndex): string
+    {
+        return sprintf(
+            self::REPEAT_WHILE_SCREENING_PENDING_NOTICE,
+            $this->getToolName(),
+            $earlierCallMessageIndex !== null ? 'message ' . $earlierCallMessageIndex : 'earlier in this turn'
+        );
+    }
+
+    /** The call row of the current turn that carries `$earlierToolCall` (by identity), or null. */
+    public function findCallMessageOfEarlierCallInTurn(ToolCall $earlierToolCall): ?AIConversationMessage
+    {
+        if (!isset($this->conversation->messages)) {
+            return null;
+        }
+        foreach (array_reverse($this->conversation->messages->buildCurrentTurn()->getRows()) as $turnRow) {
+            if (isset($turnRow->toolCall) && $turnRow->toolCall === $earlierToolCall) {
+                return $turnRow;
+            }
+        }
+        return null;
     }
 
     /**
