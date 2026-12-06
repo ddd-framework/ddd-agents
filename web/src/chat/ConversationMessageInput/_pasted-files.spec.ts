@@ -27,4 +27,18 @@ describe("pasted files", () => {
     expect(pasted.files.map((file) => file.name)).toEqual(["a.txt", "empty"]);
     expect(pasted.unreadableNames).toEqual(["Photos"]);
   });
+
+  test("probes every file without a type, whatever its size: a folder of any size is named, a real file stays", async () => {
+    const unreadable = (name: string, size: number) => {
+      const file = new File([], name);
+      Object.defineProperty(file, "size", { value: size });
+      Object.defineProperty(file, "slice", { value: () => ({ arrayBuffer: () => Promise.reject(new Error("NotReadableError")) }) });
+      return file;
+    };
+    const pasted = await readPastedFiles(
+      clipboard(["Files"], [unreadable("Photos", 160), unreadable("Scans", 4096), new File(["some bytes"], "Makefile"), new File(["x".repeat(4096)], "blob")]),
+    );
+    expect(pasted.unreadableNames).toEqual(["Photos", "Scans"]);
+    expect(pasted.files.map((file) => file.name)).toEqual(["Makefile", "blob"]);
+  });
 });

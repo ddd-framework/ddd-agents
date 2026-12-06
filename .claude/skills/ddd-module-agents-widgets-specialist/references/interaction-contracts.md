@@ -189,11 +189,13 @@ A paste of files into the composer (Cmd/Ctrl+V of a screenshot, copied pictures,
 several at once) reaches the host only through `onInputFilesPasted` (`AgentChat` / `AgentChatController` /
 `ConversationView`; `ConversationMessageInput` takes it as `onFilesPasted`). The host gets a `PastedFiles` (`./chat`):
 `files` to attach as it attaches dropped or picked ones, and `unreadableNames` for a pasted folder (a browser hands over
-its name only, never its content) for the host to explain. No text goes into the input then. A copy out of an office
+its name only, never its content) for the host to explain. Every pasted file without a type is probed by reading its
+first byte (`file.slice(0, 1).arrayBuffer()`): a read that fails marks a folder; the size is no sign (APFS folders
+report any size). No text goes into the input then. A copy out of an office
 program or a web page (text together with a picture of it) stays text. Without the prop a paste takes its plain text
 only, as before. System files (`.DS_Store`, `Thumbs.db`, `desktop.ini`, `.localized`, `._*`) are left out.
 
 The reader (`pasted-files.ts`) is the chat entry's own copy of the paste rules of `@mgamadeus/ddd-admin-ui/files`
-(`isPasteOfFiles`, `FILE_INTAKE_IGNORED_NAMES`): the chat loads no optional peer. A change of those rules lands in both
+(`isPasteOfFiles`, `FILE_INTAKE_IGNORED_NAMES`, the folder probe): the chat loads no optional peer. A change of those rules lands in both
 packages. It reads `clipboardData.files` only (no folders, no file limit): a host that wants dropped folders or a limit
 uses the admin UI's `readTransferredFiles`.

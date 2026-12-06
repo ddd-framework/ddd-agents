@@ -33,9 +33,13 @@ export const isPasteOfFiles = (clipboard: PastedFilesClipboard | null | undefine
   return !(carriesRichText && clipboard.getData("text/plain").trim() !== "");
 };
 
-/** A file without a type, of a size a folder has, may be a folder without content: reading its first byte fails. */
+/**
+ * A file without a type may be a pasted folder without content: reading its first byte fails then. Its size tells
+ * nothing (a folder reports what the file system says, on APFS any number), so every file without a type is probed;
+ * a file with a type is a file.
+ */
 const isReadable = async (file: File): Promise<boolean> => {
-  if (file.type !== "" || (file.size !== 0 && file.size % 4096 !== 0)) return true;
+  if (file.type !== "") return true;
   try {
     await file.slice(0, 1).arrayBuffer();
     return true;
