@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.6
 
 - **Fixed:** `findFiles` put its own next steps ("Next, in ONE round: readDocument …", "To show them: showFiles …") and compute hints into the result, where the injection screening read them as instructions to an assistant and could remove a clean result (one eval run: a five-line price list removed at 0.88). They now go into the platform note beside the result, which is not screened. A flagged result's screened text is logged at DEBUG (`[AgentToolResultScreening] flagged text`, `AgentToolResultScreeningService::FLAGGED_TEXT_TRACE_CHARACTERS`).
 - **Added (web):** entry `@mgamadeus/ddd-agents/connections/pure`: the connection request builders (`buildAgentConnectionsRequests`, `AgentConnectionsRequest`, `AgentConnectionsRequests`), wire types, values and pure rules and the OAuth return helpers, importing no package at all (type-only imports included), for a host without `@mgamadeus/ddd-admin-ui`. The builders moved to a module of their own; `./admin` and `./admin/connections-api` export the same bindings, unchanged.
