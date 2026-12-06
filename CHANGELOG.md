@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Added: skill passages gated on an offered tool.** A skill file wraps a passage in
+  `<!-- ifToolOffered: toolA, toolB --> … <!-- else --> … <!-- endif -->` (else optional, blocks nest, a marker alone on
+  its line is removed with the line, one inside a line alone). `AISkillsService::renderToolGatedPassages()`
+  (`AISkillToolGatedPassages`) decides it in `getAISkillByName()` after the persona step, against the tools the
+  application offers (`findOfferedToolNamesAmong()`: bound packages, the application-wide `capabilityLevelCeilings`
+  applied; flags and rights not). The instruction the model reads and the text a host's lint reads are the same. The
+  skill-file lint reports markers that do not fit. Without a ceiling the texts are unchanged.
+- **Changed: the connection skills name no tool the ceiling hides.** Agent.Connections.Documents (edit, create,
+  comment; under a FILES READ ceiling: "Files in a connected drive are read, never changed or commented."),
+  Agent.Connections.Files (trash), Mail (send; else drafts only; else read only), Calendar (create), Contacts (writes,
+  merge and delete), Chat (post), Overview (the `sendMail` sentence) and Agent.Files (a result as a new Google Sheet or
+  Doc) gate their passages. Nothing to do for an application; a host lint that read the raw skill files reads
+  `getAISkillByName()` instead.
 - **Changed: a connection tool above the application's ceiling is not offered.** A tool of a connection package
   declares its operation with `#[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_*)]` (every tool of
   Mail, Calendar, Contacts, Files, Documents and Chat does); its needed level is

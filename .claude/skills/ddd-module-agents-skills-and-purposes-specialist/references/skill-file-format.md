@@ -77,6 +77,43 @@ file before the frontmatter is parsed, from the config `AI.agentPersona` (`agent
 never names an agent or a product: `Agent.Mandates` writes `{%AGENT_NAME%}` in its description. Purpose files go
 through the same step.
 
+## Passages gated on an offered tool
+
+A passage that names a tool the application may not offer (a connection write above the application's capability
+ceiling, a tool of a package the host does not run) is wrapped in HTML-comment markers:
+
+```markdown
+- **Read structured:** `readGoogleDoc` …
+<!-- ifToolOffered: editGoogleDoc, editSlides, updateSheetRange, appendSheetRows -->
+- **Edit only with a yes, on your read:** `editGoogleDoc` / `editSlides` …
+<!-- else -->
+- Files in a connected drive are read, never changed or commented.
+<!-- endif -->
+```
+
+- The condition holds when EVERY named tool (comma-separated) is offered by the application: a tool of a package
+  bound to a registered skill, not hidden by `AI.agentConnections` `capabilityLevelCeilings`
+  (`AISkillsService::findOfferedToolNamesAmong()`). Plan flags and account rights are NOT applied (they differ per
+  conversation; the tools line has its own sentences for them).
+- `<!-- else -->` is optional; blocks nest. An `else` that holds another `ifToolOffered` is an else-if (Mail: send,
+  else drafts only, else read only).
+- A marker alone on its line is removed with its line; a marker inside a line is removed alone, so a clause can be
+  gated (`a row of a Sheet<!-- ifToolOffered: createGoogleDocument -->, or a new Sheet<!-- endif --> → …`).
+- `AISkillsService::renderToolGatedPassages()` (`AISkillToolGatedPassages`) runs after the persona step in
+  `AISkillsService::getAISkillByName()`, on the whole raw file. Every reader of the skill gets the decided text:
+  `AISkill::$instruction`, `getInstructionBlock()`, the token counts, the catalog documents, and a host's lint that
+  checks the effective text against its offered tools. A host lint reads `getAISkillByName()`, never the raw file.
+- With every named tool offered the text is the file without markers and without alternatives: write the file so
+  that this render is the text without a ceiling. Keep each alternative short, one sentence that says what is not
+  done here (no tool name in it).
+- Gate frontmatter only inside a string value; the `decisionCriteria` of a connection skill stays ungated (it routes
+  the request; the body then says what this application allows).
+- The lint (`AISkillFilesLintService::findSkillFileProblems()`, `AISkillToolGatedPassages::findMarkerProblems()`)
+  reports an `else` / `endif` without its block, a second `else`, an unclosed block and a comment that starts like a
+  marker but does not parse. A marker that does not fit stays text at run time. Names are not checked against the
+  catalog (a package may be unavailable where the lint runs).
+- Not for purpose files and not for tool descriptions (those use `[surface=…]` sections, `variants.md`).
+
 ## What the model sees once the skill is loaded
 
 `AISkill::getInstructionBlock()` renders:

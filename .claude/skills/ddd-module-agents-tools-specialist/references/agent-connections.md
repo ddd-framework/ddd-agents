@@ -102,6 +102,13 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
     (`requireOperationWithinToolDeclaration()`) when a step's capability differs from the tool's declaration or its
     operation needs more than the declared one, before anything runs. A host's own connection package declares its
     tools the same way; a tool without a declaration is never dropped and never checked.
+  - **The skill prose follows.** The connection skills wrap every passage that names a tool above a typical READ
+    ceiling in `<!-- ifToolOffered: … --> … <!-- else --> … <!-- endif -->` (Documents: edit, create, comment;
+    Files: trash; Mail: send, else drafts only, else read only; Calendar: create; Contacts: writes, merge and delete;
+    Chat: post; Overview: the `sendMail` sentence; Agent.Files: "as a new Google Sheet / Doc"), decided at load time
+    against the offered tools, so neither the model nor a host's lint of the effective text
+    (`AISkillsService::getAISkillByName()`) sees a hidden tool. Syntax: skill `ddd-module-agents-skills-and-purposes-specialist`,
+    reference skill-file-format, "Passages gated on an offered tool".
   - A host that hid such tools with a tool overlay requiring a right nobody holds drops that overlay: it put every
     tool into the restricted block of every conversation, as if an administrator could grant it.
 - **Scopes (Google).** The connect asks for the read scopes of the chosen capabilities plus identity. A level whose

@@ -10,6 +10,7 @@ use DDD\Domain\AI\Entities\Conversations\Purposes\ScheduleRunPurpose;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\Skills\AISkill;
+use DDD\Domain\AI\Entities\Skills\AISkillToolGatedPassages;
 use DDD\Domain\AI\Services\Conversations\Purposes\AIConversationPurposesService;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
@@ -336,6 +337,10 @@ class AISkillFilesLintService extends Service
                 }
                 if (array_key_exists('baseSubSkillCandidateNames', $frontmatter)) {
                     array_push($problems, ...$this->findBaseSubSkillCandidateProblems($skillFile, $frontmatter, $aISkillsService));
+                }
+                // a gate whose markers do not fit is no gate: both branches would reach the model
+                foreach (AISkillToolGatedPassages::findMarkerProblems((string)file_get_contents($skillFile)) as $markerProblem) {
+                    $problems[] = "$skillFile: $markerProblem";
                 }
             }
         }

@@ -28,8 +28,8 @@ parallel round (one query with every name finds nothing), then every `readDocume
 **After a hit, act at once.** One file hit with its first page is read: answer from it. Several hits: `readDocument`
 for each in ONE parallel round; no second `findFiles` for the same thing.
 
-**Google Docs, Sheets, Slides** (`.gdoc`, `.gsheet`, `.gslides`, "native document"): a figure or a row of a Sheet, or
-a result "as a new Google Sheet / Doc" → Agent.Connections.Documents, never `readDocument`.
+**Google Docs, Sheets, Slides** (`.gdoc`, `.gsheet`, `.gslides`, "native document"): a figure or a row of a Sheet<!-- ifToolOffered: createGoogleDocument -->, or
+a result "as a new Google Sheet / Doc"<!-- endif --> → Agent.Connections.Documents, never `readDocument`.
 
 **Files the owner attached** (an `AttachedFiles` block in the owner's message): each file's reference is the file;
 pass it to `viewImages` (a picture) or `readDocument` (a document) at once, no search. The names are the owner's own

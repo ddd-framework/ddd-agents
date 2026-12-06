@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\MCPPackages\ToolDefinitions;
 use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\AI\Entities\Skills\AISkillFrontmatterAndBody;
 use DDD\Domain\AI\Entities\Skills\AISkills;
+use DDD\Domain\AI\Entities\Skills\AISkillToolGatedPassages;
 use DDD\Domain\AI\Entities\Skills\RequestedAISkills;
 use DDD\Domain\AI\Entities\Conversations\Messages\LoadedCapabilities;
 use DDD\Infrastructure\Exceptions\NotFoundException;
@@ -203,7 +204,8 @@ class AISkillsService extends Service
             return null;
         }
 
-        $skillFrontmatterAndBody = self::splitFrontmatter($this->substitutePersonaPlaceholders($raw));
+        // the persona, then the passages gated on offered tools: what the model reads is what a lint of this text reads
+        $skillFrontmatterAndBody = self::splitFrontmatter($this->renderToolGatedPassages($this->substitutePersonaPlaceholders($raw)));
         $frontmatter = $skillFrontmatterAndBody->frontmatter;
         $body = $skillFrontmatterAndBody->body;
         $frontmatter = $this->applySkillRequirementOverlay($skillName, $frontmatter);
@@ -486,6 +488,62 @@ class AISkillsService extends Service
             [$agentName !== '' ? $agentName : self::DEFAULT_AGENT_NAME, $productName !== '' ? $productName : self::DEFAULT_PRODUCT_NAME],
             $rawText
         );
+    }
+
+    /**
+     * The second substitution step of skill files: the passages gated on an offered tool
+     * (`<!-- ifToolOffered: editGoogleDoc --> … <!-- else --> … <!-- endif -->`, {@see AISkillToolGatedPassages}) are
+     * decided against the tools this application offers ({@see findOfferedToolNamesAmong()}: the capability ceilings
+     * applied, an unavailable package offers nothing). Applied to the whole file in {@see getAISkillByName()}, so the
+     * instruction the model reads, the token counts and a host's lint of the effective text agree. A text without a
+     * marker is returned unchanged; with every named tool offered it is the file without markers and alternatives.
+     */
+    public function renderToolGatedPassages(string $rawText): string
+    {
+        if (!AISkillToolGatedPassages::hasMarkers($rawText)) {
+            return $rawText;
+        }
+        $gatedToolNames = AISkillToolGatedPassages::findGatedToolNames($rawText);
+        return AISkillToolGatedPassages::forOfferedToolNames($this->findOfferedToolNamesAmong($gatedToolNames))->render($rawText);
+    }
+
+    /**
+     * The names of `$toolNames` this application offers: a tool of a package bound to a registered skill
+     * ({@see AISkill::getPackageClassesBySkillName()}, unavailable packages already left out) that the application-wide
+     * capability ceilings do not hide ({@see ToolDefinitions::forPackages()}). Account rights and the plan are not
+     * applied: they differ per conversation and have their own sentences in the skill's tool line. Without a binding
+     * nothing is offered. Read on every call (the ceilings are configuration).
+     *
+     * @param string[] $toolNames
+     * @return string[]
+     */
+    public function findOfferedToolNamesAmong(array $toolNames): array
+    {
+        if ($toolNames === []) {
+            return [];
+        }
+        try {
+            $packageClassesBySkillName = AISkill::getPackageClassesBySkillName();
+        } catch (\LogicException) {
+            return [];
+        }
+        $wantedToolNames = array_fill_keys($toolNames, true);
+        $offeredToolNames = [];
+        foreach ($packageClassesBySkillName as $packageClasses) {
+            if ($packageClasses === []) {
+                continue;
+            }
+            foreach (ToolDefinitions::forPackages($packageClasses)->getElements() as $toolDefinition) {
+                if (isset($wantedToolNames[$toolDefinition->name])) {
+                    $offeredToolNames[$toolDefinition->name] = true;
+                    unset($wantedToolNames[$toolDefinition->name]);
+                }
+            }
+            if ($wantedToolNames === []) {
+                break;
+            }
+        }
+        return array_values(array_filter($toolNames, static fn (string $toolName): bool => isset($offeredToolNames[$toolName])));
     }
 
     /**
