@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Changed (schema):** `agentSpaceId` is indexed on `AgentBackgroundJob`, `AIConversationWorkedSubject` and `AIConversationFileChange` (reads by space, e.g. a host's purge of a space, no longer scan the table). Upgrade: three additive indexes; apply them with the host's schema diff (no column changes, the code works before and after).
+
 ## 0.22.1
 
 - **Fixed:** the agent asked with `askOwner` before a tool that shows its own confirmation step and then did not call the tool (`copyFiles` into a space that asks for a yes). The `copyFiles` description now says the call itself shows the owner the step (call it with the whole order, never askOwner before it), and rule 7 of `Agentic.md` names the exception. A host with its own `Agentic.md` copies the added sentence into its

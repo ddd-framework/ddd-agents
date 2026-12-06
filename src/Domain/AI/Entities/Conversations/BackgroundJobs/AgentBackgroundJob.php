@@ -170,8 +170,8 @@ class AgentBackgroundJob extends Entity
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?int $accountId;
 
-    /** @var int|null The space the conversation works for; null at account level */
-    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    /** @var int|null The space the conversation works for; null at account level; indexed for reads by space (purges) */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_INDEX)]
     public ?int $agentSpaceId;
 
     /** @var string|null The workspace of the work (from the call's provenance or the provider) */
