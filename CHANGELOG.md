@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.0
 
 - **Host steps.** Nothing breaks for a host without `capabilityLevelCeilings`, an override of `resolveDrivePath()` or
   a connection package of its own; otherwise:
