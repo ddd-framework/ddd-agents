@@ -49,7 +49,7 @@ class AgentFileTransfersService extends Service
         array $sourceArguments,
         string $targetArgument
     ): AgentFileTransferPlan {
-        $targetPath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $targetArgument);
+        $targetPath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $targetArgument, $callProvenance);
         $targetMount = $targetPath->agentDriveMount;
         if ($targetMount === null || $targetPath->reference !== null) {
             throw new BadRequestException('`to` must be a folder path, not a file reference.');
@@ -63,7 +63,7 @@ class AgentFileTransfersService extends Service
         $agentFileTransferPlan->targetPath = $targetPath;
         $agentFileTransferPlan->isGatedTarget = $isGatedTarget;
         foreach ($sourceArguments as $sourceArgument) {
-            $sourcePath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $sourceArgument);
+            $sourcePath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $sourceArgument, $callProvenance);
             $sourceFile = $this->findSourceFile($agentDriveStoresService, $callProvenance, $sourcePath);
             if ($sourceFile !== null && $sourceFile->isFolder) {
                 $agentFileTransferPlan->expandedFolderCount++;
@@ -190,7 +190,7 @@ class AgentFileTransfersService extends Service
             $agentDriveListing = $agentDriveStore->listDriveFiles($callProvenance, $folderPath, $cursor, static::LISTING_PAGE_SIZE);
             foreach (($agentDriveListing->agentDriveFiles ?? new AgentDriveFiles())->getElements() as $childFile) {
                 $hasEntries = true;
-                $childPath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $childFile->path !== '' ? $childFile->path : $childFile->reference);
+                $childPath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $childFile->path !== '' ? $childFile->path : $childFile->reference, $callProvenance);
                 if ($childFile->isFolder) {
                     $this->expandFolder($agentDriveStoresService, $callProvenance, $agentDriveMounts, $childPath, $childFile, static::joinFolder($targetFolderPath, $childFile->name), $agentFileTransferPlan, $depth + 1);
                     continue;

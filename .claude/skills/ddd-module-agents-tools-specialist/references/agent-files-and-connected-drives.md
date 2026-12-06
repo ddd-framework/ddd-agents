@@ -52,9 +52,36 @@ All in `DDD\Domain\AI\Services\Drives`, collected by their tag (autoconfigured);
 | `AgentConnectionItemReferenceResolver` | (on the resolver) | for connected drives | `resolveConnectionItemReference()`: connection and provider item of a reference, so the connection tools take `external/<id>` as `itemId` |
 | `AgentConnectionProviderItemResolver` | (on the resolver) | no | `findConnectionItemsOfProviderItem()`: which connected drives of the call know a bare provider id |
 | `AgentDriveTransferTarget` | (on the store) | for gated targets | `handlesTransferInto()`, `transferIntoMount()`: a read-only mount whose writes a gate decides takes the WHOLE copy plan as one step behind one approval |
+| `AgentDriveNamedMountFinder` | (on the store) | no | `findNamedMountOfCall()`: the mount of a space the call names by `drivespaces/<name>/` but `findMountsOfCall()` did not mount (null = not offered); see "Named mounts" below |
 
 The prefix of a reference resolver is reserved: a path of the own drive never starts with it, and a reference is never
 a registered file source.
+
+## Named mounts (a space the call did not mount)
+
+`AgentDriveStoresService::resolveDrivePath($agentDriveMounts, $argument, $callProvenance)` refuses
+`drivespaces/<name>/…` with "names no mounted space" only after the stores were asked: when no mount, no case-insensitive
+match and no own-drive title fits, `findNamedMountOfCall($agentDriveMounts, $callProvenance, $name)` asks every store
+in order; the first non-null `AgentDriveMount` (no own drive, a mount name) joins `$agentDriveMounts`, so every later
+path of the same tool call (copy sources, the children of a copied folder) resolves against it, and the path resolves
+there. A store that throws is logged and skipped. Without `$callProvenance` (a caller of an older signature) nothing is
+asked. For a space a record has but that was never opened, or one beyond what a host mounts wholesale.
+
+- **Who is asked:** every tool path that resolves a file argument passes the call: `listFiles`, `findFiles` `in`,
+  `copyFiles` (target, sources, folder children; `AgentFileTransfersService::planTransfer()`), `showFiles`,
+  `readDocument` / `readDocuments` / `viewDocumentPages`, `viewImages`, the folder expansion of `findFiles` hits. Not
+  asked: a place named only by a word of a `findFiles` query (`findPlaceInQuery()`), the `drivespaces` listing (it
+  shows what is mounted) and the sandbox shell (its mounts are set when the session starts).
+- **Mode rules:** the store builds the mount as it builds its other mounts (title, mode, audience, outward
+  visibility, its own write locks). On top, in an evaluation case's workspace (`workspaceKey` set) the package keeps
+  it read-only unless the case's `writableMounts` name its mount name or space key
+  (`AgentToolCallProvenance::isMountWritableInEvalWorkspace()`, `applyEvalWorkspaceModeToNamedMount()`), and the write
+  tools apply `AgentDriveMount::getEffectiveWriteMode()` as for any mount (outward-visible = consent).
+- **Compatibility:** the method is a separate port, not part of `AgentDriveStore`, so a store of an older package
+  keeps loading. The registry asks a store that HAS the method (`method_exists`), declared through the interface or
+  not: a store that must also run beside an older ddd-agents implements the method without naming the interface.
+- A subclass that overrides `resolveDrivePath()` adds the optional third parameter
+  `?AgentToolCallProvenance $callProvenance = null`.
 
 ## References and bare provider ids
 

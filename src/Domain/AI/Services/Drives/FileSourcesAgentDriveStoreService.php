@@ -35,7 +35,7 @@ use DDD\Infrastructure\Services\Service;
  * under the rights of the account the call acts for; before bytes go to the model the application's flow rule is
  * asked ({@see FileFlowPolicyService}). It never takes a file: a copy into a drive is the drive store's.
  */
-class FileSourcesAgentDriveStoreService extends Service implements AgentDriveStore, AgentDriveFileContentReader
+class FileSourcesAgentDriveStoreService extends Service implements AgentDriveStore, AgentDriveFileContentReader, AgentDriveNamedMountFinder
 {
     public const string STORE_NAME = 'files';
 
@@ -51,6 +51,12 @@ class FileSourcesAgentDriveStoreService extends Service implements AgentDriveSto
     public function findMountsOfCall(AgentToolCallProvenance $callProvenance): AgentDriveMounts
     {
         return new AgentDriveMounts();
+    }
+
+    /** No named mounts either: the file sources hold no spaces below `drivespaces/` */
+    public function findNamedMountOfCall(AgentToolCallProvenance $callProvenance, string $mountName): ?AgentDriveMount
+    {
+        return null;
     }
 
     /** The read-only mount a resolved reference of a file source lies on */

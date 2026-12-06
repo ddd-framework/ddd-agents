@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Added: named mounts — a space the call names but did not mount.** `AgentDriveStoresService::resolveDrivePath()`
+  takes the call (`?AgentToolCallProvenance $callProvenance = null`, third parameter) and, before it refuses
+  `drivespaces/<name>/…` with "names no mounted space", asks the stores through the new optional port
+  `AgentDriveNamedMountFinder::findNamedMountOfCall($callProvenance, $mountName): ?AgentDriveMount`
+  (`AgentDriveStoresService::findNamedMountOfCall()`): the first mount answered joins the call's mounts for the rest of
+  the tool call and the path resolves against it. Every drive tool passes the call (`listFiles`, `findFiles` `in` and
+  its folder expansion, `copyFiles` target, sources and folder children, `showFiles`, the read and view tools). In an
+  evaluation case's workspace a found mount is read-only unless the case's `writableMounts` name it; the write tools
+  apply `getEffectiveWriteMode()` as for any mount. The port is no part of `AgentDriveStore` (a store of an older
+  package keeps loading); a store is asked when it has the method, declared through the interface or not.
+  `FileSourcesAgentDriveStoreService` answers null. A host subclass that overrides `resolveDrivePath()` adds the
+  optional third parameter.
+
 - **Added: skill passages gated on an offered tool.** A skill file wraps a passage in
   `<!-- ifToolOffered: toolA, toolB --> … <!-- else --> … <!-- endif -->` (else optional, blocks nest, a marker alone on
   its line is removed with the line, one inside a line alone). `AISkillsService::renderToolGatedPassages()`

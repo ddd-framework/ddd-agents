@@ -12,10 +12,11 @@ use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMounts;
 use DDD\Domain\AI\Entities\Drives\AgentDrivePath;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSaveResult;
+use DDD\Domain\AI\Services\Drives\AgentDriveNamedMountFinder;
 use DDD\Domain\AI\Services\Drives\AgentDriveStore;
 
 /** A drive store of the tests: an own drive and a library mount, files by workspace path, saves recorded */
-class InMemoryAgentDriveStore implements AgentDriveStore
+class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFinder
 {
     public const string STORE_NAME = 'testdrive';
 
@@ -34,6 +35,12 @@ class InMemoryAgentDriveStore implements AgentDriveStore
     public string $libraryMode = AgentDriveMount::MODE_READ_ONLY;
 
     public bool $libraryIsOutwardVisible = false;
+
+    /** @var string[] Spaces the store opens by name although it does not mount them: mount name => mode */
+    public array $namedSpaceModesByMountName = [];
+
+    /** @var string[] The mount names the named-mount port was asked for, in order */
+    public array $askedMountNames = [];
 
     public function getStoreName(): string
     {
@@ -57,6 +64,21 @@ class InMemoryAgentDriveStore implements AgentDriveStore
         $library->isOutwardVisible = $this->libraryIsOutwardVisible;
         $agentDriveMounts->add($library);
         return $agentDriveMounts;
+    }
+
+    public function findNamedMountOfCall(AgentToolCallProvenance $callProvenance, string $mountName): ?AgentDriveMount
+    {
+        $this->askedMountNames[] = $mountName;
+        if (!isset($this->namedSpaceModesByMountName[$mountName])) {
+            return null;
+        }
+        $namedMount = new AgentDriveMount();
+        $namedMount->storeName = self::STORE_NAME;
+        $namedMount->mountName = $mountName;
+        $namedMount->spaceKey = 'space-' . $mountName;
+        $namedMount->title = 'Space ' . $mountName;
+        $namedMount->mode = $this->namedSpaceModesByMountName[$mountName];
+        return $namedMount;
     }
 
     public function listDriveFiles(AgentToolCallProvenance $callProvenance, AgentDrivePath $agentDrivePath, ?string $cursor, int $limit): AgentDriveListing

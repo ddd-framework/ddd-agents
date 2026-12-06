@@ -192,11 +192,64 @@ class AgentDriveStoresService extends Service
     }
 
     /**
-     * The mount and the path inside it for a file argument.
+     * The mount of a space the call names by `drivespaces/<mountName>/` but did not mount: the first store that answers
+     * {@see AgentDriveNamedMountFinder::findNamedMountOfCall()} (a store is asked when it has the method, with or
+     * without declaring the interface). The mount joins `$agentDriveMounts`, so every later path of the same call
+     * resolves against it; in an evaluation case's workspace it stays read-only unless the case's `writableMounts`
+     * name it. Null when no store answers; a store that fails is left out (and logged).
+     */
+    public function findNamedMountOfCall(AgentDriveMounts $agentDriveMounts, AgentToolCallProvenance $callProvenance, string $mountName): ?AgentDriveMount
+    {
+        $mountName = trim($mountName);
+        if ($mountName === '') {
+            return null;
+        }
+        foreach ($this->agentDriveStores as $agentDriveStore) {
+            if (!$agentDriveStore instanceof AgentDriveNamedMountFinder && !method_exists($agentDriveStore, 'findNamedMountOfCall')) {
+                continue;
+            }
+            try {
+                $agentDriveMount = $agentDriveStore->findNamedMountOfCall($callProvenance, $mountName);
+            } catch (Throwable $throwable) {
+                DDDService::instance()->getLogger()->warning('[AgentDrive] named mount of a store failed', ['store' => $agentDriveStore->getStoreName(), 'mountName' => $mountName, 'reason' => $throwable->getMessage()]);
+                continue;
+            }
+            // only a further space below drivespaces/: the own drive is mounted by findMountsOfCall() or not at all
+            if (!$agentDriveMount instanceof AgentDriveMount || $agentDriveMount->isOwnDrive || trim($agentDriveMount->mountName) === '') {
+                continue;
+            }
+            if ($agentDriveMount->storeName === '') {
+                $agentDriveMount->storeName = $agentDriveStore->getStoreName();
+            }
+            $this->applyEvalWorkspaceModeToNamedMount($agentDriveMount, $callProvenance);
+            $agentDriveMounts->add($agentDriveMount);
+            return $agentDriveMount;
+        }
+        return null;
+    }
+
+    /**
+     * An evaluation case's workspace never writes into a space a store opened by name unless the case's
+     * `writableMounts` name it ({@see AgentToolCallProvenance::isMountWritableInEvalWorkspace()}): the store's own rule
+     * for its mounts, kept here too for a store that leaves it out.
+     */
+    protected function applyEvalWorkspaceModeToNamedMount(AgentDriveMount $agentDriveMount, AgentToolCallProvenance $callProvenance): void
+    {
+        if ($callProvenance->workspaceKey === null || $callProvenance->workspaceKey === '') {
+            return;
+        }
+        if (!$callProvenance->isMountWritableInEvalWorkspace($agentDriveMount->mountName, $agentDriveMount->spaceKey)) {
+            $agentDriveMount->mode = AgentDriveMount::MODE_READ_ONLY;
+        }
+    }
+
+    /**
+     * The mount and the path inside it for a file argument. With the call's provenance, a `drivespaces/<name>/…` the
+     * call did not mount is asked of the stores ({@see findNamedMountOfCall()}) before it is refused.
      *
      * @throws BadRequestException When the argument is empty, leaves its mount (`..`) or names a mount the call lacks
      */
-    public function resolveDrivePath(AgentDriveMounts $agentDriveMounts, string $argument): AgentDrivePath
+    public function resolveDrivePath(AgentDriveMounts $agentDriveMounts, string $argument, ?AgentToolCallProvenance $callProvenance = null): AgentDrivePath
     {
         $agentDrivePath = new AgentDrivePath();
         $agentDrivePath->argument = $argument;
@@ -250,6 +303,10 @@ class AgentDriveStoresService extends Service
                     $argument,
                     $this->buildMountNameList($agentDriveMounts)
                 ));
+            }
+            if ($agentDriveMount === null && $callProvenance !== null) {
+                // a space the call did not mount (never opened, beyond what the host mounts wholesale): the stores decide
+                $agentDriveMount = $this->findNamedMountOfCall($agentDriveMounts, $callProvenance, $mountName);
             }
             if ($agentDriveMount === null) {
                 throw new BadRequestException(sprintf(

@@ -153,7 +153,9 @@ A file store module (e.g. a cloud drive) implements `DDD\Domain\AI\Services\Driv
 `drive/<id>`, a resolver's reference such as `external/<id>`). Optional ports beside the store: `AgentDriveFileFinder`
 (`findFiles`), `AgentDriveReferenceResolver` with `AgentConnectionItemReferenceResolver` and
 `AgentConnectionProviderItemResolver` (references and bare provider ids of connected drives),
-`AgentDriveTransferTarget` (a gated copy target). A connected drive's writes (`renameFile`, `moveItem`,
+`AgentDriveTransferTarget` (a gated copy target), `AgentDriveNamedMountFinder` (`findNamedMountOfCall()`: a space a
+call names by `drivespaces/<name>/` but did not mount, asked by `resolveDrivePath()` before it refuses the name; the
+mount joins the call, read-only in an eval workspace unless `writableMounts` name it). A connected drive's writes (`renameFile`, `moveItem`,
 `trashDriveItem`, `createFile`) are `Agent.Connections.Files`; a module that mirrors such a drive registers
 `AgentConnectionDriveItemWrittenListener`. Ports, findFiles, copyFiles, roots and listeners:
 [references/agent-files-and-connected-drives.md](references/agent-files-and-connected-drives.md). The store answers under the caller's rights, hands out facts only (no content URL; at most `AgentDriveFile::$openLink`, the host screen showing the

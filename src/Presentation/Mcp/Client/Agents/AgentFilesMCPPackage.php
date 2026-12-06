@@ -125,7 +125,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $agentDriveFilesMcpResponseDto->mounts = $agentDriveMounts;
             return $agentDriveFilesMcpResponseDto;
         }
-        $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $requestedPath);
+        $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $requestedPath, $callProvenance);
         $limit = max(1, min(self::MAX_LIST_LIMIT, $requestDto->limit ?? self::DEFAULT_LIST_LIMIT));
         $agentDriveListing = $agentDriveStoresService->requireDriveStoreOfPath($agentDrivePath)
             ->listDriveFiles($callProvenance, $agentDrivePath, $requestDto->cursor, $limit);
@@ -308,7 +308,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $placeNote = 'drivespaces: searched every mounted place (the own drive included).';
         }
         if ($inArgument !== '') {
-            $inPath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $inArgument);
+            $inPath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $inArgument, $callProvenance);
             $inMount = $inPath->agentDriveMount;
             $agentDriveFindRequest->pathInMount = $inPath->reference ?? $inPath->pathInMount;
         }
@@ -442,7 +442,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $agentDriveMounts = $agentDriveStoresService->findMountsOfCall($callProvenance);
         $agentDrivePathsByStore = [];
         foreach ($fileArguments as $fileArgument) {
-            $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $fileArgument);
+            $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $fileArgument, $callProvenance);
             $agentDrivePathsByStore[$agentDrivePath->agentDriveMount?->storeName ?? ''][] = $agentDrivePath;
         }
         $shownFiles = new AgentDriveFiles();
@@ -805,7 +805,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             return $fileReference;
         }
         $agentDriveMounts = $agentDriveStoresService->findMountsOfCall($callProvenance);
-        $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $fileArgument);
+        $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $fileArgument, $callProvenance);
         $agentDriveFile = $agentDriveStoresService->requireDriveStoreOfPath($agentDrivePath)->findDriveFiles($callProvenance, [$agentDrivePath])->first();
         if ($agentDriveFile === null || $agentDriveFile->isFolder) {
             throw new NotFoundException('no such file. Check the path with listFiles, or name the picture by its reference.');
@@ -992,7 +992,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $folderSandboxHints = [];
         foreach (array_slice($folderHits, 0, static::FIND_FOLDERS_EXPANDED) as $folderHit) {
             try {
-                $folderPath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $folderHit->path);
+                $folderPath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $folderHit->path, $callProvenance);
                 $agentDriveListing = $agentDriveStoresService->requireDriveStoreOfPath($folderPath)->listDriveFiles($callProvenance, $folderPath, null, static::FIND_FOLDER_ENTRIES);
             } catch (NotFoundException|BadRequestException|ForbiddenException $notListed) {
                 $agentDriveFindAnswer->notes[] = sprintf('%s/ not listed: %s', $folderHit->path, $notListed->getMessage());
@@ -1076,7 +1076,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             throw new BadRequestException($toolName . ' needs `path`: the document (a path of the own drive, drivespaces/<space>/…, drive/<id>, or a reference of another file source such as images/901).');
         }
         $agentDriveMounts = $agentDriveStoresService->findMountsOfCall($callProvenance);
-        $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, trim($pathArgument));
+        $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, trim($pathArgument), $callProvenance);
         $agentDriveStore = $agentDriveStoresService->requireDriveStoreOfPath($agentDrivePath);
         if (!$agentDriveStore instanceof AgentDriveFileContentReader) {
             throw new ForbiddenException(sprintf('The drive of %s does not hand out file contents to the agent: its documents cannot be read here.', $agentDrivePath->getWorkspacePath()));
