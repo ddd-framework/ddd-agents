@@ -24,6 +24,18 @@
   stop searching", the end line of every answer, the continuation hint) is now the platform note
   (`AgentDriveFindAnswer::$guidanceLines`, `AgentDriveFindMcpResponseDto::buildPlatformNoteForModel()`), outside the
   screened result; the result keeps only places, hits and what was left out.
+- **Added: membership in bulk.** HOST HOOK `AgentConnectionsService::findMemberAgentSpaceIds(accountId, agentSpaceIds)`
+  (default: `isAccountMemberOfAgentSpace()` per space); the list of usable connections and the access of a connection
+  ask it once instead of once per released space. A host whose membership is one query overrides it.
+- **Added: `app:agent:connections:seed-fake --agentSpaceId=<id> [--releaseLevel=<level>]`** releases the seeded FAKE
+  connection to a space (every capability at most at the release level, default `--level`); the seeded levels never
+  exceed what the application allows.
+- **Fixed: `viewImages` refuses a picture whose facts name more pixels than `viewImages.maxSourcePixels` before a byte
+  is read** (`AgentFilePicturesService::requireSourcePixelsWithinCap()`), for every file source; the decoder still
+  checks the measured size after the read.
+- **Changed: the skill `Agent.Files` loads with an `AttachedFiles` block** (`preloadOnWidgetTypes`) and says how to use
+  attached files; it no longer names the tools of connected Google documents (it points to
+  Agent.Connections.Documents), so a host that binds no such tool passes its skill check.
 - **Changed (tests): a class-wide hide of a module class reaches the application's subclass** (the framework reads the
   hides of every parent class); the test that recorded the former behaviour asserts the current one.
 

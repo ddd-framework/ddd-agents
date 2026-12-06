@@ -34,7 +34,8 @@ class HandlersRaiseTheMemoryLimitTest extends UnitTestCase
 
     public function testAHandlerRaisesALowerLimitToItsOwn(): void
     {
-        $lowerMemoryLimitInBytes = memory_get_usage() + 32 * self::MEGABYTE;
+        // PHP refuses a limit below the memory the process holds from the system (real usage), not below what it uses
+        $lowerMemoryLimitInBytes = memory_get_usage(true) + 32 * self::MEGABYTE;
         if ($lowerMemoryLimitInBytes >= 512 * self::MEGABYTE) {
             self::markTestSkipped('the suite already uses more than the handler\'s own limit');
         }

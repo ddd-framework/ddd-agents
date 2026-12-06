@@ -64,8 +64,31 @@ class AgentFilePicturesService extends Service
             ));
         }
         $settings = $this->getSettings();
+        $this->requireSourcePixelsWithinCap($fileFacts, $settings);
         $fileContent = $this->getFileSourcesService()->readFileContent($fileReference, $settings->maxViewedImageSourceBytes);
         return $this->renderAndKeepPicture($fileContent, $maxEdgePixels, $fileFlowDecision, $settings);
+    }
+
+    /**
+     * Refuses a picture whose facts already name more pixels than `maxViewedImageSourcePixels`, before a byte is read,
+     * for every file source; the decoder checks the measured size again after the read (facts without a size pass here).
+     *
+     * @throws BadRequestException
+     */
+    protected function requireSourcePixelsWithinCap(FileFacts $fileFacts, AgentFileSourceSettings $settings): void
+    {
+        if ($fileFacts->width === null || $fileFacts->height === null || $fileFacts->width <= 0 || $fileFacts->height <= 0) {
+            return;
+        }
+        if ($fileFacts->width * $fileFacts->height > $settings->maxViewedImageSourcePixels) {
+            throw new BadRequestException(sprintf(
+                '%s is too large to look at (%d × %d pixels, at most %d megapixels).',
+                $fileFacts->fileReference->toString(),
+                $fileFacts->width,
+                $fileFacts->height,
+                intdiv($settings->maxViewedImageSourcePixels, 1_000_000)
+            ));
+        }
     }
 
     /**
@@ -97,6 +120,7 @@ class AgentFilePicturesService extends Service
                 return $keptPicture;
             }
             $settings = $this->getSettings();
+            $this->requireSourcePixelsWithinCap($fileFacts, $settings);
             $fileContent = $this->getFileSourcesService()->readFileContent($fileReference, $settings->maxViewedImageSourceBytes);
             if ($fingerprint !== null && $this->buildFingerprint($fileContent) !== $fingerprint) {
                 return null;

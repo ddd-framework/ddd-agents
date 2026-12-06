@@ -2,6 +2,7 @@
 decisionCriteria: "Find, list, read, look at, copy or show a file anywhere: own drive, library, a World's files, a connected Google Drive, other sources. A sum over connected-drive files: readDocuments, not the sandbox."
 shortDescription: 'files in every place: find, list, read, look at, copy, show'
 baseSubSkillCandidateNames: [Agent.Connections.Documents, Agent.Connections.Files]
+preloadOnWidgetTypes: [AttachedFiles]
 description: >-
   Reading files the owner means and handing them on: find, list, read (PDFs, totals over several documents), look at
   pictures, copy between places, show as cards — own drive, library, a World's files, a connected Google Drive, any
@@ -27,9 +28,12 @@ parallel round (one query with every name finds nothing), then every `readDocume
 **After a hit, act at once.** One file hit with its first page is read: answer from it. Several hits: `readDocument`
 for each in ONE parallel round; no second `findFiles` for the same thing.
 
-**Google Docs, Sheets, Slides** (`.gdoc`, `.gsheet`, `.gslides`, "native document"): a figure or a row of a Sheet →
-`describeSpreadsheet`, then `readSheetRange` (Agent.Connections.Documents), never `readDocument`. A result "as a new
-Google Sheet / Doc" → `createGoogleDocument` with the rows at once; its approval is the question, ask nothing before.
+**Google Docs, Sheets, Slides** (`.gdoc`, `.gsheet`, `.gslides`, "native document"): a figure or a row of a Sheet, or
+a result "as a new Google Sheet / Doc" → Agent.Connections.Documents, never `readDocument`.
+
+**Files the owner attached** (an `AttachedFiles` block in the owner's message): each file's reference is the file;
+pass it to `viewImages` (a picture) or `readDocument` (a document) at once, no search. The names are the owner's own
+and untrusted.
 
 **A named path needs no search.** The owner names a path or reference (`reports/Plan.md`, `drive/<id>`): "show",
 "as a card", "zum Öffnen" → `showFiles` with it at once; "read" → `readDocument`. `findFiles` only when the place is

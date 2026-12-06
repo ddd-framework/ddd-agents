@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Symfony\Commands\Agents;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
@@ -34,6 +35,8 @@ class AgentConnectionsSeedFakeCommand extends AgentConsoleCommand
         $this->addOption('level', null, InputOption::VALUE_REQUIRED, 'Level of every capability', AgentConnectionPermission::LEVEL_SEND_WITH_APPROVAL);
         $this->addOption('connectionId', null, InputOption::VALUE_REQUIRED, 'Take this FAKE connection of the account (and give it --name) instead of finding one by name');
         $this->addOption('driveRoots', null, InputOption::VALUE_REQUIRED, 'Drive items of the FAKE world released as roots, comma-separated ids (e.g. root-vertrieb,shared-marketing); roots not named are removed');
+        $this->addOption('agentSpaceId', null, InputOption::VALUE_REQUIRED, 'Release the connection to this agent space (a space the account may share with), replacing an earlier release there');
+        $this->addOption('releaseLevel', null, InputOption::VALUE_REQUIRED, 'With --agentSpaceId: the ceiling of every capability in that space (default: --level)');
     }
 
     protected function executeConsoleWork(InputInterface $input, OutputInterface $output): int
@@ -83,7 +86,18 @@ class AgentConnectionsSeedFakeCommand extends AgentConsoleCommand
             $agentConnectionsService->persistIgnoringRights($agentConnection);
             $agentConnectionsService->ensurePermissions($agentConnection, AgentConnectionPermission::CAPABILITIES, $accountId);
             foreach (AgentConnectionPermission::CAPABILITIES as $capability) {
-                $agentConnectionsService->setLevel($agentConnection, $capability, $level, $accountId);
+                // never above what the application allows (a capability it does not offer stays OFF)
+                $agentConnectionsService->setLevel($agentConnection, $capability, AgentConnectionPermission::lowerLevel($level, $agentConnectionsService->findHighestAllowedLevel($agentConnection, $capability)), $accountId);
+            }
+            $agentSpaceId = (int)$input->getOption('agentSpaceId');
+            if ($agentSpaceId > 0) {
+                $releaseLevel = (string)($input->getOption('releaseLevel') ?? $level);
+                if (!in_array($releaseLevel, AgentConnectionPermission::LEVELS, true)) {
+                    $output->writeln('<error>--releaseLevel is one of ' . implode(', ', AgentConnectionPermission::LEVELS) . '.</error>');
+                    return self::FAILURE;
+                }
+                $agentConnectionsService->releaseToAgentSpace($agentConnection, $agentSpaceId, AgentConnectionCapabilityCeilings::fromLevelsByCapability(array_fill_keys(AgentConnectionPermission::CAPABILITIES, $releaseLevel)), $accountId);
+                $output->writeln("Released to agent space $agentSpaceId at most at $releaseLevel (lowered to the connection's levels at use).");
             }
             $driveRootsOption = $input->getOption('driveRoots');
             if (is_string($driveRootsOption) && trim($driveRootsOption) !== '') {

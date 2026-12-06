@@ -105,12 +105,8 @@ class AgentConnectionsService extends EntitiesService
         $enabledProviders = $agentConnectionsConfiguration->getEnabledProviders();
         // the connections the account owns, plus those released to a space the account is a member of: membership is
         // asked once per released space, then one query loads the candidates (no per-row release queries)
-        $memberAgentSpaceIds = [];
-        foreach ($this->findSpaceIdsWithActiveReleases() as $releasedAgentSpaceId) {
-            if ($agentConnectionReach->admitsReleaseTo($releasedAgentSpaceId) && $this->isAccountMemberOfAgentSpace($accountId, $releasedAgentSpaceId)) {
-                $memberAgentSpaceIds[] = $releasedAgentSpaceId;
-            }
-        }
+        $admittedAgentSpaceIds = array_values(array_filter($this->findSpaceIdsWithActiveReleases(), static fn(int $releasedAgentSpaceId): bool => $agentConnectionReach->admitsReleaseTo($releasedAgentSpaceId)));
+        $memberAgentSpaceIds = $admittedAgentSpaceIds !== [] ? $this->findMemberAgentSpaceIds($accountId, $admittedAgentSpaceIds) : [];
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             $repository = AgentConnections::getRepoClassInstance();
@@ -158,10 +154,20 @@ class AgentConnectionsService extends EntitiesService
             return AgentConnectionAccess::asOwner();
         }
         $bestAccess = null;
+        $candidateReleases = [];
         foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
-            if ($agentConnectionRelease->targetType !== AgentConnectionRelease::TARGET_AGENT_SPACE || $agentConnectionRelease->agentSpaceId === null
-                || !$agentConnectionReach->admitsReleaseTo((int)$agentConnectionRelease->agentSpaceId)
-                || !$this->isAccountMemberOfAgentSpace($accountId, (int)$agentConnectionRelease->agentSpaceId)) {
+            if ($agentConnectionRelease->targetType === AgentConnectionRelease::TARGET_AGENT_SPACE && $agentConnectionRelease->agentSpaceId !== null
+                && $agentConnectionReach->admitsReleaseTo((int)$agentConnectionRelease->agentSpaceId)) {
+                $candidateReleases[] = $agentConnectionRelease;
+            }
+        }
+        // membership asked once for every released space (bulk hook)
+        $memberAgentSpaceIds = $candidateReleases !== [] ? $this->findMemberAgentSpaceIds($accountId, array_values(array_unique(array_map(
+            static fn(AgentConnectionRelease $agentConnectionRelease): int => (int)$agentConnectionRelease->agentSpaceId,
+            $candidateReleases
+        )))) : [];
+        foreach ($candidateReleases as $agentConnectionRelease) {
+            if (!in_array((int)$agentConnectionRelease->agentSpaceId, $memberAgentSpaceIds, true)) {
                 continue;
             }
             $candidateAccess = AgentConnectionAccess::throughRelease($agentConnectionRelease);
@@ -695,6 +701,25 @@ class AgentConnectionsService extends EntitiesService
     public function isAccountMemberOfAgentSpace(int $accountId, int $agentSpaceId): bool
     {
         return false;
+    }
+
+    /**
+     * HOST HOOK (bulk). The spaces of `$agentSpaceIds` that `$accountId` is a member of, in the given order. Default:
+     * {@see isAccountMemberOfAgentSpace()} per space; a host whose membership is one query overrides this to answer a
+     * list in one read. Must give the same answer as the single check.
+     *
+     * @param int[] $agentSpaceIds
+     * @return int[]
+     */
+    public function findMemberAgentSpaceIds(int $accountId, array $agentSpaceIds): array
+    {
+        $memberAgentSpaceIds = [];
+        foreach ($agentSpaceIds as $agentSpaceId) {
+            if ($this->isAccountMemberOfAgentSpace($accountId, (int)$agentSpaceId)) {
+                $memberAgentSpaceIds[] = (int)$agentSpaceId;
+            }
+        }
+        return $memberAgentSpaceIds;
     }
 
     /**

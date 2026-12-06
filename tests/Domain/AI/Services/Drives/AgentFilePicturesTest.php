@@ -160,6 +160,22 @@ class AgentFilePicturesTest extends IntegrationTestCase
         self::assertSame($readCountBefore, $this->mediaSource->readCount);
     }
 
+    public function testAPictureWhoseFactsNameTooManyPixelsIsRefusedBeforeItsBytesAreRead(): void
+    {
+        $hugeFileFacts = $this->mediaSource->addFile('904', 'panorama-904.png', 'image/png', (string)base64_decode(ToolPictureFixtures::buildPngBase64(80, 40)), FileAudience::PUBLIC);
+        $hugeFileFacts->width = 10_000;
+        $hugeFileFacts->height = 10_000;
+        $readCountBefore = $this->mediaSource->readCount;
+
+        try {
+            $this->agentFilePicturesService->renderPictureForModel(new FileReference('media', '904'), 512);
+            self::fail('100 megapixels are above the cap of 50');
+        } catch (BadRequestException $refused) {
+            self::assertSame('media/904 is too large to look at (10000 × 10000 pixels, at most 50 megapixels).', $refused->getMessage());
+        }
+        self::assertSame($readCountBefore, $this->mediaSource->readCount, 'no byte was read');
+    }
+
     public function testWhatIsNoPictureOrNoReferenceOfTheStoreIsRefused(): void
     {
         try {
