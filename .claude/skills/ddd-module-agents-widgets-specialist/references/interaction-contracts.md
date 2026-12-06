@@ -126,7 +126,7 @@ The registry throws its build errors under `APP_ENV=test`, so the same test also
 A block can travel from the owner to the agent: the composer puts it into the owner's own message (a marked element of
 a page, an entity the owner asks about). The package's such types are `EntityMentionConversationWidget` (`entityType`
 and `entityId` name the entity, `label` identifies nothing) and `AttachedFilesConversationWidget` (the files the owner
-attached, by reference).
+attached, by reference; a whole folder carries `isFolder: true`, its chip shows the icon `folder`, never a thumbnail).
 
 A skill that handles such a block declares its type in the frontmatter `preloadOnWidgetTypes`; the declaring skills are
 loaded for the turn whose owner row carries the block (the package's `Agent.Files` declares `AttachedFiles`). The preload and its gates are

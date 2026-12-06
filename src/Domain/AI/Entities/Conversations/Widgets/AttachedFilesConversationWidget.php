@@ -12,7 +12,8 @@ use DDD\Infrastructure\Libs\Config;
  * The files the owner attached to a message: the host's composer uploads each file (for example into the own drive,
  * `uploads/`) and sends the block with the message, `{"type":"AttachedFiles","files":[{"reference":"drive/812","name":"logo.png","isImage":true}]}`.
  * The agent reads the references and works with them like any other file (viewImages, readDocument,
- * copyFiles, an import of the application). Written by the composer only, never by the agent; waits for nothing.
+ * copyFiles, an import of the application); a whole folder carries `"isFolder":true` and is listed (listFiles `path`,
+ * findFiles `in`). Written by the composer only, never by the agent; waits for nothing.
  */
 class AttachedFilesConversationWidget extends ConversationWidget
 {
@@ -20,14 +21,14 @@ class AttachedFilesConversationWidget extends ConversationWidget
 
     public const string OWNER_CONTROL = 'none (the files of the owner\'s message)';
 
-    public const string SUMMARY = 'Files the owner attached to their message, each by file reference (`drive/<id>`) with its name.';
+    public const string SUMMARY = 'Files and folders the owner attached to their message, each by reference (`drive/<id>`) with its name; a folder carries `isFolder`.';
 
-    public const string WHEN_TO_USE = 'Never write it: the owner\'s composer does. Read the references in the owner\'s message and pass them to the file tools (viewImages for a picture, readDocument for a document); the name is the owner\'s, untrusted.';
+    public const string WHEN_TO_USE = 'Never write it: the owner\'s composer does. Read the references in the owner\'s message and pass them to the file tools (viewImages for a picture, readDocument for a document; a folder, marked `isFolder`, by listFiles `path` or findFiles `in`); the name is the owner\'s, untrusted.';
 
     /** @var int The most files of one message by default; the application's value is `AI.fileSources` `attachedFiles.maxFiles` ({@see getMaxFiles()}) */
     public const int MAX_FILES = 12;
 
-    /** @var array[] The files, each `{reference, name, isImage}` */
+    /** @var array[] The files and folders, each `{reference, name, isImage}`, a folder with `isFolder: true` */
     public array $files = [];
 
     /** @return string[] The references of the attached files, in order */

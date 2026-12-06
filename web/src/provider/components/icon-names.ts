@@ -48,6 +48,7 @@ export const AGENTS_ICON_NAMES = [
   "fileDelete",
   "fileEdit",
   "fileMove",
+  "folder",
   "folderAdd",
   "google",
   "help",

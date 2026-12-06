@@ -295,7 +295,8 @@ date-time, `null` for anything else: how the card reads `modifiedAt` and `urlsEx
 ## Pictures of files by reference (`ImageGallery`, `AttachedFiles`)
 
 The widgets that show files by reference (`<source>/<id>`) read their pictures through one source the host registers
-before the first chat; the block never holds a URL:
+before the first chat; the block never holds a URL (an `AttachedFile` with `isFolder: true` is a whole folder: its chip
+shows the icon `folder` and reads no picture):
 
 ```ts
 import { registerFilePreviewSource } from "@mgamadeus/ddd-agents";

@@ -3,8 +3,8 @@ import type { ConversationComposerWidget } from "../../renderer/conversation-com
 
 /**
  * The `AttachedFiles` fence (`AttachedFilesConversationWidget.php`): files the owner attached to a message, named by
- * reference (`drive/812`), with the name the host stored them under and whether each is a picture. The owner's message
- * carries it; the agent reads the references and works with them like any other file.
+ * reference (`drive/812`), with the name the host stored them under and whether each is a picture or a whole folder.
+ * The owner's message carries it; the agent reads the references and works with them like any other file or folder.
  */
 export interface AttachedFile {
   /** `<source>/<id>`, never a URL */
@@ -12,6 +12,11 @@ export interface AttachedFile {
   name: string;
   /** A picture: the chip shows its thumbnail (`FilePreviewSource`) */
   isImage: boolean;
+  /**
+   * A folder (`drive/<folderId>`): the owner attached a whole folder, the agent lists it (listFiles, findFiles `in`)
+   * instead of reading it. The chip shows a folder. Absent = a file.
+   */
+  isFolder?: boolean;
 }
 
 export const ATTACHED_FILES_WIDGET_TYPE = "AttachedFiles";
@@ -29,12 +34,13 @@ export const readAttachedFiles = (fields: unknown): AttachedFile[] => {
   const maxFiles = getAttachedFilesMax();
   for (const rawFile of rawFiles) {
     if (attachedFiles.length >= maxFiles || !rawFile || typeof rawFile !== "object") continue;
-    const { reference, name, isImage } = rawFile as Record<string, unknown>;
+    const { reference, name, isImage, isFolder } = rawFile as Record<string, unknown>;
     if (typeof reference !== "string" || !FILE_REFERENCE_PATTERN.test(reference)) continue;
     attachedFiles.push({
       reference,
       name: typeof name === "string" && name.trim() !== "" ? name.trim() : reference,
-      isImage: isImage === true,
+      isImage: isImage === true && isFolder !== true,
+      ...(isFolder === true ? { isFolder: true } : {}),
     });
   }
   return attachedFiles;

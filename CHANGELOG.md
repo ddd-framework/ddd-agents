@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Added: whole folders attached to a message.** `AttachedFile.isFolder` (optional, `./widgets`): a folder reference
+  (`drive/<folderId>`) the owner attached; `readAttachedFiles` keeps it and never marks a folder as a picture, the chip
+  shows a folder icon and reads no thumbnail. `AttachedFilesConversationWidget` (backend) and the agent skill
+  `Agent.Files` tell the agent that a reference may be a folder: list it with `listFiles` (`path`) or search it with
+  `findFiles` (`in`). A file without the flag is unchanged.
+- **BREAKING (web): new icon name `folder`** in `AGENTS_ICON_NAMES` / `AgentsIconName`, drawn by the package default.
+  A host whose `Icon` replacement maps every name exhaustively (`Record<AgentsIconName, …>`) no longer compiles until it
+  maps `folder`; a host with a fallback for unknown names needs nothing.
+
 ## 0.22.5
 
 - **Added: files pasted into the chat input** (`./chat`). New optional prop `ConversationMessageInput.onFilesPasted`

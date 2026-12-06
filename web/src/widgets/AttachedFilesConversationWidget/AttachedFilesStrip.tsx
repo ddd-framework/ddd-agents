@@ -14,13 +14,15 @@ export interface AttachedFileUpload {
 }
 
 const AttachedFileThumb = ({ file }: { file: AttachedFile }) => {
-  const picture = useFilePictureUrl(file.isImage ? file.reference : null, "THUMBNAIL");
+  // a folder never reads a picture, also when a host's own file carries both flags
+  const isPicture = file.isImage && file.isFolder !== true;
+  const picture = useFilePictureUrl(isPicture ? file.reference : null, "THUMBNAIL");
   return (
     <span className={styles.thumb} aria-hidden>
-      {file.isImage && picture.url !== null ? (
+      {isPicture && picture.url !== null ? (
         <img src={picture.url} alt="" />
       ) : (
-        <Icon name={file.isImage ? "image" : "document"} pixelSize={18} />
+        <Icon name={file.isFolder === true ? "folder" : isPicture ? "image" : "document"} pixelSize={18} />
       )}
     </span>
   );
