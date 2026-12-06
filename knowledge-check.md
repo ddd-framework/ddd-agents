@@ -1,71 +1,65 @@
-# Knowledge check 0.22.4
+# Knowledge check 0.22.5
 
-Version: 0.22.4
-Since: v0.22.3
+Version: 0.22.5
+Since: v0.22.4
 
 ## Changelog entries
 
-- **Changed: the voice answer token and the OAuth connect state are purpose JWTs of Core.** — CHANGELOG.md
-  (`## Unreleased`: purposes `agents.voice.answer` and `agents.connection-oauth`, unchanged refusals, removed protected
-  methods, deprecated `STATE_PURPOSE`; host steps: Core 3.59.0 or later, `JWT_HASH_KEY` a secret of at least 16
-  characters and never a public key, delete overrides of the removed methods, in-flight tokens fail once);
-  `ddd-module-agents-voice-specialist` references/routes-ring-tools-and-admin.md ("The answer token": purpose, claim
-  `callId`, 400 for another call, purpose or a login token, 410 past the deadline);
-  `ddd-module-agents-tools-specialist` references/agent-connections.md ("OAuth": state purpose, 15 minutes, a login token
-  is refused); `ddd-module-agents-specialist` references/installation.md (`JWT_HASH_KEY` row: the derived keys and the
-  length rule); README.md (`JWT_HASH_KEY` row of the reference host, `JWT_HASH_KEY` row of the test kernel).
-- **Test only (`7bb5d11a`): by-reference route arguments passed as references in the oversight refusal test.** — no
-  knowledge change (no behaviour of the package changed).
+- **Added: files pasted into the chat input** (`./chat`). — CHANGELOG.md (`## Unreleased`: optional
+  `ConversationMessageInput.onFilesPasted`, forwarded as `onInputFilesPasted` by `ConversationView` and
+  `AgentChatController`, hence `AgentChat`; type `PastedFiles`; office copies stay text; a pasted folder as a name in
+  `unreadableNames`; without the prop a paste stays text only); web/README.md (`onInputFilesPasted` row of the
+  `AgentChat` props); `ddd-module-agents-widgets-specialist` references/interaction-contracts.md ("Files pasted into the
+  chat input"), its routing row and description trigger; web/public-api.json (`PastedFiles`).
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentVoiceRingService::ANSWER_TOKEN_CALL_ID_CLAIM` | src/Domain/AI/Services/Voice/AgentVoiceRingService.php | routes-ring-tools-and-admin.md (claim `callId`); CHANGELOG.md |
-| `AgentConnectionConnectsService::STATE_JWT_PURPOSE` | src/Domain/AI/Services/Connections/AgentConnectionConnectsService.php | agent-connections.md ("OAuth"); CHANGELOG.md |
+| `PastedFiles` (type, `./chat`) | web/src/chat/ConversationMessageInput/pasted-files.ts | web/README.md (`onInputFilesPasted`); interaction-contracts.md ("Files pasted into the chat input"); CHANGELOG.md |
 
-Changed value: `AgentVoiceRingService::ANSWER_TOKEN_PURPOSE` (`agent-voice-answer` → `agents.voice.answer`, now the
-JWT purpose). Removed: `AgentVoiceRingService::getAnswerTokenSecret()`, `buildAnswerTokenHmac()` (protected; named in
-CHANGELOG.md only). Deprecated: `AgentConnectionConnectsService::STATE_PURPOSE`. No config key, route, prompt, server
-message or web export changed (`web/` untouched; the answer token stays opaque to the web half). Required Core floor
-raised to `^3.59.0`; the test environment sets `JWT_HASH_KEY` and `JWT_HASH_METHOD`.
+New optional props of existing exports: `ConversationMessageInputProps.onFilesPasted`,
+`ConversationViewProps.onInputFilesPasted`, `AgentChatControllerProps.onInputFilesPasted` (and through it
+`AgentChatProps`). `readPastedFiles`, `isPasteOfFiles` and `PastedFilesClipboard` of `pasted-files.ts` are not exported
+from an entry. No PHP class, config key, route, prompt or server message changed (`src/` untouched).
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Checked against Core's `ddd-standards` (references/signed-tokens.md): purpose names follow `<package>.<area>.<what>`
-  and the pattern; the answer token tells expired from forged with `getParametersFromJWTIgnoringExpiry()` and compares
-  `expiresAt` itself, never acting on an expired token; the OAuth state reads with `getParametersFromJWT()` and a
-  purpose (expired and forged give the same refusal, which the connect flow needs no finer); no own HMAC and no
-  `APP_SECRET` signing left (remaining `hash_hmac` / `hash_equals`: Slack's webhook signature, a third-party scheme;
-  the browser nonce and the drive range fingerprint, no tokens).
-- Skills new or updated, their `description` triggers: no description changed. The voice skill already routes
-  "open answers 403, 409, 410" and the ring; the tools skill routes connections and OAuth.
-- References and READMEs updated in this pass: README.md (`JWT_HASH_KEY` row of the reference host names the derived
-  keys and the length rule; new `JWT_HASH_KEY`, `JWT_HASH_METHOD` row in the test-kernel table, which the test
-  environment now sets); references/installation.md (`JWT_HASH_KEY` row); CHANGELOG.md (host steps as a list: Core
-  floor, the key rule and the configuration error, deleting overrides of the removed methods, host code that read the
-  `purpose` claim, in-flight tokens fail once). web/README.md needs no change (the token is opaque to the client).
-- Stale knowledge removed: none found (no doc named `{expiresUnix}.{hmac}`, `getAnswerTokenSecret()`, `APP_SECRET` as
-  token key or the `purpose` claim of the state).
+- Checked the diff `v0.22.4..HEAD` (pasted-files.ts and its spec, ConversationMessageInput.tsx and the paste spec, the
+  forwarding in ConversationView, ConversationViewBody, AgentChatController, the chat entry, web/README.md,
+  public-api.json) against the paste half of `@mgamadeus/ddd-admin-ui/files` (`fileIntake.ts`): the rule for a paste of
+  files (`Files` among the types; `text/html` or `text/rtf` with non-blank plain text stays text), the ignored system
+  names (`.DS_Store`, `Thumbs.db`, `desktop.ini`, `.localized`, `._*`) and the unreadable-folder probe are the same.
+  The paste listener sits on the input element and calls `preventDefault()` first, so an admin UI file manager on the
+  same page never takes a paste meant for the chat.
+- Skills new or updated, their `description` triggers: `ddd-module-agents-widgets-specialist` (the chat's front-end
+  skill) gains the trigger "the chat … takes pasted files (onInputFilesPasted)" (description 1021 characters, no
+  unquoted space-hash; to fit, the opening sentence and two lists were shortened, no trigger dropped) and its
+  interaction-contracts routing row names `onInputFilesPasted`, `PastedFiles`.
+- References and READMEs updated in this pass: references/interaction-contracts.md, new section "Files pasted into the
+  chat input" (the prop chain, `PastedFiles`, office copies, pasted folders, system files, the copy of the admin UI's
+  rules, and that it reads `clipboardData.files` only: no folders, no limit). web/README.md and CHANGELOG.md agree with
+  the code.
+- Stale knowledge removed: none found (no doc said a paste of files is ignored or inserts a file name).
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "After updating ddd-agents every answer of a ring gives `400 invalid_answer_token`; what is the token now and what
-    must the host configure?" -> ddd-module-agents-voice-specialist -> references/routes-ring-tools-and-admin.md ("The
-    answer token") and ddd-module-agents-specialist -> references/installation.md (`JWT_HASH_KEY`).
-  - "Our OAuth callback for an agent connection says the connect link is invalid or expired right after the update;
-    is the state signed with our APP_SECRET?" -> ddd-module-agents-tools-specialist -> references/agent-connections.md
-    ("OAuth": a JWT of the purpose `agents.connection-oauth`, key from `JWT_HASH_KEY`) and CHANGELOG.md (in-flight
-    connects fail once).
-- Findings and fixes: the README and installation tables described `JWT_HASH_KEY` only as the Argus and login key and
-  the test-kernel table lacked it (added); the changelog said a subclass "loses the override" without telling the host
-  to delete it (made an explicit host step).
+  - "A user pastes a screenshot with Cmd+V into the agent chat and nothing happens — how does our host get the
+    picture as an attachment?" -> ddd-module-agents-widgets-specialist -> references/interaction-contracts.md ("Files
+    pasted into the chat input") and web/README.md (`onInputFilesPasted`).
+  - "Copying a range out of Excel into the chat now attaches a picture instead of the numbers — is that the package?"
+    -> ddd-module-agents-widgets-specialist -> references/interaction-contracts.md (an office copy stays text;
+    `isPasteOfFiles` shared with the admin UI).
+- Findings and fixes: no skill routed the new prop (added to the widgets skill and its reference); the reader's scope
+  (files only, no folders, no limit) was not written down (added).
 
 ## Open points
 
 Not doc fixes, for the maintainer:
-- `src/Domain/AI/Services/Connections/AgentConnectionConnectsService.php:46`: `STATE_PURPOSE` is kept deprecated;
-  remove it with the next minor.
-- web test fixtures still use the former shape `1767259200.signature` as a sample answer token
-  (`web/src/voice/_agent-voice-api.spec.ts:72`, `web/src/voice/ring/_agent-voice-caller-label.spec.ts:16`,
-  `web/src/voice/ring/_answer-incoming-agent-voice-call.spec.ts:18`); harmless, the token is opaque to the client.
-- `vendor/bin/phpunit` passes (9393 tests, 335 skipped, deprecations and notices as before); no integration run for
-  this pass.
+- `web/src/chat/ConversationMessageInput/pasted-files.ts:38` (same as admin-ui `src/files/fileIntake.ts:95`): the probe
+  for a pasted folder only runs for a typeless file of size 0 or a multiple of 4096. A folder on APFS reports small
+  sizes (multiples of 32), so a folder pasted on macOS may pass as a readable file and reach the host; not verified in
+  a browser. Probing every typeless file (one byte) would cover it.
+- `web/src/chat/ConversationMessageInput/pasted-files.ts:49`: reads `clipboardData.files` only, where the admin UI reads
+  the items (`webkitGetAsEntry` first) and caps one intake at 1000 files. Where a browser hands over a folder entry
+  on a paste, the admin UI reads the folder and the chat reports a name; documented, not aligned.
+- Typecheck and `vitest run` in `web/` pass (278 files, 2523 tests); `ddd-knowledge-check release --since v0.22.4`
+  passes.
