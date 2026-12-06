@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.5
 
 - **Changed:** a document named as the source ("laut Teilnehmerliste", "according to the price list") wins over records whose words match: the base rules (`Agentic.md`, section "The customer's own records") have the agent search the files first and answer from the file, and the decision criterion of Agent.Files names "Laut <named list or file>: read that file, even if records match".
 - **Added:** `AI.documents` `ocrLanguages` (`AgentDocumentSettings::$ocrLanguages`, e.g. `['deu', 'eng']` → `tesseract -l deu+eng`): a scanned German or Romanian PDF is read with its language; each language is installed in the worker image (`tesseract-ocr-deu`). Empty = tesseract's default, as before. `AgentDocumentTextExtractionService::buildOcrArguments()`. The cached text is kept per language set; the installation check `documentTools` warns (`tesseract:<lang>`) for a configured language `tesseract --list-langs` does not name.
