@@ -411,6 +411,7 @@ defaults. Nothing connects to a database unless a test reads or writes a DB enti
 |---|---|---|
 | `APP_ENV`, `APP_DEBUG` | Symfony environment and debug flag | `test`, `0` |
 | `APP_SECRET` | Symfony's secret | any random string |
+| `JWT_HASH_KEY`, `JWT_HASH_METHOD` | base key of the purpose tokens (voice answer tokens, OAuth connect states): at least 16 characters | `test-not-a-secret`, `HS256` |
 | `DB_DEFAULT_CONNECTION_DRIVER` | Doctrine driver | `pdo_mysql` |
 | `DB_DEFAULT_CONNECTION_HOST`, `…_HOST_PORT` | a local throwaway database (integration tests only) | `127.0.0.1`, `3307` |
 | `DB_DEFAULT_CONNECTION_DB_NAME` | its schema | `ddd_agents_test` |
@@ -438,5 +439,5 @@ key-shaped variable. No model provider is called: the model answers come from a 
 | `REFERENCE_DEMO_OWNER_ACCOUNT_ID` | the fixed demo account every request acts as | `1` |
 | `CACHE_APC_TTL` | cache TTL in seconds (every cache group falls back to APCu) | `3600` |
 | `OPENROUTER_KEY` | the provider key the model catalog names; the egress refuses to build a request while it is empty, even when the recorded transport answers | `<your provider key>` (any non-empty string for the recording) |
-| `JWT_HASH_KEY` | key that signs every outgoing Argus call and login token | a random string of 32+ characters |
+| `JWT_HASH_KEY` | key that signs every outgoing Argus call and login token; the keys of the voice answer tokens and OAuth connect states are derived from it (a secret of at least 16 characters, never a public key) | a random string of 32+ characters |
 | `JWT_HASH_METHOD` | its algorithm | `HS256` |

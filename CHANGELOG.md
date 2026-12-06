@@ -8,12 +8,19 @@
   a JWT of the purpose `agents.connection-oauth`. Both keys are derived from `JWT_HASH_KEY`; `APP_SECRET` is no longer
   used for answer tokens. The refusals are unchanged (`400 invalid_answer_token`, `410 ring_expired`; "The connect link
   is invalid or expired"). Removed: the protected `AgentVoiceRingService::getAnswerTokenSecret()` and
-  `buildAnswerTokenHmac()` (a subclass that overrode them loses the override); `ANSWER_TOKEN_PURPOSE` now holds the
-  JWT purpose; `AgentConnectionConnectsService::STATE_PURPOSE` is deprecated and no longer written or read
-  (`STATE_JWT_PURPOSE` is the purpose). Host steps: require `mgamadeus/ddd` 3.59.0 or later; `JWT_HASH_KEY` must hold at
-  least 16 characters and be a secret, not a public key. At the switch, a ring that is ringing (at most its ring
-  length) answers `invalid_answer_token` once and an OAuth connect in flight (at most 15 minutes) fails once with "The
-  connect link is invalid or expired": start it again.
+  `buildAnswerTokenHmac()`; `ANSWER_TOKEN_PURPOSE` now holds the JWT purpose; `AgentConnectionConnectsService::STATE_PURPOSE`
+  is deprecated and no longer written or read (`STATE_JWT_PURPOSE` is the purpose).
+  Host steps:
+  - Update `mgamadeus/ddd` to 3.59.0 or later.
+  - Set `JWT_HASH_KEY` to a secret of at least 16 characters, never a public key; otherwise minting and reading the
+    tokens fail with a configuration error.
+  - A same-path subclass of `AgentVoiceRingService` that overrides `getAnswerTokenSecret()` or `buildAnswerTokenHmac()`
+    deletes the override: it is no longer called, the key comes from `JWT_HASH_KEY`. Host code that checked the
+    state's `purpose` claim against `STATE_PURPOSE` reads the state with
+    `JWTPayload::getParametersFromJWT($state, AgentConnectionConnectsService::STATE_JWT_PURPOSE)` instead.
+  - Expect in-flight tokens to fail once at the switch: a ring that is ringing (at most its ring length) answers
+    `invalid_answer_token`, and an OAuth connect in flight (at most 15 minutes) fails with "The connect link is invalid
+    or expired"; start it again.
 
 ## 0.22.3
 
