@@ -638,7 +638,7 @@ The accounts the agent works with (one block for a page and for a dialog column)
 | `AgentConnectionDriveRootRuleKind` | type | A root that is a rule, not one item (no `itemId`): `ALL_SHARED_DRIVES` = every shared drive the account sees, new ones automatically; `WHOLE_ACCOUNT` = the account's own drive and every shared drive, only while the connection is visible to … |
 | `AgentConnectionDriveRootRuleResolution` | type | What an active rule root stands for now (`AgentConnectionDriveRootRuleResolution`). |
 | `AgentConnectionDriveRootRelease` | type | One release of a root to one agent space (`AgentConnectionDriveRootRelease`); `revokedAt` empty = active. |
-| `AgentConnectionDriveRootsResponse` | type | The answer of every drive route: the roots (the ended ones too unless `includeRevoked` was false), their releases to agent spaces, the spaces the viewer may release to and the connection is shared with, the host's labels, the items of a … |
+| `AgentConnectionDriveRootsResponse` | type | The answer of every drive route: the roots (the ended ones too unless `includeRevoked` was false), their releases to agent spaces, the spaces the viewer may release to, the connection is shared with (`connectionAgentSpaceIds`) and that use only their released roots (`driveRootsOnlyAgentSpaceIds`), the host's labels, the items of a … |
 | `AgentConnectionDriveRootStatus` | type | `AgentConnectionDriveRoot::STATUS_*`. |
 | `AgentConnectionDriveRootWay` | type | How a root came to a drive connection (`AgentConnectionDriveRoot::WAY_*`). |
 | `AgentConnectionLevel` | type | A level of one capability (`AgentConnectionPermission::LEVEL_*`), lowest first. |

@@ -213,23 +213,32 @@ ACTIVE roots carry a `FOLDER:` boundary line; an ended root keeps its row and is
   `KIND_FILE` exists for older rows only.
 - **Rule roots** (`AgentConnectionDriveRootRulesService`, `itemId` null): `ALL_SHARED_DRIVES` (every shared drive the
   account sees, new ones automatically) and `WHOLE_ACCOUNT` (My Drive plus all of them; only for a connection visible to
-  its owner alone). Resolved through the provider, remembered `RESOLUTION_TTL_SECONDS` (300); a provider failure
-  resolves to nothing (fail closed).
+  its owner alone; releases for released drive roots only do not count as sharing, see below). Resolved through the
+  provider, remembered `RESOLUTION_TTL_SECONDS` (300); a provider failure resolves to nothing (fail closed).
 - **Which spaces use a root:** all the connection is released to, until the root is restricted
   (`releaseRootToAgentSpace()`, `restrictRootToAgentSpaces()`, `revokeRootRelease()`, `followConnectionSharing()`); the
   rows are `AgentConnectionDriveRootRelease` (`AgentConnectionDriveRootReleasesService`), what is enforced are the
-  `KIND_FOLDER_AGENT_SPACE` boundary lines.
+  `KIND_FOLDER_AGENT_SPACE` boundary lines. A rule root is never released to single spaces (refused); it follows the
+  connection.
 - **A released root works in its space at once (0.20.0):** where the whole connection is not shared with the space,
   `syncDriveRootsOnlyRelease()` keeps one `AgentConnectionRelease` of the connection to that space for its released
   roots only (`AgentConnectionRelease::isDriveRootsOnly()`, marker line `KIND_DRIVE_ROOTS_ONLY`, written by
   `AgentConnectionsService::writeDriveRootsOnlyRelease()`): FILES alone at `filesLevel` (`POST driveRoots/{id}/releases`;
-  default READ, a later release without it keeps the stored level, never above the connection's own FILES level), no
-  mail, calendar or contacts, one FOLDER line per released root. It follows the roots (taken back, following the
-  connection again, ended: the line goes; with the last root the release is revoked). A share of the whole connection
-  to the space replaces it and is never changed by a root release. It does not count as sharing: `getVisibility()`
-  stays OWNER_ONLY, and OWNER_ONLY ends whole shares only (`revokeReleases(..., keepDriveRootsOnly: true)`). The drive
-  answer lists such spaces in `driveRootsOnlyAgentSpaceIds` (not in `connectionAgentSpaceIds`); the screen marks a
-  root's release "files only", or "not in effect yet" with an action that releases it again.
+  default READ, a later release without it keeps the stored level, never above the connection's own FILES level; OFF
+  or an unknown level is refused), no mail, calendar or contacts, one FOLDER line per released root. It follows the
+  roots (taken back, following the connection again, ended: the line goes; with the last root the release is revoked).
+  A share of the whole connection to the space (`POST connections/{id}/settings` or `POST connections/{id}/release`)
+  replaces it and is never changed by a root release; when OWNER_ONLY ends that share, the release for the roots
+  released there is written again (FILES READ). A connection whose own FILES level is OFF gets no such release (it
+  would grant nothing): its roots show "not in effect yet". It does not count as sharing:
+  `getVisibility()` stays OWNER_ONLY, and OWNER_ONLY ends whole shares only
+  (`revokeReleases(..., keepDriveRootsOnly: true)`). The connection detail lists it among `releases` (its marker line
+  tells it apart). The drive answer lists such spaces in `driveRootsOnlyAgentSpaceIds` (not in
+  `connectionAgentSpaceIds`); the screen marks a root's release "files only", or "not in effect yet" with "Put it in
+  effect, files only", which releases the root to the space again (FILES READ). The release dialog asks for the FILES
+  level only where the space does not have the whole connection. A root released before 0.20.0 to a space without the
+  connection is in that state until it is released again; nothing changes by itself. Stored in the existing release
+  columns (JSON): no schema change.
 
 ## Connections for a list or for a read
 

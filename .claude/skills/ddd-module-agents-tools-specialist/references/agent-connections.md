@@ -40,8 +40,11 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   space counts), the admin screens and approval answers `acrossMemberSpaces()`, a trigger `inSpace(null)`. A release
   caps each capability (`AgentConnectionCapabilityCeilings`; none named = READ; a share through `POST …/settings`
   names what the space gets with `sharedCapabilities`, each at most READ — `buildReadCeilingsOfCapabilities()`, an
-  empty list refused; the package's screens tick nothing by default; a release for released drive roots only is FILES
-  alone, see agent-files-and-connected-drives.md) and narrows boundaries
+  empty list refused, as is a capability the connection does not have; left out, every capability at most READ, which
+  is also what a share chosen at connect time (`shareTargetAgentSpaceId`) gets; the sharing dialog and the levels
+  drawer tick nothing by default and name the drive roots that go along with Files, the drive dialog shares FILES
+  alone; a release for released drive roots only is FILES alone and does not make the connection AGENT_SPACE, see
+  agent-files-and-connected-drives.md) and narrows boundaries
   (`AgentConnectionScopeBoundaries`, kinds FOLDER, LABEL, CALENDAR, CONTACT_LABEL, CONTACT_SOURCE; disjoint = nothing).
   Both are typed sets in JSON columns, also on the wire.
 - **Scopes (Google).** The connect asks for the read scopes of the chosen capabilities plus identity. A level whose

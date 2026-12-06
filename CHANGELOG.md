@@ -10,9 +10,10 @@
   (`AgentConnectionRelease::isDriveRootsOnly()`, boundary kind `DRIVE_ROOTS_ONLY`, kept in step by
   `AgentConnectionDriveReleasesService::syncDriveRootsOnlyRelease()`). It goes with the last root; a share of the whole
   connection replaces it. It is no share: `getVisibility()` stays OWNER_ONLY, and "only for me" ends the whole shares
-  but keeps the released roots (taken back one by one). Stored as JSON in the existing release columns: no schema
-  change. **For applications:** a root released before 0.20.0 to a space without the connection starts working
-  there with the next root release to that space or the screen's "put it in effect" (nothing changes by itself).
+  but keeps the released roots (taken back one by one; in a space whose whole share it ends, their release for
+  the roots is written again at FILES READ). A connection whose own FILES level is OFF gets no such release. Stored as JSON in the existing release columns: no schema change. **For applications:**
+  a root released before 0.20.0 to a space without the connection starts working there with the next root release to
+  that space or the screen's "put it in effect" (nothing changes by itself).
 - **Changed: sharing a connection names what the space gets.** `POST connections/{id}/settings` takes
   `sharedCapabilities` (with `visibility` AGENT_SPACE; each at most READ, an empty list is refused; left out keeps the
   old default, every capability at most READ). The sharing dialog and the levels drawer list the connection's
