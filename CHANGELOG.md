@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.0
 
 - **Breaking: a release or share that names nothing releases nothing.** `releaseToAgentSpace()` (`POST
   connections/{id}/release`) without `capabilityCeilings`, or with ceilings that leave every capability OFF, is refused
