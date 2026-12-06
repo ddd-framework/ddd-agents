@@ -84,9 +84,14 @@ class AdminAgentOversightTraitsRefuseByDefaultTest extends IntegrationTestCase
                 // the request DTO as the router would hand it over; the route must refuse before it reads a field
                 $routeArguments[] = (new ReflectionClass($parameterType->getName()))->newInstanceWithoutConstructor();
             }
+            // a by-reference parameter (a request DTO with query options) needs a reference in the argument list
+            $routeArgumentReferences = [];
+            foreach (array_keys($routeArguments) as $routeArgumentIndex) {
+                $routeArgumentReferences[$routeArgumentIndex] = &$routeArguments[$routeArgumentIndex];
+            }
             $hasRefused = false;
             try {
-                $routeMethod->invokeArgs($controller, $routeArguments);
+                $routeMethod->invokeArgs($controller, $routeArgumentReferences);
             } catch (ForbiddenException) {
                 $hasRefused = true;
             }
