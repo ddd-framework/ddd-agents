@@ -16,19 +16,50 @@
   was removed by the screening got the removal notice as "the same result again". It now gets
   `AgentRepeatedToolCallCheck::REPEAT_OF_REMOVED_RESULT_NOTICE`: the call completed, only its returned text was removed,
   what it did (a card it wrote) happened, do not call it again. The call is still not run again (a read returns the
-  same text, a card tool would write its card twice). The turn knows of a removal once it has read the verdict
-  (`AgentToolResultScreeningService::findCallMessagesRemovedSinceLastRead()`); a repeat while the earlier result's
-  screening is still `pending` is served the earlier result as before.
-- **Fixed: "reply continue" after finished work.** The template report of a stopped run
-  (`AgentRunReport::toChatMessageText()`: the step or cost budget, and every other template report — a provider error,
-  the monthly AI budget, a run that ended unexpectedly, the stall give-up with a plan) asked the owner to reply
-  "continue" also when the task plan owed nothing. A plan without owed items (all done, or the rest blocked or not
-  applicable, or open only on an owner's answer to its widget: `AgentRunReport::endsWithoutOwedWork()`) now gets the
-  closing message (`toClosingMessageText()`): "The task is done." or, with a blocked item, "The task is done as far as
-  I could take it.", what was saved, the done count and the blocked and not-applicable items with their reasons; no
-  stop reason, no "continue". New translation keys: `The task is done.`, `The task is done as far as I could take it.`
-  and `Done: %done% of %total% step.` (its plural wording `Done: %done% of %total% steps.` is the key's MANY value). A
-  conversation without a plan and a plan with owed items keep the pause report.
+  same text, a card tool would write its card twice). A repeat while the earlier result's screening is still `pending`
+  re-reads that verdict once (one primary-key query); still `pending`, it gets a pointer to the earlier row without its
+  text (`AgentRepeatedToolCallCheck::REPEAT_WHILE_SCREENING_PENDING_NOTICE`). Before, it got a full copy of the earlier
+  text in a row that is never screened, so a later removal of the original left the text in the copy.
+- **Fixed: "reply continue" after finished work.** The template report of a run a safety brake stopped (the step or
+  the cost budget, `AgentRunReport::SAFETY_BRAKE_STOP_REASONS`) asked the owner to reply "continue" also when the task
+  plan owed nothing. Such a run now gets the closing message (`AgentRunReport::toClosingMessageText()`) when
+  `deliversClosingMessage()` holds: the plan owes nothing (`endsWithoutOwedWork()`: all done, the rest blocked or not
+  applicable, or open only on the owner's answer to its widget), it was written in the current turn
+  (`$taskPlanWasUpdatedInCurrentTurn`) and the stop is a safety brake (`stoppedOnSafetyBrake()`). Its first line:
+  "The task is done.", "The task is done as far as I could take it." (a blocked item), "Nothing of the plan could be
+  done." (no item done; no "Done: 0 of N" line) or "I am waiting for your answer above." (an item waits for the
+  owner's widget answer; not counted as done); then what was saved, `Done: %done% of %total% step.` (plural wording
+  `Done: %done% of %total% steps.` as the key's MANY value) and the blocked and not-applicable items with their
+  reasons; no stop reason, no "continue". Its row carries `OWNER_REPORT_WITH_QUESTION`
+  (`AgentRunReport::getChatMessageSignalSource()`, as the budget closing step's text on a done plan): the owner's next
+  row is a real reply, not a "continue after pause". A finished plan of an EARLIER request, a provider error, the
+  monthly AI budget, a run that ended unexpectedly and the stall or repeat give-up keep the report with its reason, as
+  do a conversation without a plan and a plan with owed items. New translation keys: `The task is done.`, `The task is
+  done as far as I could take it.`, `Nothing of the plan could be done.`, `I am waiting for your answer above.` and
+  `Done: %done% of %total% step.`. New: `AgentRunTerminalReport::composeRunReport()`, `composeReplyWithoutTaskPlan()`,
+  `composeChatMessageSignalSource()`.
+- **Changed: a report that hands the turn to the owner counts as the run's report.**
+  `AIConversationMessage::OWNER_REPORT_CONTENT_SIGNAL_SOURCES` (`OWNER_REPORT`, `OWNER_REPORT_WITH_QUESTION`) is what
+  `AIConversationMessages::getNewestOwnerReportMessage()`, `getNewestOwnerReportWithContentForRun()` and
+  `AIConversationMessagesService::findOwnerReportsOfCurrentRun()` read: the late delivery never appends a second report
+  beside a closing message, and the e-mail body reads it. The budget closing step's text with
+  `OWNER_REPORT_WITH_QUESTION` is now the report body as `BODY_SOURCE_OWNER_REPORT_MESSAGE` (the same text as before,
+  which came in as the final assistant text). The "continue after pause" note still reads `OWNER_REPORT` alone.
+- **Fixed: advice to the model inside screened READ results.** The tool-result screening reads the whole result of an
+  untrusted read without marked passages and scored the platform's own advice as an instruction aimed at an AI. Moved
+  into the platform note, the result keeps the fact: `findFiles` (the mount-name hint, "check those hits yourself" →
+  `AgentDriveFindService::UNAPPLIED_FILTERS_GUIDANCE_LINE`, "Not searchable here: …" →
+  `PLACES_WITHOUT_SEARCH_GUIDANCE_LINE`), `listFiles` (`more: cursor "<x>"`,
+  `AgentDriveFilesMcpResponseDto::NEXT_PAGE_GUIDANCE_LINE`), `viewImages` (`<path> NOT shown.`, the reason in the
+  note), `listConnections` (`lowerLevelNote` states the reason and "What helps: …";
+  `AgentConnectionsListMcpResponseDto::LOWER_LEVEL_NOTE_GUIDANCE_LINE`, `STAGE_RECIPIENTS_GUIDANCE_LINE`),
+  `searchThisConversation` (`AgentConversationSearchThisMcpResponseDto::NO_MATCH_GUIDANCE_LINE`,
+  `SEARCH_FAILED_GUIDANCE_LINE`) and `searchConversations` without a match
+  (`AgentConversationsSearchMcpResponseDto::NO_MATCH_GUIDANCE_LINE`). A result of `Agent.UI` that holds server lines
+  only (a refusal, a client that did not answer, a cap) declares its call trusted
+  (`AgentUIToolResponseDto::isTrustedContent()`, `TRUSTED_OUTCOME_PATTERN`). The texts of
+  `AgentConnectionsService::explainLowerLevel()` changed ("Tell the owner exactly this" is gone): a host that compares
+  them updates its expectation.
 - **Documented: `AgentDriveFindRequest::$pathInMount` may be a reference.** With `in: drive/<id>` (or another reference)
   `findFiles` passes the reference itself, not a path, and a bare `drive/<id>` goes to the own drive's mount (else the
   first) without a lookup. A finder that supports `in` resolves the reference to its folder itself and names one it

@@ -20,6 +20,14 @@ Since: v0.23.0
   `ddd-module-agents-loop-specialist` references/task-plan-and-long-tasks.md (§ 8, the template report beside the
   budget closing step); `ddd-module-agents-autonomy-specialist` references/owner-reports.md (the abnormal-stop
   report).
+- **Changed: a report that hands the turn to the owner counts as the run's report.** — CHANGELOG.md
+  (`OWNER_REPORT_CONTENT_SIGNAL_SOURCES`); `ddd-module-agents-autonomy-specialist` references/owner-reports.md
+  ("Template reports").
+- **Fixed: advice to the model inside screened READ results.** — CHANGELOG.md; `ddd-module-agents-decisions-and-guards-specialist`
+  references/injection-defence.md ("Tool-written guidance belongs in the platform note": whole-result screening of an
+  unmarked result, failures never screened, per-call trust of server-only lines, the built-in reads);
+  `ddd-module-agents-tools-specialist` references/agent-files-and-connected-drives.md ("The rest followed"),
+  references/agent-connections.md (`lowerLevelNote`), references/agent-ui-and-system-tools.md (row "Trust per call").
 - **Documented: `AgentDriveFindRequest::$pathInMount` may be a reference.** — CHANGELOG.md; the property's docblock;
   `ddd-module-agents-tools-specialist` references/agent-files-and-connected-drives.md (`AgentDriveFindRequest` row of
   the class table).
@@ -33,8 +41,20 @@ Since: v0.23.0
 | `AgentRepeatedToolCallCheck::REPEAT_OF_REMOVED_RESULT_NOTICE` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | CHANGELOG.md; decisions-and-guards references/injection-defence.md |
 | `AgentFilesMCPPackage::SHOW_FILES_SHOWN_LINE`, `SHOW_FILES_NOT_WRITTEN_LINE`, `SHOW_FILES_GUIDANCE_LINE` | src/Presentation/Mcp/Client/Agents/AgentFilesMCPPackage.php | CHANGELOG.md; tools references/agent-files-and-connected-drives.md |
 | `AgentDriveDocumentsMcpResponseDto::addGuidanceLine()` | src/Presentation/Mcp/Client/Agents/Dtos/AgentDriveDocumentsMcpResponseDto.php | CHANGELOG.md; tools references/agent-files-and-connected-drives.md |
+| `AgentRunReport::deliversClosingMessage()`, `stoppedOnSafetyBrake()`, `getChatMessageSignalSource()`, `SAFETY_BRAKE_STOP_REASONS`, `$taskPlanWasUpdatedInCurrentTurn` | src/Domain/AI/Entities/Conversations/Agent/AgentRunReport.php | CHANGELOG.md; loop references/task-plan-and-long-tasks.md; autonomy references/owner-reports.md |
+| `AgentRunTerminalReport::composeRunReport()`, `composeReplyWithoutTaskPlan()`, `composeChatMessageSignalSource()` | src/Domain/AI/Entities/Conversations/Agent/AgentRunTerminalReport.php | CHANGELOG.md |
+| `AIConversationMessage::OWNER_REPORT_CONTENT_SIGNAL_SOURCES` | src/Domain/AI/Entities/Conversations/Messages/AIConversationMessage.php | CHANGELOG.md; autonomy references/owner-reports.md |
+| `AgentRepeatedToolCallCheck::REPEAT_WHILE_SCREENING_PENDING_NOTICE`, `buildRepeatWhileScreeningPendingNotice()`, `findCallMessageOfEarlierCallInTurn()` | src/Domain/AI/Entities/Conversations/Agent/Turns/AgentRepeatedToolCallCheck.php | CHANGELOG.md; decisions-and-guards references/injection-defence.md |
+| `AgentToolCallDispatchService::isPriorReadRemovedForSecurityAfterVerdictReread()` | src/Domain/AI/Services/Conversations/Agent/AgentToolCallDispatchService.php | decisions-and-guards references/injection-defence.md |
+| `AgentDriveFindService::UNAPPLIED_FILTERS_GUIDANCE_LINE`, `PLACES_WITHOUT_SEARCH_GUIDANCE_LINE` | src/Domain/AI/Services/Drives/AgentDriveFindService.php | CHANGELOG.md; tools references/agent-files-and-connected-drives.md |
+| `AgentDriveFilesMcpResponseDto::NEXT_PAGE_GUIDANCE_LINE` | src/Presentation/Mcp/Client/Agents/Dtos/AgentDriveFilesMcpResponseDto.php | CHANGELOG.md; tools references/agent-files-and-connected-drives.md |
+| `AgentConnectionsListMcpResponseDto::LOWER_LEVEL_NOTE_GUIDANCE_LINE`, `STAGE_RECIPIENTS_GUIDANCE_LINE` | src/Presentation/Mcp/Client/Connections/Dtos/AgentConnectionsListMcpResponseDto.php | CHANGELOG.md; tools references/agent-connections.md |
+| `AgentConversationSearchThisMcpResponseDto::NO_MATCH_GUIDANCE_LINE`, `SEARCH_FAILED_GUIDANCE_LINE`; `AgentConversationsSearchMcpResponseDto::NO_MATCH_GUIDANCE_LINE` | src/Presentation/Mcp/Client/Agents/Dtos/ | CHANGELOG.md |
+| `AgentUIToolResponseDto::isTrustedContent()`, `TRUSTED_OUTCOME_PATTERN` | src/Presentation/Mcp/Client/Agents/Dtos/AgentUIToolResponseDto.php | CHANGELOG.md; tools references/agent-ui-and-system-tools.md; decisions-and-guards references/injection-defence.md |
 
-Left out with a reason: `AgentRunReport::$hasTaskPlan` and `$hasOwedOpenItems` are the two fields
+Left out with a reason: `AgentRunReport::$awaitingOwnerAnswerItemCount` is read only by `toClosingMessageText()`
+(named through it); `AgentToolCallDispatchService::toolResultScreeningService()` is the inline service lookup a test
+double replaces. `AgentRunReport::$hasTaskPlan` and `$hasOwedOpenItems` are the two fields
 `endsWithoutOwedWork()` reads (filled by `composeFromConversation()`), named through that method;
 `AgentRepeatedToolCallCheck::buildRepeatOfRemovedResultNotice()` only fills the tool name into the named constant. No
 class, config key, route, console command, server message or web export is new; `web/` is unchanged.
@@ -84,42 +104,32 @@ class, config key, route, console command, server message or web export is new; 
   answer is not owed, which no text said (added); the injection reference did not say that a repeat during a `pending`
   screening keeps the earlier text (added).
 
+## Fixed after the knowledge pass (were open points)
+
+- `AgentToolCallDispatchService.php` reuse branch: a repeat while the earlier read's screening is `pending` re-reads
+  the verdict once and, still pending, gets a pointer without the text (`REPEAT_WHILE_SCREENING_PENDING_NOTICE`).
+- `AgentRunReport.php`: the closing message needs a plan written in the current turn and a safety-brake stop
+  (`deliversClosingMessage()`); an item awaiting the owner's widget answer gives "I am waiting for your answer above."
+  and is not counted as done; no item done gives "Nothing of the plan could be done." without "Done: 0 of N".
+- `AIConversationOwnerReportDeliveryService.php` (`deliverRunReportNow()`, `composeAndAppendOwedReport()`): the
+  closing message carries `OWNER_REPORT_WITH_QUESTION`; the report checks read both sources
+  (`OWNER_REPORT_CONTENT_SIGNAL_SOURCES`).
+- Guidance inside screened READ results: moved to the platform note in `findFiles`, `listFiles`, `viewImages`,
+  `listConnections`, `searchThisConversation`, `searchConversations`; the `Agent.UI` refusals (server lines only)
+  declare the call trusted. They are no failures: they are COMPLETED results; failures (exceptions,
+  `MCPToolResponse::error()`) are never screened. A grep of the other built-in READ tools found no further advice in
+  an unmarked COMPLETED result: web search and conversation reads mark their third-party passages (only the marks are
+  screened), `viewEarlierToolImage` answers advice only as an error, the connection refusals are exceptions, and the
+  mail, calendar, contacts, documents, chat and voice READ results carry facts only.
+
 ## Open points
 
 Not doc fixes, for the maintainer:
-- `src/Domain/AI/Services/Conversations/Agent/AgentToolCallDispatchService.php:356` (the reuse branch after `:347`): a
-  repeat while the earlier read's screening is still `pending` copies the full earlier text into a row with
-  `wasRefusedAsDuplicate` (`ToolCall::holdsOnlyPlatformText()`), which is never screened;
-  `findCallMessagesRemovedSinceLastRead()` only re-reads `pending` rows, so a later removal of the original leaves the
-  text in the copy, in this turn and in later ones. Minimal fix: when `$reusablePriorReadCall->injectionScreening` is
-  `pending`, serve the repeat without the earlier text (a pointer to the earlier row, whose removal then covers it),
-  optionally after one verdict re-read of that row.
-- `src/Domain/AI/Entities/Conversations/Agent/AgentRunReport.php:240` and `:312`: `endsWithoutOwedWork()` does not look
-  at the stop reason or at which turn the plan belongs to. A finished plan stays the active plan where it is not retired
-  (`retireFinishedTaskPlanIfDue()` retires only under plan dynamics `on`, never for a seeded or autonomous purpose); a
-  provider error, the monthly AI budget or a crash on the owner's NEXT request then reports "The task is done. Done: 3
-  of 3 steps." and drops the stop reason. Gate the closing message on the plan being of the current turn
-  (`updatedAtTurnInitiatorMessageIndex`) or keep the stop reason for error stops.
-- `src/Domain/AI/Entities/Conversations/Agent/AgentRunReport.php:312`: an item open only on the owner's answer to its
-  widget (`TaskPlanItem::isAwaitingOwnerOffer()`) is not owed, so the report says "The task is done." while that item
-  is open and counted as not done; it should say the agent waits for the owner's answer.
-- `src/Domain/AI/Entities/Conversations/Agent/AgentRunReport.php:327`: a plan of only not-applicable items reads "The
-  task is done." with "Done: 0 of N steps."; an all-blocked plan "done as far as I could take it" with 0 done.
-- `src/Domain/AI/Services/Conversations/Agent/AIConversationOwnerReportDeliveryService.php:106` and `:282`: the closing
-  message is delivered with `SIGNAL_SOURCE_OWNER_REPORT`, so the owner's next row counts as a "continue"
-  (`AIConversationOwnerTurns::getOwnerContinuePositionsAfterPauseReports()`, `appendContinueAfterPauseSignalIfOwed()`);
-  the budget closing step uses `OWNER_REPORT_WITH_QUESTION` when the plan is done
-  (`AIConversationAgentService.php:2614`), the template closing message should too.
-- Guidance still inside screened, unmarked READ results: `AgentFilesMCPPackage.php:360-362` (findFiles mount-name hint
-  "list it with listFiles"), `Dtos/AgentDriveFilesMcpResponseDto.php:82` ("more: call again with cursor"),
-  `AgentDriveFindService.php:91` ("check those hits yourself"), `AgentFilesMCPPackage.php:791` with `:860` (viewImages
-  copies "Check the path with listFiles" into its result); outside Agent.Files `AgentConnectionsService.php:264`,
-  `:272`, `:281`, `:287` ("Tell the owner exactly this", listConnections), `AgentConnectionsOverviewMCPPackage.php:61`,
-  `Dtos/AgentConversationSearchThisMcpResponseDto.php:69`/`:72`, the refusal texts of `AgentUIMCPPackage` and
-  `AgentUIActionsMCPPackage`. Results with marked passages (web search, conversation search with hits) and the tools
-  declared trusted are not affected.
 - The run-report keys (old and new) are in no shipped language file: `i18n/server-messages.json` scans only the
   owner-consent step texts; a host translates them in its own store, English is the fallback.
-- PHPUnit passes (9400 tests; a first run had one order-dependent failure in `AgentLiveVoiceSessionDelegationTest`,
-  green alone and in the second full run, unrelated to the diff); typecheck and `vitest run` in `web/` pass;
-  `ddd-knowledge-check release --since v0.23.0` passes the knowledge part (the version check waits for the bump).
+- `STOP_REASON_REPEATED_STEP_WITHOUT_PROGRESS` keeps the pause report also when the plan written in this turn owes
+  nothing (the closing message is limited to the step and the cost budget); a repeat give-up after finished work
+  still says "reply continue".
+- The knowledge pass of these fixes is still to be done by a session that did not build them.
+- Verification of the fixes: PHPUnit 9418 tests green (9400 before, 18 new), the `web/` typecheck passes,
+  `ddd-knowledge-check check` passes.
