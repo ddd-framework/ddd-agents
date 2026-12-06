@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.0
 
 - **Changed: a drive root released to a space works there by itself, files only.** Until now a root released to a
   space was used there only once the whole connection was shared with that space too, which shared mail, calendar
