@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.1
 
 - **Fixed:** the agent asked with `askOwner` before a tool that shows its own confirmation step and then did not call the tool (`copyFiles` into a space that asks for a yes). The `copyFiles` description now says the call itself shows the owner the step (call it with the whole order, never askOwner before it), and rule 7 of `Agentic.md` names the exception. A host with its own `Agentic.md` copies the added sentence into its
   rule on closed questions: "Not before a tool that shows the owner its own confirmation step (a copy into a shared
