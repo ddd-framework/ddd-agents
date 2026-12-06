@@ -114,7 +114,9 @@ to):
   flags the result.
 - **The verdict** lands only on a row still `pending`, under the row lock (`ToolCallInjectionScreeningVerdict`):
   under `on` a flagged result is replaced by `ToolCall::RESULT_REMOVED_FOR_SECURITY` (`removed`); under `shadow` it is
-  `flagged`; otherwise `clean`, or `failed` when a chunk stayed unanswered.
+  `flagged`; otherwise `clean`, or `failed` when a chunk stayed unanswered. A flagged result's screened text is logged
+  at DEBUG (`[AgentToolResultScreening] flagged text`: sha256, length, probability, the first
+  `FLAGGED_TEXT_TRACE_CHARACTERS` characters), so a false positive can be read afterwards.
 - **In the turn:** the turn never waits. When a candidate response comes back,
   `discardCandidateWrittenOnRemovedToolResult()` reads which pending results were removed meanwhile; if one was, the
   candidate is discarded, a signal tells the model why, and the step runs again — at most once per owner turn and only

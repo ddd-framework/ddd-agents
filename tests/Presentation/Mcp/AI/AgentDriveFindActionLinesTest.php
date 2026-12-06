@@ -61,12 +61,16 @@ class AgentDriveFindActionLinesTest extends UnitTestCase
         $agentDriveMCPPackage->addActionLinesForTest($agentDriveFindAnswer, $agentDriveStoresService);
         $answerText = implode("\n", $agentDriveFindAnswer->lines);
 
+        $guidanceText = implode("\n", $agentDriveFindAnswer->guidanceLines);
+
         self::assertStringContainsString('Inside reports/: Plan.md drive/1 · Q1.pdf drive/2', $answerText, 'no listFiles needed after a folder hit');
-        self::assertStringContainsString('Next, in ONE round: readDocument per file (drive/21, drive/22, drive/23, drive/24)', $answerText);
-        self::assertStringContainsString('showFiles {"paths": ["drive/21","drive/22","drive/23","drive/24"]}', $answerText);
-        self::assertStringContainsString('Computing over these 4 .pdf files (sums, counts, fields): Agent.Sandbox.Shell with `drive get <path>`', $answerText);
-        self::assertSame(['No further hits: act on these; search again only with another term.'], $agentDriveFindAnswer->guidanceLines, 'the end goes beside the result, not into it');
-        self::assertStringNotContainsString('No further hits', $answerText);
+        self::assertStringContainsString('Next, in ONE round: readDocument per file (drive/21, drive/22, drive/23, drive/24)', $guidanceText);
+        self::assertStringContainsString('showFiles {"paths": ["drive/21","drive/22","drive/23","drive/24"]}', $guidanceText);
+        self::assertStringContainsString('Computing over these 4 .pdf files (sums, counts, fields): Agent.Sandbox.Shell with `drive get <path>`', $guidanceText);
+        self::assertSame('No further hits: act on these; search again only with another term.', end($agentDriveFindAnswer->guidanceLines), 'the end goes beside the result, not into it');
+        foreach (['No further hits', 'Next, in ONE round', 'showFiles', 'Agent.Sandbox.Shell'] as $platformGuidance) {
+            self::assertStringNotContainsString($platformGuidance, $answerText, 'the platform\'s own guidance stays out of the screened result');
+        }
 
         $agentDriveFindAnswer = new AgentDriveFindAnswer();
         $agentDriveMCPPackage->addActionLinesForTest($agentDriveFindAnswer, $agentDriveStoresService);
@@ -186,7 +190,7 @@ class AgentDriveFindActionLinesTest extends UnitTestCase
         };
 
         $agentDriveMCPPackage->addActionLinesForTest($agentDriveFindAnswer, $agentDriveStoresService);
-        $answerText = implode("\n", $agentDriveFindAnswer->lines);
+        $answerText = implode("\n", [...$agentDriveFindAnswer->lines, ...$agentDriveFindAnswer->guidanceLines]);
 
         self::assertStringNotContainsString('Agent.Sandbox.Shell', $answerText, 'the sandbox does not reach a connected drive');
         self::assertStringNotContainsString('drive get', $answerText);

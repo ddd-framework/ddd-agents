@@ -43,6 +43,9 @@ use Throwable;
  */
 class AgentToolResultScreeningService extends Service
 {
+    /** @var int Characters of a flagged result the DEBUG log keeps (`[AgentToolResultScreening] flagged text`) */
+    public const int FLAGGED_TEXT_TRACE_CHARACTERS = 4000;
+
     use AITraceLogTrait;
 
     /** The decision timeout of one screening batch (the job runs off the turn path; a 25k-token chunk answered in < 1 s). */
@@ -155,7 +158,21 @@ class AgentToolResultScreeningService extends Service
                 $answeredChunkCount === $chunkCount
             )
         );
+        $screenedToolCall = $toolCall;
         $toolCall = isset($callMessage->toolCall) ? $callMessage->toolCall : $toolCall;
+        if ($flagsInjection) {
+            // a removed result is read nowhere afterwards: the DEBUG log keeps what the classifier read, to judge a false
+            // positive (a host that logs DEBUG sees it on any server; AGENT_TRACE is not needed)
+            $screenedText = ToolResultUntrustedSegments::buildTextToScreen($screenedToolCall);
+            DDDService::instance()->getLogger()->debug('[AgentToolResultScreening] flagged text', [
+                'messageId' => $callMessage->id ?? null,
+                'tool' => $screenedToolCall->name ?? null,
+                'screenedTextSha256' => hash('sha256', $screenedText),
+                'screenedTextLength' => mb_strlen($screenedText),
+                'injectionProbability' => $highestInjectionProbability,
+                'screenedTextHead' => mb_substr($screenedText, 0, static::FLAGGED_TEXT_TRACE_CHARACTERS),
+            ]);
+        }
         $this->aiTrace('toolResultScreening.decided', [
             'conversationId' => $callMessage->aiConversationId ?? null,
             'messageId' => $callMessage->id ?? null,

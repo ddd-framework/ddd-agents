@@ -1004,7 +1004,9 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
                 $folderSandboxHints[] = $folderSandboxHint;
             }
         }
-        array_push($agentDriveFindAnswer->lines, ...$folderSandboxHints);
+        // the platform's own hints and next steps go beside the result (platform note): inside it the injection screening
+        // reads an instruction aimed at an assistant and removes the whole answer
+        array_push($agentDriveFindAnswer->guidanceLines, ...$folderSandboxHints);
         if (count($fileHits) === 1 && $folderHits === [] && $requestDto->readTop !== false) {
             $this->addFirstPageLines($agentDriveFindAnswer, $fileHits[0], $agentDriveStoresService, $agentDocumentTextExtractionService, $callProvenance);
         }
@@ -1012,13 +1014,13 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $nextStepHits = array_slice($fileHits, 0, 8);
             $nextStepHitSet = new AgentDriveFiles();
             $nextStepHitSet->add(...$nextStepHits);
-            array_push($agentDriveFindAnswer->lines, ...static::buildNextStepLines($nextStepHitSet));
+            array_push($agentDriveFindAnswer->guidanceLines, ...static::buildNextStepLines($nextStepHitSet));
         }
         $fileHitSet = new AgentDriveFiles();
         $fileHitSet->add(...$fileHits);
         $sandboxHint = $this->buildComputeHint($fileHitSet, $agentDriveStoresService);
         if ($sandboxHint !== null) {
-            $agentDriveFindAnswer->lines[] = $sandboxHint;
+            $agentDriveFindAnswer->guidanceLines[] = $sandboxHint;
         }
         // the platform's own guidance goes beside the result: inside it the screening reads it as an instruction aimed at
         // an assistant and removes the whole answer

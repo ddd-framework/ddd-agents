@@ -85,7 +85,9 @@ The platform note and the dictated widget type are read ONLY from a response tha
 and is rendered as markdown, i.e. the call did not ask `outputFormat=structured`: a DTO that carries a note implements
 both interfaces, and a structured call loses the note without an error. Put instructions to the model into the
 platform note, not into the result: the injection screening reads the result only, and the platform's own
-instructions in a result read like an injection.
+instructions in a result read like an injection. `findFiles` keeps its next steps ("Next, in ONE round: readDocument
+…", "To show them: showFiles …") and its compute hints in the platform note for that reason (a clean price list was
+once removed with them in the result).
 
 ## Pictures
 
