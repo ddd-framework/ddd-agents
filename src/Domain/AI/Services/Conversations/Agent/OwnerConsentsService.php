@@ -91,10 +91,7 @@ class OwnerConsentsService extends Service
     public function reserveOwnerConsentForStep(?AgentToolCallProvenance $callProvenance, OwnerConsentRequest $request): OwnerConsentReservation
     {
         $reservation = $this->findOwnerConsentReservationForStep($callProvenance, $request);
-        if (!$reservation->isWriteAllowed() && $callProvenance !== null
-            && $reservation->verdict->failure !== OwnerConsentVerdict::FAILURE_REFUSED_UNDER_MANDATE
-            && $reservation->verdict->failure !== OwnerConsentVerdict::FAILURE_NOT_COVERED_BY_ORDER
-        ) {
+        if (!$reservation->isWriteAllowed() && $callProvenance !== null && !$reservation->isRefusedWithoutOwnerQuestion()) {
             // the call's write was held: the answer contract asks for the confirmation, never reports it as done
             $callProvenance->isWriteHeldForOwnerConsent = true;
             // a stored step: its widget asks, the chat adds no approval card of its own

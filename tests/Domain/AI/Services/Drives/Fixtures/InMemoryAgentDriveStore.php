@@ -50,6 +50,9 @@ class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFi
     /** @var array<string, \Throwable> A save into the mount of this name (`''` = the own drive) throws this */
     public array $saveFailuresByMountName = [];
 
+    /** @var array<string, \Throwable> Looking up the file at this workspace path throws this */
+    public array $findFailuresByPath = [];
+
     /** @var string[] Spaces the store opens by name although it does not mount them: mount name => mode */
     public array $namedSpaceModesByMountName = [];
 
@@ -125,6 +128,10 @@ class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFi
     {
         $agentDriveFiles = new AgentDriveFiles();
         foreach ($agentDrivePaths as $agentDrivePath) {
+            $findFailure = $this->findFailuresByPath[$agentDrivePath->getWorkspacePath()] ?? null;
+            if ($findFailure !== null) {
+                throw $findFailure;
+            }
             foreach ($this->referencesByPath as $path => $reference) {
                 if ($path === $agentDrivePath->getWorkspacePath() || $reference === $agentDrivePath->reference) {
                     $agentDriveFile = $this->buildFile($path, $reference);

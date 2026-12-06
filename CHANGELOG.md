@@ -10,7 +10,13 @@
   `COPY_FILES_SEVERAL_TARGETS_LINE_MESSAGE`, `COPY_FILES_SEVERAL_TARGETS_CONSEQUENCE_LINE_MESSAGE` in
   `i18n/server-messages.json`; one such target reads as before); targets without a yes are copied right away. The
   answer carries one result per target (`AgentDriveFilesMcpResponseDto::$targets`, `AgentDriveCopyTargetResult`); a
-  target refused while planning or failing while copying never stops the others. A stored step carries only the targets under it, so the owner's
+  failing target never stops the others: a target refused while planning is `REFUSED`, an internal error while planning,
+  in the save precheck or while copying makes that target `FAILED` (reported through the issues log). Entries that name
+  the same target (after normalisation) are merged into one target with the paths of all of them, copied once; the cap
+  of 50 counts the merged target. The yes is used, never released, when a copy under it was tried and its outcome is
+  not "the store wrote nothing" (a failed copy included). A step refused for this run (under a mandate, or not covered
+  by a schedule's order) makes its targets `REFUSED` with the reason, never `WAITING_FOR_OWNER`, and the note asks for no
+  new call. A stored step carries only the targets under it, so the owner's
   click never copies the other targets again. Host steps: a host that translates the package's server messages
   translates the two new keys; the consent widget keeps its payload (no change for a host renderer).
 - **Fixed (evaluation, judged flavor):** `expect.stateAfterRun` runs whole in the judged flavor too (before only its

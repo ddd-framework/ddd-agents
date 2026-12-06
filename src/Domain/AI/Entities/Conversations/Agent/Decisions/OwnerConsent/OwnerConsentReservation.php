@@ -70,6 +70,20 @@ class OwnerConsentReservation extends ValueObject
     }
 
     /**
+     * Whether the step is refused for this run without a question to the owner: a standing mandate's host refused it
+     * ({@see OwnerConsentVerdict::FAILURE_REFUSED_UNDER_MANDATE}) or the approved order of a schedule does not cover it
+     * ({@see OwnerConsentVerdict::FAILURE_NOT_COVERED_BY_ORDER}). Nothing waits for the owner; calling again changes nothing.
+     */
+    public function isRefusedWithoutOwnerQuestion(): bool
+    {
+        return !$this->isWriteAllowed() && in_array(
+            $this->verdict->failure,
+            [OwnerConsentVerdict::FAILURE_REFUSED_UNDER_MANDATE, OwnerConsentVerdict::FAILURE_NOT_COVERED_BY_ORDER],
+            true
+        );
+    }
+
+    /**
      * Whether the step was stored and waits for the owner's click on its widget: the widget is the question, so a tool
      * adds no question of its own to {@see buildModelFacingText()} (a "Shall I …?" beside the button asks twice).
      */

@@ -368,7 +368,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     /**
      * Copies files AND folders into a folder of a drive space on the server, a folder with its whole structure
      * (`Reports/2026/a.pdf` lands in `<to>/Reports/2026/a.pdf`, empty folders too): no byte passes the workspace. Sources are paths or
-     * references of any place (`drive/<id>`, `images/901`). Several targets in ONE call: `copies` (`[{paths, to}, …]`, at most 10) instead of `paths` + `to`.
+     * references of any place (`drive/<id>`, `images/901`). Several targets in ONE call: `copies` (`[{paths, to}, …]`, at most 10) instead of `paths` + `to`; entries with the same `to` are merged into one target.
      * Where targets ask for a yes, the call itself shows the owner ONE step for all of them (each target, who sees it,
      * its file count): call it with the whole order, never askOwner before it; targets that need no yes are copied
      * right away. A read-only target refuses, a file that must not lie in the target is refused with the reason, one
@@ -1142,15 +1142,20 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     }
 
     /**
-     * `copyFiles` with several targets (`copies`): every target is planned on its own (a target refused while planning
-     * is that target's result, the others go on); the cap of {@see AgentFileTransfersService::MAXIMUM_INLINE_PARTS}
+     * `copyFiles` with several targets (`copies`): entries that name the same target (after normalisation) are merged
+     * into one target with the paths of all of them ({@see AgentDriveCopyOrders::buildOrdersMergedByTarget()}); every
+     * target is planned on its own (a target refused or failing while planning or prechecking is that target's result,
+     * the others go on); the cap of {@see AgentFileTransfersService::MAXIMUM_INLINE_PARTS}
      * holds over all targets together (above it nothing starts); the targets the tool asks a yes for are put to the
      * owner as ONE consent step ({@see buildConsentRequestForSeveralTargets()}; one target alone reads as the single
      * form's step); targets that need no yes of the tool are copied right away. A stored step (the owner's click) carries
      * only the targets under it, so a click never copies the other targets again; a gated target (a connected drive)
-     * asks its own yes in its gate, with only its own order on the step.
+     * asks its own yes in its gate, with only its own order on the step. A step refused for this run (under a mandate,
+     * or not covered by a schedule's order) makes its targets REFUSED with the reason, never waiting.
      *
      * @throws BadRequestException too many targets, more than the cap of files over all targets
+     * @throws AgentRunClaimLostException
+     * @throws OwnerConsentMissingException nothing ran in this call and the targets under the step were not consented
      */
     protected function copyFilesToSeveralTargets(
         AgentDriveCopyOrders $agentDriveCopyOrders,
@@ -1166,6 +1171,10 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
                 AgentFileTransfersService::MAXIMUM_COPY_TARGETS
             ));
         }
+        $requestedEntryCount = $agentDriveCopyOrders->count();
+        // two entries into the same target are one target: copied once, with the paths of both
+        $agentDriveCopyOrders = $agentDriveCopyOrders->buildOrdersMergedByTarget();
+        $mergedEntryCount = $requestedEntryCount - $agentDriveCopyOrders->count();
         $agentDriveMounts = $agentDriveStoresService->findMountsOfCall($callProvenance);
         $agentDriveCopyTargetResults = new AgentDriveCopyTargetResults();
         /** @var array<int, AgentFileTransferPlan> $plansByOrderIndex method-local: the plan of each target planned */
@@ -1188,6 +1197,11 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
                 $plannedEntryCount += $plansByOrderIndex[$orderIndex]->countPlannedEntries();
             } catch (BadRequestException|ForbiddenException|NotFoundException $planningRefusal) {
                 $resultsByOrderIndex[$orderIndex] = AgentDriveCopyTargetResult::forOrder($agentDriveCopyOrder, AgentDriveCopyTargetResult::STATUS_REFUSED, $planningRefusal->getMessage());
+            } catch (AgentRunClaimLostException $claimLost) {
+                throw $claimLost;
+            } catch (Throwable $planningFailure) {
+                // an internal error while planning one target fails that target only
+                $resultsByOrderIndex[$orderIndex] = $this->buildFailedCopyTargetResult($agentDriveCopyOrder, null, $planningFailure);
             }
         }
         if ($plannedEntryCount > AgentFileTransfersService::MAXIMUM_INLINE_PARTS) {
@@ -1207,7 +1221,16 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             }
             $targetPath = $agentFileTransferPlan->targetPath;
             if (!$agentFileTransferPlan->parts->isEmpty()) {
-                $agentDriveSaveRefusals = $agentDriveStoresService->findSaveRefusals($callProvenance, $agentFileTransferPlan->findSourcePaths()->getElements(), $targetPath->agentDriveMount, $targetPath->pathInMount);
+                try {
+                    $agentDriveSaveRefusals = $agentDriveStoresService->findSaveRefusals($callProvenance, $agentFileTransferPlan->findSourcePaths()->getElements(), $targetPath->agentDriveMount, $targetPath->pathInMount);
+                } catch (AgentRunClaimLostException $claimLost) {
+                    throw $claimLost;
+                } catch (Throwable $precheckFailure) {
+                    // the precheck of one target failed: that target fails, is never put to the owner and never runs
+                    $resultsByOrderIndex[$orderIndex] = $this->buildFailedCopyTargetResult($agentDriveCopyOrderList[$orderIndex], $targetPath->getWorkspacePath(), $precheckFailure);
+                    unset($plansByOrderIndex[$orderIndex]);
+                    continue;
+                }
                 $agentFileTransferPlan->refusedLines = [...$agentFileTransferPlan->refusedLines, ...$agentDriveSaveRefusals->buildRefusedLines()];
                 $agentFileTransferPlan->parts = $agentFileTransferPlan->parts->withoutRefusedSources($agentDriveSaveRefusals);
             }
@@ -1226,10 +1249,19 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $ownerConsentReservation = $this->reserveOwnerConsentForTargets($consentPlansByOrderIndex, $agentDriveCopyOrderList, $plansByOrderIndex, $ownerConsentsService, $callProvenance);
         }
         $consentWasGiven = $ownerConsentReservation === null || $ownerConsentReservation->isWriteAllowed();
+        $isConsentRefusedForThisRun = $ownerConsentReservation !== null && $ownerConsentReservation->isRefusedWithoutOwnerQuestion();
         $hasRunTarget = false;
-        $hasSavedFileUnderConsent = false;
+        $mayHaveWrittenUnderConsent = false;
         foreach ($plansByOrderIndex as $orderIndex => $agentFileTransferPlan) {
             $agentDriveCopyOrder = $agentDriveCopyOrderList[$orderIndex];
+            if (isset($consentPlansByOrderIndex[$orderIndex]) && $isConsentRefusedForThisRun) {
+                // refused under a mandate or outside a schedule's order: nothing waits for the owner, a new call changes nothing
+                $refusedResult = AgentDriveCopyTargetResult::forOrder($agentDriveCopyOrder, AgentDriveCopyTargetResult::STATUS_REFUSED, $ownerConsentReservation->buildModelFacingText());
+                $refusedResult->targetPath = $agentFileTransferPlan->targetPath?->getWorkspacePath();
+                $refusedResult->refusedLines = $agentFileTransferPlan->refusedLines;
+                $resultsByOrderIndex[$orderIndex] = $refusedResult;
+                continue;
+            }
             if (isset($consentPlansByOrderIndex[$orderIndex]) && !$consentWasGiven) {
                 $waitingResult = AgentDriveCopyTargetResult::forOrder($agentDriveCopyOrder, AgentDriveCopyTargetResult::STATUS_WAITING_FOR_OWNER, 'waits for the owner\'s yes (see the note); nothing was copied here yet');
                 $waitingResult->targetPath = $agentFileTransferPlan->targetPath?->getWorkspacePath();
@@ -1240,12 +1272,14 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $resultsByOrderIndex[$orderIndex] = $this->copyIntoOneTargetOfSeveral($agentDriveCopyOrder, $agentFileTransferPlan, $agentDriveStoresService, $agentFileTransfersService, $callProvenance);
             // a target with something to copy was tried in this call (whatever its outcome)
             $hasRunTarget = $hasRunTarget || $agentFileTransferPlan->countPlannedEntries() > 0;
-            if (isset($consentPlansByOrderIndex[$orderIndex]) && $resultsByOrderIndex[$orderIndex]->copiedCount > 0) {
-                $hasSavedFileUnderConsent = true;
+            // under the yes, only "the store wrote nothing" is a clean outcome; a copy, a failure or a refusal thrown
+            // during the write leaves the outcome open, and an open outcome counts as used (as in the single form)
+            if (isset($consentPlansByOrderIndex[$orderIndex]) && $resultsByOrderIndex[$orderIndex]->status !== AgentDriveCopyTargetResult::STATUS_NOTHING_COPIED) {
+                $mayHaveWrittenUnderConsent = true;
             }
         }
         if ($ownerConsentReservation !== null && $ownerConsentReservation->isWriteAllowed()) {
-            if ($hasSavedFileUnderConsent) {
+            if ($mayHaveWrittenUnderConsent) {
                 $ownerConsentsService->markConsentUsed($callProvenance, $ownerConsentReservation);
             } else {
                 $ownerConsentsService->releaseConsent($callProvenance, $ownerConsentReservation);
@@ -1255,9 +1289,15 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         foreach ($resultsByOrderIndex as $agentDriveCopyTargetResult) {
             $agentDriveCopyTargetResults->add($agentDriveCopyTargetResult);
         }
+        $otherTargetResults = new AgentDriveCopyTargetResults();
+        foreach ($resultsByOrderIndex as $orderIndex => $agentDriveCopyTargetResult) {
+            if (!isset($consentPlansByOrderIndex[$orderIndex])) {
+                $otherTargetResults->add($agentDriveCopyTargetResult);
+            }
+        }
         if ($ownerConsentReservation !== null && !$consentWasGiven && !$hasRunTarget) {
             // nothing ran in this call: the gate refusal the loop knows, with the other targets' outcome named
-            throw new OwnerConsentMissingException($this->buildWaitingTargetsText($ownerConsentReservation, $consentPlansByOrderIndex, $agentDriveCopyOrderList, $agentDriveCopyTargetResults, false));
+            throw new OwnerConsentMissingException($this->buildWaitingTargetsText($ownerConsentReservation, $consentPlansByOrderIndex, $agentDriveCopyOrderList, $otherTargetResults, false));
         }
         $agentDriveFilesMcpResponseDto = new AgentDriveFilesMcpResponseDto();
         $agentDriveFilesMcpResponseDto->files = new AgentDriveFiles();
@@ -1280,8 +1320,11 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $agentDriveCopyTargetResults->countWithStatus(AgentDriveCopyTargetResult::STATUS_WAITING_FOR_OWNER),
             $agentDriveCopyTargetResults->countWithStatus(AgentDriveCopyTargetResult::STATUS_FAILED)
         );
+        if ($mergedEntryCount > 0) {
+            $summaryLine .= sprintf(' %d entr%s of `copies` named a target of another entry and were merged into it (each target is copied once).', $mergedEntryCount, $mergedEntryCount === 1 ? 'y' : 'ies');
+        }
         $agentDriveFilesMcpResponseDto->note = $ownerConsentReservation !== null && !$consentWasGiven
-            ? $summaryLine . "\n" . $this->buildWaitingTargetsText($ownerConsentReservation, $consentPlansByOrderIndex, $agentDriveCopyOrderList, $agentDriveCopyTargetResults, true)
+            ? $summaryLine . "\n" . $this->buildWaitingTargetsText($ownerConsentReservation, $consentPlansByOrderIndex, $agentDriveCopyOrderList, $otherTargetResults, true)
             : $summaryLine;
         return $agentDriveFilesMcpResponseDto;
     }
@@ -1367,10 +1410,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $refusedResult->refusedLines = $agentFileTransferPlan->refusedLines;
             return $refusedResult;
         } catch (Throwable $targetFailure) {
-            $this->logFailedCopyTarget($targetFailure, $targetWorkspacePath ?? $agentDriveCopyOrder->to);
-            $failedResult = AgentDriveCopyTargetResult::forOrder($agentDriveCopyOrder, AgentDriveCopyTargetResult::STATUS_FAILED, 'copying into this target failed with an internal error; it was reported. Check the target before you copy into it again.');
-            $failedResult->targetPath = $targetWorkspacePath;
-            return $failedResult;
+            return $this->buildFailedCopyTargetResult($agentDriveCopyOrder, $targetWorkspacePath, $targetFailure);
         } finally {
             $callProvenance->toolArguments = $callToolArguments;
         }
@@ -1386,6 +1426,18 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $agentDriveCopyTargetResult->files = $copiedFiles;
         $agentDriveCopyTargetResult->refusedLines = $agentDriveSaveResult->refusedLines;
         return $agentDriveCopyTargetResult;
+    }
+
+    /**
+     * The result of a target that failed with an internal error while it was planned, prechecked or copied: the error
+     * is reported ({@see logFailedCopyTarget()}), the target is FAILED, the other targets go on.
+     */
+    protected function buildFailedCopyTargetResult(AgentDriveCopyOrder $agentDriveCopyOrder, ?string $targetWorkspacePath, Throwable $targetFailure): AgentDriveCopyTargetResult
+    {
+        $this->logFailedCopyTarget($targetFailure, $targetWorkspacePath ?? $agentDriveCopyOrder->to);
+        $failedResult = AgentDriveCopyTargetResult::forOrder($agentDriveCopyOrder, AgentDriveCopyTargetResult::STATUS_FAILED, 'copying into this target failed with an internal error; it was reported. Check the target before you copy into it again.');
+        $failedResult->targetPath = $targetWorkspacePath;
+        return $failedResult;
     }
 
     /** Reports a target of a copy with several targets that failed with an internal error (the other targets went on) */
@@ -1404,16 +1456,19 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
      * What the model reads about the targets that wait for the owner's yes. Nothing ran (`$otherTargetsRan` false): the
      * consent text as for one target, with the other targets' outcome. Other targets ran: which targets wait, that the
      * others are done, and how to go on without copying the done targets again — a stored step waits for the owner's
-     * click and must not be called again; else the call for the waiting targets alone once the owner said yes.
+     * click and must not be called again; a step refused for this run (under a mandate, outside a schedule's order) is
+     * named as refused with its reason and never called again; else the call for the waiting targets alone once the
+     * owner said yes.
      *
      * @param array<int, AgentFileTransferPlan> $consentPlansByOrderIndex
      * @param AgentDriveCopyOrder[] $agentDriveCopyOrderList method-local list of the call's orders, by index
+     * @param AgentDriveCopyTargetResults $otherTargetResults the results of the targets outside the step
      */
     protected function buildWaitingTargetsText(
         OwnerConsentReservation $ownerConsentReservation,
         array $consentPlansByOrderIndex,
         array $agentDriveCopyOrderList,
-        AgentDriveCopyTargetResults $agentDriveCopyTargetResults,
+        AgentDriveCopyTargetResults $otherTargetResults,
         bool $otherTargetsRan
     ): string {
         $waitingTargetPaths = [];
@@ -1423,16 +1478,23 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $waitingCopyOrders->add($agentDriveCopyOrderList[$orderIndex]);
         }
         $otherTargetLines = [];
-        foreach ($agentDriveCopyTargetResults->getElements() as $agentDriveCopyTargetResult) {
-            if ($agentDriveCopyTargetResult->status !== AgentDriveCopyTargetResult::STATUS_WAITING_FOR_OWNER) {
-                $otherTargetLines[] = sprintf('%s [%s]: %s', $agentDriveCopyTargetResult->targetPath ?? $agentDriveCopyTargetResult->to, $agentDriveCopyTargetResult->status, $agentDriveCopyTargetResult->note);
-            }
+        foreach ($otherTargetResults->getElements() as $agentDriveCopyTargetResult) {
+            $otherTargetLines[] = sprintf('%s [%s]: %s', $agentDriveCopyTargetResult->targetPath ?? $agentDriveCopyTargetResult->to, $agentDriveCopyTargetResult->status, $agentDriveCopyTargetResult->note);
         }
         if (!$otherTargetsRan) {
             $modelFacingText = $ownerConsentReservation->buildModelFacingText();
             return $otherTargetLines === [] ? $modelFacingText : $modelFacingText . "\nThe other targets of this call: " . implode(' · ', $otherTargetLines);
         }
         $waitingTargetsLine = implode(', ', $waitingTargetPaths);
+        if ($ownerConsentReservation->isRefusedWithoutOwnerQuestion()) {
+            return sprintf(
+                'REFUSED for %d target(s): %s — nothing was copied there, and nothing waits for the owner; the other targets of this call are done as listed. '
+                . 'About the refused targets only: %s',
+                count($waitingTargetPaths),
+                $waitingTargetsLine,
+                $ownerConsentReservation->buildModelFacingText()
+            );
+        }
         if ($ownerConsentReservation->isAwaitingOwnerClick()) {
             return sprintf(
                 'NOT DONE YET for %d target(s): %s — nothing was copied there. They are stored as ONE step (#%d) that %s; '

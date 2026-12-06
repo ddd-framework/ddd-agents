@@ -32,6 +32,15 @@ class AgentDriveCopyOrder extends ValueObject
     }
 
     /**
+     * The target as two orders of one call compare it: trimmed, repeated slashes collapsed, no leading or trailing
+     * slash (`drivespaces/a/Plans/` and `drivespaces/a//Plans` are one target). '' when the order names no target.
+     */
+    public function getNormalizedTarget(): string
+    {
+        return trim((string)preg_replace('#/+#', '/', trim($this->to)), '/');
+    }
+
+    /**
      * The order as a tool argument (`{paths, to}`): what a stored step of the call carries for this target.
      *
      * @return array<string, mixed>

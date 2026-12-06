@@ -181,8 +181,14 @@ the call's own: the tool description tells the model to call `copyFiles` with th
 **Several targets in one call (`copies`).** `AgentDriveFileSaveRequestDto::$copies` (`AgentDriveCopyOrders` of
 `AgentDriveCopyOrder` `{paths, to}`) replaces `paths` + `to` (both at once is a 400; the single form is unchanged and
 answers as before). At most `AgentFileTransfersService::MAXIMUM_COPY_TARGETS` (10) targets; the cap of 50 files and
-empty folders holds over all targets together (above it nothing starts). Each target is planned on its own: a target
-refused while planning (unknown, read-only, no `paths`) is that target's result, the others go on. The targets the tool
+empty folders holds over all targets together (above it nothing starts). Entries whose `to` is the same after
+normalisation (`AgentDriveCopyOrder::getNormalizedTarget()`: trimmed, repeated slashes collapsed, no outer slashes) are
+merged first into ONE target with the paths of all of them, each path once (`AgentDriveCopyOrders::buildOrdersMergedByTarget()`;
+entries without `to` or without paths stay apart); the cap counts the merged target, the result lists it once and the
+summary names how many entries were merged. Each target is planned on its own: a target refused while planning
+(unknown, read-only, no `paths`) is that target's result; any other error while planning or in the save precheck
+(`AgentDriveSavePrecheck`) makes that target `FAILED` (reported through the issues log, never put to the owner, never
+run), and the others go on. The targets the tool
 asks a yes for (`AgentFileTransferPlan::needsOwnerConsentOfTheTool()`, after the save precheck) share ONE consent step:
 one such target reads as the single form's step; several read
 `OwnerConsentStepTexts::COPY_FILES_SEVERAL_TARGETS_LINE_MESSAGE` (`copy %fileCount% file(s) into %targetCount% places:
@@ -194,11 +200,16 @@ call's arguments (`AgentToolCallProvenance::$toolArguments`) are the orders of e
 other targets of the call run outside it: a stored step (the owner's click) copies only those, never the other targets
 again; a gated target runs with only its own order for the same reason. The answer carries one
 `AgentDriveCopyTargetResult` per target in `AgentDriveFilesMcpResponseDto::$targets` (an `AgentDriveCopyTargetResults`; `COPIED`, `NOTHING_COPIED`,
-`REFUSED`, `WAITING_FOR_OWNER`, `FAILED` — an internal error of one target while copying is reported through the issues
-log and never stops the others; an internal error while planning or in the save precheck still fails the whole call,
-before anything is copied), the summary line in `note`. Nothing ran in the call (every target with entries waits for the yes):
+`REFUSED`, `WAITING_FOR_OWNER`, `FAILED` — an internal error of one target while planning, prechecking or copying is
+reported through the issues log and never stops the others), the summary line in `note`. The yes of the step is
+concluded once: used (`OwnerConsentsService::markConsentUsed()`) when any target under it may have been written — copied,
+failed, or refused by an exception during the write (an unknown outcome counts as used, as in the single form) —, released
+only when every target under it ended `NOTHING_COPIED` (the store wrote nothing). A step refused for this run
+(`OwnerConsentReservation::isRefusedWithoutOwnerQuestion()`: refused under a mandate, or not covered by the approved order
+of a schedule) waits for nobody: its targets are `REFUSED` with the reason, and the note says so without a call to make
+again. Nothing ran in the call (every target with entries waits for the yes):
 the gate refusal of the single form, its text followed by the other targets' outcome. Something ran: a normal answer
-whose note says which targets wait — for a stored step "NOT DONE YET … do NOT call copyFiles again for these targets"
+whose note says which targets wait (or, for a step refused for this run, which are refused and why) — for a stored step "NOT DONE YET … do NOT call copyFiles again for these targets"
 (`AgentFilesMCPPackage::buildWaitingTargetsText()`), else the call to make once the owner said yes, with exactly the
 waiting targets.
 

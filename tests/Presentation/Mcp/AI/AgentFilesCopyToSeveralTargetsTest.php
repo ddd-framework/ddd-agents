@@ -23,6 +23,7 @@ use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFileSaveRequestDto;
+use DDD\Tests\Agents\Domain\AI\Services\Drives\Fixtures\FailingAgentDriveSavePrecheck;
 use DDD\Tests\Agents\Domain\AI\Services\Drives\Fixtures\InMemoryAgentDriveStore;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
 use RuntimeException;
@@ -239,6 +240,134 @@ class AgentFilesCopyToSeveralTargetsTest extends IntegrationTestCase
             self::assertStringContainsString('60 files and empty folders over all targets', $tooManyFiles->getMessage());
         }
         self::assertSame([], $this->inMemoryAgentDriveStore->savedLines, 'above a limit nothing starts');
+    }
+
+    public function testAFailureWhilePlanningOrPrecheckingATargetFailsOnlyThatTarget(): void
+    {
+        $this->mountTwoOutwardSpaces();
+        $this->inMemoryAgentDriveStore->findFailuresByPath['reports/Broken.md'] = new RuntimeException('the index is down');
+        $failingAgentDriveSavePrecheck = new FailingAgentDriveSavePrecheck();
+        $failingAgentDriveSavePrecheck->failuresByMountName['partners'] = new RuntimeException('the flow rule is down');
+        $this->agentDriveStoresService->setAgentDriveSavePrechecks([$failingAgentDriveSavePrecheck]);
+        $ownerConsentsService = $this->createMock(OwnerConsentsService::class);
+        $ownerConsentsService->expects(self::never())->method('reserveOwnerConsentForStep');
+
+        $saveResponse = $this->copy($this->buildRequest([
+            [['reports/Broken.md'], 'projects/a'],
+            [['reports/Plan.md'], 'drivespaces/partners/Inbox'],
+            [['reports/Notes.md'], 'projects/offer'],
+        ]), $ownerConsentsService);
+
+        self::assertSame(['reports/Notes.md -> projects/offer/Notes.md'], $this->inMemoryAgentDriveStore->savedLines);
+        self::assertSame(
+            [AgentDriveCopyTargetResult::STATUS_FAILED, AgentDriveCopyTargetResult::STATUS_FAILED, AgentDriveCopyTargetResult::STATUS_COPIED],
+            array_map(static fn (AgentDriveCopyTargetResult $result): string => $result->status, $saveResponse->targets->getElements())
+        );
+        self::assertSame('drivespaces/partners/Inbox', $saveResponse->targets->getElements()[1]->targetPath);
+        self::assertStringStartsWith('Copied 1 file(s) in 3 target(s): 1 copied, 0 with nothing copied, 0 refused, 0 waiting for the owner, 2 failed.', (string)$saveResponse->note);
+    }
+
+    public function testACopyThatFailsUnderTheOwnersYesUsesTheYes(): void
+    {
+        $this->mountTwoOutwardSpaces();
+        $this->inMemoryAgentDriveStore->saveFailuresByMountName['library'] = new RuntimeException('the store is down');
+        $ownerConsentsService = $this->createMock(OwnerConsentsService::class);
+        $ownerConsentsService->expects(self::once())->method('reserveOwnerConsentForStep')
+            ->willReturnCallback(static fn ($callProvenance, OwnerConsentRequest $request): OwnerConsentReservation => OwnerConsentReservation::ungated($request, OwnerConsentVerdict::ungated()));
+        $ownerConsentsService->expects(self::once())->method('markConsentUsed');
+        $ownerConsentsService->expects(self::never())->method('releaseConsent');
+
+        $saveResponse = $this->copy($this->buildRequest([
+            [['reports/Plan.md'], 'projects/offer'],
+            [['reports/Notes.md'], 'drivespaces/library/Plans'],
+        ]), $ownerConsentsService);
+
+        self::assertSame(
+            [AgentDriveCopyTargetResult::STATUS_COPIED, AgentDriveCopyTargetResult::STATUS_FAILED],
+            array_map(static fn (AgentDriveCopyTargetResult $result): string => $result->status, $saveResponse->targets->getElements()),
+            'the outcome of the failed write is unknown: the yes counts as used, never released for a second write'
+        );
+    }
+
+    public function testAStepRefusedUnderAMandateIsReportedAsRefusedAndNotAsWaiting(): void
+    {
+        $this->mountTwoOutwardSpaces();
+        $ownerConsentsService = $this->createMock(OwnerConsentsService::class);
+        $ownerConsentsService->expects(self::once())->method('reserveOwnerConsentForStep')
+            ->willReturnCallback(static fn ($callProvenance, OwnerConsentRequest $request): OwnerConsentReservation => OwnerConsentReservation::notReserved(
+                $request,
+                OwnerConsentVerdict::refusedUnderMandate(5, 'drive.copy', 'Copies into outward spaces are not taken on its own here.')
+            ));
+        $ownerConsentsService->expects(self::never())->method('markConsentUsed');
+
+        $saveResponse = $this->copy($this->buildRequest([
+            [['reports/Plan.md'], 'projects/offer'],
+            [['reports/Notes.md'], 'drivespaces/library/Plans'],
+            [['reports/Plan.md'], 'drivespaces/partners/Inbox'],
+        ]), $ownerConsentsService);
+
+        self::assertSame(['reports/Plan.md -> projects/offer/Plan.md'], $this->inMemoryAgentDriveStore->savedLines);
+        $targetResults = $saveResponse->targets->getElements();
+        self::assertSame(
+            [AgentDriveCopyTargetResult::STATUS_COPIED, AgentDriveCopyTargetResult::STATUS_REFUSED, AgentDriveCopyTargetResult::STATUS_REFUSED],
+            array_map(static fn (AgentDriveCopyTargetResult $result): string => $result->status, $targetResults)
+        );
+        self::assertStringContainsString('Copies into outward spaces are not taken on its own here.', $targetResults[1]->note);
+        $note = (string)$saveResponse->note;
+        self::assertStringContainsString('2 refused, 0 waiting for the owner', $note);
+        self::assertStringContainsString('REFUSED for 2 target(s): drivespaces/library/Plans, drivespaces/partners/Inbox', $note);
+        self::assertStringContainsString('Do not retry', $note);
+        self::assertStringNotContainsString('call copyFiles again', $note, 'a refused step is never called again');
+        self::assertStringNotContainsString('pass exactly these targets', $note);
+    }
+
+    public function testAStepOutsideTheScheduleOrderWithNothingElseToRunIsRefusedWithItsReason(): void
+    {
+        $this->mountTwoOutwardSpaces();
+        $ownerConsentsService = $this->createMock(OwnerConsentsService::class);
+        $ownerConsentsService->method('reserveOwnerConsentForStep')
+            ->willReturnCallback(static fn ($callProvenance, OwnerConsentRequest $request): OwnerConsentReservation => OwnerConsentReservation::notReserved(
+                $request,
+                OwnerConsentVerdict::notCoveredByOrder('drive.copy', 9, 'the order covers no copies to partners')
+            ));
+
+        try {
+            $this->copy($this->buildRequest([
+                [['reports/Notes.md'], 'drivespaces/library/Plans'],
+                [['reports/Plan.md'], 'drivespaces/partners/Inbox'],
+                [[], 'projects/offer'],
+            ]), $ownerConsentsService);
+            self::fail('nothing ran: the call answers the refusal');
+        } catch (OwnerConsentMissingException $consentMissing) {
+            self::assertStringContainsString('the order covers no copies to partners', $consentMissing->getMessage());
+            self::assertStringContainsString('Do not retry it in this run', $consentMissing->getMessage());
+            self::assertSame(1, substr_count($consentMissing->getMessage(), '[REFUSED]'), 'only the target outside the step is listed as another target');
+        }
+        self::assertSame([], $this->inMemoryAgentDriveStore->savedLines);
+    }
+
+    public function testEntriesWithTheSameTargetAreMergedAndCopiedOnce(): void
+    {
+        $ownerConsentsService = $this->createMock(OwnerConsentsService::class);
+        $ownerConsentsService->expects(self::never())->method('reserveOwnerConsentForStep');
+
+        $saveResponse = $this->copy($this->buildRequest([
+            [['reports/Plan.md'], 'projects/offer'],
+            [['reports/Notes.md', 'reports/Plan.md'], ' projects//offer/ '],
+        ]), $ownerConsentsService);
+
+        self::assertSame(['reports/Plan.md -> projects/offer/Plan.md', 'reports/Notes.md -> projects/offer/Notes.md'], $this->inMemoryAgentDriveStore->savedLines);
+        self::assertSame(1, $saveResponse->targets?->count());
+        self::assertSame(2, $saveResponse->targets->first()->copiedCount);
+        self::assertStringContainsString('1 entry of `copies` named a target of another entry and were merged into it', (string)$saveResponse->note);
+
+        // the cap counts the merged target: 30 files named twice for one target are 30 files
+        for ($fileNumber = 1; $fileNumber <= 30; $fileNumber++) {
+            $this->inMemoryAgentDriveStore->referencesByPath['bulk/File' . $fileNumber . '.md'] = 'drive/b' . $fileNumber;
+        }
+        $bulkPaths = array_map(static fn (int $fileNumber): string => 'bulk/File' . $fileNumber . '.md', range(1, 30));
+        $bulkResponse = $this->copy($this->buildRequest([[$bulkPaths, 'projects/a'], [$bulkPaths, 'projects/a/']]), $ownerConsentsService);
+        self::assertSame(30, $bulkResponse->targets->first()->copiedCount);
     }
 
     public function testCopiesAndTheSingleFormAreNeverMixed(): void
