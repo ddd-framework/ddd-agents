@@ -191,9 +191,14 @@ a presigned or client URL. A store without the reader keeps its files unread (th
 `AgentDocumentTextExtractionService` takes the kind from the bytes, runs poppler and tesseract as `IsolatedProcess`,
 reads Office XML through `ArchiveInspector` and `SafeXml` (macros never read), and caches the text by sha256;
 legacy `.doc`/`.xls`/`.ppt` answer with a reason. Config `config/app/AI/documents.php` (`AI.documents`): `enabled`,
-`maxDocumentBytes`, `maxExtractedPages`, `maxCharactersPerRead`, `maxDocumentsPerRead`, `ocr`, `cacheGroup` (set `redis` to share between
-workers), `cacheTtlSeconds`, `pageImages` (`enabled`, `maxPerCall` ≤ 12, `resolutionDpi`). Hosts install
-poppler-utils (and tesseract for OCR) in the image that runs the workers.
+`maxDocumentBytes`, `maxExtractedPages`, `maxCharactersPerRead`, `maxDocumentsPerRead`, `ocr`, `ocrLanguages`
+(tesseract codes such as `['deu', 'eng']` → `tesseract -l deu+eng`, `AgentDocumentTextExtractionService::buildOcrArguments()`;
+a value that is no lower-case code is dropped; empty = tesseract's default, English), `cacheGroup` (set `redis` to share
+between workers), `cacheTtlSeconds`, `pageImages` (`enabled`, `maxPerCall` ≤ 12, `resolutionDpi`). Hosts install
+poppler-utils (and tesseract for OCR, plus one package per OCR language, e.g. `tesseract-ocr-deu`) in the image that
+runs the workers. A language missing in the image makes every OCR page read empty (no error at read time); the
+installation check (`documentTools`) warns for each configured language `tesseract --list-langs` does not name. The
+cache key carries the languages, so a language change reads a scanned PDF again.
 
 ## The contract every meta tool shares
 

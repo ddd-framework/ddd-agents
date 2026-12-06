@@ -1,21 +1,21 @@
-# Knowledge check 0.21.4
+# Knowledge check 0.21.5
 
-Version: 0.21.4
-Since: v0.21.3
+Version: 0.21.5
+Since: v0.21.4
 
 ## Changelog entries
 
-- **Added: seam `AdminAgentConnectionsTrait::isProviderOffered()`** (400 `provider_not_offered` otherwise). —
-  `ddd-module-agents-tools-specialist` references/agent-connections.md (section "Host hooks": the seam, its default,
-  `requireProviderOffered()`, which routes ask it and which do not), SKILL.md (task row of the AgentConnections
-  reference)
-- **Fixed: a reconsent without levels failed on a level stored above today's limit.** —
-  `ddd-module-agents-tools-specialist` references/agent-connections.md (the "Scopes (Google)" paragraph: lowered to
-  `findHighestAllowedLevel()`, a capability allowed only at OFF left out), SKILL.md (task row of the AgentConnections
-  reference)
-- **Changed: `Agent.Files` is chosen for a fact a named file states.** — `ddd-module-agents-tools-specialist`
-  references/agent-files-and-connected-drives.md (section "The two tool packages": the routing of `decisionCriteria`);
-  the criteria themselves live in `config/app/AI/Skills/Agent/Files.md` (188 of 200 characters)
+- **Changed: a document named as the source wins over records whose words match.** —
+  `ddd-module-agents-tools-specialist` references/agent-files-and-connected-drives.md (section "The two tool
+  packages": the 0.21.5 `decisionCriteria` of `Agent.Files` and the base-prompt rule of `Agentic.md`, section "The
+  customer's own records", with `findFiles` by the document's name); the texts themselves live in
+  `config/app/AI/Skills/Agent/Files.md` and `config/app/AI/Prompts/AI/Agent/Agentic.md`
+- **Added: `AI.documents` `ocrLanguages`** (`AgentDocumentSettings::$ocrLanguages`,
+  `AgentDocumentTextExtractionService::buildOcrArguments()`). — `ddd-module-agents-tools-specialist` SKILL.md (section
+  Drive mounts, "Documents": the key, `-l deu+eng`, dropped values, one image package per language, an absent language
+  reads empty, the installation check warns, the cache key carries the languages); `ddd-module-agents-specialist`
+  references/config-map.md (row `documents.php`: key and default), references/installation-check.md (row
+  `documentTools`: a WARNING `tesseract:<lang>` per configured language `tesseract --list-langs` does not name)
 
 ## New symbols
 
@@ -23,43 +23,44 @@ Since: v0.21.3
 |---|---|---|
 | none (no new class) | — | — |
 
-The new PHP members (`AdminAgentConnectionsTrait::isProviderOffered()`, `AdminAgentConnectionsTrait::requireProviderOffered()`)
-are named in agent-connections.md. No web export, wire field or config key changed; the error text
-`provider_not_offered` is new.
+The new PHP members (`AgentDocumentSettings::$ocrLanguages`, the protected `AgentDocumentSettings::readOcrLanguages()`,
+the public static `AgentDocumentTextExtractionService::buildOcrArguments()`) are named in the tools specialist's
+SKILL.md or the changelog. New config key `AI.documents` `ocrLanguages` (default `[]`, shipped in
+`config/app/AI/documents.php`). No web export or wire field changed.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no description change — the tools-specialist description is at
-  1018 of 1024 characters and already routes connected drives and file tools; the connections task row of its SKILL.md
-  now names the offered-providers seam `isProviderOffered()` (400 `provider_not_offered`), the reconsent's levels
-  lowered to the allowed level, and that a committed `publicBaseUrl` fits one host only.
-- References and READMEs updated in this pass: agent-connections.md ("Host hooks": `isProviderOffered()` with its
-  example, `requireProviderOffered()`, and that `connectableProviders` of the list and the Slack bot connect do not ask
-  it; "Scopes (Google)": `findHighestAllowedLevel()` named; the `publicBaseUrl` sentence reworded and reflowed);
-  agent-files-and-connected-drives.md (the `decisionCriteria` of `Agent.Files` for a fact a named file states).
-  README.md and AGENTS.md need no change (they do not describe the connection routes' seams or the package skills'
-  criteria); admin-exports / admin-views need no change (no web export or wire shape changed); the skills-and-purposes
-  references describe the `decisionCriteria` format, not one skill's text.
-- Stale knowledge removed: none found — no reference stated that every configured provider is always offered or that
-  a reconsent asks for a stored level above the limit.
+- Skills new or updated, their `description` triggers: no description change — the tools-specialist description
+  already routes `Agent.Files` tools and drive stores (`readDocuments`), the "Documents" paragraph of its SKILL.md now
+  names `ocrLanguages` and the language packages of the worker image.
+- References and READMEs updated in this pass: tools SKILL.md ("Documents" paragraph: `ocrLanguages`,
+  `buildOcrArguments()`, `tesseract-ocr-deu`, empty pages for a missing language, cache key without the languages);
+  installation-check.md (`documentTools` warns per missing language pack); agent-files-and-connected-drives.md (the
+  0.21.5 criterion and the base-prompt rule, a host `Agentic.md` copies the paragraph). config-map.md was already
+  updated with the change. README.md and AGENTS.md need no change (they list neither `AI.documents` keys nor the
+  base prompt's rules); the context specialist's what-the-model-sees.md lists the base prompt and its placeholders,
+  not its rules, so no change.
+- Stale knowledge removed: none found — no reference stated that OCR reads English only or that matching records win
+  over a named file.
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "We mount the connection routes a second time for one work context that may only connect Google — how do I refuse
-    IMAP and Microsoft there without copying the start action?" -> ddd-module-agents-tools-specialist ->
-    references/agent-connections.md ("Host hooks", `isProviderOffered()`).
-  - "We lowered `capabilityLevelCeilings`; why did renewing a lost consent fail before, and what levels does it ask
-    for now?" -> ddd-module-agents-tools-specialist -> references/agent-connections.md ("Scopes (Google)",
-    `AgentConnectionConnectsService::startOAuthReconsent()`).
-  - "The owner asks for a price 'laut Preisliste' and the agent answers from our database skill instead of reading
-    the file — which skill decides that?" -> ddd-module-agents-tools-specialist ->
-    references/agent-files-and-connected-drives.md (`Agent.Files` `decisionCriteria`).
-  - "We have dev workspaces and stages with their own hosts; may we commit `publicBaseUrl`?" ->
-    ddd-module-agents-tools-specialist -> references/agent-connections.md (committed values).
-- Findings and fixes: the SKILL.md task row named none of the changes (added); the reference did not say which routes
-  the new seam guards and which not (added), nor which limit a reconsent lowers to by name (added); no reference
-  described the new `Agent.Files` routing for a fact of a named file (added).
+  - "Scanned German PDFs from the drive come back as gibberish through `readDocument` — how do I make OCR read German?"
+    -> ddd-module-agents-tools-specialist -> SKILL.md (Drive mounts, "Documents", `ocrLanguages`) and
+    ddd-module-agents-specialist -> references/config-map.md (`documents.php`).
+  - "We set `ocrLanguages` to `['deu']` but the scans still read empty and the installation check is green — why?"
+    -> ddd-module-agents-tools-specialist -> SKILL.md ("Documents": language package in the image, cache lifetime);
+    ddd-module-agents-specialist -> references/installation-check.md (`documentTools`).
+  - "The owner asks 'laut Teilnehmerliste' and the agent answers from our participants table instead of the file —
+    which rule decides that, and what must our own `Agentic.md` keep?" -> ddd-module-agents-tools-specialist ->
+    references/agent-files-and-connected-drives.md (`Agent.Files` `decisionCriteria`, base-prompt rule).
+- Findings and fixes: the tools SKILL.md listed the `AI.documents` keys without `ocrLanguages` and said nothing about
+  language packages (added); the installation-check reference names the language-pack warning (added);
+  no reference named the new base-prompt rule or that a host's own `Agentic.md` must carry it (added).
 
 ## Open points
 
 Not doc fixes, for the maintainer:
-- Fixed before the tag: the seam is now also asked for the list's `connectableProviders`, by the connection's own
-  provider before a reconsent, and for the Slack bot connect.
+- Fixed before the tag: the cache key carries `ocrLanguages`, and `documentTools` warns for a configured language
+  without its pack (`findInstalledOcrLanguages()`, `tesseract --list-langs`).
+- `AgentDocumentSettings.php:96`: the pattern `^[a-z]{3}(_[a-z]{3,4})?$` drops a value silently (e.g. `'DEU'`, or
+  multi-part codes such as `chi_sim_vert`, `script/Latin`); a dropped value falls back to English without a sign.
+  Safe against argument injection (no leading `-`, no `+`), which is its purpose.

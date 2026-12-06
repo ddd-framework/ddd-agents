@@ -34,4 +34,17 @@ class AgentFeatureInstallationChecksTest extends UnitTestCase
             $documentToolsCheck->findInstallationFindings()->getSubjects()
         );
     }
+
+    public function testAConfiguredOcrLanguageWithoutItsPackIsAWarning(): void
+    {
+        $documentToolsCheck = new AgentDocumentToolsInstallationCheckWithoutProgramsDouble();
+        $documentToolsCheck->programsOnPath = ['pdftotext', 'pdfinfo', 'pdftoppm', 'tesseract'];
+        $documentToolsCheck->ocrLanguages = ['deu', 'eng', 'ron'];
+        $documentToolsCheck->installedOcrLanguages = ['eng', 'osd', 'deu'];
+        self::assertSame(['tesseract:ron'], $documentToolsCheck->findInstallationFindings()->getSubjects());
+
+        $documentToolsCheck->installedOcrLanguages = null;
+        self::assertSame([], $documentToolsCheck->findInstallationFindings()->getSubjects(), 'an unreadable list reports nothing');
+    }
+
 }

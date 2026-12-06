@@ -38,7 +38,7 @@ application's `.ddd-renames.json` and each package's `renames.json`.
 | `pendingRenames` | WARNING | renames of an installed package newer than the version `.ddd-renames.json` records for it and not newer than the installed version: run `vendor/bin/ddd-renames`, then `--apply` (a fresh installation: `--mark-applied`) |
 | `toolImageStore` (added check) | WARNING | the picture store's object store (`AI.toolCallImageStore.objectStore`) is on but not configured |
 | `voiceChannel` (added check) | WARNING | an application registered two or more voice channel providers of its own (only the first available one in container order is asked; the package's own provider is the fallback behind them and is not counted, so one provider of the application's own is no finding); or voice is switched on (`AI.agentVoice.enabled`) without the WebSocket library of the session worker (`ratchet/pawl`, `react/event-loop`), so the channel reads as switched off: no tool, no skill, the routes answer `403 feature_not_available` (`ddd-module-agents-voice-specialist`) |
-| `documentTools` (added check) | WARNING | the drive's document tools are bound and document reading is on, but `pdftotext`, `pdfinfo`, `pdftoppm` (page images, OCR) or `tesseract` (OCR) is not on the PATH |
+| `documentTools` (added check) | WARNING | the drive's document tools are bound and document reading is on, but `pdftotext`, `pdfinfo`, `pdftoppm` (page images, OCR) or `tesseract` (OCR) is not on the PATH. Also a WARNING (subject `tesseract:<lang>`) for each language of `AI.documents` `ocrLanguages` that `tesseract --list-langs` does not name; an unreadable list reports nothing |
 
 ### Which class runs under a command's names (`consoleCommands`)
 

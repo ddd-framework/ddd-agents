@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Installation;
 
+use DDD\Domain\AI\Entities\Documents\AgentDocumentSettings;
 use DDD\Domain\AI\Entities\Installation\AgentInstallationFinding;
 use DDD\Domain\AI\Entities\Installation\AgentInstallationFindings;
 use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\AI\Services\Documents\AgentDocumentTextExtractionService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
+use DDD\Infrastructure\Untrusted\IsolatedProcess;
 use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
 use Symfony\Component\Process\ExecutableFinder;
+use Throwable;
 
 /**
  * Installation check `documentTools`: the drive's document tools ({@see AgentFilesMCPPackage}) are bound and the
@@ -43,9 +46,7 @@ class AgentDocumentToolsInstallationCheckService extends Service implements Agen
         if (!$this->areDocumentToolsBound()) {
             return $agentInstallationFindings;
         }
-        /** @var AgentDocumentTextExtractionService $agentDocumentTextExtractionService */
-        $agentDocumentTextExtractionService = DDDService::instance()->getService(AgentDocumentTextExtractionService::class);
-        $documentSettings = $agentDocumentTextExtractionService->getSettings();
+        $documentSettings = $this->getDocumentSettings();
         if (!$documentSettings->enabled) {
             return $agentInstallationFindings;
         }
@@ -69,7 +70,57 @@ class AgentDocumentToolsInstallationCheckService extends Service implements Agen
                 );
             }
         }
+        if ($documentSettings->ocrEnabled && $documentSettings->ocrLanguages !== [] && $this->isProgramOnPath(static::OCR_PROGRAM)) {
+            $installedOcrLanguages = $this->findInstalledOcrLanguages();
+            foreach ($installedOcrLanguages === null ? [] : array_diff($documentSettings->ocrLanguages, $installedOcrLanguages) as $missingOcrLanguage) {
+                $agentInstallationFindings->addFinding(
+                    static::CHECK_NAME,
+                    AgentInstallationFinding::SEVERITY_WARNING,
+                    static::OCR_PROGRAM . ':' . $missingOcrLanguage,
+                    "ocrLanguages names '$missingOcrLanguage', but tesseract has no such language: every OCR page of a scanned PDF reads empty.",
+                    "Install the language pack (tesseract-ocr-$missingOcrLanguage) in the image of the workers, or remove it from ocrLanguages in config/app/AI/documents.php."
+                );
+            }
+        }
         return $agentInstallationFindings;
+    }
+
+    /** The document settings the check judges (overridable for a test) */
+    protected function getDocumentSettings(): AgentDocumentSettings
+    {
+        /** @var AgentDocumentTextExtractionService $agentDocumentTextExtractionService */
+        $agentDocumentTextExtractionService = DDDService::instance()->getService(AgentDocumentTextExtractionService::class);
+        return $agentDocumentTextExtractionService->getSettings();
+    }
+
+    /**
+     * The languages tesseract has installed (`tesseract --list-langs`); null when the list cannot be read, so nothing is
+     * reported then (overridable for a test)
+     *
+     * @return string[]|null
+     */
+    protected function findInstalledOcrLanguages(): ?array
+    {
+        $workingDirectory = IsolatedProcess::createWorkingDirectory('agent-ocr-languages');
+        try {
+            $listProcess = IsolatedProcess::create(static::OCR_PROGRAM, ['--list-langs'], $workingDirectory, 10);
+            $listProcess->run();
+            if (!$listProcess->isSuccessful()) {
+                return null;
+            }
+            $installedOcrLanguages = [];
+            foreach (preg_split('/\R/', $listProcess->getOutput() . "\n" . $listProcess->getErrorOutput()) ?: [] as $outputLine) {
+                $outputLine = trim($outputLine);
+                if (preg_match('/^[a-z]{3}(_[a-z_]+)?$/', $outputLine) === 1) {
+                    $installedOcrLanguages[] = $outputLine;
+                }
+            }
+            return $installedOcrLanguages;
+        } catch (Throwable) {
+            return null;
+        } finally {
+            @rmdir($workingDirectory);
+        }
     }
 
     /** Whether a skill of the effective binding binds the drive's document tools (the class or a subclass of it) */

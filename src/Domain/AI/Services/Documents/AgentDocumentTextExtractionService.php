@@ -73,7 +73,7 @@ class AgentDocumentTextExtractionService extends Service
     public function extractDocumentText(AgentDriveFileContent $agentDriveFileContent, ?AgentDocumentSettings $settings = null): AgentDocumentText
     {
         $settings ??= $this->getSettings();
-        $cacheKey = self::CACHE_KEY_PREFIX . $agentDriveFileContent->sha256 . '.' . $settings->maxExtractedPages . ($settings->ocrEnabled ? 'o' : '');
+        $cacheKey = self::CACHE_KEY_PREFIX . $agentDriveFileContent->sha256 . '.' . $settings->maxExtractedPages . ($settings->ocrEnabled ? 'o' . ($settings->ocrLanguages !== [] ? '-' . implode('+', $settings->ocrLanguages) : '') : '');
         $cache = $this->resolveCacheGroupSafely($settings->cacheGroup);
         if ($cache !== null) {
             try {
