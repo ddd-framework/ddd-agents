@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.4
 
 - **Added: seam `AdminAgentConnectionsTrait::isProviderOffered()`**: the providers a mounted controller offers — the
   list's `connectableProviders`, the OAuth start, a reconsent (by the connection's own provider), the IMAP and the
