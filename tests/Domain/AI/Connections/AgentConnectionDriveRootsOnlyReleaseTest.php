@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoot;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissions;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundaries;
@@ -147,6 +148,30 @@ class AgentConnectionDriveRootsOnlyReleaseTest extends UnitTestCase
         self::assertNull($this->connectionsService()->findActiveReleaseToAgentSpace(self::SPACE_B));
         self::assertTrue($this->connectionsService()->findActiveReleaseToAgentSpace(self::SPACE_A)?->isDriveRootsOnly(), 'the released root keeps working');
         self::assertSame(['root-a'], $this->allowedRootIdsOfMemberOfA());
+    }
+
+    public function testWhenTheWholeShareOfASpaceEndsItsReleasedRootsKeepWorkingThere(): void
+    {
+        $rootA = $this->attachRoot('root-a');
+        $this->driveReleasesService->releaseRootToAgentSpace($this->agentConnection, $rootA, self::SPACE_A, self::OWNER_ACCOUNT_ID, AgentConnectionPermission::LEVEL_DRAFT);
+        $this->connectionsService()->setVisibility($this->agentConnection, AgentConnectionsService::VISIBILITY_AGENT_SPACE, self::OWNER_ACCOUNT_ID, self::SPACE_A, [AgentConnectionPermission::CAPABILITY_MAIL]);
+        self::assertFalse($this->connectionsService()->findActiveReleaseToAgentSpace(self::SPACE_A)?->isDriveRootsOnly(), 'the whole share replaced it');
+
+        $this->connectionsService()->setVisibility($this->agentConnection, AgentConnectionsService::VISIBILITY_OWNER_ONLY, self::OWNER_ACCOUNT_ID);
+        $restoredRelease = $this->connectionsService()->findActiveReleaseToAgentSpace(self::SPACE_A);
+        self::assertTrue($restoredRelease?->isDriveRootsOnly(), 'the released root is written again for its space');
+        self::assertSame('FILES:READ', $restoredRelease->capabilityCeilings->fingerprintText(), 'a new release starts at READ');
+        self::assertSame(['root-a'], $this->allowedRootIdsOfMemberOfA());
+        self::assertSame(AgentConnectionPermission::LEVEL_OFF, $this->effectiveLevelOfMemberOfA(AgentConnectionPermission::CAPABILITY_MAIL), 'the mail of the whole share is gone');
+    }
+
+    public function testAConnectionWithoutFilesGivesNoSpaceAReleaseForItsRoots(): void
+    {
+        $this->connectionsService()->permissions = new AgentConnectionPermissions();
+        $this->addPermission(AgentConnectionPermission::CAPABILITY_FILES, AgentConnectionPermission::LEVEL_OFF);
+        $rootA = $this->attachRoot('root-a');
+        $this->driveReleasesService->releaseRootToAgentSpace($this->agentConnection, $rootA, self::SPACE_A, self::OWNER_ACCOUNT_ID);
+        self::assertNull($this->connectionsService()->findActiveReleaseToAgentSpace(self::SPACE_A), 'a release that grants nothing is not stored');
     }
 
     public function testSharingNamesItsCapabilities(): void

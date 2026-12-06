@@ -390,8 +390,13 @@ class AgentConnectionsService extends EntitiesService
         if (!in_array($requestedFilesLevel, AgentConnectionPermission::LEVELS, true) || $requestedFilesLevel === AgentConnectionPermission::LEVEL_OFF) {
             $requestedFilesLevel = AgentConnectionPermission::LEVEL_READ;
         }
+        $cappedFilesLevel = AgentConnectionPermission::lowerLevel($connectionFilesLevel, $requestedFilesLevel);
+        if ($cappedFilesLevel === AgentConnectionPermission::LEVEL_OFF) {
+            // the connection itself has no FILES: a release would grant nothing, so none stands (the roots show "not in effect yet")
+            return $this->writeDriveRootsOnlyRelease($agentConnection, $agentSpaceId, [], null, $changedByAccountId);
+        }
         $capabilityCeilings = AgentConnectionCapabilityCeilings::fromLevelsByCapability([
-            AgentConnectionPermission::CAPABILITY_FILES => AgentConnectionPermission::lowerLevel($connectionFilesLevel, $requestedFilesLevel),
+            AgentConnectionPermission::CAPABILITY_FILES => $cappedFilesLevel,
         ]);
         $scopeBoundaries = AgentConnectionScopeBoundaries::forDriveRootsOnly($driveRootItemIds);
         if ($driveRootsOnlyRelease !== null
@@ -449,7 +454,16 @@ class AgentConnectionsService extends EntitiesService
             if ($agentConnection->isAgentOwned() || $agentConnection->accountId === null) {
                 throw new AgentConnectionRefusedException('A system connection has no owning account; it is always shared with a space.');
             }
-            if ($this->revokeReleases($agentConnection, $changedByAccountId, null, true) > 0) {
+            $wholeShareAgentSpaceIds = [];
+            foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+                if (!$agentConnectionRelease->isDriveRootsOnly() && $agentConnectionRelease->agentSpaceId !== null) {
+                    $wholeShareAgentSpaceIds[(int)$agentConnectionRelease->agentSpaceId] = (int)$agentConnectionRelease->agentSpaceId;
+                }
+            }
+            $revokedCount = $this->revokeReleases($agentConnection, $changedByAccountId, null, true);
+            // the roots released to a space keep working there once the whole share ends
+            $this->restoreDriveRootsOnlyReleases($agentConnection, array_values($wholeShareAgentSpaceIds), $changedByAccountId);
+            if ($revokedCount > 0) {
                 $this->recordSettingChange($agentConnection, AgentConnectionAction::OPERATION_VISIBILITY, $changedByAccountId, 'visibility OWNER_ONLY');
             }
             return;
@@ -539,6 +553,24 @@ class AgentConnectionsService extends EntitiesService
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
         return $revokedCount;
+    }
+
+    /**
+     * Writes the releases for released drive roots again in spaces whose share of the whole connection ended
+     * ({@see AgentConnectionDriveReleasesService::syncDriveRootsOnlyRelease()})
+     *
+     * @param int[] $agentSpaceIds
+     */
+    protected function restoreDriveRootsOnlyReleases(AgentConnection $agentConnection, array $agentSpaceIds, int $changedByAccountId): void
+    {
+        if ($agentSpaceIds === []) {
+            return;
+        }
+        /** @var AgentConnectionDriveReleasesService $agentConnectionDriveReleasesService */
+        $agentConnectionDriveReleasesService = DDDService::instance()->getService(AgentConnectionDriveReleasesService::class);
+        foreach ($agentSpaceIds as $agentSpaceId) {
+            $agentConnectionDriveReleasesService->syncDriveRootsOnlyRelease($agentConnection, $agentSpaceId, $changedByAccountId);
+        }
     }
 
     /** Stores a release (new, changed or revoked), past the rights of the repository: the caller decided who may */

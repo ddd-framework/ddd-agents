@@ -40,6 +40,7 @@ class InMemoryAgentConnectionDriveReleasesService extends AgentConnectionDriveRe
     public function __construct()
     {
         $this->inMemoryConnectionsService = new DriveRootSpacesAgentConnectionsService();
+        $this->inMemoryConnectionsService->driveReleasesService = $this;
         $this->recordingActionsService = new RecordingAgentConnectionActionsService();
     }
 
