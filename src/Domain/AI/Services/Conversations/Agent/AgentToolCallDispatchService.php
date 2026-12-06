@@ -344,7 +344,16 @@ class AgentToolCallDispatchService extends Service
                 // outline another conversation may have edited, a build status) — the conversation-scoped read
                 // dedup must never answer it from an earlier result.
                 ($reusablePriorReadCall = $repeatedCallCheck->findReusablePriorRead()) !== null
+                && $reusablePriorReadCall->isRemovedForSecurity()
             ) {
+                // The earlier identical read's result was REMOVED by the tool-result screening: serving the removal
+                // notice as "the same result again" told the model the step had failed (a card tool whose card was
+                // shown got its plan item marked blocked). Not run again either — a read returns the same text, a card
+                // tool writes its card twice — the notice says the call completed and only its text was withheld.
+                $resultContent = $repeatedCallCheck->buildRepeatOfRemovedResultNotice();
+                $toolCall->markCompleted();
+                $toolCall->wasRefusedAsDuplicate = true;
+            } elseif ($reusablePriorReadCall !== null) {
                 // Turn-scoped read dedup: this exact read already ran in the CURRENT turn and no
                 // write changed the data since — skip the Argus round-trip and give the model the result it already
                 // has. The next owner message reads fresh: the data behind a read moves outside the conversation too.

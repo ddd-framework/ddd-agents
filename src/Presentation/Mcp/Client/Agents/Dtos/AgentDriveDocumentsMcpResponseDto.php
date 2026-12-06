@@ -26,6 +26,9 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
  */
 class AgentDriveDocumentsMcpResponseDto extends RestResponseDto implements LlmMarkdownRenderable, MCPToolResponsePlatformNoteProvider
 {
+    /** @var string[] The platform's guidance for the model (how to read more), beside the result: never screened */
+    protected array $guidanceLines = [];
+
     /** @var int The documents read */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public int $readCount = 0;
@@ -78,8 +81,19 @@ class AgentDriveDocumentsMcpResponseDto extends RestResponseDto implements LlmMa
         return implode("\n", $lines);
     }
 
+    public function addGuidanceLine(?string $guidanceLine): void
+    {
+        if ($guidanceLine !== null && trim($guidanceLine) !== '') {
+            $this->guidanceLines[] = $guidanceLine;
+        }
+    }
+
     public function buildPlatformNoteForModel(): ?string
     {
-        return str_contains($this->text, ToolResultUntrustedSegments::OPENING_TAG) ? ToolResultUntrustedSegments::READING_RULE : null;
+        $noteLines = $this->guidanceLines;
+        if (str_contains($this->text, ToolResultUntrustedSegments::OPENING_TAG)) {
+            $noteLines[] = ToolResultUntrustedSegments::READING_RULE;
+        }
+        return $noteLines !== [] ? implode("\n", $noteLines) : null;
     }
 }

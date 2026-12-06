@@ -126,6 +126,17 @@ to):
   with a step left. A screening that never ran (worker down, message lost) leaves the result `pending`; one that ran
   without an answer for every chunk marks it `failed`; a verdict that arrives late still lands while the row is
   `pending`, but the turn no longer re-drives for it. In every one of these cases the result stays in the context.
+- **A repeat of a removed result:** an identical read in the same turn whose earlier result was removed is not run
+  again and does not get the removal notice served as "the same result again" (the model read that as a failed step):
+  it gets `AgentRepeatedToolCallCheck::REPEAT_OF_REMOVED_RESULT_NOTICE` — the call completed, only its returned text
+  was removed, what it did (a card it wrote) happened, do not call it again. Not run again because a page read returns
+  the same text and a card tool would write its card twice.
+- **Tool-written guidance belongs in the platform note.** A line the tool writes to the model ("write one short line
+  about them", "next: readDocument …") inside the result is screened like third-party text and scored as an
+  instruction aimed at an AI: the whole result is removed. Such lines go to the platform note
+  (`MCPToolResponsePlatformNoteProvider`), which `buildTextToScreen()` never reads; the result states facts only.
+  Declaring a tool trusted is no way around it when its result carries names or text of third parties (a drive's file
+  names): the Agent.Files tools stay untrusted and keep their guidance in the platform note.
 - **Outside the breaker and the log:** the screen loads its batch directly (`ArgusAgentDecisions::loadDecisions()`),
   not through the runner: an open circuit breaker does not stop it, its transport failures bench nothing, and it writes
   no decision record and no turn event — the call row's `injectionScreening` and `injectionProbability` are its only

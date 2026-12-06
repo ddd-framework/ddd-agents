@@ -152,7 +152,11 @@ class AgentDriveDocumentToolsTest extends UnitTestCase
         self::assertSame(2, substr_count($markdown, ToolResultUntrustedSegments::OPENING_TAG), 'every document is its own untrusted passage');
         self::assertStringContainsString('Not read: reports/Scan.pdf: reports/Scan.pdf waits for its virus scan', $markdown);
         self::assertStringContainsString('Not read: reports/Missing.pdf: ', $markdown);
-        self::assertSame(ToolResultUntrustedSegments::READING_RULE, $responseDto->buildPlatformNoteForModel());
+        self::assertStringNotContainsString('readDocument with its path', $markdown, 'how to read more is guidance: the platform note');
+        self::assertSame(
+            "More of one document: readDocument with its path and the fromPage its line names.\n" . ToolResultUntrustedSegments::READING_RULE,
+            $responseDto->buildPlatformNoteForModel()
+        );
     }
 
     public function testReadDocumentsRefusesNoPathsTooManyPathsAndASwitchedOffPlatform(): void

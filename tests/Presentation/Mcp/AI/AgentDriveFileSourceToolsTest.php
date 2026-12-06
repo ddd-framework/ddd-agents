@@ -153,7 +153,8 @@ class AgentDriveFileSourceToolsTest extends IntegrationTestCase
         self::assertStringContainsString('Picture 2 = media/902 <untrusted-content source="file name written by a third party">"customer <photo>.jpg"</untrusted-content>', $text);
         self::assertStringContainsString('media/903 NOT shown: media/903 is no picture (application/pdf)', $text);
         self::assertStringContainsString('Picture 3 = drive/2 "Logo.png" · 100×100 shown', $text);
-        self::assertStringEndsWith(AgentFilesMCPPackage::VIEW_IMAGES_READING_LINE, $text);
+        self::assertStringNotContainsString(AgentFilesMCPPackage::VIEW_IMAGES_READING_LINE, $text, 'the reading line is guidance: the platform note, never the screened result');
+        self::assertSame(AgentFilesMCPPackage::VIEW_IMAGES_READING_LINE, $mcpToolResponse->getPlatformNoteForModel());
         $imageParts = array_values(array_filter($mcpToolResponse->content, static fn (array $contentPart): bool => $contentPart['type'] === 'image'));
         self::assertCount(3, $imageParts);
         self::assertSame('files', $imageParts[0]['sourceStore']);

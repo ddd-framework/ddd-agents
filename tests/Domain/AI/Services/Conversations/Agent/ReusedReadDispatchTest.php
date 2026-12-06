@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Agent;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
+use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentRepeatedToolCallCheck;
 use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentTransientMessageIds;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -58,12 +59,30 @@ class ReusedReadDispatchTest extends UnitTestCase
         self::assertStringNotContainsString('outcome', $resultText, 'the loop-control fields of a markdown result are no data');
     }
 
+    public function testTheRepeatOfAReadWhoseResultWasRemovedForSecurityIsNotServedTheRemovalAsTheSameResult(): void
+    {
+        $dispatchService = new ExecutionRecordingDispatchService();
+        $repeatRow = $this->dispatchRepeatAfterEarlierRead('Tuesday: 09:00–18:00', $dispatchService, removeEarlierResultForSecurity: true);
+
+        self::assertSame([], $dispatchService->executedToolNames, 'not run again: a read returns the same text, a card tool would write its card twice');
+        self::assertTrue($repeatRow->toolCall->wasRefusedAsDuplicate, 'platform text: never screened itself');
+        self::assertSame(AIConversationMessage::STATUS_COMPLETED, $repeatRow->toolCall->status);
+        $resultText = (string)$repeatRow->toolCall->result;
+        self::assertSame(sprintf(AgentRepeatedToolCallCheck::REPEAT_OF_REMOVED_RESULT_NOTICE, 'getOpeningHours'), $resultText);
+        self::assertStringNotContainsString('YOU ALREADY CALLED', $resultText, 'never "the same result again" for a removed result');
+        self::assertStringNotContainsString(ToolCall::RESULT_REMOVED_FOR_SECURITY, $resultText);
+        self::assertStringContainsString('COMPLETED', $resultText, 'the call worked: only its text was withheld');
+    }
+
     /** An owner row, the read completed with `$earlierResult`, then the identical read dispatched by `$dispatchService`. */
-    protected function dispatchRepeatAfterEarlierRead(string $earlierResult, ExecutionRecordingDispatchService $dispatchService): AIConversationMessage
+    protected function dispatchRepeatAfterEarlierRead(string $earlierResult, ExecutionRecordingDispatchService $dispatchService, bool $removeEarlierResultForSecurity = false): AIConversationMessage
     {
         $earlierReadRow = $this->readCallRow(1);
         $earlierReadRow->toolCall->result = $earlierResult;
         $earlierReadRow->toolCall->markCompleted();
+        if ($removeEarlierResultForSecurity) {
+            $earlierReadRow->toolCall->removeResultForSecurity(0.91);
+        }
         $repeatRow = $this->readCallRow(2);
         $conversation = $this->conversation($this->ownerRow(0), $earlierReadRow, $repeatRow);
         $dispatchService->dispatchToolCall(

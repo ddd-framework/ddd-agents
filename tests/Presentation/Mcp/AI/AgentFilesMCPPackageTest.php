@@ -17,6 +17,7 @@ use DDD\Infrastructure\Libs\Config;
 use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFileSaveRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFilesShowRequestDto;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetDelivery;
 use DDD\Domain\AI\Entities\Conversations\Widgets\DriveFilesConversationWidget;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
@@ -103,6 +104,43 @@ class AgentFilesMCPPackageTest extends UnitTestCase
         self::assertCount(1, $shownWidgets);
         self::assertInstanceOf(DriveFilesConversationWidget::class, $shownWidgets[0]);
         self::assertCount(1, $shownWidgets[0]->references);
+    }
+
+    public function testShowFilesStatesOnlyFactsInItsResultAndGivesItsGuidanceAsThePlatformNote(): void
+    {
+        $aIConversationMessagesService = $this->createMock(AIConversationMessagesService::class);
+        $aIConversationMessagesService->method('appendWidget')->willReturn(ConversationWidgetDelivery::written(new AIConversationMessage()));
+        $showRequestDto = new AgentDriveFilesShowRequestDto();
+        $showRequestDto->paths = ['drivespaces/library/Brand/Logo.svg', 'drivespaces/library/Missing.pdf'];
+
+        $showResponse = (new AgentFilesMCPPackage())->showFiles($showRequestDto, $this->agentDriveStoresService, $aIConversationMessagesService, AgentToolCallProvenance::forEvalHarness(null));
+
+        // the screened text is the result alone: the tool's own instruction to the model got a shown card removed
+        $resultMarkdown = $showResponse->toLlmMarkdown();
+        self::assertStringStartsWith(AgentFilesMCPPackage::SHOW_FILES_SHOWN_LINE, $resultMarkdown);
+        self::assertStringContainsString('drivespaces/library/Brand/Logo.svg', $resultMarkdown);
+        self::assertStringContainsString('not saved: drivespaces/library/Missing.pdf: not found', $resultMarkdown);
+        self::assertStringNotContainsString('Write one short line', $resultMarkdown);
+        self::assertStringNotContainsString('do not list', $resultMarkdown);
+        self::assertSame(AgentFilesMCPPackage::SHOW_FILES_GUIDANCE_LINE, $showResponse->buildPlatformNoteForModel());
+    }
+
+    public function testShowFilesWithoutAChatGivesTheDictationNoteAsThePlatformNote(): void
+    {
+        $aIConversationMessagesService = $this->createMock(AIConversationMessagesService::class);
+        $aIConversationMessagesService->method('appendWidget')->willReturn(ConversationWidgetDelivery::delegationChild());
+        $showRequestDto = new AgentDriveFilesShowRequestDto();
+        $showRequestDto->paths = ['drivespaces/library/Brand/Logo.svg'];
+
+        $showResponse = (new AgentFilesMCPPackage())->showFiles($showRequestDto, $this->agentDriveStoresService, $aIConversationMessagesService, AgentToolCallProvenance::forEvalHarness(null));
+
+        $resultMarkdown = $showResponse->toLlmMarkdown();
+        self::assertStringStartsWith(AgentFilesMCPPackage::SHOW_FILES_NOT_WRITTEN_LINE, $resultMarkdown);
+        self::assertStringNotContainsString('```widget', $resultMarkdown, 'the block to put into the result is guidance, not the result');
+        $platformNote = (string)$showResponse->buildPlatformNoteForModel();
+        self::assertStringContainsString('delegated sub-task', $platformNote);
+        self::assertStringContainsString('```widget', $platformNote);
+        self::assertStringNotContainsString(AgentFilesMCPPackage::SHOW_FILES_GUIDANCE_LINE, $platformNote, 'no card was shown: nothing to write "one short line" about');
     }
 
     public function testAReadOnlyMountRefusesTheCopy(): void

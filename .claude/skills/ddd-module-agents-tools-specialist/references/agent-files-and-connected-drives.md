@@ -149,6 +149,17 @@ line. A fruitless search's note carries the stop rule: search again ONCE with on
 that finds nothing either, the file is not there — say so and stop. `listFiles` gives its compute hint beside the
 result too (`AgentDriveFilesMcpResponseDto::addGuidanceLine()`, platform note).
 
+The other tools of `Agent.Files` follow the same rule (0.23.1). `showFiles` is a READ tool without a trust declaration,
+so its result is screened (it names drive files, and a file name may come from a third party): the result states only
+what happened (`AgentFilesMCPPackage::SHOW_FILES_SHOWN_LINE` or `SHOW_FILES_NOT_WRITTEN_LINE`, the shown files, the
+paths not found); "write one short line, do not list or link them again" (`SHOW_FILES_GUIDANCE_LINE`) and the dictation
+note of a card that reached no chat (`ConversationWidget::buildDictationNote()`, the widget block included) are the
+platform note. Before, the screening read that line as an instruction aimed at an AI and removed the result, and the
+model marked the plan item blocked although the card was shown. `viewImages` gives `VIEW_IMAGES_READING_LINE` as its
+platform note (the executor adds the reading rule that fits), `readDocuments` its "more of one document" line
+(`AgentDriveDocumentsMcpResponseDto::addGuidanceLine()`). `showFiles` is not declared trusted
+(`MCPToolReturnsTrustedContent`): that declaration is for content the platform vouches for, and a file name is not.
+
 ## Reading documents (readDocument, readDocuments, viewDocumentPages)
 
 `readDocument` reads one document page by page and names the next page. `readDocuments` reads SEVERAL in one call
