@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.2
 
 - **Added: an eval case keeps chosen drive mounts writable.** The case key `writableMounts` (patterns of mount names
   or space keys, `*` wildcard; `AgentEvalCase::getWritableMountNamePatterns()`) travels as
