@@ -2179,7 +2179,8 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
-     * The owner-report rows of the conversation's CURRENT run: OWNER_REPORT text rows above the newest turn initiator,
+     * The owner-report rows of the conversation's CURRENT run: text rows marked with one of
+     * {@see AIConversationMessage::OWNER_REPORT_CONTENT_SIGNAL_SOURCES} above the newest turn initiator,
      * newest first, at most `$limit`, returned in chronological order (a historical-record read).
      * The report check of an owed run reads these instead of the whole history; the content and run-stamp rules stay
      * on {@see AIConversationMessages::getNewestOwnerReportWithContentForRun()}.
@@ -2196,11 +2197,11 @@ class AIConversationMessagesService extends EntitiesService
         $queryBuilder = $entitySetRepoClassInstance::createQueryBuilder();
         $queryBuilder
             ->andWhere("$baseModelAlias.aiConversationId = :aiConversationId")
-            ->andWhere("$baseModelAlias.signalSource = :ownerReport")
+            ->andWhere("$baseModelAlias.signalSource IN (:ownerReportSignalSources)")
             ->andWhere("$baseModelAlias.messageType = :textType")
             ->andWhere("$baseModelAlias.indexInConversation > :newestInitiatorIndex")
             ->setParameter('aiConversationId', (int)$conversation->id)
-            ->setParameter('ownerReport', AIConversationMessage::SIGNAL_SOURCE_OWNER_REPORT)
+            ->setParameter('ownerReportSignalSources', AIConversationMessage::OWNER_REPORT_CONTENT_SIGNAL_SOURCES)
             ->setParameter('textType', AIConversationMessage::MESSAGE_TEXT)
             ->setParameter('newestInitiatorIndex', $this->findNewestTurnInitiatorIndex($conversation) ?? -1)
             ->orderBy("$baseModelAlias.indexInConversation", 'DESC')

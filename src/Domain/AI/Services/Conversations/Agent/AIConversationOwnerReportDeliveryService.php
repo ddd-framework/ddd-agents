@@ -96,14 +96,16 @@ class AIConversationOwnerReportDeliveryService extends Service
         bool $emitRealtimeSignal
     ): AIConversationMessage {
         $this->stampReportOwed($conversation);
+        $agentRunReport = $agentRunTerminalReport->composeRunReport($conversation);
         $reportMessage = $this->messagesService()->appendNewMessage(
             $conversation,
             $transientMessageIds,
             AIConversationMessage::MESSAGE_TEXT,
-            $agentRunTerminalReport->composeChatMessageText($conversation),
+            $agentRunReport?->toChatMessageText() ?? $agentRunTerminalReport->composeReplyWithoutTaskPlan($conversation),
             role: AIConversationMessage::ROLE_ASSISTANT,
             authorType: AIConversationMessage::AUTHOR_ASSISTANT,
-            signalSource: AIConversationMessage::SIGNAL_SOURCE_OWNER_REPORT
+            // the closing message hands the turn to the owner (no "continue after pause"), the pause report does not
+            signalSource: $agentRunTerminalReport->composeChatMessageSignalSource($agentRunReport)
         );
         $this->messagesService()->persistMessageUnderRun($agentRun, $reportMessage, $consoleStream, $emitRealtimeSignal);
         $this->stampReportDelivered($conversation);
@@ -269,7 +271,8 @@ class AIConversationOwnerReportDeliveryService extends Service
                 break;
             }
         }
-        $reportText = AgentRunReport::composeFromConversation($conversation, $stopReason)->toChatMessageText();
+        $agentRunReport = AgentRunReport::composeFromConversation($conversation, $stopReason);
+        $reportText = $agentRunReport->toChatMessageText();
         $transientMessageIds = AgentTransientMessageIds::startingAt($conversation->messages->getHighestMessageId());
         $reportMessage = $this->messagesService()->appendNewMessage(
             $conversation,
@@ -278,8 +281,9 @@ class AIConversationOwnerReportDeliveryService extends Service
             $reportText,
             role: AIConversationMessage::ROLE_ASSISTANT,
             authorType: AIConversationMessage::AUTHOR_ASSISTANT,
-            // the OWNER-REPORT marker — FE delivery chip, email body derivation, append-idempotency.
-            signalSource: AIConversationMessage::SIGNAL_SOURCE_OWNER_REPORT
+            // the OWNER-REPORT marker — FE delivery chip, email body derivation, append-idempotency. The late
+            // report's stop reasons are failures, so this is the pause report's source; read from the report anyway.
+            signalSource: $agentRunReport->getChatMessageSignalSource()
         );
         // Last look before the append lands: composing above may have outlasted the send tool's stale-claim
         // threshold, in which case a live run took the claim back and delivered its own report meanwhile — a fresh

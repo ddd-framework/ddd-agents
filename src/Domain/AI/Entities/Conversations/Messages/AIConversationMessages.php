@@ -1730,8 +1730,8 @@ class AIConversationMessages extends EntitySet
     }
 
     /**
-     * The NEWEST OWNER-REPORT message: the assistant TEXT message marked
-     * {@see AIConversationMessage::SIGNAL_SOURCE_OWNER_REPORT} — the visible report body the customer sees in
+     * The NEWEST OWNER-REPORT message: the assistant TEXT message marked with one of
+     * {@see AIConversationMessage::OWNER_REPORT_CONTENT_SIGNAL_SOURCES} — the visible report body the customer sees in
      * chat and receives by mail. Null when no report was materialized (the email composer then falls back to
      * the final assistant text). Pure fold over the loaded set.
      */
@@ -1739,7 +1739,7 @@ class AIConversationMessages extends EntitySet
     {
         foreach (array_reverse($this->getElements()) as $message) {
             if (($message->messageType ?? null) === AIConversationMessage::MESSAGE_TEXT
-                && ($message->signalSource ?? null) === AIConversationMessage::SIGNAL_SOURCE_OWNER_REPORT
+                && in_array($message->signalSource ?? null, AIConversationMessage::OWNER_REPORT_CONTENT_SIGNAL_SOURCES, true)
             ) {
                 return $message;
             }
@@ -1748,7 +1748,7 @@ class AIConversationMessages extends EntitySet
     }
 
     /**
-     * The newest owner report that exists AS CONTENT for the CURRENT run: an OWNER_REPORT text message with a
+     * The newest owner report that exists AS CONTENT for the CURRENT run: an OWNER_REPORT (or OWNER_REPORT_WITH_QUESTION) text message with a
      * non-empty body that lies inside the run on BOTH boundaries the conversation offers —
      *  - after the newest initiator (user) message: the boundary of every user-started run, in every conversation;
      *  - created at or after `$runObligationStampedAt` (`AIConversation::$reportOwedAt`, re-armed per run on an
@@ -1767,7 +1767,7 @@ class AIConversationMessages extends EntitySet
         $newestInitiatorIndex = $this->getNewestInitiatorMessageIndex() ?? -1;
         foreach (array_reverse($this->getElements()) as $message) {
             if (($message->messageType ?? null) !== AIConversationMessage::MESSAGE_TEXT
-                || ($message->signalSource ?? null) !== AIConversationMessage::SIGNAL_SOURCE_OWNER_REPORT
+                || !in_array($message->signalSource ?? null, AIConversationMessage::OWNER_REPORT_CONTENT_SIGNAL_SOURCES, true)
                 || trim((string)($message->message ?? '')) === ''
                 || ($message->indexInConversation ?? -1) <= $newestInitiatorIndex
             ) {

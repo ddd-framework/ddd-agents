@@ -82,12 +82,23 @@ text of the strand the last end opened.
 An abnormal stop delivers a report built **without a model call** (a model call at a budget stop would fail again):
 `AgentRunTerminalReport` (`forLoopStopWithSavedWrites()`, `forOwnerFacingStopSentence()`, `forStallGiveUp()`) and
 `AgentRunReport::composeFromConversation()`: the stop reason (`AgentRunReport` `STOP_REASON_*`), the done, open and
-blocked items of the task plan, "will be retried" where it applies, and "reply continue". A plan that owes no item
-any more (all done, the rest blocked or not applicable, or open only on the owner's answer to its widget:
-`AgentRunReport::endsWithoutOwedWork()`) gets the closing message instead (`toClosingMessageText()`), whatever the stop
-reason (budget, provider error, monthly AI budget, a run that ended unexpectedly): no stop reason, no "continue", what
-was saved, the done count, the blocked and not-applicable items. It is delivered like the pause report (signal source
-`OWNER_REPORT`). The lines are translation keys; the words for the billed entity come from
+blocked items of the task plan, "will be retried" where it applies, and "reply continue". The closing message
+(`toClosingMessageText()`) replaces it only when `AgentRunReport::deliversClosingMessage()` holds: the plan owes no item
+any more (`endsWithoutOwedWork()`: all done, the rest blocked or not applicable, or open only on the owner's answer to
+its widget), the plan was written in the current turn (`$taskPlanWasUpdatedInCurrentTurn`, from
+`TaskPlan::wasUpdatedInTurn()` under the newest turn initiator: a finished plan of an earlier request stays the active
+plan where it is not retired, and says nothing about this one) and the run stopped on a safety brake
+(`stoppedOnSafetyBrake()`, `AgentRunReport::SAFETY_BRAKE_STOP_REASONS`: the step and the cost budget). An error or
+failure stop (provider error, monthly AI budget, a run that ended unexpectedly, the stall or repeat give-up) keeps the
+report with its reason. The closing message has no stop reason and no "continue"; its first line is "I am waiting for
+your answer above." (an item open only on the owner's widget answer, counted as not done), "Nothing of the plan could
+be done." (no item done: all blocked or not applicable; the "Done: 0 of N" line is left out), "The task is done as far
+as I could take it." (a blocked item) or "The task is done."; then what was saved, the done count and the blocked and
+not-applicable items. Its row carries `OWNER_REPORT_WITH_QUESTION` (`getChatMessageSignalSource()`, as the budget
+closing step's text when the plan is done): the owner's next row is a real reply, not a "continue after pause". The
+pause report keeps `OWNER_REPORT`. Both count as the run's report content
+(`AIConversationMessage::OWNER_REPORT_CONTENT_SIGNAL_SOURCES`: the late delivery never appends a second report beside
+it, the e-mail body reads it). The lines are translation keys; the words for the billed entity come from
 `agentApplicationWording.php`.
 
 **Translation.** Every text the module writes for the owner outside the model's answer (the template report, the stop

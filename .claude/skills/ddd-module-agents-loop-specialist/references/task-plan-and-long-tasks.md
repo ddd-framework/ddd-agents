@@ -224,11 +224,16 @@ the same turn. Sync paths run the remainder inline. One step before the budget, 
 budget closing step); its text becomes the owner's message with a pause footer when work remains
 (`AIConversation::closingTextNeedsPauseFooter()`). A stop without a closing text delivers the template report
 (`AgentRunReport::toChatMessageText()`): "I paused here", the progress and "reply continue" while the plan owes items or
-there is no plan; when the plan owes nothing (`AgentRunReport::endsWithoutOwedWork()`: every item done, or the rest
-blocked, not applicable or open only on the owner's answer to its widget) it is the closing message
-(`toClosingMessageText()`): "The task is done" (or, with a blocked item, "done as far as I could take it"), the done
-count and every blocked item with its reason, no stop reason and no "continue". The same holds for every other
-template report (provider error, monthly AI budget, a run that ended unexpectedly).
+there is no plan. It is the closing message (`toClosingMessageText()`) only when
+`AgentRunReport::deliversClosingMessage()` holds: the plan owes nothing (`endsWithoutOwedWork()`: every item done, or
+the rest blocked, not applicable or open only on the owner's answer to its widget), it was written in the CURRENT turn
+(`TaskPlan::wasUpdatedInTurn()`: a finished plan of an earlier request that was never retired does not count), and the
+stop is a safety brake (`SAFETY_BRAKE_STOP_REASONS`: the step or the cost budget). The closing message says "The task
+is done.", "done as far as I could take it" (a blocked item), "Nothing of the plan could be done." (no item done, no
+"Done: 0 of N") or "I am waiting for your answer above." (an item waits for the owner's widget answer), the done count
+and every blocked item with its reason, no stop reason and no "continue"; its row carries
+`OWNER_REPORT_WITH_QUESTION`, so the owner's next row is no "continue after pause". An error or failure stop (provider
+error, monthly AI budget, a run that ended unexpectedly, a stall or repeat give-up) keeps the report with its reason.
 
 ## 9. The checked stop and the brakes
 

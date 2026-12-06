@@ -596,6 +596,18 @@ class AIConversationMessage extends Entity
     public const string SIGNAL_SOURCE_OWNER_REPORT = 'OWNER_REPORT';
 
     /**
+     * @var string[] The markers of a delivered report as CONTENT: the pause report ({@see SIGNAL_SOURCE_OWNER_REPORT})
+     *      and a report that hands the turn to the owner ({@see SIGNAL_SOURCE_OWNER_REPORT_WITH_QUESTION}: the budget
+     *      closing step's text, the template closing message of a plan that owes nothing). The report checks (the
+     *      append idempotency of the late delivery, the e-mail body, "was the report delivered?") read both; only the
+     *      "continue after pause" note reads {@see SIGNAL_SOURCE_OWNER_REPORT} alone.
+     */
+    public const array OWNER_REPORT_CONTENT_SIGNAL_SOURCES = [
+        self::SIGNAL_SOURCE_OWNER_REPORT,
+        self::SIGNAL_SOURCE_OWNER_REPORT_WITH_QUESTION,
+    ];
+
+    /**
      * @var string Marks an ASSISTANT TEXT message as the final row of a turn the owner stopped while it ran: the text
      * the platform writes in the agent's name ({@see \DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService::stopLiveTurn()}).
      * Consumers: the worker that lost its claim to the stop (it ends without a release and without an error), a

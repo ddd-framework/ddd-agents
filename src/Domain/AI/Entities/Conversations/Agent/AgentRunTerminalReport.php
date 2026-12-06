@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Agent;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Services\Conversations\AgentOwnerFacingTextTranslationService;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Services\DDDService;
@@ -63,26 +64,49 @@ class AgentRunTerminalReport extends ValueObject
         return $agentRunTerminalReport;
     }
 
-    /** The chat text delivered as the OWNER_REPORT message, composed from the conversation's current state. */
+    /** The chat text delivered as the report message, composed from the conversation's current state. */
     public function composeChatMessageText(AIConversation $conversation): string
     {
+        return $this->composeRunReport($conversation)?->toChatMessageText()
+            ?? $this->composeReplyWithoutTaskPlan($conversation);
+    }
+
+    /**
+     * The signal source of the report message: the run report's ({@see AgentRunReport::getChatMessageSignalSource()},
+     * the closing message hands the turn to the owner), the pause report's for the plain reply without a plan.
+     */
+    public function composeChatMessageSignalSource(?AgentRunReport $agentRunReport): string
+    {
+        return $agentRunReport?->getChatMessageSignalSource() ?? AIConversationMessage::SIGNAL_SOURCE_OWNER_REPORT;
+    }
+
+    /**
+     * The run report of this terminal, composed from the conversation's current state; null when the plain reply
+     * ({@see $replyKeyWithoutTaskPlan}) goes out instead because the conversation has no task plan.
+     */
+    public function composeRunReport(AIConversation $conversation): ?AgentRunReport
+    {
         if ($this->replyKeyWithoutTaskPlan !== null) {
-            $hasTaskPlan = $conversation->getTaskPlan() !== null;
-            $userLanguageCode = $conversation->resolveUserLanguageCode();
-            return $hasTaskPlan
-                ? AgentRunReport::composeFromConversation($conversation, $this->stopReason)->toChatMessageText()
-                : $this->translateForOwner($this->replyKeyWithoutTaskPlan, $userLanguageCode);
+            return $conversation->getTaskPlan() !== null
+                ? AgentRunReport::composeFromConversation($conversation, $this->stopReason)
+                : null;
         }
         if ($this->stopReasonIsTranslatedForTheOwner) {
             return AgentRunReport::composeFromConversation(
                 $conversation,
                 $this->translateForOwner($this->stopReason, $conversation->resolveUserLanguageCode())
-            )->toChatMessageText();
+            );
         }
         $cutTurnRecord = $this->listsWritesSavedInTheCutTurn
             ? AgentPausedTurnRecord::composeFromTurnRows($conversation->messages->buildCurrentTurn()->getRows(), $conversation->getTaskPlan())
             : null;
-        return AgentRunReport::composeFromConversation($conversation, $this->stopReason, $cutTurnRecord)->toChatMessageText();
+        return AgentRunReport::composeFromConversation($conversation, $this->stopReason, $cutTurnRecord);
+    }
+
+    /** The plain reply of a terminal without a run report ({@see composeRunReport()} null), in the owner's language. */
+    public function composeReplyWithoutTaskPlan(AIConversation $conversation): string
+    {
+        return $this->translateForOwner((string)$this->replyKeyWithoutTaskPlan, $conversation->resolveUserLanguageCode());
     }
 
     /** One owner-facing text in the owner's language ({@see AgentOwnerFacingTextTranslationService}); never throws. */

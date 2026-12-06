@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Agent;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolAttributeCatalog;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolOverlays;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolOwnerFacingSubject;
@@ -47,6 +48,17 @@ class AgentRunReport extends ValueObject
     /** Owner-facing sentences the inline terminals translate before the report names them ({@see AgentRunTerminalReport}). */
     public const string STOP_REASON_MONTHLY_AI_BUDGET_USED_UP = 'the monthly AI budget of your plan is used up — it resets at the start of next month.';
     public const string STOP_REASON_AI_SERVICE_ERROR = 'a technical problem stopped me (the AI service returned an error).';
+
+    /**
+     * @var string[] The stop reasons of a safety brake (the step and the cost budget): the run stopped although nothing
+     *      went wrong. Only these may end on the closing message ({@see deliversClosingMessage()}); an error or failure
+     *      stop (a provider error, the monthly AI budget, a run that ended unexpectedly, a stall or repeat give-up)
+     *      keeps the report that names its reason.
+     */
+    public const array SAFETY_BRAKE_STOP_REASONS = [
+        self::STOP_REASON_STEP_BUDGET_USED_UP,
+        self::STOP_REASON_COST_BUDGET_USED_UP,
+    ];
 
     /** @var int Open items shown by TITLE in the report — beyond this only a "… and N more" count (a 25-item plan rendered as an unreadable wall). */
     public const int MAX_OPEN_ITEMS_IN_REPORT = 3;
@@ -96,6 +108,19 @@ class AgentRunReport extends ValueObject
      */
     public bool $hasOwedOpenItems = false;
 
+    /**
+     * @var bool Whether the plan was written in the CURRENT turn ({@see TaskPlan::wasUpdatedInTurn()} under the newest
+     *      turn initiator). A finished plan of an EARLIER request stays the active plan where it is not retired; a stop
+     *      on the owner's next request is no closing of that plan.
+     */
+    public bool $taskPlanWasUpdatedInCurrentTurn = false;
+
+    /**
+     * @var int Open leaves that wait only for the owner's answer to their widget ({@see TaskPlanItem::isAwaitingOwnerOffer()}):
+     *      not owed by the agent, not done either — the closing message says it waits for the owner's answer.
+     */
+    public int $awaitingOwnerAnswerItemCount = 0;
+
     /** @var string|null The last persisted summary OUTCOME — enrichment only, never freshly generated. */
     public ?string $summaryOutcome = null;
 
@@ -131,6 +156,9 @@ class AgentRunReport extends ValueObject
         if ($taskPlan?->items !== null) {
             $agentRunReport->hasTaskPlan = true;
             $agentRunReport->hasOwedOpenItems = $taskPlan->items->hasOwedOpenItems();
+            $currentTurnInitiatorMessageIndex = isset($conversation->messages) ? $conversation->messages->getNewestInitiatorMessageIndex() : null;
+            $agentRunReport->taskPlanWasUpdatedInCurrentTurn = $currentTurnInitiatorMessageIndex !== null
+                && $taskPlan->wasUpdatedInTurn($currentTurnInitiatorMessageIndex);
             $agentRunReport->collectItemPaths($taskPlan->items);
         }
         return $agentRunReport;
@@ -178,6 +206,9 @@ class AgentRunReport extends ValueObject
                 // an open container is named by its open descendants, which name the remainder precisely
                 if ($taskPlanItemAddress->isLeaf) {
                     $this->openItemPaths[] = $itemPath;
+                    if ($taskPlanItem->isAwaitingOwnerOffer()) {
+                        $this->awaitingOwnerAnswerItemCount++;
+                    }
                     if ($taskPlanItem->ownerFacingTitle !== null) {
                         $this->openItemOwnerFacingTitles[] = $taskPlanItem->ownerFacingTitle;
                     }
@@ -237,7 +268,7 @@ class AgentRunReport extends ValueObject
      */
     public function toChatMessageText(): string
     {
-        if ($this->endsWithoutOwedWork()) {
+        if ($this->deliversClosingMessage()) {
             return $this->toClosingMessageText();
         }
         $reportLines = [
@@ -306,34 +337,71 @@ class AgentRunReport extends ValueObject
     }
 
     /**
-     * Whether the run stopped after its work: a task plan without owed open items (every item done, or the rest
-     * blocked or not applicable). Without a plan whether work remains is unknown, so the pause report stays.
+     * Whether the task plan owes nothing: a plan without owed open items (every item done, or the rest blocked or not
+     * applicable, or open only on the owner's answer to its widget). Without a plan whether work remains is unknown.
+     * A plan fact only — whether the report becomes the closing message is {@see deliversClosingMessage()}.
      */
     public function endsWithoutOwedWork(): bool
     {
         return $this->hasTaskPlan && !$this->hasOwedOpenItems;
     }
 
+    /** Whether the stop reason is a safety brake ({@see SAFETY_BRAKE_STOP_REASONS}), not an error or a failure. */
+    public function stoppedOnSafetyBrake(): bool
+    {
+        return in_array($this->stopReason, self::SAFETY_BRAKE_STOP_REASONS, true);
+    }
+
     /**
-     * The terminal message of a run that stopped (step budget, cost budget, …) after its plan had no owed item left:
-     * no "I paused here", no stop reason and no "reply continue" — there is nothing to continue. It names what was
-     * saved, the done count and every blocked item with its reason and call to action, which is what the owner
-     * acts on.
+     * Whether {@see toChatMessageText()} is the closing message instead of the pause report: the plan owes nothing
+     * ({@see endsWithoutOwedWork()}), it was written in the current turn (a finished plan of an earlier request says
+     * nothing about this one) and the run stopped on a safety brake. An error or failure stop keeps its reason.
+     */
+    public function deliversClosingMessage(): bool
+    {
+        return $this->endsWithoutOwedWork() && $this->taskPlanWasUpdatedInCurrentTurn && $this->stoppedOnSafetyBrake();
+    }
+
+    /**
+     * The signal source the report's chat row carries: the closing message hands the turn to the owner
+     * ({@see AIConversationMessage::SIGNAL_SOURCE_OWNER_REPORT_WITH_QUESTION}: the owner's next row is a real reply,
+     * no "continue after pause" note), the pause report is {@see AIConversationMessage::SIGNAL_SOURCE_OWNER_REPORT}
+     * (the owner's next row continues the paused work). The same split as the budget closing step.
+     */
+    public function getChatMessageSignalSource(): string
+    {
+        return $this->deliversClosingMessage()
+            ? AIConversationMessage::SIGNAL_SOURCE_OWNER_REPORT_WITH_QUESTION
+            : AIConversationMessage::SIGNAL_SOURCE_OWNER_REPORT;
+    }
+
+    /**
+     * The terminal message of a run a safety brake stopped after its plan had no owed item left: no "I paused here",
+     * no stop reason and no "reply continue" — there is nothing to continue. Its first line: waiting for the owner's
+     * answer (an item open only on the owner's answer to its widget), "Nothing of the plan could be done." (no item
+     * done: all blocked or not applicable), "done as far as I could take it" (a blocked item) or "The task is done.".
+     * Then what was saved, the done count (left out at 0 done) and every blocked and not-applicable item with its
+     * reason, which is what the owner acts on.
      */
     public function toClosingMessageText(): string
     {
-        $reportLines = [
-            $this->blockedItemLines === []
-                ? $this->translate('The task is done.')
-                : $this->translate('The task is done as far as I could take it.'),
-        ];
+        $doneCount = count($this->doneItemPaths);
+        if ($this->awaitingOwnerAnswerItemCount > 0) {
+            $closingLine = $this->translate('I am waiting for your answer above.');
+        } elseif ($doneCount === 0) {
+            $closingLine = $this->translate('Nothing of the plan could be done.');
+        } elseif ($this->blockedItemLines !== []) {
+            $closingLine = $this->translate('The task is done as far as I could take it.');
+        } else {
+            $closingLine = $this->translate('The task is done.');
+        }
+        $reportLines = [$closingLine];
         if ($this->savedTitles !== []) {
             $reportLines[] = '';
             $reportLines[] = $this->translate('Saved in this stretch:') . ' ' . implode(', ', array_map(fn (string $savedTitle): string => $this->translate($savedTitle), $this->savedTitles)) . '.';
         }
-        $doneCount = count($this->doneItemPaths);
         $totalCount = $doneCount + count($this->openItemPaths) + count($this->blockedItemLines) + count($this->notApplicableItemLines);
-        if ($totalCount > 0) {
+        if ($doneCount > 0) {
             $reportLines[] = '';
             $reportLines[] = $this->translatePlural(
                 'Done: %done% of %total% step.',
