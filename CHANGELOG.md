@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.23.0
 
 - **Added: whole folders attached to a message.** `AttachedFile.isFolder` (optional, `./widgets`): a folder reference
   (`drive/<folderId>`) the owner attached; `readAttachedFiles` keeps it and never marks a folder as a picture, the chip
