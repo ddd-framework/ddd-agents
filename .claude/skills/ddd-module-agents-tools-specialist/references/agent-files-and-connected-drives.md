@@ -194,8 +194,9 @@ call's arguments (`AgentToolCallProvenance::$toolArguments`) are the orders of e
 other targets of the call run outside it: a stored step (the owner's click) copies only those, never the other targets
 again; a gated target runs with only its own order for the same reason. The answer carries one
 `AgentDriveCopyTargetResult` per target in `AgentDriveFilesMcpResponseDto::$targets` (an `AgentDriveCopyTargetResults`; `COPIED`, `NOTHING_COPIED`,
-`REFUSED`, `WAITING_FOR_OWNER`, `FAILED` — an internal error of one target is reported through the issues log and never
-stops the others), the summary line in `note`. Nothing ran in the call (every target with entries waits for the yes):
+`REFUSED`, `WAITING_FOR_OWNER`, `FAILED` — an internal error of one target while copying is reported through the issues
+log and never stops the others; an internal error while planning or in the save precheck still fails the whole call,
+before anything is copied), the summary line in `note`. Nothing ran in the call (every target with entries waits for the yes):
 the gate refusal of the single form, its text followed by the other targets' outcome. Something ran: a normal answer
 whose note says which targets wait — for a stored step "NOT DONE YET … do NOT call copyFiles again for these targets"
 (`AgentFilesMCPPackage::buildWaitingTargetsText()`), else the call to make once the owner said yes, with exactly the

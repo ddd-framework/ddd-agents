@@ -10,18 +10,22 @@
   `COPY_FILES_SEVERAL_TARGETS_LINE_MESSAGE`, `COPY_FILES_SEVERAL_TARGETS_CONSEQUENCE_LINE_MESSAGE` in
   `i18n/server-messages.json`; one such target reads as before); targets without a yes are copied right away. The
   answer carries one result per target (`AgentDriveFilesMcpResponseDto::$targets`, `AgentDriveCopyTargetResult`); a
-  refused or failing target never stops the others. A stored step carries only the targets under it, so the owner's
+  target refused while planning or failing while copying never stops the others. A stored step carries only the targets under it, so the owner's
   click never copies the other targets again. Host steps: a host that translates the package's server messages
   translates the two new keys; the consent widget keeps its payload (no change for a host renderer).
 - **Fixed (evaluation, judged flavor):** `expect.stateAfterRun` runs whole in the judged flavor too (before only its
   cleanup ran): a missed field fails the judged row whatever the judge said (`AgentEvalCaseRow::buildForJudgedRun()`
-  takes the failures of the check).
+  takes the failures of the check). Host step: a judged case or suite whose `stateAfterRun` was not met passed before
+  on the judge's PASS and fails now; run the judged suites once and fix the case or the agent.
 - **Fixed (evaluation, judged flavor):** a case whose `followUpPrompts` click a shown step leaves its steps to the
   script: the simulated owner never answers or clicks one (its transcript shows such a step without buttons, a click it
   writes is not sent), and a scripted click waits until a step waits for it (the driver answers the turns before). A
-  scripted click no step was ever shown for fails the case. Host step: a host with its own
+  scripted click no step was ever shown for fails the case. Host steps: a host with its own
   `config/app/AI/Prompts/AI/Agent/Evaluation/Driver.md` copies the new rule "A STEP THE TEST SCRIPT CLICKS" from the
-  package's file.
+  package's file. A judged case with a scripted click no longer sends it in its slot: until a step waits, the driver
+  answers (more turns, other transcripts and costs; a case that failed because its click came too early may pass now),
+  and the driver's own clicks are dropped in such a case — a case that relied on the driver clicking a second step
+  scripts that click too.
 
 ## 0.22.2
 
