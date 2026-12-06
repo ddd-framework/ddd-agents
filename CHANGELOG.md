@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.3
 
 - **Added: `copyFiles` with several targets under one consent step.** The optional argument `copies`
   (`[{paths, to}, …]`, `AgentDriveCopyOrders`) replaces `paths` + `to` for a copy into several folders; the single form
