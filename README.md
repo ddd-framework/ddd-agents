@@ -98,7 +98,9 @@ section 5.
 - **Per tool, by name** (`config/app/AI/toolOverlays.php`): `accountRights` (replaces the attributes, `[]` = none),
   `description`, `summary`, `parameters` (a parameter set to `false` leaves the schema and its sent value is ignored —
   for the space argument the conversation's space applies), `examples` (replaces the `@example` lines the model
-  sees), `ownerFacingSubject`.
+  sees), `ownerFacingSubject`. A connection tool above the application-wide `AI.agentConnections`
+  `capabilityLevelCeilings` needs no overlay: it is not offered and not listed as restricted
+  (`#[AgentConnectionToolOperation]`; the tools skill, reference "agent-connections").
 - **Agent.UI** (`config/app/AI/agentUI.php`, `config/app/AI/agentRealtimeChannel.php`): no tables; requests travel
   through the realtime port (`AgentRealtimeChannelService`: a mailbox in the shared cache read with the run state, a
   host transport optional); `openScreen` at most once per user turn by default (`maxOpenScreenPerUserTurn`), the window

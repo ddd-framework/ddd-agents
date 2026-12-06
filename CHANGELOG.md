@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Host steps.** Nothing breaks for a host without `capabilityLevelCeilings`, an override of `resolveDrivePath()` or
+  a connection package of its own; otherwise:
+  - a subclass that overrides `AgentDriveStoresService::resolveDrivePath()` adds the third parameter
+    `?AgentToolCallProvenance $callProvenance = null` (PHP refuses the narrower signature) and passes it on;
+  - an application's own connection package (a subclass of `AgentConnectionsBaseMCPPackage`) declares each tool with
+    `#[AgentConnectionToolOperation(...)]`; a tool without the declaration stays offered under every ceiling and is
+    refused only at run time, as before;
+  - a host lint that reads the raw skill files reads `AISkillsService::getAISkillByName()` instead (the rendered
+    text, `ifToolOffered` passages decided);
+  - a tool overlay that hid connection tools above the ceiling by requiring a right nobody holds can be removed.
+- **Modules.** ddd-agent-sandbox needs its conflict patch for this release (its `conflict` excludes
+  `mgamadeus/ddd-agents >=0.22.0`); update both together.
 - **Added: named mounts — a space the call names but did not mount.** `AgentDriveStoresService::resolveDrivePath()`
   takes the call (`?AgentToolCallProvenance $callProvenance = null`, third parameter) and, before it refuses
   `drivespaces/<name>/…` with "names no mounted space", asks the stores through the new optional port

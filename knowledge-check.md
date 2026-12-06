@@ -1,104 +1,115 @@
-# Knowledge check 0.21.6
+# Knowledge check 0.22.0
 
-Version: 0.21.6
-Since: v0.21.5
+Version: 0.22.0
+Since: v0.21.6
 
 ## Changelog entries
 
-- **Fixed: `findFiles` keeps its guidance beside the screened result; a flagged result's text is logged at DEBUG.** —
-  `ddd-module-agents-tools-specialist` references/agent-files-and-connected-drives.md (section "findFiles": what the
-  guidance lines hold since 0.21.6, next steps, compute hints of hits and of an expanded folder, why the screening still
-  covers the names they repeat, `listFiles` gives its compute hint to the platform note as well), references/results-and-their-size.md
-  (platform note: `findFiles` as the example); `ddd-module-agents-decisions-and-guards-specialist`
-  references/injection-defence.md (the verdict: `[AgentToolResultScreening] flagged text`,
-  `FLAGGED_TEXT_TRACE_CHARACTERS`, logged in every mode through the application's logger, third-party text in the logs)
-- **Added (web): entry `@mgamadeus/ddd-agents/connections/pure`.** — web/README.md (install paragraph, entry list,
-  `serverLoadableSubpaths`, section "The connections without the screens" with a `fetch` example);
-  `ddd-module-agents-specialist` references/admin-views.md (the entry, `buildAgentConnectionsRequests()`,
-  `AgentConnectionsRequest`, the import-graph spec), references/admin-exports.md (section Connections)
-- **Added (web): `./widgets` exports `parseDriveDateTimeMs`.** — web/README.md (the pure helpers of the drive file
-  cards)
-- **Added (web): `FilePreviewSource.readPictureUrl` receives `context: FilePreviewReadContext`.** — web/README.md
-  (section "Pictures of files by reference": `registerFilePreviewSource` example, `agentSpaceKey`,
-  `useFilePictureUrl` with `FilePictureUrlOptions`, `useFilePreviewAgentSpaceKey`, a source that needs the space
-  rejects without it); `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md (row
-  `ImageGallery`)
-- **Added: `app:agent:connections:seed-fake --status=EXPIRED|PAUSED|ERROR`.** — `ddd-module-agents-specialist`
-  SKILL.md (commands table); `ddd-module-agents-observability-specialist` references/console-commands.md (options,
-  default `CONNECTED`, set last, exit 1 on an invalid status)
-- **Added: `AgentDriveMounts::$omissionNotes` / `addOmissionNote()`.** — `ddd-module-agents-tools-specialist`
-  SKILL.md (Drive mounts: a place a store does not mount goes into `addOmissionNote()`),
-  references/agent-files-and-connected-drives.md (port row `AgentDriveStore`, paragraph "Places a store does not mount
-  for the call": kept by `findMountsOfCall()`, given to the model in the platform note of `listFiles` and of a `findFiles` without hits; row
-  `AgentDriveMounts` in the value objects)
+- **Host steps (resolveDrivePath parameter, connection tool declarations, lint of the rendered skill, overlay
+  removal) and Modules (ddd-agent-sandbox conflict patch).** — CHANGELOG.md (`## Unreleased`, first two entries);
+  `ddd-module-agents-tools-specialist` references/agent-files-and-connected-drives.md (section "Named mounts": a
+  subclass adds the third parameter), references/agent-connections.md (a host's own connection package declares its
+  tools, an undeclared tool is never dropped; the overlay requiring a right nobody holds goes);
+  `ddd-module-agents-skills-and-purposes-specialist` references/skill-file-format.md (a host lint reads
+  `getAISkillByName()`, never the raw file); README.md ("Per tool, by name": a tool above the ceiling needs no
+  overlay)
+- **Added: named mounts — a space the call names but did not mount.** — `ddd-module-agents-tools-specialist` SKILL.md
+  (description: "named mounts"; Drive mounts: `AgentDriveNamedMountFinder`, `findNamedMountOfCall()`),
+  references/agent-files-and-connected-drives.md (port row `AgentDriveNamedMountFinder`; section "Named mounts":
+  `resolveDrivePath($agentDriveMounts, $argument, $callProvenance)`, the order of the stores, the mount joining the
+  call, the tools that pass the call and those that do not, eval workspace read-only unless `writableMounts`,
+  `getEffectiveWriteMode()`, `method_exists` compatibility; places of `in`: a name nothing matches is asked of the
+  stores)
+- **Added: skill passages gated on an offered tool.** — `ddd-module-agents-skills-and-purposes-specialist` SKILL.md
+  (description: "ifToolOffered passages"; task row "Write a skill file"), references/skill-file-format.md (section
+  "Passages gated on an offered tool": syntax, every named tool offered, else and nesting, markers on their own line or
+  inside a line, `renderToolGatedPassages()` after the persona step, what is not applied — flags and rights —, the
+  lint's `findMarkerProblems()`, frontmatter and purpose files)
+- **Changed: the connection skills name no tool the ceiling hides.** — `ddd-module-agents-tools-specialist`
+  references/agent-connections.md ("The skill prose follows": which passage of Documents, Files, Mail, Calendar,
+  Contacts, Chat, Overview and Agent.Files is gated); skill-file-format.md (the Documents example)
+- **Changed: a connection tool above the application's ceiling is not offered.** — `ddd-module-agents-tools-specialist`
+  SKILL.md (description: "tools over capabilityLevelCeilings"; AgentConnections task row:
+  `#[AgentConnectionToolOperation]`), references/agent-connections.md ("Tools above the application's ceiling are not
+  offered": declaration, needed level, `ToolDefinitions::forPackages()` / `withoutToolsAboveCapabilityLevelCeilings()`,
+  a skill left without tools, only the application-wide ceiling, `applyCapabilityLevelCeilings: false`,
+  `requireOperationWithinToolDeclaration()`); `ddd-module-agents-skills-and-purposes-specialist`
+  references/gating-by-entitlements-and-rights.md (row "the application's connection ceilings");
+  `ddd-module-agents-specialist` references/config-map.md (row `agentConnections.php`); config/app/AI/agentConnections.php
+  (comment of `capabilityLevelCeilings`); README.md ("Per tool, by name")
+- **Added: eval requirement `usableAgentConnection`.** — `ddd-module-agents-observability-specialist` SKILL.md (task
+  row "Write an evaluation case": `requires: ["usableAgentConnection"]`, `connectionNotAvailable`),
+  references/evaluation-fixtures.md (case key `requires`: the module's own name, the reason, checked after the
+  application's hook, the hook's reason wins)
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentConnectionsRequest` | web/src/admin/connections/agent-connections-requests.ts | web/README.md, admin-views.md |
-| `AgentConnectionsRequests` | web/src/admin/connections/agent-connections-requests.ts | web/README.md |
-| `buildAgentConnectionsRequests` | web/src/admin/connections/agent-connections-requests.ts | web/README.md, admin-views.md |
-| `parseDriveDateTimeMs` | web/src/widgets/DriveFilesConversationWidget/shared/drive-files.ts | web/README.md |
-| `FilePreviewReadContext` | web/src/widgets/_shared/file-preview-source.ts | web/README.md |
-| `FilePictureUrlOptions` | web/src/widgets/_shared/file-preview-source.ts | web/README.md |
-| `useFilePreviewAgentSpaceKey` | web/src/widgets/_shared/file-preview-source.ts | web/README.md |
+| `AgentConnectionToolOperation` | src/Domain/AI/Entities/Connections/AgentConnectionToolOperation.php | agent-connections.md, gating-by-entitlements-and-rights.md, config-map.md, tools SKILL.md, README.md |
+| `AISkillToolGatedPassages` | src/Domain/AI/Entities/Skills/AISkillToolGatedPassages.php | skill-file-format.md |
+| `AgentDriveNamedMountFinder` | src/Domain/AI/Services/Drives/AgentDriveNamedMountFinder.php | agent-files-and-connected-drives.md, tools SKILL.md |
 
-New PHP members (no new class): `AgentDriveMounts::$omissionNotes` and `addOmissionNote()`,
-`AgentToolResultScreeningService::FLAGGED_TEXT_TRACE_CHARACTERS` (4000),
-`AgentConnectionsSeedFakeCommand::SEEDABLE_STATUSES`; named in the references above or the changelog. New web subpath
-`./connections/pure` (package.json `exports`, `boundary.json` server-loadable). No config key, wire field or route
-changed.
+New PHP members (no further class): `AgentEvalCase::REQUIREMENT_USABLE_AGENT_CONNECTION` and
+`requiresUsableAgentConnection()`, `AgentEvalNotApplicableReason::REASON_CONNECTION_NOT_AVAILABLE`,
+`ToolDefinitions::withoutToolsAboveCapabilityLevelCeilings()` and the parameter `applyCapabilityLevelCeilings` of
+`forPackages()`, `MCPTool` / `ToolDefinition` `$connectionCapability` and `$connectionNeededLevel` (hidden, never on
+the wire), `AISkill::isEmptiedByCapabilityLevelCeilings()`, `AISkills::filterByCapabilityLevelCeilings()`,
+`AISkillsService::renderToolGatedPassages()` and `findOfferedToolNamesAmong()`,
+`AgentDriveStoresService::findNamedMountOfCall()` and the third parameter of `resolveDrivePath()`,
+`AgentConnectionsBaseMCPPackage::requireOperationWithinToolDeclaration()`; named in the references above or the
+changelog. New offer step `capabilityLevelCeilings` (`OfferedSkillCatalog::$rejectedSkillNamesByStep`). No config key,
+wire field, route or web export changed (`web/` untouched).
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: no description change — the tools specialist already routes
-  `Agent.Files` tools and drive stores, the decisions-and-guards specialist "a tool result was removed for security",
-  the agents specialist the web entries and console commands.
-- References and READMEs updated in this pass: agent-files-and-connected-drives.md (the findFiles paragraph said the
-  guidance lines were "static texts without file names" and that the batch hint stayed in the result — both stale;
-  the omission notes in the port row, a paragraph of their own and a value-object row); injection-defence.md (the
-  DEBUG log carries third-party text, retention and level); web/README.md (`FilePictureUrlOptions`, a source that
-  needs the agent space rejects without it). README.md and AGENTS.md need no change (they list neither the drive
-  ports, the screening log nor the web entries in detail).
-- Stale knowledge removed: "static texts without file names" for `AgentDriveFindAnswer::$guidanceLines`; "the batch
-  hint in the result" for `findFiles`.
+- Skills new or updated, their `description` triggers: `ddd-module-agents-tools-specialist` now names "named mounts"
+  and "tools over capabilityLevelCeilings" (1020 characters); `ddd-module-agents-skills-and-purposes-specialist`
+  already names "ifToolOffered passages"; `ddd-module-agents-observability-specialist` routes eval case keys (no
+  description change).
+- References and READMEs updated in this pass: CHANGELOG.md (host steps, sandbox conflict patch); README.md (a tool
+  above the ceiling needs no overlay); agent-files-and-connected-drives.md (places of `in` point to "Named mounts");
+  config-map.md (row `agentConnections.php`); observability SKILL.md (task row of evaluation cases). web/README.md
+  needs no change (no web change).
+- Stale knowledge removed: none found; the restricted-capabilities and offer-step descriptions already include the new
+  step.
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "The injection screening removed a clean `findFiles` answer (a short price list) — why, and how do I see what the
-    classifier read?" -> ddd-module-agents-tools-specialist -> references/agent-files-and-connected-drives.md
-    ("findFiles", guidance in the platform note) and ddd-module-agents-decisions-and-guards-specialist ->
-    references/injection-defence.md (`[AgentToolResultScreening] flagged text`).
-  - "Our drive store leaves out a connected drive set 'Only for me' — how does the agent learn why it is missing?" ->
-    ddd-module-agents-tools-specialist -> SKILL.md (Drive mounts) and references/agent-files-and-connected-drives.md
-    (`addOmissionNote()`, `Not mounted here: …`).
-  - "We need an eval case where the mailbox connection is expired." -> ddd-module-agents-observability-specialist ->
-    references/console-commands.md (`seed-fake --status=EXPIRED`); ddd-module-agents-specialist -> SKILL.md
-    (commands).
-  - "Our host has no admin-ui but wants to call the connection routes from a worker." -> ddd-module-agents-specialist
-    -> references/admin-views.md and web/README.md (`/connections/pure`, `buildAgentConnectionsRequests`).
-  - "Our picture route lives below the agent space — how does `readPictureUrl` know which one?" -> web/README.md
-    ("Pictures of files by reference", `FilePreviewReadContext`); ddd-module-agents-widgets-specialist ->
-    references/widget-classes-and-wire-names.md (`ImageGallery`).
-- Findings and fixes: `FilePictureUrlOptions` was named by no knowledge (added to web/README.md); the findFiles
-  reference contradicted the change (fixed); the omission notes were named only in the tools SKILL.md (port,
-  paragraph and value object added); the DEBUG log's data exposure was undocumented (added).
+  - "We set `capabilityLevelCeilings` FILES => READ, but the agent still lists `trashDriveItem` as restricted for the
+    user — how do we hide it?" -> ddd-module-agents-tools-specialist -> references/agent-connections.md ("Tools above
+    the application's ceiling are not offered", `#[AgentConnectionToolOperation]`).
+  - "Our own connection package's write tool is still offered under the ceiling." -> ddd-module-agents-tools-specialist
+    -> references/agent-connections.md (declare the tool; an undeclared tool is never dropped).
+  - "A skill sentence names a tool that this application never offers — how do I write an alternative?" ->
+    ddd-module-agents-skills-and-purposes-specialist -> references/skill-file-format.md ("Passages gated on an offered
+    tool").
+  - "Our lint of the skill files flags `editGoogleDoc` although the model never sees it." ->
+    ddd-module-agents-skills-and-purposes-specialist -> references/skill-file-format.md (read `getAISkillByName()`).
+  - "The agent writes `drivespaces/Archive/…` for a space that exists but is not mounted, and gets 'names no mounted
+    space'." -> ddd-module-agents-tools-specialist -> references/agent-files-and-connected-drives.md ("Named mounts",
+    `AgentDriveNamedMountFinder`).
+  - "An eval case about the mailbox fails in a space without a connection; it should be skipped." ->
+    ddd-module-agents-observability-specialist -> references/evaluation-fixtures.md (`requires:
+    ["usableAgentConnection"]`).
+- Findings and fixes: the changelog named the host steps only inside the entries and the sandbox conflict patch not at
+  all (a "Host steps" and a "Modules" entry added); it did not say that an undeclared tool of a host package stays
+  offered (added); the tools specialist's description named neither named mounts nor the ceiling (added); README.md
+  did not tell a host that the overlay workaround is unnecessary (added); the places of `in` did not point to the
+  named-mount lookup, the config map and the eval task row did not name the new behaviour (added).
 
 ## Open points
 
 Not doc fixes, for the maintainer:
-- `AgentDriveFindMcpResponseDto.php:19`: the docblock of `$guidanceLines` still says "static texts, no file names";
-  since this change the lines carry references, folder paths (`AgentFilesMCPPackage.php:212`, the folder path twice),
-  file extensions taken from file names (`AgentFilesMCPPackage.php:204`, `:151`) and, for a hit without reference,
-  its path (`AgentFilesMCPPackage.php:861`). These texts are not screened as part of the note; they repeat names the
-  screened result carries (`Inside %s/` at `:1001`, the hit lines), and `ToolCall::removeResultForSecurity()` clears
-  the note, so the screening still covers them — but before the verdict and under `shadow` the note reaches the model
-  as the result does. Docblock to correct; worth a guard if a later change puts a name into the note that the result
-  does not carry.
-- `AgentToolResultScreeningService.php:163-175`: the DEBUG log writes up to 4000 characters of third-party text in
-  every site mode, independent of `AGENT_TRACE`, through the application's general logger; a removed result's text
-  thereby survives in log storage. Consider gating it on the trace switch or a setting.
-- Fixed before the tag: the omission notes and the `listFiles` compute hint go into the platform note (not screened); a
-  `findFiles` without hits carries the notes too; the docblock of `AgentDriveStore::findMountsOfCall()` names them.
-- Verified: the platform note stays out of the screened text — `ToolResultUntrustedSegments::buildTextToScreen()`
-  reads `ToolCall::$result` only (`ToolResultUntrustedSegments.php:120`), `ToolCall::$platformNoteForModel` is set
-  apart from the result and joined only when the model's content is built (`ToolCall.php:906`).
+- `AISkill.php:777-784` (`isEmptiedByCapabilityLevelCeilings()`), called per skill by `AISkills::filterByCapabilityLevelCeilings()`
+  (`AISkills.php:212`) in every offer and `AIConversationEntitlement::filterSkills()`, and again per skill in
+  `buildRestrictedCapabilitiesMarkdown()` (`AISkills.php:241`): each call clones the memoised catalog twice and reads
+  `AgentConnectionsConfiguration::current()`. Correct, but repeated per skill per turn; a per-process memo keyed by the
+  package list and the ceilings would remove it if profiling shows the cost.
+- `AgentConnectionsBaseMCPPackage.php:105-113`: the declaration lookup uses the `$toolName` passed to
+  `createOperation()`; a step whose tool name is not the method name finds no declaration and is not checked (silently).
+  All shipped packages pass the method name; worth a test or a check that the name is a `#[MCPTool]` method.
+- `AgentDriveStoresService.php:307`: a named mount is asked only when `$callProvenance` is passed; a caller on the
+  old two-argument signature (e.g. a store module resolving a workspace path) keeps the refusal, by design. A dependent
+  module that resolves a path the model wrote should pass the call.
+- Verified: every tool named by an `ifToolOffered` marker in `config/` is an `#[MCPTool]` method of the package; every
+  call of `resolveDrivePath()` in `src/` passes the call's provenance; `knowledge-check` coverage names the three new
+  classes.

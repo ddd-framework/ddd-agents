@@ -117,7 +117,8 @@ Places of `in` (`AgentDriveStoresService::resolveDrivePath()`): `drivespaces/<mo
 one mount matches); the own drive also as `drivespaces/<its title>` (the whole title or its last part after ` · `,
 `AgentDriveStoresService::isTitleOfMount()`), its paths keep no prefix; `drivespaces` alone in `findFiles` searches every
 place (the same as no `in`, with a note), in `listFiles` it lists the mounts; elsewhere it is refused with the list of
-mounts (the own drive named by its title). `findPlaceInQuery()` takes a word naming a mount or the own drive's title as
+mounts (the own drive named by its title). A mount name nothing matches is asked of the stores before it is refused
+("Named mounts" above). `findPlaceInQuery()` takes a word naming a mount or the own drive's title as
 `in` (`buildPlaceArgument()`); a query that is only such a name answers no hit with the `listFiles` hint.
 
 Places a store does not mount for the call (0.21.6): `AgentDriveStoresService::findMountsOfCall()` keeps the omission
