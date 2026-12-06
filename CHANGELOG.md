@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Added:** `app:agent:connections:seed-fake --status=EXPIRED|PAUSED|ERROR` (default `CONNECTED`): the status is set last, after levels, release and drive roots, so an eval case of an expired or paused connection needs no hand-set row.
 - **Added:** `AgentDriveMounts::$omissionNotes` / `addOmissionNote()`: a drive store names a place the call does not mount and why; `AgentDriveStoresService::findMountsOfCall()` keeps the notes of every store, and the mount list of the drive tools prints them as `Not mounted here: …` (also when nothing is mounted).
 
 ## 0.21.5

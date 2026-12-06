@@ -38,7 +38,16 @@ class AgentConnectionsSeedFakeCommand extends AgentConsoleCommand
         $this->addOption('driveRoots', null, InputOption::VALUE_REQUIRED, 'Drive items of the FAKE world released as roots, comma-separated ids (e.g. root-vertrieb,shared-marketing); roots not named are removed');
         $this->addOption('agentSpaceId', null, InputOption::VALUE_REQUIRED, 'Release the connection to this agent space (a space the account may share with), replacing an earlier release there');
         $this->addOption('releaseLevel', null, InputOption::VALUE_REQUIRED, 'With --agentSpaceId: the ceiling of every capability in that space (default: --level)');
+        $this->addOption('status', null, InputOption::VALUE_REQUIRED, 'The status the connection ends in: ' . implode(', ', self::SEEDABLE_STATUSES) . ' (an eval of an expired or paused connection)', AgentConnection::STATUS_CONNECTED);
     }
+
+    /** @var string[] The statuses a seeded connection may end in */
+    public const array SEEDABLE_STATUSES = [
+        AgentConnection::STATUS_CONNECTED,
+        AgentConnection::STATUS_EXPIRED,
+        AgentConnection::STATUS_PAUSED,
+        AgentConnection::STATUS_ERROR,
+    ];
 
     protected function executeConsoleWork(InputInterface $input, OutputInterface $output): int
     {
@@ -52,6 +61,11 @@ class AgentConnectionsSeedFakeCommand extends AgentConsoleCommand
         $level = (string)$input->getOption('level');
         if ($accountId <= 0 || !in_array($level, AgentConnectionPermission::LEVELS, true)) {
             $output->writeln('<error>--accountId and a valid --level are required.</error>');
+            return self::FAILURE;
+        }
+        $status = strtoupper((string)$input->getOption('status'));
+        if (!in_array($status, self::SEEDABLE_STATUSES, true)) {
+            $output->writeln('<error>--status is one of ' . implode(', ', self::SEEDABLE_STATUSES) . '.</error>');
             return self::FAILURE;
         }
         /** @var AgentConnectionsService $agentConnectionsService */
@@ -108,6 +122,12 @@ class AgentConnectionsSeedFakeCommand extends AgentConsoleCommand
             $driveRootsOption = $input->getOption('driveRoots');
             if (is_string($driveRootsOption) && trim($driveRootsOption) !== '') {
                 $this->seedDriveRoots($agentConnection, array_values(array_filter(array_map('trim', explode(',', $driveRootsOption)), static fn (string $itemId): bool => $itemId !== '')), $accountId, $output);
+            }
+            // levels, releases and roots are set on a CONNECTED connection; the status it should end in comes last
+            if ($status !== AgentConnection::STATUS_CONNECTED) {
+                $agentConnection->status = $status;
+                $agentConnectionsService->persistIgnoringRights($agentConnection);
+                $output->writeln("Status set to $status.");
             }
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
