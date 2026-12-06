@@ -71,9 +71,12 @@ LARGE 2048 pixels on the long edge) answers one line per picture and the picture
 2. asks the flow rule with `FileFlowTarget::forModel()` BEFORE any byte is read (a refusal is a 403 with the rule's
    sentence);
 3. refuses a file that is no picture (and names `readDocument`);
-4. reads the bytes within `maxSourceBytes`, renders through `FileSourcesService::renderImagePreviewOfContent()`
-   (upright, without metadata, capped by `maxSourcePixels`);
-5. keeps the picture in the tool picture store under the store `files` with the id
+4. refuses a picture whose facts already name more pixels than `maxSourcePixels` (width × height), before a byte is
+   read, for every file source (`requireSourcePixelsWithinCap()`, protected; facts without a size pass here); the same
+   check runs again in `resolvePicture()` before a re-read;
+5. reads the bytes within `maxSourceBytes`, renders through `FileSourcesService::renderImagePreviewOfContent()`
+   (upright, without metadata; the decoder checks the measured size against `maxSourcePixels` again);
+6. keeps the picture in the tool picture store under the store `files` with the id
    `<source>/<id>:<edge>:<fingerprint>` — the fingerprint is the first 12 hex digits of the sha256 of the SOURCE bytes.
 
 The conversation row holds only that reference. On a later turn (`resolvePicture()`), rights and the flow rule are
@@ -215,6 +218,6 @@ same way.
 | may the caller read the file | the source's repository (the host's media source, the drive's source service) | every facts and content read |
 | may the file go there | `FileFlowPolicyService::decideFileFlow()` (the host's at the same path) | before every picture for the model and every copy, before the bytes |
 | consent | the mount's mode `WRITE_WITH_CONSENT` (asked after the precheck, for the sources that can be copied); a decision's `requiresOwnerConsent` is met only by that consent | before the write |
-| size | `FileSourcesService` / `DriveImportsService` caps, `AI.fileSources.viewImages` | before the bytes are read |
+| size | `FileSourcesService` / `DriveImportsService` caps, `AI.fileSources.viewImages` (`maxSourceBytes`; `maxSourcePixels` against the facts' width and height) | before the bytes are read; the pixels again by the decoder after the read |
 | malware | the drive's ingest | on import, as on an upload |
 | foreign text | `isContentUntrusted`, marked segments in the answer | file names, descriptions, text in a picture |

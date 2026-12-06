@@ -167,7 +167,7 @@ export interface AgentConnectionSettingsArg extends AgentConnectionIdArg {
 /** `POST /connections/{connectionId}/release`. */
 export interface AgentConnectionReleaseArg extends AgentConnectionIdArg {
   agentSpaceId: number;
-  /** `null` / left out = every capability, at most READ. */
+  /** What the space gets, each lowered to what the application allows; a capability not named stays OFF (required: left out, or nothing above OFF, is refused). */
   capabilityCeilings?: { elements: AgentConnectionLevelRequest[] } | null;
   scopeBoundaries?: { elements: AgentConnectionScopeBoundary[] } | null;
 }

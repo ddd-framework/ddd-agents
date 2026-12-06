@@ -35,18 +35,36 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   SEND_BY_RULE; `AgentConnectionPermission::levelNeededFor()` maps an operation. A rule never covers a removal
   (`REMOVING_OPERATIONS`: a delete, and a merge, which deletes its donor).
 - **Reach.** The owner of a mode-1 connection; anyone else only through an active release to an agent space the
-  application says the account belongs to (`isAccountMemberOfAgentSpace()`, fail closed). Every reach names its
+  application says the account belongs to (`isAccountMemberOfAgentSpace()`, fail closed; the list of usable
+  connections and the access of one connection ask the bulk hook `findMemberAgentSpaceIds()` once for every released
+  space). Every reach names its
   `AgentConnectionReach`: a tool `inSpace(callProvenance->agentSpaceId)` (only a release to the conversation's own
   space counts), the admin screens and approval answers `acrossMemberSpaces()`, a trigger `inSpace(null)`. A release
-  caps each capability (`AgentConnectionCapabilityCeilings`; none named = READ; a share through `POST …/settings`
-  names what the space gets with `sharedCapabilities`, each at most READ — `buildReadCeilingsOfCapabilities()`, an
-  empty list refused, as is a capability the connection does not have; left out, every capability at most READ, which
-  is also what a share chosen at connect time (`shareTargetAgentSpaceId`) gets; the sharing dialog and the levels
-  drawer tick nothing by default and name the drive roots that go along with Files, the drive dialog shares FILES
-  alone; a release for released drive roots only is FILES alone and does not make the connection AGENT_SPACE, see
-  agent-files-and-connected-drives.md) and narrows boundaries
+  caps each capability (`AgentConnectionCapabilityCeilings`) and names what the space gets (0.21.0): a capability the
+  ceilings do not name stays OFF there, and `releaseToAgentSpace()` (`POST connections/{id}/release`) without
+  `capabilityCeilings`, or with ceilings that leave every capability OFF after the application's limits, is refused
+  (400). A share through `POST …/settings` (`setVisibility()` AGENT_SPACE) names what the space gets with
+  `sharedCapabilities`, each at most READ — `buildReadCeilingsOfCapabilities()`; left out (null) or an empty list is
+  refused, as is a capability the connection does not have. A share chosen at connect time
+  (`shareTargetAgentSpaceId`) releases the capabilities picked at the start (`capabilities`) that the grant covers,
+  each at most READ. The sharing dialog and the levels drawer tick nothing by default and name the drive roots that go
+  along with Files, the drive dialog shares FILES alone, the IMAP connect sends `sharedCapabilities: ["MAIL"]`; a
+  release for released drive roots only is FILES alone and does not make the connection AGENT_SPACE, see
+  agent-files-and-connected-drives.md. A release also narrows boundaries
   (`AgentConnectionScopeBoundaries`, kinds FOLDER, LABEL, CALENDAR, CONTACT_LABEL, CONTACT_SOURCE; disjoint = nothing).
   Both are typed sets in JSON columns, also on the wire.
+- **The application's highest level per capability** (0.21.0). `AI.agentConnections` `capabilityLevelCeilings`
+  (capability => level, e.g. `['FILES' => 'READ']`; OFF = not offered; not named = no limit) is lowered further per
+  provider by `adapters.<PROVIDER>.capabilityLevelCeilings`, never raised
+  (`AgentConnectionsConfiguration::getCapabilityLevelCeiling()`; an unknown configured value counts as OFF, fail
+  closed). `AgentConnectionsService::findHighestAllowedLevel()` answers it per connection; a host with a rule per
+  account, ownership or provider overrides it at the same path. It is enforced on the OAuth connect (a capability not
+  offered is not asked for at the provider; none left = refused) and on the grant's covered capabilities, on reconsent
+  and `setLevel()` (a higher level is refused: `requireLevelAllowed()`), on every release and share (each ceiling
+  lowered: `capCeilingsToAllowedLevels()`), on the initial levels (`ensurePermissions()`), and at read time for a
+  level stored before the limit (`getEffectiveLevel()`). The connection detail carries `allowedLevels`
+  (`AgentConnectionLevelRequests`, per capability); the levels drawer and the drive scope dialog offer nothing above
+  it (the stored level stays shown).
 - **Scopes (Google).** The connect asks for the read scopes of the chosen capabilities plus identity. A level whose
   scopes are missing is refused with `AgentConnectionConsentRequiredException` (409 `consent_required`) until a
   reconsent (`POST …/oauth/start` with `connectionId` and `requestedLevels`) granted them; the gate refuses a tool the
@@ -80,12 +98,20 @@ range key: [Agent.Files and connected drives](agent-files-and-connected-drives.m
 
 ## Host hooks
 
-`AgentConnectionsService`: `isAccountMemberOfAgentSpace`, `findShareableAgentSpaceIdsOfAccount`,
-`mayShareToAgentSpace`, `isConversationReadByOthers`, `getOwnerFacingText` (the widget reasons in the host's
-language). `AgentConnectionInboundService`: `findAccountIdByVerifiedEmail`,
-`accountHoldsRight`, `findAgentSpaceForInboundConversation`. `AdminAgentConnectionsTrait`:
-`throwForbiddenUnlessConnectionsAccessAllowed`, `mayManageSystemConnections`, `findSystemConnectionsAgentSpaceId`,
-`mayLinkChatUserToAccount`. Rights: `AgentConnectionsAccountRights` (use, manage own, manage system).
+`AgentConnectionsService`: `isAccountMemberOfAgentSpace`, `findMemberAgentSpaceIds` (bulk: the member spaces of a
+list, in its order; default the single check per space; a host whose membership is one query overrides it, same
+answer as the single check), `findShareableAgentSpaceIdsOfAccount`, `mayShareToAgentSpace`,
+`findHighestAllowedLevel` (the application's limit per capability, above), `isConversationReadByOthers`,
+`getOwnerFacingText` (the widget reasons in the host's language). `AgentConnectionInboundService`:
+`findAccountIdByVerifiedEmail`, `accountHoldsRight`, `findAgentSpaceForInboundConversation`.
+`AdminAgentConnectionsTrait`: `throwForbiddenUnlessConnectionsAccessAllowed`, `mayManageSystemConnections`,
+`findSystemConnectionsAgentSpaceId`, `mayLinkChatUserToAccount`, and the protected seams of its routes (0.21.0), each
+changing one rule without copying the action: `resolveConnectCapabilities()` (what a new OAuth connect asks for; the
+service still drops what the application does not offer), `resolveReconsentLevelRequests()` (the levels of an
+incremental consent; each still checked by `requireLevelAllowed()`), `buildReleaseCeilings()` (the ceilings of
+`POST …/release`; still capped and refused when nothing is left), `resolveSharedCapabilities()` (the
+`sharedCapabilities` of a share through `POST …/settings`). A class method of the same name replaces the trait
+method. Rights: `AgentConnectionsAccountRights` (use, manage own, manage system).
 
 ## Firewall
 
@@ -95,6 +121,8 @@ firewall: the signed state plus the browser cookie, and the Slack signature, are
 ## Tests
 
 `tests/Domain/AI/Connections/`: the gate and levels, reach, scopes and consent, limits, approval answers, OAuth state and
-nonce, trigger runs, typed settings, mail sender checks, drive documents, contacts. Database-free doubles in
+nonce, trigger runs, typed settings, mail sender checks, drive documents, contacts, the application's limits per
+capability and releases that name nothing (`AgentConnectionCapabilityLevelCeilingsTest`), the bulk membership hook
+(`AgentConnectionMemberAgentSpacesTest`). Database-free doubles in
 `tests/Support/Connections/` (`InMemoryAgentConnectionsService`, `LimitTestAgentConnectionOperationsService`,
 `ClaimTestApprovalRequestsService`, `RecordingTriggersRunService`).

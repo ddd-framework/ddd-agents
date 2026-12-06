@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Infrastructure\Services\DDDService;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -96,7 +97,12 @@ class AgentConnectionsSeedFakeCommand extends AgentConsoleCommand
                     $output->writeln('<error>--releaseLevel is one of ' . implode(', ', AgentConnectionPermission::LEVELS) . '.</error>');
                     return self::FAILURE;
                 }
-                $agentConnectionsService->releaseToAgentSpace($agentConnection, $agentSpaceId, AgentConnectionCapabilityCeilings::fromLevelsByCapability(array_fill_keys(AgentConnectionPermission::CAPABILITIES, $releaseLevel)), $accountId);
+                try {
+                    $agentConnectionsService->releaseToAgentSpace($agentConnection, $agentSpaceId, AgentConnectionCapabilityCeilings::fromLevelsByCapability(array_fill_keys(AgentConnectionPermission::CAPABILITIES, $releaseLevel)), $accountId);
+                } catch (AgentConnectionRefusedException $refused) {
+                    $output->writeln("<error>Not released to agent space $agentSpaceId: {$refused->getMessage()}</error>");
+                    return self::FAILURE;
+                }
                 $output->writeln("Released to agent space $agentSpaceId at most at $releaseLevel (lowered to the connection's levels at use).");
             }
             $driveRootsOption = $input->getOption('driveRoots');

@@ -21,7 +21,11 @@ Both connection packages are sub-skills of the root `Agent.Connections.Overview`
 Chat; `config/app/AI/Skills/Agent/Connections/`). The package skill `Agent.Files` names
 `baseSubSkillCandidateNames: [Agent.Connections.Documents, Agent.Connections.Files]`: once it is loaded (preloaded,
 loaded earlier or by the chat model) its candidate pass may preload those two sub-skills with their root
-(skills-and-purposes skill). The base tools never read a connected drive's file
+(skills-and-purposes skill). `Agent.Files` also declares `preloadOnWidgetTypes: [AttachedFiles]` (0.21.0): an owner
+message with files attached loads it for that turn, and its text says to pass each attached reference straight to
+`viewImages` (a picture) or `readDocument` (a document), no search, the names untrusted. Its text names no tool of
+`Agent.Connections.Documents` (it points to that skill for Docs, Sheets and Slides), so a host that binds none of those
+tools passes its skill check. The base tools never read a connected drive's file
 with the sandbox: the sandbox does not reach a connected drive.
 
 ## The ports a store implements
@@ -84,10 +88,16 @@ place (the finder of the ddd-clouddrive package sends the kinds to the service).
 search: the finders of the ddd-clouddrive package split such words off (its DriveNameQuery) and keep
 only files with that ending; a store without that support searches the literal word.
 
-A fruitless search answers with the stop rule in its text: search again ONCE with one word (or `listFiles` the
-folder); if that finds nothing either, the file is not there — say so and stop. Many hits of one type in a connected
-drive carry the batch hint: ONE `readDocuments` with their references, never one read each, never the sandbox
-(`buildBatchReadHint()`; also on `listFiles`).
+The platform's guidance is the platform note, never the result (0.21.0): the injection screening reads only the
+result and removed a whole "nothing found" answer for the instructions in it. `AgentDriveFindAnswer::$guidanceLines`
+(static texts without file names) go to `AgentDriveFindMcpResponseDto::setGuidanceLines()`, and
+`buildPlatformNoteForModel()` (`MCPToolResponsePlatformNoteProvider`) sends them after the result, with "More hits:
+call findFiles again with the continuation of the result" when there is one. The result keeps only the place lines,
+the hits, what was left out and the bare `continuation: <token>` line. A fruitless search's note carries the stop
+rule: search again ONCE with one word (or `listFiles` the folder); if that finds nothing either, the file is not
+there — say so and stop. Many hits of one type in a connected drive carry the batch hint in the result: ONE
+`readDocuments` with their references, never one read each, never the sandbox (`buildBatchReadHint()`; also on
+`listFiles`).
 
 ## Reading documents (readDocument, readDocuments, viewDocumentPages)
 
@@ -224,8 +234,8 @@ ACTIVE roots carry a `FOLDER:` boundary line; an ended root keeps its row and is
   `syncDriveRootsOnlyRelease()` keeps one `AgentConnectionRelease` of the connection to that space for its released
   roots only (`AgentConnectionRelease::isDriveRootsOnly()`, marker line `KIND_DRIVE_ROOTS_ONLY`, written by
   `AgentConnectionsService::writeDriveRootsOnlyRelease()`): FILES alone at `filesLevel` (`POST driveRoots/{id}/releases`;
-  default READ, a later release without it keeps the stored level, never above the connection's own FILES level; OFF
-  or an unknown level is refused), no mail, calendar or contacts, one FOLDER line per released root. It follows the
+  default READ, a later release without it keeps the stored level, never above the connection's own FILES level nor
+  the application's FILES limit, `findHighestAllowedLevel()`; OFF or an unknown level is refused), no mail, calendar or contacts, one FOLDER line per released root. It follows the
   roots (taken back, following the connection again, ended: the line goes; with the last root the release is revoked).
   A share of the whole connection to the space (`POST connections/{id}/settings` or `POST connections/{id}/release`)
   replaces it and is never changed by a root release; when OWNER_ONLY ends that share, the release for the roots

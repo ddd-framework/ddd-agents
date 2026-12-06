@@ -15,7 +15,8 @@
   asked for), reconsent and `setLevel()` (a level above it is refused: `requireLevelAllowed()`), on every release and
   share (ceilings lowered: `capCeilingsToAllowedLevels()`), on initial levels (`ensurePermissions()`), and at read time
   for a level stored before the limit (`getEffectiveLevel()`). A host with a rule per account or ownership overrides
-  `AgentConnectionsService::findHighestAllowedLevel()`. The detail response carries `allowedLevels`; the level choices of
+  `AgentConnectionsService::findHighestAllowedLevel()`. When the limit is why a level is lower, `explainLowerLevel()`
+  says so (no setting raises it). The detail response carries `allowedLevels`; the level choices of
   the connection drawer and the drive scope dialog offer nothing above it.
 - **Added: seams of the connection routes** (`AdminAgentConnectionsTrait`, protected): `resolveConnectCapabilities()`,
   `resolveReconsentLevelRequests()`, `buildReleaseCeilings()`, `resolveSharedCapabilities()`. A host changes one rule

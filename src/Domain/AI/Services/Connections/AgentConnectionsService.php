@@ -185,8 +185,9 @@ class AgentConnectionsService extends EntitiesService
     }
 
     /**
-     * The level `$accountId` may use for `$capability`: the connection's level, capped by the release's ceiling for
-     * that capability. OFF when not offered, not released or not reachable.
+     * The level `$accountId` may use for `$capability`: the connection's level, capped by what the application allows
+     * ({@see findHighestAllowedLevel()}) and by the release's ceiling for that capability. OFF when not offered, not
+     * released or not reachable.
      */
     public function getEffectiveLevel(AgentConnection $agentConnection, string $capability, int $accountId, AgentConnectionReach $agentConnectionReach): string
     {
@@ -268,6 +269,16 @@ class AgentConnectionsService extends EntitiesService
             return $gapText . sprintf(
                 'the connection is not released to this space for this account. Tell the owner exactly this: its owner sets it to "%s" in the connection settings.',
                 $agentSpaceName
+            );
+        }
+        $highestAllowedLevel = $this->findHighestAllowedLevel($agentConnection, $capability);
+        if ($effectiveLevel === $highestAllowedLevel
+            && AgentConnectionPermission::rankOfLevel($highestAllowedLevel) < AgentConnectionPermission::rankOfLevel($configuredLevel)) {
+            // the application's limit, not the release: nobody can raise it in the connection settings
+            return $gapText . sprintf(
+                'this application allows %s at most %s. Tell the owner exactly this; no setting of the connection raises it.',
+                $capability,
+                $highestAllowedLevel
             );
         }
         return $gapText . sprintf(
@@ -508,7 +519,8 @@ class AgentConnectionsService extends EntitiesService
 
     /**
      * The ceilings of a share that releases only the named capabilities, each at most READ (never above the
-     * connection's own level, never above what the application allows); null for null
+     * connection's own level, never above what the application allows); null for null ({@see setVisibility()} passes
+     * an empty list for null, so a share without capabilities is refused)
      *
      * @param string[]|null $sharedCapabilities
      * @throws AgentConnectionRefusedException an empty list, or a capability the connection does not have

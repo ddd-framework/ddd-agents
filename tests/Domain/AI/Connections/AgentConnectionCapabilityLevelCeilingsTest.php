@@ -89,6 +89,10 @@ class AgentConnectionCapabilityLevelCeilingsTest extends UnitTestCase
 
         self::assertSame(AgentConnectionPermission::LEVEL_READ, $this->agentConnectionsService->getEffectiveLevel($this->agentConnection, AgentConnectionPermission::CAPABILITY_FILES, self::OWNER_ACCOUNT_ID, $ownerReach), 'WRITE_WITH_APPROVAL stored, READ allowed');
         self::assertSame(AgentConnectionPermission::LEVEL_DRAFT, $this->agentConnectionsService->getEffectiveLevel($this->agentConnection, AgentConnectionPermission::CAPABILITY_MAIL, self::OWNER_ACCOUNT_ID, $ownerReach), 'no limit on MAIL');
+        self::assertSame(
+            'FILES is WRITE_WITH_APPROVAL in the connection settings but READ here: this application allows FILES at most READ. Tell the owner exactly this; no setting of the connection raises it.',
+            $this->agentConnectionsService->explainLowerLevel($this->agentConnection, AgentConnectionPermission::CAPABILITY_FILES, self::OWNER_ACCOUNT_ID, $ownerReach)
+        );
     }
 
     public function testAReleaseIsLoweredToTheLimitAndNamesOnlyWhatTheSpaceGets(): void

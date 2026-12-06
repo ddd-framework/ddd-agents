@@ -627,7 +627,7 @@ The accounts the agent works with (one block for a page and for a dialog column)
 | `AgentConnectionApprovalsResponse` | type | The answer of the approvals route: the open approval requests of the connections. |
 | `AgentConnectionCapability` | type | A capability of a connection (`AgentConnectionPermission::CAPABILITY_*`). |
 | `AgentConnectionCapabilityLevel` | type | One capability with a level (`AgentConnectionLevelRequest`). |
-| `AgentConnectionDetailResponse` | type | `GET /connections/{connectionId}` and the answer of every write on one connection. |
+| `AgentConnectionDetailResponse` | type | `GET /connections/{connectionId}` and the answer of every write on one connection; `grantedLevels` per capability what the provider's grant covers, `allowedLevels` (a wire set, read with `wireElementsOf`) per capability the highest level the application allows (`capabilityLevelCeilings`): the screens offer no level above it. |
 | `AgentConnectionDriveItem` | type | One item of a connected drive (`AgentConnectionDriveItem`). |
 | `AgentConnectionDriveItemsPage` | type | A page of drive items; `nextPageToken` continues it. |
 | `AgentConnectionDriveItemsSection` | type | What the top of a drive lists for the picker (`section` of `driveItems`): the account's own drive, the shared drives it is a member of (one item per drive), or the folders others shared with it. |
