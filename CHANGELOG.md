@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.5
 
 - **Added: files pasted into the chat input** (`./chat`). New optional prop `ConversationMessageInput.onFilesPasted`
   (forwarded as `onInputFilesPasted` by `ConversationView` and `AgentChatController`): a paste of files (⌘ / Ctrl+V of a
