@@ -53,6 +53,9 @@ class AgentEvalCase extends ValueObject
     /** @var string The files the case puts into its own workspace before the agent runs ({@see AgentEvalScratchFiles}) */
     public const string KEY_SCRATCH_FILES = 'scratchFiles';
 
+    /** @var string The key that names the further mounts a case with its own workspace keeps writable (mount name or space key, `*` wildcards) */
+    public const string KEY_WRITABLE_MOUNTS = 'writableMounts';
+
     /** @var string The key that names the skill a selection case expects */
     public const string KEY_EXPECTED_SKILL = 'expectedSkill';
 
@@ -464,6 +467,28 @@ class AgentEvalCase extends ValueObject
     public function getScratchFiles(): AgentEvalScratchFiles
     {
         return AgentEvalScratchFiles::fromFixtureEntries($this->caseFields[static::KEY_SCRATCH_FILES] ?? null);
+    }
+
+    /**
+     * The case's `writableMounts`: patterns (mount name or space key, `*` as wildcard) of further mounts a store keeps
+     * writable while the case runs in its own workspace (by default every further mount is read-only there). Only
+     * strings are kept, trimmed; empty without the key.
+     *
+     * @return string[]
+     */
+    public function getWritableMountNamePatterns(): array
+    {
+        $writableMounts = $this->caseFields[static::KEY_WRITABLE_MOUNTS] ?? null;
+        if (!is_array($writableMounts)) {
+            return [];
+        }
+        $patterns = [];
+        foreach ($writableMounts as $writableMount) {
+            if (is_string($writableMount) && trim($writableMount) !== '') {
+                $patterns[] = trim($writableMount);
+            }
+        }
+        return array_values(array_unique($patterns));
     }
 
     /** `lane`: the resource group the case names itself, trimmed; empty when it names none. */

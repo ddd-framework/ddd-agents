@@ -61,6 +61,9 @@ class AgentEvalRunOptions implements AIConversationProgressReporterInterface
      */
     public ?string $workspaceKey = null;
 
+    /** @var string[] The case's `writableMounts` ({@see AgentEvalCase::getWritableMountNamePatterns()}), carried into the run settings */
+    public array $writableMountNamePatterns = [];
+
     /**
      * @var string|null The run token of the case's workspace key, given by a parent process that must be able to clean
      * the workspace up when it ends its child (timeout, stop); null = a random token

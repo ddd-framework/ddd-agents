@@ -409,4 +409,33 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
         $ownerAccountId = (int)($this->conversation->accountId ?? $this->conversationOwnerAccountId ?? $authAccountId ?? 0);
         return $ownerAccountId > 0 ? $ownerAccountId : null;
     }
+
+    /**
+     * The further drive mounts a store keeps writable in an evaluation case's workspace (the conversation's
+     * {@see \DDD\Domain\AI\Entities\Conversations\Messages\RunSettings::$writableMountNamePatterns}): patterns of mount names or space keys, `*` as wildcard; empty
+     * outside such a case or when the case names none.
+     *
+     * @return string[]
+     */
+    public function getWritableMountNamePatterns(): array
+    {
+        if ($this->workspaceKey === null || $this->conversation === null || !isset($this->conversation->runSettings)) {
+            return [];
+        }
+        return $this->conversation->runSettings->writableMountNamePatterns;
+    }
+
+    /** Whether a mount name or space key matches one of the case's `writableMounts` patterns ({@see getWritableMountNamePatterns()}) */
+    public function isMountWritableInEvalWorkspace(string ...$mountNamesOrSpaceKeys): bool
+    {
+        foreach ($this->getWritableMountNamePatterns() as $pattern) {
+            foreach ($mountNamesOrSpaceKeys as $mountNameOrSpaceKey) {
+                if ($mountNameOrSpaceKey !== '' && fnmatch($pattern, $mountNameOrSpaceKey, FNM_CASEFOLD)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
 }

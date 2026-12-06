@@ -975,6 +975,7 @@ class AIConversation extends Entity
             $childRunSettings->previousReasoningHeadroomTokensAfterCut = $parentConversation->runSettings->previousReasoningHeadroomTokensAfterCut;
             // one run tree works in one workspace (an evaluation's case workspace reaches the sub-agents)
             $childRunSettings->workspaceKey = $parentConversation->runSettings->workspaceKey;
+            $childRunSettings->writableMountNamePatterns = $parentConversation->runSettings->writableMountNamePatterns;
             // the runtime settings the tree was created under: a child takes its parent's stamp, the settings are
             // not read again for it
             $childRunSettings->runtimeSettingsStamp = $parentConversation->runSettings->runtimeSettingsStamp?->buildCopy();

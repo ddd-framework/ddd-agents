@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Added: an eval case keeps chosen drive mounts writable.** The case key `writableMounts` (patterns of mount names
+  or space keys, `*` wildcard; `AgentEvalCase::getWritableMountNamePatterns()`) travels as
+  `RunSettings::$writableMountNamePatterns` (inherited by sub-agents) and is asked with
+  `AgentToolCallProvenance::isMountWritableInEvalWorkspace()`. A drive store that mounts every further space
+  read-only in a case's workspace keeps the named ones writable (ddd-clouddrive 0.12.4); the audience's write lock
+  and the rule that an eval never reaches a real provider still apply.
+
 ## 0.21.1
 
 - **Added: values that are no secret can be committed.** `AI.agentConnections` `publicBaseUrl` and

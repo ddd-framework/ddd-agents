@@ -63,6 +63,13 @@ class RunSettings extends ValueObject
     public ?string $workspaceKey = null;
 
     /**
+     * @var string[] The further drive mounts that stay writable in the workspace of an evaluation case (the case's
+     * `writableMounts`: mount name or space key, `*` as wildcard); empty = every further mount is read-only there.
+     * Inherited by delegation children; read through {@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance::getWritableMountNamePatterns()}.
+     */
+    public array $writableMountNamePatterns = [];
+
+    /**
      * @var float|null Cost ceiling in USD for ONE user turn: Σ of the turn's own model-call costs plus the
      * delegation children's spend carried in their settle slices ({@see \DDD\Domain\AI\Entities\Conversations\AIConversation::buildDelegationResultSlice()}).
      * The child share is enforceable only at FOLD time (the children already ran); a breach is a GRACEFUL terminal

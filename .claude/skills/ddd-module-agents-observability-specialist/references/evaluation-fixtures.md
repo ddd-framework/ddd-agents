@@ -85,6 +85,7 @@ children of kind `toolsCase`; "runner" = `AgentEvalRunnerService`.
 | `exclusive` | `true` | false | planning: a writing case runs alone on its space |
 | `lane` | string | the fixture's resource group | planning: the resource group of the case |
 | `scratchFiles` | list of `{path, content}` or `{path, contentBase64}` | none | tools, judged: the files put into the case's own workspace before the agent runs (`AgentEvalRunHooksService::prepareWorkspaceOfCase()`); paths relative to the workspace root |
+| `writableMounts` | list of patterns (mount name or space key, `*` wildcard, case-insensitive) | none | tools, judged: the further drive mounts that stay writable while the case runs in its own workspace (otherwise read-only there), e.g. `["campaign-*"]` for a copy into a host space the eval world owns and the case resets; carried as `RunSettings::$writableMountNamePatterns`, asked with `AgentToolCallProvenance::isMountWritableInEvalWorkspace()`; the audience's write lock and the eval rule for real providers still apply |
 | `turns` | list of strings | none | planning: marks a scripted multi-turn flow (it writes, exclusively); the package's runner does not drive it — an application's `runCaseOfOwnShape()` does |
 | `expect` | object | `{}` | [the expect block](#the-expect-block) |
 | `restore` | object | none | [the restore block](#the-restore-block) |

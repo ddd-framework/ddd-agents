@@ -1013,6 +1013,7 @@ class AgentEvalRunnerService extends Service
      */
     public function prepareWorkspaceOfCase(AgentEvalScope $agentEvalScope, AgentEvalCase $agentEvalCase, AgentEvalRunOptions $agentEvalRunOptions): void
     {
+        $agentEvalRunOptions->writableMountNamePatterns = $agentEvalCase->getWritableMountNamePatterns();
         if ($agentEvalRunOptions->workspaceKey !== null) {
             return;
         }
@@ -1735,6 +1736,7 @@ class AgentEvalRunnerService extends Service
         $conversation->runSettings = $this->buildEvalRunSettings($agentEvalRunOptions);
         // the case's own workspace: the conversation's tools (and its sub-agents) work there, never in the space's own
         $conversation->runSettings->workspaceKey = $agentEvalRunOptions->workspaceKey;
+        $conversation->runSettings->writableMountNamePatterns = $agentEvalRunOptions->writableMountNamePatterns;
         $agentEvalArms = $agentEvalRunOptions->getAgentEvalArms();
         $conversation->contextRetentionSettings = ContextRetentionSettings::buildForNewConversation(
             null,
