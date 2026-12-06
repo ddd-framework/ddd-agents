@@ -7,6 +7,7 @@ namespace DDD\Presentation\Api\Agents\Conversations\Controller;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\AIConversationDriveScope;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
+use DDD\Domain\AI\Entities\Conversations\Widgets\AttachedFilesConversationWidget;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
@@ -65,6 +66,7 @@ trait AgentConversationStartTrait
         if (($requestDto->signalSource ?? null) !== null) {
             $this->assertSignalSourceIsPostedByTheClient($requestDto->signalSource);
         }
+        AttachedFilesConversationWidget::requireAttachedFilesWithinLimit((string)($requestDto->aiConversationMessage->message ?? ''));
         $runSettingsOverride = $this->buildRunSettingsOverride($requestDto); // honoured only in an admin session
         // the debug capture of every model call of the new conversation, when the start asks for it and may
         $runSettings = null;
