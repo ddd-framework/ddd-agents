@@ -13,6 +13,7 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ConflictException;
 use DDD\Infrastructure\Exceptions\GoneException;
+use DDD\Infrastructure\Libs\JWTPayload;
 use DDD\Infrastructure\Services\DDDService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
@@ -191,7 +192,11 @@ class AgentVoiceRingServiceTest extends AgentVoiceRingStagingTestCase
 
         $answerToken = $this->getRingService()->mintAnswerToken($agentVoiceCall);
 
-        static::assertMatchesRegularExpression('/^' . ($nowUnixTime + 90) . '\.[0-9a-f]{64}$/', $answerToken);
+        static::assertMatchesRegularExpression('/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/', $answerToken);
+        static::assertSame(
+            ['callId' => 501, 'expiresAt' => $nowUnixTime + 90],
+            JWTPayload::getParametersFromJWTIgnoringExpiry($answerToken, AgentVoiceRingService::ANSWER_TOKEN_PURPOSE)
+        );
         $this->getRingService()->requireRedeemableAnswerToken($agentVoiceCall, $answerToken);
         $this->getRingService()->requireRedeemableAnswerToken($agentVoiceCall, '  ' . $answerToken . ' ');
         $this->addToAssertionCount(1);
@@ -202,14 +207,20 @@ class AgentVoiceRingServiceTest extends AgentVoiceRingStagingTestCase
     {
         $agentVoiceCall = $this->storeRingingCall(501, time(), 90);
         $answerToken = $this->getRingService()->mintAnswerToken($agentVoiceCall);
-        [$expiresUnixTime, $hmac] = explode('.', $answerToken);
+        [$header, $claims, $signature] = explode('.', $answerToken);
+        $laterExpiryClaims = rtrim(strtr(base64_encode(json_encode([
+            'callId' => 501,
+            'expiresAt' => time() + 3600,
+            JWTPayload::PURPOSE_CLAIM => AgentVoiceRingService::ANSWER_TOKEN_PURPOSE,
+        ])), '+/', '-_'), '=');
         $tamperedToken = match ($tokenChange) {
-            'no dot' => $expiresUnixTime . $hmac,
-            'three segments' => '7.' . $answerToken,
-            'a genuine token with a trailing segment' => $answerToken . '.' . $hmac,
-            'an expiry that is no number' => 'soon.' . $hmac,
-            'a changed signature' => $expiresUnixTime . '.' . strrev($hmac),
-            'a later expiry with the old signature' => ((int)$expiresUnixTime + 3600) . '.' . $hmac,
+            'no dot' => $header . $claims . $signature,
+            'the former format' => (time() + 90) . '.' . hash('sha256', 'former'),
+            'a genuine token with a trailing segment' => $answerToken . '.' . $signature,
+            'a changed signature' => $header . '.' . $claims . '.' . strrev($signature),
+            'a later expiry with the old signature' => $header . '.' . $laterExpiryClaims . '.' . $signature,
+            'a token of another purpose' => JWTPayload::createJWTFromParameters(['callId' => 501], 90, purpose: 'agents.connection-oauth'),
+            'a plain login token' => JWTPayload::createJWTFromParameters(['callId' => 501, 'accountId' => 1], 90),
             'an empty token' => '',
         };
 
@@ -223,11 +234,12 @@ class AgentVoiceRingServiceTest extends AgentVoiceRingStagingTestCase
     {
         return [
             'no dot' => ['no dot'],
-            'three segments' => ['three segments'],
+            'the former format' => ['the former format'],
             'a genuine token with a trailing segment' => ['a genuine token with a trailing segment'],
-            'an expiry that is no number' => ['an expiry that is no number'],
             'a changed signature' => ['a changed signature'],
             'a later expiry with the old signature' => ['a later expiry with the old signature'],
+            'a token of another purpose' => ['a token of another purpose'],
+            'a plain login token' => ['a plain login token'],
             'an empty token' => ['an empty token'],
         ];
     }

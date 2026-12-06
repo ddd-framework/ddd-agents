@@ -58,6 +58,9 @@ class PackageTestEnvironment
         'APP_ENV' => 'test',
         'APP_DEBUG' => '0',
         'APP_SECRET' => self::NOT_A_SECRET,
+        // the base key of the purpose tokens (answer tokens, OAuth states): at least 16 characters
+        'JWT_HASH_KEY' => self::NOT_A_SECRET,
+        'JWT_HASH_METHOD' => 'HS256',
         'DB_DEFAULT_CONNECTION_DRIVER' => 'pdo_mysql',
         'DB_DEFAULT_CONNECTION_HOST' => '127.0.0.1',
         'DB_DEFAULT_CONNECTION_HOST_PORT' => '3307',

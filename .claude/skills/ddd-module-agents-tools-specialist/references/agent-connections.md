@@ -137,6 +137,9 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 - **Approvals** run at most once: a conditional `UPDATE … WHERE status = OPEN`; expired requests are refused and
   expired by the sweep; an approved step runs the stored arguments after a content-hash check.
 - **OAuth** binds the consent to the starting browser (HttpOnly nonce cookie, hash in the signed state) and uses PKCE.
+  The state is a JWT of the purpose `agents.connection-oauth` (`AgentConnectionConnectsService::STATE_JWT_PURPOSE`;
+  Core's `JWTPayload`, key derived from `JWT_HASH_KEY`), valid 15 minutes; a login token or a token of another purpose
+  is refused as state.
 - **Rows that change concurrently** (error counters, status, thread answers, trigger stamps, settings) are written with
   conditional DQL updates or `updatePartialIgnoringRights()`, never a full-row update.
 

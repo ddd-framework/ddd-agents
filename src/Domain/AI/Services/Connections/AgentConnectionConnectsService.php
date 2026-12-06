@@ -36,6 +36,13 @@ use DDD\Infrastructure\Services\DDDService;
  */
 class AgentConnectionConnectsService
 {
+    /** @var string The JWT purpose of an OAuth state ({@see JWTPayload}): its signing key is derived from it */
+    public const string STATE_JWT_PURPOSE = 'agents.connection-oauth';
+
+    /**
+     * @var string The in-claim purpose an OAuth state carried before it became a purpose token; no longer written or read
+     * @deprecated use {@see STATE_JWT_PURPOSE}; the state is a JWT of that purpose
+     */
     public const string STATE_PURPOSE = 'agentConnectionOAuth';
     public const int STATE_VALIDITY_SECONDS = 900;
     public const string CALLBACK_PATH = '/api/admin/agent-connections/oauth/%s/callback';
@@ -93,7 +100,6 @@ class AgentConnectionConnectsService
         $codeChallenge = rtrim(strtr(base64_encode(hash('sha256', $codeVerifier, true)), '+/', '-_'), '=');
         $browserNonce = bin2hex(random_bytes(32));
         $state = JWTPayload::createJWTFromParameters([
-            'purpose' => static::STATE_PURPOSE,
             'agentConnectionId' => (int)$agentConnection->id,
             'accountId' => $accountId,
             'provider' => $provider,
@@ -103,7 +109,7 @@ class AgentConnectionConnectsService
             'shareTargetAgentSpaceId' => $shareTargetAgentSpaceId,
             // the space of a share at the connect gets what was picked here, each at most READ
             'sharedCapabilities' => $capabilities,
-        ], static::STATE_VALIDITY_SECONDS);
+        ], static::STATE_VALIDITY_SECONDS, purpose: static::STATE_JWT_PURPOSE);
         $agentConnectionOAuthStart = AgentConnectionOAuthStart::newInstance();
         $agentConnectionOAuthStart->agentConnection = $agentConnection;
         // incremental consent: the connect asks only for what reading needs; a higher level asks for its scopes then
@@ -157,7 +163,6 @@ class AgentConnectionConnectsService
         $codeChallenge = rtrim(strtr(base64_encode(hash('sha256', $codeVerifier, true)), '+/', '-_'), '=');
         $browserNonce = bin2hex(random_bytes(32));
         $state = JWTPayload::createJWTFromParameters([
-            'purpose' => static::STATE_PURPOSE,
             'agentConnectionId' => (int)$agentConnection->id,
             'accountId' => $accountId,
             'provider' => $provider,
@@ -166,7 +171,7 @@ class AgentConnectionConnectsService
             'encryptedCodeVerifier' => (string)Encrypt::encrypt($codeVerifier, $this->getAgentConnectionCredentialSetsService()->requireEncryptionKey()),
             'reconsent' => true,
             'requestedLevels' => $levelRequests->toLevelsByCapability(),
-        ], static::STATE_VALIDITY_SECONDS);
+        ], static::STATE_VALIDITY_SECONDS, purpose: static::STATE_JWT_PURPOSE);
         $agentConnectionOAuthStart = AgentConnectionOAuthStart::newInstance();
         $agentConnectionOAuthStart->agentConnection = $agentConnection;
         // the scopes granted before stay granted (include_granted_scopes); the login hint keeps the same account
@@ -210,8 +215,8 @@ class AgentConnectionConnectsService
      */
     public function completeOAuthConnect(string $provider, string $state, string $authorizationCode, ?string $browserNonce): AgentConnection
     {
-        $stateParameters = JWTPayload::getParametersFromJWT($state);
-        if (!is_array($stateParameters) || ($stateParameters['purpose'] ?? null) !== static::STATE_PURPOSE || ($stateParameters['provider'] ?? null) !== $provider
+        $stateParameters = JWTPayload::getParametersFromJWT($state, static::STATE_JWT_PURPOSE);
+        if (!is_array($stateParameters) || ($stateParameters['provider'] ?? null) !== $provider
             || ($stateParameters['stage'] ?? null) !== AgentConnectionsConfiguration::current()->getCurrentStage()) {
             throw new AgentConnectionRefusedException('The connect link is invalid or expired. Start the connect again.');
         }

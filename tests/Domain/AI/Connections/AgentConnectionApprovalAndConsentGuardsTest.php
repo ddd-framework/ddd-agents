@@ -88,8 +88,12 @@ class AgentConnectionApprovalAndConsentGuardsTest extends UnitTestCase
         /** @var AgentConnectionConnectsService $connectsService */
         $connectsService = DDDService::instance()->getService(AgentConnectionConnectsService::class);
         $this->assertConsentRefused($connectsService, 'not-a-signed-state', 'nonce', 'invalid or expired');
-        $foreignPurposeState = $this->buildState(['purpose' => 'somethingElse']);
+        $foreignPurposeState = $this->buildState([], 'agents.voice.answer');
         $this->assertConsentRefused($connectsService, $foreignPurposeState, 'nonce', 'invalid or expired');
+        $plainLoginState = $this->buildState([], null);
+        $this->assertConsentRefused($connectsService, $plainLoginState, 'nonce', 'invalid or expired');
+        $expiredState = $this->buildState([], AgentConnectionConnectsService::STATE_JWT_PURPOSE, -60);
+        $this->assertConsentRefused($connectsService, $expiredState, 'the-starting-browser', 'invalid or expired');
         $otherStageState = $this->buildState(['stage' => 'another-stage']);
         $this->assertConsentRefused($connectsService, $otherStageState, 'nonce', 'invalid or expired');
         $validState = $this->buildState([]);
@@ -107,17 +111,19 @@ class AgentConnectionApprovalAndConsentGuardsTest extends UnitTestCase
         }
     }
 
-    /** @param array<string, mixed> $overrides */
-    protected function buildState(array $overrides): string
+    /**
+     * @param array<string, mixed> $overrides
+     * @param string|null $purpose the JWT purpose; null = a plain (login) JWT
+     */
+    protected function buildState(array $overrides, ?string $purpose = AgentConnectionConnectsService::STATE_JWT_PURPOSE, int $validitySeconds = 600): string
     {
         return JWTPayload::createJWTFromParameters($overrides + [
-            'purpose' => AgentConnectionConnectsService::STATE_PURPOSE,
             'agentConnectionId' => 1,
             'accountId' => 1,
             'provider' => 'GOOGLE',
             'stage' => AgentConnectionsConfiguration::current()->getCurrentStage(),
             'browserNonceHash' => hash('sha256', 'the-starting-browser'),
-        ], 600);
+        ], expiresAt: DateTime::fromTimestamp(time() + $validitySeconds), purpose: $purpose);
     }
 
     protected function buildOpenRequest(): AgentConnectionApprovalRequest

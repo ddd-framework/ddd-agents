@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **Changed: the voice answer token and the OAuth connect state are purpose JWTs of Core** (`JWTPayload` with a
+  purpose, Core's signed-token standard). The answer token of a ring is a JWT of the purpose `agents.voice.answer`
+  that names the call (claim `callId`) and expires at the ring deadline; the state of an OAuth connect or reconsent is
+  a JWT of the purpose `agents.connection-oauth`. Both keys are derived from `JWT_HASH_KEY`; `APP_SECRET` is no longer
+  used for answer tokens. The refusals are unchanged (`400 invalid_answer_token`, `410 ring_expired`; "The connect link
+  is invalid or expired"). Removed: the protected `AgentVoiceRingService::getAnswerTokenSecret()` and
+  `buildAnswerTokenHmac()` (a subclass that overrode them loses the override); `ANSWER_TOKEN_PURPOSE` now holds the
+  JWT purpose; `AgentConnectionConnectsService::STATE_PURPOSE` is deprecated and no longer written or read
+  (`STATE_JWT_PURPOSE` is the purpose). Host steps: require `mgamadeus/ddd` 3.59.0 or later; `JWT_HASH_KEY` must hold at
+  least 16 characters and be a secret, not a public key. At the switch, a ring that is ringing (at most its ring
+  length) answers `invalid_answer_token` once and an OAuth connect in flight (at most 15 minutes) fails once with "The
+  connect link is invalid or expired": start it again.
+
 ## 0.22.3
 
 - **Added: `copyFiles` with several targets under one consent step.** The optional argument `copies`

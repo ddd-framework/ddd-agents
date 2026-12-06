@@ -23,7 +23,6 @@ use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ConflictException;
 use DDD\Infrastructure\Exceptions\GoneException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
-use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Libs\JWTPayload;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
@@ -42,8 +41,9 @@ use Throwable;
  *   ({@see resolveRingTargetAccountId()}). Every open client of that account shows the ring, so a user only ever sees
  *   their own rings, and the client that answers finds the call as a call of its own account.
  * - THE LISTENER CHECK ({@see isAnyClientOfAccountListening()}) is the realtime port's answer and fails closed.
- * - THE ANSWER TOKEN ({@see mintAnswerToken()}) rides the message: `{expiresUnix}.{hmac}`, bound to one call and
- *   expiring with the ring deadline; opaque to the client. Single use is the store's atomic answer claim: exactly one
+ * - THE ANSWER TOKEN ({@see mintAnswerToken()}) rides the message: a JWT of the purpose
+ *   {@see ANSWER_TOKEN_PURPOSE} ({@see JWTPayload}), bound to one call and expiring with the ring deadline; opaque to
+ *   the client. Single use is the store's atomic answer claim: exactly one
  *   client answers ({@see answerRing()}), every other one is told `already_answered`. The client that won is
  *   remembered beside the call for the session open that follows ({@see isCallAnsweredByClient()}).
  * - A DECLINE in one client stops the ring in every client, because they share the one ring ({@see declineRing()});
@@ -60,13 +60,16 @@ use Throwable;
  * Every call of the realtime port here is best effort: a failure is logged and never breaks the call.
  *
  * Override points of an application's subclass at the same path: {@see buildCallerContext()} (what the application
- * tells the ringing client about who calls), {@see getCallerLabelKey()}, {@see getAnswerTokenSecret()}, and
+ * tells the ringing client about who calls), {@see getCallerLabelKey()}, and
  * {@see clearRing()} for an application that stops a ring of its own on a further ring target at the same moments.
  */
 class AgentVoiceRingService extends Service implements AIConversationTurnStartListener
 {
-    /** @var string What the signature of an answer token is bound to besides the call and the expiry */
-    public const string ANSWER_TOKEN_PURPOSE = 'agent-voice-answer';
+    /** @var string The JWT purpose of an answer token ({@see JWTPayload}): its signing key is derived from it */
+    public const string ANSWER_TOKEN_PURPOSE = 'agents.voice.answer';
+
+    /** @var string The claim of an answer token that names the call it answers */
+    public const string ANSWER_TOKEN_CALL_ID_CLAIM = 'callId';
 
     /** @var string The prefix of the shared cache key the answering client of a call is remembered under */
     public const string ANSWERING_CLIENT_CACHE_KEY_PREFIX = 'agent-voice-answering-client-';
@@ -203,36 +206,39 @@ class AgentVoiceRingService extends Service implements AIConversationTurnStartLi
     }
 
     /**
-     * `{expiresUnix}.{hmac}`: the signature binds the call and the expiry together, so the token identifies the ring
-     * it was sent with without any storage, and a token of one call never redeems another. Opaque to the client.
+     * A JWT of the purpose {@see ANSWER_TOKEN_PURPOSE} that names the call and expires at the ring deadline, so the
+     * token identifies the ring it was sent with without any storage, a token of one call never redeems another, and
+     * it never passes as a login token or a token of another purpose. Opaque to the client.
+     *
+     * @throws InternalErrorException when the JWT key is not configured for purpose tokens
      */
     public function mintAnswerToken(AgentVoiceCall $agentVoiceCall): string
     {
-        $expiresUnixTime = $this->getRingDeadlineTimestamp($agentVoiceCall);
-
-        return $expiresUnixTime . '.' . $this->buildAnswerTokenHmac((int)$agentVoiceCall->id, $expiresUnixTime);
+        return JWTPayload::createJWTFromParameters(
+            [static::ANSWER_TOKEN_CALL_ID_CLAIM => (int)$agentVoiceCall->id],
+            expiresAt: DateTime::fromTimestamp($this->getRingDeadlineTimestamp($agentVoiceCall)),
+            purpose: static::ANSWER_TOKEN_PURPOSE
+        );
     }
 
     /**
      * Verifies a presented answer token against this call: its signature, then its expiry. This only proves that the
      * token is genuine and still alive; the atomic first-wins claim happens after it ({@see answerRing()}).
      *
-     * @throws BadRequestException when the token is malformed or its signature does not verify (`invalid_answer_token`)
+     * @throws BadRequestException when the token is malformed, forged, of another purpose or of another call (`invalid_answer_token`)
      * @throws GoneException when the token's ring window has passed (`ring_expired`)
+     * @throws InternalErrorException when the JWT key is not configured for purpose tokens
      */
     public function requireRedeemableAnswerToken(AgentVoiceCall $agentVoiceCall, string $answerToken): void
     {
-        $tokenSegments = explode('.', trim($answerToken));
-        if (count($tokenSegments) !== 2 || !ctype_digit($tokenSegments[0])) {
+        $answerTokenClaims = JWTPayload::getParametersFromJWTIgnoringExpiry(trim($answerToken), static::ANSWER_TOKEN_PURPOSE);
+        if (
+            $answerTokenClaims === false
+            || ($answerTokenClaims[static::ANSWER_TOKEN_CALL_ID_CLAIM] ?? null) !== (int)$agentVoiceCall->id
+        ) {
             throw new BadRequestException('invalid_answer_token');
         }
-        [$expiresUnixTime, $presentedHmac] = [(int)$tokenSegments[0], $tokenSegments[1]];
-
-        $expectedHmac = $this->buildAnswerTokenHmac((int)$agentVoiceCall->id, $expiresUnixTime);
-        if (!hash_equals($expectedHmac, $presentedHmac)) {
-            throw new BadRequestException('invalid_answer_token');
-        }
-        if (time() > $expiresUnixTime) {
+        if ($answerTokenClaims['expiresAt'] < time()) {
             throw new GoneException('ring_expired');
         }
     }
@@ -448,26 +454,6 @@ class AgentVoiceRingService extends Service implements AIConversationTurnStartLi
     protected function getCallerLabelKey(AgentVoiceCall $agentVoiceCall): string
     {
         return static::CALLER_LABEL_KEY_OF_AGENT_STARTED_CALL;
-    }
-
-    /**
-     * The secret the answer tokens are signed with: the application's secret, else the key the framework signs its
-     * own tokens with. Never empty in an installation that can sign in a user.
-     */
-    protected function getAnswerTokenSecret(): string
-    {
-        $applicationSecret = (string)Config::getEnv('APP_SECRET');
-        return $applicationSecret !== '' ? $applicationSecret : JWTPayload::getHashKey();
-    }
-
-    /** The signature that binds the call and the expiry into one token nobody else can make. */
-    protected function buildAnswerTokenHmac(int $callId, int $expiresUnixTime): string
-    {
-        return hash_hmac(
-            'sha256',
-            static::ANSWER_TOKEN_PURPOSE . ":{$callId}:{$expiresUnixTime}",
-            $this->getAnswerTokenSecret()
-        );
     }
 
     /** When the ring of the call stops, as a unix time: its ring deadline, else the configured ring length from now. */

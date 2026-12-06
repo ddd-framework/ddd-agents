@@ -113,7 +113,9 @@ A ring is one message on the realtime port (`AgentRealtimeChannelService`), of a
   So a client that only polls is rung. A client that states no `clientId` is not counted, although the account-level
   read still delivers a ring to it.
 - **The answer token** rides the message, is bound to one call and expires with the ring deadline; it is opaque to the
-  client. Exactly one client answers (the store's atomic answer claim); every other one is told `already_answered`.
+  client. It is a JWT of the purpose `agents.voice.answer` (`AgentVoiceRingService::ANSWER_TOKEN_PURPOSE`, claim
+  `callId`; Core's `JWTPayload`, key derived from `JWT_HASH_KEY`): a token of another call, of another purpose or a
+  login token answers `400 invalid_answer_token`, a token past the deadline `410 ring_expired`. Exactly one client answers (the store's atomic answer claim); every other one is told `already_answered`.
 - **A decline** in one client stops the ring in every client; the call ends `DECLINED`.
 - **A cleared ring** (answered or declined in another client, withdrawn) stops in a client that only polls with its
   next account-level read: the read no longer holds the message, and the web half's poll reports it as cleared. The
