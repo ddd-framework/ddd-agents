@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.1
 
 - **Added: values that are no secret can be committed.** `AI.agentConnections` `publicBaseUrl` and
   `adapters.GOOGLE.clientId` win over their environment variables (which stay the fallback); `oAuthCallbackPath`
