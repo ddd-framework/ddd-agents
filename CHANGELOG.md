@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: `showFiles` results removed as an injection.** The tool-result screening reads only the result
+  (`ToolResultUntrustedSegments::buildTextToScreen()`), and `showFiles` wrote its instruction to the model ("Write one
+  short line about them; do not list or link them again") into it: the screening removed the result, and the model
+  marked the plan item blocked although the card was shown. The result now states only what happened
+  (`AgentFilesMCPPackage::SHOW_FILES_SHOWN_LINE` / `SHOW_FILES_NOT_WRITTEN_LINE`, the files, the paths not found); the
+  guidance (`SHOW_FILES_GUIDANCE_LINE`) and the dictation note of a card that reached no chat are the platform note
+  (`MCPToolResponsePlatformNoteProvider`), as for `findFiles` and `listFiles` since 0.21.6. The same move for
+  `viewImages` (`VIEW_IMAGES_READING_LINE` is its platform note) and `readDocuments` ("more of one document",
+  `AgentDriveDocumentsMcpResponseDto::addGuidanceLine()`). `showFiles` stays untrusted: a drive's file names may come
+  from third parties.
+- **Fixed: the repeat of a read whose result was removed.** An identical read in the same turn after its earlier result
+  was removed by the screening got the removal notice as "the same result again". It now gets
+  `AgentRepeatedToolCallCheck::REPEAT_OF_REMOVED_RESULT_NOTICE`: the call completed, only its returned text was removed,
+  what it did (a card it wrote) happened, do not call it again. The call is still not run again (a read returns the
+  same text, a card tool would write its card twice).
+- **Fixed: "reply continue" after finished work.** The template report of a run stopped by the step budget (or another
+  brake) asked the owner to reply "continue" also when the task plan owed nothing. A plan without owed items (all
+  done, or the rest blocked or not applicable: `AgentRunReport::endsWithoutOwedWork()`) now gets the closing message
+  (`toClosingMessageText()`): "The task is done." or "The task is done as far as I could take it.", the done count
+  (`Done: %done% of %total% steps.`) and the blocked items with their reasons; no stop reason, no "continue". New
+  translation keys: those three lines. A conversation without a plan and a plan with owed items keep the pause report.
+- **Documented: `AgentDriveFindRequest::$pathInMount` may be a reference.** With `in: drive/<id>` (or another reference)
+  `findFiles` passes the reference itself, not a path, and a bare `drive/<id>` goes to the own drive's mount (else the
+  first) without a lookup. A finder that supports `in` resolves the reference to its folder itself and names one it
+  does not know in `AgentDriveFindResult::$unappliedFilters`. No behaviour change.
+
 ## 0.23.0
 
 - **Added: whole folders attached to a message.** `AttachedFile.isFolder` (optional, `./widgets`): a folder reference

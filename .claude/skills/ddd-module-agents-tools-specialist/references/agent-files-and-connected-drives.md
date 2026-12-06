@@ -370,7 +370,7 @@ Namespaces `DDD\Domain\AI\Entities\Drives`, `…\Entities\Connections` and `DDD\
 
 | Class | What |
 |---|---|
-| `AgentDriveFindRequest` | what `findFiles` asks one mount: name words (an external drive also searches content), a folder below which to look, kinds, a change date, a page; one request object for every store's finder |
+| `AgentDriveFindRequest` | what `findFiles` asks one mount: name words (an external drive also searches content), a folder below which to look (`$pathInMount`), kinds, a change date, a page; one request object for every store's finder. `$pathInMount` is a path in the mount, OR the reference `in` named (`in: drive/<id>`: `findFiles` passes `AgentDrivePath::$reference` and gives a bare `drive/<id>` to the own drive's mount, else the first): a finder that supports `in` resolves a reference to its folder itself, and names one it does not know in `AgentDriveFindResult::$unappliedFilters` |
 | `AgentDriveFindResult` | one mount's answer: hits (paths and references of the call's workspace), the place's identity (drive, connection, account), the store's continuation, the filters it could not apply (named, never dropped) |
 | `AgentDriveMounts` | the mounts of a call (own drive first) and `$omissionNotes`, the places a store does not mount for it (`addOmissionNote()`); `buildStateLines()` is the mount list of `listFiles`, `buildOmissionNoteLines()` the notes for the platform note |
 | `AgentDriveFindAnswer` | the merged answer over the mounts of a call (`AgentDriveFindService`) |

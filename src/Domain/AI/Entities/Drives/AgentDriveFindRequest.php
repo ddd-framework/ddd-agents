@@ -39,7 +39,16 @@ class AgentDriveFindRequest extends ValueObject
     /** @var string Words; empty = every item that passes the filters */
     public string $query = '';
 
-    /** @var string The folder inside the mount (its path in the mount); empty = the whole mount */
+    /**
+     * @var string The folder below which to look; empty = the whole mount. Usually its path in the mount. When `in`
+     *      named the folder by a REFERENCE, this is that reference (slashes normalised), not a path: `findFiles` passes
+     *      `AgentDrivePath::$reference` when the resolved path has one ({@see \DDD\Domain\AI\Services\Drives\AgentDriveStoresService::resolveDrivePath()}),
+     *      and a bare `drive/<id>` is given to the own drive's mount (else the first mount) without a lookup. A finder
+     *      that supports `in` therefore checks for a reference first (`drive/<id>`, {@see AgentDrivePath::REFERENCE_PREFIX},
+     *      or the reference form its own resolver answers) and resolves it to its folder itself; a reference it does not
+     *      know is a filter it cannot apply (named in {@see AgentDriveFindResult::$unappliedFilters}, never a silent
+     *      search of the whole mount).
+     */
     public string $pathInMount = '';
 
     /** @var string[] Of KINDS; empty = every kind */
