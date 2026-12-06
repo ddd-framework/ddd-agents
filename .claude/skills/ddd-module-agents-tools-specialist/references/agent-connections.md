@@ -138,13 +138,14 @@ must match the mounted route and the redirect URI registered at the provider; an
 ## Firewall
 
 The OAuth callback `GET …/oauth/{provider}/callback` and the Slack events route are public in the application's
-firewall: the signed state plus the browser cookie, and the Slack signature, are their authentication.
+firewall: the signed state plus the browser cookie, and the Slack signature, are their authentication. A callback
+moved by `oAuthCallbackPath` is made public at its own path.
 
 ## Tests
 
 `tests/Domain/AI/Connections/`: the gate and levels, reach, scopes and consent, limits, approval answers, OAuth state and
 nonce, trigger runs, typed settings, mail sender checks, drive documents, contacts, the application's limits per
 capability and releases that name nothing (`AgentConnectionCapabilityLevelCeilingsTest`), the bulk membership hook
-(`AgentConnectionMemberAgentSpacesTest`). Database-free doubles in
+(`AgentConnectionMemberAgentSpacesTest`), committed values and the callback path (`AgentConnectionsCommittedValuesTest`). Database-free doubles in
 `tests/Support/Connections/` (`InMemoryAgentConnectionsService`, `LimitTestAgentConnectionOperationsService`,
 `ClaimTestApprovalRequestsService`, `RecordingTriggersRunService`).

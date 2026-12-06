@@ -171,7 +171,7 @@ answerable widget start from [the widget class template](templates/WidgetTypeCon
 | A table, chart, KPI tiles or a form without a domain widget; a node type of my own; findings in a tree | [composed-view nodes](references/composed-view-nodes.md) |
 | Which node types exist, their categories and slots | [composed-view node types](references/composed-view-node-types.md) |
 | Bind a tool result (`$from`), a live data source (`$source`), open an entity from a tree | [bindings and data sources](references/bindings-and-data-sources.md) |
-| A signal source of my own; which sources a client may post | [signal sources](references/signal-sources.md) |
+| A signal source of my own; which sources a client may post; the chat shows the agent working after a source that owes no work (`furtherSignalSourcesThatOweNoWork`, `registerSignalSourcesThatOweNoWork()`) | [signal sources](references/signal-sources.md) |
 | Push changes to the open chat; activity lines while a turn runs | [realtime and push](references/realtime-and-push.md) |
 | Another software agent calls the agent; task state; webhooks | [external agents](references/external-agents.md) |
 | Copy an answerable widget | [widget class template](templates/WidgetTypeConversationWidget.php), [answer template](templates/WidgetTypeAnswer.php), [fixture template](templates/widget-type-widget-contract.json) |

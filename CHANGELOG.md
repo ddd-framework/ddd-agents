@@ -8,7 +8,7 @@
   application mounts the connection routes under another prefix. Seam `AdminAgentConnectionsTrait::buildOAuthCallbackReturnUrl()`:
   where the browser lands after the consent.
 - **Added: the files per `AttachedFiles` block are limited.** `AI.fileSources` `attachedFiles.maxFiles` (default 12,
-  at most 50); the message route refuses a message with more (400,
+  at most 50); the start and message routes refuse a message with more (400,
   `AttachedFilesConversationWidget::requireAttachedFilesWithinLimit()`), and the composer takes no more (web
   environment `attachedFilesMax`, `getAttachedFilesMax()`).
 - **Fixed: a signal source of a module or the application that owes no work kept the agent shown as working.** The

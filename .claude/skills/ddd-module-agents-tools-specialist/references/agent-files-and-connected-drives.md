@@ -26,9 +26,9 @@ message with files attached loads it for that turn, and its text says to pass ea
 `viewImages` (a picture) or `readDocument` (a document), no search, the names untrusted. Its text names no tool of
 `Agent.Connections.Documents` (it points to that skill for Docs, Sheets and Slides), so a host that binds none of those
 tools passes its skill check. One `AttachedFiles` block carries at most `AI.fileSources` `attachedFiles.maxFiles`
-files (default 12, capped at `AgentFileSourceSettings::MAX_ATTACHED_FILES_CEILING` = 50; 0.21.1): the message route
-refuses a message with more (400, `AttachedFilesConversationWidget::requireAttachedFilesWithinLimit()`), and the
-composer takes no more (`attachedFilesMax` of the web environment, `getAttachedFilesMax()`; set both to the same number). The base tools never read a connected drive's file
+files (default 12, capped at `AgentFileSourceSettings::MAX_ATTACHED_FILES_CEILING` = 50; 0.21.1): the start and message routes
+refuse a message with more (400, `AttachedFilesConversationWidget::requireAttachedFilesWithinLimit()`), and the
+composer takes no more (`attachedFilesMax` of the web environment, `getAttachedFilesMax()` of `@mgamadeus/ddd-agents/widgets`; set both to the same number). The base tools never read a connected drive's file
 with the sandbox: the sandbox does not reach a connected drive.
 
 ## The ports a store implements
