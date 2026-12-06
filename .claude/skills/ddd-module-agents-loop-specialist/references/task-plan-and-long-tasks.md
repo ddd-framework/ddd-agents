@@ -225,8 +225,10 @@ budget closing step); its text becomes the owner's message with a pause footer w
 (`AIConversation::closingTextNeedsPauseFooter()`). A stop without a closing text delivers the template report
 (`AgentRunReport::toChatMessageText()`): "I paused here", the progress and "reply continue" while the plan owes items or
 there is no plan; when the plan owes nothing (`AgentRunReport::endsWithoutOwedWork()`: every item done, or the rest
-blocked or not applicable) it is the closing message (`toClosingMessageText()`): "The task is done" (or "done as far as
-I could take it"), the done count and every blocked item with its reason, no stop reason and no "continue".
+blocked, not applicable or open only on the owner's answer to its widget) it is the closing message
+(`toClosingMessageText()`): "The task is done" (or, with a blocked item, "done as far as I could take it"), the done
+count and every blocked item with its reason, no stop reason and no "continue". The same holds for every other
+template report (provider error, monthly AI budget, a run that ended unexpectedly).
 
 ## 9. The checked stop and the brakes
 

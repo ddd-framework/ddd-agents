@@ -130,7 +130,12 @@ to):
   again and does not get the removal notice served as "the same result again" (the model read that as a failed step):
   it gets `AgentRepeatedToolCallCheck::REPEAT_OF_REMOVED_RESULT_NOTICE` — the call completed, only its returned text
   was removed, what it did (a card it wrote) happened, do not call it again. Not run again because a page read returns
-  the same text and a card tool would write its card twice.
+  the same text and a card tool would write its card twice. The turn knows of a removal only once it has read the
+  verdict (`AgentToolResultScreeningService::findCallMessagesRemovedSinceLastRead()`, when a candidate comes back); a
+  repeat while the earlier screening is still `pending` gets the earlier result served again, and that copy is
+  platform text (`ToolCall::holdsOnlyPlatformText()`), never screened itself, so a later removal of the original does
+  not reach it. Only reads the turn reuses take this path (`ToolCall::isReusableRead()`); an identical write gets the
+  identical-write notice, whose text never echoes the earlier result.
 - **Tool-written guidance belongs in the platform note.** A line the tool writes to the model ("write one short line
   about them", "next: readDocument …") inside the result is screened like third-party text and scored as an
   instruction aimed at an AI: the whole result is removed. Such lines go to the platform note

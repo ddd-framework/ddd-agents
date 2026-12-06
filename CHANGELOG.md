@@ -16,13 +16,19 @@
   was removed by the screening got the removal notice as "the same result again". It now gets
   `AgentRepeatedToolCallCheck::REPEAT_OF_REMOVED_RESULT_NOTICE`: the call completed, only its returned text was removed,
   what it did (a card it wrote) happened, do not call it again. The call is still not run again (a read returns the
-  same text, a card tool would write its card twice).
-- **Fixed: "reply continue" after finished work.** The template report of a run stopped by the step budget (or another
-  brake) asked the owner to reply "continue" also when the task plan owed nothing. A plan without owed items (all
-  done, or the rest blocked or not applicable: `AgentRunReport::endsWithoutOwedWork()`) now gets the closing message
-  (`toClosingMessageText()`): "The task is done." or "The task is done as far as I could take it.", the done count
-  (`Done: %done% of %total% steps.`) and the blocked items with their reasons; no stop reason, no "continue". New
-  translation keys: those three lines. A conversation without a plan and a plan with owed items keep the pause report.
+  same text, a card tool would write its card twice). The turn knows of a removal once it has read the verdict
+  (`AgentToolResultScreeningService::findCallMessagesRemovedSinceLastRead()`); a repeat while the earlier result's
+  screening is still `pending` is served the earlier result as before.
+- **Fixed: "reply continue" after finished work.** The template report of a stopped run
+  (`AgentRunReport::toChatMessageText()`: the step or cost budget, and every other template report — a provider error,
+  the monthly AI budget, a run that ended unexpectedly, the stall give-up with a plan) asked the owner to reply
+  "continue" also when the task plan owed nothing. A plan without owed items (all done, or the rest blocked or not
+  applicable, or open only on an owner's answer to its widget: `AgentRunReport::endsWithoutOwedWork()`) now gets the
+  closing message (`toClosingMessageText()`): "The task is done." or, with a blocked item, "The task is done as far as
+  I could take it.", what was saved, the done count and the blocked and not-applicable items with their reasons; no
+  stop reason, no "continue". New translation keys: `The task is done.`, `The task is done as far as I could take it.`
+  and `Done: %done% of %total% step.` (its plural wording `Done: %done% of %total% steps.` is the key's MANY value). A
+  conversation without a plan and a plan with owed items keep the pause report.
 - **Documented: `AgentDriveFindRequest::$pathInMount` may be a reference.** With `in: drive/<id>` (or another reference)
   `findFiles` passes the reference itself, not a path, and a bare `drive/<id>` goes to the own drive's mount (else the
   first) without a lookup. A finder that supports `in` resolves the reference to its folder itself and names one it

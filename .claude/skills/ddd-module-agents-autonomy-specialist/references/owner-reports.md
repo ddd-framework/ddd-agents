@@ -83,9 +83,12 @@ An abnormal stop delivers a report built **without a model call** (a model call 
 `AgentRunTerminalReport` (`forLoopStopWithSavedWrites()`, `forOwnerFacingStopSentence()`, `forStallGiveUp()`) and
 `AgentRunReport::composeFromConversation()`: the stop reason (`AgentRunReport` `STOP_REASON_*`), the done, open and
 blocked items of the task plan, "will be retried" where it applies, and "reply continue". A plan that owes no item
-any more (all done, the rest blocked or not applicable: `AgentRunReport::endsWithoutOwedWork()`) gets the closing
-message instead (`toClosingMessageText()`): no stop reason, no "continue", the done count and the blocked items. The
-lines are translation keys; the words for the billed entity come from `agentApplicationWording.php`.
+any more (all done, the rest blocked or not applicable, or open only on the owner's answer to its widget:
+`AgentRunReport::endsWithoutOwedWork()`) gets the closing message instead (`toClosingMessageText()`), whatever the stop
+reason (budget, provider error, monthly AI budget, a run that ended unexpectedly): no stop reason, no "continue", what
+was saved, the done count, the blocked and not-applicable items. It is delivered like the pause report (signal source
+`OWNER_REPORT`). The lines are translation keys; the words for the billed entity come from
+`agentApplicationWording.php`.
 
 **Translation.** Every text the module writes for the owner outside the model's answer (the template report, the stop
 reason, the plan-less stall reply, schedule notices and schedule refusals) goes through
