@@ -111,7 +111,7 @@ trait AdminAgentConnectionsTrait
         $agentConnectionAdaptersService = DDDService::instance()->getService(AgentConnectionAdaptersService::class);
         foreach (AgentConnectionsConfiguration::current()->getEnabledProviders() as $provider) {
             $adapter = $agentConnectionAdaptersService->getAdapter($provider);
-            if (!$adapter instanceof OAuthAgentConnectionAdapter || $adapter->isConfigured()) {
+            if ((!$adapter instanceof OAuthAgentConnectionAdapter || $adapter->isConfigured()) && $this->isProviderOffered($provider, $account)) {
                 $responseDto->connectableProviders[] = $provider;
             }
         }
@@ -260,7 +260,8 @@ trait AdminAgentConnectionsTrait
     }
 
     /**
-     * Seam: whether this mounted controller offers a provider for a connect or reconsent (OAuth start, IMAP connect).
+     * Seam: whether this mounted controller offers a provider: the connect buttons of the list (`connectableProviders`),
+     * the OAuth start, a reconsent (by the connection's own provider), the IMAP connect and the Slack bot connect.
      * Default: every provider the application configured. A host that mounts the routes for one work context with
      * fewer providers overrides it (e.g. GOOGLE only).
      */
@@ -292,6 +293,8 @@ trait AdminAgentConnectionsTrait
     protected function startAgentConnectionReconsent(AdminAgentConnectionOAuthStartPostRequestDto $requestDto, Account $account): AdminAgentConnectionOAuthStartPostResponseDto
     {
         $agentConnection = $this->requireManageableConnection($account, (int)$requestDto->connectionId);
+        // the connection's own provider decides, not the one the request names
+        $this->requireProviderOffered((string)$agentConnection->provider, $account);
         $connectsService = $this->getConnectsServiceOfEndpoints();
         $agentConnectionOAuthStart = $connectsService->startOAuthReconsent($agentConnection, (int)$account->id, $this->resolveReconsentLevelRequests($requestDto, $agentConnection, $account));
         return $this->buildOAuthStartResponse($agentConnectionOAuthStart, $connectsService->buildRedirectUri((string)$agentConnection->provider));
@@ -434,6 +437,7 @@ trait AdminAgentConnectionsTrait
     public function connectAgentConnectionSlackBot(AdminAgentConnectionSlackPostRequestDto $requestDto): AdminAgentConnectionGetResponseDto
     {
         $account = $this->requireConnectionsAccount();
+        $this->requireProviderOffered(AgentConnection::PROVIDER_SLACK, $account);
         $this->requireSystemRight($account);
         $agentSpaceId = $this->findSystemConnectionsAgentSpaceId($account);
         if ($agentSpaceId === null) {

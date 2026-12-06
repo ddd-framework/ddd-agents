@@ -83,8 +83,8 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   the owner `ExtendConnectionPermission`. A reconsent of a disconnected (REVOKED) connection is refused with 409
   `connection_revoked` (connect again; the web's reconnect is a new connect); without `requestedLevels` it asks again
   for the connection's current levels above OFF (renewing a consent the provider lost; 0.21.4: each lowered to what
-  the application allows now, one allowed only at OFF left out), and with none left it is refused (400). Map: `GoogleAgentConnectionAdapter::SCOPES_BY_CAPABILITY_AND_LEVEL`
-  (cumulative), broader grants cover narrower ones (`SCOPE_IMPLICATIONS`). The widget's button calls the host's
+  the application allows now, `findHighestAllowedLevel()`, one allowed only at OFF left out), and with none left it is
+  refused (400). Map: `GoogleAgentConnectionAdapter::SCOPES_BY_CAPABILITY_AND_LEVEL` (cumulative), broader grants cover narrower ones (`SCOPE_IMPLICATIONS`). The widget's button calls the host's
   `AgentsEnvironment.openConnectionPermissions(target)` (npm root entry) with an `AgentsConnectionPermissionTarget`
   (`connectionId`, `capability` MAIL / CALENDAR / CONTACTS / FILES / CHAT, `level` the step needs, e.g.
   `SEND_WITH_APPROVAL`): it opens the app's connection settings with that level preselected, which takes effect only once
@@ -121,10 +121,12 @@ answer as the single check), `findShareableAgentSpaceIdsOfAccount`, `mayShareToA
 `findAccountIdByVerifiedEmail`, `accountHoldsRight`, `findAgentSpaceForInboundConversation`.
 `AdminAgentConnectionsTrait`: `throwForbiddenUnlessConnectionsAccessAllowed`, `mayManageSystemConnections`,
 `findSystemConnectionsAgentSpaceId`, `mayLinkChatUserToAccount`, and the protected seams of its routes (0.21.0), each
-changing one rule without copying the action: `isProviderOffered()` (0.21.4: whether this mounted controller offers a
-provider for the OAuth start, a reconsent and the IMAP connect; default every configured one; refused with 400
-`provider_not_offered`), `resolveConnectCapabilities()` (what a new OAuth connect asks for; the
-service still drops what the application does not offer), `resolveConnectShareTarget()` (0.21.3: visibility and
+changing one rule without copying the action: `isProviderOffered($provider, $account)` (0.21.4: whether this mounted
+controller offers a provider, e.g. GOOGLE only for one work context; default every configured one. Asked for the list's
+`connectableProviders` (the screen shows only offered connect buttons), the OAuth start, a reconsent (by the
+connection's own provider, not the request's), the IMAP connect and the Slack bot connect; otherwise
+`requireProviderOffered()` refuses with 400 `provider_not_offered` before anything starts),
+`resolveConnectCapabilities()` (what a new OAuth connect asks for; the service still drops what the application does not offer), `resolveConnectShareTarget()` (0.21.3: visibility and
 target space of a new OAuth connect as `AgentConnectionShareTarget::of($visibility, $targetAgentSpaceId)`, default the
 request's fields; fix the target per work context, create the space first, or throw, e.g. a `ConflictException` when
 the context already has a connection; the service still checks the share), `resolveReconsentLevelRequests()` (the
@@ -144,9 +146,9 @@ own, manage system).
 
 Values that are no secret may be committed in `config/app/AI/agentConnections.php`; each wins over its environment
 variable, which stays the fallback: `publicBaseUrl` (else `publicBaseUrlEnvironmentVariable`, default `PUBLIC_URL`;
-`AgentConnectionsConfiguration::getPublicBaseUrl()`; commit it only for one host — an application with a host per
-stage or dev workspace leaves it empty and sets the environment value per stage), `adapters.GOOGLE.clientId` (else the client id variable;
-`AgentConnectionAdapterSettings::$clientId`). Secrets (client secret, credentials key) stay in the environment.
+`AgentConnectionsConfiguration::getPublicBaseUrl()`; commit it only when the application has one host: with a host
+per stage or dev workspace leave it empty and set the environment variable per stage), `adapters.GOOGLE.clientId`
+(else the client id variable; `AgentConnectionAdapterSettings::$clientId`). Secrets (client secret, credentials key) stay in the environment.
 `oAuthCallbackPath` (`getOAuthCallbackPath()`) is the path of the OAuth callback when the application mounts the
 connection routes under another prefix: it starts with `/`, holds `%s` exactly once (the provider in lower case) and
 must match the mounted route and the redirect URI registered at the provider; any other value falls back to

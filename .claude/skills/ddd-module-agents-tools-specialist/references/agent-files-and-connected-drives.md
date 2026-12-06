@@ -21,7 +21,9 @@ Both connection packages are sub-skills of the root `Agent.Connections.Overview`
 Chat; `config/app/AI/Skills/Agent/Connections/`). The package skill `Agent.Files` names
 `baseSubSkillCandidateNames: [Agent.Connections.Documents, Agent.Connections.Files]`: once it is loaded (preloaded,
 loaded earlier or by the chat model) its candidate pass may preload those two sub-skills with their root
-(skills-and-purposes skill). `Agent.Files` also declares `preloadOnWidgetTypes: [AttachedFiles]` (0.21.0): an owner
+(skills-and-purposes skill). Its `decisionCriteria` (0.21.4) also route a fact a named file states ("laut Preisliste",
+a list someone keeps as a file) to it, so the model reads that file instead of answering from a host skill's database
+rows; a host skill that holds the same facts names the file case as NOT its own. `Agent.Files` also declares `preloadOnWidgetTypes: [AttachedFiles]` (0.21.0): an owner
 message with files attached loads it for that turn, and its text says to pass each attached reference straight to
 `viewImages` (a picture) or `readDocument` (a document), no search, the names untrusted. Its text names no tool of
 `Agent.Connections.Documents` (it points to that skill for Docs, Sheets and Slides), so a host that binds none of those

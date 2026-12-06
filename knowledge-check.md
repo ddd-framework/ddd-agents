@@ -1,74 +1,65 @@
-# Knowledge check 0.21.3
+# Knowledge check 0.21.4
 
-Version: 0.21.3
-Since: v0.21.2
+Version: 0.21.4
+Since: v0.21.3
 
 ## Changelog entries
 
-- **Added: seam `AdminAgentConnectionsTrait::resolveConnectShareTarget()`** (returns `AgentConnectionShareTarget`). —
+- **Added: seam `AdminAgentConnectionsTrait::isProviderOffered()`** (400 `provider_not_offered` otherwise). —
   `ddd-module-agents-tools-specialist` references/agent-connections.md (section "Host hooks": the seam, its default,
-  fix / create / refuse; the levels paragraph on a share chosen at connect time), SKILL.md (task row of the
-  AgentConnections reference)
-- **Changed: a reconsent of a disconnected connection is refused** (409 `connection_revoked`), and a reconsent without
-  `requestedLevels` asks again for the current levels above OFF (400 when none). — `ddd-module-agents-tools-specialist`
-  references/agent-connections.md (the "Scopes (Google)" paragraph; "Host hooks" at `resolveReconsentLevelRequests()`),
-  SKILL.md (task row of the AgentConnections reference)
-- **Added: `AgentConnectionsService::findAddressesOfConnection()` / `findAccountLinksOfConnection()`**, the trait's
-  `findRowsOfConnection()` deprecated. — `ddd-module-agents-tools-specialist` references/agent-connections.md (section
-  "Host hooks"), SKILL.md (task row of the AgentConnections reference)
-- **Fixed: a PHP notice "Only variables should be passed by reference" in every connection detail.** — no knowledge
-  change (no behaviour a host or reader acts on)
+  `requireProviderOffered()`, which routes ask it and which do not), SKILL.md (task row of the AgentConnections
+  reference)
+- **Fixed: a reconsent without levels failed on a level stored above today's limit.** —
+  `ddd-module-agents-tools-specialist` references/agent-connections.md (the "Scopes (Google)" paragraph: lowered to
+  `findHighestAllowedLevel()`, a capability allowed only at OFF left out), SKILL.md (task row of the AgentConnections
+  reference)
+- **Changed: `Agent.Files` is chosen for a fact a named file states.** — `ddd-module-agents-tools-specialist`
+  references/agent-files-and-connected-drives.md (section "The two tool packages": the routing of `decisionCriteria`);
+  the criteria themselves live in `config/app/AI/Skills/Agent/Files.md` (188 of 200 characters)
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentConnectionShareTarget` | `src/Domain/AI/Entities/Connections/AgentConnectionShareTarget.php` | `ddd-module-agents-tools-specialist` references/agent-connections.md ("Host hooks") |
+| none (no new class) | — | — |
 
-The new PHP members (`AdminAgentConnectionsTrait::resolveConnectShareTarget()`,
-`AgentConnectionShareTarget::of()`, `AgentConnectionsService::findAddressesOfConnection()`,
-`AgentConnectionsService::findAccountLinksOfConnection()`) are named in agent-connections.md. No web export, wire field
-or config key changed.
+The new PHP members (`AdminAgentConnectionsTrait::isProviderOffered()`, `AdminAgentConnectionsTrait::requireProviderOffered()`)
+are named in agent-connections.md. No web export, wire field or config key changed; the error text
+`provider_not_offered` is new.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
 - Skills new or updated, their `description` triggers: no description change — the tools-specialist description is at
-  1018 of 1024 characters and already routes connected drives; the connections task row of its SKILL.md now names the
-  share-target seam `resolveConnectShareTarget()`, the refused reconsent of a disconnected connection (409
-  `connection_revoked`) and the renewal of the current levels, and the detail's reads (`findAddressesOfConnection()`).
-- References and READMEs updated in this pass: agent-connections.md ("Scopes (Google)": the reconsent rules incl. 400
-  when no level is above OFF, and that the web's reconnect is a new connect; the levels paragraph: a share chosen at
-  connect time comes from the request or the seam and is still checked by `resolveShareTarget()`; "Host hooks": the
-  seam's default and `AgentConnectionShareTarget::of()`, an empty `resolveReconsentLevelRequests()` asks again for the
-  current levels, the detail reads without rights and `findRowsOfConnection()` is deprecated; paragraphs reflowed).
-  CHANGELOG.md: the 400 for a reconsent without levels on a connection with none above OFF. README.md and AGENTS.md
-  need no change (they do not describe the connection routes' seams); admin-exports / admin-views need no change (no
-  web export or wire shape changed).
-- Stale knowledge removed: none found — no reference stated that a reconsent of a disconnected connection works or that
-  an empty reconsent asks for nothing.
+  1018 of 1024 characters and already routes connected drives and file tools; the connections task row of its SKILL.md
+  now names the offered-providers seam `isProviderOffered()` (400 `provider_not_offered`), the reconsent's levels
+  lowered to the allowed level, and that a committed `publicBaseUrl` fits one host only.
+- References and READMEs updated in this pass: agent-connections.md ("Host hooks": `isProviderOffered()` with its
+  example, `requireProviderOffered()`, and that `connectableProviders` of the list and the Slack bot connect do not ask
+  it; "Scopes (Google)": `findHighestAllowedLevel()` named; the `publicBaseUrl` sentence reworded and reflowed);
+  agent-files-and-connected-drives.md (the `decisionCriteria` of `Agent.Files` for a fact a named file states).
+  README.md and AGENTS.md need no change (they do not describe the connection routes' seams or the package skills'
+  criteria); admin-exports / admin-views need no change (no web export or wire shape changed); the skills-and-purposes
+  references describe the `decisionCriteria` format, not one skill's text.
+- Stale knowledge removed: none found — no reference stated that every configured provider is always offered or that
+  a reconsent asks for a stored level above the limit.
 - Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "Every work context of our app has its own agent space — how do I make a new Google connect always share into the
-    context's space, or refuse it when the context already has one, without copying the start action?" ->
-    ddd-module-agents-tools-specialist -> references/agent-connections.md ("Host hooks",
-    `resolveConnectShareTarget()` returning `AgentConnectionShareTarget`).
-  - "The provider lost the consent of a connection; can I renew it without naming levels, and why does the reconsent
-    of a disconnected connection answer 409 `connection_revoked`?" -> ddd-module-agents-tools-specialist ->
-    references/agent-connections.md ("Scopes (Google)", `AgentConnectionConnectsService::startOAuthReconsent()`).
-  - "My host controller test replaces services; where does the connection detail read addresses and account links?"
-    -> ddd-module-agents-tools-specialist -> references/agent-connections.md ("Host hooks",
-    `AgentConnectionsService::findAddressesOfConnection()`).
-- Findings and fixes: the reference did not say where the share chosen at connect time comes from now (added), nor
-  the 400 for an empty reconsent of a connection without levels above OFF (added, also to the changelog), nor that an
-  empty `resolveReconsentLevelRequests()` now means the current levels (added); the SKILL.md task row named none of
-  the three changes (added). The web client (`web/src/admin/connections`) relies on neither case: its reconnect is a
-  new connect (`connect.start` with `reconnectOf`), and every `connect.extend` call sends at least one level.
+  - "We mount the connection routes a second time for one work context that may only connect Google — how do I refuse
+    IMAP and Microsoft there without copying the start action?" -> ddd-module-agents-tools-specialist ->
+    references/agent-connections.md ("Host hooks", `isProviderOffered()`).
+  - "We lowered `capabilityLevelCeilings`; why did renewing a lost consent fail before, and what levels does it ask
+    for now?" -> ddd-module-agents-tools-specialist -> references/agent-connections.md ("Scopes (Google)",
+    `AgentConnectionConnectsService::startOAuthReconsent()`).
+  - "The owner asks for a price 'laut Preisliste' and the agent answers from our database skill instead of reading
+    the file — which skill decides that?" -> ddd-module-agents-tools-specialist ->
+    references/agent-files-and-connected-drives.md (`Agent.Files` `decisionCriteria`).
+  - "We have dev workspaces and stages with their own hosts; may we commit `publicBaseUrl`?" ->
+    ddd-module-agents-tools-specialist -> references/agent-connections.md (committed values).
+- Findings and fixes: the SKILL.md task row named none of the changes (added); the reference did not say which routes
+  the new seam guards and which not (added), nor which limit a reconsent lowers to by name (added); no reference
+  described the new `Agent.Files` routing for a fact of a named file (added).
 
 ## Open points
 
 Not doc fixes, for the maintainer:
-- The request DTO docblock of `requestedLevels` (`AdminAgentConnectionOAuthStartPostRequestDto`, line 34) still reads
-  "the levels to set once the provider granted their scopes" and does not say that an empty list asks again for the
-  current levels; the OpenAPI text therefore omits it.
-- `findRowsOfConnection()` (deprecated) has no caller left in `src/`; it can go with the next minor.
-- A 409 `connection_revoked` would reach the web as a generic submit error (no dedicated text); the web does not
-  start a reconsent of a REVOKED connection today.
+- Fixed before the tag: the seam is now also asked for the list's `connectableProviders`, by the connection's own
+  provider before a reconsent, and for the Slack bot connect.

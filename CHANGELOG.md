@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- **Added: seam `AdminAgentConnectionsTrait::isProviderOffered()`**: the providers a mounted controller offers for the
-  OAuth start, a reconsent and the IMAP connect (default every configured one; otherwise 400 `provider_not_offered`).
+- **Added: seam `AdminAgentConnectionsTrait::isProviderOffered()`**: the providers a mounted controller offers — the
+  list's `connectableProviders`, the OAuth start, a reconsent (by the connection's own provider), the IMAP and the
+  Slack bot connect (default every configured one; otherwise 400 `provider_not_offered`).
 - **Fixed: a reconsent without levels failed on a level stored above today's limit.** The current levels it asks
   again are lowered to `findHighestAllowedLevel()`; a capability allowed only at OFF is left out.
 - **Changed: `Agent.Files` is chosen for a fact a named file states.** Its `decisionCriteria` now name a figure or
