@@ -346,6 +346,13 @@ transient conversation — `cleanUpWorkspaceOfCase(key, reporter)`. Both default
 workspaces implements them. A module that keeps state per workspace (e.g. a drive whose own space is the workspace)
 implements `AgentEvalWorkspaceParticipant` (tag `ai.agent_eval_workspace_participant`): the runner calls every
 participant beside the two hooks (`AgentEvalWorkspaceParticipantsService`), so no application repeats that code.
+A store that mounts further spaces (other drives) into a case's workspace mounts them read-only there; the case key
+`writableMounts` names the ones that stay writable (e.g. a host space the eval world owns and the case's `restore`
+resets). The runner copies the patterns onto the run options and the conversation's
+`RunSettings::$writableMountNamePatterns` (delegation children inherit them); the store asks
+`AgentToolCallProvenance::isMountWritableInEvalWorkspace($mountName, $spaceKey)` (patterns via
+`getWritableMountNamePatterns()`; both empty / false outside a case's workspace). The package only carries the
+patterns; the store enforces them, and the audience's write lock and the eval rule for real providers still apply.
 A child process that does not end on its own (killed at its time ceiling, stopped, crashed) never reaches its case's
 clean-up. So the parent gives every child the run token of its key (`--workspace-token`, internal, `[a-z0-9]` up to 32
 characters; `AgentEvalRunOptions::$workspaceRunToken`, `AgentEvalRunnerService::buildWorkspaceRunToken()`) and, when

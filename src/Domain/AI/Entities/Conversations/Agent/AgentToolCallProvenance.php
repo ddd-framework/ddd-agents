@@ -412,8 +412,8 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
 
     /**
      * The further drive mounts a store keeps writable in an evaluation case's workspace (the conversation's
-     * {@see \DDD\Domain\AI\Entities\Conversations\Messages\RunSettings::$writableMountNamePatterns}): patterns of mount names or space keys, `*` as wildcard; empty
-     * outside such a case or when the case names none.
+     * {@see \DDD\Domain\AI\Entities\Conversations\Messages\RunSettings::$writableMountNamePatterns}): patterns of mount
+     * names or space keys, `*` as wildcard; empty outside such a case or when the case names none.
      *
      * @return string[]
      */
@@ -425,7 +425,13 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
         return $this->conversation->runSettings->writableMountNamePatterns;
     }
 
-    /** Whether a mount name or space key matches one of the case's `writableMounts` patterns ({@see getWritableMountNamePatterns()}) */
+    /**
+     * Whether a mount name or space key matches one of the case's `writableMounts` patterns
+     * ({@see getWritableMountNamePatterns()})
+     *
+     * @param string ...$mountNamesOrSpaceKeys the mount's name and its space key; an empty one is skipped
+     * @return bool
+     */
     public function isMountWritableInEvalWorkspace(string ...$mountNamesOrSpaceKeys): bool
     {
         foreach ($this->getWritableMountNamePatterns() as $pattern) {

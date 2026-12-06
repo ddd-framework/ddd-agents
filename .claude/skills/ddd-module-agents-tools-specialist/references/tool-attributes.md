@@ -93,7 +93,9 @@ The workspace a call works in: `AgentToolCallProvenance::$workspaceKey`, from th
 `RunSettings::$workspaceKey` (inherited by delegation children). Null in live use — the tool derives its own key from
 the agent space or the account. An evaluation sets `eval-<case>-r<repetition>-<runToken>` per case run and calls the
 application's `AgentEvalRunHooksService::prepareWorkspaceOfCase()` / `cleanUpWorkspaceOfCase()`. The package owns no
-workspace store.
+workspace store. A store that mounts further spaces read-only in a case's workspace keeps the ones the case names in
+`writableMounts` writable: `AgentToolCallProvenance::isMountWritableInEvalWorkspace($mountName, $spaceKey)` (from
+`RunSettings::$writableMountNamePatterns`, inherited by delegation children; false outside a case's workspace).
 
 ## Disclosure, residency and wire
 
