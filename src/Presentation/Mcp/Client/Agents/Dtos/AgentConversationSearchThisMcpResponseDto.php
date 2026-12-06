@@ -65,11 +65,12 @@ class AgentConversationSearchThisMcpResponseDto extends RestResponseDto implemen
 
     public function toLlmMarkdown(): string
     {
+        // without hits the whole result is screened (nothing is marked): facts only, the advice is the platform note
         if ($this->searchFailed) {
-            return 'This conversation could not be searched right now. Answer from the context you have, or ask the owner to restate the detail.';
+            return 'This conversation could not be searched right now.';
         }
         if ($this->hits->isEmpty()) {
-            return 'No message of this conversation matches "' . $this->query . '". Only this conversation was searched: something the owner says was discussed BEFORE is in an earlier conversation, search it with searchConversations before you say nothing was found. Here a differently worded query may still find it.';
+            return 'No message of this conversation matches "' . $this->query . '". Only this conversation was searched.';
         }
         $passage = [];
         foreach ($this->hits->getElements() as $hit) {
@@ -83,8 +84,17 @@ class AgentConversationSearchThisMcpResponseDto extends RestResponseDto implemen
         ]);
     }
 
+    /** The platform note of a search that could not run. */
+    public const string SEARCH_FAILED_GUIDANCE_LINE = 'Answer from the context you have, or ask the owner to restate the detail.';
+
+    /** The platform note of a search without a match. */
+    public const string NO_MATCH_GUIDANCE_LINE = 'Something the owner says was discussed BEFORE is in an earlier conversation: search it with searchConversations before you say nothing was found. Here a differently worded query may still find it.';
+
     public function buildPlatformNoteForModel(): ?string
     {
-        return !$this->hits->isEmpty() ? ToolResultUntrustedSegments::READING_RULE : null;
+        if ($this->searchFailed) {
+            return self::SEARCH_FAILED_GUIDANCE_LINE;
+        }
+        return !$this->hits->isEmpty() ? ToolResultUntrustedSegments::READING_RULE : self::NO_MATCH_GUIDANCE_LINE;
     }
 }

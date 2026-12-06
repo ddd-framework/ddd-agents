@@ -76,7 +76,11 @@ class AgentDriveFindServiceTest extends UnitTestCase
 
         self::assertSame(1, $agentDriveFindAnswer->hitCount);
         self::assertContains('drivespaces/refusing (refusing): The connection is paused.', $agentDriveFindAnswer->notes);
-        self::assertContains('Not searchable here (list them with listFiles): drivespaces/silent.', $agentDriveFindAnswer->notes);
+        self::assertContains('Not searchable here: drivespaces/silent.', $agentDriveFindAnswer->notes, 'the fact in the screened result');
+        self::assertContains(AgentDriveFindService::PLACES_WITHOUT_SEARCH_GUIDANCE_LINE, $agentDriveFindAnswer->guidanceLines, 'the advice in the platform note');
+        foreach ($agentDriveFindAnswer->notes as $note) {
+            self::assertStringNotContainsString('listFiles', $note);
+        }
     }
 
     public function testAForeignContinuationIsRefused(): void

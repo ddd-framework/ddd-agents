@@ -36,8 +36,7 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
      * Every connection usable in this conversation: its name (use it as `connection` in the other tools), provider,
      * external identity, mode (the account's own or a system connection of the agent), visibility, status and per
      * capability the level (OFF, READ, DRAFT, WRITE_WITH_APPROVAL, DELETE_WITH_APPROVAL, SEND_WITH_APPROVAL, SEND_BY_RULE) usable HERE;
-     * `lowerLevelNote` says why a level is lower here than the connection allows and what helps (tell the owner that,
-     * in their words). Ask this first when the owner names a mailbox,
+     * `lowerLevelNote` says why a level is lower here than the connection allows and what helps. Ask this first when the owner names a mailbox,
      * calendar or drive, or when a tool says several connections exist. Connecting is done by a person in the
      * connection settings, never by a tool.
      *
@@ -60,7 +59,7 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
             $allowedRecipients = $agentConnectionsConfiguration->getNonProductionAllowedRecipients();
             $responseDto->stageRecipientNote = 'Stage ' . $agentConnectionsConfiguration->getCurrentStage() . ': only '
                 . ($allowedRecipients === [] ? 'nobody' : implode(', ', $allowedRecipients))
-                . ' receive what is sent through a real connection; any other recipient is refused there even with the level. A FAKE connection (provider FAKE) takes any address. Drafts are never limited: prepare the mail anyway, name the refused recipients in the same message and leave them out.';
+                . ' receive what is sent through a real connection; any other recipient is refused there even with the level. A FAKE connection (provider FAKE) takes any address. Drafts are never limited.';
         }
         return $responseDto;
     }

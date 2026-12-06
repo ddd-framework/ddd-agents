@@ -131,17 +131,28 @@ to):
   it gets `AgentRepeatedToolCallCheck::REPEAT_OF_REMOVED_RESULT_NOTICE` — the call completed, only its returned text
   was removed, what it did (a card it wrote) happened, do not call it again. Not run again because a page read returns
   the same text and a card tool would write its card twice. The turn knows of a removal only once it has read the
-  verdict (`AgentToolResultScreeningService::findCallMessagesRemovedSinceLastRead()`, when a candidate comes back); a
-  repeat while the earlier screening is still `pending` gets the earlier result served again, and that copy is
-  platform text (`ToolCall::holdsOnlyPlatformText()`), never screened itself, so a later removal of the original does
-  not reach it. Only reads the turn reuses take this path (`ToolCall::isReusableRead()`); an identical write gets the
+  verdict (`AgentToolResultScreeningService::findCallMessagesRemovedSinceLastRead()`, when a candidate comes back). A
+  repeat while the earlier screening is still `pending` in memory re-reads that one verdict from its row (one
+  primary-key query, `AgentToolCallDispatchService::isPriorReadRemovedForSecurityAfterVerdictReread()`): removed → the
+  notice above; clean, flagged or failed → the earlier result again; still `pending` (or the read failed) → a POINTER
+  to the earlier row without its text (`AgentRepeatedToolCallCheck::REPEAT_WHILE_SCREENING_PENDING_NOTICE`, the row
+  named by its index). The repeat's row holds platform text only (`ToolCall::holdsOnlyPlatformText()`) and is never
+  screened, so it must never carry unscreened text: with the pointer, a later removal of the original covers the
+  repeat too. Only reads the turn reuses take this path (`ToolCall::isReusableRead()`); an identical write gets the
   identical-write notice, whose text never echoes the earlier result.
 - **Tool-written guidance belongs in the platform note.** A line the tool writes to the model ("write one short line
   about them", "next: readDocument …") inside the result is screened like third-party text and scored as an
   instruction aimed at an AI: the whole result is removed. Such lines go to the platform note
   (`MCPToolResponsePlatformNoteProvider`), which `buildTextToScreen()` never reads; the result states facts only.
   Declaring a tool trusted is no way around it when its result carries names or text of third parties (a drive's file
-  names): the Agent.Files tools stay untrusted and keep their guidance in the platform note.
+  names): the Agent.Files tools stay untrusted and keep their guidance in the platform note. A result whose texts are
+  ALL the server's own (the refusal lines of `Agent.UI`) may declare its call trusted instead
+  (`MCPToolResultDeclaresContentTrust`, `AgentUIToolResponseDto::isTrustedContent()`). Where it bites most: a result
+  without marks is screened WHOLE (a search without hits, a refusal, a listing), a marked one only in its marks. A
+  FAILED call is never screened (only COMPLETED results are), so the reasons of a failure may keep their advice. The
+  built-in reads follow the rule: `findFiles`, `listFiles`, `viewImages`, `showFiles`, `readDocuments`,
+  `listConnections` (`lowerLevelNote` states facts), `searchThisConversation` and `searchConversations` without a
+  match, and the `Agent.UI` refusals.
 - **Outside the breaker and the log:** the screen loads its batch directly (`ArgusAgentDecisions::loadDecisions()`),
   not through the runner: an open circuit breaker does not stop it, its transport failures bench nothing, and it writes
   no decision record and no turn event — the call row's `injectionScreening` and `injectionProbability` are its only

@@ -23,6 +23,12 @@ use DDD\Infrastructure\Services\Service;
  */
 class AgentDriveFindService extends Service
 {
+    /** The platform note beside a place that did not apply every filter (the place and the filters are named in the result). */
+    public const string UNAPPLIED_FILTERS_GUIDANCE_LINE = 'A place named as not filtering by a filter returned hits without that filter: check those hits against it yourself.';
+
+    /** The platform note beside the places a search could not cover (named in the result). */
+    public const string PLACES_WITHOUT_SEARCH_GUIDANCE_LINE = 'A place that is not searchable here can be listed with listFiles.';
+
     public const int DEFAULT_LIMIT = 20;
     public const int MAXIMUM_LIMIT = 100;
 
@@ -88,7 +94,11 @@ class AgentDriveFindService extends Service
                 }
             }
             if ($agentDriveFindResult->unappliedFilters !== []) {
-                $agentDriveFindAnswer->notes[] = sprintf('%s does not filter by %s: check those hits yourself.', $this->describePlace($agentDriveMount), implode(', ', $agentDriveFindResult->unappliedFilters));
+                // the fact in the result, the advice beside it: inside the screened result it reads as an instruction
+                $agentDriveFindAnswer->notes[] = sprintf('%s does not filter by %s.', $this->describePlace($agentDriveMount), implode(', ', $agentDriveFindResult->unappliedFilters));
+                if (!in_array(static::UNAPPLIED_FILTERS_GUIDANCE_LINE, $agentDriveFindAnswer->guidanceLines, true)) {
+                    $agentDriveFindAnswer->guidanceLines[] = static::UNAPPLIED_FILTERS_GUIDANCE_LINE;
+                }
             }
             if ($agentDriveFindResult->continuation !== null) {
                 $nextContinuationByMountKey[$mountKey] = $agentDriveFindResult->continuation;
@@ -99,7 +109,8 @@ class AgentDriveFindService extends Service
             $agentDriveFindAnswer->notes[] = sprintf('Cut at %d hits; more exist.', $limit);
         }
         if ($placesWithoutSearch !== []) {
-            $agentDriveFindAnswer->notes[] = 'Not searchable here (list them with listFiles): ' . implode(', ', $placesWithoutSearch) . '.';
+            $agentDriveFindAnswer->notes[] = 'Not searchable here: ' . implode(', ', $placesWithoutSearch) . '.';
+            $agentDriveFindAnswer->guidanceLines[] = static::PLACES_WITHOUT_SEARCH_GUIDANCE_LINE;
         }
         return $agentDriveFindAnswer;
     }

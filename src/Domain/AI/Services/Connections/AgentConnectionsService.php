@@ -232,8 +232,10 @@ class AgentConnectionsService extends EntitiesService
     }
 
     /**
-     * Why `$capability` is lower here than the connection allows, as a line the model passes on to the owner; null
-     * when it is not lower. The reasons, in the order they are checked: the connection is only for its owner and this
+     * Why `$capability` is lower here than the connection allows, as a line of facts (the reason and what helps) that
+     * the model passes on to the owner and a screen shows; null when it is not lower. It carries no instruction to the
+     * model: `listConnections` is screened, and how to pass the line on is its platform note
+     * ({@see \DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionsListMcpResponseDto::LOWER_LEVEL_NOTE_GUIDANCE_LINE}). The reasons, in the order they are checked: the connection is only for its owner and this
      * conversation is read by others (a shared space or a chat thread); no release reaches this space for this
      * account; the release that reaches it caps the capability. Each names what helps, in the application's names of
      * the two visibility options ({@see getOwnerFacingText()} keys `visibility.ownerOnly`, `visibility.agentSpace`),
@@ -261,7 +263,7 @@ class AgentConnectionsService extends EntitiesService
                 ? 'a chat thread others read'
                 : $this->describeConversationAudience($agentConnectionReach->aIConversationId);
             return $gapText . sprintf(
-                'the connection is "%s" (visibility OWNER_ONLY) and this conversation is in %s. Tell the owner exactly this and what helps: continue in their personal space, or set the connection to "%s" in the connection settings. Do not say that someone has to switch the access on.',
+                'the connection is "%s" (visibility OWNER_ONLY) and this conversation is in %s. What helps: continue in their personal space, or set the connection to "%s" in the connection settings.',
                 $ownerOnlyName,
                 $audienceDescription,
                 $agentSpaceName
@@ -269,7 +271,7 @@ class AgentConnectionsService extends EntitiesService
         }
         if ($agentConnectionAccess === null) {
             return $gapText . sprintf(
-                'the connection is not released to this space for this account. Tell the owner exactly this: its owner sets it to "%s" in the connection settings.',
+                'the connection is not released to this space for this account. What helps: its owner sets it to "%s" in the connection settings.',
                 $agentSpaceName
             );
         }
@@ -278,13 +280,13 @@ class AgentConnectionsService extends EntitiesService
             && AgentConnectionPermission::rankOfLevel($highestAllowedLevel) < AgentConnectionPermission::rankOfLevel($configuredLevel)) {
             // the application's limit, not the release: nobody can raise it in the connection settings
             return $gapText . sprintf(
-                'this application allows %s at most %s. Tell the owner exactly this; no setting of the connection raises it.',
+                'this application allows %s at most %s; no setting of the connection raises it.',
                 $capability,
                 $highestAllowedLevel
             );
         }
         return $gapText . sprintf(
-            'the release of the connection to this space allows %s at most %s. Tell the owner exactly this: the connection\'s owner raises that limit of the release in the connection settings.',
+            'the release of the connection to this space allows %s at most %s. What helps: the connection\'s owner raises that limit of the release in the connection settings.',
             $capability,
             $agentConnectionAccess->getCeiling($capability)
         );

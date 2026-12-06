@@ -159,6 +159,13 @@ model marked the plan item blocked although the card was shown. `viewImages` giv
 platform note (the executor adds the reading rule that fits), `readDocuments` its "more of one document" line
 (`AgentDriveDocumentsMcpResponseDto::addGuidanceLine()`). `showFiles` is not declared trusted
 (`MCPToolReturnsTrustedContent`): that declaration is for content the platform vouches for, and a file name is not.
+The rest followed: the `findFiles` hint for a mount named as words ("… is a mounted drive …: list it with listFiles",
+`buildMountNameHint()`) is a guidance line; a place that does not apply a filter or cannot be searched is a fact in the
+notes ("… does not filter by …", "Not searchable here: …") with `AgentDriveFindService::UNAPPLIED_FILTERS_GUIDANCE_LINE`
+/ `PLACES_WITHOUT_SEARCH_GUIDANCE_LINE` as guidance; `listFiles` ends a page on the fact `more: cursor "<x>"` and its
+note says how to read on (`AgentDriveFilesMcpResponseDto::NEXT_PAGE_GUIDANCE_LINE`); `viewImages` names a picture it
+could not show as `<path> NOT shown.` and gives the reason (which may carry advice, "Check the path with listFiles") in
+its platform note — when no picture was shown the call fails with the reasons, and a failure is never screened.
 
 ## Reading documents (readDocument, readDocuments, viewDocumentPages)
 

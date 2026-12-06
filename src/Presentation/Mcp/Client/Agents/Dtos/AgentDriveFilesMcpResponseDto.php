@@ -19,6 +19,9 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
  */
 class AgentDriveFilesMcpResponseDto extends RestResponseDto implements LlmMarkdownRenderable, MCPToolResponsePlatformNoteProvider
 {
+    /** The platform note of a listing with more entries (the result names the cursor: `more: cursor "…"`). */
+    public const string NEXT_PAGE_GUIDANCE_LINE = 'More entries exist: call the tool again with the same arguments and `cursor` set to the cursor of the "more:" line.';
+
     /** @var string[] The platform's guidance for the model, beside the result */
     protected array $guidanceLines = [];
 
@@ -79,7 +82,8 @@ class AgentDriveFilesMcpResponseDto extends RestResponseDto implements LlmMarkdo
             }
         }
         if ($this->nextCursor !== null) {
-            $markdownLines[] = 'more: call again with cursor "' . $this->nextCursor . '"';
+            // a fact in the result; how to read the next page is the platform note
+            $markdownLines[] = 'more: cursor "' . $this->nextCursor . '"';
         }
         return implode("\n", $markdownLines);
     }
@@ -94,6 +98,9 @@ class AgentDriveFilesMcpResponseDto extends RestResponseDto implements LlmMarkdo
     public function buildPlatformNoteForModel(): ?string
     {
         $noteLines = $this->guidanceLines;
+        if ($this->nextCursor !== null) {
+            $noteLines[] = self::NEXT_PAGE_GUIDANCE_LINE;
+        }
         if ($this->mounts !== null) {
             array_push($noteLines, ...$this->mounts->buildOmissionNoteLines());
         }

@@ -41,6 +41,10 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   in a conversation others read (continue in the personal space, or the space-wide visibility), no release to this
   space, or the release's ceiling — in the application's names of the two visibility options (`getOwnerFacingText()`
   keys `visibility.ownerOnly`, `visibility.agentSpace`), so the agent never says "someone must switch access on".
+  The note states facts only ("What helps: …"): `listConnections` is an untrusted read and its whole result is
+  screened, so "tell the owner exactly this" sits in the platform note
+  (`AgentConnectionsListMcpResponseDto::LOWER_LEVEL_NOTE_GUIDANCE_LINE`, beside `STAGE_RECIPIENTS_GUIDANCE_LINE` for
+  drafts to refused recipients outside production).
 - **Levels** (one ordered enum): OFF, READ, DRAFT, WRITE_WITH_APPROVAL, DELETE_WITH_APPROVAL, SEND_WITH_APPROVAL,
   SEND_BY_RULE; `AgentConnectionPermission::levelNeededFor()` maps an operation. A rule never covers a removal
   (`REMOVING_OPERATIONS`: a delete, and a merge, which deletes its donor).

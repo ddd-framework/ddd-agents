@@ -6,6 +6,7 @@ namespace DDD\Presentation\Mcp\Client\Agents\Dtos;
 
 use DDD\Domain\AI\Entities\ClientTools\AgentScreenPicture;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolResponseImageProvider;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolResultDeclaresContentTrust;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolResponsePlatformNoteProvider;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultImage;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultUntrustedSegments;
@@ -17,9 +18,18 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
  * The answer of a UI tool of `Agent.UI`: lines written by the server (trusted), the client's content wrapped as
  * untrusted, and the closing lines. The content is cut at
  * {@see self::MAX_CONTENT_CHARS}, so no screen can flood the context.
+ *
+ * A result of server lines only (a refusal, a client that did not answer, a cap reached) declares itself trusted
+ * ({@see isTrustedContent()}): its lines carry the next move for the model ("Take a key from listScreens", "Tell the
+ * user to save or discard them"), which the tool-result screening would score as an instruction aimed at an AI and
+ * remove — the whole result is screened when nothing in it is marked. A result with the client's screen text or a
+ * picture of the screen keeps the tool's rule.
  */
-class AgentUIToolResponseDto extends RestResponseDto implements LlmMarkdownRenderable, MCPToolResponsePlatformNoteProvider, MCPToolResponseImageProvider
+class AgentUIToolResponseDto extends RestResponseDto implements LlmMarkdownRenderable, MCPToolResponsePlatformNoteProvider, MCPToolResponseImageProvider, MCPToolResultDeclaresContentTrust
 {
+    /** @var string The outcome codes a trusted line-only result may carry (the client's codes are upper-case words) */
+    public const string TRUSTED_OUTCOME_PATTERN = '/^[A-Z][A-Z_]{0,63}$/';
+
     /**
      * @var int The most characters of client content in one result: half the answer's cap
      * ({@see \DDD\Domain\AI\Entities\ClientTools\AgentClientToolRequest::MAX_ANSWER_TEXT_CHARS}), the client's
@@ -104,5 +114,21 @@ class AgentUIToolResponseDto extends RestResponseDto implements LlmMarkdownRende
     public function buildPlatformNoteForModel(): ?string
     {
         return $this->contentIsUntrusted && trim($this->screenText ?? '') !== '' ? ToolResultUntrustedSegments::READING_RULE : null;
+    }
+
+    /**
+     * Trusted when the result holds the server's lines only: no screen text, no picture of the screen, and an outcome
+     * code (named in a refusal line) of the client's code shape. With screen text the content's own flag decides
+     * (`listScreens` answers the application's catalogue, `getCurrentScreen` the user's screen); a picture is untrusted.
+     */
+    public function isTrustedContent(): bool
+    {
+        if ($this->screenPicture !== null) {
+            return false;
+        }
+        if (trim($this->screenText ?? '') !== '') {
+            return !$this->contentIsUntrusted;
+        }
+        return $this->outcome === null || preg_match(static::TRUSTED_OUTCOME_PATTERN, $this->outcome) === 1;
     }
 }

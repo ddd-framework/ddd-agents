@@ -357,15 +357,16 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $agentDriveFindAnswer->notes[] = $placeNote;
         }
         $this->addActionLines($agentDriveFindAnswer, $requestDto, $agentDriveStoresService, $agentDocumentTextExtractionService, $callProvenance);
-        $mountNameHint = $agentDriveFindAnswer->hits->isEmpty() ? static::buildMountNameHint((string)$requestDto->query, $agentDriveMounts, $agentDriveFindAnswer->placeLines) : null;
-        if ($mountNameHint !== null) {
-            array_unshift($agentDriveFindAnswer->lines, $mountNameHint);
-        }
         $agentDriveFindMcpResponseDto = new AgentDriveFindMcpResponseDto();
         $agentDriveFindMcpResponseDto->lines = $agentDriveFindAnswer->lines;
         $agentDriveFindMcpResponseDto->continuation = $agentDriveFindAnswer->continuation;
         $agentDriveFindMcpResponseDto->note = $agentDriveFindAnswer->notes !== [] ? implode(' ', $agentDriveFindAnswer->notes) : null;
         $guidanceLines = $agentDriveFindAnswer->guidanceLines;
+        // "list it with listFiles" is advice to the model: the platform note, never the screened result
+        $mountNameHint = $agentDriveFindAnswer->hits->isEmpty() ? static::buildMountNameHint((string)$requestDto->query, $agentDriveMounts, $agentDriveFindAnswer->placeLines) : null;
+        if ($mountNameHint !== null) {
+            array_unshift($guidanceLines, $mountNameHint);
+        }
         if ($agentDriveFindAnswer->hits->isEmpty()) {
             // nothing found: a place this call does not mount may be why (a drive set "Only for me" in a shared conversation)
             array_push($guidanceLines, ...$agentDriveMounts->buildOmissionNoteLines());
@@ -780,6 +781,8 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $size = $requestDto->size ?? AgentDriveImagesViewRequestDto::SIZE_MEDIUM;
         $maxEdgePixels = AgentDriveImagesViewRequestDto::MAX_EDGE_PIXELS[$size] ?? AgentDriveImagesViewRequestDto::MAX_EDGE_PIXELS[AgentDriveImagesViewRequestDto::SIZE_MEDIUM];
         $lines = [];
+        /** @var string[] $notShownLines the pictures not shown with the refusal's reason, for the platform note */
+        $notShownLines = [];
         /** @var ToolResultImage[] $shownPictures */
         $shownPictures = [];
         foreach ($fileArguments as $fileArgument) {
@@ -788,7 +791,10 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
                 $toolResultImage = $agentFilePicturesService->renderPictureForModel($fileReference, $maxEdgePixels);
                 $fileFacts = $fileSourcesService->requireFileFacts($fileReference);
             } catch (BadRequestException|NotFoundException|ForbiddenException $refusal) {
-                $lines[] = $fileArgument . ' NOT shown: ' . $refusal->getMessage();
+                // the fact in the result; the refusal's reason goes beside it — it may carry advice ("Check the path
+                // with listFiles"), which the screening of the result reads as an instruction aimed at an AI
+                $lines[] = $fileArgument . ' NOT shown.';
+                $notShownLines[] = $fileArgument . ' NOT shown: ' . $refusal->getMessage();
                 continue;
             }
             $shownPictures[] = $toolResultImage;
@@ -800,7 +806,8 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
                 . ($fileFacts->containerLabel !== null && $fileFacts->containerLabel !== '' ? ' · ' . $fileFacts->containerLabel : '');
         }
         if ($shownPictures === []) {
-            throw new BadRequestException(implode('; ', $lines));
+            // a failure: its text is not screened, the reasons stay in it
+            throw new BadRequestException(implode('; ', $notShownLines));
         }
         $mcpToolResponse = MCPToolResponse::success(implode("\n", $lines));
         foreach ($shownPictures as $toolResultImage) {
@@ -814,7 +821,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         }
         // the reading line is the platform's guidance: beside the result, never in the screened text (the executor
         // appends the reading rule that fits the result, marked or unmarked)
-        $mcpToolResponse->setPlatformNoteForModel(self::VIEW_IMAGES_READING_LINE);
+        $mcpToolResponse->setPlatformNoteForModel(implode("\n", [self::VIEW_IMAGES_READING_LINE, ...$notShownLines]));
         return $mcpToolResponse;
     }
 

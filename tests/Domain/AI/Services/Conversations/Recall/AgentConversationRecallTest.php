@@ -121,14 +121,15 @@ class AgentConversationRecallTest extends UnitTestCase
         self::assertNotNull(AgentConversationsSearchMcpResponseDto::forResult($result)->buildPlatformNoteForModel());
     }
 
-    public function testAnEmptySearchSaysSoWithoutAPlatformNote(): void
+    public function testAnEmptySearchStatesTheFactAndAdvisesInThePlatformNote(): void
     {
         $result = new AgentConversationRecallResult();
         $result->query = 'nothing';
         $responseDto = AgentConversationsSearchMcpResponseDto::forResult($result);
 
-        self::assertStringContainsString('No earlier conversation matches "nothing"', $responseDto->toLlmMarkdown());
-        self::assertNull($responseDto->buildPlatformNoteForModel());
+        // nothing is marked without matches: the whole result is screened, so it carries no advice to the model
+        self::assertSame('No earlier conversation matches "nothing" in the spaces searched.', $responseDto->toLlmMarkdown());
+        self::assertSame(AgentConversationsSearchMcpResponseDto::NO_MATCH_GUIDANCE_LINE, $responseDto->buildPlatformNoteForModel());
     }
 
     public function testTheReadResultNamesTheNextPageAndWrapsTheDialogue(): void
@@ -247,15 +248,18 @@ class AgentConversationRecallTest extends UnitTestCase
         self::assertNotNull($responseDto->buildPlatformNoteForModel());
     }
 
-    public function testAnEmptyOrFailedSearchOfThisConversationPointsOnWithoutAPlatformNote(): void
+    public function testAnEmptyOrFailedSearchOfThisConversationStatesTheFactAndPointsOnInThePlatformNote(): void
     {
         $emptyResponseDto = AgentConversationSearchThisMcpResponseDto::forHits('second shop', 31008, new SemanticSearchHits());
         $failedResponseDto = AgentConversationSearchThisMcpResponseDto::forFailedSearch('second shop', 31008);
 
-        self::assertStringContainsString('search it with searchConversations', $emptyResponseDto->toLlmMarkdown());
-        self::assertNull($emptyResponseDto->buildPlatformNoteForModel());
+        // nothing is marked without hits: the whole result is screened, so it carries no advice to the model
+        self::assertSame('No message of this conversation matches "second shop". Only this conversation was searched.', $emptyResponseDto->toLlmMarkdown());
+        self::assertSame(AgentConversationSearchThisMcpResponseDto::NO_MATCH_GUIDANCE_LINE, $emptyResponseDto->buildPlatformNoteForModel());
+        self::assertStringContainsString('searchConversations', AgentConversationSearchThisMcpResponseDto::NO_MATCH_GUIDANCE_LINE);
         self::assertTrue($failedResponseDto->searchFailed);
-        self::assertStringContainsString('could not be searched right now', $failedResponseDto->toLlmMarkdown());
+        self::assertSame('This conversation could not be searched right now.', $failedResponseDto->toLlmMarkdown());
+        self::assertSame(AgentConversationSearchThisMcpResponseDto::SEARCH_FAILED_GUIDANCE_LINE, $failedResponseDto->buildPlatformNoteForModel());
     }
 
     public function testAReadAroundAMatchNamesAndMarksTheMatch(): void

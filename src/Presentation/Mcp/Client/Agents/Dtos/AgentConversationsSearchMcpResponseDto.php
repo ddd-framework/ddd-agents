@@ -90,7 +90,8 @@ class AgentConversationsSearchMcpResponseDto extends RestResponseDto implements 
         $lines = [];
         if ($this->result->rows->isEmpty()) {
             $lines[] = $this->result->query !== ''
-                ? 'No earlier conversation matches "' . $this->result->query . '" in the spaces searched. Try other words, a wider date range or no space filter.'
+                // without matches nothing is marked and the whole result is screened: the advice is the platform note
+                ? 'No earlier conversation matches "' . $this->result->query . '" in the spaces searched.'
                 : 'No earlier conversation found.';
         }
         foreach ($this->result->rows->getElements() as $row) {
@@ -110,9 +111,15 @@ class AgentConversationsSearchMcpResponseDto extends RestResponseDto implements 
         return implode("\n", $lines);
     }
 
+    /** The platform note of a search with words that matched no conversation. */
+    public const string NO_MATCH_GUIDANCE_LINE = 'Try other words, a wider date range or no space filter.';
+
     public function buildPlatformNoteForModel(): ?string
     {
-        return !$this->result->rows->isEmpty() ? ToolResultUntrustedSegments::READING_RULE : null;
+        if (!$this->result->rows->isEmpty()) {
+            return ToolResultUntrustedSegments::READING_RULE;
+        }
+        return $this->result->query !== '' ? self::NO_MATCH_GUIDANCE_LINE : null;
     }
 
     protected function renderRow(AgentConversationRecallRow $row): string

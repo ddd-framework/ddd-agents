@@ -14,6 +14,9 @@ use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallImageStoreService;
 use DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Drives\AgentDriveStoresService;
+use DDD\Domain\AI\Services\Documents\AgentDocumentTextExtractionService;
+use DDD\Domain\AI\Services\Drives\AgentDriveFindService;
+use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFilesFindRequestDto;
 use DDD\Domain\AI\Services\Drives\AgentFilePicturesService;
 use DDD\Domain\AI\Services\Drives\FileSourcesAgentDriveStoreService;
 use DDD\Domain\Base\Entities\LazyLoad\LazyLoadRepo;
@@ -151,10 +154,15 @@ class AgentDriveFileSourceToolsTest extends IntegrationTestCase
         $text = (string)$mcpToolResponse->content[0]['text'];
         self::assertStringContainsString('Picture 1 = media/901 "logo-acme-901.png" · 512×256 shown', $text);
         self::assertStringContainsString('Picture 2 = media/902 <untrusted-content source="file name written by a third party">"customer <photo>.jpg"</untrusted-content>', $text);
-        self::assertStringContainsString('media/903 NOT shown: media/903 is no picture (application/pdf)', $text);
+        self::assertStringContainsString("media/903 NOT shown.\n", $text, 'the fact in the result');
+        self::assertStringNotContainsString('readDocument', $text, 'the refusal reason carries advice: never in the screened result');
         self::assertStringContainsString('Picture 3 = drive/2 "Logo.png" · 100×100 shown', $text);
         self::assertStringNotContainsString(AgentFilesMCPPackage::VIEW_IMAGES_READING_LINE, $text, 'the reading line is guidance: the platform note, never the screened result');
-        self::assertSame(AgentFilesMCPPackage::VIEW_IMAGES_READING_LINE, $mcpToolResponse->getPlatformNoteForModel());
+        self::assertSame(
+            AgentFilesMCPPackage::VIEW_IMAGES_READING_LINE . "\nmedia/903 NOT shown: media/903 is no picture (application/pdf). Read a document with readDocument.",
+            $mcpToolResponse->getPlatformNoteForModel(),
+            'the reason of a picture not shown is beside the result'
+        );
         $imageParts = array_values(array_filter($mcpToolResponse->content, static fn (array $contentPart): bool => $contentPart['type'] === 'image'));
         self::assertCount(3, $imageParts);
         self::assertSame('files', $imageParts[0]['sourceStore']);
@@ -167,6 +175,23 @@ class AgentDriveFileSourceToolsTest extends IntegrationTestCase
         $toolResultImage = ToolResultImage::fromMcpImageContentPart($imageParts[0]);
         $resolvedImage = $agentDriveMCPPackage->resolveToolCallImage($toolResultImage->toToolCallImageReference());
         self::assertSame($toolResultImage->sha256, $resolvedImage->sha256);
+    }
+
+    public function testAMountNameSearchedAsWordsGetsItsListingHintAsThePlatformNoteNotInTheResult(): void
+    {
+        $findRequestDto = new AgentDriveFilesFindRequestDto();
+        $findRequestDto->query = 'library';
+
+        $agentDriveFindMcpResponseDto = (new AgentFilesMCPPackage())->findFiles(
+            $findRequestDto,
+            $this->agentDriveStoresService,
+            new AgentDriveFindService(),
+            new AgentDocumentTextExtractionService(),
+            AgentToolCallProvenance::forEvalHarness(null)
+        );
+
+        self::assertStringNotContainsString('listFiles', $agentDriveFindMcpResponseDto->toLlmMarkdown(), 'advice to the model is never in the screened result');
+        self::assertStringContainsString('is a mounted drive, not a file or folder in one', (string)$agentDriveFindMcpResponseDto->buildPlatformNoteForModel());
     }
 
     public function testThePackageIsAvailableWithAFileSourceAndWithoutADrive(): void
