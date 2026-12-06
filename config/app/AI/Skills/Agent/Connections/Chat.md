@@ -6,6 +6,13 @@ shortDescription: 'team chat (Slack): read a thread, post a message'
 description: >-
   The team's chat workspace through the agent's own bot: read a thread the owner points to, post into a channel or
   thread (a report, an escalation). A thread you were written in is answered automatically.
+whenToolsNotOffered:
+  - tools: [postChatMessage]
+    decisionCriteria: "Read a chat thread in the team's chat workspace (Slack)."
+    shortDescription: 'team chat (Slack): read a thread'
+    description: >-
+      The team's chat workspace through the agent's own bot: read a thread the owner points to. A thread you were
+      written in is answered automatically.
 ---
 # Chat
 

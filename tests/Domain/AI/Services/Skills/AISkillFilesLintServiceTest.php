@@ -9,8 +9,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The skill-file lint over the package's own root (clean), and what it reports for a broken file: invalid YAML (an
- * unescaped inner double quote), an unknown key, a list gate that is no list, an unresolvable sub-skill, a missing
- * purpose class.
+ * unescaped inner double quote), an unknown key, a list gate that is no list, an unresolvable sub-skill, a
+ * `whenToolsNotOffered` of a bad shape or beyond the limits, a missing purpose class.
  */
 class AISkillFilesLintServiceTest extends TestCase
 {
@@ -24,12 +24,13 @@ class AISkillFilesLintServiceTest extends TestCase
         mkdir($this->temporaryDirectory . '/Purposes/Broken', 0777, true);
         file_put_contents($this->temporaryDirectory . '/Skills/Broken/Yaml.md', "---\ndescription: \"a \"quoted\" word\"\n---\nbody");
         file_put_contents($this->temporaryDirectory . '/Skills/Broken/Keys.md', "---\ndescription: d\nrequiredFeatureFlag: [X]\nrequiredFeatureFlags: X\nturnMinimumSteps: many\nsubSkillNames: [No.Such.Skill]\n---\nbody");
+        file_put_contents($this->temporaryDirectory . '/Skills/Broken/Variants.md', "---\ndescription: d\nwhenToolsNotOffered:\n  - tools: [sendMail]\n    decisionCriteria: \"" . str_repeat('a', 201) . "\"\n  - tools: []\n    tagline: x\n---\nbody");
         file_put_contents($this->temporaryDirectory . '/Purposes/Broken/Purpose.md', "---\ndescription: d\n---\nbody");
     }
 
     protected function tearDown(): void
     {
-        foreach (['/Skills/Broken/Yaml.md', '/Skills/Broken/Keys.md', '/Purposes/Broken/Purpose.md'] as $relativeFile) {
+        foreach (['/Skills/Broken/Yaml.md', '/Skills/Broken/Keys.md', '/Skills/Broken/Variants.md', '/Purposes/Broken/Purpose.md'] as $relativeFile) {
             @unlink($this->temporaryDirectory . $relativeFile);
         }
         foreach (['/Skills/Broken', '/Skills', '/Purposes/Broken', '/Purposes', ''] as $relativeDirectory) {
@@ -110,7 +111,11 @@ class AISkillFilesLintServiceTest extends TestCase
         self::assertStringContainsString("Keys.md: 'requiredFeatureFlags' is not a list of strings", $problemsText);
         self::assertStringContainsString("Keys.md: 'turnMinimumSteps' is not a positive whole number", $problemsText);
         self::assertStringContainsString("Keys.md: sub-skill 'No.Such.Skill' resolves to no skill file", $problemsText);
-        self::assertCount(5, $problems);
+        self::assertStringContainsString("Variants.md: 'whenToolsNotOffered' entry 1: 'decisionCriteria' has 201 characters", $problemsText);
+        self::assertStringContainsString("Variants.md: 'whenToolsNotOffered' entry 2: 'tools' is not a non-empty list of tool names", $problemsText);
+        self::assertStringContainsString("Variants.md: 'whenToolsNotOffered' entry 2: unknown key 'tagline'", $problemsText);
+        self::assertStringContainsString("Variants.md: 'whenToolsNotOffered' entry 2 replaces nothing", $problemsText);
+        self::assertCount(9, $problems);
     }
 
     public function testAPurposeFileWithoutAPurposeClassIsReported(): void

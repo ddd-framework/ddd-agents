@@ -4,6 +4,17 @@
 
 - **Fixed:** the agent asked with `askOwner` before a tool that shows its own confirmation step and then did not call the tool (`copyFiles` into a space that asks for a yes). The `copyFiles` description now says the call itself shows the owner the step (call it with the whole order, never askOwner before it), and rule 7 of `Agentic.md` names the exception. A host with its own `Agentic.md` copies the added sentence.
 
+- **Added: routing texts when tools are not offered.** The skill frontmatter key `whenToolsNotOffered` is a list of
+  entries `{tools: [...], shortDescription?, decisionCriteria?, description?}`; the first entry none of whose tools the
+  application offers (`capabilityLevelCeilings` applied, unbound packages offer nothing) replaces the keys it carries
+  (`AISkillToolsNotOfferedVariants`, `AISkillsService::applyToolsNotOfferedVariant()`, run in `getAISkillByName()`).
+  The catalog, the sub-skill lines, the decision model and a host's lint of the effective skill read the replaced
+  values; without a ceiling nothing changes. The skill-file lint checks the shape and holds `decisionCriteria` to one
+  line of `AISkill::MAX_DECISION_CRITERIA_CHARS` (200). The connection skills use it: Documents, Calendar, Chat and
+  Agent.Files under READ, Mail under READ and DRAFT, Contacts under READ and WRITE, Files under WRITE (under READ it
+  has no tool and is not offered). A host with its own copy of these files adds the key to keep its routing texts
+  honest under a ceiling.
+
 ## 0.22.0
 
 - **Host steps.** Nothing breaks for a host without `capabilityLevelCeilings`, an override of `resolveDrivePath()` or

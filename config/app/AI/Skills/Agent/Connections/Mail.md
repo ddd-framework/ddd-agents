@@ -6,6 +6,18 @@ shortDescription: 'mail of connected mailboxes: search, read threads, drafts, se
 description: >-
   E-mail in a connected mailbox (the owner's own, a team mailbox, the agent's own address): search, read a thread,
   save a draft, send a mail after a yes to the exact mail.
+whenToolsNotOffered:
+  - tools: [draftMail, sendMail]
+    decisionCriteria: "Read or search e-mail in a connected mailbox."
+    shortDescription: 'mail of connected mailboxes: search, read threads'
+    description: >-
+      E-mail in a connected mailbox (the owner's own, a team mailbox, the agent's own address): search, read a thread.
+  - tools: [sendMail]
+    decisionCriteria: "Read, search or draft e-mail in a connected mailbox."
+    shortDescription: 'mail of connected mailboxes: search, read threads, save drafts'
+    description: >-
+      E-mail in a connected mailbox (the owner's own, a team mailbox, the agent's own address): search, read a thread,
+      save a draft that the owner sends.
 ---
 # Mail
 

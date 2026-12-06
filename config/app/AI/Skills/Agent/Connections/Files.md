@@ -7,6 +7,14 @@ description: >-
   Plain files and folders of a connected (Google) drive inside its released roots: create a new text file there,
   rename an item, move it into another folder of the same drive, or move it to the trash, each after a yes. Google Docs, Sheets and Slides and comments are Agent.Connections.Documents; the own drive,
   library and World files are CloudDrive.Management.
+whenToolsNotOffered:
+  - tools: [trashDriveItem]
+    decisionCriteria: "Create, rename or move an item in a connected drive (drivespaces/<name>, Google Drive)."
+    shortDescription: 'connected drives: create a text file, rename or move an item, with approval'
+    description: >-
+      Plain files and folders of a connected (Google) drive inside its released roots: create a new text file there,
+      rename an item or move it into another folder of the same drive, each after a yes. Google Docs, Sheets and Slides
+      and comments are Agent.Connections.Documents; the own drive, library and World files are CloudDrive.Management.
 ---
 # Files
 

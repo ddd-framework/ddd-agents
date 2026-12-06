@@ -153,7 +153,10 @@ class AISkill extends Entity
     /** @var string The skill name / dot-path, e.g. 'Agent.Mandates' — the skill's identifier. */
     public string $name;
 
-    /** The decision model's criteria line: the frontmatter `decisionCriteria`, else the first sentence of `description`, cut to 200 chars. */
+    /** @var int The length of one decision criteria line: the cut of the derived line, the limit of a `whenToolsNotOffered` replacement */
+    public const int MAX_DECISION_CRITERIA_CHARS = 200;
+
+    /** The decision model's criteria line: the frontmatter `decisionCriteria`, else the first sentence of `description`, cut to {@see MAX_DECISION_CRITERIA_CHARS}. */
     public function getDecisionCriteria(): string
     {
         if (trim($this->decisionCriteria) !== '') {
@@ -161,7 +164,7 @@ class AISkill extends Entity
         }
         $description = trim($this->description ?? '');
         $firstSentence = preg_split('/(?<=[.!?])\s/', $description, 2)[0] ?? $description;
-        return mb_substr(trim($firstSentence), 0, 200);
+        return mb_substr(trim($firstSentence), 0, self::MAX_DECISION_CRITERIA_CHARS);
     }
 
     /** @var string Selection description (the "use when" signal) from frontmatter — drives catalog selection */

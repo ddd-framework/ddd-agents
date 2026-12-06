@@ -2,8 +2,8 @@
 
 **Reader:** host developer
 
-Contents: where the file lives · the shape of the file · the frontmatter keys · persona placeholders · what the
-model sees once the skill is loaded · YAML traps · checking a file
+Contents: where the file lives · the shape of the file · the frontmatter keys · persona placeholders · passages gated
+on an offered tool · routing texts when tools are not offered · what the model sees once the skill is loaded · YAML traps · checking a file
 
 ## Where the file lives
 
@@ -63,6 +63,7 @@ real list of strings (`AISkillFilesLintService::SKILL_FRONTMATTER_LIST_KEYS`).
 | `notUnderPurposeNames` | list | Never offered, loaded or preloaded under these purposes or a purpose that inherits from one of them, also not in a delegation child whose tree root has one | offer, load, preload |
 | `onlyOnInitiatorTypes` | list | Offered only in a conversation of this initiator type, e.g. `PHONE_CALL`, and preloaded there from the first turn | offer, load, preload |
 | `preloadOnWidgetTypes` | list | A customer message that carries a widget fence of one of these types loads the skill for that turn, no `load_skills` call needed | preload |
+| `whenToolsNotOffered` | list of maps | Replacement `shortDescription` / `decisionCriteria` / `description` while none of the entry's `tools` is offered; first match wins. Section "Routing texts when tools are not offered" | catalog, decision layer, host |
 | `providesWidgetTypes` | list | Metadata: the widget types this skill teaches; `findWidgets` loads the skill for such a widget. It offers nothing by itself (widgets skill) | widgets |
 
 Every gate key is also settable without editing the file, through the overlay `AI.skillRequirements` (reference
@@ -106,13 +107,47 @@ ceiling, a tool of a package the host does not run) is wrapped in HTML-comment m
 - With every named tool offered the text is the file without markers and without alternatives: write the file so
   that this render is the text without a ceiling. Keep each alternative short, one sentence that says what is not
   done here (no tool name in it).
-- Gate frontmatter only inside a string value; the `decisionCriteria` of a connection skill stays ungated (it routes
-  the request; the body then says what this application allows).
+- The frontmatter's routing texts are replaced whole through `whenToolsNotOffered` (next section), not with markers
+  inside a value.
 - The lint (`AISkillFilesLintService::findSkillFileProblems()`, `AISkillToolGatedPassages::findMarkerProblems()`)
   reports an `else` / `endif` without its block, a second `else`, an unclosed block and a comment that starts like a
   marker but does not parse. A marker that does not fit stays text at run time. Names are not checked against the
   catalog (a package may be unavailable where the lint runs).
 - Not for purpose files and not for tool descriptions (those use `[surface=…]` sections, `variants.md`).
+
+## Routing texts when tools are not offered
+
+The body gates passages; the frontmatter key `whenToolsNotOffered` replaces the routing texts, so a sub-skill line, the
+catalog and the decision model do not promise steps the application hides:
+
+```yaml
+whenToolsNotOffered:
+  - tools: [draftMail, sendMail]            # READ: neither offered
+    decisionCriteria: "Read or search e-mail in a connected mailbox."
+    shortDescription: 'mail of connected mailboxes: search, read threads'
+  - tools: [sendMail]                       # DRAFT: drafts, no send
+    decisionCriteria: "Read, search or draft e-mail in a connected mailbox."
+    shortDescription: 'mail of connected mailboxes: search, read threads, save drafts'
+```
+
+- A list of entries (`AISkillToolsNotOfferedVariants` of `AISkillToolsNotOfferedVariant`). An entry applies while NONE of its `tools` is offered
+  (`AISkillsService::findOfferedToolNamesAmong()`: bound packages, the application-wide `capabilityLevelCeilings`;
+  flags and rights not). The FIRST applying entry wins; without one the file's values stay. Order the entries from the
+  narrowest offer to the widest.
+- "None offered", not "any not offered": an entry says what the skill still does, which holds only when every tool its
+  texts leave out is absent. The ceiling hides tools by level, so the tools of one level fall together (Documents: all
+  its writes at READ; Mail: send at DRAFT, draft and send at READ; Contacts: merge and delete at WRITE). One entry per
+  level a host may set.
+- Replaceable: `shortDescription`, `decisionCriteria`, `description`. A key the entry does not carry keeps the file's.
+  `AISkillsService::applyToolsNotOfferedVariant()` runs in `getAISkillByName()` before the requirement overlay, so
+  every reader of the skill (catalog, sub-skill lines, `getDecisionCriteria()`, `getDecisionCriteriaVersion()`, a
+  host's lint of the effective skill) reads the replaced values. Persona placeholders work inside the values.
+- Without a ceiling (every named tool offered) nothing is replaced. An unbound package offers nothing: its skill's
+  entry applies, as its body's `else` branches do.
+- Lint (`AISkillToolsNotOfferedVariants::findShapeProblems()`): a list of maps; `tools` a non-empty list of names;
+  only the replaceable keys; at least one replaced; each a non-empty string; `shortDescription` and `decisionCriteria`
+  one line; `decisionCriteria` at most `AISkill::MAX_DECISION_CRITERIA_CHARS` (200) characters. Tool names are not
+  checked against the catalog.
 
 ## What the model sees once the skill is loaded
 

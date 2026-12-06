@@ -107,8 +107,11 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
     Files: trash; Mail: send, else drafts only, else read only; Calendar: create; Contacts: writes, merge and delete;
     Chat: post; Overview: the `sendMail` sentence; Agent.Files: "as a new Google Sheet / Doc"), decided at load time
     against the offered tools, so neither the model nor a host's lint of the effective text
-    (`AISkillsService::getAISkillByName()`) sees a hidden tool. Syntax: skill `ddd-module-agents-skills-and-purposes-specialist`,
-    reference skill-file-format, "Passages gated on an offered tool".
+    (`AISkillsService::getAISkillByName()`) sees a hidden tool. Their routing texts (`shortDescription`,
+    `decisionCriteria`, `description`) follow through the frontmatter key `whenToolsNotOffered` (Documents, Agent.Files
+    and Chat, Calendar under READ; Mail under READ and DRAFT; Contacts under READ and WRITE; Files under WRITE).
+    Syntax: skill `ddd-module-agents-skills-and-purposes-specialist`, reference skill-file-format, "Passages gated on
+    an offered tool" and "Routing texts when tools are not offered".
   - A host that hid such tools with a tool overlay requiring a right nobody holds drops that overlay: it put every
     tool into the restricted block of every conversation, as if an administrator could grant it.
 - **Scopes (Google).** The connect asks for the read scopes of the chosen capabilities plus identity. A level whose

@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Skills\AISkill;
 use DDD\Domain\AI\Entities\Skills\AISkillFrontmatterAndBody;
 use DDD\Domain\AI\Entities\Skills\AISkills;
 use DDD\Domain\AI\Entities\Skills\AISkillToolGatedPassages;
+use DDD\Domain\AI\Entities\Skills\AISkillToolsNotOfferedVariants;
 use DDD\Domain\AI\Entities\Skills\RequestedAISkills;
 use DDD\Domain\AI\Entities\Conversations\Messages\LoadedCapabilities;
 use DDD\Infrastructure\Exceptions\NotFoundException;
@@ -72,6 +73,7 @@ class AISkillsService extends Service
         'anyOfRequiredFeatureFlags', 'requiresVisionCapabilities', 'requiredAccountRights', 'requiresAccountBillingAccess',
         'isSubSkill', 'subSkillNames', 'onlyUnderPurposeNames', 'notUnderPurposeNames', 'preloadOnWidgetTypes',
         'providesWidgetTypes', 'onlyOnInitiatorTypes', 'turnMinimumSteps', 'subSkillOf', 'baseSubSkillCandidateNames',
+        AISkillToolsNotOfferedVariants::FRONTMATTER_KEY,
     ];
 
     /**
@@ -208,6 +210,8 @@ class AISkillsService extends Service
         $skillFrontmatterAndBody = self::splitFrontmatter($this->renderToolGatedPassages($this->substitutePersonaPlaceholders($raw)));
         $frontmatter = $skillFrontmatterAndBody->frontmatter;
         $body = $skillFrontmatterAndBody->body;
+        // the routing texts while the tools they would promise are not offered (`whenToolsNotOffered`)
+        $frontmatter = $this->applyToolsNotOfferedVariant($frontmatter);
         $frontmatter = $this->applySkillRequirementOverlay($skillName, $frontmatter);
 
         $skill = AISkill::newInstance();
@@ -505,6 +509,29 @@ class AISkillsService extends Service
         }
         $gatedToolNames = AISkillToolGatedPassages::findGatedToolNames($rawText);
         return AISkillToolGatedPassages::forOfferedToolNames($this->findOfferedToolNamesAmong($gatedToolNames))->render($rawText);
+    }
+
+    /**
+     * The frontmatter with the first `whenToolsNotOffered` entry applied whose tools are none offered by this
+     * application ({@see AISkillToolsNotOfferedVariants}, {@see findOfferedToolNamesAmong()}: the capability ceilings
+     * applied, an unbound package offers nothing): its `shortDescription`, `decisionCriteria` and `description`
+     * replace the file's. Without the key, or with an offered tool in every entry, the frontmatter is unchanged.
+     *
+     * @param array<string, mixed> $frontmatter
+     * @return array<string, mixed>
+     */
+    public function applyToolsNotOfferedVariant(array $frontmatter): array
+    {
+        if (!array_key_exists(AISkillToolsNotOfferedVariants::FRONTMATTER_KEY, $frontmatter)) {
+            return $frontmatter;
+        }
+        $aISkillToolsNotOfferedVariants = AISkillToolsNotOfferedVariants::fromFrontmatterValue($frontmatter[AISkillToolsNotOfferedVariants::FRONTMATTER_KEY]);
+        if ($aISkillToolsNotOfferedVariants->count() === 0) {
+            return $frontmatter;
+        }
+        $offeredToolNames = $this->findOfferedToolNamesAmong($aISkillToolsNotOfferedVariants->getAllToolNames());
+        $applyingVariant = $aISkillToolsNotOfferedVariants->findFirstApplyingVariant($offeredToolNames);
+        return $applyingVariant !== null ? $applyingVariant->applyToFrontmatter($frontmatter) : $frontmatter;
     }
 
     /**

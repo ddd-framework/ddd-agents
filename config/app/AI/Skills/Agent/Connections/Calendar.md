@@ -6,6 +6,13 @@ shortDescription: 'connected calendars: free/busy, events, create events (invita
 description: >-
   Calendars of a connected account: the calendars, busy periods (also of colleagues in the same workspace), events
   in a time range, and creating an event. An event with attendees sends invitations and needs the owner's yes.
+whenToolsNotOffered:
+  - tools: [createCalendarEvent]
+    decisionCriteria: "Read calendars, find free time or list events in a connected calendar."
+    shortDescription: 'connected calendars: free/busy, events'
+    description: >-
+      Calendars of a connected account: the calendars, busy periods (also of colleagues in the same workspace) and
+      events in a time range.
 ---
 # Calendar
 

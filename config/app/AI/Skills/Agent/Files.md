@@ -8,6 +8,13 @@ description: >-
   pictures, copy between places, show as cards — own drive, library, a World's files, a connected Google Drive, any
   source. Changing our drive (trash, rename, move, folders, versions) is CloudDrive.Management. A Google Doc or Sheet
   read structured or edited: Agent.Connections.Documents. Computing or building files: Agent.Sandbox.Shell.
+whenToolsNotOffered:
+  - tools: [editGoogleDoc, editSlides, updateSheetRange, appendSheetRows, createGoogleDocument]
+    description: >-
+      Reading files the owner means and handing them on: find, list, read (PDFs, totals over several documents), look at
+      pictures, copy between places, show as cards — own drive, library, a World's files, a connected Google Drive, any
+      source. Changing our drive (trash, rename, move, folders, versions) is CloudDrive.Management. A Google Doc or Sheet
+      read structured: Agent.Connections.Documents. Computing or building files: Agent.Sandbox.Shell.
 ---
 # Files in every place
 

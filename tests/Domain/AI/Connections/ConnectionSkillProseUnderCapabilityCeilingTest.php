@@ -145,6 +145,66 @@ class ConnectionSkillProseUnderCapabilityCeilingTest extends UnitTestCase
         self::assertStringNotContainsString('`sendMail`', $draftOnlyMailInstruction);
     }
 
+    public function testUnderAReadCeilingOnFilesTheDocumentsRoutingTextsAreTheReadOnlyVariant(): void
+    {
+        $this->declareCapabilityLevelCeilings([AgentConnectionPermission::CAPABILITY_FILES => AgentConnectionPermission::LEVEL_READ]);
+        $documentsSkill = $this->buildSkillsService()->getAISkillByName(AISkill::AGENT_CONNECTIONS_DOCUMENTS);
+
+        self::assertSame('connected drives: read Docs, Sheets and Slides structured, and their comments', $documentsSkill->shortDescription);
+        self::assertStringStartsWith('Read a Google Doc, Sheet or Slides deck or its comments: a named document', $documentsSkill->decisionCriteria);
+        self::assertSame($documentsSkill->decisionCriteria, $documentsSkill->getDecisionCriteria());
+        self::assertLessThanOrEqual(AISkill::MAX_DECISION_CRITERIA_CHARS, mb_strlen($documentsSkill->decisionCriteria));
+        foreach (['edit', 'comment on', 'create', 'change', 'a new'] as $writeWord) {
+            self::assertStringNotContainsStringIgnoringCase($writeWord, $documentsSkill->shortDescription . ' ' . $documentsSkill->decisionCriteria . ' ' . $documentsSkill->description, "names '$writeWord'");
+        }
+        self::assertStringContainsString('read Docs, Sheets and Slides structured', $documentsSkill->description);
+        self::assertStringNotContainsString('Agent.Connections.Files', $documentsSkill->description, 'that skill has no tool left under READ');
+        self::assertStringNotContainsString('edited', $this->buildSkillsService()->getAISkillByName('Agent.Files')->description);
+    }
+
+    public function testWithoutACeilingTheRoutingTextsAreTheFilesOwn(): void
+    {
+        $this->declareCapabilityLevelCeilings([]);
+        $aISkillsService = $this->buildSkillsService();
+
+        $documentsSkill = $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_DOCUMENTS);
+        self::assertSame('connected drives: read Docs/Sheets/Slides structured, create, edit and comment with approval', $documentsSkill->shortDescription);
+        self::assertStringStartsWith('Read, create or change Google Docs, Sheets or Slides, or comment on them.', $documentsSkill->decisionCriteria);
+        self::assertStringContainsString('edit them through their own APIs or comment on them', $documentsSkill->description);
+        self::assertStringContainsString('read structured or edited', $aISkillsService->getAISkillByName('Agent.Files')->description);
+        self::assertSame("Read, search, draft or send e-mail in a connected mailbox.", $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_MAIL)->decisionCriteria);
+        self::assertStringContainsString('merge, delete', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_CONTACTS)->shortDescription);
+    }
+
+    public function testEachCeilingPicksTheFirstVariantWhoseToolsAreAllHidden(): void
+    {
+        $this->declareCapabilityLevelCeilings([
+            AgentConnectionPermission::CAPABILITY_MAIL => AgentConnectionPermission::LEVEL_READ,
+            AgentConnectionPermission::CAPABILITY_CALENDAR => AgentConnectionPermission::LEVEL_READ,
+            AgentConnectionPermission::CAPABILITY_CONTACTS => AgentConnectionPermission::LEVEL_READ,
+            AgentConnectionPermission::CAPABILITY_CHAT => AgentConnectionPermission::LEVEL_READ,
+        ]);
+        $aISkillsService = $this->buildSkillsService();
+        self::assertSame('Read or search e-mail in a connected mailbox.', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_MAIL)->decisionCriteria);
+        self::assertSame('connected calendars: free/busy, events', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_CALENDAR)->shortDescription);
+        self::assertSame('connected contacts and directory: find people, read contacts and labels', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_CONTACTS)->shortDescription);
+        self::assertSame('team chat (Slack): read a thread', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_CHAT)->shortDescription);
+
+        $this->declareCapabilityLevelCeilings([
+            AgentConnectionPermission::CAPABILITY_MAIL => AgentConnectionPermission::LEVEL_DRAFT,
+            AgentConnectionPermission::CAPABILITY_CONTACTS => AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL,
+            AgentConnectionPermission::CAPABILITY_FILES => AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL,
+        ]);
+        self::assertSame('Read, search or draft e-mail in a connected mailbox.', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_MAIL)->decisionCriteria);
+        self::assertSame('connected contacts and directory: find people, labels; create and change with approval', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_CONTACTS)->shortDescription);
+        self::assertSame('connected drives: create a text file, rename or move an item, with approval', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_FILES)->shortDescription);
+        self::assertSame(
+            'connected drives: read Docs/Sheets/Slides structured, create, edit and comment with approval',
+            $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_DOCUMENTS)->shortDescription,
+            'at the write level every Documents tool is offered'
+        );
+    }
+
     public function testEveryGatedSkillFileHasMarkersThatFit(): void
     {
         foreach (self::GATED_SKILL_FILES as $skillFile) {

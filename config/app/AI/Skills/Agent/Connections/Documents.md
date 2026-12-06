@@ -8,6 +8,15 @@ description: >-
   Slides structured (anchors, the revision of the read), edit them through their own APIs or comment on them after a
   yes: a named document like an offer, a figure or a row of a Google Sheet ("how many … in the pipeline sheet", a
   customer's line in a sheet), a deck; a new, filled Doc or Sheet. Plain files and new text files are Agent.Connections.Files; the own drive is CloudDrive.Management.
+whenToolsNotOffered:
+  - tools: [editGoogleDoc, editSlides, updateSheetRange, appendSheetRows, createGoogleDocument, commentOnGoogleFile, replyToGoogleComment, resolveGoogleComment]
+    shortDescription: 'connected drives: read Docs, Sheets and Slides structured, and their comments'
+    decisionCriteria: "Read a Google Doc, Sheet or Slides deck or its comments: a named document (\"das Google Doc Angebot …\", \"im Pipeline-Sheet\"), a figure or a row of a sheet."
+    description: >-
+      Native documents of a connected drive inside its released roots: read Docs, Sheets and Slides structured
+      (anchors, the revision of the read) and their open comments: a named document like an offer, a figure or a row
+      of a Google Sheet ("how many … in the pipeline sheet", a customer's line in a sheet), a deck. Plain files are
+      read with Agent.Files; the own drive is CloudDrive.Management.
 ---
 # Documents
 
