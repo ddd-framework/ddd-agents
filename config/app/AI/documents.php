@@ -18,6 +18,8 @@ declare(strict_types=1);
  * pages (sheets, slides) whose text is kept. `maxCharactersPerRead`: one read returns at most this much text and names
  * the next page. `maxDocumentsPerRead`: the most documents one `readDocuments` call reads (several files of a connected
 drive in one call; they share `maxCharactersPerRead`, a failing one gets its own line). `ocr`: a PDF without a text layer is read by tesseract (at most 20 pages).
+ * `ocrLanguages`: the tesseract languages OCR reads with, e.g. `['deu', 'eng']` (each installed in the worker image,
+ * `tesseract-ocr-deu`); empty = tesseract's default (English).
  * `cacheGroup` / `cacheTtlSeconds`: the extracted text is kept by the document's sha256 (null = Core's default group;
  * a shared group such as `'redis'` lets every worker reuse it).
  * `pageImages`: on or off, the most images per call, the resolution in DPI. Each image then goes through the tool
@@ -31,6 +33,7 @@ return [
     'maxCharactersPerRead' => 40_000,
     'maxDocumentsPerRead' => 20,
     'ocr' => true,
+    'ocrLanguages' => [],
     'cacheGroup' => null,
     'cacheTtlSeconds' => 86_400,
     'pageImages' => [

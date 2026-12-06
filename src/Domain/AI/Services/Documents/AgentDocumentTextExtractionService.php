@@ -192,7 +192,7 @@ class AgentDocumentTextExtractionService extends Service
             }
             $agentDocumentText->pageTexts = $pageTexts;
             if (mb_strlen(trim(implode('', $pageTexts))) < static::MIN_TEXT_LAYER_CHARACTERS && $settings->ocrEnabled) {
-                $ocrPageTexts = $this->readPdfPagesByOcr($pdfPath, $workingDirectory, min(static::MAX_OCR_PAGES, $settings->maxExtractedPages));
+                $ocrPageTexts = $this->readPdfPagesByOcr($pdfPath, $workingDirectory, min(static::MAX_OCR_PAGES, $settings->maxExtractedPages), $settings->ocrLanguages);
                 if (mb_strlen(trim(implode('', $ocrPageTexts))) > mb_strlen(trim(implode('', $pageTexts)))) {
                     $agentDocumentText->pageTexts = $ocrPageTexts;
                     $agentDocumentText->readByOcr = true;
@@ -220,10 +220,27 @@ class AgentDocumentTextExtractionService extends Service
     }
 
     /**
+     * The arguments of one tesseract run: the page image, `stdout`, and `-l deu+eng` when languages are configured
+     * ({@see AgentDocumentSettings::$ocrLanguages}); without languages tesseract reads with its default (English).
+     *
+     * @param string[] $ocrLanguages
+     * @return string[]
+     */
+    public static function buildOcrArguments(string $pageImagePath, array $ocrLanguages): array
+    {
+        $ocrArguments = [$pageImagePath, 'stdout'];
+        if ($ocrLanguages !== []) {
+            $ocrArguments[] = '-l';
+            $ocrArguments[] = implode('+', $ocrLanguages);
+        }
+        return $ocrArguments;
+    }
+
+    /**
      * @return string[] the OCR text of each page
      * @throws InternalErrorException poppler or tesseract is not installed
      */
-    protected function readPdfPagesByOcr(string $pdfPath, string $workingDirectory, int $maxPages): array
+    protected function readPdfPagesByOcr(string $pdfPath, string $workingDirectory, int $maxPages, array $ocrLanguages = []): array
     {
         $renderProcess = IsolatedProcess::create(
             'pdftoppm',
@@ -236,7 +253,7 @@ class AgentDocumentTextExtractionService extends Service
         natsort($pageImagePaths);
         $ocrPageTexts = [];
         foreach ($pageImagePaths as $pageImagePath) {
-            $ocrProcess = IsolatedProcess::create('tesseract', [$pageImagePath, 'stdout'], $workingDirectory, static::PROCESS_TIMEOUT_SECONDS);
+            $ocrProcess = IsolatedProcess::create('tesseract', static::buildOcrArguments($pageImagePath, $ocrLanguages), $workingDirectory, static::PROCESS_TIMEOUT_SECONDS);
             $ocrProcess->run();
             $ocrPageTexts[] = $ocrProcess->isSuccessful() ? $this->normalizePdfPageText($ocrProcess->getOutput()) : '';
         }

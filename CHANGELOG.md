@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Added:** `AI.documents` `ocrLanguages` (`AgentDocumentSettings::$ocrLanguages`, e.g. `['deu', 'eng']` → `tesseract -l deu+eng`): a scanned German or Romanian PDF is read with its language; each language is installed in the worker image (`tesseract-ocr-deu`). Empty = tesseract's default, as before. `AgentDocumentTextExtractionService::buildOcrArguments()`.
+
 ## 0.21.4
 
 - **Added: seam `AdminAgentConnectionsTrait::isProviderOffered()`**: the providers a mounted controller offers — the

@@ -33,6 +33,12 @@ class AgentDocumentSettings extends ValueObject
     /** @var bool Whether a PDF without a text layer is read by OCR (tesseract) */
     public bool $ocrEnabled = true;
 
+    /**
+     * @var string[] The tesseract languages OCR reads with (`ocrLanguages`, e.g. `['deu', 'eng']` → `-l deu+eng`); each
+     *     must be installed in the worker image. Empty = tesseract's default (English).
+     */
+    public array $ocrLanguages = [];
+
     /** @var string|null The cache group of the extracted text; null = Core's default group */
     public ?string $cacheGroup = null;
 
@@ -64,6 +70,7 @@ class AgentDocumentSettings extends ValueObject
         $settings->maxCharactersPerRead = static::readPositiveInt($configNode, 'maxCharactersPerRead', $settings->maxCharactersPerRead);
         $settings->maxDocumentsPerRead = static::readPositiveInt($configNode, 'maxDocumentsPerRead', $settings->maxDocumentsPerRead);
         $settings->ocrEnabled = static::readBool($configNode, 'ocr', $settings->ocrEnabled);
+        $settings->ocrLanguages = static::readOcrLanguages($configNode['ocrLanguages'] ?? null);
         $settings->cacheGroup = is_string($configNode['cacheGroup'] ?? null) && trim($configNode['cacheGroup']) !== '' ? trim($configNode['cacheGroup']) : null;
         $settings->cacheTtlSeconds = static::readPositiveInt($configNode, 'cacheTtlSeconds', $settings->cacheTtlSeconds);
         $pageImages = is_array($configNode['pageImages'] ?? null) ? $configNode['pageImages'] : [];
@@ -71,6 +78,26 @@ class AgentDocumentSettings extends ValueObject
         $settings->maxPageImagesPerCall = min(12, static::readPositiveInt($pageImages, 'maxPerCall', $settings->maxPageImagesPerCall));
         $settings->pageImageResolutionDpi = max(36, min(300, static::readPositiveInt($pageImages, 'resolutionDpi', $settings->pageImageResolutionDpi)));
         return $settings;
+    }
+
+    /**
+     * The configured tesseract language codes (`deu`, `eng`, `chi_sim`); anything else is left out, so no value can
+     * become another argument.
+     *
+     * @return string[]
+     */
+    protected static function readOcrLanguages(mixed $ocrLanguages): array
+    {
+        if (!is_array($ocrLanguages)) {
+            return [];
+        }
+        $languageCodes = [];
+        foreach ($ocrLanguages as $ocrLanguage) {
+            if (is_string($ocrLanguage) && preg_match('/^[a-z]{3}(_[a-z]{3,4})?$/', $ocrLanguage) === 1) {
+                $languageCodes[] = $ocrLanguage;
+            }
+        }
+        return array_values(array_unique($languageCodes));
     }
 
     /** @param array<string, mixed> $node */

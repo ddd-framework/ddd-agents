@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Domain\AI\Entities\Documents;
 
 use DDD\Domain\AI\Entities\Documents\AgentDocumentSettings;
+use DDD\Domain\AI\Services\Documents\AgentDocumentTextExtractionService;
 use PHPUnit\Framework\TestCase;
 
 /** `AI.documents`: the shipped file reads as the defaults, a missing or wrong key keeps its default, the caps hold. */
@@ -43,4 +44,14 @@ class AgentDocumentSettingsTest extends TestCase
         self::assertSame(5, AgentDocumentSettings::fromConfigNode(['maxDocumentsPerRead' => 5])->maxDocumentsPerRead);
         self::assertSame(20, AgentDocumentSettings::fromConfigNode(['maxDocumentsPerRead' => 0])->maxDocumentsPerRead, 'zero keeps the default');
     }
+
+    public function testOcrLanguagesKeepOnlyLanguageCodesAndBecomeTheTesseractArguments(): void
+    {
+        self::assertSame([], AgentDocumentSettings::fromConfigNode([])->ocrLanguages);
+        $settings = AgentDocumentSettings::fromConfigNode(['ocrLanguages' => ['deu', 'eng', 'chi_sim', '--psm', 'DEU', 7, 'deu']]);
+        self::assertSame(['deu', 'eng', 'chi_sim'], $settings->ocrLanguages);
+        self::assertSame(['page.png', 'stdout', '-l', 'deu+eng+chi_sim'], AgentDocumentTextExtractionService::buildOcrArguments('page.png', $settings->ocrLanguages));
+        self::assertSame(['page.png', 'stdout'], AgentDocumentTextExtractionService::buildOcrArguments('page.png', []));
+    }
+
 }
