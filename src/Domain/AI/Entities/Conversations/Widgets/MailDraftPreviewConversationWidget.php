@@ -159,7 +159,6 @@ class MailDraftPreviewConversationWidget extends StepProposalConversationWidget
         return implode("\n", $readableLines);
     }
 
-    /** The mail's fields, flat beside the binding fields; the empty optional ones are left out. */
     /**
      * The stored step of Run ("Send") and Discard: only a DRAFT bound to a stored step shows them; a SENT or SAVED
      * preview shows no button. The one send button of an unbound DRAFT posts its label as the owner's message (a
@@ -170,6 +169,7 @@ class MailDraftPreviewConversationWidget extends StepProposalConversationWidget
         return $this->status === self::STATUS_DRAFT ? parent::findOwnerStepConfirmationId() : null;
     }
 
+    /** The mail's fields, flat beside the binding fields; the empty optional ones are left out. */
     protected function getProposalFields(): array
     {
         return [

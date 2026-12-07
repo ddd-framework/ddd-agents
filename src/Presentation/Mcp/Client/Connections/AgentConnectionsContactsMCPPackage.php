@@ -75,13 +75,13 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
      */
     public const string SHARED_EMAIL_NOTE = 'Hits that share an e-mail but not the name (sameEmailAs without samePersonAs, e.g. two people on one info@ address) are DIFFERENT people: ask the owner which one is meant; never guess a recipient.';
 
-    /** @var string Appended to a read whose person the owner sees ({@see ContactCardConversationWidget}) */
     /** @var string An update whose contact carries no etag (neither passed nor in the current read) */
     public const string CONTACT_ETAG_MISSING = 'The contact\'s etag could not be read: call getContact first and pass its etag to updateContact. No step was stored.';
 
     /** @var string An update whose passed etag is not the contact's current one */
     public const string CONTACT_CHANGED_SINCE_READ = 'The contact changed since it was read: read it again (getContact), show the new difference and ask again. No blind retry. No step was stored.';
 
+    /** @var string Appended to a read whose person the owner sees ({@see ContactCardConversationWidget}) */
     public const string CONTACT_CARD_SHOWN = 'The owner sees this person as a widget (ContactCard): write one short line, do not repeat its fields.';
 
     /**

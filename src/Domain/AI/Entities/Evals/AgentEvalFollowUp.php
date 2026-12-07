@@ -9,7 +9,8 @@ use InvalidArgumentException;
 
 /**
  * One entry of a case's `followUpPrompts`: the owner's typed message, or the owner's click on the step the agent showed
- * for confirmation (widget OwnerStepConfirmation; a typed "yes" runs nothing in the chat, only the click does).
+ * for confirmation (any widget bound to a stored step, {@see \DDD\Domain\AI\Entities\Conversations\Widgets\OwnerStepBoundConversationWidget}:
+ * OwnerStepConfirmation and the proposals; a typed "yes" runs nothing in the chat, only the click does).
  *
  * A fixture writes the click as an object or as its short form, in the place of the typed message it replaces:
  *
