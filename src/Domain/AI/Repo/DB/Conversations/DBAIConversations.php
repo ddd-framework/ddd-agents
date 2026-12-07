@@ -61,10 +61,18 @@ class DBAIConversations extends DBEntitySet
      * of the repository keeps. Used e.g. by the owed-turn recovery: an eval drives its own turns; a lost re-fire is the
      * case's failure, never a turn the cron resumes — on a workspace whose re-fire fails, the failure path re-stamps
      * `agentTurnOwedAt` every tick and the tree never ages out of the eval purge.
+     *
+     * A row is an eval run when EITHER mark says so: the column, or the JSON mark `runSettings.evalRun` itself. Rows
+     * written before the column existed carry only the JSON mark (the column was added as false) until
+     * `app:agent:backfill-conversation-environment` has copied it; they stay out without that step. The index enters
+     * through the column; the JSON mark is read only on the rows the column lets through.
      */
     public static function buildNotAnEvalRunPredicate(string $alias): string
     {
-        return '`' . $alias . '`.`evalRun` = ' . EntityManagerFactory::getDialect()->boolLiteral(false);
+        $sqlDialect = EntityManagerFactory::getDialect();
+        $evalRunMarkSql = '(' . $sqlDialect->jsonFieldText('`' . $alias . '`.`runSettings`', 'evalRun') . ')';
+        return '(`' . $alias . '`.`evalRun` = ' . $sqlDialect->boolLiteral(false)
+            . " AND ({$evalRunMarkSql} IS NULL OR {$evalRunMarkSql} <> 'true'))";
     }
 
     /**

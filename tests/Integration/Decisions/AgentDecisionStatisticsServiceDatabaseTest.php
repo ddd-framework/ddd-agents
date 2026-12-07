@@ -353,7 +353,12 @@ class AgentDecisionStatisticsServiceDatabaseTest extends DatabaseTestCase
     /** @param array<string, mixed> $runSettings */
     protected function insertConversation(int $conversationId, array $runSettings): void
     {
-        $this->insertRow(DBAIConversationModel::getTableName(), ['id' => $conversationId, 'runSettings' => json_encode((object)$runSettings)]);
+        // the column copy of the eval mark, as every repository write keeps it
+        $this->insertRow(DBAIConversationModel::getTableName(), [
+            'id' => $conversationId,
+            'runSettings' => json_encode((object)$runSettings),
+            'evalRun' => ($runSettings['evalRun'] ?? false) === true ? 1 : 0,
+        ]);
     }
 
     /**

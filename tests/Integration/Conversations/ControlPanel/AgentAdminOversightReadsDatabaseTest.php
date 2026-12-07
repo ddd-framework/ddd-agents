@@ -158,10 +158,11 @@ class AgentAdminOversightReadsDatabaseTest extends DatabaseTestCase
         );
 
         self::assertSame(0, $statistics->scheduledRunCount);
-        // the extras of the statistics are fleet-wide like its other reads: every failed or error row of the week
-        self::assertSame(6, $statistics->failedMessageCount);
-        self::assertSame(6, $statistics->turnCount, 'every terminal record of the week');
-        self::assertSame(1.0, $statistics->errorRate);
+        // the population of the panel: this environment without evaluation runs (the records and the budget conversation)
+        self::assertSame(4, $statistics->failedMessageCount, 'three failed or error rows of the records conversation, one of the budget conversation');
+        self::assertSame(3, $statistics->turnCount, 'the turns of the quality figures: answered, gave up, expired');
+        self::assertSame(2, $statistics->erroredTurnCount);
+        self::assertSame(0.6667, $statistics->errorRate);
         self::assertNotNull($statistics->costInUSDPerBucketByOrigin);
         self::assertTrue($statistics->costInUSDPerBucketByOrigin->isFromMessageRows);
         $chatCostByDay = [];
@@ -211,12 +212,12 @@ class AgentAdminOversightReadsDatabaseTest extends DatabaseTestCase
         $spaces = $this->getSpacesService()->findSpacesWithConversationCounts(AgentControlPanelRange::forDays('2026-03-01', '2026-03-07'));
 
         self::assertSame(
-            [[70, 1, '2026-03-02 09:00:00'], [null, 2, '2026-03-04 10:00:00']],
+            [[70, 1, '2026-03-02 09:00:00'], [null, 1, '2026-03-03 10:00:00']],
             $this->sortLines(array_map(
                 static fn(AgentControlPanelSpace $space): array => [$space->agentSpaceId, $space->conversationCount, $space->newestConversationAt?->format('Y-m-d H:i:s')],
                 $spaces->getElements()
             )),
-            'the conversation of another environment is not counted'
+            'the conversation of another environment and the evaluation run are not counted'
         );
     }
 
@@ -465,7 +466,7 @@ class AgentAdminOversightReadsDatabaseTest extends DatabaseTestCase
         ]);
         $this->insertTurnEnd(self::BUDGET_CONVERSATION_ID, 0, AIConversationTurnEvent::OUTCOME_EXPIRED, '2026-03-03 11:00:00');
 
-        $this->insertConversation(self::EVAL_CONVERSATION_ID, '2026-03-04 10:00:00', self::FIRST_ACCOUNT_ID, ['runSettings' => json_encode(['evalRun' => true])]);
+        $this->insertConversation(self::EVAL_CONVERSATION_ID, '2026-03-04 10:00:00', self::FIRST_ACCOUNT_ID, ['runSettings' => json_encode(['evalRun' => true]), 'evalRun' => 1]);
         $this->insertToolCall(self::EVAL_CONVERSATION_ID, '2026-03-04 10:01:00', 'listRecords', AIConversationMessage::STATUS_FAILED, ['result' => self::TIMEOUT_RESULT]);
         $this->insertTurnEnd(self::EVAL_CONVERSATION_ID, 0, AIConversationTurnEvent::OUTCOME_FAILED, '2026-03-04 10:02:00', true);
 

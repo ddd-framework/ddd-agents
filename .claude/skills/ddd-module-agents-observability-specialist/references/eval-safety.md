@@ -178,6 +178,10 @@ does not make.
   recovery never selects an eval run's tree (`AIConversationsService::buildNotAnEvalRunTreeSqlPredicate()`), and the
   two owed-turn passes never resume an eval conversation (`DBAIConversations::buildNotAnEvalRunPredicate()`): a
   runner drives its own turns.
+- The same predicate keeps eval runs out of the control panel, the purposed-runs list and the inspect list. It reads
+  the indexed column `evalRun` (copied from `runSettings.evalRun` by every write of the repository) and, on the rows
+  the column lets through, the JSON mark itself: a conversation written before the column existed carries only the
+  JSON mark and stays out without `app:agent:backfill-conversation-environment`.
 - The decision statistics (`AgentDecisionStatisticsService`) leave eval rows out; `AgentEvalAccountsService::getEvalAccountIds()`
   (same-path subclass) adds the host's eval accounts.
 - Turn events carry `evalRun`, so an analysis can filter them.

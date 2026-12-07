@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: evaluation runs written before the `evalRun` column counted as real runs.** Since 0.12.0 the eval
+  exclusion (`DBAIConversations::buildNotAnEvalRunPredicate()`) read only the column `evalRun`, which was added as
+  false: an eval conversation from before carried only `runSettings.evalRun` and showed in the control panel, the
+  purposed-runs list, the inspect list and the decision statistics, and the owed-turn recovery could resume it,
+  unless the host had run `app:agent:backfill-conversation-environment`. The predicate now leaves a row out when
+  either the column or the JSON mark says eval run, on MariaDB and PostgreSQL; the index still enters through the
+  column. Nothing to do for a host; the backfill stays useful (it makes the column alone decide).
+- **Tests.** The database fixtures of the control panel, purposed-runs and decision-statistics tests set the `evalRun`
+  column as a repository write does (they set only the JSON mark, so seven tests failed on both engines); a new test
+  keeps a legacy row with only the JSON mark out.
+
 ## 0.28.0
 
 - **Added (breaking for own clients): several gated steps of one turn on one card.** With click-to-confirm

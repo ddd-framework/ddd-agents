@@ -20,12 +20,13 @@ use ReflectionMethod;
  */
 class AIConversationIndexedMarksTest extends IntegrationTestCase
 {
-    public function testTheEvalRunPredicateReadsTheColumnOnly(): void
+    public function testTheEvalRunPredicateReadsTheColumnThenTheJsonMarkOfALegacyRow(): void
     {
         $predicateSql = DBAIConversations::buildNotAnEvalRunPredicate('c');
 
-        self::assertMatchesRegularExpression('/^`c`\.`evalRun` = (0|FALSE)$/i', $predicateSql);
-        self::assertStringNotContainsString('runSettings', $predicateSql);
+        self::assertMatchesRegularExpression('/^\(`c`\.`evalRun` = (0|FALSE) AND /i', $predicateSql, 'the column first, for the index');
+        self::assertStringContainsString('`c`.`runSettings`', $predicateSql, 'the JSON mark of a row written before the column');
+        self::assertStringEndsWith("<> 'true'))", $predicateSql);
     }
 
     public function testTheEnvironmentPredicateReadsTheColumnBeforeTheStamp(): void

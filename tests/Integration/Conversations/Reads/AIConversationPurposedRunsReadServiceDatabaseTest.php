@@ -35,6 +35,8 @@ class AIConversationPurposedRunsReadServiceDatabaseTest extends DatabaseTestCase
 
     protected const int EVAL_RUN_ID = 607;
 
+    protected const int LEGACY_EVAL_RUN_ID = 610;
+
     protected DateTime $now;
 
     protected AIConversationPurposedRunsReadService $purposedRunsReadService;
@@ -101,6 +103,22 @@ class AIConversationPurposedRunsReadServiceDatabaseTest extends DatabaseTestCase
         self::assertSame(0, $runsOfAnotherAccount->totalCount);
     }
 
+    public function testALegacyEvalRunWithOnlyTheJsonMarkStaysOut(): void
+    {
+        $this->insertRunsOfEveryStallReason();
+        // written before the column existed: the column was added as false, only `runSettings.evalRun` marks it
+        $this->insertRun(self::LEGACY_EVAL_RUN_ID, 25, ['runState' => AIConversationRunState::COMPLETED, 'runSettings' => json_encode(['evalRun' => true]), 'evalRun' => 0]);
+
+        $purposedRuns = $this->purposedRunsReadService->findPurposedRuns($this->buildFilter(), $this->now);
+        self::assertSame(7, $purposedRuns->totalCount, 'neither eval run counts');
+        self::assertNotContains(self::LEGACY_EVAL_RUN_ID, $this->getConversationIds($purposedRuns));
+        self::assertSame(7, $this->purposedRunsReadService->reviewPurposeCriteria($this->buildFilter(), $this->now)->totalRunCount);
+
+        $runsWithEval = $this->purposedRunsReadService->findPurposedRuns($this->buildFilter(includeEvalRuns: true), $this->now);
+        self::assertSame(9, $runsWithEval->totalCount);
+        self::assertTrue($this->findRun($runsWithEval, self::LEGACY_EVAL_RUN_ID)->isEvalRun);
+    }
+
     public function testTheCriteriaReviewCountsTheItemsOfThePlansOfThePurposesRuns(): void
     {
         $this->insertRunsOfEveryStallReason();
@@ -143,7 +161,8 @@ class AIConversationPurposedRunsReadServiceDatabaseTest extends DatabaseTestCase
             'runState' => AIConversationRunState::COMPLETED,
             'agentWorkingState' => json_encode(['environment' => AIConversationsService::currentEnvironment(), 'taskPlan' => $this->buildStoredTaskPlan()]),
         ]);
-        $this->insertRun(self::EVAL_RUN_ID, 30, ['runState' => AIConversationRunState::COMPLETED, 'runSettings' => json_encode(['evalRun' => true])]);
+        // marked as a repository write marks it: the JSON mark and its column copy
+        $this->insertRun(self::EVAL_RUN_ID, 30, ['runState' => AIConversationRunState::COMPLETED, 'runSettings' => json_encode(['evalRun' => true]), 'evalRun' => 1]);
         $this->insertRun(608, 20, ['purposeName' => AIConversationPurpose::SUPERVISOR_CHECKPOINT, 'runState' => AIConversationRunState::FAILED]);
         $this->insertRun(609, 10 * 86400, ['runState' => AIConversationRunState::FAILED]);
         // the newest text of 602 is the owner's, of 603 the agent's

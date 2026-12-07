@@ -171,7 +171,7 @@ class AgentConversationInspectServiceSqlTest extends UnitTestCase
             $ofAnEnvironment->environment = 'staging';
             $ofTheEnvironment = $this->inspectService()->buildInspectedConversationsStatement($ofAnEnvironment, 10, 0, $sqlDialect);
             self::assertStringContainsString(':environment', $ofTheEnvironment->sql);
-            self::assertStringContainsString('(`c`.`evalRun` = ', $ofTheEnvironment->sql, 'both marks are read from their indexed columns');
+            self::assertStringContainsString('((`c`.`evalRun` = ', $ofTheEnvironment->sql, 'both marks are read from their indexed columns first');
             self::assertSame('staging', $ofTheEnvironment->parameters['environment'] ?? null);
             self::assertStringNotContainsString('staging', $ofTheEnvironment->sql, 'the environment is bound');
 
@@ -179,7 +179,7 @@ class AgentConversationInspectServiceSqlTest extends UnitTestCase
             $ofAnEnvironment->segment = AgentInspectFilters::SEGMENT_SUB_AGENTS;
             $subAgentsOfTheEnvironment = $this->inspectService()->buildInspectedConversationsStatement($ofAnEnvironment, 10, 0, $sqlDialect);
             self::assertStringContainsString(
-                "EXISTS (SELECT 1 FROM `{$conversationsTable}` `populationRoot` WHERE `populationRoot`.`id` = COALESCE(`c`.`rootConversationId`, `c`.`id`) AND (`populationRoot`.`evalRun` = ",
+                "EXISTS (SELECT 1 FROM `{$conversationsTable}` `populationRoot` WHERE `populationRoot`.`id` = COALESCE(`c`.`rootConversationId`, `c`.`id`) AND ((`populationRoot`.`evalRun` = ",
                 $subAgentsOfTheEnvironment->sql
             );
         }

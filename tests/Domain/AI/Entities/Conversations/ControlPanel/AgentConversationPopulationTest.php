@@ -34,14 +34,14 @@ class AgentConversationPopulationTest extends IntegrationTestCase
         self::assertSame(['environment' => AIConversationsService::currentEnvironment()], $population->getSqlParameters());
     }
 
-    public function testTheConditionReadsBothMarksFromTheirColumns(): void
+    public function testTheConditionReadsBothMarksFromTheirColumnsThenFromTheJsonOfALegacyRow(): void
     {
         $conditionSql = AgentConversationPopulation::of('staging')->buildConversationConditionSql('root');
 
-        self::assertStringStartsWith('(`root`.`evalRun` = ', $conditionSql, 'the eval mark is the leading indexed column');
+        self::assertStringStartsWith('((`root`.`evalRun` = ', $conditionSql, 'the eval mark is the leading indexed column');
+        self::assertStringContainsString('`root`.`runSettings`', $conditionSql, 'the JSON eval mark of a row written before the column');
         self::assertStringContainsString('COALESCE(`root`.`environment`, ', $conditionSql, 'the environment column first, its JSON stamp as fallback');
         self::assertStringContainsString('`root`.`agentWorkingState`', $conditionSql);
-        self::assertStringNotContainsString('runSettings', $conditionSql, 'the eval mark is never read from the JSON');
         self::assertStringContainsString(':environment', $conditionSql);
         self::assertStringNotContainsString('staging', $conditionSql, 'the environment is bound, never written');
     }

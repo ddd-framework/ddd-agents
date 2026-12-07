@@ -77,8 +77,8 @@ class AgentConversationPopulation extends ValueObject
      * The condition that keeps a conversation row to the population, read on that row (alias of the conversations
      * table, written in backticks by the statement). `1 = 1` for a population without a restriction.
      *
-     * Both marks are plain columns (`evalRun`, `environment`; the environment falls back to its JSON stamp for a row
-     * the backfill has not reached), so the condition is a plain conjunction an index can enter through `evalRun`. Binds {@see self::ENVIRONMENT_PARAMETER_NAME} when an environment is set
+     * Both marks are plain columns (`evalRun`, `environment`; each falls back to its JSON mark for a row the backfill
+     * has not reached), so the condition is a plain conjunction an index can enter through `evalRun`. Binds {@see self::ENVIRONMENT_PARAMETER_NAME} when an environment is set
      * ({@see self::getSqlParameters()}).
      *
      * @param string $conversationAlias the alias of the row the marks are read on: the root of a tree for a figure
