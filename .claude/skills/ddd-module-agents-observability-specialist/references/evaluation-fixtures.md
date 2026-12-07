@@ -4,8 +4,8 @@
 
 Contents: where the fixtures come from · the fixture file · record references · the case (top-level keys) · the expect
 block · the restore block · the state check after the run · reading a value out of a tool result · the judged flavor's
-keys · how a suite plans a case · examples · the other fixture files · the configuration `AI.evalSuite` · result files ·
-full class names
+keys · how a suite plans a case · examples · the other fixture files · send limits of FAKE connections · the
+configuration `AI.evalSuite` · result files · full class names
 
 The package ships no fixtures. The evaluation commands ([console-commands](console-commands.md#evaluation)) read JSON
 files the application keeps and names in its configuration. A fixture file is decoded as it is; every key the code below
@@ -310,6 +310,17 @@ Full (a write with preparation, restore, state check and judged texts; neutral c
 | compaction-tree case file | `id` (default `compaction-tree`), `agentSpaceId` (wins over the scope options, which name the space of a file without one), `goal` and `openingPrompt` (required), `userFacts`, `successRubric`, `compactionParamsTemplate` (placeholders `{{segmentMessages}}`, `{{keepRecentMessages}}`, `{{tierFanIn}}`, `{{levelRetention}}`, `{{triggerTokens}}`, `{{maxTurns}}`) (`AgentEvalCompactionTreeCaseFile`; an application's own keys through `getInteger()` / `getScalarText()`) |
 | decision fixture | sub-skill pass: `agentSpaceId`, `cases: [{id, rootSkill, loadedSubSkills, ownerMessage, assistantTextBefore, openWorkItem, recentTurns, plan, agentSpaceFacts, actsAhead, expected}]`; reply language: `site: "replyLanguage"`, `agentSpaceId`, `supportedLanguageCodes`, `cases: [{id, conversationLanguage, recentTurns, assistantTextBefore, ownerWords, expectedWritten, expectedRequested, expectedReply, configuredLanguage}]`; the resolved reply applies the live rule for words without a language (written and anchor abstain, `configuredLanguage` else `getDefaultReplyLanguageCode()` decides); owner consent: `site: "ownerConsent"`, `agentSpaceId`, `cases: [{id, ownerRequest, assistantText, ownerMessage, toolName, actionKind, targetLine, consequenceLine, shownContent (true\|widget), expected (consent\|refuse)}]`, optionally `widgetQuestion` and `widgetOptions` (`\|`-separated: the `askOwner` widget the owner answers) or `shownAs: "mailPreview"` with `mailTo`, `mailSubject`, `mailBody` (`AgentDecisionFixturesCommand` docblock; `AgentDecisionFixture` with `getInteger()` / `getScalarText()` for the application's own keys) |
 | decision probe | `agentSpaceId`, `questions: {name: {type, instructions, criteria}}`, `cases: [{id, state, expect: {name: true\|false\|"<choice>"}, questions?, scoreAs?}]` (`AgentJevProbeCommand` docblock) |
+
+## Send limits of FAKE connections
+
+A FAKE connection counts its sends like any other connection (`AgentConnectionOperationsService::requireLimits()`,
+outward steps done in the last hour and day): the package defaults `AI.agentConnections.limits` (`sendsPerHour` 20,
+`sendsPerDay` 100, `sendsPerRecipientPerDay` 10) fill up within a few eval runs, and then every further send case
+answers "reached its send limit" instead of exercising the agent. The application sets its own limits on the FAKE
+connections its eval world setup stores: the per-connection fields `AgentConnection::$sendsPerHourLimit`,
+`$sendsPerDayLimit` and `$sendsPerRecipientPerDayLimit` (null = the configured default) on the connection that
+`app:agent:connections:seed-fake` or its own set-up code creates. Raising `AI.agentConnections.limits` in the eval
+stage's config file instead raises the limits of every connection of that stage, real ones included.
 
 ## The configuration `AI.evalSuite`
 

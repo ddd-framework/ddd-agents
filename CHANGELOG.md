@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- **Changed: `listConnections` names whom a send reaches per connection, not in one collective note.** The stage note
+  (`stageRecipientNote`: "only a, b receive what is sent … a FAKE connection takes any address") was misread in
+  evaluations as a rule of every connection, so the agent refused addresses a FAKE connection accepts. Each
+  connection now carries `recipients` (`AgentConnectionSummaryDto::$recipients`): "any address" (a FAKE connection;
+  production outside eval context), or "only …" (outside production the stage allow-list; in eval context the test
+  inboxes, "any address at <domain>" per test domain), with a clause per channel that has its own rule (`posts: only
+  <internal channels>`, `text messages: only …`, `shares: none` in an eval run). It is built by
+  `AgentConnectionOperationsService::describeRecipientsOfConnection()` from the same checks the send runs
+  (`requireStageGuard()`, `requireEvalOutboundGuard()`; new `EvalOutboundRecipientsService::findAllowedTestEmailTargets()`
+  and `findAllowedTestPhoneNumbers()`), so the line and the enforcement cannot differ. The refusals of those guards
+  name the connection (`STAGE_RECIPIENT_REFUSED`, `EVAL_RECIPIENT_REFUSED`, the harness and chat-channel refusals)
+  and say that a FAKE connection takes any address. The platform note `STAGE_RECIPIENTS_GUIDANCE_LINE` now follows a
+  connection whose `recipients` is not "any address". Removed: `AgentConnectionsListMcpResponseDto::$stageRecipientNote`
+  — a host or test that set or read it reads `recipients` of each connection instead; the admin screens' connection
+  DTOs leave `recipients` null. Agent skill `Agent.Connections.Overview` updated. Host step: none.
+- **Docs: send limits of FAKE connections in evaluations.** The default `AI.agentConnections.limits` (20 sends per
+  hour) fill up within a few eval runs; a host sets `AgentConnection::$sendsPerHourLimit`, `$sendsPerDayLimit` and
+  `$sendsPerRecipientPerDayLimit` on the FAKE connections of its eval world set-up (observability skill,
+  evaluation-fixtures.md, "Send limits of FAKE connections").
+
 ## 0.26.5
 
 - **Fixed: the evaluation's owner click reaches every widget bound to a stored step, the proposals included.** A
