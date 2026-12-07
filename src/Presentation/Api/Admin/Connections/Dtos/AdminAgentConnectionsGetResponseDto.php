@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Admin\Connections\Dtos;
 
+use DDD\Domain\AI\Entities\Connections\AgentConnectionChannelsOverviews;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionSummaryDto;
 use DDD\Presentation\Base\Dtos\RestResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
@@ -25,4 +26,14 @@ class AdminAgentConnectionsGetResponseDto extends RestResponseDto
     /** @var int[] The spaces the account may share a connection with */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public array $shareableAgentSpaceIds = [];
+
+    /** @var AgentConnectionChannelsOverviews Per chat system connection (Slack) of the list its released channels and the ones the agent posts to (since 0.32.0) */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public AgentConnectionChannelsOverviews $channelsOverviews;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->channelsOverviews = new AgentConnectionChannelsOverviews();
+    }
 }

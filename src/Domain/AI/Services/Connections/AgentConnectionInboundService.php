@@ -14,6 +14,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPost;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionInbound;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAccountLink;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddress;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionApprovalRequest;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionInboundEvent;
@@ -58,6 +59,15 @@ class AgentConnectionInboundService
      */
     public function handle(AgentConnection $agentConnection, AgentConnectionInbound $inbound): string
     {
+        if ($inbound->kind === AgentConnectionInbound::KIND_WORKSPACE_CHANGE) {
+            // the admin screens' view of the workspace only: never a conversation, no dedup needed (applying it twice is the same)
+            if (!$agentConnection->belongsToStage(AgentConnectionsConfiguration::current()->getCurrentStage())) {
+                return 'connection not usable here';
+            }
+            /** @var AgentConnectionSlackWorkspaceService $agentConnectionSlackWorkspaceService */
+            $agentConnectionSlackWorkspaceService = DDDService::instance()->getService(AgentConnectionSlackWorkspaceService::class);
+            return $agentConnectionSlackWorkspaceService->applyWorkspaceChange($agentConnection, $inbound);
+        }
         if (!in_array($inbound->kind, [AgentConnectionInbound::KIND_MENTION, AgentConnectionInbound::KIND_DIRECT_MESSAGE, AgentConnectionInbound::KIND_MESSAGE, AgentConnectionInbound::KIND_BUTTON], true)) {
             return 'ignored';
         }
@@ -239,6 +249,39 @@ class AgentConnectionInboundService
         $agentConnectionAccountLink->verificationMethod = $verificationMethod;
         $this->persist($agentConnectionAccountLink);
         return $agentConnectionAccountLink;
+    }
+
+    /**
+     * Unlinks a chat user from its account: the link row is deleted, so the agent answers that user only with its fixed
+     * line again until a new link (an e-mail match on the next message, or an admin). Audited.
+     *
+     * @return AgentConnectionAccountLink|null the removed link; null when the connection has none for this user
+     */
+    public function unlinkAccount(AgentConnection $agentConnection, string $externalUserId, int $actingAccountId): ?AgentConnectionAccountLink
+    {
+        /** @var AgentConnectionsService $agentConnectionsService */
+        $agentConnectionsService = DDDService::instance()->getService(AgentConnectionsService::class);
+        foreach ($agentConnectionsService->findAccountLinksOfConnection($agentConnection)->getElements() as $agentConnectionAccountLink) {
+            if ((string)$agentConnectionAccountLink->externalUserId !== $externalUserId) {
+                continue;
+            }
+            $this->deleteAccountLinkIgnoringRights($agentConnectionAccountLink);
+            /** @var AgentConnectionActionsService $agentConnectionActionsService */
+            $agentConnectionActionsService = DDDService::instance()->getService(AgentConnectionActionsService::class);
+            $agentConnectionActionsService->recordAdministration($agentConnection, AgentConnectionAction::OPERATION_UNLINK, $actingAccountId, 'unlinked chat user ' . $externalUserId . ' from account ' . (int)$agentConnectionAccountLink->accountId);
+            return $agentConnectionAccountLink;
+        }
+        return null;
+    }
+
+    protected function deleteAccountLinkIgnoringRights(AgentConnectionAccountLink $agentConnectionAccountLink): void
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $agentConnectionAccountLink->delete();
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
     }
 
     public function findThread(AgentConnection $agentConnection, string $channelId, string $threadId): ?AgentConnectionThread

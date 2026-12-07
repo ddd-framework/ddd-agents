@@ -419,6 +419,37 @@ class AgentConnectionConnectsService
         return $agentConnectionAddress;
     }
 
+    /**
+     * Takes the release of one channel of a chat connection back: the address row is deleted, the agent no longer
+     * answers or posts there, and the change is audited. The channel itself stays in the workspace; releasing it again
+     * starts from the form's defaults.
+     *
+     * @return AgentConnectionAddress|null the removed address; null when the connection has no address with this id
+     */
+    public function removeAddress(AgentConnection $agentConnection, string $externalAddress, int $actingAccountId): ?AgentConnectionAddress
+    {
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        foreach ($agentConnectionsService->findAddressesOfConnection($agentConnection)->getElements() as $agentConnectionAddress) {
+            if ((string)$agentConnectionAddress->externalAddress !== $externalAddress) {
+                continue;
+            }
+            $this->deleteAddressIgnoringRights($agentConnectionAddress);
+            $this->getActionsService()->recordAdministration($agentConnection, AgentConnectionAction::OPERATION_SETTINGS, $actingAccountId, 'removed the release of channel ' . $externalAddress);
+            return $agentConnectionAddress;
+        }
+        return null;
+    }
+
+    protected function deleteAddressIgnoringRights(AgentConnectionAddress $agentConnectionAddress): void
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $agentConnectionAddress->delete();
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+    }
+
     protected function getAgentConnectionsService(): AgentConnectionsService
     {
         /** @var AgentConnectionsService $agentConnectionsService */

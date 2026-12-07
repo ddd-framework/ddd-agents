@@ -18,6 +18,9 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequest;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequests;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAccountLink;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionAddressChoice;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionAddressChoices;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionChannelsOverview;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionApprovalRequest;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
@@ -31,6 +34,7 @@ use DDD\Domain\AI\Services\Connections\AgentConnectionAdaptersService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionApprovalRequestsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionConnectsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionInboundService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionSlackWorkspaceService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Exceptions\BadRequestException;
@@ -39,7 +43,10 @@ use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionAccountLinkPostRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionAccountLinkRemovePostRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionAddressChoicesGetResponseDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionAddressPostRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionAddressRemovePostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionApprovalAnswerPostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionApprovalsGetRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionApprovalsGetResponseDto;
@@ -55,7 +62,10 @@ use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionReleasePostR
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionsGetRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionsGetResponseDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionSettingsPostRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionSlackChannelsGetResponseDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionSlackPostRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionSlackUsersGetResponseDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionSlackWorkspaceGetRequestDto;
 use DDD\Presentation\Base\Dtos\RedirectResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Summary;
 use DDD\Presentation\Base\Router\Routes\Get;
@@ -66,8 +76,9 @@ use Throwable;
 /**
  * The connection endpoints of an admin API: the account's own connections ("my connections"), the connections the
  * agent may use for it, the system connections, the connect flows (OAuth with its callback, IMAP/SMTP, the Slack bot),
- * levels, name, visibility and boundaries, releases, channels and account links of a system connection, the approval
- * list. An application mounts them with one controller that sets the prefix, the tag and the gates:
+ * levels, name, visibility and boundaries, releases, channels and account links of a system connection (release and
+ * take back a channel, link and unlink a chat user, the bot's workspace channels and people of a Slack connection, the
+ * host's choices of the channel form), the approval list. An application mounts them with one controller that sets the prefix, the tag and the gates:
  *
  *     #[Route('/agent-connections')]
  *     class AdminAgentConnectionsController extends AdminController
@@ -106,6 +117,10 @@ trait AdminAgentConnectionsTrait
             }
             $seenIds[$agentConnection->id] = true;
             $responseDto->connections[] = AgentConnectionsOverviewMCPPackage::summarize($agentConnection, $agentConnectionsService, (int)$account->id, AgentConnectionReach::acrossMemberSpaces());
+            if ($this->isSlackSystemConnection($agentConnection)) {
+                $agentConnectionChannelsOverview = AgentConnectionChannelsOverview::ofAddresses((int)$agentConnection->id, $agentConnectionsService->findAddressesOfConnection($agentConnection));
+                $responseDto->channelsOverviews->add($agentConnectionChannelsOverview);
+            }
         }
         /** @var AgentConnectionAdaptersService $agentConnectionAdaptersService */
         $agentConnectionAdaptersService = DDDService::instance()->getService(AgentConnectionAdaptersService::class);
@@ -490,6 +505,137 @@ trait AdminAgentConnectionsTrait
         return $this->buildDetail($agentConnection, $account);
     }
 
+    /** Takes back the release of a channel of a system chat connection: the agent no longer answers or posts there. */
+    #[Post('/connections/{connectionId}/addresses/remove', requirements: ['connectionId' => '\d+'])]
+    #[Summary('AgentConnection Remove Address')]
+    public function removeAgentConnectionAddress(AdminAgentConnectionAddressRemovePostRequestDto $requestDto): AdminAgentConnectionGetResponseDto
+    {
+        $account = $this->requireConnectionsAccount();
+        $agentConnection = $this->requireManageableConnection($account, $requestDto->connectionId);
+        if ($this->getConnectsServiceOfEndpoints()->removeAddress($agentConnection, $requestDto->externalAddress, (int)$account->id) === null) {
+            throw new NotFoundException('address_not_found');
+        }
+        unset($agentConnection->addresses);
+        return $this->buildDetail($agentConnection, $account);
+    }
+
+    /** Removes the link of an external chat user to an account: the agent answers that user only with its fixed line again. */
+    #[Post('/connections/{connectionId}/accountLinks/remove', requirements: ['connectionId' => '\d+'])]
+    #[Summary('AgentConnection Unlink Account')]
+    public function unlinkAgentConnectionAccount(AdminAgentConnectionAccountLinkRemovePostRequestDto $requestDto): AdminAgentConnectionGetResponseDto
+    {
+        $account = $this->requireConnectionsAccount();
+        $agentConnection = $this->requireManageableConnection($account, $requestDto->connectionId);
+        if (!$agentConnection->isAgentOwned()) {
+            throw new BadRequestException('Account links belong to a system connection.');
+        }
+        if ($this->getInboundServiceOfEndpoints()->unlinkAccount($agentConnection, $requestDto->externalUserId, (int)$account->id) === null) {
+            throw new NotFoundException('account_link_not_found');
+        }
+        return $this->buildDetail($agentConnection, $account);
+    }
+
+    /**
+     * The channels of the bot's Slack workspace for the channel screens: each with name, private, member count, whether
+     * the bot is a member and, when released, its address and last activity. Cached for minutes (`refresh` asks Slack
+     * again); without the scopes `channels:read` / `groups:read` only the released channels, with status MISSING_SCOPE.
+     */
+    #[Get('/connections/{connectionId}/slack/channels', requirements: ['connectionId' => '\d+'])]
+    #[Summary('AgentConnection Slack Channels')]
+    public function listAgentConnectionSlackChannels(AdminAgentConnectionSlackWorkspaceGetRequestDto $requestDto): AdminAgentConnectionSlackChannelsGetResponseDto
+    {
+        $account = $this->requireConnectionsAccount();
+        $agentConnection = $this->requireSlackSystemConnection($account, $requestDto->connectionId);
+        $agentConnectionSlackChannelsRead = $this->getSlackWorkspaceServiceOfEndpoints()->readChannels($agentConnection, $requestDto->refresh);
+        $responseDto = new AdminAgentConnectionSlackChannelsGetResponseDto();
+        $responseDto->channels = $agentConnectionSlackChannelsRead->channels;
+        $responseDto->workspaceRead = $agentConnectionSlackChannelsRead->workspaceRead;
+        $responseDto->botName = $agentConnectionSlackChannelsRead->botName;
+        return $responseDto;
+    }
+
+    /**
+     * The people of the bot's Slack workspace (no bots, no deleted users) with their link status: the linked account,
+     * how it was linked, when it last wrote to the bot. Without the scope `users:read` only the linked people.
+     */
+    #[Get('/connections/{connectionId}/slack/users', requirements: ['connectionId' => '\d+'])]
+    #[Summary('AgentConnection Slack Users')]
+    public function listAgentConnectionSlackUsers(AdminAgentConnectionSlackWorkspaceGetRequestDto $requestDto): AdminAgentConnectionSlackUsersGetResponseDto
+    {
+        $account = $this->requireConnectionsAccount();
+        $agentConnection = $this->requireSlackSystemConnection($account, $requestDto->connectionId);
+        $agentConnectionSlackUsersRead = $this->getSlackWorkspaceServiceOfEndpoints()->readUsers($agentConnection, $requestDto->refresh);
+        $responseDto = new AdminAgentConnectionSlackUsersGetResponseDto();
+        $responseDto->users = $agentConnectionSlackUsersRead->users;
+        $responseDto->workspaceRead = $agentConnectionSlackUsersRead->workspaceRead;
+        return $responseDto;
+    }
+
+    /**
+     * The host's choices of the channel form and of a link: the rights a channel may require, the purposes a new
+     * conversation of a channel may start as, the accounts a chat user may be linked to. The package names none itself.
+     */
+    #[Get('/connections/{connectionId}/addressChoices', requirements: ['connectionId' => '\d+'])]
+    #[Summary('AgentConnection Address Choices')]
+    public function listAgentConnectionAddressChoices(AdminAgentConnectionGetRequestDto $requestDto): AdminAgentConnectionAddressChoicesGetResponseDto
+    {
+        $account = $this->requireConnectionsAccount();
+        $agentConnection = $this->requireManageableConnection($account, $requestDto->connectionId);
+        $responseDto = new AdminAgentConnectionAddressChoicesGetResponseDto();
+        $responseDto->rightChoices = $this->findAddressRightChoices($account, $agentConnection);
+        $responseDto->purposeChoices = $this->findAddressPurposeChoices($account, $agentConnection);
+        $responseDto->accountChoices = $agentConnection->isAgentOwned() ? $this->findAccountLinkChoices($account, $agentConnection) : new AgentConnectionAddressChoices();
+        return $responseDto;
+    }
+
+    /**
+     * HOST HOOK: the account rights a channel may require (`requiredAccountRight`: only a linked account holding it is
+     * answered there). Default none: the form then offers only "every linked admin". A host lists its admin rights:
+     * `AgentConnectionAddressChoice::of('manageInvoices', 'Invoices')`.
+     */
+    protected function findAddressRightChoices(Account $account, AgentConnection $agentConnection): AgentConnectionAddressChoices
+    {
+        return new AgentConnectionAddressChoices();
+    }
+
+    /**
+     * HOST HOOK: the purposes a new conversation of a channel may start as (`purposeName`). Default none: the form then
+     * offers only "the admin's own chat". A host lists the purposes it has: `AgentConnectionAddressChoice::of('Support.Run', 'Support')`.
+     */
+    protected function findAddressPurposeChoices(Account $account, AgentConnection $agentConnection): AgentConnectionAddressChoices
+    {
+        return new AgentConnectionAddressChoices();
+    }
+
+    /**
+     * HOST HOOK: the accounts the signed-in account may link a chat user to (`value` = the account id). Default the
+     * signed-in account alone, the same rule as {@see mayLinkChatUserToAccount()}; a host that allows more lists them
+     * here and widens that hook alike. The link route checks membership and the hook again.
+     */
+    protected function findAccountLinkChoices(Account $account, AgentConnection $agentConnection): AgentConnectionAddressChoices
+    {
+        $agentConnectionAddressChoices = new AgentConnectionAddressChoices();
+        $agentConnectionAddressChoice = AgentConnectionAddressChoice::of((string)(int)$account->id, trim((string)($account->email ?? '')) !== '' ? (string)$account->email : '#' . (int)$account->id);
+        $agentConnectionAddressChoices->add($agentConnectionAddressChoice);
+        return $agentConnectionAddressChoices;
+    }
+
+    /** Whether a connection is the agent's Slack bot (the channel and people screens belong to it) */
+    protected function isSlackSystemConnection(AgentConnection $agentConnection): bool
+    {
+        return $agentConnection->provider === AgentConnection::PROVIDER_SLACK && $agentConnection->isAgentOwned();
+    }
+
+    /** A manageable connection that is the agent's Slack bot; 400 for any other */
+    protected function requireSlackSystemConnection(Account $account, int $agentConnectionId): AgentConnection
+    {
+        $agentConnection = $this->requireManageableConnection($account, $agentConnectionId);
+        if (!$this->isSlackSystemConnection($agentConnection)) {
+            throw new BadRequestException('The workspace screens belong to the agent\'s Slack connection.');
+        }
+        return $agentConnection;
+    }
+
     /** The approval requests the signed-in account may answer. */
     #[Get('/approvals')]
     #[Summary('AgentConnection Approvals List')]
@@ -663,6 +809,20 @@ trait AdminAgentConnectionsTrait
         /** @var AgentConnectionConnectsService $agentConnectionConnectsService */
         $agentConnectionConnectsService = DDDService::instance()->getService(AgentConnectionConnectsService::class);
         return $agentConnectionConnectsService;
+    }
+
+    protected function getInboundServiceOfEndpoints(): AgentConnectionInboundService
+    {
+        /** @var AgentConnectionInboundService $agentConnectionInboundService */
+        $agentConnectionInboundService = DDDService::instance()->getService(AgentConnectionInboundService::class);
+        return $agentConnectionInboundService;
+    }
+
+    protected function getSlackWorkspaceServiceOfEndpoints(): AgentConnectionSlackWorkspaceService
+    {
+        /** @var AgentConnectionSlackWorkspaceService $agentConnectionSlackWorkspaceService */
+        $agentConnectionSlackWorkspaceService = DDDService::instance()->getService(AgentConnectionSlackWorkspaceService::class);
+        return $agentConnectionSlackWorkspaceService;
     }
 
     protected function getActionsServiceOfEndpoints(): AgentConnectionActionsService

@@ -10,12 +10,18 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPost;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionInbound;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionInbounds;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSlackBotIdentity;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSlackChannel;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSlackChannels;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSlackUser;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSlackUsers;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionGrantRevokedException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionMissingScopeException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRateLimitedException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
@@ -23,6 +29,8 @@ use DDD\Domain\AI\Services\Connections\Adapters\InboundAgentConnectionAdapter;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\UnauthorizedException;
 use GuzzleHttp\Client as HttpClient;
+use GuzzleHttp\Exception\RequestException;
+use Psr\Http\Message\ResponseInterface;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 use Throwable;
 
@@ -56,6 +64,32 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
      * `missing_scope`, `ratelimited`, `fatal_error` and the like (a provider error, the status stays).
      */
     public const array REVOKED_GRANT_ERRORS = ['invalid_auth', 'account_inactive', 'token_revoked'];
+
+    /** @var int The page size of the workspace reads (Slack's recommended maximum is 200) */
+    public const int WORKSPACE_PAGE_SIZE = 200;
+
+    /** @var int The pages a workspace read follows at most (a workspace beyond this is cut, never read forever) */
+    public const int WORKSPACE_MAXIMUM_PAGES = 25;
+
+    /**
+     * @var array<string, string> The workspace events the admin screens follow (Slack event type => the inbound's
+     * `workspaceChange`); they need the bot events of the same names (and `channels:read` / `groups:read`). Every other
+     * event type stays IGNORED.
+     */
+    public const array WORKSPACE_CHANGE_EVENTS = [
+        'member_joined_channel' => AgentConnectionInbound::WORKSPACE_CHANGE_MEMBER_JOINED,
+        'member_left_channel' => AgentConnectionInbound::WORKSPACE_CHANGE_MEMBER_LEFT,
+        'channel_created' => AgentConnectionInbound::WORKSPACE_CHANGE_CHANNEL_CHANGED,
+        'channel_rename' => AgentConnectionInbound::WORKSPACE_CHANGE_CHANNEL_CHANGED,
+        'group_rename' => AgentConnectionInbound::WORKSPACE_CHANGE_CHANNEL_CHANGED,
+        'channel_archive' => AgentConnectionInbound::WORKSPACE_CHANGE_CHANNEL_ARCHIVED,
+        'group_archive' => AgentConnectionInbound::WORKSPACE_CHANGE_CHANNEL_ARCHIVED,
+        'channel_unarchive' => AgentConnectionInbound::WORKSPACE_CHANGE_CHANNEL_UNARCHIVED,
+        'group_unarchive' => AgentConnectionInbound::WORKSPACE_CHANGE_CHANNEL_UNARCHIVED,
+    ];
+
+    /** @var string The channel kinds of the workspace reads: public and private channels, no direct messages */
+    public const string WORKSPACE_CHANNEL_TYPES = 'public_channel,private_channel';
 
     protected ?HttpClient $httpClient = null;
 
@@ -131,6 +165,133 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
         $slackBotIdentity->teamName = (string)($answer['team'] ?? '');
         $slackBotIdentity->botName = (string)($answer['user'] ?? '');
         return $slackBotIdentity;
+    }
+
+    /**
+     * The workspace's channels that are not archived (`conversations.list`, public and private; a private one only when
+     * the bot is in it) with whether the bot is a member (`users.conversations`). Needs the scopes `channels:read` and
+     * `groups:read`; without them Slack answers `missing_scope` ({@see AgentConnectionMissingScopeException}). Pages of
+     * {@see WORKSPACE_PAGE_SIZE}, at most {@see WORKSPACE_MAXIMUM_PAGES}. Names are Slack's: foreign text.
+     */
+    public function listWorkspaceChannels(): AgentConnectionSlackChannels
+    {
+        $agentConnectionSlackChannels = new AgentConnectionSlackChannels();
+        foreach ($this->readAllPages('conversations.list', ['types' => static::WORKSPACE_CHANNEL_TYPES, 'exclude_archived' => 'true'], 'channels') as $slackChannel) {
+            $agentConnectionSlackChannel = static::buildWorkspaceChannel($slackChannel);
+            if ($agentConnectionSlackChannel !== null && $agentConnectionSlackChannels->findByChannelId($agentConnectionSlackChannel->channelId) === null) {
+                $agentConnectionSlackChannels->add($agentConnectionSlackChannel);
+            }
+        }
+        $memberChannelIds = [];
+        foreach ($this->readAllPages('users.conversations', ['types' => static::WORKSPACE_CHANNEL_TYPES, 'exclude_archived' => 'true'], 'channels') as $slackChannel) {
+            $channelId = (string)($slackChannel['id'] ?? '');
+            if ($channelId === '') {
+                continue;
+            }
+            $memberChannelIds[$channelId] = true;
+            if ($agentConnectionSlackChannels->findByChannelId($channelId) === null) {
+                $agentConnectionSlackChannel = static::buildWorkspaceChannel($slackChannel);
+                if ($agentConnectionSlackChannel !== null) {
+                    $agentConnectionSlackChannels->add($agentConnectionSlackChannel);
+                }
+            }
+        }
+        foreach ($agentConnectionSlackChannels->getElements() as $agentConnectionSlackChannel) {
+            $agentConnectionSlackChannel->botIsMember = isset($memberChannelIds[$agentConnectionSlackChannel->channelId]);
+        }
+        return $agentConnectionSlackChannels->sortByName();
+    }
+
+    /**
+     * The workspace's people (`users.list`) without bots, Slackbot and deleted users. Needs `users:read`; the e-mail
+     * needs `users:read.email` (without it the e-mail stays null). Names and e-mails are Slack's: foreign text.
+     */
+    public function listWorkspaceUsers(): AgentConnectionSlackUsers
+    {
+        $agentConnectionSlackUsers = new AgentConnectionSlackUsers();
+        foreach ($this->readAllPages('users.list', [], 'members') as $slackUser) {
+            if (($slackUser['deleted'] ?? false) || ($slackUser['is_bot'] ?? false) || ($slackUser['is_app_user'] ?? false) || ($slackUser['id'] ?? '') === 'USLACKBOT') {
+                continue;
+            }
+            $userId = (string)($slackUser['id'] ?? '');
+            if ($userId === '' || $agentConnectionSlackUsers->findByUserId($userId) !== null) {
+                continue;
+            }
+            $profile = is_array($slackUser['profile'] ?? null) ? $slackUser['profile'] : [];
+            $agentConnectionSlackUser = new AgentConnectionSlackUser();
+            $agentConnectionSlackUser->userId = $userId;
+            $agentConnectionSlackUser->name = static::shorten(static::firstNonEmptyText($profile['display_name'] ?? null, $profile['real_name'] ?? null, $slackUser['real_name'] ?? null, $slackUser['name'] ?? null) ?? $userId, 120);
+            $email = $profile['email'] ?? null;
+            $agentConnectionSlackUser->email = is_string($email) && $email !== '' ? mb_substr(mb_strtolower($email), 0, 255) : null;
+            $agentConnectionSlackUser->isGuest = (bool)($slackUser['is_restricted'] ?? false) || (bool)($slackUser['is_ultra_restricted'] ?? false);
+            $agentConnectionSlackUsers->add($agentConnectionSlackUser);
+        }
+        return $agentConnectionSlackUsers;
+    }
+
+    /** The channel id of an event: `channel` as an id, or the `id` of `channel` as an object; null without one */
+    protected static function readChannelIdOfEvent(array $event): ?string
+    {
+        $channel = $event['channel'] ?? null;
+        if (is_array($channel)) {
+            $channel = $channel['id'] ?? null;
+        }
+        return is_string($channel) && $channel !== '' ? $channel : null;
+    }
+
+    /** One channel of a Slack answer; null for one without id */
+    protected static function buildWorkspaceChannel(array $slackChannel): ?AgentConnectionSlackChannel
+    {
+        $channelId = (string)($slackChannel['id'] ?? '');
+        if ($channelId === '') {
+            return null;
+        }
+        $agentConnectionSlackChannel = new AgentConnectionSlackChannel();
+        $agentConnectionSlackChannel->channelId = $channelId;
+        $agentConnectionSlackChannel->name = static::shorten((string)($slackChannel['name'] ?? $channelId), 120);
+        $agentConnectionSlackChannel->isPrivate = (bool)($slackChannel['is_private'] ?? false) || (bool)($slackChannel['is_group'] ?? false);
+        $agentConnectionSlackChannel->isExternallyShared = (bool)($slackChannel['is_ext_shared'] ?? false) || (bool)($slackChannel['is_shared'] ?? false);
+        $agentConnectionSlackChannel->memberCount = isset($slackChannel['num_members']) && is_numeric($slackChannel['num_members']) ? (int)$slackChannel['num_members'] : null;
+        return $agentConnectionSlackChannel;
+    }
+
+    /**
+     * The rows of every page of a cursor-paged read, at most {@see WORKSPACE_MAXIMUM_PAGES}
+     *
+     * @param array<string, mixed> $parameters
+     * @return array<int, array<string, mixed>>
+     */
+    protected function readAllPages(string $method, array $parameters, string $rowsKey): array
+    {
+        $rows = [];
+        $cursor = '';
+        for ($page = 0; $page < static::WORKSPACE_MAXIMUM_PAGES; $page++) {
+            $pageParameters = $parameters + ['limit' => static::WORKSPACE_PAGE_SIZE];
+            if ($cursor !== '') {
+                $pageParameters['cursor'] = $cursor;
+            }
+            $answer = $this->callApi($method, $pageParameters, 'GET');
+            foreach ($answer[$rowsKey] ?? [] as $row) {
+                if (is_array($row)) {
+                    $rows[] = $row;
+                }
+            }
+            $cursor = (string)($answer['response_metadata']['next_cursor'] ?? '');
+            if ($cursor === '') {
+                break;
+            }
+        }
+        return $rows;
+    }
+
+    protected static function firstNonEmptyText(mixed ...$candidates): ?string
+    {
+        foreach ($candidates as $candidate) {
+            if (is_string($candidate) && trim($candidate) !== '') {
+                return trim($candidate);
+            }
+        }
+        return null;
     }
 
     /** Slack's escaping of message text: no mention of a channel, no link markup from the text itself */
@@ -239,11 +400,22 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
         $inbound = new AgentConnectionInbound();
         $inbound->providerEventId = (string)($payload['event_id'] ?? '');
         $inbound->externalAccountId = $payload['team_id'] ?? null;
-        $inbound->channelId = $event['channel'] ?? null;
+        // `channel` is an id, or an object with the id for channel_created, channel_rename and group_rename
+        $inbound->channelId = static::readChannelIdOfEvent($event);
+        $workspaceChange = static::WORKSPACE_CHANGE_EVENTS[$eventType] ?? null;
+        if ($workspaceChange !== null) {
+            $inbound->kind = $inbound->channelId !== null ? AgentConnectionInbound::KIND_WORKSPACE_CHANGE : AgentConnectionInbound::KIND_IGNORED;
+            $inbound->workspaceChange = $workspaceChange;
+            $inbound->externalUserId = is_string($event['user'] ?? null) ? $event['user'] : null;
+            $inbound->occurredAt = is_numeric($payload['event_time'] ?? null) ? (int)$payload['event_time'] : null;
+            $inbounds->add($inbound);
+            return $inbounds;
+        }
         $inbound->messageId = $event['ts'] ?? null;
         $inbound->threadId = $event['thread_ts'] ?? ($event['ts'] ?? null);
-        $inbound->externalUserId = $event['user'] ?? null;
-        $inbound->text = (string)($event['text'] ?? '');
+        // `user` is an object on some events (team_join, user_change): no user id of a message then
+        $inbound->externalUserId = is_string($event['user'] ?? null) ? $event['user'] : null;
+        $inbound->text = is_string($event['text'] ?? null) ? $event['text'] : '';
         if (isset($event['bot_id']) || (isset($event['subtype']) && $event['subtype'] !== 'thread_broadcast') || $inbound->externalUserId === null) {
             $inbound->kind = AgentConnectionInbound::KIND_IGNORED;
             $inbounds->add($inbound);
@@ -307,6 +479,12 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             }
             $response = $httpClient->request($httpMethod, static::API_BASE_URL . $method, $options);
             $answer = json_decode((string)$response->getBody(), true);
+        } catch (RequestException $requestFailure) {
+            $failedResponse = $requestFailure->getResponse();
+            if ($failedResponse !== null && $failedResponse->getStatusCode() === 429) {
+                throw AgentConnectionRateLimitedException::afterSeconds("Slack $method answered 429 (rate limited).", static::readRetryAfterSeconds($failedResponse), $requestFailure);
+            }
+            throw new AgentConnectionProviderException("Slack $method failed: " . mb_substr($requestFailure->getMessage(), 0, 200), previous: $requestFailure);
         } catch (Throwable $requestFailure) {
             throw new AgentConnectionProviderException("Slack $method failed: " . mb_substr($requestFailure->getMessage(), 0, 200), previous: $requestFailure);
         }
@@ -315,6 +493,14 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             if (in_array($error, static::REVOKED_GRANT_ERRORS, true)) {
                 throw new AgentConnectionGrantRevokedException("Slack refused the token ($error).");
             }
+            if ($error === 'missing_scope') {
+                // Slack names the scope it needs (`needed`), several comma-separated
+                $neededScopes = explode(',', (string)($answer['needed'] ?? ''));
+                throw AgentConnectionMissingScopeException::forNeededScopes("Slack $method answered missing_scope" . (trim((string)($answer['needed'] ?? '')) !== '' ? ' (needs ' . trim((string)$answer['needed']) . ')' : '') . '.', $neededScopes);
+            }
+            if ($error === 'ratelimited') {
+                throw AgentConnectionRateLimitedException::afterSeconds("Slack $method answered ratelimited.", static::readRetryAfterSeconds($response));
+            }
             if ($error === 'not_authed') {
                 // no token reached Slack (an empty secret, a proxy that drops the header): a configuration error
                 throw new AgentConnectionProviderException("Slack $method answered not_authed: no token was sent (check the connection's stored token).");
@@ -322,5 +508,12 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             throw new AgentConnectionProviderException("Slack $method answered $error.");
         }
         return $answer;
+    }
+
+    /** The seconds of a `Retry-After` header (Slack sends seconds); null when absent or not a number */
+    protected static function readRetryAfterSeconds(ResponseInterface $response): ?int
+    {
+        $retryAfter = trim($response->getHeaderLine('Retry-After'));
+        return $retryAfter !== '' && ctype_digit($retryAfter) ? (int)$retryAfter : null;
     }
 }

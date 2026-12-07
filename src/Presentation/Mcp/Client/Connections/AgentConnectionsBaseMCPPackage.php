@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
@@ -287,7 +288,9 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
     /**
      * The display name of each channel id (the name a person gave the channel in the connection settings, an address
      * of the connection), in the order of `$channelIds`; '' where none is known. Names only describe the given ids: a
-     * name never adds a channel.
+     * name never adds a channel. A name usually comes from the workspace (foreign text): its control, text-direction and
+     * invisible characters are written visibly ({@see UnsafeNameCharacters::escapeUnsafeNameCharacters()}) before the
+     * model or a consent card reads it.
      *
      * @param string[] $channelIds
      * @return array<string, string> channel id => display name
@@ -296,7 +299,7 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
     {
         $displayNamesByAddress = [];
         foreach ($this->getAgentConnectionsService()->findAddressesOfConnection($agentConnection)->getElements() as $agentConnectionAddress) {
-            $displayName = trim((string)$agentConnectionAddress->displayName);
+            $displayName = UnsafeNameCharacters::escapeUnsafeNameCharacters(trim((string)$agentConnectionAddress->displayName));
             if ($displayName !== '' && !isset($displayNamesByAddress[(string)$agentConnectionAddress->externalAddress])) {
                 $displayNamesByAddress[(string)$agentConnectionAddress->externalAddress] = $displayName;
             }

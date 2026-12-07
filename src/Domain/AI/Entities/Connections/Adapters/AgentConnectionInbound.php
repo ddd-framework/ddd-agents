@@ -20,6 +20,22 @@ class AgentConnectionInbound extends ValueObject
     public const string KIND_HANDSHAKE = 'HANDSHAKE';
     /** @var string Nothing the core handles (a bot's own message, an edit) */
     public const string KIND_IGNORED = 'IGNORED';
+    /**
+     * @var string A change of the workspace's channels the admin screens follow (`workspaceChange`): someone joined or
+     * left a channel, a channel was created, renamed, archived or unarchived. Never a conversation (since 0.32.0)
+     */
+    public const string KIND_WORKSPACE_CHANGE = 'WORKSPACE_CHANGE';
+
+    /** @var string `member_joined_channel`: `externalUserId` joined `channelId` */
+    public const string WORKSPACE_CHANGE_MEMBER_JOINED = 'MEMBER_JOINED';
+    /** @var string `member_left_channel`: `externalUserId` left `channelId` */
+    public const string WORKSPACE_CHANGE_MEMBER_LEFT = 'MEMBER_LEFT';
+    /** @var string `channel_created`, `channel_rename`, `group_rename`: names and the channel list changed */
+    public const string WORKSPACE_CHANGE_CHANNEL_CHANGED = 'CHANNEL_CHANGED';
+    /** @var string `channel_archive`, `group_archive` */
+    public const string WORKSPACE_CHANGE_CHANNEL_ARCHIVED = 'CHANNEL_ARCHIVED';
+    /** @var string `channel_unarchive`, `group_unarchive` */
+    public const string WORKSPACE_CHANGE_CHANNEL_UNARCHIVED = 'CHANNEL_UNARCHIVED';
 
     public string $kind = self::KIND_IGNORED;
     /** @var string The provider's id of the delivery, for the dedup */
@@ -40,4 +56,8 @@ class AgentConnectionInbound extends ValueObject
     public ?string $optionKey = null;
     /** @var string|null KIND_HANDSHAKE: what the provider wants echoed */
     public ?string $handshakeChallenge = null;
+    /** @var string|null KIND_WORKSPACE_CHANGE: what changed (WORKSPACE_CHANGE_*) */
+    public ?string $workspaceChange = null;
+    /** @var int|null KIND_WORKSPACE_CHANGE: when it happened (unix seconds; Slack's `event_time`) */
+    public ?int $occurredAt = null;
 }
