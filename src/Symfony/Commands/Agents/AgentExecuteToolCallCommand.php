@@ -105,6 +105,8 @@ class AgentExecuteToolCallCommand extends AgentConsoleCommand
         // the evaluation guards of the worker process travel explicitly: a fresh process has none
         MCPToolExecutorService::$blockedToolNames = array_values(array_filter(array_map('trim', explode(',', (string)$input->getOption('blocked-tools')))));
         MCPToolExecutorService::$everyWriteToolBlocked = (bool)$input->getOption('every-write-blocked');
+        // every call of this process is a parallel call: its provenance says so, a tool writes no conversation row
+        AgentToolCallExecutionService::$executesInForkedChildProcess = true;
 
         $aIConversationMessagesService = $this->getAIConversationMessagesService();
         if (!$this->loadToolCallMessageAndConversation($messageId, (string)$input->getOption('run-token'), $output)) {

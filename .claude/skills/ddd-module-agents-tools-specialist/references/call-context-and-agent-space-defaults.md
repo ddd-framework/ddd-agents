@@ -30,6 +30,7 @@ never sees it in the schema and can never forge it. On the HTTP path it is an em
 | `$conversation`, `getConversationToWriteInto()` | the live conversation a tool's row is written into |
 | `$isEvalHarnessCall` | a call the evaluation harness makes itself; consent gates do not apply to it |
 | `isInDelegationChild()`, `isOwnerOnThePhoneLine()` | the two questions a widget-writing tool asks |
+| `$isInParallelToolCallChild` | the call runs as a parallel call in a fork-join child: a parallel-safe tool that writes a widget only now and then writes none here and says so in its result |
 | `getTimezone()`, `isTimezoneUnverified()` | the zone the call thinks in |
 
 The provenance is a transient carrier: its held objects carry `HideProperty`, it is never persisted and never

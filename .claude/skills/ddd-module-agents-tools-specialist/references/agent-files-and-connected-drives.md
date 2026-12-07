@@ -144,8 +144,13 @@ audited like a refused read. Nothing of the drive is read. Each one is an `Agent
 `AgentDriveSkippedConnectionDrives`: the fact goes into the result's `note` (`Not searched here: the connected drive
 "<name>" (<reason>).`, `buildResultLines()`), the gate's refusal with what helps and whether a button is shown into
 the platform note (`buildGuidanceLines()`). A failure of the check leaves the list empty (logged), never the search.
-Because it may write the owner's button, `findFiles` is no longer `MCPToolParallelSafe` (a parallel-safe tool writes
-no conversation row). A search with `in` naming one place names no skipped drive.
+`findFiles` stays `MCPToolParallelSafe`: a parallel call (a fork-join child,
+`AgentToolCallProvenance::$isInParallelToolCallChild`, set from `AgentToolCallExecutionService::$executesInForkedChildProcess`
+by the child command) writes no conversation row, so the gate writes no button there
+(`AgentConnectionOperation::$isOwnerButtonWithheldInParallelCall`). The drive is still named with its reason, and the
+line ends `; ask again on its own to get the button` (`AgentDriveSkippedConnectionDrive::BUTTON_WITHHELD_IN_PARALLEL_CALL_HINT`);
+the platform note says no button is shown and that `findFiles` alone in a response shows it. A call that runs inline
+writes the button as described. A search with `in` naming one place names no skipped drive.
 
 Words and filters: `query` may be empty when `in` or a filter is given; kinds without words list every such file of the
 place (the finder of the ddd-clouddrive package sends the kinds to the service). `*.json` in the query is an extension

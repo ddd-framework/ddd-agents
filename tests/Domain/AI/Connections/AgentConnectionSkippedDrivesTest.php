@@ -48,6 +48,58 @@ class AgentConnectionSkippedDrivesTest extends UnitTestCase
         self::assertSame(1, $operationsService->auditedRefusalCount, 'the refusal is audited like a refused read of the connection tools');
     }
 
+    public function testASequentialCallWritesTheButtonAndNamesNoParallelHint(): void
+    {
+        $operationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: AgentConnectionPermission::LEVEL_OFF);
+
+        $skippedConnectionDrives = $operationsService->findSkippedConnectionDrivesOfCall($this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID));
+
+        self::assertCount(1, $operationsService->appendedWidgets, 'a call on its own writes the owner\'s button');
+        self::assertFalse($skippedConnectionDrives->first()?->isOwnerButtonWithheldInParallelCall);
+        self::assertStringNotContainsString(AgentDriveSkippedConnectionDrive::BUTTON_WITHHELD_IN_PARALLEL_CALL_HINT, implode("\n", $skippedConnectionDrives->buildResultLines()));
+        self::assertStringNotContainsString('No button is shown', implode("\n", $skippedConnectionDrives->buildGuidanceLines()));
+    }
+
+    public function testAParallelCallOfTheOwnerWritesNoContinueButtonAndSaysToAskAgainOnItsOwn(): void
+    {
+        $operationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: null);
+        $callProvenance = $this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID);
+        $callProvenance->isInParallelToolCallChild = true;
+
+        $skippedConnectionDrives = $operationsService->findSkippedConnectionDrivesOfCall($callProvenance);
+
+        self::assertSame([], $operationsService->appendedWidgets, 'a parallel call writes no conversation row');
+        self::assertSame(['Not searched here: the connected drive "Anna (Google)" (its connection is "only for me" and others read this conversation); ask again on its own to get the button.'], $skippedConnectionDrives->buildResultLines());
+        $guidanceLine = $skippedConnectionDrives->buildGuidanceLines()[0];
+        self::assertStringContainsString('offer to continue in a conversation of the owner\'s personal space', $guidanceLine, 'the gate\'s text without a button');
+        self::assertStringNotContainsString('already shown below', $guidanceLine);
+        self::assertStringContainsString('No button is shown: this search ran beside other tool calls. Call findFiles again on its own', $guidanceLine);
+    }
+
+    public function testAParallelCallOfTheOwnerWritesNoSettingsButtonAndSaysToAskAgainOnItsOwn(): void
+    {
+        $operationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: AgentConnectionPermission::LEVEL_OFF);
+        $callProvenance = $this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID);
+        $callProvenance->isInParallelToolCallChild = true;
+
+        $skippedConnectionDrives = $operationsService->findSkippedConnectionDrivesOfCall($callProvenance);
+
+        self::assertSame([], $operationsService->appendedWidgets);
+        self::assertSame(['Not searched here: the connected drive "Anna (Google)" (FILES is OFF for this connection here); ask again on its own to get the button.'], $skippedConnectionDrives->buildResultLines());
+        self::assertStringContainsString('Its owner raises the level in the connection settings.', $skippedConnectionDrives->buildGuidanceLines()[0]);
+    }
+
+    public function testAParallelCallOfAMemberNamesNoButtonHint(): void
+    {
+        $operationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: AgentConnectionPermission::LEVEL_OFF);
+        $callProvenance = $this->buildCallProvenance(self::MEMBER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID);
+        $callProvenance->isInParallelToolCallChild = true;
+
+        $skippedConnectionDrives = $operationsService->findSkippedConnectionDrivesOfCall($callProvenance);
+
+        self::assertSame(['Not searched here: the connected drive "Anna (Google)" (FILES is OFF for this connection here).'], $skippedConnectionDrives->buildResultLines(), 'no button for a member, so nothing to ask again for');
+    }
+
     public function testAMemberSeesADriveWithFilesOffInTheSpaceWithTheReasonOnly(): void
     {
         $operationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: AgentConnectionPermission::LEVEL_OFF);

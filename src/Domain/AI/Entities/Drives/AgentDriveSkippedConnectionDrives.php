@@ -30,7 +30,7 @@ class AgentDriveSkippedConnectionDrives extends ObjectSet
     {
         $guidanceLines = [];
         foreach ($this->getElements() as $agentDriveSkippedConnectionDrive) {
-            $guidanceLines[] = sprintf('Connected drive "%s" not searched: %s', $agentDriveSkippedConnectionDrive->connectionLabel, $agentDriveSkippedConnectionDrive->refusalText);
+            $guidanceLines[] = $agentDriveSkippedConnectionDrive->buildGuidanceLine();
         }
         return $guidanceLines;
     }

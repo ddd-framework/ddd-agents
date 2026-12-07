@@ -455,11 +455,29 @@ class AgentConnectionOperationsService
     /**
      * Writes a widget for the owner once per owner message: a widget of the same type and the same `$matchingFields`
      * stored after that message counts as written (read from the rows, so it holds across processes and worker
-     * messages). A turn that came in through a chat connection gets no widget: a chat shows no buttons.
+     * messages). A turn that came in through a chat connection gets no widget: a chat shows no buttons. A parallel call
+     * ({@see AgentToolCallProvenance::$isInParallelToolCallChild}) writes no conversation row: no widget, and the
+     * operation notes it ({@see AgentConnectionOperation::$isOwnerButtonWithheldInParallelCall}).
      *
      * @param array<string, int|string> $matchingFields fields that tell two widgets of the type apart
      */
     protected function appendOwnerWidgetOnce(AgentConnectionOperation $agentConnectionOperation, ConversationWidget $conversationWidget, array $matchingFields = []): bool
+    {
+        $callProvenance = $agentConnectionOperation->callProvenance;
+        if ($callProvenance !== null && $callProvenance->isInParallelToolCallChild) {
+            // the same call on its own shows the button
+            $agentConnectionOperation->isOwnerButtonWithheldInParallelCall = !static::isChatConnectionCall($callProvenance);
+            return false;
+        }
+        return $this->writeOwnerWidgetOnce($agentConnectionOperation, $conversationWidget, $matchingFields);
+    }
+
+    /**
+     * The write of {@see appendOwnerWidgetOnce()} once a widget may be written in this call.
+     *
+     * @param array<string, int|string> $matchingFields fields that tell two widgets of the type apart
+     */
+    protected function writeOwnerWidgetOnce(AgentConnectionOperation $agentConnectionOperation, ConversationWidget $conversationWidget, array $matchingFields = []): bool
     {
         return $this->appendWidgetOncePerOwnerMessage($agentConnectionOperation->callProvenance, $conversationWidget, $matchingFields);
     }
@@ -467,14 +485,15 @@ class AgentConnectionOperationsService
     /**
      * {@see appendOwnerWidgetOnce()} for a tool call that has no operation yet (the connection picker of a call that
      * names no connection): a widget of the same type and `$matchingFields` stored after the owner's message counts as
-     * written; a turn that came in through a chat connection gets no widget.
+     * written; a turn that came in through a chat connection gets no widget, nor does a parallel call
+     * ({@see AgentToolCallProvenance::$isInParallelToolCallChild}).
      *
      * @param array<string, int|string|array<int|string>> $matchingFields fields that tell two widgets of the type apart
      */
     public function appendWidgetOncePerOwnerMessage(?AgentToolCallProvenance $callProvenance, ConversationWidget $conversationWidget, array $matchingFields = []): bool
     {
         $conversationId = $callProvenance?->conversationId ?? $callProvenance?->rootConversationId;
-        if ($callProvenance === null || $conversationId === null || static::isChatConnectionCall($callProvenance)) {
+        if ($callProvenance === null || $conversationId === null || $callProvenance->isInParallelToolCallChild || static::isChatConnectionCall($callProvenance)) {
             return false;
         }
         /** @var AIConversationMessagesService $aIConversationMessagesService */
@@ -722,7 +741,8 @@ class AgentConnectionOperationsService
      * ({@see requireLevel()}, which asks {@see requireAudienceFits()} first): in a conversation others read, a
      * connection without access here is refused by the audience gate (its owner sees `ContinueInPersonalSpace`, a
      * shared chat thread no button); otherwise the level gate refuses (its owner sees `ExtendConnectionPermission`).
-     * Anyone but the connection's owner gets the reason only. Nothing of a drive is read. In an evaluation case's
+     * Anyone but the connection's owner gets the reason only. A parallel call (a fork-join child) writes no button: the
+     * drive is named with the reason and "ask again on its own to get the button". Nothing of a drive is read. In an evaluation case's
      * workspace only FAKE connections count (no other drive is mounted there).
      */
     public function findSkippedConnectionDrivesOfCall(AgentToolCallProvenance $callProvenance): AgentDriveSkippedConnectionDrives
@@ -764,7 +784,8 @@ class AgentConnectionOperationsService
                             ? 'its connection is "only for me" and others read this conversation'
                             : 'its connection is not released to this conversation\'s space and others read this conversation')
                         : 'FILES is OFF for this connection here',
-                    $refused->getMessage()
+                    $refused->getMessage(),
+                    $agentConnectionOperation->isOwnerButtonWithheldInParallelCall
                 );
                 $skippedConnectionDrives->add($skippedConnectionDrive);
             }

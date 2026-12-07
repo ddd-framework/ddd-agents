@@ -270,6 +270,7 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
      */
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
+    #[MCPToolParallelSafe('reads of the drive stores and the connected drives; the owner\'s button for a connected drive the gate skips is written only by a call on its own, a parallel call names the drive and says to ask again')]
     #[MCPToolSummary('Finds files in every drive at once (own drive, mounted spaces, connected Google Drives: name and content); `*.json` searches by extension; filters in, kinds (alone: lists all such files), changedSince.')]
     public function findFiles(
         AgentDriveFilesFindRequestDto $requestDto,

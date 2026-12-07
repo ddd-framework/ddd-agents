@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Presentation\Mcp\AI;
 
 use DDD\Domain\AI\Services\Drives\AgentFileTransfersService;
+use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolParallelSafe;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallExecutionService;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedConnectionDrive;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedConnectionDrives;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
@@ -221,6 +226,59 @@ class AgentDriveFileSourceToolsTest extends IntegrationTestCase
         self::assertStringContainsString('Not searched here: the connected drive "Anna (Google)" (its connection is "only for me" and others read this conversation).', $agentDriveFindMcpResponseDto->toLlmMarkdown(), 'the fact in the result');
         self::assertStringNotContainsString('button', $agentDriveFindMcpResponseDto->toLlmMarkdown(), 'what to tell the owner is never in the screened result');
         self::assertStringContainsString('Connected drive "Anna (Google)" not searched: This conversation is in a shared space. A button', (string)$agentDriveFindMcpResponseDto->buildPlatformNoteForModel());
+    }
+
+    public function testFindFilesStaysParallelSafe(): void
+    {
+        $findFilesMethod = new \ReflectionMethod(AgentFilesMCPPackage::class, 'findFiles');
+
+        self::assertCount(1, $findFilesMethod->getAttributes(MCPToolParallelSafe::class), 'a parallel call writes no button, so the read stays parallel safe');
+    }
+
+    public function testAParallelSearchNamesTheSkippedDriveAndSaysToAskAgainOnItsOwn(): void
+    {
+        $findRequestDto = new AgentDriveFilesFindRequestDto();
+        $findRequestDto->query = 'Rahmenvertrag';
+        $agentDriveMCPPackage = new class () extends AgentFilesMCPPackage {
+            protected function findSkippedConnectionDrives(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance): AgentDriveSkippedConnectionDrives
+            {
+                $skippedConnectionDrives = new AgentDriveSkippedConnectionDrives();
+                $skippedConnectionDrive = AgentDriveSkippedConnectionDrive::of(77, 'Anna (Google)', 'FILES is OFF for this connection here', 'Its owner raises the level in the connection settings.', $callProvenance->isInParallelToolCallChild);
+                $skippedConnectionDrives->add($skippedConnectionDrive);
+                return $skippedConnectionDrives;
+            }
+        };
+        $callProvenance = AgentToolCallProvenance::forEvalHarness(null);
+        $callProvenance->isInParallelToolCallChild = true;
+
+        $agentDriveFindMcpResponseDto = $agentDriveMCPPackage->findFiles($findRequestDto, $this->agentDriveStoresService, new AgentDriveFindService(), new AgentDocumentTextExtractionService(), $callProvenance);
+
+        self::assertStringContainsString('Not searched here: the connected drive "Anna (Google)" (FILES is OFF for this connection here); ask again on its own to get the button.', $agentDriveFindMcpResponseDto->toLlmMarkdown());
+        self::assertStringContainsString('No button is shown: this search ran beside other tool calls.', (string)$agentDriveFindMcpResponseDto->buildPlatformNoteForModel());
+    }
+
+    public function testTheChildProcessMarksTheProvenanceOfItsCallsAsParallel(): void
+    {
+        $agentToolCallExecutionService = new class () extends AgentToolCallExecutionService {
+            public function buildProvenanceForTest(ToolCall $toolCall, AIConversation $conversation): AgentToolCallProvenance
+            {
+                return $this->buildProvenanceOfToolCall($toolCall, $conversation, null);
+            }
+        };
+        $toolCall = new ToolCall();
+        $toolCall->name = 'findFiles';
+        $conversation = AIConversation::newInstance();
+        $conversation->scheduleId = 1;
+        $conversation->agentSpace = null;
+        $conversation->messages = AIConversationMessages::newInstance();
+
+        self::assertFalse($agentToolCallExecutionService->buildProvenanceForTest($toolCall, $conversation)->isInParallelToolCallChild, 'an inline call');
+        AgentToolCallExecutionService::$executesInForkedChildProcess = true;
+        try {
+            self::assertTrue($agentToolCallExecutionService->buildProvenanceForTest($toolCall, $conversation)->isInParallelToolCallChild, 'a call of the fork-join child');
+        } finally {
+            AgentToolCallExecutionService::$executesInForkedChildProcess = false;
+        }
     }
 
     public function testASearchInOneNamedPlaceNamesNoSkippedConnectedDrive(): void

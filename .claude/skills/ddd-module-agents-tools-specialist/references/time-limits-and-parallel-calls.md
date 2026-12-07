@@ -120,7 +120,9 @@ call, dispatch), never from the name — a `get…` may append a widget or warm 
 | B | depends on process-static state the parent set during the turn (the evaluation blocks are passed to the child explicitly) |
 
 A WRITE may declare it only when every row it writes is its own — own-table rows set-level, on a shared row strictly
-its own columns through a partial write, a shared JSON column under the host's per-space lock. A READ must be
+its own columns through a partial write, a shared JSON column under the host's per-space lock. A READ that writes a
+conversation row only now and then (an owner's button) stays admissible when it skips that write in a child
+(`AgentToolCallProvenance::$isInParallelToolCallChild`) and says in its result how to get it, as `findFiles` does. A READ must be
 idempotent. A READ that upserts a cache row of its OWN result (a remote call's cache row in the database) stays
 admissible only when that upsert is idempotent and keyed by the request — say so in the `reason`. An argument that flips the verdict (a flag that also imports, or that pauses the run) disqualifies the
 tool unless the tool forces the flag. The `reason` names what was audited ("one external look-up, reads only"). The

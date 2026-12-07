@@ -55,6 +55,12 @@ class AgentConnectionOperation
     public ?StepProposalConversationWidget $stepProposalWidget = null;
     /** @var AgentStepPreview|null A typed picture of the step beside its two lines (a drive change); stored on the step */
     public ?AgentStepPreview $stepPreview = null;
+    /**
+     * @var bool Set by the gate when it would have shown the owner a button (to the settings, or to continue in the
+     *     personal space) but the call runs as a parallel call, which writes no conversation row
+     *     ({@see AgentToolCallProvenance::$isInParallelToolCallChild}): the same call on its own shows it
+     */
+    public bool $isOwnerButtonWithheldInParallelCall = false;
 
     public static function create(AgentConnection $agentConnection, string $capability, string $operation, string $toolName, ?int $actingAccountId, ?AgentToolCallProvenance $callProvenance): static
     {

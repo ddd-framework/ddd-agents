@@ -221,6 +221,16 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
     public ?string $toolCallId = null;
 
     /**
+     * True for a call that runs in a fork-join child process (a parallel call of one model response,
+     * {@see \DDD\Domain\AI\Services\Conversations\AgentToolCallForkJoinService}): the child writes only its own call
+     * row, never a conversation row, so a parallel-safe tool that writes a widget only now and then (an owner's button)
+     * writes none here and says so in its result. Set by {@see \DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallExecutionService}
+     * from {@see \DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallExecutionService::$executesInForkedChildProcess}.
+     */
+    #[HideProperty]
+    public bool $isInParallelToolCallChild = false;
+
+    /**
      * Set by {@see \DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService::reserveOwnerConsentForStep()} when
      * a write of THIS call was held for the owner's confirmation (NOT_RESERVED): the tool answered without changing
      * anything. The loop copies it onto the call ({@see \DDD\Domain\AI\Entities\Conversations\Messages\ToolCall::$wasHeldForOwnerConsent}).

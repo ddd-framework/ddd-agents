@@ -9,7 +9,10 @@ pass, Contacts 5/6). New: the value object pair `AgentDriveSkippedConnectionDriv
 `findDriveConnectionCandidatesOfCall()`), `AgentDriveStoresService::servesConnectedDrives()`,
 `AgentConnectionsContactsMCPPackage::SAME_PERSON_NOTE` (with the protected `findConnectionsMainFirst()` and
 `hasSameEmailHits()`), the fake adapter's `findFixtureMailsWithSentAt()`, `DERIVED_SENT_AT_STEP_SECONDS` and
-`countContactGroupMembers()`. `findFiles` drops `MCPToolParallelSafe`. No route, config key, table or column. Changed
+`countContactGroupMembers()`, `AgentToolCallProvenance::$isInParallelToolCallChild`,
+`AgentToolCallExecutionService::$executesInForkedChildProcess`, `AgentConnectionOperation::$isOwnerButtonWithheldInParallelCall`,
+`AgentDriveSkippedConnectionDrive::BUTTON_WITHHELD_IN_PARALLEL_CALL_HINT` and `buildGuidanceLine()`. `findFiles` stays
+`MCPToolParallelSafe`: a parallel call writes no button and says to ask again on its own. No route, config key, table or column. Changed
 texts: `CONTACTS_LIST_SHOWN`, the `ContactsList` widget's `WHEN_TO_USE`, the skills `Agent.Connections.Contacts` and
 `Agent.Files` (bodies only, no frontmatter), the 0.26.2 changelog entry (root name, host step).
 
@@ -28,8 +31,8 @@ texts: `CONTACTS_LIST_SHOWN`, the `ContactsList` widget's `WHEN_TO_USE`, the ski
   ("Adapters by capability": `findFixtureMailsWithSentAt()`, `DERIVED_SENT_AT_STEP_SECONDS`)
 - **Fixed: `findFiles` names a connected drive it leaves out, with the reason and the owner's button.** —
   `ddd-module-agents-tools-specialist` SKILL.md ("Drive mounts"), references/agent-files-and-connected-drives.md
-  ("findFiles": connected drives the gate refuses; the class table: `AgentDriveSkippedConnectionDrives`); the Files
-  skill file
+  ("findFiles": connected drives the gate refuses, no button in a parallel call; the class table:
+  `AgentDriveSkippedConnectionDrives`); the Files skill file
 
 ## New symbols
 
@@ -38,6 +41,10 @@ texts: `CONTACTS_LIST_SHOWN`, the `ContactsList` widget's `WHEN_TO_USE`, the ski
 - `AgentConnectionOperationsService::findSkippedConnectionDrivesOfCall()` — references/agent-files-and-connected-drives.md,
   SKILL.md of the tools skill
 - `AgentDriveStoresService::servesConnectedDrives()` — references/agent-files-and-connected-drives.md
+- `AgentToolCallProvenance::$isInParallelToolCallChild`, `AgentToolCallExecutionService::$executesInForkedChildProcess`,
+  `AgentConnectionOperation::$isOwnerButtonWithheldInParallelCall`,
+  `AgentDriveSkippedConnectionDrive::BUTTON_WITHHELD_IN_PARALLEL_CALL_HINT`, `buildGuidanceLine()` —
+  references/agent-files-and-connected-drives.md ("findFiles": a parallel call writes no button)
 - `AgentConnectionsContactsMCPPackage::SAME_PERSON_NOTE` — references/agent-connections.md
 - `FakeMailAgentConnectionAdapterTrait::findFixtureMailsWithSentAt()`, `DERIVED_SENT_AT_STEP_SECONDS` —
   references/agent-connections.md

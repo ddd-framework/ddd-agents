@@ -38,9 +38,12 @@
   `ExtendConnectionPermission`); anyone else gets the reason only. The result's note carries one line per drive
   (`Not searched here: the connected drive "<name>" (<reason>).`), the gate's text goes into the platform note
   (`AgentDriveSkippedConnectionDrives`), and nothing of the drive is read. Only where a resolver serves connected
-  drives (`AgentDriveStoresService::servesConnectedDrives()`); a search with `in` naming one place names none. Because
-  it may now write the owner's button, `findFiles` is no longer `MCPToolParallelSafe`. The Files skill tells the
-  agent to say why in one line. Host step: a host with its own copy of `Agent/Files.md` takes over the passage "A
+  drives (`AgentDriveStoresService::servesConnectedDrives()`); a search with `in` naming one place names none.
+  `findFiles` stays `MCPToolParallelSafe`: a parallel call (a fork-join child,
+  `AgentToolCallProvenance::$isInParallelToolCallChild`) writes no conversation row, so it shows no button; the drive
+  is named with its reason and "ask again on its own to get the button", and a call on its own shows the button. The
+  Files skill tells the agent to say why in one line, and to call `findFiles` again as the only call of a response
+  when the owner needs the button. Host step: a host with its own copy of `Agent/Files.md` takes over the passage "A
   connected drive not searched here".
 
 ## 0.26.2

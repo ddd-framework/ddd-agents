@@ -35,6 +35,13 @@ use Throwable;
  */
 class AgentToolCallExecutionService extends Service
 {
+    /**
+     * @var bool True in the child process of the fork-join (`app:agent:execute-tool-call`, set by
+     * {@see \DDD\Symfony\Commands\Agents\AgentExecuteToolCallCommand}): every call this process runs is a parallel call
+     * and its provenance says so ({@see AgentToolCallProvenance::$isInParallelToolCallChild}).
+     */
+    public static bool $executesInForkedChildProcess = false;
+
     public function executeToolCall(ToolCall $toolCall, AIConversation $conversation): ToolResult
     {
         $loadedPackages = $conversation->findLoadedPackages();
@@ -137,6 +144,7 @@ class AgentToolCallExecutionService extends Service
         );
         $provenance->toolCallId = isset($toolCall->toolCallId) && $toolCall->toolCallId !== '' ? $toolCall->toolCallId : null;
         $provenance->workspaceKey = isset($conversation->runSettings) ? $conversation->runSettings->workspaceKey : null;
+        $provenance->isInParallelToolCallChild = static::$executesInForkedChildProcess;
         return $provenance;
     }
 

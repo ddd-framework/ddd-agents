@@ -40,7 +40,7 @@ class SkippedDrivesAgentConnectionOperationsService extends AgentConnectionOpera
         return $this->candidateConnections;
     }
 
-    protected function appendOwnerWidgetOnce(AgentConnectionOperation $agentConnectionOperation, ConversationWidget $conversationWidget, array $matchingFields = []): bool
+    protected function writeOwnerWidgetOnce(AgentConnectionOperation $agentConnectionOperation, ConversationWidget $conversationWidget, array $matchingFields = []): bool
     {
         $this->appendedWidgets[] = $conversationWidget;
         return true;

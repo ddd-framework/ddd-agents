@@ -25,20 +25,51 @@ class AgentDriveSkippedConnectionDrive extends ValueObject
     /** @var string The gate's refusal with what helps (and whether a button is shown): the platform note carries it */
     public string $refusalText = '';
 
-    public static function of(int $agentConnectionId, string $connectionLabel, string $reason, string $refusalText): static
+    /**
+     * @var bool The owner's button was not written because the search ran as a parallel call (which writes no
+     *     conversation row): the result line says to ask again on its own, where the button is shown
+     */
+    public bool $isOwnerButtonWithheldInParallelCall = false;
+
+    /** The result line's tail when the owner's button was withheld in a parallel call */
+    public const string BUTTON_WITHHELD_IN_PARALLEL_CALL_HINT = 'ask again on its own to get the button';
+
+    public static function of(int $agentConnectionId, string $connectionLabel, string $reason, string $refusalText, bool $isOwnerButtonWithheldInParallelCall = false): static
     {
         $agentDriveSkippedConnectionDrive = new static();
         $agentDriveSkippedConnectionDrive->agentConnectionId = $agentConnectionId;
         $agentDriveSkippedConnectionDrive->connectionLabel = $connectionLabel;
         $agentDriveSkippedConnectionDrive->reason = $reason;
         $agentDriveSkippedConnectionDrive->refusalText = $refusalText;
+        $agentDriveSkippedConnectionDrive->isOwnerButtonWithheldInParallelCall = $isOwnerButtonWithheldInParallelCall;
         return $agentDriveSkippedConnectionDrive;
     }
 
-    /** The result line: `Not searched here: the connected drive "<name>" (<reason>).` */
+    /**
+     * The result line: `Not searched here: the connected drive "<name>" (<reason>).`, with `; ask again on its own to
+     * get the button` before the period when the owner's button was withheld in a parallel call.
+     */
     public function buildResultLine(): string
     {
-        return sprintf('Not searched here: the connected drive "%s" (%s).', $this->connectionLabel, rtrim($this->reason, '.'));
+        return sprintf(
+            'Not searched here: the connected drive "%s" (%s)%s.',
+            $this->connectionLabel,
+            rtrim($this->reason, '.'),
+            $this->isOwnerButtonWithheldInParallelCall ? '; ' . static::BUTTON_WITHHELD_IN_PARALLEL_CALL_HINT : ''
+        );
+    }
+
+    /**
+     * The platform-note line: the gate's refusal, and when the owner's button was withheld in a parallel call, that
+     * no button is shown and the same search on its own shows it.
+     */
+    public function buildGuidanceLine(): string
+    {
+        $guidanceLine = sprintf('Connected drive "%s" not searched: %s', $this->connectionLabel, $this->refusalText);
+        if ($this->isOwnerButtonWithheldInParallelCall) {
+            $guidanceLine .= ' No button is shown: this search ran beside other tool calls. Call findFiles again on its own (no other tool in the same response) and the owner gets the button.';
+        }
+        return $guidanceLine;
     }
 
     public function uniqueKey(): string
