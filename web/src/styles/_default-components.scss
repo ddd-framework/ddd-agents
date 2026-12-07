@@ -896,6 +896,45 @@ $agents-status-tones: (
   font-size: 0.8125rem;
 }
 
+/// The list rules of Markdown; `$own` filters each list element (keeps them out of a widget inside the reply).
+@mixin agents-markdown-lists($own: "") {
+  ul#{$own},
+  ol#{$own} {
+    margin: 0 0 $x1_5;
+    padding-left: $x3;
+    list-style-position: outside;
+  }
+
+  ul#{$own} {
+    list-style-type: disc;
+  }
+
+  ul ul#{$own} {
+    list-style-type: circle;
+  }
+
+  ul ul ul#{$own} {
+    list-style-type: square;
+  }
+
+  ol#{$own} {
+    list-style-type: decimal;
+  }
+
+  li#{$own} {
+    display: list-item;
+  }
+
+  li + li#{$own} {
+    margin-top: $x0_5;
+  }
+
+  li > ul#{$own},
+  li > ol#{$own} {
+    margin: $x0_5 0 0;
+  }
+}
+
 .agents-markdown {
   color: var(--agents-fg);
   font-size: 0.9375rem;
@@ -911,8 +950,6 @@ $agents-status-tones: (
   }
 
   p,
-  ul,
-  ol,
   blockquote,
   pre,
   table {
@@ -963,40 +1000,10 @@ $agents-status-tones: (
     font-size: 0.9375rem;
   }
 
-  ul,
-  ol {
-    padding-left: $x3;
-    list-style-position: outside;
-  }
-
-  ul {
-    list-style-type: disc;
-  }
-
-  ul ul {
-    list-style-type: circle;
-  }
-
-  ul ul ul {
-    list-style-type: square;
-  }
-
-  ol {
-    list-style-type: decimal;
-  }
-
-  li {
-    display: list-item;
-  }
-
-  li + li {
-    margin-top: $x0_5;
-  }
-
-  li > ul,
-  li > ol {
-    margin: $x0_5 0 0;
-  }
+  // The reply's own lists only: a widget the reply shows (`[data-agents-widget-root]`, the widget host's wrapper) styles
+  // its lists itself — the agenda, a status list — and these rules (a class and an element) outranked its single class.
+  // `:where()` keeps the specificity of the plain rules, so `> :last-child` still takes the margin of a last list.
+  @include agents-markdown-lists(":not(:where([data-agents-widget-root] *))");
 
   a {
     color: var(--agents-fg-cta);
@@ -1043,6 +1050,11 @@ $agents-status-tones: (
     border: 0;
     border-top: 1px solid var(--agents-divider-gl);
   }
+}
+
+// Markdown a widget renders itself (a mail body, a Markdown node) keeps the list rules inside that widget.
+:where([data-agents-widget-root]) .agents-markdown {
+  @include agents-markdown-lists;
 }
 
 .agents-conversation-search-results {

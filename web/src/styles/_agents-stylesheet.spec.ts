@@ -36,9 +36,26 @@ describe("the package stylesheet", () => {
   });
 
   test("sets list markers, heading weight and link underline of Markdown explicitly", () => {
-    expect(stylesheet).toMatch(/\.agents-markdown ul \{[^}]*list-style-type: disc;/);
-    expect(stylesheet).toMatch(/\.agents-markdown ol \{[^}]*list-style-type: decimal;/);
+    expect(stylesheet).toMatch(/\.agents-markdown ul:not\(:where\(\[data-agents-widget-root\] \*\)\) \{[^}]*list-style-type: disc;/);
+    expect(stylesheet).toMatch(/\.agents-markdown ol:not\(:where\(\[data-agents-widget-root\] \*\)\) \{[^}]*list-style-type: decimal;/);
     expect(stylesheet).toMatch(/\.agents-markdown h1,[\s\S]*?font-weight: 700;/);
     expect(stylesheet).toMatch(/\.agents-markdown a \{[^}]*text-decoration-line: underline;/);
+  });
+
+  test("keeps the Markdown list rules out of a widget the reply shows, and inside Markdown a widget renders", () => {
+    // every list rule of Markdown skips the widget host's subtree (`data-agents-widget-root`): the agenda and the
+    // connection status lists showed numbers and bullets because `.agents-markdown ol/ul` outranked their own class
+    const listRules = [...stylesheet.matchAll(/^([^{}\n]*\.agents-markdown[^{}]*\b(?:ul|ol|li)\b[^{}]*)\{/gm)].map((match) => match[1]!);
+    expect(listRules.length).toBeGreaterThan(0);
+    for (const rule of listRules) {
+      for (const selector of rule.split(",").map((part) => part.trim()).filter((part) => /\b(?:ul|ol|li)$/.test(part) || /\b(?:ul|ol|li):not/.test(part))) {
+        expect(
+          selector.endsWith(":not(:where([data-agents-widget-root] *))") || selector.startsWith(":where([data-agents-widget-root]) .agents-markdown"),
+          selector,
+        ).toBe(true);
+      }
+    }
+    // Markdown inside a widget (a mail body) keeps its markers, at the plain rules' specificity
+    expect(stylesheet).toMatch(/:where\(\[data-agents-widget-root\]\) \.agents-markdown ul \{[^}]*list-style-type: disc;/);
   });
 });

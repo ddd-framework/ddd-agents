@@ -183,6 +183,13 @@ or DOM shape checks them.
 A host restyles the chat through the optional `--agents-*` design roles (web README › Stylesheet and theme, "Design
 roles"), never by overriding module class names (they carry a build hash).
 
+Every widget of a reply sits in the widget host's wrapper `[data-agents-widget-root]`. The list rules of the reply's
+Markdown (`.agents-markdown` ul/ol/li: markers, indent, margins) skip that subtree (`:not(:where([data-agents-widget-root] *))`,
+same specificity as before) and apply again to Markdown a widget renders itself (`:where([data-agents-widget-root]) .agents-markdown`):
+a widget's `ul`/`ol` (agenda, connection status, contact lists) keeps its own `list-style: none` from its single class.
+Before 0.26.1 the Markdown rules outranked it and the agenda showed numbers. A host's own widget relies on the same
+wrapper; a host that renders widgets outside `ConversationMarkdown` but inside `.agents-markdown` adds the attribute.
+
 A host's own `Icon` (`AgentsEnvironment.components.Icon`) receives every name of `AGENTS_ICON_NAMES` (`AgentsIconName`,
 `/provider`); the package default draws each. A release that adds a name is breaking for a host whose replacement maps
 every name exhaustively (`Record<AgentsIconName, …>`): it no longer compiles until it maps the new name (0.23.0:

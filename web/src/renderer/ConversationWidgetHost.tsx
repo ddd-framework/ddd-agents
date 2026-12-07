@@ -118,5 +118,10 @@ export const ConversationWidgetHost = ({
     </ConversationWidgetErrorBoundary>
   );
 
-  return <div className={styles.conversationWidgetWrapper}>{node}</div>;
+  // `data-agents-widget-root`: the reply's Markdown list rules stop here (the widget styles its own lists).
+  return (
+    <div className={styles.conversationWidgetWrapper} data-agents-widget-root="">
+      {node}
+    </div>
+  );
 };
