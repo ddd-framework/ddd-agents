@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.31.1
 
 - **Fixed (web): the first segment of each family in the chat's context bar had no colour.** In
   `AgentChatContextPanel` / `AgentChatContextDialog` the button reset of the bar's parts (`background: none`) came
