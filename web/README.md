@@ -23,7 +23,9 @@ Entries: `@mgamadeus/ddd-agents` (provider and setup), `/provider` (the provider
 without screens, icons or texts), `/connections/pure` (the request builders, wire types, values and OAuth helpers of
 the connections without any package), `/admin/chat-widgets`, and the stylesheet `@mgamadeus/ddd-agents/styles.css`
 (import it once). Non-code files (widget documentation, preview fixtures, contracts, the node schema, the
-sandbox frame, SCSS tokens) are exported one subpath per file at their path below `src`. React 19 and the libraries listed under `peerDependencies` come from the application.
+sandbox frame, SCSS tokens) are exported one subpath per file at their path below `src`. Every widget the package
+registers has preview fixtures (`<name>.preview-fixtures.json` next to it) or is named with its reason in
+`src/preview/_widget-preview-fixture-coverage.spec.ts` (today `AttachedFiles` and `ImageGallery`). React 19 and the libraries listed under `peerDependencies` come from the application.
 
 The request stand-ins of `/preview` (`installWidgetPreviewRequests`) and `/image-render` (`installFrozenWidgetRequests`,
 `installLiveWidgetRequests`) replace `XMLHttpRequest` (the transport of axios's browser adapter) until the returned

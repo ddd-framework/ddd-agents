@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed (web): every package widget has preview fixtures or a named exclusion.** A new spec
+  (`src/preview/_widget-preview-fixture-coverage.spec.ts`) fails when a registered package widget has no
+  `*.preview-fixtures.json` and no exclusion with its reason, when an exclusion names an unregistered widget or one that
+  has fixtures, and when a fixture file names an unregistered widget. Excluded today: `AttachedFiles` (the owner's own
+  uploads) and `ImageGallery` (pictures through the host's `FilePreviewSource`). `CalendarAgenda` already shipped its
+  fixtures (`widgets/CalendarAgendaConversationWidget/calendar-agenda.preview-fixtures.json`, exported); a host
+  catalog that lists widgets for image capture accounts for it on its own side (it is not `EMAIL_RENDERABLE`).
+
 ## 0.32.0
 
 - **Action (hosts with generated types):** `AdminAgentConnectionGetResponseDto::$addresses` and `$accountLinks` are now null for accounts that may not manage the connection; a client generated strictly from the OpenAPI document guards both (a missing list reads as empty).
