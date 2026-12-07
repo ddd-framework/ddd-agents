@@ -16,7 +16,7 @@ use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 class AgentConnectionsListMcpResponseDto extends RestResponseDto implements MCPToolResponsePlatformNoteProvider
 {
     /** The platform note beside a connection whose `lowerLevelNote` is set. */
-    public const string LOWER_LEVEL_NOTE_GUIDANCE_LINE = 'A `lowerLevelNote` names why a level is lower here and what helps: tell the owner exactly that, in their words. Never say that someone has to switch the access on.';
+    public const string LOWER_LEVEL_NOTE_GUIDANCE_LINE = 'A `lowerLevelNote` names why a level is lower here and what helps: tell the owner exactly that, in their words. Never say that someone has to switch the access on. A step the owner asks for at a level that is OFF or too low here: call its tool anyway; the refusal does nothing and shows the owner the button to the connection settings.';
 
     /** The platform note beside the stage's recipients outside production. */
     public const string STAGE_RECIPIENTS_GUIDANCE_LINE = 'Outside production prepare a draft anyway: name the refused recipients in the same message and leave them out.';

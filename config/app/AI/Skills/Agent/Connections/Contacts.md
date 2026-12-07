@@ -1,35 +1,35 @@
 ---
 isSubSkill: true
 requiredAccountRights: ['useAgentConnections']
-decisionCriteria: "Who is X, or the e-mail address or phone of a person (X's address): find them in connected contacts or the directory; read or label a contact, or create, change, merge or delete one."
-shortDescription: 'connected contacts and directory: find people, labels; create, change, merge, delete with approval'
+decisionCriteria: "Who is a person the owner writes or meets with, or their e-mail address or phone: contacts of the connected Google/Microsoft account; read, label, create, change, merge or delete a contact."
+shortDescription: 'contacts of the connected Google/Microsoft account: who a person is, e-mail address and phone, labels; create, change, merge, delete with approval'
 description: >-
-  The e-mail address or phone of a person ("who is Anna", "Anna's address", a recipient known only by
-  name), found among the people of connected address books: My Contacts, Other contacts (saved from mail) and the
-  organization's directory,
-  across every usable connection and only within what each connection releases (sources, labels). Find a recipient,
-  read one person with its labels and linked records, list labels and their members; create, change, label, merge or
-  delete a contact, each after a yes.
+  The address book of the owner's connected Google or Microsoft account (My Contacts, Other contacts saved from mail,
+  the organization's directory): who a person the owner writes or meets with is ("who is Anna"), and that person's
+  e-mail address or phone ("Anna's address" = her e-mail address, not a postal address; a recipient known only by
+  name), across every usable connection and only within what each connection releases (sources, labels). Find a
+  recipient, read one person with its labels and linked records, list labels and their members; create, change,
+  label, merge or delete a contact, each after a yes.
 whenToolsNotOffered:
   - tools: [createContact, updateContact, changeContactGroupMembers, mergeContacts, deleteContact]
-    decisionCriteria: "Who is X, or the e-mail address or phone of a person (X's address): find them in connected contacts or the directory, or read a contact and its labels."
-    shortDescription: 'connected contacts and directory: find people, read contacts and labels'
+    decisionCriteria: "Who is a person the owner writes or meets with, or their e-mail address or phone: contacts of the connected Google/Microsoft account; read a contact and its labels."
+    shortDescription: 'contacts of the connected Google/Microsoft account: who a person is, e-mail address and phone, labels'
     description: >-
-      The e-mail address or phone of a person ("who is Anna", "Anna's address", a recipient known only by
-      name), found among the people of connected address books: My Contacts, Other contacts (saved from mail) and the
-      organization's directory,
-      across every usable connection and only within what each connection releases (sources, labels). Find a recipient,
-      read one person with its labels and linked records, list labels and their members.
+      The address book of the owner's connected Google or Microsoft account (My Contacts, Other contacts saved from
+      mail, the organization's directory): who a person the owner writes or meets with is ("who is Anna"), and that
+      person's e-mail address or phone ("Anna's address" = her e-mail address, not a postal address; a recipient known
+      only by name), across every usable connection and only within what each connection releases (sources, labels).
+      Find a recipient, read one person with its labels and linked records, list labels and their members.
   - tools: [mergeContacts, deleteContact]
-    decisionCriteria: "Who is X, or the e-mail address or phone of a person (X's address): find them in connected contacts or the directory; read or label a contact, or create or change one."
-    shortDescription: 'connected contacts and directory: find people, labels; create and change with approval'
+    decisionCriteria: "Who is a person the owner writes or meets with, or their e-mail address or phone: contacts of the connected Google/Microsoft account; read, label, create or change a contact."
+    shortDescription: 'contacts of the connected Google/Microsoft account: who a person is, e-mail address and phone, labels; create and change with approval'
     description: >-
-      The e-mail address or phone of a person ("who is Anna", "Anna's address", a recipient known only by
-      name), found among the people of connected address books: My Contacts, Other contacts (saved from mail) and the
-      organization's directory,
-      across every usable connection and only within what each connection releases (sources, labels). Find a recipient,
-      read one person with its labels and linked records, list labels and their members; create, change or label a
-      contact, each after a yes.
+      The address book of the owner's connected Google or Microsoft account (My Contacts, Other contacts saved from
+      mail, the organization's directory): who a person the owner writes or meets with is ("who is Anna"), and that
+      person's e-mail address or phone ("Anna's address" = her e-mail address, not a postal address; a recipient known
+      only by name), across every usable connection and only within what each connection releases (sources, labels).
+      Find a recipient, read one person with its labels and linked records, list labels and their members; create,
+      change or label a contact, each after a yes.
 ---
 # Contacts
 
@@ -37,6 +37,10 @@ whenToolsNotOffered:
   or "everyone at Example" set `domainOrOrganization`. Without `connection` it searches all usable connections; each
   hit's `source` names connection and source. A connection that failed or expired is named in the note; the others
   still answer.
+- **Who is X:** a person the owner corresponds or meets with is looked up here (`findContacts` by name, then
+  `getContact`): answer with name, organization, e-mail address and phone. An "address" is the e-mail address unless
+  the owner says street or postal address. A person who is a record of this application (a customer, a partner, a
+  team member of the application) belongs to the application's own skill when one is offered.
 - **Never guess a recipient.** Several candidates: ask the owner which one (a closed question). `sameEmailAs` is a
   hint only: they stay separate people; nothing is merged unless the owner asks for that exact merge.
 - **The owner sees what you read:** in a chat with the owner, `findContacts`, `listContactGroupMembers` and

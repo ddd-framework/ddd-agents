@@ -23,6 +23,9 @@ whenToolsNotOffered:
 
 - **Find:** `searchMail` with the provider's syntax (Gmail: `from:`, `to:`, `subject:`, `newer_than:7d`, `is:unread`,
   `has:attachment`; IMAP: plain words). It returns headers and snippets; `readMailThread` returns the bodies.
+- **Mail OFF here:** when `listConnections` shows MAIL at OFF in this conversation, still call `searchMail` for the
+  owner's question: the refusal reads nothing and shows the owner the button to switch it on; name the reason
+  (`lowerLevelNote`) in one line and point to the button. Never answer that you have no mail access without that call.
 - **What the owner sees:** `searchMail` shows the owner the mails it found as a list and `readMailThread` the thread
   with its texts and attachments; the result says so. Then answer in a few lines what matters: never list the mails
   again and never paste a body unasked. The result of `readMailThread` holds each mail's text (`bodyText`): when the
