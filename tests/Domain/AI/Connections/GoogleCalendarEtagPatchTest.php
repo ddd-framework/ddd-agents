@@ -26,6 +26,14 @@ class GoogleCalendarEtagPatchTest extends UnitTestCase
     /** @var array<int, array{request: RequestInterface}> the requests sent */
     protected array $sentRequests = [];
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        if (!class_exists(GoogleClient::class)) {
+            self::markTestSkipped('needs google/apiclient, which the package only suggests');
+        }
+    }
+
     public function testThePatchCarriesTheEtagItWasReadAt(): void
     {
         $googleClient = $this->buildGoogleClient(new Response(200, ['Content-Type' => 'application/json'], (string)json_encode(['id' => 'ev-1', 'etag' => '"e-2"'])));

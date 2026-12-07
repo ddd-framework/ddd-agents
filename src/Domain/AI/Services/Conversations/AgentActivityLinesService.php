@@ -113,6 +113,9 @@ class AgentActivityLinesService extends Service
     /** @var bool Whether the last {@see findOrNarrateLinesForTurn()} left pending elements because another narration held the lock. */
     public bool $lastNarrationFoundTheLockHeld = false;
 
+    /** @var bool Whether the last {@see acquireNarratorLock()} found a cache that cannot take locks at all (narration runs without the lock). */
+    protected bool $lastNarratorLockWasUnavailable = false;
+
     /** How often a scheduled narration waits one second for a held narrator lock before it gives up. */
     public const int NARRATOR_LOCK_WAIT_ATTEMPTS = 3;
 
@@ -184,8 +187,9 @@ class AgentActivityLinesService extends Service
             $narratorLockToken = null;
             if ((int)$cache->get($callsKey) >= self::MAX_NARRATOR_CALLS_PER_CONVERSATION_AND_HOUR
                 || (int)$cache->get($linesKey) >= self::MAX_LINES_PER_CONVERSATION
-                || (($narratorLockToken = $cache->acquireLock($lockKey, self::NARRATOR_LOCK_TTL_SECONDS)) === null
-                    // a cache that refuses every lock (APCu switched off for the CLI) narrates without the lock
+                || (($narratorLockToken = $this->acquireNarratorLock($cache, $lockKey)) === null
+                    // a cache that refuses or cannot take any lock (APCu switched off for the CLI) narrates without the lock
+                    && !$this->lastNarratorLockWasUnavailable
                     && $this->canCacheHoldLocks($cache, $lockKey))
             ) {
                 $this->lastNarrationFoundTheLockHeld = $narratorLockToken === null
@@ -538,6 +542,27 @@ class AgentActivityLinesService extends Service
             return 'agentActivity:line:' . self::LINE_CACHE_VERSION . ":turnStart:{$element->toolCallMessageId}:{$languageCode}";
         }
         return 'agentActivity:line:' . self::LINE_CACHE_VERSION . ":{$element->toolCallMessageId}:{$element->state}:{$languageCode}";
+    }
+
+    /**
+     * The narrator lock of a conversation, or null. Null with {@see $lastNarratorLockWasUnavailable} set when the cache
+     * cannot take locks at all: it says so (`Cache::canHoldLocks()`, Core 3.61.0 and later) or its `acquireLock()`
+     * throws (Core 3.61.0 throws `CacheCapabilityUnavailableException` for APCu switched off). The caller then narrates
+     * without the lock instead of skipping the narration. Null without the flag: the lock is held, or refused.
+     */
+    protected function acquireNarratorLock(Cache $cache, string $lockKey): ?string
+    {
+        $this->lastNarratorLockWasUnavailable = false;
+        if (method_exists($cache, 'canHoldLocks') && !$cache->canHoldLocks()) {
+            $this->lastNarratorLockWasUnavailable = true;
+            return null;
+        }
+        try {
+            return $cache->acquireLock($lockKey, self::NARRATOR_LOCK_TTL_SECONDS);
+        } catch (Throwable) {
+            $this->lastNarratorLockWasUnavailable = true;
+            return null;
+        }
     }
 
     /**

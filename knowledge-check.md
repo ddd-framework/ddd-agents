@@ -1,133 +1,133 @@
-# Knowledge check 0.25.0
+# Knowledge check 0.26.0
 
-Version: 0.25.0
-Since: v0.24.1
+Version: 0.26.0
+Since: v0.25.0
 
-Minor, not a patch: a new value of the wire's connection `status` (`GRANT_REVOKED`), new fields on the connection
-summary, the drive roots and the drive answer, a new route and a new optional mutation hook of the web api.
+Minor, not a patch: ten new widget wire names, two canvas kinds, three answer classes, four new calendar tools and
+`showConnections`, a new route (`GET …/{aiConversationId}/connections`), new contract fields, and one new column
+(`AgentStepConfirmations.preview`).
 
 ## Changelog entries
 
-- **Added: a refused grant is its own state, `GRANT_REVOKED`.** — CHANGELOG.md (`## Unreleased`);
-  `ddd-module-agents-tools-specialist` references/agent-connections.md ("Connection board: revoked grants, main
-  connection, levels as data", "Tests"); `ddd-module-agents-specialist` references/admin-exports.md
-  (`AgentConnectionStatus`, `AGENT_CONNECTION_RECONNECT_STATUSES`, `needsAgentConnectionReconnect`, `AGENT_CONNECTION_STATUS`).
-- **Added: the main connection of a capability in an agent space.** — CHANGELOG.md; references/agent-connections.md
-  ("Connection board …"); references/agent-files-and-connected-drives.md ("Where a root lies": `mainFilesAgentSpaceIds`);
-  references/admin-exports.md (`AgentConnectionMainMark`, `AgentConnectionCapabilityCeiling`,
-  `agentConnectionMainCapabilitiesIn`).
-- **Added: the levels as data.** — CHANGELOG.md; references/agent-connections.md ("Connection board …");
-  references/admin-exports.md (`AgentConnectionCapabilityLevelEntry`, `agentConnectionLevelsWithCeilingsOf`).
-- **Added: where a drive root lies.** — CHANGELOG.md; references/agent-files-and-connected-drives.md ("Where a root
-  lies"); references/admin-exports.md (`AgentConnectionDriveRootSection`, `AGENT_CONNECTION_DRIVE_ROOT_SECTION_LABEL`).
-- **Changed: default labels of the accounts of a drive answer.** — CHANGELOG.md; references/agent-connections.md
-  ("Connection board …"); references/agent-files-and-connected-drives.md ("Where a root lies").
-- **Changed: `GoogleAgentConnectionAdapter::fetchTokenAnswerWithRefreshToken()`.** — CHANGELOG.md.
-- **Changed: Slack `not_authed` is no revoked grant.** — CHANGELOG.md; references/agent-connections.md ("Connection
-  board …").
-- **Added: `app:agent:connections:seed-fake --status=GRANT_REVOKED`.** — CHANGELOG.md; `ddd-module-agents-specialist`
-  SKILL.md (console commands); `ddd-module-agents-observability-specialist` references/console-commands.md.
+- **Added: proposal widgets (a stored step shown as a typed proposal).** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; `ddd-module-agents-tools-specialist` references/agent-connections.md
+- **Added: typed step previews.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; `ddd-module-agents-tools-specialist` references/agent-connections.md; `ddd-module-agents-specialist` references/host-duties.md (the `preview` column)
+- **Added: the drive change preview (`DRIVE_ITEM_CHANGE`).** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; tools references/agent-files-and-connected-drives.md
+- **Added: the Run button names the step.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md
+- **Added: preview fixtures serve a stored step.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md
+- **Added: `CanvasWidgetSwitch` passes `translateTitle`** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md
+- **Changed (build): `pnpm typecheck` types every source file** — CHANGELOG.md only (build of the package, no host knowledge)
+- **Added: English plurals for counted texts.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md (counted texts, `readEnglishDefaultText`)
+- **Added: connection snapshot widgets base.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md
+- **Added: `ConnectionPicker`.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; `ddd-module-agents-tools-specialist` references/agent-connections.md
+- **Added: `ConnectionStatus`.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; `ddd-module-agents-tools-specialist` references/agent-connections.md; `ddd-module-agents-specialist` references/host-duties.md
+- **Added: the mail widgets.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; `ddd-module-agents-tools-specialist` references/agent-connections.md; skill file config/app/AI/Skills/Agent/Connections/Mail.md
+- **Changed: `MailDraftPreview` is the send step's proposal.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; `ddd-module-agents-tools-specialist` references/agent-connections.md
+- **Added: mail adapter fields.** — `ddd-module-agents-tools-specialist` references/agent-connections.md
+- **Added: the contact widgets.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; `ddd-module-agents-tools-specialist` references/agent-connections.md; skill file Contacts.md
+- **Added: calendar tools `listAgenda`, `findFreeSlots`, `updateCalendarEvent`, `cancelCalendarEvent`.** — `ddd-module-agents-tools-specialist` references/agent-connections.md; skill file Calendar.md
+- **Added: the calendar widgets.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; skill file Calendar.md
+- **Added: the calendar extras.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md
+- **Changed: `ExtendConnectionPermission` shows the level ladder.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md
+- **Changed: the Google and Slack marks** — CHANGELOG.md (internal move of the web marks; the admin exports are unchanged)
+- **Changed (internal): adapters by capability.** — `ddd-module-agents-tools-specialist` references/agent-connections.md
+- **Fixed: activity lines narrate on a cache without locks.** — CHANGELOG.md (protected `acquireNarratorLock()`; behaviour as documented: a cache without locks narrates without the lock)
+- **Fixed: the per-turn caps of Agent.UI count.** — CHANGELOG.md (no documented behaviour changed; the caps now hold as documented)
+- **Host steps (adoption).** — `ddd-module-agents-specialist` references/host-duties.md; CHANGELOG.md
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentConnection::STATUS_GRANT_REVOKED`, `RECONNECT_NEEDED_STATUSES`, `needsReconnect()` | src/Domain/AI/Entities/Connections/AgentConnection.php | CHANGELOG.md; tools references/agent-connections.md |
-| `AgentConnectionGrantRevokedException` | src/Domain/AI/Exceptions/Connections/AgentConnectionGrantRevokedException.php | CHANGELOG.md; tools references/agent-connections.md |
-| `AgentConnectionsService::markGrantRevoked()`, `setMainConnectionOfAgentSpace()`, `findMainConnectionOfAgentSpace()`, `findActiveReleasesToAgentSpace()`, `findMainMarksOfConnection()`, `buildCapabilityLevels()`; `resolveConnectionForCapability()` gains `$agentSpaceId` | src/Domain/AI/Services/Connections/AgentConnectionsService.php | CHANGELOG.md; tools references/agent-connections.md |
-| `AgentConnectionOperationsService::buildGrantRevokedText()` | src/Domain/AI/Services/Connections/AgentConnectionOperationsService.php | CHANGELOG.md; tools references/agent-connections.md |
-| `GoogleAgentConnectionAdapter::REFUSED_REFRESH_ERRORS`, `fetchTokenAnswerWithRefreshToken()` (protected) | src/Domain/AI/Services/Connections/Adapters/Google/GoogleAgentConnectionAdapter.php | CHANGELOG.md; tools references/agent-connections.md |
-| `SlackAgentConnectionAdapter::REVOKED_GRANT_ERRORS` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | CHANGELOG.md; tools references/agent-connections.md |
-| `AgentConnectionCapabilityCeiling::$isMainInAgentSpace`; `AgentConnectionCapabilityCeilings::getMainCapabilities()`, `isMainForCapability()`, `withMainCapability()`, `withMainCapabilitiesOf()`; `AgentConnectionRelease::isMainForCapability()` | src/Domain/AI/Entities/Connections/ | CHANGELOG.md; tools references/agent-connections.md |
-| `AgentConnectionMainMark`, `AgentConnectionMainMarks`, `AgentConnectionCapabilityLevel`, `AgentConnectionCapabilityLevels` | src/Domain/AI/Entities/Connections/ | CHANGELOG.md; tools references/agent-connections.md |
-| `AgentConnectionDriveRoot::SECTION_*`, `SECTIONS`, `$path`, `$section`, `$lastCheckedAt` | src/Domain/AI/Entities/Connections/AgentConnectionDriveRoot.php | CHANGELOG.md; tools references/agent-files-and-connected-drives.md |
-| `AgentConnectionDriveRootPathsService` (`describeRoots()`, `findSectionOfStoredKind()`, `markRootChecked()`, `findLastCheckedAt()`, `forgetPlaces()`, `PLACE_TTL_SECONDS`, `RESOLUTION_TTL_SECONDS`, `LAST_CHECKED_TTL_SECONDS`, `MAXIMUM_PATH_DEPTH`, `PATH_SEPARATOR`, `SHARED_WITH_ME_NAME`) | src/Domain/AI/Services/Connections/AgentConnectionDriveRootPathsService.php | CHANGELOG.md; tools references/agent-files-and-connected-drives.md |
-| `AdminAgentConnectionsTrait::setAgentConnectionMainInAgentSpace()` (route `POST connections/{connectionId}/main`); `AdminAgentConnectionDrivesTrait::buildAccountLabelsFromConnectionIdentity()` (protected), `findAccountLabelsOfDriveRoots()` gains `$agentConnection`; `AdminAgentConnectionDriveRootsGetResponseDto::$mainFilesAgentSpaceIds`; `AgentConnectionSummaryDto::$capabilityLevels`, `$mainInAgentSpaces` | src/Presentation/ | CHANGELOG.md; tools references/agent-connections.md, references/agent-files-and-connected-drives.md |
-| `./admin`: `AgentConnectionStatus`, `AgentConnectionCapabilityLevelEntry`, `AgentConnectionMainMark`, `AgentConnectionCapabilityCeiling`, `AgentConnectionDriveRootSection`, `AGENT_CONNECTION_RECONNECT_STATUSES`, `needsAgentConnectionReconnect`, `agentConnectionLevelsWithCeilingsOf`, `AgentConnectionLevelWithCeiling`, `agentConnectionMainCapabilitiesIn`, `AGENT_CONNECTION_DRIVE_ROOT_SECTION_LABEL` (the types and values but the label also in `./admin/connections-api` and `./connections/pure`); `AgentConnectionsApi.useSetAgentConnectionMainMutation` (optional) | web/src/admin/connections/ | CHANGELOG.md; ddd-module-agents-specialist references/admin-exports.md |
+| `AIConversationConnectionsGetRequestDto` | src/Presentation/Api/Agents/Conversations/Dtos/Connections/AIConversationConnectionsGetRequestDto.php | left out: *RequestDto |
+| `AIConversationConnectionsGetResponseDto` | src/Presentation/Api/Agents/Conversations/Dtos/Connections/AIConversationConnectionsGetResponseDto.php | left out: *ResponseDto |
+| `AgentConnectionCalendarAgendaRequestDto` | src/Presentation/Mcp/Client/Connections/Dtos/AgentConnectionCalendarAgendaRequestDto.php | left out: *RequestDto |
+| `AgentConnectionCalendarAttendee` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionCalendarAttendee.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionCalendarAttendees` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionCalendarAttendees.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionCalendarEventCancelRequestDto` | src/Presentation/Mcp/Client/Connections/Dtos/AgentConnectionCalendarEventCancelRequestDto.php | left out: *RequestDto |
+| `AgentConnectionCalendarEventUpdateRequestDto` | src/Presentation/Mcp/Client/Connections/Dtos/AgentConnectionCalendarEventUpdateRequestDto.php | left out: *RequestDto |
+| `AgentConnectionCalendarFreeSlot` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionCalendarFreeSlot.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionCalendarFreeSlotQuery` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionCalendarFreeSlotQuery.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionCalendarFreeSlots` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionCalendarFreeSlots.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionCalendarFreeSlotsMcpResponseDto` | src/Presentation/Mcp/Client/Connections/Dtos/AgentConnectionCalendarFreeSlotsMcpResponseDto.php | left out: *ResponseDto |
+| `AgentConnectionCalendarFreeSlotsRequestDto` | src/Presentation/Mcp/Client/Connections/Dtos/AgentConnectionCalendarFreeSlotsRequestDto.php | left out: *RequestDto |
+| `AgentConnectionCalendarFreeSlotsService` | src/Domain/AI/Services/Connections/AgentConnectionCalendarFreeSlotsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionChoiceRequiredException` | src/Domain/AI/Exceptions/Connections/AgentConnectionChoiceRequiredException.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailAttachment` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailAttachment.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionMailAttachments` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionMailAttachments.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentConnectionStatusView` | src/Domain/AI/Entities/Connections/AgentConnectionStatusView.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `AgentConnectionStatusViews` | src/Domain/AI/Entities/Connections/AgentConnectionStatusViews.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `AgentConnectionsShowMcpResponseDto` | src/Presentation/Mcp/Client/Connections/Dtos/AgentConnectionsShowMcpResponseDto.php | left out: *ResponseDto |
+| `AgentConversationConnectionsTrait` | src/Presentation/Api/Agents/Conversations/Controller/AgentConversationConnectionsTrait.php | .claude/skills/ddd-module-agents-specialist/references/host-duties.md |
+| `AgentStepPreview` | src/Domain/AI/Entities/Conversations/StepConfirmations/AgentStepPreview.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentsConnectionReconnectTarget` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `CalendarAgendaConversationWidget` | src/Domain/AI/Entities/Conversations/Widgets/CalendarAgendaConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `CalendarEventProposalConversationWidget` | src/Domain/AI/Entities/Conversations/Widgets/CalendarEventProposalConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `CalendarFreeSlotsConversationWidget` | src/Domain/AI/Entities/Conversations/Widgets/CalendarFreeSlotsConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `CalendarSlotPick` | src/Domain/AI/Entities/Conversations/Widgets/CalendarSlotPick.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `CapabilityMark` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `CapabilityMarkProps` | web/public-api.json | left out: *Props |
+| `ConnectionChip` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `ConnectionChipProps` | web/public-api.json | left out: *Props |
+| `ConnectionPick` | src/Domain/AI/Entities/Conversations/Widgets/ConnectionPick.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `ConnectionPickerConversationWidget` | src/Domain/AI/Entities/Conversations/Widgets/ConnectionPickerConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `ConnectionSnapshotConversationWidget` | src/Domain/AI/Entities/Conversations/Widgets/ConnectionSnapshotConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `ConnectionStatusConversationWidget` | src/Domain/AI/Entities/Conversations/Widgets/ConnectionStatusConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `ContactCardConversationWidget` | src/Domain/AI/Entities/Conversations/Widgets/ContactCardConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `ContactChangeProposalConversationWidget` | src/Domain/AI/Entities/Conversations/Widgets/ContactChangeProposalConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `ContactsListConversationWidget` | src/Domain/AI/Entities/Conversations/Widgets/ContactsListConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `ConversationConnectionCapabilityLevel` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `ConversationConnectionStatus` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `ConversationStepPreview` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `FakeCalendarAgentConnectionAdapterTrait` | src/Domain/AI/Traits/Connections/FakeCalendarAgentConnectionAdapterTrait.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `FakeContactsAgentConnectionAdapterTrait` | src/Domain/AI/Traits/Connections/FakeContactsAgentConnectionAdapterTrait.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `FakeMailAgentConnectionAdapterTrait` | src/Domain/AI/Traits/Connections/FakeMailAgentConnectionAdapterTrait.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `GoogleCalendarAgentConnectionAdapterTrait` | src/Domain/AI/Traits/Connections/GoogleCalendarAgentConnectionAdapterTrait.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `GoogleContactsAgentConnectionAdapterTrait` | src/Domain/AI/Traits/Connections/GoogleContactsAgentConnectionAdapterTrait.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `GoogleMailAgentConnectionAdapterTrait` | src/Domain/AI/Traits/Connections/GoogleMailAgentConnectionAdapterTrait.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `ImapFetchResponseParser` | src/Domain/AI/Services/Connections/Adapters/Imap/ImapFetchResponseParser.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `MailMessagesConversationWidget` | src/Domain/AI/Entities/Conversations/Widgets/MailMessagesConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `MailMessagesPick` | src/Domain/AI/Entities/Conversations/Widgets/MailMessagesPick.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `MailThreadConversationWidget` | src/Domain/AI/Entities/Conversations/Widgets/MailThreadConversationWidget.php | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `SnapshotAsOf` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `SnapshotAsOfProps` | web/public-api.json | left out: *Props |
+| `SnapshotBody` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `SnapshotBodyProps` | web/public-api.json | left out: *Props |
+| `SnapshotConnectionState` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `SnapshotReconnectNotice` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `SnapshotReconnectNoticeProps` | web/public-api.json | left out: *Props |
+| `StepPreviewBodyProps` | web/public-api.json | left out: *Props |
+| `StepPreviewHeader` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `StepPreviewHeaderReader` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `StepPreviewRunAction` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `StepPreviewRunActionReader` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `StepProposalBinding` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `StepProposalConversationWidget` | src/Domain/AI/Entities/Conversations/Widgets/StepProposalConversationWidget.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `StepProposalShell` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `StepProposalShellProps` | web/public-api.json | left out: *Props |
+| `WireConnectionCapabilityLevel` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `WireConnectionStatusView` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `WireConversationConnectionsResponse` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `WireStepPreview` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `canOpenConnectionSettings` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `canReconnectConnection` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `findStepPreviewBody` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `findStepPreviewHeader` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `findStepPreviewRunAction` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `mapWireConversationConnections` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `mapWireStepPreview` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `openConnectionSettings` | web/public-api.json | .claude/skills/ddd-module-agents-specialist/references/host-duties.md |
+| `parseStepProposalBinding` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `readBlockFields` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `readEnglishDefaultText` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `reconnectConnection` | web/public-api.json | .claude/skills/ddd-module-agents-specialist/references/host-duties.md |
+| `registerStepPreviewBody` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `registerStepPreviewHeader` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `registerStepPreviewRunAction` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
+| `useSnapshotConnection` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/widget-classes-and-wire-names.md |
 
-Left out with a reason: `AgentConnectionDriveRootPathsService`'s protected helpers (`applyPlaceOfRoot()`,
-`findSectionOfTopItem()`, `hasDrive()`, `readItem()`, `findDriveAdapter()`, `getLastCheckedKey()`, `getPlacesKey()`,
-`readCachedPlaces()`, `writeCachedPlaces()`) are named through `describeRoots()`; `getPlacesCache()` is named in
-references/agent-files-and-connected-drives.md; `AgentConnectionDriveReleasesService::getDriveRootPathsService()` and
-`AdminAgentConnectionDrivesTrait::getDriveRootPathsServiceOfEndpoints()` are service getters;
-`AgentConnectionsService::USABLE_LIST_STATUSES` is the list behind `findUsable()` / `findListed()`;
-`AdminAgentConnectionMainPostRequestDto` is a request DTO (coverage exception). The test doubles
-`BoardAgentConnectionsService`, `ProviderCallAgentConnectionOperationsService`, `ReconnectAgentConnectionsService`,
-`ReconnectAgentConnectionConnectsService`, `FixedAdapterAgentConnectionAdaptersService` and
-`GrantingGoogleAgentConnectionAdapter` live in `tests/Support/`. No config
-key, console command or server message is new; the web i18n keys are in `web/src/i18n-keys.json`.
-`web/public-api.json` now also declares the three `./admin` names of 0.24.0 the check reported as undeclared
-(`AGENT_CONNECTION_DRIVE_RULE_WITH_ACCOUNT_LABEL`, `isAgentConnectionMyDriveShareable`, `myDriveRootShareableAgentSpaceIdsOf`).
+Left out with a reason: the request and response DTOs of the new route and tools (coverage exceptions `*RequestDto`, `*ResponseDto`), the props types of the documented web components (`*Props`). The test doubles (`InMemoryAgentStepConfirmationsService`, `TestStepProposalConversationWidget`, the recording and Google test adapters) live in `tests/Support/Connections/`. No config key, console command or server message is new; the web i18n keys are in `web/src/i18n-keys.json`. `web/public-api.json` now also declares the exports the patch left undeclared (`readEnglishDefaultText`, `SnapshotBody`, `SnapshotReconnectNotice`, `useSnapshotConnection`, `findStepPreviewHeader`, `registerStepPreviewHeader` and their types).
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Checked: `git diff v0.24.1..HEAD` (commits `a48c65e0`, `aaf006b4`, `1b58a760` and the merge `12710914` of 0.24.1)
-  against the code around it. Rights of `POST connections/{id}/main`: `requireManageableConnection()`, then
-  `findShareableAgentSpaceIdsOfAccount()` AND `mayShareToAgentSpace()` (the same pair as a share), then an active
-  release to the space with the capability above OFF; the former main connection is cleared only on releases to that
-  space and only for that capability (`withMainCapability($capability, false)`); a request's ceilings cannot carry the
-  flag (`normalized()` on the share path, a roots-only release builds its own). `GRANT_REVOKED`: set only from Google
-  `invalid_grant` / `unauthorized_client`, Slack's refused-token answers and Core's `OauthTokenRefreshRefusedException`
-  (Core 3.26.0, below the `^3.59.0` floor); a missing refresh token stays `EXPIRED`, a transient failure changes no
-  status; `markExpired()` cannot turn a `GRANT_REVOKED` row back into `EXPIRED`; a refused refresh re-reads the stored
-  refresh token (`findOfConnection()` reads the row, no entity registry) and retries with a rotated one; a reconsent
-  (any status but `REVOKED`) or a new connect of the same account (`findOfStage()`, every status but `REVOKED`) sets
-  `CONNECTED` again. Every `STATUS_EXPIRED` site of the connections handles both states. Old rows: no column, a stored
-  ceiling without the flag reads false (tested). The merge keeps 0.24.1's `refreshAccessTokenUnderLock()` with
-  `canCacheHoldLocks()` and the lock cache, and both paths (lock refused, lock held) reach the new refusal handling
-  (tests on a cache that refuses locks). `vendor/bin/phpunit` green (9466 tests, 335 skipped); web typecheck and
-  vitest green (280 files, 2534 tests); `src/i18n-keys.json` fresh (2165 keys); `ddd-knowledge-check release --since
-  v0.24.1` reports only the version of `composer.json` (0.24.1 until the release).
-- Read as the host developer: the changelog named the wire changes and the host step for `GRANT_REVOKED`. Missing
-  were: that with the default share hooks nobody can set a main connection (the route needs the overrides sharing
-  needs), that setting it clears another account's main connection in that space, that ending the share of the whole
-  connection drops the mark, the real cost of the root paths (remembered in memory, so per web request: one provider
-  call per active item root and per parent level on every drive answer) and that a failed parent read (also a
-  transient one) shows the root as SHARED_WITH_ME. Added to CHANGELOG.md and both references; the reconnect deep link
-  of references/admin-views.md now names `GRANT_REVOKED` and `needsAgentConnectionReconnect()`.
-- Skills new or updated, their `description` triggers: no description changed (the tools skill's is near its limit);
-  the routing rows of the tools skill now name `GRANT_REVOKED` / "Access revoked" / `AgentConnectionGrantRevokedException`,
-  the main connection route and `capabilityLevels` (AgentConnections row) and the root `path` / `section` /
-  `lastCheckedAt` (Agent.Files row).
-- References and READMEs updated in this pass: CHANGELOG.md (`## Unreleased`: main-connection rights and limits, the
-  cost and the section of a root path); tools references/agent-connections.md ("Connection board …": default hooks,
-  clearing across owners, unshare drops the mark); tools references/agent-files-and-connected-drives.md ("Where a root
-  lies": memory per process, provider calls, failed parent read); ddd-module-agents-specialist
-  references/admin-views.md (reconnect deep link); tools SKILL.md (two routing rows). No README names the connection
-  board.
-- Stale knowledge removed: "remembered per connection for five minutes" read as a cache across requests; it is the
-  service's memory (one process), corrected in the changelog and the reference. "A screen that finds a connection
-  expired" for the reconnect link now includes `GRANT_REVOKED`.
-- Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "Our connection shows 'Access revoked' instead of 'Expired' — what changed and what must our screen do?" ->
-    ddd-module-agents-tools-specialist -> references/agent-connections.md ("Connection board …");
-    ddd-module-agents-specialist -> references/admin-exports.md (`needsAgentConnectionReconnect`).
-  - "Two mailboxes are shared with a space; how do we make one the agent's default there?" ->
-    ddd-module-agents-tools-specialist -> references/agent-connections.md (`POST connections/{id}/main`).
-  - "The drive drawer is slow since the update — why?" -> ddd-module-agents-tools-specialist ->
-    references/agent-files-and-connected-drives.md ("Where a root lies": provider calls per answer).
-  - "Where does the 'At most: Read' under a level come from?" -> ddd-module-agents-tools-specialist ->
-    references/agent-connections.md ("Levels as data").
-- Findings for the code (see the release report), still open: a parent read refused by the provider does not mark
-  the connection `GRANT_REVOKED` (the admin path calls the adapter directly); the summary's `mainInAgentSpaces` on a
-  management view lists every space with a mark (as `connectionAgentSpaceIds` of the drive answer already does).
-- Fixed after the pass:
-  - BLOCKING, fixed: `web/src/entries/admin.ts` exports `AgentConnectionStatus`, `AgentConnectionCapabilityLevelEntry`,
-    `AgentConnectionMainMark`, `AgentConnectionCapabilityCeiling`, `AgentConnectionDriveRootSection`,
-    `AgentConnectionMainArg`, `AgentConnectionLevelWithCeiling`, `AGENT_CONNECTION_RECONNECT_STATUSES`,
-    `needsAgentConnectionReconnect`, `agentConnectionLevelsWithCeilingsOf`, `agentConnectionMainCapabilitiesIn` and
-    `AGENT_CONNECTION_DRIVE_ROOT_SECTION_LABEL`; `web/public-api.json` declares them under `./admin`.
-  - Path cost: a resolved path and section are kept per connection and item in the shared cache for ten minutes
-    (`AgentConnectionDriveRootPathsService::PLACE_TTL_SECONDS`, the group of the connection locks); the last check
-    lives in the same group; a cache that refuses leaves the process memory. CHANGELOG.md and
-    references/agent-files-and-connected-drives.md ("Where a root lies") rewritten.
-  - A failed parent read (also a transient one) leaves path and section unresolved and is not kept; SHARED_WITH_ME
-    comes only from an answer (a top item without a parent that the account does not own).
-  - Slack `not_authed` (no token sent) is a provider error, not `GRANT_REVOKED`
-    (`SlackAgentConnectionAdapter::REVOKED_GRANT_ERRORS`: `invalid_auth`, `account_inactive`, `token_revoked`;
-    `token_expired`, `missing_scope` and the like stay provider errors).
-  - `app:agent:connections:seed-fake --status=GRANT_REVOKED`.
-  - Tests: `AgentConnectionGrantRevokedReconnectTest` (a reconsent and a new connect of the same account take a
-    `GRANT_REVOKED` row back to `CONNECTED`); `AdminAgentConnectionDrivesTraitTest` (the shared cache of places with its
-    TTL and last check, a failed parent read not kept, a refusing cache); `SlackAgentConnectionAdapterTest` (which Slack
-    errors revoke).
+Pending: to be done by another session before the tag (diff `v0.25.0..HEAD`, the host developer's reading of the
+widgets and connections references and the changelog, trigger questions, findings).

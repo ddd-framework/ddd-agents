@@ -173,7 +173,7 @@ describe("CalendarAgenda widget", () => {
     expect(container.innerHTML).toBe("");
   });
 
-  it("marks the later of two overlapping events and names the calendar left out (board CWG-04)", () => {
+  it("marks the later of two overlapping events and names the calendar left out", () => {
     const boardFixture = fixtures.fixtures.find((fixture) => fixture.name === "overlap-and-partly-released");
     if (!boardFixture) throw new Error("fixture missing");
     renderAgenda(boardFixture.payload);

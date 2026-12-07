@@ -287,7 +287,7 @@
     },
     {
       "name": "overlap-and-partly-released",
-      "description": "Board CWG-04: a week across two calendars where Tuesday's delivery overlaps the meeting at the hotel (the later event carries the overlap mark), an all-day market, and the calendar “Lieferungen” left out because it is not released for this space (the note under the list).",
+      "description": "A week across two calendars where Tuesday's delivery overlaps the meeting at the hotel (the later event carries the overlap mark), an all-day market, and the calendar “Lieferungen” left out because it is not released for this space (the note under the list).",
       "payload": {
         "connectionId": 12,
         "connection": "Anna (Google)",

@@ -513,11 +513,11 @@ class AgentUIMCPPackage extends MCPPackage
             return 0;
         }
         try {
-            $count = static::getSharedCache()?->get($keyPrefix . $sourceUserMessageId);
+            // the counter key space of increment(), never get(): a value read there never sees the counter
+            return static::getSharedCache()?->getCounter($keyPrefix . $sourceUserMessageId) ?? 0;
         } catch (Throwable) {
             return 0;
         }
-        return is_numeric($count) ? (int)$count : 0;
     }
 
     /** Adds one to a counter of the user's message (atomic; nothing without a shared cache) */

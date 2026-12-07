@@ -191,7 +191,7 @@ export const DRIVE_NATIVE_KIND_LABEL: Readonly<Record<string, string>> = {
 };
 
 /**
- * The Run button per change (board CWG-13): the verb of the step, the trash in the danger tone. A change without an
+ * The Run button per change: the verb of the step, the trash in the danger tone. A change without an
  * entry keeps "Run" (an edit, a sheet write, a comment).
  */
 export const DRIVE_ITEM_CHANGE_RUN_ACTIONS: Readonly<Partial<Record<DriveItemChange, StepPreviewRunAction>>> = {
@@ -220,7 +220,7 @@ export const readDriveItemChangeRunAction = (preview: ConversationStepPreview): 
 };
 
 /**
- * What the step does, as the head of the step (board CWG-13: "Rename the file", "Move 4 files", "Move to the trash",
+ * What the step does, as the head of the step ("Rename the file", "Move 4 files", "Move to the trash",
  * "Create a folder"), a text key per change; a batch counts its parts.
  */
 export const DRIVE_ITEM_CHANGE_TITLE: Readonly<Record<DriveItemChange, string>> = {

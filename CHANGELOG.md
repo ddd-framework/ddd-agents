@@ -192,10 +192,10 @@
   `updateCalendarEvent` and `cancelCalendarEvent` hand the gate a `CalendarEventProposal`
   (`CalendarEventProposalConversationWidget`, kinds CREATE, UPDATE, DELETE): the event as the step writes it, the
   attendees (new invitees marked) and whether they are told, the event before a change; a cancel runs as destructive.
-  `CalendarAgenda` draws the board: the headline in the owner's words with the dates, the calendars as chips that hide
+  `CalendarAgenda` draws the headline in the owner's words with the dates, the calendars as chips that hide
   or show their events in the browser, the time column, today marked, the days without events of a range of at most 14
   days, the calendars left out in a note, the footer with the number of calendars.
-- **Added: the calendar board extras.** `CalendarFreeSlots` draws a day timeline over the day window: the busy
+- **Added: the calendar extras.** `CalendarFreeSlots` draws a day timeline over the day window: the busy
   periods carry `isOwn` (the account's own calendars, `AgentConnectionCalendar::isOwnedByAccount()`, merged apart from
   colleagues' and shared calendars), the free slots outlined; the block names `otherCalendars` and
   `unreadableCalendars`. A free/busy answer names the calendars that did not answer
@@ -230,9 +230,42 @@
   working. `MailDraftPreviewConversationWidget::forOperation()` builds the mail preview of a step;
   `AgentConnectionDriveStepsService::buildStepPreview()` is the drive write's typed preview (see the drive change
   preview above).
-- Host duties: mount `AgentConversationConnectionsTrait` beside the step-confirmation trait; set `reconnectConnection`
-  and `openConnectionSettings`; apply the `preview` column. Not breaking otherwise: a host without them shows the
-  widgets without the live read or the buttons.
+- **Fixed: activity lines narrate on a cache without locks.** Core 3.61.0 throws
+  (`CacheCapabilityUnavailableException`) from `acquireLock()` where APCu is switched off; the narrator lock of
+  `AgentActivityLinesService` landed in the catch that skips the narration, so such a process told no lines.
+  `acquireNarratorLock()` asks `Cache::canHoldLocks()` (where Core has it) and catches the throw: a cache that cannot
+  take locks narrates without the lock, as before; a lock another narration holds still skips.
+- **Fixed: the per-turn caps of Agent.UI count.** `AgentUIMCPPackage::readCounterOfUserTurn()` read the counter with
+  `get()` while `incrementCounterOfUserTurn()` writes it with `increment()`, another key space: the read was always 0,
+  so the caps on opened screens and screen actions per owner message never held. It reads with `getCounter()` now (0
+  on a cache without counters).
+- **Host steps (adoption).**
+  1. **Schema: one new nullable JSON column `AgentStepConfirmations.preview`** (the step's typed preview). Apply it
+     with the update, BEFORE the new code runs: the model maps the column, so until it exists every read and write of
+     a step confirmation fails (every gated connection write, the step routes). Take the DDL from
+     `app:entity:show-sql AgentStepConfirmation` (MariaDB: `preview JSON DEFAULT NULL` after `consequenceText`;
+     PostgreSQL: `preview json`) or from the schema diff, with the host's table prefix. Rows stored before read
+     `preview` as null and show their two lines as before.
+  2. **New keys in every exhaustive map the host keeps:** the wire names `MailMessages`, `MailThread`,
+     `CalendarAgenda`, `CalendarFreeSlots`, `CalendarEventProposal`, `ContactCard`, `ContactsList`,
+     `ContactChangeProposal`, `ConnectionPicker`, `ConnectionStatus`; the canvas kinds `mailThread` and
+     `calendarAgenda`; the answer classes `MailMessagesPick`, `CalendarSlotPick`, `ConnectionPick`; the interface keys
+     of `web/src/i18n-keys.json` (new keys for the translations).
+  3. **English plurals:** a counted key lists its English plural as `defaultTextOther` in `i18n-keys.json`; a host
+     translate that falls back to the key may use `readEnglishDefaultText(key, context)`, else its English shows the
+     singular for every count until it translates the key.
+  4. **Pending contact and calendar steps are asked again once:** their step arguments carry the new fields, so a
+     step stored before the update gets a new content hash when it is read again; its approval fails the hash check
+     and the owner confirms it anew. A mail search cached before the update reads without attachments until it
+     expires.
+  5. **Mount `AgentConversationConnectionsTrait`** (`GET /{aiConversationId}/connections?connectionIds=…`) beside the
+     step-confirmation trait, and set the environment hooks `reconnectConnection(target)` and
+     `openConnectionSettings(connectionId)`. Without them the widgets render without the live read and without the
+     buttons (`ConnectionStatus` says the state cannot be read here).
+  6. **Regenerate** the host's API client (new route, new contract fields, the `title` argument of `searchMail`,
+     `listAgenda` and `listCalendarEvents`) and its surface snapshot, if it pins one. A host that renders
+     `OwnerStepConfirmation` itself registers its own preview kinds with `registerStepPreviewBody()` /
+     `registerStepPreviewHeader()` / `registerStepPreviewRunAction()`.
 
 ## 0.25.0
 

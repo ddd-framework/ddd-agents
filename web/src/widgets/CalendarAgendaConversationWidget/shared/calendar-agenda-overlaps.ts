@@ -9,7 +9,7 @@ const blocksTime = (event: CalendarAgendaEvent): boolean =>
   !event.isAllDay && event.status !== "cancelled" && event.selfResponseStatus !== "declined";
 
 /**
- * The events that start before an earlier event of the agenda has ended (board CWG-04: "overlap", marked on the later
+ * The events that start before an earlier event of the agenda has ended ("overlap", marked on the later
  * one), computed from the times alone — no field of the block. All-day, cancelled and declined events hold no time
  * and neither overlap nor are overlapped. Keys by {@link calendarAgendaEventKey}.
  */

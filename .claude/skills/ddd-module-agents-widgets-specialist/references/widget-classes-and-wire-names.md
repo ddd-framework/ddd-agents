@@ -164,14 +164,14 @@ own there.
 `StepProposalShell` with `parseStepProposalBinding()` → `StepProposalBinding` and `readBlockFields()` (the frame of a
 proposal widget); `registerStepPreviewBody()` / `findStepPreviewBody()` (a body per `AgentStepPreview` kind, contract
 `ConversationStepPreview`, wire `WireStepPreview`, `mapWireStepPreview()` in `./client`); `registerStepPreviewHeader()` / `findStepPreviewHeader()` (the step's head per kind, `StepPreviewHeader` read by a `StepPreviewHeaderReader`); `registerStepPreviewRunAction()` / `findStepPreviewRunAction()` (the Run button's `StepPreviewRunAction` per kind, read by a `StepPreviewRunActionReader`); the package's body `DriveItemChangePreviewBody` for `DRIVE_ITEM_CHANGE` (`PACKAGE_STEP_PREVIEW_BODIES`; its data read by `parseDriveItemChangePreview()`, head test ids `owner-step-confirmation-widget-head`, `-head-account`, `-head-title`; body test ids `owner-step-confirmation-widget-preview-item`, `-from`, `-to`, `-place`, `-excerpt`, `-rows`, `-open`); `ConnectionChip` (the
-account of a widget's head), `CapabilityMark` (the provider's product mark, else the capability icon), `useSnapshotConnection` / `SnapshotBody` / `SnapshotReconnectNotice` (the live state of a snapshot's connection, the dimmed rows and "Connect again"), `SnapshotAsOf`
+account of a widget's head), `CapabilityMark` (the provider's product mark, else the capability icon), `useSnapshotConnection` (answers a `SnapshotConnectionState`) / `SnapshotBody` / `SnapshotReconnectNotice` (the live state of a snapshot's connection, the dimmed rows and "Connect again"), `SnapshotAsOf`
 (the "as of" line of `readAt`). The live read of `ConnectionStatus`: client port `getConversationConnections` →
 `ConversationConnectionStatus[]` with `ConversationConnectionCapabilityLevel` (`./contract`; wire
 `WireConversationConnectionsResponse`, `WireConnectionStatusView`, `WireConnectionCapabilityLevel`, mapper
 `mapWireConversationConnections()`), answered by `AgentConnectionsService::buildStatusViews()` as
 `AgentConnectionStatusViews` of `AgentConnectionStatusView` with `AgentConnectionCapabilityLevels`. The environment
 hooks (`./provider`): `reconnectConnection` with an `AgentsConnectionReconnectTarget` (`canReconnectConnection()`)
-and `openConnectionSettings` (`canOpenConnectionSettings()`).
+and `openConnectionSettings` (`canOpenConnectionSettings()`). Counted texts: the package ships the English plural of each counted key (`defaultTextOther` in `web/src/i18n-keys.json`); a host translate that falls back to the key reads it with `readEnglishDefaultText(key, context)` (`./provider`, also the root entry).
 
 ## How the model finds a widget
 

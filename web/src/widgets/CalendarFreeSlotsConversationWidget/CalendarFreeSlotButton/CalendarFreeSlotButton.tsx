@@ -17,7 +17,7 @@ export interface CalendarFreeSlotButtonProps {
   testId: string;
 }
 
-/** One free slot as a pill with its day and time (board CWG-05): the recommended one outlined, the picked one filled with a check. */
+/** One free slot as a pill with its day and time: the recommended one outlined, the picked one filled with a check. */
 export const CalendarFreeSlotButton = (props: CalendarFreeSlotButtonProps) => {
   const { label, isRecommended, isPicked, isFaded, isPending, isDisabled, onPick, testId } = props;
   return (

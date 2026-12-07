@@ -44,7 +44,7 @@ const OMISSION_REASONS: readonly CalendarAgendaOmissionReason[] = ["NOT_RELEASED
 
 
 /**
- * The agenda as a list grouped by day in the owner's time zone (board CWG-04): the headline in the owner's words, the
+ * The agenda as a list grouped by day in the owner's time zone: the headline in the owner's words, the
  * calendars as chips that hide or show their events, per day the time column, the calendar's colour, the title, place
  * and attendees; today is marked, days without events in a short range say so, an event that starts before an earlier
  * one ended is marked as an overlap. Calendars the agenda had to leave out are named in a note ("partly released"); a

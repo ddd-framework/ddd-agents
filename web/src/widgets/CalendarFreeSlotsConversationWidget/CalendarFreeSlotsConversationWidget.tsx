@@ -29,7 +29,7 @@ export const formatCalendarSlotLabel = (slot: CalendarFreeSlot, format: Calendar
 /**
  * `CalendarFreeSlots` (written by `findFreeSlots`, never by the model): free times of one length across the owner's
  * and colleagues' calendars in the owner's time zone — a day timeline (the owner's busy times, the colleagues', the
- * free slots) above the slots as pills with their day (board CWG-05: the tool's recommended slot outlined), and a note
+ * free slots) above the slots as pills with their day (the tool's recommended slot outlined), and a note
  * naming a calendar whose free/busy could not be read. The owner picks one; the pick is posted as the owner's widget
  * click (`injectSignal`) with the stored sentence the backend reads, and the agent then proposes the event for that
  * time — the pick itself books nothing. Once sent, the picked pill is filled, the others fade and a line names the

@@ -406,7 +406,7 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
   status stays. Before refusing, the Google adapter re-reads the stored secrets (`refreshAndStoreAccessTokenWhenDue()`, under the
   refresh lock or without it on a cache that refuses locks): a token another process rotated meanwhile is used instead
   (no false revoke). `AgentConnection::RECONNECT_NEEDED_STATUSES` /
-  `needsReconnect()` name both states; the connection lists (`findUsable()`, `findListed()`) list it like EXPIRED, the
+  `needsReconnect()` name both states; the connection lists (`findUsableConnectionsOfAccount()`, `findListedConnectionsOfAccount()`) list it like EXPIRED, the
   screens offer the reconnect (`needsAgentConnectionReconnect()`, label "Access revoked"); the consent of the reconnect
   (`completeOAuthConnect()`: a reconsent of the row, or a new connect of the same external account, which continues the
   row) sets it `CONNECTED` again with a new grant and a cleared error count. Rows stored as EXPIRED before

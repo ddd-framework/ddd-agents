@@ -183,6 +183,9 @@ class ContactsTest extends UnitTestCase
 
     public function testTheGoogleMappingReadsAddressesBirthdayWebsitesAndTheOwnPage(): void
     {
+        if (!class_exists(\Google\Client::class)) {
+            self::markTestSkipped('needs google/apiclient, which the package only suggests');
+        }
         self::assertStringContainsString('addresses,birthdays,urls', GoogleAgentConnectionAdapter::CONTACT_READ_MASK);
         $person = new GooglePeopleService\Person();
         $person->setResourceName('people/c4821');
@@ -222,6 +225,9 @@ class ContactsTest extends UnitTestCase
 
     public function testTheGoogleMappingReadsTheTypeOfEachValueAndWritesItBack(): void
     {
+        if (!class_exists(\Google\Client::class)) {
+            self::markTestSkipped('needs google/apiclient, which the package only suggests');
+        }
         $person = new GooglePeopleService\Person();
         $person->setResourceName('people/c4821');
         $workAddress = new GooglePeopleService\EmailAddress();

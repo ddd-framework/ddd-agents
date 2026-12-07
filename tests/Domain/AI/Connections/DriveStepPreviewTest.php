@@ -23,7 +23,7 @@ use DDD\Tests\Agents\Support\Connections\InMemoryAgentStepConfirmationsService;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
- * The typed preview of a drive write (`DRIVE_ITEM_CHANGE`, D6): each change family builds its data from the step's
+ * The typed preview of a drive write (`DRIVE_ITEM_CHANGE`): each change family builds its data from the step's
  * arguments and the place the gate read (the item as the provider answered then, no read of its own), excerpts, rows
  * and names cut to their limits and the whole below `AgentStepPreview::MAX_DATA_BYTES`; a file write held for the
  * owner's click stores the preview on its `AgentStepConfirmation`.

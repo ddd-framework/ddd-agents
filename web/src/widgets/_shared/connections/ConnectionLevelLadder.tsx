@@ -17,7 +17,7 @@ export interface ConnectionLevelLadderProps {
 
 /**
  * The levels of a capability as a ladder of ticks (Read, Drafts, Change, Delete, Send, Rule): filled up to the level now,
- * the level a step needs outlined, the rungs between them hatched (what the step lacks, board CWG-12), rungs above the application's ceiling dimmed. The words carry the meaning; the
+ * the level a step needs outlined, the rungs between them hatched (what the step lacks), rungs above the application's ceiling dimmed. The words carry the meaning; the
  * marks only repeat it, and each rung says its state to a screen reader.
  */
 export const ConnectionLevelLadder = (props: ConnectionLevelLadderProps) => {

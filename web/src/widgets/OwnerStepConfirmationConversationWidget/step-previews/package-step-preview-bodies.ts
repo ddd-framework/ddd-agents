@@ -16,12 +16,12 @@ export const PACKAGE_STEP_PREVIEW_BODIES: Readonly<Record<string, ComponentType<
   [DRIVE_ITEM_CHANGE_PREVIEW_KIND]: DriveItemChangePreviewBody,
 };
 
-/** How the package names the Run button per preview kind: the drive change by its verb (board CWG-13). */
+/** How the package names the Run button per preview kind: the drive change by its verb. */
 export const PACKAGE_STEP_PREVIEW_RUN_ACTIONS: Readonly<Record<string, StepPreviewRunActionReader>> = {
   [DRIVE_ITEM_CHANGE_PREVIEW_KIND]: readDriveItemChangeRunAction,
 };
 
-/** The head the package gives a step per preview kind: the drive change by what it does (board CWG-13). */
+/** The head the package gives a step per preview kind: the drive change by what it does. */
 export const PACKAGE_STEP_PREVIEW_HEADERS: Readonly<Record<string, StepPreviewHeaderReader>> = {
   [DRIVE_ITEM_CHANGE_PREVIEW_KIND]: readDriveItemChangeHeader,
 };

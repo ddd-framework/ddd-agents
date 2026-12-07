@@ -40,7 +40,7 @@ export interface StepProposalShellProps {
 }
 
 /**
- * The frame of every proposal widget (D1): the widget's own preview inside, and around it the life of the stored step
+ * The frame of every proposal widget: the widget's own preview inside, and around it the life of the stored step
  * it is bound to — its state chip, "changed meanwhile" (confirm anew), the outcome, and Run / Discard through the
  * step-confirmation port (no chat message: the server signals the conversation). A proposal bound to an approval
  * request (an unattended run) shows that it waits for a person's approval, without buttons. The "as of" line follows

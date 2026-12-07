@@ -30,7 +30,7 @@ use DDD\Tests\Agents\Support\Connections\CalendarToolsTestMCPPackage;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
- * The calendar tools of decision D4 through the FAKE adapter: the agenda across calendars, the free slots to pick, the
+ * The calendar tools through the FAKE adapter: the agenda across calendars, the free slots to pick, the
  * change and the cancellation of an event with their typed proposal, handed to the gate and bound to the stored step or
  * the approval request; the cancellation always asks; a change made in the calendar meanwhile refuses the step.
  */

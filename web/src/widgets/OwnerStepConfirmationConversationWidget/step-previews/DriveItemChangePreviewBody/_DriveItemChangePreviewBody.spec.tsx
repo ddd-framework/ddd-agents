@@ -14,7 +14,7 @@ import { findStepPreviewHeader } from "../step-preview-bodies";
 import { describeDrivePlace, parseDriveItemChangePreview, readDriveItemChangeHeader, readSafeWebLink } from "./drive-item-change-preview";
 
 /**
- * The drive change preview inside the step confirmation (D6): each change family draws its item, its folder line, its
+ * The drive change preview inside the step confirmation: each change family draws its item, its folder line, its
  * excerpt, cells or names; every value is plain text; the provider's page is offered once the step ran, https only; a
  * preview kind the widget does not know leaves the two lines alone.
  */

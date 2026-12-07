@@ -15,7 +15,7 @@ export interface CalendarAgendaCalendarFilterProps {
 }
 
 /**
- * The agenda's calendars as chips in their colour (board CWG-04): a click hides or shows a calendar's events, in the
+ * The agenda's calendars as chips in their colour: a click hides or shows a calendar's events, in the
  * browser only (nothing is read again, the agent is not told).
  */
 export const CalendarAgendaCalendarFilter = (props: CalendarAgendaCalendarFilterProps) => {

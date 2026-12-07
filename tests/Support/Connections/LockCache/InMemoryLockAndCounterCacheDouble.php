@@ -19,6 +19,12 @@ class InMemoryLockAndCounterCacheDouble extends Apc
 {
     public bool $refusesEveryLockAndCounter = false;
 
+    /** Like Core 3.61.0 with APCu switched off: `canHoldLocks()` / `canCount()` answer false and every lock or counter call throws */
+    public bool $throwsOnEveryLockAndCounter = false;
+
+    /** With `$throwsOnEveryLockAndCounter`: `canHoldLocks()` still answers true (a lock server that fails on the call) */
+    public bool $claimsLocksAlthoughThrowing = false;
+
     /** @var string[] Lock keys another process holds */
     public array $heldLockKeys = [];
 
@@ -55,6 +61,7 @@ class InMemoryLockAndCounterCacheDouble extends Apc
     public function acquireLock(string $key, int $ttlSeconds): ?string
     {
         $this->acquiredLockKeys[] = $key;
+        $this->throwWhenLocksAndCountersAreUnavailable();
         if ($this->refusesEveryLockAndCounter) {
             return null;
         }
@@ -83,6 +90,7 @@ class InMemoryLockAndCounterCacheDouble extends Apc
 
     public function increment(string $key, int $by = 1, ?int $ttl = null): int
     {
+        $this->throwWhenLocksAndCountersAreUnavailable();
         if ($this->refusesEveryLockAndCounter) {
             throw new RuntimeException("APCu increment failed for counter '{$key}'.");
         }
@@ -91,6 +99,7 @@ class InMemoryLockAndCounterCacheDouble extends Apc
 
     public function getCounter(string $key): int
     {
+        $this->throwWhenLocksAndCountersAreUnavailable();
         return $this->refusesEveryLockAndCounter ? 0 : ($this->countersByKey[$key] ?? 0);
     }
 
@@ -108,6 +117,23 @@ class InMemoryLockAndCounterCacheDouble extends Apc
     {
         if (!$this->refusesEveryLockAndCounter) {
             $this->valuesByKey[$key] = $value;
+        }
+    }
+
+    public function canHoldLocks(): bool
+    {
+        return !$this->throwsOnEveryLockAndCounter || $this->claimsLocksAlthoughThrowing;
+    }
+
+    public function canCount(): bool
+    {
+        return !$this->throwsOnEveryLockAndCounter;
+    }
+
+    protected function throwWhenLocksAndCountersAreUnavailable(): void
+    {
+        if ($this->throwsOnEveryLockAndCounter) {
+            throw new RuntimeException('APCu is not available: locks and counters are switched off.');
         }
     }
 }

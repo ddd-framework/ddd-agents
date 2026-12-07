@@ -11,7 +11,7 @@ export interface StepPreviewHeadProps {
 }
 
 /**
- * The head a typed preview gives its step, in place of the two consent lines (board CWG-13): the change's mark (the
+ * The head a typed preview gives its step, in place of the two consent lines: the change's mark (the
  * danger tone for a step that removes something), the account with its product mark ("Anna (Google) · Drive"), then
  * what the step does ("Rename a file", "Copy 4 files").
  */

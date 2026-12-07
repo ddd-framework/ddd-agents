@@ -161,6 +161,9 @@ class AgentConnectionMailAdaptersTest extends UnitTestCase
 
     public function testTheGoogleMailboxMapsUnreadAttachmentsAndTheThreadLink(): void
     {
+        if (!class_exists(\Google\Client::class)) {
+            self::markTestSkipped('needs google/apiclient, which the package only suggests');
+        }
         $gmailMessage = new GoogleGmail\Message();
         $gmailMessage->setId('18c2f');
         $gmailMessage->setThreadId('18c2f0a9d1e2b3c4');
