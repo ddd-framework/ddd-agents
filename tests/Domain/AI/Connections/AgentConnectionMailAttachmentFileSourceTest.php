@@ -31,6 +31,9 @@ class AgentConnectionMailAttachmentFileSourceTest extends UnitTestCase
 {
     public const string INVOICE_PDF = "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n";
 
+    /** @var string A 1x1 PNG */
+    public const string PIXEL_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
     protected TestMailAttachmentFileSourceService $mailAttachmentSource;
 
     protected AgentToolCallProvenance $callProvenance;
@@ -45,6 +48,18 @@ class AgentConnectionMailAttachmentFileSourceTest extends UnitTestCase
                     // the declared type and size are the sender's words and wrong on purpose
                     ['attachmentId' => '1', 'fileName' => '../Invoice 2026-12.pdf', 'mimeType' => 'image/png', 'sizeBytes' => 70, 'content' => self::INVOICE_PDF],
                     ['attachmentId' => '2', 'fileName' => 'scan.tiff', 'sizeBytes' => 5_000_000, 'content' => str_repeat('x', 64)],
+                ]],
+            ['messageId' => '1a2507381b23a450', 'threadId' => '1a2507381b23a450', 'from' => 'billing@example.com', 'subject' => 'Your receipt from ACME #2051',
+                'bodyText' => 'Receipts attached.', 'labels' => ['INBOX'],
+                'attachments' => [
+                    // the provider names the part "attachment" and declares a type the bytes do not have
+                    ['attachmentId' => '1', 'fileName' => 'attachment', 'mimeType' => 'application/octet-stream', 'content' => self::INVOICE_PDF],
+                    ['attachmentId' => '2', 'fileName' => 'attachment', 'contentTypeHeader' => 'application/pdf; name="Invoice-2051.pdf"', 'content' => self::INVOICE_PDF],
+                    ['attachmentId' => '3', 'fileName' => 'attachment', 'contentDispositionHeader' => "attachment; filename*=UTF-8''Rechnung%20M%C3%A4rz.pdf", 'content' => self::INVOICE_PDF],
+                    ['attachmentId' => '4', 'fileName' => 'rechnung', 'content' => self::INVOICE_PDF],
+                    ['attachmentId' => '5', 'fileName' => 'photo.pdf', 'contentBase64' => self::PIXEL_PNG_BASE64],
+                    ['attachmentId' => '6', 'fileName' => "..\\..\\evil\u{0007}\u{202E}.pdf", 'content' => self::INVOICE_PDF],
+                    ['attachmentId' => '7', 'fileName' => 'data', 'contentBase64' => base64_encode("\x00\x9F\x13\xEE\x01\x02\xFA\x7Frandom")],
                 ]],
         ]]);
         $this->mailAttachmentSource = new TestMailAttachmentFileSourceService();
@@ -84,6 +99,26 @@ class AgentConnectionMailAttachmentFileSourceTest extends UnitTestCase
         self::assertSame(AgentConnectionAction::OPERATION_READ, $recordedAction?->operation);
         self::assertSame(AgentConnectionAction::OUTCOME_DONE, $recordedAction?->outcome);
         self::assertSame('copyFiles', $recordedAction?->toolName, 'audited under the tool that read it');
+    }
+
+    public function testEverySinkGetsANameThatFitsTheMeasuredType(): void
+    {
+        $expectedNamesById = [
+            '34-1a2507381b23a450-1' => 'Your receipt from ACME #2051.pdf',
+            '34-1a2507381b23a450-2' => 'Invoice-2051.pdf',
+            '34-1a2507381b23a450-3' => 'Rechnung März.pdf',
+            '34-1a2507381b23a450-4' => 'rechnung.pdf',
+            '34-1a2507381b23a450-5' => 'photo.pdf.png',
+            '34-1a2507381b23a450-6' => 'evil.pdf',
+            '34-1a2507381b23a450-7' => 'data',
+        ];
+        $fileFactsSet = $this->mailAttachmentSource->findFilesFacts(array_keys($expectedNamesById));
+        foreach ($expectedNamesById as $id => $expectedName) {
+            $fileFacts = $fileFactsSet->findByFileReference(AgentConnectionMailAttachmentReference::tryFromId($id)->toFileReference());
+            self::assertSame($expectedName, $fileFacts?->name, $id);
+            self::assertSame($expectedName, $this->mailAttachmentSource->readFileContent($id, 1_000_000)->fileFacts->name, 'the read names it like the facts: ' . $id);
+        }
+        self::assertSame('image/png', $fileFactsSet->findByFileReference(AgentConnectionMailAttachmentReference::tryFromId('34-1a2507381b23a450-5')->toFileReference())?->contentType);
     }
 
     public function testLevelOffRefusesBeforeTheMailboxIsAsked(): void

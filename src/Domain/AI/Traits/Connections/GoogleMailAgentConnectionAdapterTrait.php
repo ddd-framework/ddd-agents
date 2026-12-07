@@ -13,6 +13,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionMailAttachmentTooLargeException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionHtmlTextExtractor;
+use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMailAttachmentFileName;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMimeMessageBuilder;
 use Google\Service\Exception as GoogleServiceException;
 use Google\Service\Gmail as GoogleGmail;
@@ -75,12 +76,13 @@ trait GoogleMailAgentConnectionAdapterTrait
             throw $googleServiceException;
         }
         $messagePart = static::findMessagePartById($gmailMessage->getPayload(), $attachmentId);
-        if ($messagePart === null || trim((string)$messagePart->getFilename()) === '') {
+        $fileName = $messagePart !== null ? static::chooseFileNameOfPart($messagePart) : '';
+        if ($messagePart === null || $fileName === '') {
             return null;
         }
         $mailAttachment = AgentConnectionMailAttachment::of(
             $attachmentId,
-            trim((string)$messagePart->getFilename()),
+            $fileName,
             (string)$messagePart->getMimeType(),
             $messagePart->getBody()?->getSize() !== null ? (int)$messagePart->getBody()->getSize() : null
         );
@@ -223,7 +225,7 @@ trait GoogleMailAgentConnectionAdapterTrait
         if ($messagePart === null || $depth > static::MAXIMUM_MIME_DEPTH) {
             return;
         }
-        $fileName = trim((string)$messagePart->getFilename());
+        $fileName = static::chooseFileNameOfPart($messagePart);
         if ($fileName !== '') {
             $partId = (string)$messagePart->getPartId();
             $mailMessage->addAttachment(AgentConnectionMailAttachment::of(
@@ -236,6 +238,30 @@ trait GoogleMailAgentConnectionAdapterTrait
         foreach ($messagePart->getParts() ?? [] as $childPart) {
             static::addAttachmentsOfPart($mailMessage, $childPart, $depth + 1);
         }
+    }
+
+    /**
+     * The declared name of a part ({@see AgentConnectionMailAttachmentFileName::chooseDeclaredFileName()}): the
+     * `Content-Disposition` `filename` (RFC 2231 decoded), else the `Content-Type` `name` (RFC 2047 decoded), else
+     * Gmail's `filename` (which is `attachment` for parts that name none); empty for a part without any.
+     */
+    protected static function chooseFileNameOfPart(GoogleGmail\MessagePart $messagePart): string
+    {
+        $contentDispositionHeader = null;
+        $contentTypeHeader = null;
+        foreach ($messagePart->getHeaders() ?? [] as $header) {
+            $headerName = mb_strtolower(trim((string)$header->getName()));
+            if ($headerName === 'content-disposition') {
+                $contentDispositionHeader ??= (string)$header->getValue();
+            } elseif ($headerName === 'content-type') {
+                $contentTypeHeader ??= (string)$header->getValue();
+            }
+        }
+        return AgentConnectionMailAttachmentFileName::chooseDeclaredFileNameFromHeaders(
+            $contentDispositionHeader,
+            $contentTypeHeader,
+            (string)$messagePart->getFilename()
+        );
     }
 
     protected static function extractPlainText(?GoogleGmail\MessagePart $messagePart, int $depth = 0): string

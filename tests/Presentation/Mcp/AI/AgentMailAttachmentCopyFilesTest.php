@@ -51,7 +51,11 @@ class AgentMailAttachmentCopyFilesTest extends IntegrationTestCase
         }
         FakeAgentConnectionAdapter::seed(['mails' => [
             ['messageId' => '1a2507381b23a44f', 'from' => 'billing@example.com', 'subject' => 'Your invoice', 'labels' => ['INBOX'],
-                'attachments' => [['attachmentId' => '1', 'fileName' => 'Invoice-2026-12.pdf', 'mimeType' => 'application/pdf', 'content' => self::INVOICE_PDF]]],
+                'attachments' => [
+                    ['attachmentId' => '1', 'fileName' => 'Invoice-2026-12.pdf', 'mimeType' => 'application/pdf', 'content' => self::INVOICE_PDF],
+                    // a provider that names the part only "attachment" (Gmail does so for parts without a name)
+                    ['attachmentId' => '2', 'fileName' => 'attachment', 'mimeType' => 'application/octet-stream', 'content' => self::INVOICE_PDF],
+                ]],
         ]]);
         $this->mailAttachmentSource = new TestMailAttachmentFileSourceService();
         $agentConnection = AgentConnection::newInstance();
@@ -86,10 +90,10 @@ class AgentMailAttachmentCopyFilesTest extends IntegrationTestCase
         FakeAgentConnectionAdapter::reset();
     }
 
-    protected function copyInvoiceIntoInvoices(): string
+    protected function copyInvoiceIntoInvoices(string $mailAttachmentReference = 'mail/34-1a2507381b23a44f-1'): string
     {
         $saveRequestDto = new AgentDriveFileSaveRequestDto();
-        $saveRequestDto->paths = ['mail/34-1a2507381b23a44f-1'];
+        $saveRequestDto->paths = [$mailAttachmentReference];
         $saveRequestDto->to = 'invoices';
         $ownerConsentsService = $this->createMock(OwnerConsentsService::class);
         $ownerConsentsService->expects(self::never())->method('requireOwnerConsentForStep');
@@ -103,6 +107,13 @@ class AgentMailAttachmentCopyFilesTest extends IntegrationTestCase
         self::assertStringStartsWith('Copied 1 file(s) into invoices.', $copyAnswer);
         self::assertSame(['invoices/Invoice-2026-12.pdf' => self::INVOICE_PDF], $this->importingAgentDriveStore->importedContentsByPath);
         self::assertSame(1, $this->mailAttachmentSource->countingMailAdapter->attachmentByteFetches, 'facts and copy share one read');
+    }
+
+    public function testAnAttachmentNamedOnlyAttachmentIsStoredUnderTheSubjectWithTheMeasuredExtension(): void
+    {
+        $this->importingAgentDriveStore->fileFlowPolicyService = new FileFlowPolicyService();
+        self::assertStringStartsWith('Copied 1 file(s) into invoices.', $this->copyInvoiceIntoInvoices('mail/34-1a2507381b23a44f-2'));
+        self::assertSame(['invoices/Your invoice.pdf' => self::INVOICE_PDF], $this->importingAgentDriveStore->importedContentsByPath);
     }
 
     public function testTheAudienceRuleRefusesItAndTheDocumentedOverrideAllowsTheOwnDrive(): void

@@ -15,6 +15,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Services\Connections\Adapters\MailAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMailAttachmentFileName;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallScopeService;
 use DDD\Domain\Common\Entities\Files\Sources\FileAudience;
 use DDD\Domain\Common\Entities\Files\Sources\FileContent;
@@ -46,7 +47,10 @@ use Throwable;
  * reason (400), as the mail tools do.
  *
  * Facts are measured from the bytes (type by its magic bytes, size, sha256, pixel size of a picture), never the
- * sender's declared type or size; the name is the sender's, cut to a plain file name. The cap
+ * sender's declared type or size. The name is the sender's, cut to a plain file name; a generic one (`attachment`,
+ * `noname` …) is replaced by the mail's subject, and the measured type's extension is appended where the name lacks a
+ * fitting one ({@see AgentConnectionMailAttachmentFileName}). `findFilesFacts()` reads the bytes too, so its facts and
+ * the read's agree. The cap
  * (`AI.agentConnections.mailAttachmentMaxBytes`, lowered by the caller's) is checked before the bytes are fetched and
  * after. The bytes read for the facts are kept for the rest of the same tool call ({@see AgentToolCallScopeService::rememberForToolCall()}), so a copy reads each attachment once.
  *
@@ -204,10 +208,9 @@ class AgentConnectionMailAttachmentFileSourceService extends Service implements 
         $content = $mailAttachmentContent->getContent();
         $fileFacts = new FileFacts();
         $fileFacts->fileReference = $mailAttachmentReference->toFileReference();
-        $fileFacts->name = static::buildPlainFileName($mailAttachmentContent->attachment->fileName);
         $measuredContentType = RasterImageDecoder::describeContentType($content);
         $fileFacts->contentType = in_array($measuredContentType, ['unknown', 'empty'], true) ? static::UNKNOWN_CONTENT_TYPE : $measuredContentType;
-        $fileFacts->family = FileFamily::fromContentType($fileFacts->contentType, $fileFacts->name);
+        $fileFacts->family = FileFamily::fromContentType($fileFacts->contentType, $mailAttachmentContent->attachment->fileName);
         $fileFacts->sizeBytes = strlen($content);
         $fileFacts->sha256 = hash('sha256', $content);
         if ($fileFacts->family === FileFamily::IMAGE) {
@@ -220,6 +223,8 @@ class AgentConnectionMailAttachmentFileSourceService extends Service implements 
                 // no allowed raster format: the sinks refuse to decode it, the facts keep the measured type
             }
         }
+        $fileFacts->name = static::buildFileName($mailAttachmentContent, $fileFacts->contentType);
+        $fileFacts->family = FileFamily::fromContentType($fileFacts->contentType, $fileFacts->name);
         $fileFacts->audience = $this->findAudienceOfConnection($agentConnection);
         $fileFacts->isContentUntrusted = true;
         $fileFacts->containerLabel = sprintf(static::CONTAINER_LABEL, $agentConnection->getLabel());
@@ -245,11 +250,25 @@ class AgentConnectionMailAttachmentFileSourceService extends Service implements 
         return FileAudience::PERSONAL;
     }
 
-    /** The sender's name cut to a plain file name: no folders, no control characters, at most 255 characters */
+    /**
+     * The name every sink stores ({@see AgentConnectionMailAttachmentFileName}): the declared name the adapter chose,
+     * else the mail's subject, else `attachment-<part>`; the extension of the MEASURED type appended where the name
+     * lacks a fitting one. The facts and the read are built from the same bytes, so a copy stores this name.
+     */
+    protected static function buildFileName(AgentConnectionMailAttachmentContent $mailAttachmentContent, string $measuredContentType): string
+    {
+        return AgentConnectionMailAttachmentFileName::buildFileNameForMeasuredContentType(
+            $mailAttachmentContent->attachment->fileName,
+            $mailAttachmentContent->messageSubject,
+            $mailAttachmentContent->attachment->attachmentId,
+            $measuredContentType
+        );
+    }
+
+    /** The sender's name cut to a plain file name: no folders, no control or format characters, capped with the extension kept */
     public static function buildPlainFileName(string $fileName): string
     {
-        $plainFileName = trim(basename(str_replace('\\', '/', (string)preg_replace('/[\x00-\x1F\x7F]/u', '', $fileName))));
-        $plainFileName = mb_substr(ltrim($plainFileName, '.'), 0, 255);
+        $plainFileName = AgentConnectionMailAttachmentFileName::cleanFileName($fileName);
         return $plainFileName !== '' ? $plainFileName : static::FALLBACK_FILE_NAME;
     }
 

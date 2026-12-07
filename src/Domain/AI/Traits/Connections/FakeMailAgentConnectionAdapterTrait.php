@@ -15,6 +15,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Libs\RecordedRuns\RecordedRunClockAndIdSources;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeMailSearchQuery;
 use DDD\Domain\AI\Services\Connections\Adapters\Google\GoogleAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMailAttachmentFileName;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
@@ -23,9 +24,12 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
  *
  * Fixture keys of a mail: the properties of {@see AgentConnectionMailMessage} (`messageId`, `threadId`, `from`,
  * `fromName`, `to`, `cc`, `subject`, `snippet`, `bodyText`, `sentAt`, `labels`, `isUnread`, `webLink`,
- * `senderAuthenticated` …) and `attachments`: a list of `{attachmentId?, fileName, mimeType?, sizeBytes?, content?,
- * contentBase64?}` (`content` the bytes as text, `contentBase64` binary bytes; an attachment without either has no
- * bytes and reads as missing, {@see readMailAttachment()}). Without
+ * `senderAuthenticated` …) and `attachments`: a list of `{attachmentId?, fileName?, contentDispositionHeader?,
+ * contentTypeHeader?, mimeType?, sizeBytes?, content?, contentBase64?}` (`content` the bytes as text, `contentBase64`
+ * binary bytes; an attachment without either has no bytes and reads as missing, {@see readMailAttachment()}). The name
+ * is chosen as Gmail's adapter does: the `filename` of `contentDispositionHeader` (a raw header value, RFC 2231
+ * decoded), else the `name` of `contentTypeHeader`, else `fileName` (the provider's name; generic ones such as
+ * `attachment` count as missing); an attachment without any name is not listed. Without
  * `fromName` the display name comes from `from`; without `isUnread` the label UNREAD decides. Without a readable
  * `sentAt` a mail gets a stable date before the fixture clock ({@see findFixtureMailsWithSentAt()}), as every mail of a
  * real mailbox has one (its Date header); a sent mail is dated at the clock. A search reads the Gmail
@@ -167,6 +171,21 @@ trait FakeMailAgentConnectionAdapterTrait
         return $mails;
     }
 
+    /**
+     * The declared name of a fixture attachment, chosen like a Gmail part's: disposition `filename`, type `name`,
+     * the provider's `fileName`.
+     *
+     * @param array<string, mixed> $listedAttachment
+     */
+    protected static function chooseFixtureAttachmentFileName(array $listedAttachment): string
+    {
+        return AgentConnectionMailAttachmentFileName::chooseDeclaredFileNameFromHeaders(
+            isset($listedAttachment['contentDispositionHeader']) ? (string)$listedAttachment['contentDispositionHeader'] : null,
+            isset($listedAttachment['contentTypeHeader']) ? (string)$listedAttachment['contentTypeHeader'] : null,
+            (string)($listedAttachment['fileName'] ?? '')
+        );
+    }
+
     /** @param array<string, mixed> $mail */
     protected function toMailMessage(array $mail): AgentConnectionMailMessage
     {
@@ -180,12 +199,13 @@ trait FakeMailAgentConnectionAdapterTrait
             $mailMessage->isUnread = in_array('UNREAD', $mailMessage->labels, true);
         }
         foreach (array_values($listedAttachments) as $attachmentIndex => $listedAttachment) {
-            if (!is_array($listedAttachment) || trim((string)($listedAttachment['fileName'] ?? '')) === '') {
+            $fileName = is_array($listedAttachment) ? static::chooseFixtureAttachmentFileName($listedAttachment) : '';
+            if ($fileName === '') {
                 continue;
             }
             $mailMessage->addAttachment(AgentConnectionMailAttachment::of(
                 (string)($listedAttachment['attachmentId'] ?? (string)($attachmentIndex + 1)),
-                (string)$listedAttachment['fileName'],
+                $fileName,
                 isset($listedAttachment['mimeType']) ? (string)$listedAttachment['mimeType'] : null,
                 isset($listedAttachment['sizeBytes']) ? (int)$listedAttachment['sizeBytes'] : null
             ));

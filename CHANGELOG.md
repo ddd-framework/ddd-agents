@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: a mail attachment keeps a real name.** A part Gmail calls `attachment` (no name of its own) was copied
+  into a drive as `attachment`, without an extension. The file source `mail` now names every attachment for every
+  sink (`AgentConnectionMailAttachmentFileName`): the part's `Content-Disposition` `filename` (RFC 2231 decoded), else
+  the `Content-Type` `name` (RFC 2047 decoded), else the provider's name, with generic names (`attachment`, `noname`,
+  `unknown`, `untitled`, any extension) counted as missing — Gmail from the part's headers, IMAP from the
+  BODYSTRUCTURE parameters, FAKE from the new optional fixture keys `contentDispositionHeader` / `contentTypeHeader`
+  (`AgentConnectionMimeHeaderParameters`). Without a usable name the mail's subject is the name, else
+  `attachment-<part>`. The extension of the MEASURED type is appended when the name has none or one that does not
+  fit (`rechnung` → `rechnung.pdf`, `photo.pdf` with PNG bytes → `photo.pdf.png`); an unknown type leaves the name.
+  Names are cleaned (no path, no control or bidi characters, no leading dots, capped with the extension kept). The
+  listing of `readMailThread` / `searchMail` shows the better declared name too. No host step: an application's own
+  `MailAgentConnectionAdapter` keeps working with the name it lists (the subject fallback and the extension apply to
+  it); it may call `AgentConnectionMailAttachmentFileName::chooseDeclaredFileNameFromHeaders()` to read the part's
+  headers the same way.
+
 ## 0.27.0
 
 - **Breaking (host step): mail adapters read one attachment.** `MailAgentConnectionAdapter` has the new method

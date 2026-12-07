@@ -64,7 +64,7 @@ take the reference with no code of their own.
   `ImapClient::fetchBodyPartMimeHeaders()`, then `BODY.PEEK[<part>]` by `ImapClient::fetchBodyPart()` under the encoded
   cap (`ImapSmtpAgentConnectionAdapter::findMaximumEncodedBytes()`: base64 about 1.37 times, quoted-printable up to 3
   times), decoded from its transfer encoding; `FakeMailAgentConnectionAdapterTrait::readMailAttachment()`: fixture keys
-  `content` / `contentBase64`).
+  `content` / `contentBase64`, names from `fileName`, `contentDispositionHeader`, `contentTypeHeader`).
 - **Not found:** an unknown mail, a mail id Gmail calls unknown or malformed (404, 400:
   `GoogleAgentConnectionAdapter::GMAIL_UNKNOWN_ID_STATUSES`), an unknown IMAP UID and a missing part all answer null,
   and the source answers the same "not found" for each: a stale or injected reference never counts against the
@@ -73,10 +73,35 @@ take the reference with no code of their own.
   `AgentToolCallScopeService` (`findRunningToolCallProvenance()`, entered by the executor around every tool body).
   Outside a tool call (the admin file route, a console command) no mail attachment exists.
 - **Facts from the bytes:** type by magic bytes (`RasterImageDecoder::describeContentType()`, pixel size by `probe()`),
-  size, sha256; the sender's name cut to a plain file name; `isContentUntrusted` true. The bytes read for the facts
+  size, sha256; the name as below; `isContentUntrusted` true. The bytes read for the facts
   are kept for the rest of the call (`AgentToolCallScopeService::rememberForToolCall()`, at most
   `MAX_REMEMBERED_CONTENTS`), so a copy reads each attachment once. A facts call reads at most
   `MAX_FILES_PER_FACTS_CALL`.
+- **Name (0.27.1):** every sink (a drive copy, `readDocument(s)`, `viewImages`) stores `FileFacts::$name`, which the
+  source builds with `AgentConnectionMailAttachmentFileName`:
+  1. *Declared name, per adapter* (`chooseDeclaredFileName()`, `chooseDeclaredFileNameFromHeaders()`): the part's
+     `Content-Disposition` `filename` (RFC 2231 / 5987 decoded, continuations and charsets included), else the
+     `Content-Type` `name` (RFC 2047 encoded words decoded; `AgentConnectionMimeHeaderParameters`), else the
+     provider's own name (Gmail's `filename`). Gmail reads the part's headers, IMAP the BODYSTRUCTURE disposition and
+     type parameters, FAKE the fixture keys `contentDispositionHeader` / `contentTypeHeader` / `fileName`. A generic
+     value (`isGenericFileName()`: empty, `attachment`, `noname`, `unknown`, `untitled`; any case, any extension such
+     as `.dat` / `.bin`) counts as missing; the listing keeps it only when nothing better is there.
+  2. *Neutral name* (`buildNeutralFileName()`): no usable declared name → the mail's subject (path separators as
+     dashes, `:*?"<>|` and control characters dropped, at most `MAXIMUM_SUBJECT_CHARACTERS`), e.g.
+     `Your receipt from ACME #2051.pdf`; no subject → `attachment-<part>` (`attachment-2-1` for the IMAP part `2.1`).
+  3. *Extension of the MEASURED type* (`appendExtensionOfMeasuredContentType()`, map `EXTENSIONS_BY_CONTENT_TYPE`):
+     a name without an extension, or with one that does not fit the measured type, gets the type's extension
+     APPENDED — `rechnung` + PDF bytes → `rechnung.pdf`, `photo.pdf` + PNG bytes → `photo.pdf.png` (the sender's
+     extension stays visible, the last one is true). The declared type never decides. An unknown or
+     `application/octet-stream` type, or one outside the map, leaves the name as it is; `text/plain` keeps any
+     extension; a ZIP keeps the Office / OpenDocument extensions a sniffer reports as ZIP.
+  4. *Clean* (`cleanFileName()`): the last path segment only, line breaks as spaces, other control and format
+     characters (bidi overrides, zero-width) removed, no leading dots, at most `MAXIMUM_FILE_NAME_CHARACTERS` with
+     the extension kept.
+
+  `findFilesFacts()` reads the bytes too (kept for the call), so the facts and the read carry the same measured type
+  and name; a drive import (ddd-clouddrive `DriveImportsService`) and `FileSourcesAgentDriveStoreService` store the
+  name of the read's `FileContent::$fileFacts`.
 - **Cap:** `AI.agentConnections.mailAttachmentMaxBytes` (default `AgentConnectionsConfiguration::DEFAULT_MAIL_ATTACHMENT_MAX_BYTES`,
   25 MiB, `AgentConnectionsConfiguration::getMailAttachmentMaxBytes()`), lowered by the caller's cap; checked with the
   provider's stated size before the bytes are fetched (`AgentConnectionMailAttachment::isKnownToBeLargerThan()`) and

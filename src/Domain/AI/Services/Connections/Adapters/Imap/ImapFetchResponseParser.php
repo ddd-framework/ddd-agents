@@ -6,6 +6,8 @@ namespace DDD\Domain\AI\Services\Connections\Adapters\Imap;
 
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailAttachment;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailAttachments;
+use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMailAttachmentFileName;
+use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMimeHeaderParameters;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /**
@@ -211,8 +213,10 @@ class ImapFetchResponseParser
     }
 
     /**
-     * The file name of a single part: the disposition's `filename`, else the type's `name` parameter; MIME encoded
-     * words decoded. Empty for a part without one.
+     * The file name of a single part ({@see AgentConnectionMailAttachmentFileName::chooseDeclaredFileName()}): the
+     * disposition's `filename` (RFC 2231 sections and charsets decoded), else the type's `name` parameter (RFC 2047
+     * encoded words decoded); a generic one (`attachment`, `noname` …) only when no other is there. Empty for a part
+     * without one.
      *
      * @param array<int, mixed> $bodyPart
      */
@@ -226,14 +230,14 @@ class ImapFetchResponseParser
             default => 8,
         };
         $disposition = $bodyPart[$dispositionIndex] ?? null;
-        $fileName = is_array($disposition) && is_array($disposition[1] ?? null) ? static::readParameter($disposition[1], 'filename') : null;
-        $fileName ??= is_array($bodyPart[2] ?? null) ? static::readParameter($bodyPart[2], 'name') : null;
-        $fileName = trim((string)$fileName);
-        if ($fileName !== '' && function_exists('iconv_mime_decode')) {
-            $decodedFileName = iconv_mime_decode($fileName, ICONV_MIME_DECODE_CONTINUE_ON_ERROR, 'UTF-8');
-            $fileName = is_string($decodedFileName) ? trim($decodedFileName) : $fileName;
-        }
-        return mb_substr($fileName, 0, 255);
+        $dispositionParameters = is_array($disposition) && is_array($disposition[1] ?? null)
+            ? AgentConnectionMimeHeaderParameters::fromNameValueList($disposition[1])
+            : [];
+        $typeParameters = is_array($bodyPart[2] ?? null) ? AgentConnectionMimeHeaderParameters::fromNameValueList($bodyPart[2]) : [];
+        return AgentConnectionMailAttachmentFileName::chooseDeclaredFileName(
+            AgentConnectionMimeHeaderParameters::findDecodedParameter($dispositionParameters, 'filename'),
+            AgentConnectionMimeHeaderParameters::findDecodedParameter($typeParameters, 'name')
+        );
     }
 
     /** @param array<int, mixed> $parameters a flat list of name, value, name, value */
