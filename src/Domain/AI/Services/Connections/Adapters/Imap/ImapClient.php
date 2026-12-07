@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections\Adapters\Imap;
 
-use DDD\Domain\AI\Exceptions\Connections\AgentConnectionInternalFailureException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionResponseTooLargeException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
@@ -169,7 +169,7 @@ class ImapClient
      * no flag. An answer over `$maximumEncodedBytes` is refused while it arrives, never cut. Empty when the server
      * sends no literal (the part does not exist).
      *
-     * @throws AgentConnectionProviderException over the cap
+     * @throws AgentConnectionResponseTooLargeException over the cap
      */
     public function fetchBodyPart(int $uid, string $partNumber, int $maximumEncodedBytes): string
     {
@@ -233,7 +233,7 @@ class ImapClient
             $line = $this->readLine();
             $readBytes += strlen($line);
             if ($readBytes > $maximumResponseBytes) {
-                throw new AgentConnectionInternalFailureException('The IMAP answer is larger than ' . $maximumResponseBytes . ' bytes.');
+                throw new AgentConnectionResponseTooLargeException('The IMAP answer is larger than ' . $maximumResponseBytes . ' bytes.');
             }
             if (str_starts_with($line, $tag . ' ')) {
                 $status = strtoupper((string)(explode(' ', $line)[1] ?? ''));
@@ -242,7 +242,7 @@ class ImapClient
             // a literal {n}: read exactly n bytes, then continue
             if (preg_match('/\{(\d+)\}$/', $line, $matches)) {
                 if ((int)$matches[1] > $maximumResponseBytes - $readBytes) {
-                    throw new AgentConnectionInternalFailureException('An IMAP literal is larger than ' . $maximumResponseBytes . ' bytes.');
+                    throw new AgentConnectionResponseTooLargeException('An IMAP literal is larger than ' . $maximumResponseBytes . ' bytes.');
                 }
                 $readBytes += (int)$matches[1];
                 $lines[] = $line;

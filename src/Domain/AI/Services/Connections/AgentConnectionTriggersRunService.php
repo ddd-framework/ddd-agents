@@ -42,8 +42,7 @@ class AgentConnectionTriggersRunService
     public function pollMailTriggers(): array
     {
         $outcomes = [];
-        /** @var AgentConnectionsService $agentConnectionsService */
-        $agentConnectionsService = DDDService::instance()->getService(AgentConnectionsService::class);
+        $agentConnectionsService = $this->getAgentConnectionsService();
         foreach ($this->findActiveTriggers(AgentConnectionTrigger::EVENT_NEW_MAIL)->getElements() as $agentConnectionTrigger) {
             $agentConnection = $agentConnectionsService->findIgnoringRights((int)$agentConnectionTrigger->agentConnectionId);
             if (!$agentConnection instanceof AgentConnection || !$agentConnection->isUsable()
@@ -55,7 +54,8 @@ class AgentConnectionTriggersRunService
             try {
                 $outcomes[] = 'trigger ' . $agentConnectionTrigger->id . ': ' . $this->pollTrigger($agentConnection, $agentConnectionTrigger);
             } catch (Throwable $pollFailure) {
-                // one trigger never blocks the others
+                // one trigger never blocks the others; a revoked or expired grant sets its status, a provider failure
+                // counts toward the pause (a dead server or a changed password stops the polls)
                 $agentConnectionsService->recordProviderCallFailure($agentConnection, $pollFailure, 'trigger poll');
                 $outcomes[] = 'trigger ' . $agentConnectionTrigger->id . ': failed: ' . mb_substr($pollFailure->getMessage(), 0, 200);
             }

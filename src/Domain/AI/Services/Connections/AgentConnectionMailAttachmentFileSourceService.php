@@ -227,15 +227,22 @@ class AgentConnectionMailAttachmentFileSourceService extends Service implements 
     }
 
     /**
-     * Who sees an attachment where it lies: PERSONAL for a connection only its owner uses (no release to a space),
-     * INTERNAL for one shared with a space. Never unknown. A host with its own rule overrides this method at the same
-     * path.
+     * Who sees an attachment where it lies, decided by the MAIL capability: INTERNAL when the mailbox is shared with a
+     * space for MAIL (an active release whose MAIL ceiling is above OFF, or an agent's own mailbox), else PERSONAL — also
+     * for a connection shared only for its calendar or drive. Never unknown. A host with its own rule overrides this
+     * method at the same path.
      */
     protected function findAudienceOfConnection(AgentConnection $agentConnection): string
     {
-        return $this->getAgentConnectionsService()->getVisibility($agentConnection) === AgentConnectionsService::VISIBILITY_OWNER_ONLY
-            ? FileAudience::PERSONAL
-            : FileAudience::INTERNAL;
+        if ($agentConnection->isAgentOwned()) {
+            return FileAudience::INTERNAL;
+        }
+        foreach ($this->getAgentConnectionsService()->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            if ($agentConnectionRelease->getCeilingOfCapability(AgentConnectionPermission::CAPABILITY_MAIL) !== AgentConnectionPermission::LEVEL_OFF) {
+                return FileAudience::INTERNAL;
+            }
+        }
+        return FileAudience::PERSONAL;
     }
 
     /** The sender's name cut to a plain file name: no folders, no control characters, at most 255 characters */

@@ -6,6 +6,7 @@ namespace DDD\Tests\Agents\Domain\AI\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMailAttachmentReference;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
@@ -143,22 +144,47 @@ class AgentConnectionMailAttachmentFileSourceTest extends UnitTestCase
         $this->mailAttachmentSource->readFileContent('34-1a2507381b23a44f-1', 1_000_000);
     }
 
-    public function testAnUnknownAttachmentIsNotFound(): void
+    public function testAnUnknownMailAndAMissingPartGetTheSameNotFound(): void
     {
         self::assertSame(0, $this->mailAttachmentSource->findFilesFacts(['34-1a2507381b23a44f-9', '34-ffff-1'])->count());
-        $this->expectException(NotFoundException::class);
-        $this->mailAttachmentSource->readFileContent('34-1a2507381b23a44f-9', 1_000_000);
+        $notFoundTexts = [];
+        foreach (['34-1a2507381b23a44f-9' => 'a missing part', '34-ffff-1' => 'an unknown mail'] as $referenceId => $case) {
+            try {
+                $this->mailAttachmentSource->readFileContent($referenceId, 1_000_000);
+                self::fail($case . ' is not found');
+            } catch (NotFoundException $notFound) {
+                $notFoundTexts[] = str_replace($referenceId, '<id>', $notFound->getMessage());
+            }
+        }
+        self::assertSame($notFoundTexts[0], $notFoundTexts[1], 'the answer does not tell a missing part from an unknown mail');
+        self::assertSame(AgentConnectionAction::OUTCOME_DONE, $this->mailAttachmentSource->gateOperationsService->recordingActionsService->lastRecordedAction()?->outcome, 'no provider error');
     }
 
-    public function testAConnectionSharedWithASpaceGivesInternalFiles(): void
+    public function testAMailboxSharedWithASpaceForMailGivesInternalFiles(): void
     {
-        $agentConnectionRelease = AgentConnectionRelease::newInstance();
-        $agentConnectionRelease->id = 900;
-        $agentConnectionRelease->agentConnectionId = 34;
-        $agentConnectionRelease->agentSpaceId = 7;
-        $this->mailAttachmentSource->gateOperationsService->boardConnectionsService->releases->add($agentConnectionRelease);
+        $this->addRelease(901, AgentConnectionCapabilityCeilings::fromLevelsByCapability([AgentConnectionPermission::CAPABILITY_MAIL => AgentConnectionPermission::LEVEL_READ]));
         $fileFacts = $this->mailAttachmentSource->findFilesFacts(['34-1a2507381b23a44f-1'])->first();
         self::assertSame(FileAudience::INTERNAL, $fileFacts?->audience);
+    }
+
+    public function testAConnectionSharedOnlyForItsCalendarOrDriveKeepsPersonalFiles(): void
+    {
+        $this->addRelease(902, AgentConnectionCapabilityCeilings::fromLevelsByCapability([
+            AgentConnectionPermission::CAPABILITY_CALENDAR => AgentConnectionPermission::LEVEL_READ,
+            AgentConnectionPermission::CAPABILITY_FILES => AgentConnectionPermission::LEVEL_READ,
+        ]));
+        $fileFacts = $this->mailAttachmentSource->findFilesFacts(['34-1a2507381b23a44f-1'])->first();
+        self::assertSame(FileAudience::PERSONAL, $fileFacts?->audience, 'MAIL is OFF for every space: the mails stay the owner\'s');
+    }
+
+    protected function addRelease(int $releaseId, AgentConnectionCapabilityCeilings $capabilityCeilings): void
+    {
+        $agentConnectionRelease = AgentConnectionRelease::newInstance();
+        $agentConnectionRelease->id = $releaseId;
+        $agentConnectionRelease->agentConnectionId = 34;
+        $agentConnectionRelease->agentSpaceId = 7;
+        $agentConnectionRelease->capabilityCeilings = $capabilityCeilings;
+        $this->mailAttachmentSource->gateOperationsService->boardConnectionsService->releases->add($agentConnectionRelease);
     }
 
     public function testTheReferenceKeepsItsPartAndStaysShort(): void

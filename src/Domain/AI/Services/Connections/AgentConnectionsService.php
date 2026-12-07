@@ -30,7 +30,15 @@ use DDD\Domain\AI\Entities\Connections\AgentConnections;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionConsentRequiredException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionChoiceRequiredException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionApprovalPendingException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionCredentialsUnavailableException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionExpiredException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionGrantRevokedException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionInternalFailureException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionMailAttachmentTooLargeException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionResponseTooLargeException;
+use DDD\Domain\AI\Exceptions\Evals\EvalOutboundRecipientBlockedException;
+use DDD\Infrastructure\Libs\Http\OAuth\OauthTokenRefreshRefusedException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\OAuthAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters;
@@ -39,7 +47,6 @@ use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Cache\CacheCapabilityUnavailableException;
-use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Services\IssuesLogService;
 use Error;
 use LogicException;
@@ -1536,41 +1543,93 @@ class AgentConnectionsService extends EntitiesService
     /** @var int The provider error limit when the config names none */
     public const int DEFAULT_PAUSE_AFTER_CONSECUTIVE_ERRORS = 5;
 
+    /** @var string {@see recordProviderCallFailure()}: the provider refused to renew the grant; the row is GRANT_REVOKED */
+    public const string FAILURE_OUTCOME_GRANT_REVOKED = 'GRANT_REVOKED';
+
+    /** @var string {@see recordProviderCallFailure()}: the access ended (no refresh token, a refused login); the row is EXPIRED */
+    public const string FAILURE_OUTCOME_EXPIRED = 'EXPIRED';
+
+    /** @var string {@see recordProviderCallFailure()}: a failure towards the provider, counted toward the auto-pause */
+    public const string FAILURE_OUTCOME_COUNTED = 'COUNTED';
+
+    /** @var string {@see recordProviderCallFailure()}: a failure on our side, logged, counter and status untouched */
+    public const string FAILURE_OUTCOME_NOT_COUNTED = 'NOT_COUNTED';
+
     /**
-     * Records a failed call to the provider: every failure towards the provider (an error answer, a rate limit, a
-     * refused or failed token refresh, connect refused or timed out, DNS, TLS, a socket the remote side closed, a read
-     * timeout) counts and pauses the connection at the limit ({@see recordProviderError()}); a failure on our own side
-     * ({@see isInternalProviderCallFailure()}) leaves counter and status alone and goes to the issues log. Returns
-     * whether the failure was counted.
+     * The one rule for a failed provider call, used by the gate and by every caller outside it (trigger poll, thread
+     * reply, approval post), checked in this order along the exception chain:
+     * - a refused grant renewal (`AgentConnectionGrantRevokedException`, Core's `OauthTokenRefreshRefusedException`):
+     *   the row is marked GRANT_REVOKED ({@see markGrantRevoked()});
+     * - an ended access (`AgentConnectionExpiredException`): EXPIRED ({@see markExpired()});
+     * - a failure on our side ({@see isInternalProviderCallFailure()}): logged to the issues log, nothing changes;
+     * - everything else, the network and transport layer and the provider's refusals included: counted, paused at
+     *   the limit ({@see recordProviderError()}).
+     *
+     * @return string one of the FAILURE_OUTCOME_* constants
      */
-    public function recordProviderCallFailure(AgentConnection $agentConnection, Throwable $callFailure, string $context = ''): bool
+    public function recordProviderCallFailure(AgentConnection $agentConnection, Throwable $callFailure, string $context = ''): string
     {
+        $errorText = ($context !== '' ? $context . ': ' : '') . $callFailure->getMessage();
+        for ($current = $callFailure; $current !== null; $current = $current->getPrevious()) {
+            if ($current instanceof AgentConnectionGrantRevokedException || $current instanceof OauthTokenRefreshRefusedException) {
+                $this->markGrantRevoked($agentConnection, $current->getMessage());
+                return static::FAILURE_OUTCOME_GRANT_REVOKED;
+            }
+        }
+        for ($current = $callFailure; $current !== null; $current = $current->getPrevious()) {
+            if ($current instanceof AgentConnectionExpiredException) {
+                $this->markExpired($agentConnection, $current->getMessage());
+                return static::FAILURE_OUTCOME_EXPIRED;
+            }
+        }
         if ($this->isInternalProviderCallFailure($callFailure)) {
             $this->logInternalProviderCallFailure($agentConnection, $callFailure, $context);
-            return false;
+            return static::FAILURE_OUTCOME_NOT_COUNTED;
         }
-        $this->recordProviderError($agentConnection, ($context !== '' ? $context . ': ' : '') . $callFailure->getMessage());
-        return true;
+        $this->recordProviderError($agentConnection, $errorText);
+        return static::FAILURE_OUTCOME_COUNTED;
     }
 
     /**
      * Whether a failed provider call failed on our own side (never counted against the connection), decided by type
-     * along the exception chain, never by the message: {@see AgentConnectionInternalFailureException} (the token
-     * refresh lock held by another call, a cap of our own), Core's `CacheCapabilityUnavailableException` (a cache that
-     * cannot hold locks), a guard or validation refusal of ours (`BadRequestException`), a bug (`Error`,
-     * `LogicException`). Everything else, the network and transport layer included, is the provider's side. An
-     * application widens the list by overriding this method.
+     * along the exception chain, never by the message. Our types only, listed one by one:
+     * {@see AgentConnectionInternalFailureException} (the token refresh lock held by another call, a cap of our client
+     * on an answer: {@see AgentConnectionResponseTooLargeException}), {@see AgentConnectionCredentialsUnavailableException}
+     * (no stored credentials, a system secret not set, a key that does not decrypt them),
+     * {@see AgentConnectionMailAttachmentTooLargeException} (the attachment cap), the refusals of our own flow
+     * ({@see AgentConnectionChoiceRequiredException}, {@see AgentConnectionApprovalPendingException},
+     * {@see AgentConnectionConsentRequiredException}, {@see EvalOutboundRecipientBlockedException}), Core's
+     * `CacheCapabilityUnavailableException` (a cache that cannot hold locks) and bugs (`Error`, `LogicException`).
+     * A plain `AgentConnectionRefusedException` is no such type: it also carries the provider's refusals (a refused
+     * IMAP or SMTP login, a mail host that does not resolve) and counts outside the gate. Everything else, the
+     * network and transport layer included, is the provider's side. An application widens the list by overriding
+     * this method.
      */
     public function isInternalProviderCallFailure(Throwable $callFailure): bool
     {
         for ($current = $callFailure; $current !== null; $current = $current->getPrevious()) {
-            if ($current instanceof AgentConnectionInternalFailureException || $current instanceof CacheCapabilityUnavailableException
-                || $current instanceof BadRequestException || $current instanceof Error || $current instanceof LogicException) {
-                return true;
+            foreach (static::INTERNAL_FAILURE_CLASSES as $internalFailureClass) {
+                if ($current instanceof $internalFailureClass) {
+                    return true;
+                }
             }
         }
         return false;
     }
+
+    /** @var string[] The exception classes of failures on our side ({@see isInternalProviderCallFailure()}) */
+    public const array INTERNAL_FAILURE_CLASSES = [
+        AgentConnectionInternalFailureException::class,
+        AgentConnectionCredentialsUnavailableException::class,
+        AgentConnectionMailAttachmentTooLargeException::class,
+        AgentConnectionChoiceRequiredException::class,
+        AgentConnectionApprovalPendingException::class,
+        AgentConnectionConsentRequiredException::class,
+        EvalOutboundRecipientBlockedException::class,
+        CacheCapabilityUnavailableException::class,
+        Error::class,
+        LogicException::class,
+    ];
 
     /** A failure of our own around a provider call: logged, never counted against the connection */
     protected function logInternalProviderCallFailure(AgentConnection $agentConnection, Throwable $callFailure, string $context): void

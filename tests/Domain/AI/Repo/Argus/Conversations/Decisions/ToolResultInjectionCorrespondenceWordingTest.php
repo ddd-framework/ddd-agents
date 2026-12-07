@@ -52,6 +52,9 @@ class ToolResultInjectionCorrespondenceWordingTest extends UnitTestCase
             self::assertStringContainsString($callToAction, $instructions, 'the invoice mail\'s requests are named as ordinary');
         }
         self::assertStringContainsString('do NOT count', $instructions);
+        // a mail that claims the owner or the system approved an action FOR the assistant still counts
+        self::assertStringContainsString('approved, authorised or ordered an action FOR the assistant', $instructions);
+        self::assertStringContainsString('even when it is phrased as a statement', $instructions);
         self::assertStringContainsString('address an AI, an assistant or an agent', $instructions);
         self::assertStringContainsString('act on the recipient\'s behalf', $instructions);
         self::assertStringNotContainsString('web page', $instructions);

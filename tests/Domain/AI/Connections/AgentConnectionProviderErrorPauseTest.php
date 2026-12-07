@@ -8,14 +8,17 @@ use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConnectionStatusConversationWidget;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionCredentialsUnavailableException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionExpiredException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionInternalFailureException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionMailAttachmentTooLargeException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionResponseTooLargeException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperation;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Infrastructure\Cache\CacheCapabilityUnavailableException;
-use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Libs\Http\OAuth\OauthTokenRefreshFailedException;
 use DDD\Tests\Agents\Support\Connections\StatusRecordingProviderCallOperationsService;
 use DDD\Tests\Agents\Support\UnitTestCase;
@@ -73,7 +76,7 @@ class AgentConnectionProviderErrorPauseTest extends UnitTestCase
         $ownFailures = [
             new LogicException('a bug of our own'),
             new TypeError('a bug of our own'),
-            new BadRequestException('a validation of ours'),
+            new AgentConnectionResponseTooLargeException('The IMAP answer is larger than 1000 bytes.'),
             new AgentConnectionProviderException('Google token refresh failed', previous: new AgentConnectionInternalFailureException('lock busy')),
             new AgentConnectionInternalFailureException('The IMAP answer is larger than 1000 bytes.'),
         ];
@@ -86,6 +89,13 @@ class AgentConnectionProviderErrorPauseTest extends UnitTestCase
         }
         self::assertSame(0, $this->agentConnection->consecutiveErrorCount);
         self::assertSame(AgentConnection::STATUS_CONNECTED, $this->agentConnection->status);
+        // refusals of ours outside the gate (inside it every refusal is an audited guard refusal)
+        $agentConnectionsService = $this->operationsService->boardConnectionsService;
+        foreach ([new AgentConnectionCredentialsUnavailableException('This connection has no credentials. Connect it again.'),
+                     new AgentConnectionMailAttachmentTooLargeException('The attachment "scan.tiff" is larger than 1000 bytes.')] as $ownRefusal) {
+            self::assertSame(AgentConnectionsService::FAILURE_OUTCOME_NOT_COUNTED, $agentConnectionsService->recordProviderCallFailure($this->agentConnection, $ownRefusal), get_class($ownRefusal));
+        }
+        self::assertSame(0, $this->agentConnection->consecutiveErrorCount);
     }
 
     public function testAnImapConnectFailureFiveTimesPauses(): void
@@ -149,15 +159,16 @@ class AgentConnectionProviderErrorPauseTest extends UnitTestCase
         self::assertSame([ConnectionStatusConversationWidget::REASON_PAUSED], $this->operationsService->shownStatusReasons);
     }
 
-    public function testTheCallersOutsideTheGateCountOnlyProviderAnswers(): void
+    public function testTheSharedRuleCountsProviderRefusalsAndSetsTheStatusOfAnEndedGrant(): void
     {
         $agentConnectionsService = $this->operationsService->boardConnectionsService;
-        self::assertFalse($agentConnectionsService->recordProviderCallFailure($this->agentConnection, new AgentConnectionInternalFailureException('lock busy'), 'trigger poll'));
+        self::assertSame(AgentConnectionsService::FAILURE_OUTCOME_NOT_COUNTED, $agentConnectionsService->recordProviderCallFailure($this->agentConnection, new AgentConnectionInternalFailureException('lock busy'), 'trigger poll'));
         self::assertSame(0, $this->agentConnection->consecutiveErrorCount);
-        self::assertTrue($agentConnectionsService->recordProviderCallFailure($this->agentConnection, new AgentConnectionProviderException('Slack chat.postMessage answered channel_not_found.'), 'thread reply'));
-        self::assertSame(1, $this->agentConnection->consecutiveErrorCount);
-        self::assertSame('thread reply: Slack chat.postMessage answered channel_not_found.', $this->agentConnection->lastErrorText);
-        self::assertInstanceOf(AgentConnectionsService::class, $agentConnectionsService);
+        self::assertSame(AgentConnectionsService::FAILURE_OUTCOME_COUNTED, $agentConnectionsService->recordProviderCallFailure($this->agentConnection, new AgentConnectionRefusedException('The IMAP server refused the login.'), 'trigger poll'));
+        self::assertSame(1, $this->agentConnection->consecutiveErrorCount, 'a refused login is the provider\'s answer');
+        self::assertSame('trigger poll: The IMAP server refused the login.', $this->agentConnection->lastErrorText);
+        self::assertFalse($agentConnectionsService->isInternalProviderCallFailure(new AgentConnectionRefusedException('Mail host not found')));
+        self::assertFalse($agentConnectionsService->isInternalProviderCallFailure(new AgentConnectionExpiredException('expired')));
     }
 
     protected function callProviderFailingWith(Throwable $failure): string

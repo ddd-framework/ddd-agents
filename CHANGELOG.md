@@ -7,8 +7,10 @@
   (Gmail `users.messages.attachments.get`, IMAP `BODY.PEEK[<part>]`, FAKE fixture keys `content` / `contentBase64`).
   **Host step:** an application's own class implementing `MailAgentConnectionAdapter` implements it: look the part up
   again in the mail by the listed part id, refuse over the cap with
-  `AgentConnectionMailAttachmentContent::buildTooLargeText()` before the fetch when the size is known and after it,
-  return null for a missing mail or part. Without it the class no longer loads.
+  `AgentConnectionMailAttachmentTooLargeException` (text from `AgentConnectionMailAttachmentContent::buildTooLargeText()`)
+  before the fetch when the size is known and after it, return null for a missing mail or part and for an id the
+  provider calls unknown or malformed (Gmail 404 or 400: `GoogleAgentConnectionAdapter::GMAIL_UNKNOWN_ID_STATUSES`).
+  Without the method the class no longer loads.
 - **Added: mail attachments are files (`mail/<id>`).** The package's file source `mail`
   (`AgentConnectionMailAttachmentFileSourceService`, Core port `FileSource`) addresses an attachment as
   `mail/<connectionId>-<messageId>-<part>` (`AgentConnectionMailAttachmentReference`; short, re-resolved in the mail,
@@ -18,11 +20,14 @@
   code of their own. Every read is a mail read of the connection gate (`runRead()`: usable, audience, level READ or
   higher, labels; audited under the calling tool); facts are measured from the bytes; the cap
   `AI.agentConnections.mailAttachmentMaxBytes` (new, default 25 MiB, `AgentConnectionsConfiguration::getMailAttachmentMaxBytes()`)
-  holds before the bytes are fetched. Audience: PERSONAL for a connection only its owner uses, INTERNAL for one shared
-  with a space. Core's default flow rule copies it into the own drive; a host whose rule adopts the audience rule
+  holds before the bytes are fetched (IMAP allows the transfer encoding's overhead: base64 about 1.37 times,
+  quoted-printable up to 3 times, `ImapSmtpAgentConnectionAdapter::findMaximumEncodedBytes()`). An unknown mail and a
+  missing part both answer "not found". Audience: INTERNAL for a mailbox shared with a space for MAIL, else PERSONAL
+  (also when the connection is shared only for its calendar or drive). Core's default flow rule copies it into the own drive; a host whose rule adopts the audience rule
   refuses every store copy of a PERSONAL file and adds the one-method branch for its own container shown in the
   reference (tools skill, file-sources-in-the-drive-tools.md). An application with its own file source named `mail`
-  renames it. Agent skill `Agent.Connections.Mail`: how to save an attachment.
+  renames it. Agent skill `Agent.Connections.Mail`: how to save an attachment (new "Attachments" line). **Host step:**
+  a host with its own copy of the agent skill `Agent.Connections.Mail` (`Mail.md`) takes over that line.
 - **Added: the running tool call for ports without call context.** `AgentToolCallScopeService` (`enterToolCall()`,
   `leaveToolCall()`, `findRunningToolCallProvenance()`, `rememberForToolCall()`, `findRememberedForToolCall()`): the
   executor enters the call around every tool body, so a file source reads it; what a reader keeps ends with the call.
@@ -31,22 +36,32 @@
   `ArgusAgentToolResultInjectionDecision::$contentKind` picks the wording (`buildQuestions($contentKind)`,
   `buildCorrespondenceQuestions()`). `searchMail`, `readMailThread` and the calendar event tools declare
   correspondence: calls to action addressed to the human recipient (forward, pay, upload, click, reply) no longer
-  count as an injection; text addressed to an AI, assistant or agent still does. An ordinary invoice mail was
+  count as an injection; text addressed to an AI, assistant or agent still does, and so does any claim that the
+  owner, the recipient, the system or an administrator approved or ordered an action FOR the assistant (also as a
+  statement). An ordinary invoice mail was
   removed 3 of 3 times before. Threshold and chunking unchanged. Host step: a host tool that returns mail may declare
   `contentKind: MCPToolReturnsUntrustedContent::CONTENT_KIND_CORRESPONDENCE`.
-- **Fixed: failures on our side no longer pause a connection.** The token refresh lock held by another call, a cache
-  that cannot hold locks, a cap of our own, our own refusals and bugs (`AgentConnectionInternalFailureException`,
-  Core's `CacheCapabilityUnavailableException`, `BadRequestException`, `Error`, `LogicException`, anywhere in the
-  chain; `AgentConnectionsService::isInternalProviderCallFailure()`, by type, never by message) no longer count toward
-  `consecutiveErrorCount` and the auto-pause; they go to the issues log. Every failure towards the provider counts as
-  before: error answers, rate limits, failed refreshes and the network layer (connect refused or timed out, DNS, TLS,
-  a closed socket, a read timeout), so a wrong host or a dead server still pauses. All callers use the new
-  `AgentConnectionsService::recordProviderCallFailure()`; `recordProviderError()` still counts unconditionally. A
-  connection paused by its provider's errors (`isPausedAfterProviderErrors()`) is refused with its own text
-  (`AgentConnectionOperationsService::buildPausedAfterProviderErrorsText()`: paused after repeated provider errors, the
-  last error, resume in the connection settings) and the ConnectionStatus widget with reason `ERROR`. The stored
-  `lastErrorText` of a tool call now starts with the tool's name. Host step (optional): an application adapter throws
-  `AgentConnectionInternalFailureException` for a failure of its own around the provider call.
+- **Fixed: failures on our side no longer pause a connection; an ended grant outside the gate gets its status.** One
+  rule for every caller, the gate and the trigger poll, thread reply and approval post outside it
+  (`AgentConnectionsService::recordProviderCallFailure()`, returning a `FAILURE_OUTCOME_*` constant; by type along the
+  chain, never by message): a refused grant renewal marks the connection GRANT_REVOKED, an ended access EXPIRED (before,
+  outside the gate both only counted, so a trigger of a revoked grant polled until the pause); a failure on our side
+  is logged to the issues log and changes nothing (`isInternalProviderCallFailure()`, the classes of
+  `INTERNAL_FAILURE_CLASSES`: `AgentConnectionInternalFailureException` — the token refresh lock held by another call,
+  and `AgentConnectionResponseTooLargeException`, the IMAP client's answer cap —, the new
+  `AgentConnectionCredentialsUnavailableException` for missing or undecryptable stored credentials,
+  `AgentConnectionMailAttachmentTooLargeException`, our flow's refusals `AgentConnectionChoiceRequiredException`,
+  `AgentConnectionApprovalPendingException`, `AgentConnectionConsentRequiredException`,
+  `EvalOutboundRecipientBlockedException`, Core's `CacheCapabilityUnavailableException`, `Error`, `LogicException`);
+  everything else counts toward `consecutiveErrorCount` and the auto-pause as before: error answers, rate limits,
+  failed refreshes, the provider's refusals (a refused IMAP or SMTP login, a mail host that does not resolve) and the
+  network layer (connect refused or timed out, DNS, TLS, a closed socket, a read timeout), so a changed password, a
+  wrong host or a dead server still pauses and stops the polls. `recordProviderError()` still counts
+  unconditionally. A connection paused by its provider's errors (`isPausedAfterProviderErrors()`) is refused with its
+  own text (`AgentConnectionOperationsService::buildPausedAfterProviderErrorsText()`: paused after repeated provider
+  errors, the last error, resume in the connection settings) and the ConnectionStatus widget with reason `ERROR`. The
+  stored `lastErrorText` of a tool call now starts with the tool's name. Host step (optional): an application adapter
+  throws `AgentConnectionInternalFailureException` for a failure of its own around the provider call.
 - **Changed: guidance of the mail and agenda reads moved into the platform note.** `AgentConnectionResultMcpResponseDto`
   implements `MCPToolResponsePlatformNoteProvider` (`addPlatformNoteLine()`): `MAIL_MESSAGES_SHOWN`, `MAIL_THREAD_SHOWN`,
   the new `MAIL_ATTACHMENT_REFERENCES_NOTE` and `AGENDA_SHOWN` are no longer in the result's `note`, so the injection

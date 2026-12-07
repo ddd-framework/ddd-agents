@@ -348,7 +348,8 @@ An attachment of a connected mailbox is the file `mail/<connectionId>-<messageId
 tools print it per attachment (`fileReference`); `copyFiles` saves it into a drive folder, `readDocument(s)` reads it,
 `viewImages` shows a picture. Each read passes the gate as a mail read (level READ or higher, usable, audience,
 labels), the cap `mailAttachmentMaxBytes` (default 25 MiB) holds before the bytes are fetched, and the facts are
-measured from the bytes. Audience: PERSONAL for a connection only its owner uses, INTERNAL for one shared with a space.
+measured from the bytes. Audience: INTERNAL for a mailbox shared with a space for MAIL, else PERSONAL (also when the
+connection is shared only for its calendar or drive).
 Details, the call scope and the flow-rule override for hosts on the audience rule:
 [file sources in the drive tools](file-sources-in-the-drive-tools.md#mail-attachments-the-packages-own-source-mail-0270).
 
@@ -366,22 +367,36 @@ the injection screen reads; `note` keeps what happened.
 
 A connection pauses itself after `limits.pauseAfterConsecutiveErrors`
 (`AgentConnectionsService::PAUSE_AFTER_CONSECUTIVE_ERRORS_LIMIT`; default
-`AgentConnectionsService::DEFAULT_PAUSE_AFTER_CONSECUTIVE_ERRORS`, 5; `AgentConnectionsService::getPauseAfterConsecutiveErrors()`) failures in a row that its PROVIDER answered; a success
-resets the count. Every failure towards the provider counts; only failures on our own side stay out
-(`AgentConnectionsService::isInternalProviderCallFailure()`, decided by type along the exception chain, never by the
-message; an application widens the list by overriding it):
+`AgentConnectionsService::DEFAULT_PAUSE_AFTER_CONSECUTIVE_ERRORS`, 5; `AgentConnectionsService::getPauseAfterConsecutiveErrors()`)
+failures in a row towards its provider; a success resets the count.
 
-| Counts (and pauses at the limit) | Does not count (issues log, WARNING; counter, status and row untouched) |
+**One rule for every caller.** `AgentConnectionsService::recordProviderCallFailure($agentConnection, $failure,
+$context)` decides a failed provider call, the same for the gate's `callProvider()` and for every caller outside it
+(the trigger poll, the thread reply, the approval post). It returns one of the `FAILURE_OUTCOME_*` constants and
+checks, along the exception chain and by type only, never by message:
+
+1. a refused grant renewal (`AgentConnectionGrantRevokedException`, Core's `OauthTokenRefreshRefusedException`):
+   the row becomes GRANT_REVOKED (`AgentConnectionsService::FAILURE_OUTCOME_GRANT_REVOKED`);
+2. an ended access (`AgentConnectionExpiredException`): EXPIRED (`AgentConnectionsService::FAILURE_OUTCOME_EXPIRED`);
+3. a failure on our side (`AgentConnectionsService::isInternalProviderCallFailure()`, the classes of
+   `AgentConnectionsService::INTERNAL_FAILURE_CLASSES`): logged to the issues log at WARNING, counter, status and row
+   untouched (`AgentConnectionsService::FAILURE_OUTCOME_NOT_COUNTED`);
+4. everything else counts and pauses at the limit (`AgentConnectionsService::FAILURE_OUTCOME_COUNTED`).
+
+| Counts (and pauses at the limit) | Ours: never counted |
 |---|---|
-| an error answer: an IMAP NO or BAD, an SMTP error code, a Slack `ok: false`, a token endpoint's `error`, an HTTP 4xx/5xx, a rate limit (429) | `AgentConnectionInternalFailureException`: the Google token refresh lock held by another call, a cap of our own on an IMAP answer |
-| the network and transport layer: connect refused or timed out, DNS failure, TLS failure, a socket the remote side closed, a read timeout (an IMAP or SMTP connect that failed, Guzzle's `ConnectException`) | Core's `CacheCapabilityUnavailableException`: a cache that cannot hold locks |
-| a failed token refresh (Core's `OauthTokenRefreshFailedException`, with or without an answer) | our own refusals and validation (`BadRequestException`, e.g. missing or undecryptable stored credentials) and bugs (`Error`, `LogicException`) |
+| an error answer: an IMAP NO or BAD, an SMTP error code, a Slack `ok: false`, a token endpoint's `error`, an HTTP 4xx/5xx, a rate limit (429) | `AgentConnectionInternalFailureException`: the Google token refresh lock held by another call; `AgentConnectionResponseTooLargeException`, the IMAP client's cap on an answer |
+| the network and transport layer: connect refused or timed out, DNS failure, TLS failure, a socket the remote side closed, a read timeout (an IMAP or SMTP connect that failed, Guzzle's `ConnectException`) | `AgentConnectionCredentialsUnavailableException`: no stored credentials, a system secret not set in this stage, a key that does not decrypt them |
+| a failed token refresh (Core's `OauthTokenRefreshFailedException`, with or without an answer) | `AgentConnectionMailAttachmentTooLargeException`: the attachment cap |
+| the provider's refusals carried by a plain `AgentConnectionRefusedException` outside the gate: a refused IMAP or SMTP login, a mail host that does not resolve | the refusals of our own flow: `AgentConnectionChoiceRequiredException`, `AgentConnectionApprovalPendingException`, `AgentConnectionConsentRequiredException`, `EvalOutboundRecipientBlockedException` |
+| | Core's `CacheCapabilityUnavailableException` (a cache that cannot hold locks), bugs (`Error`, `LogicException`) |
 
-Every caller with a throwable uses `AgentConnectionsService::recordProviderCallFailure($agentConnection, $failure,
-$context)` (returns whether it counted): the gate's `callProvider()`, the approval post, the thread reply and the
-trigger poll. `recordProviderError()` still counts unconditionally, for a host that already decided. The tool's error
-text says which case it was ("answered with an error" or "failed on our side"). A host adapter throws
-`AgentConnectionInternalFailureException` for a failure of its own around the provider call.
+Inside the gate an `AgentConnectionRefusedException` stays what it was: an audited guard refusal, not counted. Outside
+the gate a changed password, a dead host or a revoked grant thus stops the trigger polls: the connection pauses or
+gets its status. `recordProviderError()` still counts unconditionally, for a host that already decided. The tool's
+error text says which case it was ("answered with an error" or "failed on our side"). A host adapter throws
+`AgentConnectionInternalFailureException` for a failure of its own around the provider call; an application widens
+the list by overriding `isInternalProviderCallFailure()`.
 
 **When a paused connection is used:** a connection paused by its provider's errors (PAUSED with the counter at the
 limit, `AgentConnectionsService::isPausedAfterProviderErrors()`; a pause or resume by a person resets the counter) is

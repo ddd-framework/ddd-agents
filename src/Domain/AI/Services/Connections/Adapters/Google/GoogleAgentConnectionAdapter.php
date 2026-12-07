@@ -122,6 +122,9 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
     /** @var int Depth limit of the MIME tree walk of a mail */
     public const int MAXIMUM_MIME_DEPTH = 8;
 
+    /** @var int[] Gmail's answers to an unknown or malformed mail id (404, 400): the attachment read answers "not found" */
+    public const array GMAIL_UNKNOWN_ID_STATUSES = [400, 404];
+
     /** @var int How long a token refresh may hold the per-connection lock */
     public const int REFRESH_LOCK_SECONDS = 20;
 

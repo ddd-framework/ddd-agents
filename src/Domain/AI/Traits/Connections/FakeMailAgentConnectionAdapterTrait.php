@@ -10,6 +10,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessage;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionMailAttachmentTooLargeException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Libs\RecordedRuns\RecordedRunClockAndIdSources;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeMailSearchQuery;
@@ -94,14 +95,14 @@ trait FakeMailAgentConnectionAdapterTrait
                     return null;
                 }
                 if ($mailAttachment->isKnownToBeLargerThan($maximumBytes)) {
-                    throw new AgentConnectionRefusedException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
+                    throw new AgentConnectionMailAttachmentTooLargeException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
                 }
                 $content = $this->readFixtureAttachmentBytes($listedAttachment);
                 if ($content === false) {
                     return null;
                 }
                 if (strlen($content) > $maximumBytes) {
-                    throw new AgentConnectionRefusedException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
+                    throw new AgentConnectionMailAttachmentTooLargeException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
                 }
                 return AgentConnectionMailAttachmentContent::fromAttachmentAndContent($mailAttachment, $messageId, $content, $mailMessage->labels, $mailMessage->subject);
             }

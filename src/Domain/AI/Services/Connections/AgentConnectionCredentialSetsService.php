@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionCredentials;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCredentialSets;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionCredentials;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionCredentialsUnavailableException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -80,23 +81,23 @@ class AgentConnectionCredentialSetsService extends EntitiesService
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
         if (!$agentConnectionCredentials instanceof AgentConnectionCredentials) {
-            throw new AgentConnectionRefusedException('This connection has no credentials. Connect it again.');
+            throw new AgentConnectionCredentialsUnavailableException('This connection has no credentials. Connect it again.');
         }
         if ($agentConnectionCredentials->credentialType === AgentConnectionCredentials::TYPE_ENVIRONMENT_REFERENCE) {
             $secretValue = AgentConnectionsConfiguration::readEnvironmentValue((string)$agentConnectionCredentials->environmentVariableName);
             if ($secretValue === null || $secretValue === '') {
-                throw new AgentConnectionRefusedException('The system secret of this connection (' . $agentConnectionCredentials->environmentVariableName . ') is not set in this stage.');
+                throw new AgentConnectionCredentialsUnavailableException('The system secret of this connection (' . $agentConnectionCredentials->environmentVariableName . ') is not set in this stage.');
             }
             return new AgentConnectionSecretPayload(['token' => $secretValue]);
         }
         $encryptionKey = $this->requireEncryptionKey();
         if ($agentConnectionCredentials->keyFingerprint !== static::fingerprintOfKey($encryptionKey)) {
-            throw new AgentConnectionRefusedException(static::FOREIGN_KEY);
+            throw new AgentConnectionCredentialsUnavailableException(static::FOREIGN_KEY);
         }
         $decryptedPayload = Encrypt::decrypt((string)$agentConnectionCredentials->encryptedPayload, $encryptionKey);
         $values = is_string($decryptedPayload) ? json_decode($decryptedPayload, true) : null;
         if (!is_array($values)) {
-            throw new AgentConnectionRefusedException(static::FOREIGN_KEY);
+            throw new AgentConnectionCredentialsUnavailableException(static::FOREIGN_KEY);
         }
         return new AgentConnectionSecretPayload($values);
     }
@@ -147,7 +148,7 @@ class AgentConnectionCredentialSetsService extends EntitiesService
         $variableName = AgentConnectionsConfiguration::current()->getCredentialsKeyEnvironmentVariable();
         $encryptionKey = AgentConnectionsConfiguration::readEnvironmentValue($variableName);
         if ($encryptionKey === null || strlen($encryptionKey) < 16) {
-            throw new AgentConnectionRefusedException(sprintf(static::MISSING_KEY, $variableName));
+            throw new AgentConnectionCredentialsUnavailableException(sprintf(static::MISSING_KEY, $variableName));
         }
         return $encryptionKey;
     }

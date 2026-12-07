@@ -14,7 +14,9 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionMailAttachmentTooLargeException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionResponseTooLargeException;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\MailAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMimeMessageBuilder;
@@ -85,6 +87,19 @@ class ImapSmtpAgentConnectionAdapter extends AgentConnectionAdapter implements M
     }
 
     /**
+     * The most bytes the encoded part may take for `$maximumBytes` decoded: base64 carries 3 bytes in 4 characters
+     * plus line breaks (about 1.37 times), quoted-printable up to 3 characters per byte (`=XX`) plus soft line breaks
+     */
+    public static function findMaximumEncodedBytes(string $transferEncoding, int $maximumBytes): int
+    {
+        return match ($transferEncoding) {
+            'base64' => intdiv($maximumBytes * 3, 2) + 4096,
+            'quoted-printable' => $maximumBytes * 3 + intdiv($maximumBytes, 25) + 4096,
+            default => $maximumBytes,
+        };
+    }
+
+    /**
      * One attachment of the message with the UID `$messageId` in INBOX: the part is looked up in its BODYSTRUCTURE
      * (its number, name and estimated size), its transfer encoding read from the part's MIME headers, then
      * `BODY.PEEK[<part>]` read with a cap on the encoded bytes and decoded (base64, quoted-printable, else as stored).
@@ -105,19 +120,15 @@ class ImapSmtpAgentConnectionAdapter extends AgentConnectionAdapter implements M
                 return null;
             }
             if ($mailAttachment->isKnownToBeLargerThan($maximumBytes)) {
-                throw new AgentConnectionRefusedException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
+                throw new AgentConnectionMailAttachmentTooLargeException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
             }
             $transferEncoding = mb_strtolower(trim($imapClient->fetchBodyPartMimeHeaders($uid, $attachmentId)['content-transfer-encoding'] ?? ''));
-            // base64 carries 3 bytes in 4 characters, plus line breaks
-            $maximumEncodedBytes = $transferEncoding === 'base64' || $transferEncoding === 'quoted-printable' ? intdiv($maximumBytes * 3, 2) + 4096 : $maximumBytes;
+            $maximumEncodedBytes = static::findMaximumEncodedBytes($transferEncoding, $maximumBytes);
             try {
                 $encodedContent = $imapClient->fetchBodyPart($uid, $attachmentId, $maximumEncodedBytes);
-            } catch (AgentConnectionProviderException $providerFailure) {
+            } catch (AgentConnectionResponseTooLargeException) {
                 // the client's cap on the answer: refused while it arrived, nothing cut
-                if (str_contains($providerFailure->getMessage(), 'is larger than')) {
-                    throw new AgentConnectionRefusedException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
-                }
-                throw $providerFailure;
+                throw new AgentConnectionMailAttachmentTooLargeException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
             }
             $content = match ($transferEncoding) {
                 'base64' => (string)base64_decode((string)preg_replace('/\s+/', '', $encodedContent)),
@@ -125,7 +136,7 @@ class ImapSmtpAgentConnectionAdapter extends AgentConnectionAdapter implements M
                 default => $encodedContent,
             };
             if (strlen($content) > $maximumBytes) {
-                throw new AgentConnectionRefusedException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
+                throw new AgentConnectionMailAttachmentTooLargeException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
             }
             $subject = static::decodeHeader($imapClient->fetchHeaders($uid)['subject'] ?? '');
             return AgentConnectionMailAttachmentContent::fromAttachmentAndContent($mailAttachment, $messageId, $content, [], $subject);

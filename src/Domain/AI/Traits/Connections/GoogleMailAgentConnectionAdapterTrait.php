@@ -10,9 +10,11 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessage;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionMailAttachmentTooLargeException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionHtmlTextExtractor;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMimeMessageBuilder;
+use Google\Service\Exception as GoogleServiceException;
 use Google\Service\Gmail as GoogleGmail;
 
 /**
@@ -63,7 +65,15 @@ trait GoogleMailAgentConnectionAdapterTrait
             throw new AgentConnectionRefusedException('A Gmail attachment is named by the mail\'s id and the part id its listing gives.');
         }
         $gmail = new GoogleGmail($this->getAuthorizedClient());
-        $gmailMessage = $gmail->users_messages->get('me', $messageId, ['format' => 'full']);
+        try {
+            $gmailMessage = $gmail->users_messages->get('me', $messageId, ['format' => 'full']);
+        } catch (GoogleServiceException $googleServiceException) {
+            // an unknown or malformed id (a stale or injected reference) is "not found", never an error of the mailbox
+            if (in_array($googleServiceException->getCode(), static::GMAIL_UNKNOWN_ID_STATUSES, true)) {
+                return null;
+            }
+            throw $googleServiceException;
+        }
         $messagePart = static::findMessagePartById($gmailMessage->getPayload(), $attachmentId);
         if ($messagePart === null || trim((string)$messagePart->getFilename()) === '') {
             return null;
@@ -75,15 +85,22 @@ trait GoogleMailAgentConnectionAdapterTrait
             $messagePart->getBody()?->getSize() !== null ? (int)$messagePart->getBody()->getSize() : null
         );
         if ($mailAttachment->isKnownToBeLargerThan($maximumBytes)) {
-            throw new AgentConnectionRefusedException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
+            throw new AgentConnectionMailAttachmentTooLargeException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
         }
         $gmailAttachmentId = (string)$messagePart->getBody()?->getAttachmentId();
-        $encodedData = $gmailAttachmentId !== ''
-            ? (string)$gmail->users_messages_attachments->get('me', $messageId, $gmailAttachmentId)->getData()
-            : (string)$messagePart->getBody()?->getData();
+        try {
+            $encodedData = $gmailAttachmentId !== ''
+                ? (string)$gmail->users_messages_attachments->get('me', $messageId, $gmailAttachmentId)->getData()
+                : (string)$messagePart->getBody()?->getData();
+        } catch (GoogleServiceException $googleServiceException) {
+            if (in_array($googleServiceException->getCode(), static::GMAIL_UNKNOWN_ID_STATUSES, true)) {
+                return null;   // deleted between the two reads
+            }
+            throw $googleServiceException;
+        }
         $content = static::base64UrlDecode($encodedData);
         if (strlen($content) > $maximumBytes) {
-            throw new AgentConnectionRefusedException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
+            throw new AgentConnectionMailAttachmentTooLargeException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
         }
         $subject = '';
         foreach ($gmailMessage->getPayload()?->getHeaders() ?? [] as $header) {

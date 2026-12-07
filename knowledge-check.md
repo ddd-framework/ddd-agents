@@ -23,7 +23,7 @@ implements `readMailAttachment()`.
   references/tool-attributes.md (`contentKind`)
 - **Changed: guidance of the mail and agenda reads moved into the platform note.** — references/injection-defence.md,
   references/agent-connections.md
-- **Fixed: failures on our side no longer pause a connection.** — tools references/agent-connections.md ("Provider errors and
+- **Fixed: failures on our side no longer pause a connection; an ended grant outside the gate gets its status.** — tools references/agent-connections.md ("Provider errors and
   the auto-pause": the counting table, the callers, the refusal of an auto-paused connection, no push or mail notice;
   the grant section points to it)
 
@@ -50,11 +50,17 @@ implements `readMailAttachment()`.
   `MCPToolReturnsUntrustedContent::findContentKindOfToolName()`
 - `ArgusAgentToolResultInjectionDecision::$contentKind`, `ArgusAgentToolResultInjectionDecision::buildCorrespondenceQuestions()`
 
-- `AgentConnectionInternalFailureException`; `AgentConnectionsService::recordProviderCallFailure()`,
-  `AgentConnectionsService::isInternalProviderCallFailure()`, `AgentConnectionsService::isPausedAfterProviderErrors()`,
+- `AgentConnectionInternalFailureException`, `AgentConnectionResponseTooLargeException`,
+  `AgentConnectionCredentialsUnavailableException`, `AgentConnectionMailAttachmentTooLargeException`;
+  `AgentConnectionsService::recordProviderCallFailure()`, `AgentConnectionsService::isInternalProviderCallFailure()`,
+  `AgentConnectionsService::INTERNAL_FAILURE_CLASSES`, `AgentConnectionsService::FAILURE_OUTCOME_GRANT_REVOKED`,
+  `AgentConnectionsService::FAILURE_OUTCOME_EXPIRED`, `AgentConnectionsService::FAILURE_OUTCOME_COUNTED`,
+  `AgentConnectionsService::FAILURE_OUTCOME_NOT_COUNTED`, `AgentConnectionsService::isPausedAfterProviderErrors()`,
   `AgentConnectionsService::getPauseAfterConsecutiveErrors()`, `AgentConnectionsService::PAUSE_AFTER_CONSECUTIVE_ERRORS_LIMIT`,
   `AgentConnectionsService::DEFAULT_PAUSE_AFTER_CONSECUTIVE_ERRORS`; `AgentConnectionOperationsService::buildPausedAfterProviderErrorsText()`
   — agent-connections.md ("Provider errors and the auto-pause")
+- `GoogleAgentConnectionAdapter::GMAIL_UNKNOWN_ID_STATUSES`, `ImapSmtpAgentConnectionAdapter::findMaximumEncodedBytes()`
+  — file-sources-in-the-drive-tools.md ("Not found", the IMAP read)
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 

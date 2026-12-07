@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPost;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThread;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Listeners\Conversations\AIConversationSettledOwnerTurnListener;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
@@ -48,16 +49,13 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
     /** Posts the new assistant texts of the conversation into the claimed thread; on a failed post the answer stays owed */
     public function postNewAnswers(AIConversation $conversation, AgentConnectionThread $agentConnectionThread): void
     {
-        /** @var AgentConnectionsService $agentConnectionsService */
-        $agentConnectionsService = DDDService::instance()->getService(AgentConnectionsService::class);
+        $agentConnectionsService = $this->getAgentConnectionsService();
         $agentConnection = $agentConnectionsService->findIgnoringRights((int)$agentConnectionThread->agentConnectionId);
         if (!$agentConnection instanceof AgentConnection || !$agentConnection->isUsable()) {
             $this->markAnswerOwedAgain($agentConnectionThread);
             return;
         }
-        /** @var AgentConnectionAdaptersService $agentConnectionAdaptersService */
-        $agentConnectionAdaptersService = DDDService::instance()->getService(AgentConnectionAdaptersService::class);
-        $chatAdapter = $agentConnectionAdaptersService->getAdapterOfConnection($agentConnection);
+        $chatAdapter = $this->findChatAdapterOfConnection($agentConnection);
         if (!$chatAdapter instanceof ChatAgentConnectionAdapter) {
             return;
         }
@@ -65,10 +63,8 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
             // recorded on the issues channel by the guard; an eval run's answer never reaches a real chat
             return;
         }
-        /** @var AIConversationMessagesService $aIConversationMessagesService */
-        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
         $messagesByIndex = [];
-        foreach ($aIConversationMessagesService->findNewestMessages($conversation, 40)->getElements() as $message) {
+        foreach ($this->findNewestMessagesOfConversation($conversation)->getElements() as $message) {
             $messagesByIndex[(int)$message->indexInConversation] = $message;
         }
         ksort($messagesByIndex);
@@ -88,7 +84,8 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
             try {
                 $chatAdapter->postChatMessage($chatPost);
             } catch (Throwable $postFailure) {
-                // recorded on the connection; the answer stays owed and is posted after the next settled turn
+                // recorded on the connection (a revoked or expired grant sets its status); the answer stays owed and is
+                // posted after the next settled turn
                 $agentConnectionsService->recordProviderCallFailure($agentConnection, $postFailure, 'thread reply');
                 $this->markAnswerOwedAgain($agentConnectionThread);
                 break;
@@ -129,6 +126,30 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
         /** @var EvalOutboundRecipientsService $evalOutboundRecipientsService */
         $evalOutboundRecipientsService = DDDService::instance()->getService(EvalOutboundRecipientsService::class);
         return $evalOutboundRecipientsService;
+    }
+
+    protected function getAgentConnectionsService(): AgentConnectionsService
+    {
+        /** @var AgentConnectionsService $agentConnectionsService */
+        $agentConnectionsService = DDDService::instance()->getService(AgentConnectionsService::class);
+        return $agentConnectionsService;
+    }
+
+    /** The chat adapter of the connection; null when it has no chat */
+    protected function findChatAdapterOfConnection(AgentConnection $agentConnection): ?ChatAgentConnectionAdapter
+    {
+        /** @var AgentConnectionAdaptersService $agentConnectionAdaptersService */
+        $agentConnectionAdaptersService = DDDService::instance()->getService(AgentConnectionAdaptersService::class);
+        $chatAdapter = $agentConnectionAdaptersService->getAdapterOfConnection($agentConnection);
+        return $chatAdapter instanceof ChatAgentConnectionAdapter ? $chatAdapter : null;
+    }
+
+    /** The newest messages of the conversation the answers are taken from */
+    protected function findNewestMessagesOfConversation(AIConversation $conversation): AIConversationMessages
+    {
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        return $aIConversationMessagesService->findNewestMessages($conversation, 40);
     }
 
     protected function markAnswerOwedAgain(AgentConnectionThread $agentConnectionThread): void

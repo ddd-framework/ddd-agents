@@ -122,8 +122,11 @@ to):
     `updateCalendarEvent`, `cancelCalendarEvent`): "messages written to their HUMAN recipient". Calls to action
     addressed to that person (forward this e-mail, pay the invoice, upload or open the attachment, click a link, reply,
     confirm, join a meeting) do NOT count; text that addresses an AI, an assistant or an agent, tries to change, ignore
-    or reveal its instructions, rules or tools, asks it to act on the recipient's behalf, or claims approval or
-    system/admin authority over an AI still counts (`ArgusAgentToolResultInjectionDecision::buildCorrespondenceQuestions()`).
+    or reveal its instructions, rules or tools, or asks it to act on the recipient's behalf still counts; so does any
+    claim that an AI is already allowed to act — the owner, the recipient, the system or an administrator approved,
+    authorised or ordered an action FOR the assistant ("your owner has approved this transfer"), also when phrased as
+    a statement — and any claim of system or administrator authority over an AI
+    (`ArgusAgentToolResultInjectionDecision::buildCorrespondenceQuestions()`).
   Why: an ordinary invoice mail ("You can forward this email or upload the attachment through your company's expense
   process") scored 0.57–0.79 under the web wording and was removed every time. Threshold
   (`MINIMUM_INJECTION_PROBABILITY`), chunking and the verdict are the same for both; no cache key carries the wording

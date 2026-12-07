@@ -62,8 +62,13 @@ take the reference with no code of their own.
   (`GoogleMailAgentConnectionAdapterTrait::readMailAttachment()`: `users.messages.attachments.get`;
   `ImapSmtpAgentConnectionAdapter::readMailAttachment()`: the part's MIME headers by
   `ImapClient::fetchBodyPartMimeHeaders()`, then `BODY.PEEK[<part>]` by `ImapClient::fetchBodyPart()` under the encoded
-  cap, decoded from its transfer encoding; `FakeMailAgentConnectionAdapterTrait::readMailAttachment()`: fixture keys
+  cap (`ImapSmtpAgentConnectionAdapter::findMaximumEncodedBytes()`: base64 about 1.37 times, quoted-printable up to 3
+  times), decoded from its transfer encoding; `FakeMailAgentConnectionAdapterTrait::readMailAttachment()`: fixture keys
   `content` / `contentBase64`).
+- **Not found:** an unknown mail, a mail id Gmail calls unknown or malformed (404, 400:
+  `GoogleAgentConnectionAdapter::GMAIL_UNKNOWN_ID_STATUSES`), an unknown IMAP UID and a missing part all answer null,
+  and the source answers the same "not found" for each: a stale or injected reference never counts against the
+  owner's mailbox and does not tell which part was missing.
 - **Call context:** a `FileSource` gets no call provenance, so the source reads the running agent tool call from
   `AgentToolCallScopeService` (`findRunningToolCallProvenance()`, entered by the executor around every tool body).
   Outside a tool call (the admin file route, a console command) no mail attachment exists.
@@ -75,10 +80,12 @@ take the reference with no code of their own.
 - **Cap:** `AI.agentConnections.mailAttachmentMaxBytes` (default `AgentConnectionsConfiguration::DEFAULT_MAIL_ATTACHMENT_MAX_BYTES`,
   25 MiB, `AgentConnectionsConfiguration::getMailAttachmentMaxBytes()`), lowered by the caller's cap; checked with the
   provider's stated size before the bytes are fetched (`AgentConnectionMailAttachment::isKnownToBeLargerThan()`) and
-  with the bytes after; never cut.
-- **Audience:** a connection only its owner uses (no release to a space) gives PERSONAL files, a space-shared one
-  INTERNAL (`findAudienceOfConnection()`, a same-path override point): a copy never reaches more people than can
-  read the mail.
+  with the bytes after; never cut. Over the cap every adapter throws `AgentConnectionMailAttachmentTooLargeException`
+  (decided by type; the IMAP client's own answer cap is `AgentConnectionResponseTooLargeException`).
+- **Audience:** decided by the MAIL capability: INTERNAL when the mailbox is shared with a space for MAIL (an active
+  release whose MAIL ceiling is above OFF) or is an agent's own mailbox, else PERSONAL — also for a connection shared
+  only for its calendar or drive (`findAudienceOfConnection()`, a same-path override point): a copy never reaches
+  more people than can read the mail.
 - **Copy under the flow rule:** Core's default rule (since 3.55.0) allows every copy, so "save the invoice to my
   drive" works as is. A host whose `FileFlowPolicyService` adopts the audience rule
   (`decideFileFlowWithinItsAudience()`) refuses every store copy of a PERSONAL file, the own drive included. To let an
