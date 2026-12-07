@@ -638,6 +638,7 @@ builders, wire types, values and OAuth helpers without any package by `@mgamadeu
 | `AgentConnectionDriveReleaseRole` | type | The roles a release to the agent may grant (`AgentConnectionDriveReleasesService::RELEASE_ROLES`). |
 | `AgentConnectionDriveRoot` | type | One root of a drive connection (`AgentConnectionDriveRoot`): a folder, shared drive or file the agent may use. |
 | `AgentConnectionDriveRootKind` | type | What a root is at the provider (`AgentConnectionDriveRoot::KIND_*`), or a rule; `UNKNOWN` for a row stored before the kind was kept. |
+| `AgentConnectionDriveRootSection` | type | The part of the drive a root lies in (`AgentConnectionDriveRoot::SECTION_*`: MY_DRIVE, SHARED_DRIVE, SHARED_WITH_ME), the root's `section`; with `path` and `lastCheckedAt` since 0.25.0. |
 | `AgentConnectionDriveRootRuleKind` | type | A root that is a rule, not one item (no `itemId`): `ALL_SHARED_DRIVES` = every shared drive the account sees, new ones automatically; `WHOLE_ACCOUNT` = the account's own drive and every shared drive, only while the connection is visible to its owner alone; `MY_DRIVE` = the account's whole own drive, new folders automatically, only while the connection is visible to its owner alone unless the application allows it for a share. |
 | `AgentConnectionDriveRootRuleResolution` | type | What an active rule root stands for now (`AgentConnectionDriveRootRuleResolution`). |
 | `AgentConnectionDriveRootRelease` | type | One release of a root to one agent space (`AgentConnectionDriveRootRelease`); `revokedAt` empty = active. |
@@ -645,12 +646,16 @@ builders, wire types, values and OAuth helpers without any package by `@mgamadeu
 | `AgentConnectionDriveRootStatus` | type | `AgentConnectionDriveRoot::STATUS_*`. |
 | `AgentConnectionDriveRootWay` | type | How a root came to a drive connection (`AgentConnectionDriveRoot::WAY_*`). |
 | `AgentConnectionLevel` | type | A level of one capability (`AgentConnectionPermission::LEVEL_*`), lowest first. |
+| `AgentConnectionCapabilityLevelEntry` | type | One entry of the summary's `capabilityLevels` (since 0.25.0): capability, the level usable here and its `ceiling`. |
+| `AgentConnectionCapabilityCeiling` | type | One ceiling of a release; `isMainInAgentSpace` marks the space's main connection of the capability (since 0.25.0). |
+| `AgentConnectionMainMark` | type | One agent space and capability in which a connection is the main one (the summary's `mainInAgentSpaces`, since 0.25.0). |
 | `AgentConnectionLevelRequest` | type | A capability and level as the wire carries them (`AgentConnectionLevelRequest`): plain strings. |
 | `AgentConnectionOAuthStartResponse` | type | The answer of the OAuth start: the connection id, the consent URL the browser opens and the redirect URI to register at the provider. |
 | `AgentConnectionPermission` | type | The level of one capability of a connection. |
 | `AgentConnectionRelease` | type | A release of a connection to a target (an agent space). |
 | `AgentConnectionScopeBoundary` | type | One boundary line of a connection or release (`AgentConnectionScopeBoundary`). |
 | `AgentConnectionsResponse` | type | `GET /connections`. |
+| `AgentConnectionStatus` | type | The state of a connection (`AgentConnection::STATUS_*`); `GRANT_REVOKED` (since 0.25.0): the provider refused to renew the grant, the owner connects again like for `EXPIRED`. |
 | `AgentConnectionSummary` | type | One connection as the screens see it (`AgentConnectionSummaryDto`); `lowerLevelNote` says why a level is lower in the asking context than set, null when none is. |
 | `AgentConnectionVisibility` | type | Who sees a connection (`AgentConnectionsService::VISIBILITY_*`). |
 | `AGENT_CONNECTION_CAPABILITIES` | constant | The capabilities of a connection: MAIL, CALENDAR, CONTACTS, FILES, CHAT, MESSAGING. |
@@ -661,14 +666,18 @@ builders, wire types, values and OAuth helpers without any package by `@mgamadeu
 | `AGENT_CONNECTION_LEVEL_HELP_CONTEXT` | constant | Translation context of the level explanations; they name the agent as `%agentName%`. |
 | `AGENT_CONNECTION_LEVEL_LABEL` | constant | What the agent may do with one capability, as a short name (English key, translated with its context). |
 | `AGENT_CONNECTION_LEVELS` | constant | The levels by power, exactly `AgentConnectionPermission::LEVELS` (each one includes everything below it). |
-| `AGENT_CONNECTION_STATUS` | constant | The status of a connection (`AgentConnection::STATUS_*`); an unknown value shows as a neutral badge. |
+| `AGENT_CONNECTION_STATUS` | constant | The status of a connection (`AgentConnection::STATUS_*`; GRANT_REVOKED "Access revoked" since 0.25.0); an unknown value shows as a neutral badge. |
 | `AGENT_CONNECTION_STATUS_GROUP_LABEL` | constant | The label of each status group (Connected, Needs you, Paused, Disconnected). |
 | `AGENT_CONNECTION_STATUS_GROUPS` | constant | The status groups of the connections list: connected, attention, paused, disconnected. |
+| `AGENT_CONNECTION_RECONNECT_STATUSES` | constant | The states whose owner must connect again: EXPIRED and GRANT_REVOKED (`AgentConnection::RECONNECT_NEEDED_STATUSES`). |
 | `AgentConnectionsFilter` | type | The filter of the connections list: scope, status group and search text. |
 | `AgentConnectionsScope` | type | Which connections a panel lists: all the account sees, or only the ones it may change. |
 | `AgentConnectionStatusGroup` | type | The quick filters of the list: connected, needs the viewer, paused, disconnected. |
 | `AgentConnectionsViewer` | type | Who looks at the connections: the signed-in account and whether it holds the system right. |
 | `agentConnectionLevelRank` | function | The position of a level in the order by power; -1 for an unknown one. |
+| `agentConnectionLevelsWithCeilingsOf` | function | The levels of a connection with their caps: from `capabilityLevels`, else from the `levels` text of an older server (each capped at its own level). |
+| `AgentConnectionLevelWithCeiling` | type | One capability with the level usable here and its cap, as `agentConnectionLevelsWithCeilingsOf` answers it. |
+| `agentConnectionMainCapabilitiesIn` | function | The capabilities for which a connection is the main one in an agent space (`mainInAgentSpaces`). |
 | `agentConnectionLevelToneClass` | function | The level's text colour on a chip: read plain, "with approval" in the warning tone, "on its own" in the brand tone. |
 | `agentConnectionNameOf` | function | The connection's shown name: its own, else the provider's. |
 | `agentConnectionPortOf` | function | A port of a mail server from a form field: 1 to 5 digits, else `undefined`. |
@@ -686,6 +695,7 @@ builders, wire types, values and OAuth helpers without any package by `@mgamadeu
 | `isAgentConnectionLevel` | function | Whether a string is a connection level. |
 | `isAgentConnectionStatusGroup` | function | Whether a string is a status group. |
 | `isAgentConnectionVisibility` | function | Whether a value is a connection visibility (OWNER_ONLY or AGENT_SPACE). |
+| `needsAgentConnectionReconnect` | function | Whether the owner must connect the connection again before the agent can use it (EXPIRED, GRANT_REVOKED): the screens offer the reconnect. |
 | `parseAgentConnectionLevels` | function | The levels of a connection from the summary's `levels` text (`"MAIL=DRAFT (draft); CALENDAR=READ (read, free/busy)"`); a part with a capability or level this web does not know is left out. |
 | `AGENT_CONNECT_RETURN_PARAMETERS` | constant | What the callback appends to the return route; removed once read. |
 | `AGENT_CONNECTION_DRIVE_LINK_PARAMETERS` | constant | The search parameters of the deep link into the drive roots of one connection. |
@@ -718,6 +728,7 @@ builders, wire types, values and OAuth helpers without any package by `@mgamadeu
 | `AGENT_CONNECTION_DRIVE_ROLE_LABEL` | constant | The provider's role as people know it from its share dialog. |
 | `AGENT_CONNECTION_DRIVE_ROOT_GROUP_LABEL` | constant | The heading of each group of roots. |
 | `AGENT_CONNECTION_DRIVE_ROOT_KIND_LABEL` | constant | What a root is at the provider (`AgentConnectionDriveRoot::KIND_*`); a root of unknown kind has no label. |
+| `AGENT_CONNECTION_DRIVE_ROOT_SECTION_LABEL` | constant | The name of a root's `section` (My Drive, Shared drive, Shared with me); the drawer shows it when the provider named no path. |
 | `AGENT_CONNECTION_DRIVE_ROOT_STATUS` | constant | The status of a root (`AgentConnectionDriveRoot::STATUS_*`). |
 | `AGENT_CONNECTION_DRIVE_ROOT_WAY_LABEL` | constant | How a root came (`AgentConnectionDriveRoot::WAY_*`), as a short phrase; `%agentName%` = the agent's name. |
 | `AGENT_CONNECTION_DRIVE_SEARCH_MAX_LENGTH` | constant | The longest search text the drive item search sends (200). |

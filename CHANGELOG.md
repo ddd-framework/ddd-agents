@@ -1,5 +1,67 @@
 # Changelog
 
+## Unreleased
+
+Wire changes (additive): a new connection status value `GRANT_REVOKED`; new fields `capabilityLevels` and
+`mainInAgentSpaces` on the connection summary, `path`, `section`, `lastCheckedAt` on a drive root,
+`mainFilesAgentSpaceIds` on the drive answer, `isMainInAgentSpace` on a release ceiling; a new route
+`POST connections/{connectionId}/main`. No schema change.
+
+- **Added: a refused grant is its own state, `GRANT_REVOKED`.** When the provider refuses to renew a connection's grant
+  (Google `invalid_grant` / `unauthorized_client`, `GoogleAgentConnectionAdapter::REFUSED_REFRESH_ERRORS`; Slack
+  `token_revoked`, `invalid_auth`, …; Core's `OauthTokenRefreshRefusedException`), the connection becomes
+  `AgentConnection::STATUS_GRANT_REVOKED` instead of `EXPIRED` (`AgentConnectionsService::markGrantRevoked()`, a
+  conditional update from CONNECTED, PAUSED or EXPIRED; a disconnected connection stays `REVOKED`). The adapter throws
+  `AgentConnectionGrantRevokedException`, a subclass of `AgentConnectionExpiredException` (existing catches keep
+  working); tools are refused with `AgentConnectionOperationsService::buildGrantRevokedText()` ("… was revoked at the
+  provider …: its owner must connect it again …"). `EXPIRED` now means a grant without a refresh token only. A
+  transient failure (network, 5xx, Core's `OauthTokenRefreshFailedException`) keeps the current behaviour: the error
+  count, the status stays. The Google adapter re-reads the stored secrets before it gives up, so a refresh token
+  another process rotated meanwhile is used (no false revoke). `AgentConnection::RECONNECT_NEEDED_STATUSES` and
+  `needsReconnect()` name both states; the lists show the connection like an expired one, the screens offer the
+  reconnect (card callout, status "Access revoked", group "Needs you"; `./admin`: `needsAgentConnectionReconnect()`,
+  `AGENT_CONNECTION_RECONNECT_STATUSES`, the type `AgentConnectionStatus`). Rows stored as `EXPIRED` (also a refused
+  refresh before) read as before.
+  **Host step:** code that compares the status with `EXPIRED` to offer a reconnect also takes `GRANT_REVOKED`
+  (`needsReconnect()`); a web `Record` or exhaustive `switch` over `AgentConnectionStatus` names it; a module that maps
+  the status (a drive store's "unavailable" reason) maps the new value.
+- **Added: the main connection of a capability in an agent space.** `POST connections/{connectionId}/main`
+  (`agentSpaceId`, `capability`, `isMain`; `AdminAgentConnectionsTrait::setAgentConnectionMainInAgentSpace()`,
+  `AgentConnectionsService::setMainConnectionOfAgentSpace()`) makes a shared connection the one the agent uses in that
+  space when no connection is named, or clears that. Who may: as for sharing the connection with that space (the
+  manager of the connection, then `findShareableAgentSpaceIdsOfAccount()` and `mayShareToAgentSpace()`); the
+  connection must be shared with the space for the capability (400 otherwise). One per space and capability: setting
+  it clears the former one. Stored as a flag on the release's ceiling (`AgentConnectionCapabilityCeiling::$isMainInAgentSpace`,
+  JSON; no table, no schema change; a stored ceiling without it reads false), kept when the share is written again
+  (`AgentConnectionCapabilityCeilings::withMainCapabilitiesOf()`), left out of `normalized()` and of the read cache's
+  fingerprint. Resolution without a named connection (`resolveConnectionForCapability()`, new optional last parameter
+  `$agentSpaceId`, passed by the tools): the only connection offering the capability, then the space's main one
+  (`findMainConnectionOfAgentSpace()`), then the older `isDefaultForItsCapabilities`. The summary carries
+  `mainInAgentSpaces` (`AgentConnectionMainMarks`, `findMainMarksOfConnection()`), the drive answer
+  `mainFilesAgentSpaceIds`; the levels drawer shows a "Main connection for … here" switch per capability when the
+  connection is shared with the screen's space (`useSetAgentConnectionMainMutation`, optional on a host's own api
+  object: without it no switch).
+- **Added: the levels as data.** The summary carries `capabilityLevels` (`AgentConnectionCapabilityLevels` of
+  `AgentConnectionCapabilityLevel` {capability, level, ceiling}; `AgentConnectionsService::buildCapabilityLevels()`):
+  the level usable here and its cap (the application's limit lowered to the ceiling of the share that reaches the
+  account). The text `levels` stays; the model's `listConnections` sends only the text. The screens name a cap below
+  the level ("At most: …"; `./admin`: `agentConnectionLevelsWithCeilingsOf()`, which falls back to the text of an older
+  server).
+- **Added: where a drive root lies.** Every root of the drive answer carries `path` ("My Drive › Marketing › Flyer"),
+  `section` (`AgentConnectionDriveRoot::SECTION_*`: MY_DRIVE, SHARED_DRIVE, SHARED_WITH_ME; none for the rules
+  `ALL_SHARED_DRIVES` and `WHOLE_ACCOUNT`) and `lastCheckedAt` (when the provider last confirmed the root: the check of
+  the roots, the kind resolution, the path read), from `AgentConnectionDriveRootPathsService` (new service; the parent
+  chain read at the provider and remembered per connection for five minutes; the last check kept in the application's
+  cache for 30 days). Not stored in columns; a provider error leaves the path null and never fails the answer; null =
+  not known. The drawer shows the path (or the section) and the last check. No file count per root: it would need a
+  walk of the whole folder tree at the provider on every answer.
+- **Changed: default labels of the accounts of a drive answer.** `AdminAgentConnectionDrivesTrait::findAccountLabelsOfDriveRoots()`
+  gains the optional parameter `?AgentConnection $agentConnection` and by default labels the owner of a person's
+  connection with the connection's stored address (`buildAccountLabelsFromConnectionIdentity()`); before, no label. A
+  host's override keeps working.
+- **Changed: `GoogleAgentConnectionAdapter::fetchTokenAnswerWithRefreshToken()`** (protected) is the token request of a
+  refresh, so a test or a host subclass can answer it without the Google client.
+
 ## 0.24.0
 
 - **Added: the whole My Drive as one drive root.** A Google connection's own drive can now be ONE root, the rule kind

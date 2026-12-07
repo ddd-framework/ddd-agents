@@ -12,9 +12,10 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 3. [Drives of a connection](#drives-of-a-connection)
 4. [Host hooks](#host-hooks)
 5. [Share ceilings](#share-ceilings-0232)
-6. [Committed values instead of env](#committed-values-instead-of-env-0211)
-7. [Firewall](#firewall)
-8. [Tests](#tests)
+6. [Connection board: revoked grants, main connection, levels as data](#connection-board-revoked-grants-main-connection-levels-as-data-0250)
+7. [Committed values instead of env](#committed-values-instead-of-env-0211)
+8. [Firewall](#firewall)
+9. [Tests](#tests)
 
 ## Files
 
@@ -260,6 +261,54 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
 - **The package's screens** still say "for reading only" in the sharing dialog (web texts); a host that lifts shares
   says so in its own words. `listConnections` and `explainLowerLevel()` read the stored ceiling and need no change.
 
+## Connection board: revoked grants, main connection, levels as data (0.25.0)
+
+- **A refused refresh is `GRANT_REVOKED`, not `EXPIRED`.** `AgentConnection::STATUS_GRANT_REVOKED`: the provider
+  refused to renew the grant (OAuth `invalid_grant` / `unauthorized_client` at Google,
+  `GoogleAgentConnectionAdapter::REFUSED_REFRESH_ERRORS`; `token_revoked`, `invalid_auth`, … at Slack; Core's
+  `OauthTokenRefreshRefusedException`). The adapter throws `AgentConnectionGrantRevokedException` (a subclass of
+  `AgentConnectionExpiredException`, so an existing catch still holds); the gate's `callProvider()` marks the row
+  (`AgentConnectionsService::markGrantRevoked()`: a conditional DQL update from CONNECTED, PAUSED or EXPIRED; a
+  disconnected row stays REVOKED), audits `grant revoked` and refuses with
+  `AgentConnectionOperationsService::buildGrantRevokedText()`; `requireUsableConnection()` refuses such a row with the
+  same text. `EXPIRED` stays for a grant without a refresh token. A transient failure (network, 5xx, Core's
+  `OauthTokenRefreshFailedException`, any other token error) is a provider error as before: the error count, the
+  status stays. Before refusing, the Google adapter re-reads the stored secrets under its refresh lock: a token another
+  process rotated meanwhile is used instead (no false revoke). `AgentConnection::RECONNECT_NEEDED_STATUSES` /
+  `needsReconnect()` name both states; the connection lists (`findUsable()`, `findListed()`) list it like EXPIRED, the
+  screens offer the reconnect (`needsAgentConnectionReconnect()`, label "Access revoked"). Rows stored as EXPIRED before
+  (also a refused refresh then) read as before. Not to be confused with `STATUS_REVOKED` (disconnected here, secrets
+  deleted).
+- **Main connection per space and capability.** No table: a flag on the ceiling of the connection's release to the
+  space (`AgentConnectionCapabilityCeiling::$isMainInAgentSpace`, JSON in `capabilityCeilings`; a stored ceiling
+  without it reads false). `AgentConnectionsService::setMainConnectionOfAgentSpace($agentConnection, $agentSpaceId,
+  $capability, $isMain, $changedByAccountId)` (route `POST connections/{connectionId}/main`, body `agentSpaceId`,
+  `capability`, `isMain`; same rights as sharing with that space: `requireManageableConnection()`, then
+  `findShareableAgentSpaceIdsOfAccount()` and `mayShareToAgentSpace()`, else 400) needs an active release to the space
+  with the capability above OFF; setting it clears the mark on the other connections' releases to that space
+  (`findActiveReleasesToAgentSpace()`); unchanged is a no-op; the change is an audited settings change. A release
+  written again for the space (`releaseToAgentSpace()`, a roots-only release) keeps the mark of every capability it
+  still releases (`AgentConnectionCapabilityCeilings::withMainCapabilitiesOf()`); `normalized()` and the fingerprint
+  of the read cache leave it out (it changes no access). Resolution without a named connection
+  (`resolveConnectionForCapability(…, $agentSpaceId)`, the tools pass the conversation's space): the only connection
+  offering the capability, then the space's main one (`findMainConnectionOfAgentSpace()`), then the older
+  per-connection `isDefaultForItsCapabilities`, else the refusal "Several … name one". An owner's unshared connection
+  has no release, so its default stays the per-connection flag. Summary field `mainInAgentSpaces`
+  (`AgentConnectionMainMarks` of `AgentConnectionMainMark` {agentSpaceId, capability}; `findMainMarksOfConnection()`
+  over the spaces the reach admits); the drive answer's `mainFilesAgentSpaceIds`.
+- **Levels as data.** `AgentConnectionSummaryDto::$capabilityLevels` (`AgentConnectionCapabilityLevels` of
+  `AgentConnectionCapabilityLevel` {capability, level, ceiling}, `buildCapabilityLevels()`): the level the account may
+  use here and its cap (the application's `findHighestAllowedLevel()` lowered to the ceiling of the share that reaches
+  the account; the owner's own access is uncapped, no access is OFF). The text `levels` stays; `listConnections` (the
+  model's tool) sends the text only (`summarize(…, withCapabilityLevels: false)`).
+- **Account labels of the drive answer.** `AdminAgentConnectionDrivesTrait::findAccountLabelsOfDriveRoots($account,
+  $accountIds, ?AgentConnection $agentConnection = null)` defaults to `buildAccountLabelsFromConnectionIdentity()`: the
+  owner of a person's connection labelled with the stored `externalAddress` (the e-mail; never the connection's own
+  name); other accounts and a system connection get none. A host override with the two-parameter signature keeps
+  working.
+- **Where a drive root lies** (`path`, `section`, `lastCheckedAt` of a root):
+  [Agent.Files and connected drives](agent-files-and-connected-drives.md#where-a-root-lies-0250).
+
 ## Committed values instead of env (0.21.1)
 
 Values that are no secret may be committed in `config/app/AI/agentConnections.php`; each wins over its environment
@@ -289,6 +338,12 @@ the whole My Drive as a root: the rule (`DriveRootRulesTest`), the search over t
 (`DriveMyDriveRootSearchTest`), the reach through shares (`AgentConnectionAccessDriveRulesTest`), the corpus of the
 Google search (`GoogleDriveWorkspaceClientTest`), owner alone by default and the host hook, the real id of My Drive's top folder
 as a folder root, settings boundary and release boundary (fail closed without the id), the whole account at a share
-chosen at connect time (`AdminAgentConnectionDrivesTraitTest`). Database-free doubles in
-`tests/Support/Connections/` (`InMemoryAgentConnectionsService`, `LimitTestAgentConnectionOperationsService`,
+chosen at connect time (`AdminAgentConnectionDrivesTraitTest`); the connection board (0.25.0): a refused refresh vs
+an expired grant vs a transient failure, Google's refusal codes, old EXPIRED rows (`AgentConnectionGrantRevokedTest`),
+the resolution order, one main connection per space and capability, its rights and refusals, the mark kept on a
+release written again, an old ceiling without the flag, the levels with their caps (`AgentConnectionMainConnectionTest`),
+the main route's rights, the place of each root and a provider that answers nothing, the default account labels
+(`AdminAgentConnectionDrivesTraitTest`). Database-free doubles in
+`tests/Support/Connections/` (`InMemoryAgentConnectionsService`, `BoardAgentConnectionsService`,
+`ProviderCallAgentConnectionOperationsService`, `LimitTestAgentConnectionOperationsService`,
 `ClaimTestApprovalRequestsService`, `RecordingTriggersRunService`).

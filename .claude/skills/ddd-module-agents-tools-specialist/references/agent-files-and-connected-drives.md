@@ -7,6 +7,7 @@ Contents: [the two tool packages](#the-two-tool-packages) · [the ports a store 
 [reading documents](#reading-documents-readdocument-readdocuments-viewdocumentpages) · [copyFiles](#copyfiles) ·
 [writes on a connected drive](#writes-on-a-connected-drive-renamefile-moveitem-trashdriveitem-createfile) ·
 [listeners](#listeners-a-store-registers) · [drive roots of a connection](#drive-roots-of-a-connection) ·
+[where a root lies](#where-a-root-lies-0250) ·
 [connections for a list](#connections-for-a-list-or-for-a-read) · [sheet ranges](#sheet-ranges) · [traps](#traps)
 
 ## The two tool packages
@@ -397,6 +398,35 @@ ACTIVE roots carry a `FOLDER:` boundary line; an ended root keeps its row and is
   level only where the space does not have the whole connection. A root released before 0.20.0 to a space without the
   connection is in that state until it is released again; nothing changes by itself. Stored in the existing release
   columns (JSON): no schema change.
+
+## Where a root lies (0.25.0)
+
+Every root of the drive answer (`GET connections/{id}/driveRoots` and every drive write) carries three fields that are
+never stored in a column (`#[DatabaseColumn(ignoreProperty: true)]` on `AgentConnectionDriveRoot`), filled by
+`AgentConnectionDriveRootPathsService::describeRoots()`:
+
+- `path`: the names from the drive's top down to the root ("My Drive › Marketing › Flyer", "Sales drive › Offers",
+  "Shared with me › Plans"), read through the item's parent chain at the provider (`PATH_SEPARATOR`, at most
+  `MAXIMUM_PATH_DEPTH` levels, an empty name as `…`); each item read is remembered per connection for
+  `RESOLUTION_TTL_SECONDS` (five minutes). Only for an ACTIVE item root of a usable connection; the rule `MY_DRIVE` is
+  "My Drive", the other rules and ended roots have none. A provider error leaves it null and is logged; it never fails
+  the answer.
+- `section` (`AgentConnectionDriveRoot::SECTION_*`): MY_DRIVE (the chain ends at the account's top folder), SHARED_DRIVE
+  (the item lies in a shared drive), SHARED_WITH_ME (the chain ends at a folder whose parent the account may not read,
+  or at a top item it does not own); the rule MY_DRIVE is MY_DRIVE, `ALL_SHARED_DRIVES` / `WHOLE_ACCOUNT` none. Without
+  an answer of the provider: a stored kind SHARED_DRIVE is SHARED_DRIVE, anything else null
+  (`findSectionOfStoredKind()`).
+- `lastCheckedAt`: when the provider last confirmed the root: the check of the roots (`markLostRoots()`), the kind
+  resolution of the management view (`resolveUnknownRootKinds()`) and the path read call `markRootChecked()` for an
+  item read and not in the trash. Kept in the application's cache for `LAST_CHECKED_TTL_SECONDS` (30 days, key per
+  root id), never in a column: null when not known (never checked, an evicted cache, a cache that cannot be written).
+  The sweep command does not read drive roots, so it sets nothing.
+
+No file count per root: counting a folder's files means walking its whole tree at the provider on every answer; it is
+not derivable cheaply and correctly, so the answer has none. The drive answer also names
+`mainFilesAgentSpaceIds` (the spaces in which this connection is the main one for FILES,
+[AgentConnections](agent-connections.md#connection-board-revoked-grants-main-connection-levels-as-data-0250)) and, by
+default, the owner's account label from the connection's stored address (`findAccountLabelsOfDriveRoots()`).
 
 ## Connections for a list or for a read
 
