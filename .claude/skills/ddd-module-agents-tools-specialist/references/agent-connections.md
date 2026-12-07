@@ -193,7 +193,9 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   books, or twice in one), never a choice: a search over every connection lists the main or default connection's
   first (`findConnectionsMainFirst()`), and the result's note carries `SAME_PERSON_NOTE` (use the first, name another
   only where its fields differ, never ask which one); the Contacts skill says the same. Nothing is merged unless the
-  owner asks for that merge (0.26.3). Each contact write hands a `ContactChangeProposal` to the gate
+  owner asks for that merge (0.26.3). `markSameEmail()` links hits on any shared address (primary or not, case
+  folded) and does not compare names, so two people listed with one shared mailbox (`info@…`) are linked as well.
+  Each contact write hands a `ContactChangeProposal` to the gate
   (`$stepProposalWidget`); a merge's gains and losses come from `AgentConnectionContactMergesService::findMergeGains()`
   and `findMergeLosses()`, a label change names at most 25 people per direction (one read per person, the rest counted).
   Label names cost one extra audited groups read, only where a widget shows them. `AgentConnectionContact` carries
@@ -262,13 +264,21 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   `GoogleAgentConnectionAdapter::MAXIMUM_BODY_CHARACTERS` like the real adapters (0.26.2). Every fake mail has a
   date, as a real one has from its Date header: a fixture mail without a readable `sentAt` is dated before the
   run's clock cut to the full hour, `DERIVED_SENT_AT_STEP_SECONDS` (an hour) apart in fixture order, the last one
-  newest (`findFixtureMailsWithSentAt()`); a sent mail is dated at the clock. The fake address book counts a label's
+  newest (`findFixtureMailsWithSentAt()`); a sent mail is dated at the clock. The dates are fixed under a pinned
+  clock (a recorded run, a test); on the wall clock they move with its hour, and each mail the fake adapter sends
+  moves the derived dates one step earlier (they count back from the number of mails). The fake address book counts a label's
   members from the fixture contacts that carry it (`labels`, My Contacts only) as the provider's `memberCount` does;
   a larger `memberCount` of the fixture stays (0.26.3).
 - **Outward steps** carry `AgentConnectionStepArguments` (one typed payload per kind); an approval stores
   `toStoredJson()` and runs exactly that. The per-recipient limit counts `AgentConnectionActionTargets` by exact
   target. Tools that may write a widget (the gated ones) are not `MCPToolParallelSafe`; a widget is written once per
-  owner message (`appendOwnerWidgetOnce`, from the stored rows).
+  owner message (`appendOwnerWidgetOnce`, from the stored rows). Both writers, `appendOwnerWidgetOnce()` and
+  `appendWidgetOncePerOwnerMessage()`, write nothing in a fork-join child
+  (`AgentToolCallProvenance::$isInParallelToolCallChild`): a parallel-safe read that reaches a gate there (`findFiles`
+  and its skipped connected drives; `listFiles`, `readDocument` or `readDocuments` on a connected drive) gets the
+  gate's text without a button, and the operation notes it (`AgentConnectionOperation::$isOwnerButtonWithheldInParallelCall`,
+  set only where the owner would have got the button). Only `findFiles` turns that into "ask again on its own"; a
+  host tool that calls `appendWidgetOncePerOwnerMessage()` from a parallel-safe method gets `false` there (0.26.3).
 - **Approvals** run at most once: a conditional `UPDATE … WHERE status = OPEN`; expired requests are refused and
   expired by the sweep; an approved step runs the stored arguments after a content-hash check.
 - **OAuth** binds the consent to the starting browser (HttpOnly nonce cookie, hash in the signed state) and uses PKCE.

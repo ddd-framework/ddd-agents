@@ -150,7 +150,11 @@ by the child command) writes no conversation row, so the gate writes no button t
 (`AgentConnectionOperation::$isOwnerButtonWithheldInParallelCall`). The drive is still named with its reason, and the
 line ends `; ask again on its own to get the button` (`AgentDriveSkippedConnectionDrive::BUTTON_WITHHELD_IN_PARALLEL_CALL_HINT`);
 the platform note says no button is shown and that `findFiles` alone in a response shows it. A call that runs inline
-writes the button as described. A search with `in` naming one place names no skipped drive.
+writes the button as described. A search with `in` naming one place names no skipped drive. The other parallel-safe
+reads (`listFiles`, `readDocument`, `readDocuments`) that run into a connection gate in a child get the gate's text
+without a button and no "ask again" hint (the writers of `AgentConnectionOperationsService` write nothing in a child;
+references/agent-connections.md, "Outward steps"). The hint is shown for the connection's owner only, and also where the
+button would not have been written anyway (already shown for this owner message, a delegation child, the phone line).
 
 Words and filters: `query` may be empty when `in` or a filter is given; kinds without words list every such file of the
 place (the finder of the ddd-clouddrive package sends the kinds to the service). `*.json` in the query is an extension

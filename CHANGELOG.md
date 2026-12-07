@@ -45,6 +45,14 @@
   Files skill tells the agent to say why in one line, and to call `findFiles` again as the only call of a response
   when the owner needs the button. Host step: a host with its own copy of `Agent/Files.md` takes over the passage "A
   connected drive not searched here".
+- **Changed: no owner widget from a parallel call.** `AgentConnectionOperationsService::appendWidgetOncePerOwnerMessage()`
+  and `appendOwnerWidgetOnce()` write nothing in a fork-join child (`AgentToolCallProvenance::$isInParallelToolCallChild`,
+  set from `AgentToolCallExecutionService::$executesInForkedChildProcess` by `app:agent:execute-tool-call`) and return
+  `false`, so the refusal texts promise no button there. This covers every parallel-safe read that reaches a
+  connection gate (`listFiles`, `readDocument`, `readDocuments` on a connected drive besides `findFiles`). Host step: a
+  host tool that calls `appendWidgetOncePerOwnerMessage()` from a `MCPToolParallelSafe` method handles the `false`
+  (says no widget was shown); a host that runs `app:agent:execute-tool-call` in-process (a test through
+  `CommandTester`) resets `AgentToolCallExecutionService::$executesInForkedChildProcess` afterwards.
 
 ## 0.26.2
 
