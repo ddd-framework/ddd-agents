@@ -67,7 +67,7 @@ class AgentConnectionContact extends ValueObject
     public string $source = self::SOURCE_CONTACTS;
     /** @var bool Whether the person has a photo (the photo itself never leaves the backend) */
     public bool $hasPhoto = false;
-    /** @var string|null Set in a result when other hits share an e-mail with this one: a hint, the records stay separate */
+    /** @var string|null Set in a result when other hits share an e-mail with this one: the same person, the records are not merged */
     public ?string $sameEmailAs = null;
     /** @var string[] Lines describing host records linked to the person (host hook; empty without one) */
     public array $hostLinks = [];

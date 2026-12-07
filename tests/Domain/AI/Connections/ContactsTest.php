@@ -181,6 +181,24 @@ class ContactsTest extends UnitTestCase
         self::assertNull($other->birthday);
     }
 
+    public function testTheFakeAdapterCountsTheMembersOfEachLabel(): void
+    {
+        $world = $this->buildWorld('e1', 'e2');
+        $world['contactGroups'][] = ['groupId' => 'contactGroups/customers', 'name' => 'Customers'];
+        $world['contactGroups'][] = ['groupId' => 'contactGroups/archive', 'name' => 'Archive', 'memberCount' => 40];
+        $world['contacts'][] = ['contactId' => 'people/c3', 'name' => 'Carla Customer', 'labels' => ['contactGroups/customers', 'contactGroups/partners'], 'source' => 'CONTACTS'];
+        $world['contacts'][] = ['contactId' => 'people/c4', 'name' => 'Conrad Customer', 'labels' => ['contactGroups/customers'], 'source' => 'CONTACTS'];
+        FakeAgentConnectionAdapter::seed($world);
+
+        $memberCountsByName = [];
+        foreach ((new FakeAgentConnectionAdapter())->listContactGroups(AgentConnectionContactsScope::newInstance())->getElements() as $contactGroup) {
+            $memberCountsByName[$contactGroup->name] = $contactGroup->memberCount;
+        }
+
+        self::assertSame(['Partners' => 2, 'Private' => 1, 'Customers' => 2, 'Archive' => 40], $memberCountsByName, 'counted from the contacts\' labels; a larger count of the fixture stays');
+        self::assertCount(2, (new FakeAgentConnectionAdapter())->listContactGroupMembers('contactGroups/customers', 10, AgentConnectionContactsScope::newInstance())->getElements(), 'the count matches the members listed');
+    }
+
     public function testTheGoogleMappingReadsAddressesBirthdayWebsitesAndTheOwnPage(): void
     {
         if (!class_exists(\Google\Client::class)) {
@@ -335,7 +353,8 @@ class ContactsTest extends UnitTestCase
         $getRequest->contactId = 'people/c1';
         $contactsPackage->getContact($getRequest, $callProvenance);
         self::assertSame([], $contactsPackage->recordingOperationsService->writtenWidgets);
-        self::assertNull($searchResponse->note, 'nothing is shown, so the note says nothing about a widget');
+        self::assertStringNotContainsString('widget', (string)$searchResponse->note, 'nothing is shown, so the note says nothing about a widget');
+        self::assertSame(RecordingContactsMCPPackage::SAME_PERSON_NOTE, $searchResponse->note, 'the two hits sharing an e-mail are one person');
         self::assertCount(3, $searchResponse->contacts?->getElements() ?? [], 'the read itself is unchanged');
     }
 
@@ -360,6 +379,43 @@ class ContactsTest extends UnitTestCase
             [['contactId' => 'people/d1', 'name' => 'Dora Directory', 'primaryEmail' => 'dora@example.org', 'source' => 'DIRECTORY', 'connection' => 'Anna (Google)'], ['contactId' => 'people/d1', 'name' => 'Dora Directory', 'primaryEmail' => 'dora@example.org', 'source' => 'DIRECTORY', 'connection' => 'Office']],
             $contactsListWidget->contacts
         );
+    }
+
+    public function testOnePersonInTwoConnectionsIsListedDefaultFirstAndNamedAsOnePerson(): void
+    {
+        $contactsPackage = new RecordingContactsMCPPackage();
+        $officeConnection = RecordingContactsMCPPackage::buildConnection(15, 'Office', 'office@example.org');
+        $officeConnection->isDefaultForItsCapabilities = true;
+        $contactsPackage->usableConnections->add($officeConnection);
+        $agentConnectionPermission = AgentConnectionPermission::newInstance();
+        $agentConnectionPermission->id = 1;
+        $agentConnectionPermission->capability = AgentConnectionPermission::CAPABILITY_CONTACTS;
+        $agentConnectionPermission->level = AgentConnectionPermission::LEVEL_READ;
+        $contactsPackage->inMemoryConnectionsService->permissions->add($agentConnectionPermission);
+        $searchRequest = new AgentConnectionContactsSearchRequestDto();
+        $searchRequest->query = 'dora';
+
+        $searchResponse = $contactsPackage->findContacts($searchRequest, new AgentToolCallProvenance(conversationId: 50));
+
+        $sources = [];
+        foreach ($searchResponse->contacts?->getElements() ?? [] as $contact) {
+            $sources[] = $contact->source;
+        }
+        self::assertSame(['Office / DIRECTORY', 'Anna (Google) / DIRECTORY'], $sources, 'the default connection first: its hit is the one to use');
+        self::assertSame('Dora Directory (Anna (Google) / DIRECTORY)', $searchResponse->contacts?->first()?->sameEmailAs);
+        self::assertStringContainsString(RecordingContactsMCPPackage::SAME_PERSON_NOTE, (string)$searchResponse->note, 'one person: never a question which one');
+        self::assertStringContainsString('hits linked by sameEmailAs are one person', (string)$searchResponse->note);
+    }
+
+    public function testDifferentPeopleGetNoSamePersonNote(): void
+    {
+        $contactsPackage = new RecordingContactsMCPPackage();
+        $searchRequest = new AgentConnectionContactsSearchRequestDto();
+        $searchRequest->query = 'otto';
+
+        $searchResponse = $contactsPackage->findContacts($searchRequest, new AgentToolCallProvenance(conversationId: 50));
+
+        self::assertStringNotContainsString(RecordingContactsMCPPackage::SAME_PERSON_NOTE, (string)$searchResponse->note);
     }
 
     public function testEachWriteToolHandsItsProposalAndTheGateBindsIt(): void

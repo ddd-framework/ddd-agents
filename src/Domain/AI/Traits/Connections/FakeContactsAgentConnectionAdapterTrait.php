@@ -72,11 +72,26 @@ trait FakeContactsAgentConnectionAdapterTrait
         }
         foreach (static::world()['contactGroups'] ?? [] as $contactGroup) {
             $filledContactGroup = static::fill(AgentConnectionContactGroup::newInstance(), $contactGroup);
+            // the provider counts the label's members; a fixture names them on the contacts (`labels`), rarely a count
+            $filledContactGroup->memberCount = max($filledContactGroup->memberCount, $this->countContactGroupMembers($filledContactGroup->groupId));
             if ($contactsScope->isLabelAllowed($filledContactGroup->groupId)) {
                 $contactGroups->add($filledContactGroup);
             }
         }
         return $contactGroups;
+    }
+
+    /** The fixture's contacts of My Contacts that carry the label, as the provider's `memberCount` counts them */
+    protected function countContactGroupMembers(string $groupId): int
+    {
+        $memberCount = 0;
+        foreach (static::world()['contacts'] ?? [] as $storedContact) {
+            if (($storedContact['source'] ?? AgentConnectionContact::SOURCE_CONTACTS) === AgentConnectionContact::SOURCE_CONTACTS
+                && in_array($groupId, (array)($storedContact['labels'] ?? []), true)) {
+                $memberCount++;
+            }
+        }
+        return $memberCount;
     }
 
     public function listContactGroupMembers(string $groupId, int $maximumResults, AgentConnectionContactsScope $contactsScope): AgentConnectionContacts

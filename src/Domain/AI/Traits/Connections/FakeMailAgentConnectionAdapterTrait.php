@@ -13,6 +13,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Libs\RecordedRuns\RecordedRunClockAndIdSources;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeMailSearchQuery;
 use DDD\Domain\AI\Services\Connections\Adapters\Google\GoogleAgentConnectionAdapter;
+use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
  * The mail side of the fake adapter: reads the fixture's mails, records drafts and sends. The using class provides
@@ -21,12 +22,17 @@ use DDD\Domain\AI\Services\Connections\Adapters\Google\GoogleAgentConnectionAdap
  * Fixture keys of a mail: the properties of {@see AgentConnectionMailMessage} (`messageId`, `threadId`, `from`,
  * `fromName`, `to`, `cc`, `subject`, `snippet`, `bodyText`, `sentAt`, `labels`, `isUnread`, `webLink`,
  * `senderAuthenticated` …) and `attachments`: a list of `{attachmentId?, fileName, mimeType?, sizeBytes?}`. Without
- * `fromName` the display name comes from `from`; without `isUnread` the label UNREAD decides. A search reads the Gmail
+ * `fromName` the display name comes from `from`; without `isUnread` the label UNREAD decides. Without a readable
+ * `sentAt` a mail gets a stable date before the fixture clock ({@see findFixtureMailsWithSentAt()}), as every mail of a
+ * real mailbox has one (its Date header); a sent mail is dated at the clock. A search reads the Gmail
  * operators of the Mail skill ({@see FakeMailSearchQuery}); a thread read hands each body cut to the real adapters'
  * limit ({@see GoogleAgentConnectionAdapter::MAXIMUM_BODY_CHARACTERS}).
  */
 trait FakeMailAgentConnectionAdapterTrait
 {
+    /** @var int The distance of two fixture mails without `sentAt` ({@see findFixtureMailsWithSentAt()}) */
+    public const int DERIVED_SENT_AT_STEP_SECONDS = 3600;
+
     /**
      * The fixture's mails that match the Gmail query, newest first in fixture order: the operators the Mail skill
      * teaches are evaluated ({@see FakeMailSearchQuery}), an unknown operator is dropped.
@@ -35,7 +41,7 @@ trait FakeMailAgentConnectionAdapterTrait
     {
         $mailMessages = new AgentConnectionMailMessages();
         $mailSearchQuery = new FakeMailSearchQuery($query, RecordedRunClockAndIdSources::readNow());
-        foreach (array_reverse(static::world()['mails'] ?? []) as $mail) {
+        foreach (array_reverse($this->findFixtureMailsWithSentAt()) as $mail) {
             $mailMessage = $this->toMailMessage($mail);
             if ($mailSearchQuery->matches($mailMessage)) {
                 $mailMessage->bodyText = null;
@@ -51,7 +57,7 @@ trait FakeMailAgentConnectionAdapterTrait
     public function readMailThread(string $threadId): AgentConnectionMailMessages
     {
         $mailMessages = new AgentConnectionMailMessages();
-        foreach (static::world()['mails'] ?? [] as $mail) {
+        foreach ($this->findFixtureMailsWithSentAt() as $mail) {
             if (($mail['threadId'] ?? $mail['messageId'] ?? '') === $threadId) {
                 $addedElement = $this->toMailMessage($mail);
                 $mailMessages->add($addedElement);
@@ -74,9 +80,30 @@ trait FakeMailAgentConnectionAdapterTrait
         static::$world['mails'][] = [
             'messageId' => $sendResult->externalId, 'threadId' => $mailDraft->threadId ?? $sendResult->externalId,
             'from' => (string)($this->agentConnection?->externalAddress ?? 'me'), 'to' => $mailDraft->to, 'subject' => $mailDraft->subject,
-            'bodyText' => $mailDraft->bodyText, 'labels' => ['SENT'],
+            'bodyText' => $mailDraft->bodyText, 'labels' => ['SENT'], 'sentAt' => RecordedRunClockAndIdSources::readNow()->format(DATE_ATOM),
         ];
         return $sendResult;
+    }
+
+    /**
+     * The fixture's mails in fixture order, each with a `sentAt`: a mail without a readable one is dated before the
+     * fixture clock ({@see RecordedRunClockAndIdSources::readNow()}, cut to the full hour so that the dates hold within
+     * a run), one {@see DERIVED_SENT_AT_STEP_SECONDS} apart in fixture order: the last mail is the newest, an hour
+     * before the clock's hour, as the search lists them (newest first in fixture order).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function findFixtureMailsWithSentAt(): array
+    {
+        $mails = array_values(array_filter(static::world()['mails'] ?? [], 'is_array'));
+        $mailCount = count($mails);
+        $clockHourTimestamp = intdiv(RecordedRunClockAndIdSources::readNow()->getTimestamp(), 3600) * 3600;
+        foreach ($mails as $mailIndex => $mail) {
+            if (static::parseTime((string)($mail['sentAt'] ?? '')) === null) {
+                $mails[$mailIndex]['sentAt'] = DateTime::fromTimestamp($clockHourTimestamp - ($mailCount - $mailIndex) * static::DERIVED_SENT_AT_STEP_SECONDS)->format(DATE_ATOM);
+            }
+        }
+        return $mails;
     }
 
     /** @param array<string, mixed> $mail */

@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Connections;
 
+use DDD\Domain\AI\Entities\RecordedRuns\RecordedRunIdSource;
+use DDD\Domain\AI\Entities\RecordedRuns\RecordedRunNowSource;
+use DDD\Domain\AI\Libs\RecordedRuns\RecordedRunClockAndIdSources;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
+use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeMailSearchQuery;
 use DDD\Domain\AI\Services\Connections\Adapters\Google\GoogleAgentConnectionAdapter;
 use DDD\Tests\Agents\Support\UnitTestCase;
@@ -138,5 +142,32 @@ class FakeMailboxSearchOperatorsTest extends UnitTestCase
         $bodyText = (string)(new FakeAgentConnectionAdapter())->readMailThread('long')->first()?->bodyText;
         self::assertStringEndsWith(' […]', $bodyText);
         self::assertSame(GoogleAgentConnectionAdapter::MAXIMUM_BODY_CHARACTERS + 4, mb_strlen($bodyText));
+    }
+
+    public function testAFixtureMailWithoutADateGetsAStableOneBeforeTheFixtureClock(): void
+    {
+        FakeAgentConnectionAdapter::seed(['mails' => [
+            ['messageId' => 'old', 'subject' => 'Oldest', 'bodyText' => 'First.'],
+            ['messageId' => 'dated', 'subject' => 'Dated', 'bodyText' => 'Dated.', 'sentAt' => '2026-11-02T10:00:00+01:00'],
+            ['messageId' => 'new', 'threadId' => 't-new', 'subject' => 'Newest', 'bodyText' => 'Last.', 'sentAt' => 'yesterday'],
+        ]]);
+        $sourcesInstalledBefore = RecordedRunClockAndIdSources::installPinnedSources(RecordedRunNowSource::pinnedAt(new DateTime('2026-12-07T09:41:00+00:00')), RecordedRunIdSource::seeded('fake-mail-dates'));
+        try {
+            $sentAtsByMessageId = [];
+            foreach ((new FakeAgentConnectionAdapter())->searchMail('', 10)->getElements() as $mailMessage) {
+                $sentAtsByMessageId[$mailMessage->messageId] = $mailMessage->sentAt?->getTimestamp();
+            }
+            $threadSentAt = (new FakeAgentConnectionAdapter())->readMailThread('t-new')->first()?->sentAt?->getTimestamp();
+            $newerThanOneDay = $this->searchMessageIds('newer_than:1d');
+        } finally {
+            RecordedRunClockAndIdSources::restoreInstalledSources($sourcesInstalledBefore);
+        }
+
+        $clockHour = (new DateTime('2026-12-07T09:00:00+00:00'))->getTimestamp();
+        self::assertSame($clockHour - 3 * 3600, $sentAtsByMessageId['old'], 'an hour apart in fixture order, before the clock\'s hour');
+        self::assertSame((new DateTime('2026-11-02T10:00:00+01:00'))->getTimestamp(), $sentAtsByMessageId['dated'], 'a readable date is kept');
+        self::assertSame($clockHour - 3600, $sentAtsByMessageId['new'], 'an unreadable date counts as none; the last mail is the newest');
+        self::assertSame($sentAtsByMessageId['new'], $threadSentAt, 'the thread read gives the same date');
+        self::assertSame(['new', 'old'], $newerThanOneDay, 'the date filters see the derived dates');
     }
 }

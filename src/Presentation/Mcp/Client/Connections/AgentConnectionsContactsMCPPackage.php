@@ -25,6 +25,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Entities\Connections\AgentConnections;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Services\Connections\Adapters\ContactsAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionContactLinksService;
@@ -59,16 +60,23 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
     public static ?string $description = 'Contacts of connected accounts (own contacts, other contacts, the directory): find people, read one, labels; create, change, label, merge or delete with approval.';
 
     /** @var string Appended to a read whose people the owner sees as a list ({@see ContactsListConversationWidget}) */
-    public const string CONTACTS_LIST_SHOWN = 'The owner sees these people as a list (ContactsList widget): write one short line about them, do not list them again; with several candidates ask which one is meant.';
+    public const string CONTACTS_LIST_SHOWN = 'The owner sees these people as a list (ContactsList widget): write one short line about them, do not list them again; with several different people ask which one is meant (hits linked by sameEmailAs are one person).';
+
+    /**
+     * @var string Appended to a search whose hits share an e-mail ({@see markSameEmail()}): those hits are the same person in
+     *     several address books (or twice in one), never a choice to put to the owner
+     */
+    public const string SAME_PERSON_NOTE = 'Hits linked by sameEmailAs are ONE person found in several address books: never ask which of them is meant. Use the first of them (listed first: the main or default connection) for getContact and as the recipient, and name another one only where its fields differ (another phone, organization or address).';
 
     /** @var string Appended to a read whose person the owner sees ({@see ContactCardConversationWidget}) */
     public const string CONTACT_CARD_SHOWN = 'The owner sees this person as a widget (ContactCard): write one short line, do not repeat its fields.';
 
     /**
-     * Finds people. Without `connection` every usable contacts connection is searched; each hit's `source` names its
-     * connection and source, and hits sharing an e-mail carry `sameEmailAs` (a hint: they stay separate people). Name
-     * search is by prefix (name, e-mail, phone, organization); for "everyone @example.org" or "everyone at Example" set
-     * `domainOrOrganization`. Several candidates: ask the owner which one; never guess a recipient.
+     * Finds people. Without `connection` every usable contacts connection is searched (the main or default connection
+     * first); each hit's `source` names its connection and source, and hits sharing an e-mail carry `sameEmailAs`: they
+     * are one person in several address books, so use the first of them and never ask which one. Name search is by
+     * prefix (name, e-mail, phone, organization); for "everyone @example.org" or "everyone at Example" set
+     * `domainOrOrganization`. Several different people: ask the owner which one; never guess a recipient.
      *
      * @example {"query": "Anna Schmidt"}
      * @example {"query": "example.org", "domainOrOrganization": true}
@@ -88,6 +96,9 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
             $responseDto = $this->newResponse($agentConnection);
             $responseDto->contacts = $this->readContacts($agentConnection, $callProvenance, $readKind, $requestDto->query, $maximumResults);
             $this->markSameEmail($responseDto->contacts);
+            if ($this->hasSameEmailHits($responseDto->contacts)) {
+                $responseDto->note = static::SAME_PERSON_NOTE;
+            }
             $contactsListWidget->applyConnection($agentConnection);
             $this->addContactsToList($contactsListWidget, $responseDto->contacts, null, $maximumResults);
             $this->showReadWidget($callProvenance, $responseDto, $contactsListWidget, $contactsListWidget->buildMatchingFields(), static::CONTACTS_LIST_SHOWN);
@@ -98,7 +109,7 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
         $responseDto->contacts = AgentConnectionContacts::newInstance();
         $failures = [];
         $searchedConnectionCount = 0;
-        foreach ($this->findUsableConnections($callProvenance)->getElements() as $agentConnection) {
+        foreach ($this->findConnectionsMainFirst($callProvenance)->getElements() as $agentConnection) {
             if ($this->getAgentConnectionsService()->getEffectiveLevel($agentConnection, static::CAPABILITY, $this->findActingAccountId($callProvenance), AgentConnectionReach::ofCall($callProvenance)) === AgentConnectionPermission::LEVEL_OFF) {
                 continue;
             }
@@ -118,7 +129,11 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
             }
         }
         $this->markSameEmail($responseDto->contacts);
-        $responseDto->note = $failures !== [] ? 'Not searched: ' . implode('; ', $failures) : null;
+        $noteParts = $failures !== [] ? ['Not searched: ' . implode('; ', $failures)] : [];
+        if ($this->hasSameEmailHits($responseDto->contacts)) {
+            $noteParts[] = static::SAME_PERSON_NOTE;
+        }
+        $responseDto->note = $noteParts !== [] ? implode(' ', $noteParts) : null;
         if ($searchedConnectionCount === 0) {
             return $responseDto;
         }
@@ -582,7 +597,41 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
         return $isShown;
     }
 
-    /** Hits that share an e-mail get `sameEmailAs` (the other hits' names): grouped visually, never collapsed */
+    /**
+     * The usable connections, the one a call without `connection` would use first (the space's main connection, else the
+     * default one), so the first hit of one person found in several address books is that connection's; otherwise in
+     * the order of {@see findUsableConnections()}
+     */
+    protected function findConnectionsMainFirst(AgentToolCallProvenance $callProvenance): AgentConnections
+    {
+        $usableConnections = $this->findUsableConnections($callProvenance);
+        try {
+            $mainConnection = $this->getAgentConnectionsService()->resolveConnectionForCapability($usableConnections, static::CAPABILITY, null, AgentConnectionReach::ofCall($callProvenance)->agentSpaceId);
+        } catch (AgentConnectionRefusedException) {
+            // no capability or several without a main or default one: the order stays
+            return $usableConnections;
+        }
+        $orderedConnections = AgentConnections::newInstance();
+        $orderedConnections->add($mainConnection);
+        foreach ($usableConnections->getElements() as $agentConnection) {
+            if ($agentConnection !== $mainConnection) {
+                $orderedConnections->add($agentConnection);
+            }
+        }
+        return $orderedConnections;
+    }
+
+    protected function hasSameEmailHits(AgentConnectionContacts $contacts): bool
+    {
+        foreach ($contacts->getElements() as $contact) {
+            if ($contact->sameEmailAs !== null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Hits that share an e-mail get `sameEmailAs` (the other hits' names): one person, shown grouped, never merged */
     protected function markSameEmail(AgentConnectionContacts $contacts): void
     {
         $namesByEmail = [];
