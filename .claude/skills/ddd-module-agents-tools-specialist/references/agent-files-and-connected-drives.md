@@ -407,22 +407,32 @@ never stored in a column (`#[DatabaseColumn(ignoreProperty: true)]` on `AgentCon
 
 - `path`: the names from the drive's top down to the root ("My Drive › Marketing › Flyer", "Sales drive › Offers",
   "Shared with me › Plans"), read through the item's parent chain at the provider (`PATH_SEPARATOR`, at most
-  `MAXIMUM_PATH_DEPTH` levels, an empty name as `…`); each item read is remembered per connection for
-  `RESOLUTION_TTL_SECONDS` (five minutes) in the service's memory, so only within one process: a web request reads the
-  chain again (one provider call per active item root and per parent level, sequential, on every drive answer; a parent
-  shared by several roots is read once), a long-running worker reuses it. Only for an ACTIVE item root of a usable
-  connection; the rule `MY_DRIVE` is "My Drive", the other rules and ended roots have none. A provider error leaves it
-  null and is logged; it never fails the answer.
+  `MAXIMUM_PATH_DEPTH` levels, an empty name as `…`). Only for an ACTIVE item root of a usable connection; the rule
+  `MY_DRIVE` is "My Drive", the other rules and ended roots have none.
+  - **Cost and cache:** a resolved path and section are kept per connection and item in the shared cache for
+    `PLACE_TTL_SECONDS` (ten minutes; one entry per connection, `getPlacesKey()`), read once and written once per
+    answer; within that time a drive answer (the GET and every drive write) asks the provider nothing, on any host that
+    shares the group. The group is the one of the connection locks (`getPlacesCache()` →
+    `AgentConnectionLockCacheService::resolveLockAndCounterCacheGroup()`: `AI.agentConnections.lockCacheGroup`, else
+    `redis` when configured, else Core's default; a same-path subclass overrides `getPlacesCache()`). Beyond the ten
+    minutes, or for a root not yet resolved: one provider call per active item root and per parent level, sequential;
+    each item read is also remembered in the process for `RESOLUTION_TTL_SECONDS` (five minutes), so a parent shared by
+    several roots is read once and a long-running worker reuses it. A cache that refuses (APCu off in the CLI, an
+    outage) leaves only that memory; the answer never fails. `forgetPlaces($agentConnection)` drops both for one
+    connection, `forgetPlaces()` the process memory of all.
+  - **Failures:** a provider error of the item or of a parent (also a transient one) leaves path and section
+    unresolved, is logged and is never kept: the next answer asks again.
 - `section` (`AgentConnectionDriveRoot::SECTION_*`): MY_DRIVE (the chain ends at the account's top folder), SHARED_DRIVE
-  (the item lies in a shared drive), SHARED_WITH_ME (the chain ends at a folder whose parent the account may not read,
-  or at a top item it does not own; any failure to read a parent counts, a transient one too, for that answer); the rule MY_DRIVE is MY_DRIVE, `ALL_SHARED_DRIVES` / `WHOLE_ACCOUNT` none. Without
-  an answer of the provider: a stored kind SHARED_DRIVE is SHARED_DRIVE, anything else null
-  (`findSectionOfStoredKind()`).
+  (the item lies in a shared drive), SHARED_WITH_ME (the chain ends at a top item without a parent that the account
+  does not own: Google lists no parent the account may not see). Only an answer decides: a parent that could not be
+  read is no SHARED_WITH_ME. The rule MY_DRIVE is MY_DRIVE, `ALL_SHARED_DRIVES` / `WHOLE_ACCOUNT` none. Without an
+  answer of the provider: a stored kind SHARED_DRIVE is SHARED_DRIVE, anything else null (`findSectionOfStoredKind()`).
 - `lastCheckedAt`: when the provider last confirmed the root: the check of the roots (`markLostRoots()`), the kind
   resolution of the management view (`resolveUnknownRootKinds()`) and the path read call `markRootChecked()` for an
-  item read and not in the trash. Kept in the application's cache for `LAST_CHECKED_TTL_SECONDS` (30 days, key per
-  root id), never in a column: null when not known (never checked, an evicted cache, a cache that cannot be written).
-  The sweep command does not read drive roots, so it sets nothing.
+  item read and not in the trash. Kept in the same cache group as the places for `LAST_CHECKED_TTL_SECONDS` (30 days,
+  key per root id), never in a column: null when not known (never checked, an evicted cache, a cache that cannot be
+  written). A path served from the cache is no new check: the last check stays that of the read that resolved it. The
+  sweep command does not read drive roots, so it sets nothing.
 
 No file count per root: counting a folder's files means walking its whole tree at the provider on every answer; it is
 not derivable cheaply and correctly, so the answer has none. The drive answer also names

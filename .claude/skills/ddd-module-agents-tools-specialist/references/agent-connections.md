@@ -319,7 +319,9 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
 
 - **A refused refresh is `GRANT_REVOKED`, not `EXPIRED`.** `AgentConnection::STATUS_GRANT_REVOKED`: the provider
   refused to renew the grant (OAuth `invalid_grant` / `unauthorized_client` at Google,
-  `GoogleAgentConnectionAdapter::REFUSED_REFRESH_ERRORS`; `token_revoked`, `invalid_auth`, … at Slack; Core's
+  `GoogleAgentConnectionAdapter::REFUSED_REFRESH_ERRORS`; `token_revoked`, `invalid_auth`, `account_inactive` at
+  Slack, `SlackAgentConnectionAdapter::REVOKED_GRANT_ERRORS` — not `not_authed`, which means no token was sent: a
+  configuration error, a provider error like `token_expired` or `missing_scope`; Core's
   `OauthTokenRefreshRefusedException`). The adapter throws `AgentConnectionGrantRevokedException` (a subclass of
   `AgentConnectionExpiredException`, so an existing catch still holds); the gate's `callProvider()` marks the row
   (`AgentConnectionsService::markGrantRevoked()`: a conditional DQL update from CONNECTED, PAUSED or EXPIRED; a
@@ -331,7 +333,9 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
   refresh lock or without it on a cache that refuses locks): a token another process rotated meanwhile is used instead
   (no false revoke). `AgentConnection::RECONNECT_NEEDED_STATUSES` /
   `needsReconnect()` name both states; the connection lists (`findUsable()`, `findListed()`) list it like EXPIRED, the
-  screens offer the reconnect (`needsAgentConnectionReconnect()`, label "Access revoked"). Rows stored as EXPIRED before
+  screens offer the reconnect (`needsAgentConnectionReconnect()`, label "Access revoked"); the consent of the reconnect
+  (`completeOAuthConnect()`: a reconsent of the row, or a new connect of the same external account, which continues the
+  row) sets it `CONNECTED` again with a new grant and a cleared error count. Rows stored as EXPIRED before
   (also a refused refresh then) read as before. Not to be confused with `STATUS_REVOKED` (disconnected here, secrets
   deleted).
 - **Main connection per space and capability.** No table: a flag on the ceiling of the connection's release to the

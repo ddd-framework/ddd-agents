@@ -38,13 +38,14 @@ class AgentConnectionsSeedFakeCommand extends AgentConsoleCommand
         $this->addOption('driveRoots', null, InputOption::VALUE_REQUIRED, 'Drive items of the FAKE world released as roots, comma-separated ids (e.g. root-vertrieb,shared-marketing); roots not named are removed');
         $this->addOption('agentSpaceId', null, InputOption::VALUE_REQUIRED, 'Release the connection to this agent space (a space the account may share with), replacing an earlier release there');
         $this->addOption('releaseLevel', null, InputOption::VALUE_REQUIRED, 'With --agentSpaceId: the ceiling of every capability in that space (default: --level)');
-        $this->addOption('status', null, InputOption::VALUE_REQUIRED, 'The status the connection ends in: ' . implode(', ', self::SEEDABLE_STATUSES) . ' (an eval of an expired or paused connection)', AgentConnection::STATUS_CONNECTED);
+        $this->addOption('status', null, InputOption::VALUE_REQUIRED, 'The status the connection ends in: ' . implode(', ', self::SEEDABLE_STATUSES) . ' (an eval of an expired, revoked or paused connection)', AgentConnection::STATUS_CONNECTED);
     }
 
     /** @var string[] The statuses a seeded connection may end in */
     public const array SEEDABLE_STATUSES = [
         AgentConnection::STATUS_CONNECTED,
         AgentConnection::STATUS_EXPIRED,
+        AgentConnection::STATUS_GRANT_REVOKED,
         AgentConnection::STATUS_PAUSED,
         AgentConnection::STATUS_ERROR,
     ];

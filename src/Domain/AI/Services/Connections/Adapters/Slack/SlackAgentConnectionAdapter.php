@@ -50,6 +50,13 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
     /** @var int a delivery older than this is refused (replay protection, Slack's recommendation) */
     public const int MAXIMUM_DELIVERY_AGE_SECONDS = 300;
 
+    /**
+     * @var string[] the errors with which Slack refuses the token itself: a reconnect is needed (`GRANT_REVOKED`).
+     * Not here: `not_authed` (no token sent: configuration), `token_expired` (a rotating token to renew),
+     * `missing_scope`, `ratelimited`, `fatal_error` and the like (a provider error, the status stays).
+     */
+    public const array REVOKED_GRANT_ERRORS = ['invalid_auth', 'account_inactive', 'token_revoked'];
+
     protected ?HttpClient $httpClient = null;
 
     public function getCapabilities(): array
@@ -305,8 +312,12 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
         }
         if (!is_array($answer) || !($answer['ok'] ?? false)) {
             $error = (string)($answer['error'] ?? 'no answer');
-            if (in_array($error, ['invalid_auth', 'account_inactive', 'token_revoked', 'not_authed'], true)) {
+            if (in_array($error, static::REVOKED_GRANT_ERRORS, true)) {
                 throw new AgentConnectionGrantRevokedException("Slack refused the token ($error).");
+            }
+            if ($error === 'not_authed') {
+                // no token reached Slack (an empty secret, a proxy that drops the header): a configuration error
+                throw new AgentConnectionProviderException("Slack $method answered not_authed: no token was sent (check the connection's stored token).");
             }
             throw new AgentConnectionProviderException("Slack $method answered $error.");
         }

@@ -48,7 +48,9 @@ use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionDriveReleasesSer
 use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionDriveRootReleasesService;
 use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionDriveRootsService;
 use DDD\Tests\Agents\Support\Connections\InMemoryPermissionsAgentConnectionConnectsService;
+use DDD\Tests\Agents\Domain\AI\Services\Conversations\Agent\InMemoryCacheGroupDouble;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
+use DDD\Infrastructure\Cache\Cache;
 use Throwable;
 
 /**
@@ -74,6 +76,8 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
 
     protected AgentConnection $agentConnection;
 
+    protected InMemoryCacheGroupDouble $placesCache;
+
     protected function setUp(): void
     {
         FakeAgentConnectionAdapter::reset();
@@ -85,6 +89,7 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
             ['id' => 'root-b', 'name' => 'Reports', 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => ['root'], 'version' => '1'],
             ['id' => 'loose-file', 'name' => 'current.csv', 'mimeType' => 'text/csv', 'parents' => ['root'], 'headRevisionId' => '1'],
             ['id' => 'shared-1', 'name' => 'Shared in', 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => ['elsewhere'], 'version' => '1', 'sharedWithMe' => true],
+            ['id' => 'shared-top', 'name' => 'Partner plans', 'mimeType' => 'application/vnd.google-apps.folder', 'version' => '1', 'ownedByMe' => false],
             ['id' => 'shared-file', 'name' => 'Shared sheet', 'mimeType' => 'application/vnd.google-apps.spreadsheet', 'parents' => ['elsewhere'], 'version' => '1', 'sharedWithMe' => true],
             ['id' => 'root', 'name' => 'My Drive', 'mimeType' => 'application/vnd.google-apps.folder', 'version' => '1'],
         ]]]);
@@ -119,11 +124,21 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
                 return new FakeAgentConnectionAdapter();
             }
         });
-        // the paths read the fake drive too
-        $this->driveRootPathsService = new class extends AgentConnectionDriveRootPathsService {
+        // the paths read the fake drive too, and keep places and last checks in a cache of the test
+        $this->placesCache = new InMemoryCacheGroupDouble();
+        $this->driveRootPathsService = new class ($this->placesCache) extends AgentConnectionDriveRootPathsService {
+            public function __construct(public Cache $placesCacheOfTest)
+            {
+            }
+
             protected function findDriveAdapter(AgentConnection $agentConnection): ?DriveAgentConnectionAdapter
             {
                 return new FakeAgentConnectionAdapter();
+            }
+
+            protected function getPlacesCache(): Cache
+            {
+                return $this->placesCacheOfTest;
             }
         };
         $this->replaceService(AgentConnectionDriveRootPathsService::class, $this->driveRootPathsService);
@@ -137,6 +152,7 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         $this->addRoot('drive-1-folder');
         $this->addRoot('drive-1');
         $this->addRoot('shared-1');
+        $this->addRoot('shared-top');
         $this->addRoot('root-b');
         $this->controller->removeAgentConnectionDriveRoot($this->rootItemRequest('root-b'));
 
@@ -147,19 +163,83 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         self::assertSame(AgentConnectionDriveRoot::SECTION_SHARED_DRIVE, $rootsByItemId['drive-1-folder']->section);
         self::assertSame('Marketing drive', $rootsByItemId['drive-1']->path);
         self::assertSame(AgentConnectionDriveRoot::SECTION_SHARED_DRIVE, $rootsByItemId['drive-1']->section);
-        self::assertSame('Shared with me › Shared in', $rootsByItemId['shared-1']->path, 'its parent is not the account\'s to read');
-        self::assertSame(AgentConnectionDriveRoot::SECTION_SHARED_WITH_ME, $rootsByItemId['shared-1']->section);
+        self::assertSame('Shared with me › Partner plans', $rootsByItemId['shared-top']->path, 'no parent listed and not the account\'s own');
+        self::assertSame(AgentConnectionDriveRoot::SECTION_SHARED_WITH_ME, $rootsByItemId['shared-top']->section);
+        self::assertNull($rootsByItemId['shared-1']->path, 'its parent could not be read: no answer, no guess');
+        self::assertNull($rootsByItemId['shared-1']->section);
         self::assertNotNull($rootsByItemId['root-a']->lastCheckedAt, 'read at the provider: checked now');
         self::assertNull($rootsByItemId['root-b']->path, 'an ended root is not looked up');
 
         // the provider answers nothing: no path, no failure, the section by the stored kind
         FakeAgentConnectionAdapter::seed(['drive' => ['items' => []]]);
         $this->driveRootPathsService->forgetPlaces($this->agentConnection);
+        self::assertSame([], $this->placesCache->valuesByKey['agentConnectionDriveRootPlaces_' . self::CONNECTION_ID] ?? [], 'forgotten in the cache too');
         $rootsByItemId = $this->rootsByItemId($this->controller->listAgentConnectionDriveRoots($this->rootsRequest()));
         self::assertNull($rootsByItemId['root-a']->path);
         self::assertNull($rootsByItemId['root-a']->section);
         self::assertNull($rootsByItemId['drive-1']->path);
         self::assertSame(AgentConnectionDriveRoot::SECTION_SHARED_DRIVE, $rootsByItemId['drive-1']->section);
+    }
+
+    public function testAResolvedPlaceIsKeptInTheSharedCacheForTenMinutesWithItsLastCheck(): void
+    {
+        $this->addRoot('root-a');
+        $this->addRoot('drive-1-folder');
+        $this->rootsByItemId($this->controller->listAgentConnectionDriveRoots($this->rootsRequest()));
+        $placesKey = 'agentConnectionDriveRootPlaces_' . self::CONNECTION_ID;
+        self::assertSame(AgentConnectionDriveRootPathsService::PLACE_TTL_SECONDS, $this->placesCache->ttlSecondsByKey[$placesKey]);
+        self::assertSame(600, AgentConnectionDriveRootPathsService::PLACE_TTL_SECONDS);
+        self::assertSame('My Drive › Marketing plans', $this->placesCache->valuesByKey[$placesKey]['root-a']['path']);
+
+        // another process (no memory of its own) and a provider that answers nothing: the places come from the cache
+        FakeAgentConnectionAdapter::seed(['drive' => ['items' => []]]);
+        $this->driveRootPathsService->forgetPlaces();
+        $rootsByItemId = $this->rootsByItemId($this->controller->listAgentConnectionDriveRoots($this->rootsRequest()));
+        self::assertSame('My Drive › Marketing plans', $rootsByItemId['root-a']->path);
+        self::assertSame(AgentConnectionDriveRoot::SECTION_MY_DRIVE, $rootsByItemId['root-a']->section);
+        self::assertSame('Marketing drive › Campaigns', $rootsByItemId['drive-1-folder']->path);
+        self::assertSame(AgentConnectionDriveRoot::SECTION_SHARED_DRIVE, $rootsByItemId['drive-1-folder']->section);
+        self::assertNotNull($rootsByItemId['root-a']->lastCheckedAt, 'the last check of the read that resolved it, from the same cache');
+
+        // older than ten minutes: asked again (and the provider answers nothing now)
+        $this->placesCache->valuesByKey[$placesKey]['root-a']['resolvedAt'] = time() - AgentConnectionDriveRootPathsService::PLACE_TTL_SECONDS;
+        $rootsByItemId = $this->rootsByItemId($this->controller->listAgentConnectionDriveRoots($this->rootsRequest()));
+        self::assertNull($rootsByItemId['root-a']->path);
+        self::assertSame('Marketing drive › Campaigns', $rootsByItemId['drive-1-folder']->path);
+    }
+
+    public function testAFailedParentReadLeavesThePlaceOpenAndIsNotKept(): void
+    {
+        FakeAgentConnectionAdapter::seed(['drive' => ['items' => [
+            ['id' => 'deep-folder', 'name' => 'Offers', 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => ['parent-folder'], 'version' => '1'],
+        ]]]);
+        $this->addRoot('deep-folder');
+        $rootsByItemId = $this->rootsByItemId($this->controller->listAgentConnectionDriveRoots($this->rootsRequest()));
+        self::assertNull($rootsByItemId['deep-folder']->path, 'a failed read (also a transient one) is no answer');
+        self::assertNull($rootsByItemId['deep-folder']->section, 'and never SHARED_WITH_ME');
+        self::assertArrayNotHasKey('deep-folder', $this->placesCache->valuesByKey['agentConnectionDriveRootPlaces_' . self::CONNECTION_ID] ?? []);
+
+        // the parent answers again: the next answer resolves it at once (nothing failed was kept)
+        FakeAgentConnectionAdapter::seed(['drive' => ['items' => [
+            ['id' => 'deep-folder', 'name' => 'Offers', 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => ['parent-folder'], 'version' => '1'],
+            ['id' => 'parent-folder', 'name' => 'Sales', 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => ['root'], 'version' => '1'],
+            ['id' => 'root', 'name' => 'My Drive', 'mimeType' => 'application/vnd.google-apps.folder', 'version' => '1'],
+        ]]]);
+        $rootsByItemId = $this->rootsByItemId($this->controller->listAgentConnectionDriveRoots($this->rootsRequest()));
+        self::assertSame('My Drive › Sales › Offers', $rootsByItemId['deep-folder']->path);
+        self::assertSame(AgentConnectionDriveRoot::SECTION_MY_DRIVE, $rootsByItemId['deep-folder']->section);
+    }
+
+    public function testACacheThatRefusesLeavesTheMemoryOfTheProcess(): void
+    {
+        $this->addRoot('root-a');
+        $this->placesCache->failsEveryCall = true;
+        $rootsByItemId = $this->rootsByItemId($this->controller->listAgentConnectionDriveRoots($this->rootsRequest()));
+        self::assertSame('My Drive › Marketing plans', $rootsByItemId['root-a']->path, 'resolved at the provider, the answer does not fail');
+
+        FakeAgentConnectionAdapter::seed(['drive' => ['items' => []]]);
+        $rootsByItemId = $this->rootsByItemId($this->controller->listAgentConnectionDriveRoots($this->rootsRequest()));
+        self::assertSame('My Drive › Marketing plans', $rootsByItemId['root-a']->path, 'the items read are still remembered in the process');
     }
 
     public function testTheMainRouteTakesTheRightsOfSharingAndTheAnswersNameTheMainConnection(): void

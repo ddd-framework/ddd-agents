@@ -5,10 +5,20 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Domain\AI\Connections;
 
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionInbound;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionGrantRevokedException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Services\Connections\Adapters\Slack\SlackAgentConnectionAdapter;
 use DDD\Tests\Agents\Support\UnitTestCase;
+use GuzzleHttp\Client as HttpClient;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Response;
+use Throwable;
 
-/** Slack inbound: the v0 signature with its time window and the payload fixtures of the events the agent reacts to. */
+/**
+ * Slack inbound: the v0 signature with its time window and the payload fixtures of the events the agent reacts to. And
+ * which error answers of the API count as a revoked grant.
+ */
 class SlackAgentConnectionAdapterTest extends UnitTestCase
 {
     protected const string SECRET = 'test-signing-secret';
@@ -95,5 +105,38 @@ class SlackAgentConnectionAdapterTest extends UnitTestCase
         self::assertSame(AgentConnectionInbound::KIND_BUTTON, $inbounds[0]->kind);
         self::assertSame($token, $inbounds[0]->approvalToken);
         self::assertSame('APPROVE', $inbounds[0]->optionKey);
+    }
+
+    public function testOnlyARefusedTokenIsARevokedGrantAndAMissingTokenIsAProviderError(): void
+    {
+        foreach (['invalid_auth', 'account_inactive', 'token_revoked'] as $revokedError) {
+            self::assertInstanceOf(AgentConnectionGrantRevokedException::class, $this->callApiAnswering($revokedError), $revokedError);
+        }
+        foreach (['not_authed', 'token_expired', 'missing_scope', 'ratelimited', 'fatal_error'] as $otherError) {
+            $failure = $this->callApiAnswering($otherError);
+            self::assertInstanceOf(AgentConnectionProviderException::class, $failure, $otherError);
+            self::assertNotInstanceOf(AgentConnectionGrantRevokedException::class, $failure, $otherError . ' is no revoked grant');
+        }
+        self::assertStringContainsString('no token was sent', $this->callApiAnswering('not_authed')->getMessage());
+    }
+
+    protected function callApiAnswering(string $slackError): Throwable
+    {
+        $slackAdapter = new class extends SlackAgentConnectionAdapter {
+            /** @param array<string, mixed> $parameters @return array<string, mixed> */
+            public function callApiWithTokenForTest(string $method, array $parameters, string $token): array
+            {
+                return $this->callApiWithToken($method, $parameters, 'POST', $token);
+            }
+        };
+        $slackAdapter->setHttpClient(new HttpClient(['handler' => HandlerStack::create(new MockHandler([
+            new Response(200, ['Content-Type' => 'application/json'], (string)json_encode(['ok' => false, 'error' => $slackError])),
+        ]))]));
+        try {
+            $slackAdapter->callApiWithTokenForTest('auth.test', [], 'xoxb-test');
+        } catch (Throwable $failure) {
+            return $failure;
+        }
+        self::fail("Slack's $slackError was not refused");
     }
 }

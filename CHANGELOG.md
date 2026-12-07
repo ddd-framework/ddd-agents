@@ -9,7 +9,7 @@ Wire changes (additive): a new connection status value `GRANT_REVOKED`; new fiel
 
 - **Added: a refused grant is its own state, `GRANT_REVOKED`.** When the provider refuses to renew a connection's grant
   (Google `invalid_grant` / `unauthorized_client`, `GoogleAgentConnectionAdapter::REFUSED_REFRESH_ERRORS`; Slack
-  `token_revoked`, `invalid_auth`, …; Core's `OauthTokenRefreshRefusedException`), the connection becomes
+  `token_revoked`, `invalid_auth`, `account_inactive`, `SlackAgentConnectionAdapter::REVOKED_GRANT_ERRORS`; Core's `OauthTokenRefreshRefusedException`), the connection becomes
   `AgentConnection::STATUS_GRANT_REVOKED` instead of `EXPIRED` (`AgentConnectionsService::markGrantRevoked()`, a
   conditional update from CONNECTED, PAUSED or EXPIRED; a disconnected connection stays `REVOKED`). The adapter throws
   `AgentConnectionGrantRevokedException`, a subclass of `AgentConnectionExpiredException` (existing catches keep
@@ -54,13 +54,25 @@ Wire changes (additive): a new connection status value `GRANT_REVOKED`; new fiel
   `section` (`AgentConnectionDriveRoot::SECTION_*`: MY_DRIVE, SHARED_DRIVE, SHARED_WITH_ME; none for the rules
   `ALL_SHARED_DRIVES` and `WHOLE_ACCOUNT`) and `lastCheckedAt` (when the provider last confirmed the root: the check of
   the roots, the kind resolution, the path read), from `AgentConnectionDriveRootPathsService` (new service; the parent
-  chain read at the provider; the last check kept in the application's cache for 30 days). The items read are
-  remembered in the service's memory for five minutes, so only within one process: a web request reads the chain
-  again, one provider call per active item root and per parent level, on every drive answer (the GET and each drive
-  write; a parent shared by several roots is read once). Not stored in columns; a provider error leaves the path null
-  and never fails the answer; null = not known. A parent the provider does not answer (also a transient failure) ends
-  the chain as SHARED_WITH_ME for that answer. The drawer shows the path (or the section) and the last check. No file count per root: it would need a
-  walk of the whole folder tree at the provider on every answer.
+  chain read at the provider). A resolved path and section are kept per connection and item in the shared cache for
+  ten minutes (`PLACE_TTL_SECONDS`, one entry per connection, `agentConnectionDriveRootPlaces_<id>`; the cache group
+  of the connection locks, `AgentConnectionLockCacheService::resolveLockAndCounterCacheGroup()`: the configured group,
+  else `redis` when configured, else Core's default), so within that time a drive answer asks the provider nothing;
+  beyond it, or for a root not yet resolved, one provider call per active item root and per parent level (a parent
+  shared by several roots is read once per process). The last check is kept in the same group for 30 days; a path
+  served from the cache is no new check. A cache that refuses leaves the memory of the process (items read, five
+  minutes). Not stored in columns; null = not known. A provider error of the item or of a parent (also a transient
+  one) leaves path and section unresolved (a stored kind SHARED_DRIVE still shows SHARED_DRIVE), is logged, never
+  fails the answer and is not kept: the next answer asks again. SHARED_WITH_ME comes only from an answer: a top item
+  without a parent that the account does not own. The drawer shows the path (or the section) and the last check. No
+  file count per root: it would need a walk of the whole folder tree at the provider on every answer.
+- **Changed: Slack `not_authed` is no revoked grant.** Slack answers it when no token was sent (an empty stored token, a
+  proxy that drops the header): a configuration error, now an `AgentConnectionProviderException` (the error count, the
+  status stays) instead of `GRANT_REVOKED`. `SlackAgentConnectionAdapter::REVOKED_GRANT_ERRORS` names the errors that
+  revoke: `invalid_auth`, `account_inactive`, `token_revoked`; `token_expired`, `missing_scope`, `ratelimited` and the
+  like stay provider errors.
+- **Added: `app:agent:connections:seed-fake --status=GRANT_REVOKED`** for an eval case of a revoked grant
+  (`AgentConnectionsSeedFakeCommand::SEEDABLE_STATUSES`).
 - **Changed: default labels of the accounts of a drive answer.** `AdminAgentConnectionDrivesTrait::findAccountLabelsOfDriveRoots()`
   gains the optional parameter `?AgentConnection $agentConnection` and by default labels the owner of a person's
   connection with the connection's stored address (`buildAccountLabelsFromConnectionIdentity()`); before, no label. A
