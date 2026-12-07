@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.30.0
 
 - **Fixed: `viewImages` shows pictures of a connected drive.** A file of a drive store that is no file source (a
   connected drive's `external/<id>`) was refused with "the drive of this file hands no pictures to the agent". It is
