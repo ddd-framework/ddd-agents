@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: what it protects · the attribute is a marker · who is gated · what the tool must call · building the request · what the call returns and stores · the decision · the use record · what the model reads · consent and standing permissions · steps under an approved order · the owner's click · the lines as text keys · checklist
+Contents: what it protects · the attribute is a marker · who is gated · what the tool must call · building the request · what the call returns and stores · the decision · the use record · what the model reads · consent and standing permissions · steps under an approved order · the owner's click · bundles of steps · the lines as text keys · checklist
 
 ## What it protects
 
@@ -262,6 +262,47 @@ decision model (no button there); a transient eval conversation, a call without 
 Hook: `isStepConfirmedByButton()`. The stored rows go with their conversation (foreign-key cascade on
 `aiConversationId`).
 
+## Bundles: several steps of one turn on one card
+
+With the click (above), ten `createDriveFolder` calls of one turn would write ten cards. A tool that sets
+`OwnerConsentRequest::$bundleKey` (`withBundleKey()`; null = no bundle, the default) lets its steps share one card:
+
+| Rule | Where |
+|---|---|
+| A step with a key joins the newest OPEN head of the same key asked in the same turn (`AgentStepConfirmationsService::findTurnKeyOfCall()`: the owner message that started it) as a member (`AgentStepConfirmation::$bundleStepConfirmationId` = the head's id); it writes no widget, and the tool answers "NOT DONE YET … added to step #N (k steps, waiting for the owner)" (`OwnerConsentVerdict::awaitingOwnerClickInBundle()`). The head's own answer adds that further steps of the kind join its card | `openForStep()`, `applyBundle()`, `OwnerConsentsService::holdStepForOwnerClick()` |
+| At most `AgentStepConfirmationsService::MAXIMUM_STEPS_PER_BUNDLE` (25) steps; one more, a new turn, a head no longer open or a call without a turn starts a new card | `findOpenBundleHeadToJoin()` |
+| A member expires with its head (it takes the head's `expiresAt`), so the reaper's `expireOpenSteps()` ends the bundle as a whole; an expired head read by the owner expires its members | `applyBundle()`, `requireStepOfOwner()` |
+| The owner's view: every route answers `bundleSteps` (head first, each with its target and consequence line and, once run, its own status and result) and `bundleHash` (`AgentStepConfirmation::computeBundleHash()`, over id and lines hash of every step in order); an unbundled step is a list of itself | `findStepsOfBundle()`, `AIConversationStepConfirmationGetResponseDto` |
+| Run: the click on the head sends `bundleHash`. 409 `BUNDLE_CHANGED_TEXT` when it differs from the list as stored now (a step joined since the owner read it); 409 `BUNDLE_HASH_MISSING_TEXT` when a list of several steps is clicked without it — fail-closed for a client that shows one step only (a list of one runs without it, as before); 400 for a click on a member | `execute()`, `requireBundleHashOfClick()` |
+| One conditional UPDATE moves every step OPEN → RUNNING inside a transaction, rolled back unless every step moved (no partial claim); then each step runs through `runStoredStep()` — own call, own record changes and worked records, own outcome on its row; a failing step does not stop the others (a failure in our code goes to the issues log); one signal lists every outcome (`SIGNAL_BUNDLE_EXECUTED`). A step that joined between the owner's read and the claim never runs with the click: SUPERSEDED with `JOINED_AFTER_REVIEW_TEXT`, named in the signal | `claimAllOpenSteps()`, `executeBundle()`, `supersedeStepsJoinedAfterReview()` |
+| Discard of the head discards every open step of the list, one signal (`SIGNAL_BUNDLE_DISCARDED`) | `discard()` |
+| A step of a bundle is never SUPERSEDED by a newer call for the same target (the card may list other steps); unbundled steps keep the rule above | `supersedeOpenOfTarget()` |
+| The evaluation runner's click (`[[ownerStep:run]]`) sends the list's hash as the button does | `AgentEvalRunnerService::clickShownOwnerStep()` |
+
+The bundle has no column of its own: the repository keeps `bundleStepConfirmationId`, `bundleKey` and
+`bundleTurnKey` under the key `DBAgentStepConfirmation::TARGET_TEXT_STEP_BUNDLE_KEY` of the `targetText` JSON column,
+like the preview. No DDL; a row written before reads as a step without a bundle and runs as before.
+
+Keys the package sets: `copyFiles` ("drive-write|<store>|<space key>", `AgentDriveMount::buildWriteBundleKey()`; with
+several targets only when all lie in one space) and the file writes of a connected drive
+("drive-write|connection:<id>|<drive>"). A drive store module sets `$targetMount->buildWriteBundleKey()` on the
+requests of its own write tools; `OwnerConsentRequest::buildDriveWriteBundleKey()` builds the form.
+
+Symbols: on the row `AgentStepConfirmation::$bundleStepConfirmationId`, `AgentStepConfirmation::$bundleKey`,
+`AgentStepConfirmation::$bundleTurnKey` (hidden), `AgentStepConfirmation::isBundleHead()`,
+`AgentStepConfirmation::isBundleMember()`, `AgentStepConfirmation::getBundleHeadStepConfirmationId()`; on the service
+`AgentStepConfirmationsService::findStepsOfBundle()`, `AgentStepConfirmationsService::claimAllOpenSteps()`,
+`AgentStepConfirmationsService::buildBundleOutcomeLine()` (one line per step in the signal, its result cut at
+`AgentStepConfirmationsService::BUNDLE_SIGNAL_RESULT_CHARS`), the texts `AgentStepConfirmationsService::SIGNAL_BUNDLE_EXECUTED`,
+`AgentStepConfirmationsService::SIGNAL_BUNDLE_DISCARDED`, `AgentStepConfirmationsService::JOINED_AFTER_REVIEW_TEXT`,
+`AgentStepConfirmationsService::BUNDLE_CHANGED_TEXT`, `AgentStepConfirmationsService::BUNDLE_HASH_MISSING_TEXT`; on the
+verdict `OwnerConsentVerdict::$bundleHeadStepConfirmationId`, `OwnerConsentVerdict::$bundleStepCount`,
+`OwnerConsentVerdict::$isBundleHead`.
+
+Not bundled: the decision model's path and the phone line (one yes per step: no card to list), a transient
+conversation, a step without a key. A host's own consent widget or evaluation click reads `bundleSteps` and sends
+`bundleHash`, or every list of several steps answers 409.
+
 ## The lines of a step as text keys
 
 The decision model and the stored step read English lines; the owner's screen shows them in the owner's language. A
@@ -291,8 +332,9 @@ A drive mount that people outside the staff see asks the owner before every writ
 setting `AI.drives.outwardWritesNeedConsent: false` (`config/app/AI/drives.php`) or decides per mount with
 `AgentDriveStoresService::isOutwardWriteConsentRequired()`; the mount keeps saying who sees the space. Explicit
 `WRITE_WITH_CONSENT` mounts and connected drives are unaffected (`ddd-module-agents-tools-specialist` ›
-agent-files-and-connected-drives.md, "Writes into an outward-visible space"). Each write of such a mount is still its
-own step: several steps of one turn are not bundled into one card.
+agent-files-and-connected-drives.md, "Writes into an outward-visible space"). With the click, the writes of one turn
+into the same space join one card when the store's tools set the mount's bundle key ([bundles](#bundles-several-steps-of-one-turn-on-one-card));
+each write stays its own stored, audited step.
 
 ## The use record
 

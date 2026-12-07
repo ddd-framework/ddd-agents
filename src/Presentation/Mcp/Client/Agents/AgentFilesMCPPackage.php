@@ -1186,13 +1186,14 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $consequenceLine = $targetMount?->audienceDescription !== null
             ? OwnerConsentLine::of(OwnerConsentStepTexts::COPY_FILES_AUDIENCE_CONSEQUENCE_LINE_MESSAGE, ['audience' => $targetMount->audienceDescription])
             : OwnerConsentLine::of(OwnerConsentStepTexts::COPY_FILES_CONSEQUENCE_LINE_MESSAGE);
+        // the copies of one turn into the same drive space join one card (button in chat)
         return OwnerConsentRequest::forAction(
             $toolName,
             self::CONSENT_ACTION_KIND,
             $targetLine,
             $consequenceLine,
             $targetPath->getWorkspacePath() . '|' . implode('|', $sourceWorkspacePaths)
-        );
+        )->withBundleKey($targetMount?->buildWriteBundleKey());
     }
 
     /**
@@ -1584,9 +1585,11 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $targetListItems = [];
         $targetKeyParts = [];
         $fileCount = 0;
+        $bundleKeys = [];
         foreach ($consentPlansByOrderIndex as $agentFileTransferPlan) {
             $targetPath = $agentFileTransferPlan->targetPath;
             $targetMount = $targetPath?->agentDriveMount;
+            $bundleKeys[$targetMount?->buildWriteBundleKey() ?? ''] = true;
             $sourceWorkspacePaths = [];
             foreach ($agentFileTransferPlan->findSourcePaths()->getElements() as $sourcePath) {
                 $sourceWorkspacePaths[] = $sourcePath->getWorkspacePath();
@@ -1614,7 +1617,8 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $targetLine,
             OwnerConsentLine::of(OwnerConsentStepTexts::COPY_FILES_SEVERAL_TARGETS_CONSEQUENCE_LINE_MESSAGE),
             implode('||', $targetKeyParts)
-        );
+        // one card with other writes of the turn only when every target lies in the same drive space
+        )->withBundleKey(count($bundleKeys) === 1 && !isset($bundleKeys['']) ? (string)array_key_first($bundleKeys) : null);
     }
 
     /**

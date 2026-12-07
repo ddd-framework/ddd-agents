@@ -557,14 +557,22 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       }),
     );
 
-  /** Runs the stored step with the hash of the step as read and shown; the outcome reaches the conversation as a signal. */
-  executeStepConfirmation = async (conversationId: number, stepConfirmationId: number, contentHash: string): Promise<ConversationStepConfirmation> =>
+  /**
+   * Runs the stored step with the hash of the step as read and shown, and with the hash of its bundle's list as read
+   * (sent when given: the server refuses a changed list with 409); the outcome reaches the conversation as a signal.
+   */
+  executeStepConfirmation = async (
+    conversationId: number,
+    stepConfirmationId: number,
+    contentHash: string,
+    bundleHash?: string | null,
+  ): Promise<ConversationStepConfirmation> =>
     this.readStepConfirmationAnswer(
       await this.request<WireStepConfirmationResponse>({
         operation: "executeStepConfirmation",
         method: "POST",
         path: `/${conversationId}/stepConfirmations/${stepConfirmationId}/execute`,
-        body: { contentHash },
+        body: typeof bundleHash === "string" && bundleHash !== "" ? { contentHash, bundleHash } : { contentHash },
       }),
     );
 

@@ -43,6 +43,26 @@
   min-width: 0;
 }
 
+// The steps of a bundle: one item each, divided by a hairline.
+.bundleList {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.bundleStep {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  padding-top: $x1;
+  border-top: $x0_125 solid var(--agents-divider-gl);
+  min-width: 0;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

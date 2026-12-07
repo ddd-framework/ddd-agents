@@ -16,10 +16,13 @@ use DDD\Infrastructure\Services\AuthService;
 /**
  * The step confirmations of an account's conversations.
  *
- * The step's typed preview ({@see AgentStepConfirmation::$preview}) has no column of its own: it is stored under the key
- * {@see TARGET_TEXT_STEP_PREVIEW_KEY} of the `targetText` JSON column, beside the target line's text key. A row written
- * before (or without a preview) has no such key and reads `preview = null`; a step whose target line is a free line
- * (`targetText` null) and that carries a preview stores only that key and reads `targetText = null`.
+ * The step's typed preview ({@see AgentStepConfirmation::$preview}) and its bundle ({@see AgentStepConfirmation::$bundleStepConfirmationId},
+ * `$bundleKey`, `$bundleTurnKey`) have no column of their own: they are stored under the keys
+ * {@see TARGET_TEXT_STEP_PREVIEW_KEY} and {@see TARGET_TEXT_STEP_BUNDLE_KEY} of the `targetText` JSON column, beside the
+ * target line's text key. A row written before (or without a preview or a bundle) has no such key and reads
+ * `preview = null` / no bundle; a step whose target line is a free line (`targetText` null) and that carries a preview
+ * or a bundle stores only those keys and reads `targetText = null`. So neither needs a schema change, and code that
+ * runs before any DDL never reads a column the table does not have.
  *
  * @method AgentStepConfirmation find(DoctrineQueryBuilder|string|int $idOrQueryBuilder, bool $useEntityRegistrCache = true, ?DoctrineModel &$loadedOrmInstance = null, bool $deferredCaching = false)
  * @method AgentStepConfirmation update(AgentStepConfirmation &$entity, int $depth = 1)
@@ -33,13 +36,22 @@ class DBAgentStepConfirmation extends DBEntity
     /** @var string The key of the `targetText` JSON column that holds the step's preview */
     public const string TARGET_TEXT_STEP_PREVIEW_KEY = 'stepPreview';
 
-    /** @var string The entity property (and model column) the preview is stored in */
+    /** @var string The key of the `targetText` JSON column that holds the step's bundle (`headId`, `key`, `turn`) */
+    public const string TARGET_TEXT_STEP_BUNDLE_KEY = 'stepBundle';
+
+    /** @var string[] The keys of the `targetText` JSON column that are no part of the target line's text key */
+    public const array TARGET_TEXT_SIDE_KEYS = [self::TARGET_TEXT_STEP_PREVIEW_KEY, self::TARGET_TEXT_STEP_BUNDLE_KEY];
+
+    /** @var string[] The entity properties stored in the `targetText` column besides the target line's text key */
+    public const array SIDE_PROPERTY_NAMES = ['preview', 'bundleStepConfirmationId', 'bundleKey', 'bundleTurnKey'];
+
+    /** @var string The entity property (and model column) the preview and the bundle are stored in */
     protected const string PREVIEW_HOLDING_PROPERTY_NAME = 'targetText';
 
     /**
-     * Reads the preview out of the `targetText` column and maps the rest of the column as the target line's text key.
-     * Only when the column was loaded: a narrowed select that leaves it out leaves {@see AgentStepConfirmation::$preview}
-     * unset as well.
+     * Reads the preview and the bundle out of the `targetText` column and maps the rest of the column as the target
+     * line's text key. Only when the column was loaded: a narrowed select that leaves it out leaves
+     * {@see AgentStepConfirmation::$preview} and the bundle unset as well.
      */
     public function mapToEntity(bool $useEntityRegistryCache = true, array $initiatorClasses = []): ?DefaultObject
     {
@@ -49,6 +61,7 @@ class DBAgentStepConfirmation extends DBEntity
         }
         $storedTargetText = $this->ormInstance->$holdingPropertyName;
         $storedPreview = static::findStoredPreviewOfTargetText($storedTargetText);
+        $storedBundle = static::convertToArray($storedTargetText)[static::TARGET_TEXT_STEP_BUNDLE_KEY] ?? null;
         $this->ormInstance->$holdingPropertyName = static::removePreviewFromStoredTargetText($storedTargetText);
         try {
             $agentStepConfirmation = parent::mapToEntity($useEntityRegistryCache, $initiatorClasses);
@@ -57,19 +70,54 @@ class DBAgentStepConfirmation extends DBEntity
         }
         if ($agentStepConfirmation instanceof AgentStepConfirmation) {
             $agentStepConfirmation->preview = static::buildPreviewFromStoredValue($storedPreview);
+            static::applyStoredBundle($agentStepConfirmation, $storedBundle);
         }
         return $agentStepConfirmation;
     }
 
     /**
-     * Writes the preview into the `targetText` column. A partial write of `preview` writes the `targetText` column (the
-     * one that holds it); a partial write of `targetText` keeps the preview the entity carries. A preview written while
-     * `targetText` was not loaded is merged into the stored column ({@see findStoredTargetTextOfRow()}): the stored
-     * target line's key stays.
+     * The bundle of a stored value onto the step; a missing or odd value reads as no bundle (a row written before).
+     */
+    public static function applyStoredBundle(AgentStepConfirmation $agentStepConfirmation, mixed $storedBundle): void
+    {
+        $storedBundleValue = is_array($storedBundle) ? $storedBundle : [];
+        $bundleKey = $storedBundleValue['key'] ?? null;
+        $headId = $storedBundleValue['headId'] ?? null;
+        $turnKey = $storedBundleValue['turn'] ?? null;
+        $agentStepConfirmation->bundleKey = is_string($bundleKey) && $bundleKey !== '' ? $bundleKey : null;
+        $agentStepConfirmation->bundleStepConfirmationId = $agentStepConfirmation->bundleKey !== null && is_numeric($headId) && (int)$headId > 0 ? (int)$headId : null;
+        $agentStepConfirmation->bundleTurnKey = $agentStepConfirmation->bundleKey !== null && (is_string($turnKey) || is_int($turnKey)) ? (string)$turnKey : null;
+    }
+
+    /**
+     * The stored value of the step's bundle (the JSON object under {@see TARGET_TEXT_STEP_BUNDLE_KEY}); null for a step
+     * without a bundle key.
+     *
+     * @return array<string, int|string|null>|null
+     */
+    protected static function buildStoredBundleValue(AgentStepConfirmation $agentStepConfirmation): ?array
+    {
+        $bundleKey = ReflectionClass::isPropertyInitialized($agentStepConfirmation, 'bundleKey') ? $agentStepConfirmation->bundleKey : null;
+        if ($bundleKey === null || $bundleKey === '') {
+            return null;
+        }
+        return [
+            'key' => $bundleKey,
+            'headId' => ReflectionClass::isPropertyInitialized($agentStepConfirmation, 'bundleStepConfirmationId') ? $agentStepConfirmation->bundleStepConfirmationId : null,
+            'turn' => ReflectionClass::isPropertyInitialized($agentStepConfirmation, 'bundleTurnKey') ? $agentStepConfirmation->bundleTurnKey : null,
+        ];
+    }
+
+    /**
+     * Writes the preview and the bundle into the `targetText` column. A partial write of `preview` or of a bundle
+     * property writes the `targetText` column (the one that holds them); a partial write of `targetText` keeps the
+     * preview and the bundle the entity carries. A preview or bundle written while `targetText` was not loaded is merged
+     * into the stored column ({@see findStoredTargetTextOfRow()}): the stored target line's key (and a stored side key
+     * the entity does not carry) stays.
      */
     public function mapToRepository(DefaultObject &$entity, ?array $restrictToPropertyNames = null): bool
     {
-        if ($restrictToPropertyNames !== null && in_array('preview', $restrictToPropertyNames, true)) {
+        if ($restrictToPropertyNames !== null && array_intersect(static::SIDE_PROPERTY_NAMES, $restrictToPropertyNames) !== []) {
             $restrictToPropertyNames[] = static::PREVIEW_HOLDING_PROPERTY_NAME;
         }
         $mapped = parent::mapToRepository($entity, $restrictToPropertyNames);
@@ -82,31 +130,39 @@ class DBAgentStepConfirmation extends DBEntity
         $holdingPropertyName = static::PREVIEW_HOLDING_PROPERTY_NAME;
         $targetTextInitialized = ReflectionClass::isPropertyInitialized($entity, $holdingPropertyName);
         $preview = ReflectionClass::isPropertyInitialized($entity, 'preview') ? $entity->preview : null;
-        if (!$targetTextInitialized && $preview === null) {
-            // neither is known here: the column is not written, its stored value (preview included) stays
+        $storedBundleValue = static::buildStoredBundleValue($entity);
+        if (!$targetTextInitialized && $preview === null && $storedBundleValue === null) {
+            // nothing of the column is known here: the column is not written, its stored value stays
             return $mapped;
         }
-        $targetTextColumnValue = match (true) {
-            $targetTextInitialized && $entity->$holdingPropertyName !== null => static::convertToArray($entity->$holdingPropertyName->mapToRepository()),
-            $targetTextInitialized => [],
-            // a preview written while the target line was not loaded: merged into the stored column, so its target
-            // line's key stays (a new row has none)
-            default => static::removePreviewFromStoredTargetText(isset($entity->id) ? $this->findStoredTargetTextOfRow($entity->id) : null),
-        } ?? [];
-        unset($targetTextColumnValue[static::TARGET_TEXT_STEP_PREVIEW_KEY]);
+        if ($targetTextInitialized) {
+            // the loaded column: the side keys come from the entity alone
+            $targetTextColumnValue = $entity->$holdingPropertyName !== null ? (static::convertToArray($entity->$holdingPropertyName->mapToRepository()) ?? []) : [];
+            foreach (static::TARGET_TEXT_SIDE_KEYS as $sideKey) {
+                unset($targetTextColumnValue[$sideKey]);
+            }
+        } else {
+            // a side value written while the target line was not loaded: merged into the stored column, so its target
+            // line's key and a stored side value the entity does not carry stay (a new row has none)
+            $targetTextColumnValue = (isset($entity->id) ? static::convertToArray($this->findStoredTargetTextOfRow($entity->id)) : null) ?? [];
+        }
         if ($preview !== null) {
             $targetTextColumnValue[static::TARGET_TEXT_STEP_PREVIEW_KEY] = static::convertToArray($preview->mapToRepository());
+        }
+        if ($storedBundleValue !== null) {
+            $targetTextColumnValue[static::TARGET_TEXT_STEP_BUNDLE_KEY] = $storedBundleValue;
         }
         $this->ormInstance->$holdingPropertyName = $targetTextColumnValue === [] ? null : $targetTextColumnValue;
         return $mapped;
     }
 
     /**
-     * A partial write of `preview` writes the column that holds it (`targetText`), merged as in {@see mapToRepository()}.
+     * A partial write of `preview` or of a bundle property writes the column that holds it (`targetText`), merged as in
+     * {@see mapToRepository()}.
      */
     public function updatePartialIgnoringRights(DefaultObject &$entity, string ...$propertyNames): ?int
     {
-        if (in_array('preview', $propertyNames, true) && !in_array(static::PREVIEW_HOLDING_PROPERTY_NAME, $propertyNames, true)) {
+        if (array_intersect(static::SIDE_PROPERTY_NAMES, $propertyNames) !== [] && !in_array(static::PREVIEW_HOLDING_PROPERTY_NAME, $propertyNames, true)) {
             $propertyNames[] = static::PREVIEW_HOLDING_PROPERTY_NAME;
         }
         return parent::updatePartialIgnoringRights($entity, ...$propertyNames);
@@ -129,7 +185,7 @@ class DBAgentStepConfirmation extends DBEntity
     }
 
     /**
-     * The stored `targetText` value without the preview key; null when nothing else is left.
+     * The stored `targetText` value without the preview and the bundle key; null when nothing else is left.
      *
      * @param mixed $storedTargetText The column's value as the model holds it (an array, or a JSON string)
      * @return array<string, mixed>|null
@@ -140,7 +196,9 @@ class DBAgentStepConfirmation extends DBEntity
         if ($targetTextValue === null) {
             return null;
         }
-        unset($targetTextValue[static::TARGET_TEXT_STEP_PREVIEW_KEY]);
+        foreach (static::TARGET_TEXT_SIDE_KEYS as $sideKey) {
+            unset($targetTextValue[$sideKey]);
+        }
         return $targetTextValue === [] ? null : $targetTextValue;
     }
 

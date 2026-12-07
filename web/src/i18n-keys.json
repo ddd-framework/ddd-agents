@@ -958,6 +958,17 @@
       ]
     },
     {
+      "key": "%count% steps, run together with one click",
+      "defaultText": "%count% steps, run together with one click",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "%count% sub-agent",
       "defaultText": "%count% sub-agent",
       "placeholders": [
@@ -13538,6 +13549,15 @@
       ]
     },
     {
+      "key": "Run all",
+      "defaultText": "Run all",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Run continued",
       "defaultText": "Run continued",
       "placeholders": [],
@@ -17064,6 +17084,16 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionLevelsDrawer.tsx"
+      ]
+    },
+    {
+      "key": "The list changed meanwhile. Review it again before you run it.",
+      "defaultText": "The list changed meanwhile. Review it again before you run it.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx",
+        "src/widgets/_shared/step-proposal/StepProposalShell.tsx"
       ]
     },
     {

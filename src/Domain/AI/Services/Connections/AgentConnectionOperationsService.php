@@ -211,7 +211,8 @@ class AgentConnectionOperationsService
         );
         // the owner's screen: the tool's typed proposal (an event, a contact change) instead of the generic step widget,
         // and a typed preview beside the two lines (a drive change); both optional
-        $ownerConsentRequest->withStepProposalWidget($agentConnectionOperation->stepProposalWidget)->withStepPreview($agentConnectionOperation->stepPreview);
+        $ownerConsentRequest->withStepProposalWidget($agentConnectionOperation->stepProposalWidget)->withStepPreview($agentConnectionOperation->stepPreview)
+            ->withBundleKey($this->buildFileWriteBundleKey($agentConnectionOperation));
         // evidence for the consent step: the agent's own text that showed exactly this content (never a widget or tool row)
         $ownerConsentRequest->shownContentMessageIndex = $this->findShownContentMessageIndex($agentConnectionOperation);
         $contentWasShown = $ownerConsentRequest->shownContentMessageIndex !== null;
@@ -228,6 +229,23 @@ class AgentConnectionOperationsService
         $ownerConsentsService->markConsentUsed($agentConnectionOperation->callProvenance, $ownerConsentReservation);
         $this->showMailPreview($agentConnectionOperation, MailDraftPreviewConversationWidget::STATUS_SENT);
         return $sendResult;
+    }
+
+    /**
+     * The bundle key of a write into a connected drive (`drive-write|connection:<id>|<drive>`): the writes of one turn
+     * into the same drive join one card; null for every other step (mail, calendar, contacts, a person's step).
+     */
+    protected function buildFileWriteBundleKey(AgentConnectionOperation $agentConnectionOperation): ?string
+    {
+        if ($agentConnectionOperation->capability !== AgentConnectionPermission::CAPABILITY_FILES || $agentConnectionOperation->isPersonStep()
+            || in_array($agentConnectionOperation->operation, static::READ_OPERATIONS, true) || !isset($agentConnectionOperation->agentConnection->id)
+        ) {
+            return null;
+        }
+        return OwnerConsentRequest::buildDriveWriteBundleKey(
+            'connection:' . $agentConnectionOperation->agentConnection->id,
+            $agentConnectionOperation->fileTargetPlace?->driveName ?? ''
+        );
     }
 
     /**

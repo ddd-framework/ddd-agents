@@ -2,7 +2,7 @@
 name: OwnerStepConfirmation
 emitter: tool
 summary: One stored step that waits for the owner's click — what it does, what follows, its state — with "Run" and "Discard".
-description: Written by the consent step of a tool (never by the model) when `AI.ownerConsent.stepConfirmation.byButtonInChat` is on. The block names the stored step and the hash it was written for; the widget reads the step through the conversation client (`getStepConfirmation`) and shows its two lines (translated from their text keys), its state as a chip with a word, and once it ran the start of its result. "Run" runs exactly the step shown, with the hash of what was read; "Discard" says no. No chat message is sent: the server signals the conversation and the agent continues. A step that changed since is shown again with a notice and confirmed anew. Without the client functions the widget is one line that the step cannot be confirmed here.
+description: Written by the consent step of a tool (never by the model) when `AI.ownerConsent.stepConfirmation.byButtonInChat` is on. The block names the stored step and the hash it was written for; the widget reads the step through the conversation client (`getStepConfirmation`) and shows its two lines (translated from their text keys), its state as a chip with a word, and once it ran the start of its result. "Run" runs exactly the step shown, with the hash of what was read; "Discard" says no. No chat message is sent: the server signals the conversation and the agent continues. A step that changed since is shown again with a notice and confirmed anew. Several steps of one turn the server bundled under this step show as one list with one Run and one Discard for all of them. Without the client functions the widget is one line that the step cannot be confirmed here.
 ---
 
 # OwnerStepConfirmationConversationWidget
@@ -37,6 +37,32 @@ The widget reports `failed` (`INVALID_PROP`) and shows "This step cannot be conf
 step or hash, the chat names no conversation (`conversationId` of the widget callbacks), or the conversation client
 has no `getStepConfirmation`. With `getStepConfirmation` but without `executeStepConfirmation` and
 `discardStepConfirmation` it shows the step and, while it waits, the same line instead of the buttons.
+
+## A bundle of steps
+The server may bundle several steps of one turn under one widget (the same bundle key, e.g. drive writes into one
+space; at most 25 steps per bundle): the block names the first step (the head), the later steps join it and write no
+widget of their own. The read answers the head with `bundleSteps` (the steps in order, head first, each with its own
+lines, state and result) and `bundleHash` (the hash of that list). With more than one step the widget shows:
+
+- a header "%count% steps, run together with one click" in place of the target line (test id `-bundle-header`);
+- the list of steps (`-bundle`, one `-bundle-step` each): the target line and the consequence line, translated like a
+  single step's; once a step is no longer waiting, its own state chip (`-bundle-step-status`) and the start of its
+  result or failure. Each step keeps its own outcome: one that failed does not stop the others;
+- "Run all" (runs every step of the list as read) and "Discard" (discards every step). A step's preview kind does not
+  rename the button of a bundle.
+
+"Run" sends `bundleHash` beside the head's `contentHash` (`executeStepConfirmation(…, bundleHash)`). The server refuses
+with HTTP 409 when the list changed since it was read (a step joined after the owner loaded it) and when a bundle of
+several steps is clicked without the hash (a client that does not know bundles): nothing runs. The widget then reads the
+step again and shows "The list changed meanwhile. Review it again before you run it." (`-bundle-changed`) over the list
+as it stands now; the owner clicks again. It never runs on its own.
+
+A server before bundles sends neither field: the mapping reads the step as a bundle of one (`bundleSteps` = the step,
+`bundleHash` null) and the widget shows the single step as before. A binding of its own written before bundles keeps
+compiling: the fields are optional, and an `executeStepConfirmation` that ignores the fourth argument still runs a
+single step (a bundle of several steps then answers 409).
+
+The phone line keeps one yes per step; bundles exist only in the chat with the run button.
 
 ## Preview of the step
 A step may carry a typed picture of what it changes (`preview`: `AgentStepPreview`, a `kind` and its `data`), drawn
@@ -88,6 +114,6 @@ interface OwnerStepConfirmationPayload {
 ## App duty
 Mount `AgentConversationStepConfirmationsTrait` in the controller of the chat (beside the reads and writes) when the
 setting is on. `createAgentsHttpConversationClient` binds the three port functions to its routes
-(`GET /{id}/stepConfirmations/{stepId}`, `POST …/execute` with `{ contentHash }`, `POST …/discard`); a binding of its
-own implements `getStepConfirmation`, `executeStepConfirmation` and `discardStepConfirmation`
-(`mapWireStepConfirmation` maps the answer). The server refuses a click of anyone but the conversation's owner.
+(`GET /{id}/stepConfirmations/{stepId}`, `POST …/execute` with `{ contentHash, bundleHash }`, `POST …/discard`); a
+binding of its own implements `getStepConfirmation`, `executeStepConfirmation` (passing `bundleHash` on) and
+`discardStepConfirmation` (`mapWireStepConfirmation` maps the answer, the bundle's steps and hash included). The server refuses a click of anyone but the conversation's owner.

@@ -154,6 +154,30 @@ class AgentStepConfirmation extends Entity
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $linesHash;
 
+    /**
+     * @var int|null The head of the bundle this step joined (the first step of the bundle, the one whose card the owner
+     *     clicks); null on the head itself and on a step without a bundle. No column of its own: the repository keeps it
+     *     under the key {@see DBAgentStepConfirmation::TARGET_TEXT_STEP_BUNDLE_KEY} of the `targetText` JSON column, so
+     *     bundling needs no schema change and a row written before reads as a step without a bundle
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?int $bundleStepConfirmationId;
+
+    /**
+     * @var string|null The bundle key of the step (the consent request's `bundleKey`); null = no bundle. Stored like
+     *     {@see $bundleStepConfirmationId}
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?string $bundleKey;
+
+    /**
+     * @var string|null The turn the step was asked in (the owner message that started it): only a step of the same turn
+     *     joins a bundle. Stored like {@see $bundleStepConfirmationId}
+     */
+    #[HideProperty]
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?string $bundleTurnKey;
+
     #[Length(max: 16)]
     #[Choice(choices: self::STATUSES)]
     public string $status = self::STATUS_OPEN;
@@ -192,6 +216,37 @@ class AgentStepConfirmation extends Entity
         return $this->status === self::STATUS_RUNNING
             && $answeredAt !== null
             && $answeredAt < (new DateTime())->modify('-' . static::RUNNING_TIMEOUT_MINUTES . ' minutes');
+    }
+
+    /** Whether the step heads a bundle: it carries a bundle key and points at no other step */
+    public function isBundleHead(): bool
+    {
+        return ($this->bundleKey ?? null) !== null && ($this->bundleStepConfirmationId ?? null) === null;
+    }
+
+    /** Whether the step joined the bundle of another step */
+    public function isBundleMember(): bool
+    {
+        return ($this->bundleStepConfirmationId ?? null) !== null;
+    }
+
+    /** The id of the step whose card shows the bundle: the head's id for a member, the own id otherwise */
+    public function getBundleHeadStepConfirmationId(): ?int
+    {
+        return $this->bundleStepConfirmationId ?? (isset($this->id) ? (int)$this->id : null);
+    }
+
+    /**
+     * The hash of a bundle as the owner saw it: the id and the lines hash of every step, in order. The click sends it
+     * back; a step that joined (or left) since then changes it.
+     */
+    public static function computeBundleHash(AgentStepConfirmations $bundleSteps): string
+    {
+        $stepParts = [];
+        foreach ($bundleSteps->getElements() as $bundleStep) {
+            $stepParts[] = (int)($bundleStep->id ?? 0) . ':' . ($bundleStep->linesHash ?? $bundleStep->contentHash ?? '');
+        }
+        return hash('sha256', implode("\n", $stepParts));
     }
 
     /**

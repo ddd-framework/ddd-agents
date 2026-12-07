@@ -757,7 +757,9 @@ class OwnerConsentsService extends Service
     /**
      * The chat channel with the run button (`AI.ownerConsent.stepConfirmation.byButtonInChat`):
      * the step is stored exactly as called and shown in the chat with "Ausführen"; this call changes nothing and the
-     * owner's click runs the stored step ({@see AgentStepConfirmationsService}). Null when the button does not apply —
+     * owner's click runs the stored step ({@see AgentStepConfirmationsService}). A step whose request carries a
+     * `bundleKey` and that joined the open card of its bundle writes no widget: the head's card lists it. Null when the
+     * button does not apply —
      * switched off, the owner is on the phone line (the decision model stays there), the conversation is not stored
      * (an evaluation's transient run keeps the decision model), or the call names no tool call or package.
      */
@@ -776,8 +778,18 @@ class OwnerConsentsService extends Service
         if ($agentStepConfirmation === null) {
             return null;
         }
+        if ($agentStepConfirmation->isBundleMember()) {
+            // a step that joined the open card of its bundle: no card of its own, the head's card lists it
+            return OwnerConsentVerdict::awaitingOwnerClickInBundle(
+                (int)$agentStepConfirmation->id,
+                (int)$agentStepConfirmation->bundleStepConfirmationId,
+                $agentStepConfirmationsService->findStepsOfBundle($agentStepConfirmation)->count()
+            );
+        }
         $isShownInChat = $agentStepConfirmationsService->showStepInChat($callProvenance, $agentStepConfirmation, $request);
-        return OwnerConsentVerdict::awaitingOwnerClick((int)$agentStepConfirmation->id, $isShownInChat);
+        $verdict = OwnerConsentVerdict::awaitingOwnerClick((int)$agentStepConfirmation->id, $isShownInChat);
+        $verdict->isBundleHead = $agentStepConfirmation->isBundleHead();
+        return $verdict;
     }
 
     /** Hook: whether this step is confirmed by the owner's click instead of the decision model reading the chat. */

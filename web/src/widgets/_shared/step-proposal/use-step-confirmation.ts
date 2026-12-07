@@ -12,7 +12,11 @@ import { hashToConfirm, readShownStepStatus } from "./step-confirmation-state";
 export const RUNNING_STEP_READ_INTERVAL_MS = 3000;
 
 /** What went wrong last; each has its own line. */
-export type StepConfirmationProblem = "loadFailed" | "runFailed" | "discardFailed";
+/**
+ * What went wrong last; each has its own line. `bundleChanged`: the server refused the run because the bundle's list
+ * changed since it was read (HTTP 409) — the list is read again and the owner reviews it and clicks again.
+ */
+export type StepConfirmationProblem = "loadFailed" | "runFailed" | "discardFailed" | "bundleChanged";
 
 /** The action a click started. */
 export type StepConfirmationAction = "run" | "discard";
@@ -44,6 +48,12 @@ export const useStepConfirmationPort = (): StepConfirmationPort | null => {
 /** A refusal that means the stored step is not the one shown any more (HTTP 400: its hash changed). */
 export const isChangedStepRefusal = (caught: unknown): boolean => caught instanceof AgentsClientError && caught.httpStatus === 400;
 
+/**
+ * A refusal that means the bundle's list is not the one read any more (HTTP 409: a step joined or left since the read,
+ * or the server wants the list's hash). Never retried on its own: the owner reviews the list read again.
+ */
+export const isChangedBundleRefusal = (caught: unknown): boolean => caught instanceof AgentsClientError && caught.httpStatus === 409;
+
 /** The state of one stored step as a widget shows it, and the owner's two actions on it. */
 export interface StepConfirmationState {
   /** The step as last read; null before the first read or when it failed. */
@@ -56,6 +66,8 @@ export interface StepConfirmationState {
   problem: StepConfirmationProblem | null;
   /** The step changed since the block was written (the hash differs) or the server refused the run as changed. */
   isChanged: boolean;
+  /** The server refused the run because the bundle's list changed since it was read (HTTP 409); the list is read again. */
+  isBundleChanged: boolean;
   /** The step waits for the click and has a hash to confirm. */
   isOpen: boolean;
   /** The binding can run and discard (both port functions exist). */
@@ -156,12 +168,13 @@ export const useStepConfirmation = (
     try {
       const answeredStep =
         action === "run" && contentHash !== null
-          ? await execute(conversationId, stepConfirmationId, contentHash)
+          ? await execute(conversationId, stepConfirmationId, contentHash, stepConfirmation.bundleHash ?? null)
           : await discard(conversationId, stepConfirmationId);
       if (isMountedRef.current) setStepConfirmation(answeredStep);
     } catch (caught) {
       if (isMountedRef.current) {
         if (isChangedStepRefusal(caught)) setWasRefusedAsChanged(true);
+        else if (action === "run" && isChangedBundleRefusal(caught)) setProblem("bundleChanged");
         else setProblem(action === "run" ? "runFailed" : "discardFailed");
       }
     } finally {
@@ -180,6 +193,7 @@ export const useStepConfirmation = (
     shownStatus,
     problem,
     isChanged,
+    isBundleChanged: problem === "bundleChanged",
     isOpen: shownStatus === "OPEN" && hashToConfirm(stepConfirmation) !== null,
     canAct: port.executeStepConfirmation !== undefined && port.discardStepConfirmation !== undefined,
     busyAction,

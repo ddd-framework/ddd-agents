@@ -200,10 +200,21 @@ export interface AgentsConversationClient {
    * step as read and shown). The server refuses a changed step (HTTP 400) and one that is no longer open (403); the outcome reaches
    * the conversation as a signal by itself — the widget sends no chat message. Answers the step as stored after the
    * call. Without it (or without `discardStepConfirmation`) the widget shows the step and offers no buttons.
+   * `bundleHash` is the hash of the bundle's list as read (`ConversationStepConfirmation.bundleHash`): the click runs
+   * every step of that list, and the server refuses a list that changed since the read (HTTP 409) — and a bundle of
+   * several steps clicked without it. A binding written before bundles ignores the argument.
    */
-  executeStepConfirmation?: (conversationId: number, stepConfirmationId: number, contentHash: string) => Promise<ConversationStepConfirmation>;
+  executeStepConfirmation?: (
+    conversationId: number,
+    stepConfirmationId: number,
+    contentHash: string,
+    bundleHash?: string | null,
+  ) => Promise<ConversationStepConfirmation>;
 
-  /** Discards the stored step: it never runs (`POST …/stepConfirmations/{stepConfirmationId}/discard`). */
+  /**
+   * Discards the stored step: it never runs (`POST …/stepConfirmations/{stepConfirmationId}/discard`). The head of a
+   * bundle discards every step of it.
+   */
   discardStepConfirmation?: (conversationId: number, stepConfirmationId: number) => Promise<ConversationStepConfirmation>;
 
   /**

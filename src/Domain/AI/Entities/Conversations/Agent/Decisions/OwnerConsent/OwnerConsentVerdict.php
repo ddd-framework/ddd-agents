@@ -84,6 +84,18 @@ class OwnerConsentVerdict extends ValueObject
     /** @var bool Whether the step's button reached the chat (false: the owner confirms it in the step list) */
     public bool $isStepConfirmationShownInChat = false;
 
+    /**
+     * @var int|null The head of the bundle the stored step joined (FAILURE_AWAITING_OWNER_CLICK): its card lists the
+     *     step; null when the step has a card of its own
+     */
+    public ?int $bundleHeadStepConfirmationId = null;
+
+    /** @var int How many steps the bundle of the stored step lists now (1 without a bundle) */
+    public int $bundleStepCount = 1;
+
+    /** @var bool Whether the stored step heads a bundle: further steps of the same kind in this turn join its card */
+    public bool $isBundleHead = false;
+
     /** The step runs under a standing mandate: no consent question was asked. */
     public static function coveredByMandate(int $mandateId, string $actionClass): static
     {
@@ -122,6 +134,18 @@ class OwnerConsentVerdict extends ValueObject
         $verdict = static::failed(self::FAILURE_AWAITING_OWNER_CLICK);
         $verdict->stepConfirmationId = $stepConfirmationId;
         $verdict->isStepConfirmationShownInChat = $isShownInChat;
+        return $verdict;
+    }
+
+    /**
+     * The step is stored as asked and joined the open card of step #`$bundleHeadStepConfirmationId`, which now lists
+     * `$bundleStepCount` steps: no card of its own, the owner runs or discards the list with one click.
+     */
+    public static function awaitingOwnerClickInBundle(int $stepConfirmationId, int $bundleHeadStepConfirmationId, int $bundleStepCount): static
+    {
+        $verdict = static::awaitingOwnerClick($stepConfirmationId, true);
+        $verdict->bundleHeadStepConfirmationId = $bundleHeadStepConfirmationId;
+        $verdict->bundleStepCount = max(1, $bundleStepCount);
         return $verdict;
     }
 
@@ -203,6 +227,16 @@ class OwnerConsentVerdict extends ValueObject
                 . ($this->refusalReasonUnderMandate ?? 'outside its permissions') . '). Do not retry it in this run: report '
                 . 'that a person must decide about exactly this step — ' . $request->targetLine . '.';
         }
+        if ($this->failure === self::FAILURE_AWAITING_OWNER_CLICK && $this->bundleHeadStepConfirmationId !== null) {
+            return 'NOT DONE YET — nothing was changed in this call. The step is stored exactly as you called it (#'
+                . ($this->stepConfirmationId ?? 0) . ') — ' . $request->targetLine . ' — and added to step #'
+                . $this->bundleHeadStepConfirmationId . ' (' . $this->bundleStepCount . ' steps, waiting for the owner): the card of '
+                . 'step #' . $this->bundleHeadStepConfirmationId . ' in the chat lists every step, and the owner runs or discards '
+                . 'the whole list with one click; you then get the outcome of every step as one message. The card is the '
+                . 'question: do not ask for a yes in your text (no "Shall I …?", in no language), do not show the step again and '
+                . 'do not call this tool again for it. Once all steps of the task are asked, tell the owner in one short '
+                . 'sentence, as a statement, that the ' . $this->bundleStepCount . ' steps wait for their click.';
+        }
         if ($this->failure === self::FAILURE_AWAITING_OWNER_CLICK) {
             return 'NOT DONE YET — nothing was changed in this call. The step is stored exactly as you called it (#'
                 . ($this->stepConfirmationId ?? 0) . ') — ' . $request->targetLine . ' — and '
@@ -210,7 +244,8 @@ class OwnerConsentVerdict extends ValueObject
                 . '. It runs as stored only when the owner clicks it; you then get the result as a message. The button is the '
                 . 'question: do not ask for a yes in your text (no "Shall I …?", in no language), do not show the step again and '
                 . 'do not call this tool again for it. Tell the owner in one short sentence, as a statement, that the step waits '
-                . 'for their click and what follows from it: ' . $request->consequenceLine . '.';
+                . 'for their click and what follows from it: ' . $request->consequenceLine . '.'
+                . ($this->isBundleHead ? ' Further steps of the same kind in this turn join this card as a list; the owner runs them with the same click.' : '');
         }
         if ($this->failure === self::FAILURE_STEP_CHANGED_SINCE_SHOWN) {
             return 'NOT DONE — nothing was changed. The step the owner clicked now reads differently: ' . $request->targetLine

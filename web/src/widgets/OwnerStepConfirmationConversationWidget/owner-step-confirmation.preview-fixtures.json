@@ -499,6 +499,95 @@
       "locale": "de",
       "expectedState": "data",
       "width": 528
+    },
+    {
+      "name": "drive-write-bundle",
+      "description": "Four drive writes of one turn bundled under one step: the number of steps, each step's two lines, one Run for all and one Discard for all.",
+      "payload": {
+        "stepConfirmationId": 61,
+        "contentHash": "preview-bundle-61"
+      },
+      "stepConfirmation": {
+        "id": 61,
+        "toolName": "copyFiles",
+        "contentHash": "preview-bundle-61",
+        "targetLine": "create the folder \"Deeds\" in drivespaces/team/Contracts",
+        "consequenceLine": "people of that space (the whole team) see the change",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null,
+        "bundleStepConfirmationId": null,
+        "bundleKey": "drive-write|drive|team",
+        "bundleSteps": [
+          {
+            "id": 61,
+            "toolName": "copyFiles",
+            "contentHash": "preview-bundle-61",
+            "targetLine": "create the folder \"Deeds\" in drivespaces/team/Contracts",
+            "consequenceLine": "people of that space (the whole team) see the change",
+            "targetText": null,
+            "consequenceText": null,
+            "status": "OPEN",
+            "expiresAt": null,
+            "answeredAt": null,
+            "resultExcerpt": null,
+            "bundleStepConfirmationId": null,
+            "bundleKey": "drive-write|drive|team"
+          },
+          {
+            "id": 62,
+            "toolName": "copyFiles",
+            "contentHash": "preview-bundle-62",
+            "targetLine": "create the folder \"Invoices\" in drivespaces/team/Contracts",
+            "consequenceLine": "people of that space (the whole team) see the change",
+            "targetText": null,
+            "consequenceText": null,
+            "status": "OPEN",
+            "expiresAt": null,
+            "answeredAt": null,
+            "resultExcerpt": null,
+            "bundleStepConfirmationId": 61,
+            "bundleKey": "drive-write|drive|team"
+          },
+          {
+            "id": 63,
+            "toolName": "copyFiles",
+            "contentHash": "preview-bundle-63",
+            "targetLine": "create the folder \"Offers\" in drivespaces/team/Contracts",
+            "consequenceLine": "people of that space (the whole team) see the change",
+            "targetText": null,
+            "consequenceText": null,
+            "status": "OPEN",
+            "expiresAt": null,
+            "answeredAt": null,
+            "resultExcerpt": null,
+            "bundleStepConfirmationId": 61,
+            "bundleKey": "drive-write|drive|team"
+          },
+          {
+            "id": 64,
+            "toolName": "copyFiles",
+            "contentHash": "preview-bundle-64",
+            "targetLine": "create the folder \"Plans\" in drivespaces/team/Contracts",
+            "consequenceLine": "people of that space (the whole team) see the change",
+            "targetText": null,
+            "consequenceText": null,
+            "status": "OPEN",
+            "expiresAt": null,
+            "answeredAt": null,
+            "resultExcerpt": null,
+            "bundleStepConfirmationId": 61,
+            "bundleKey": "drive-write|drive|team"
+          }
+        ],
+        "bundleHash": "preview-bundle-hash"
+      },
+      "locale": "en",
+      "expectedState": "data",
+      "width": 390
     }
   ]
 }

@@ -194,6 +194,31 @@ class AgentEvalOwnerStepClicksTest extends IntegrationTestCase
         );
     }
 
+    public function testTheClickOnTheCardOfABundleSendsTheHashOfItsListAsTheButtonDoes(): void
+    {
+        $stepConfirmationsDouble = new AgentStepConfirmationsServiceRecordingClicksDouble();
+        $stepConfirmationsDouble->stepsById = [
+            23 => self::buildStoredStep(23, AgentStepConfirmation::STATUS_OPEN),
+            25 => self::buildStoredStep(25, AgentStepConfirmation::STATUS_OPEN),
+            26 => self::buildStoredStep(26, AgentStepConfirmation::STATUS_OPEN),
+        ];
+        $stepConfirmationsDouble->bundleMemberIdsByHeadId = [23 => [25, 26]];
+        $this->replaceService(AgentStepConfirmationsService::class, $stepConfirmationsDouble);
+        $clickingAccount = self::buildAccount(7);
+        AuthService::instance()->setAccount($clickingAccount);
+        $runner = new AgentEvalRunnerServiceWithRecordedOwnerTurnsDouble();
+        $runner->startCase();
+        $conversation = new AIConversation();
+        $conversation->id = self::CONVERSATION_ID;
+        $conversation->messages = self::buildMessages(self::buildStepWidgetRow(2, 23));
+
+        self::assertTrue($runner->sendFollowUp($conversation, '[[ownerStep:run]]', new AgentEvalRunOptions()));
+
+        $expectedBundleHash = AgentStepConfirmation::computeBundleHash($stepConfirmationsDouble->findStepsOfBundle($stepConfirmationsDouble->stepsById[23]));
+        self::assertSame([['execute', 23, 'hash-23', 7, false]], $stepConfirmationsDouble->clicks, 'the card of the head is clicked, once');
+        self::assertSame([$expectedBundleHash], $stepConfirmationsDouble->bundleHashesOfRuns, 'the click sends the hash of the three-step list');
+    }
+
     public function testEveryWidgetBoundToAStoredStepIsAShownStepAndNoOtherIs(): void
     {
         $messages = self::buildMessages(

@@ -553,6 +553,23 @@ export interface ConversationStepConfirmation {
    * binding of its own written before it)
    */
   preview?: ConversationStepPreview | null;
+  /**
+   * generic — the head step's id on a step that joined a bundle (it runs with the head's click); null on the head and on
+   * a step outside a bundle (absent from a binding of its own written before bundles = null)
+   */
+  bundleStepConfirmationId?: number | null;
+  /** generic — the key steps of one turn are bundled by (e.g. one drive space); null = not bundled */
+  bundleKey?: string | null;
+  /**
+   * generic — the steps the click runs together, head first, each with its own lines, state and result; one step (this
+   * one) outside a bundle and from a server before bundles; the nested steps carry an empty list
+   */
+  bundleSteps?: ConversationStepConfirmation[];
+  /**
+   * generic — the hash of the bundle's list as read; the click sends it back and the server refuses a list that changed
+   * meanwhile (HTTP 409); null from a server before bundles
+   */
+  bundleHash?: string | null;
 }
 
 /** A typed picture of what a stored step changes (`AgentStepPreview`): a kind and its fields, data only. */

@@ -161,7 +161,9 @@ const BoundStepProposal = (props: BoundStepProposalProps) => {
                 ? "The step could not be run."
                 : problem === "discardFailed"
                   ? "The step could not be discarded."
-                  : "The step could not be loaded."}
+                  : problem === "bundleChanged"
+                    ? "The list changed meanwhile. Review it again before you run it."
+                    : "The step could not be loaded."}
             </Text>
             {stepConfirmation === null ? (
               <Button size="small" variant="default" icon="refresh" onClick={reload} testId={`${testId}-retry`}>

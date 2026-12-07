@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Drives;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentLine;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\StepTexts\OwnerConsentStepTexts;
 use DDD\Domain\Base\Entities\ValueObject;
 
@@ -98,6 +99,16 @@ class AgentDriveMount extends ValueObject
             return OwnerConsentLine::of(OwnerConsentStepTexts::DRIVE_WRITE_AUDIENCE_CONSEQUENCE_LINE_MESSAGE, ['audience' => $this->audienceDescription]);
         }
         return OwnerConsentLine::of(OwnerConsentStepTexts::DRIVE_WRITE_CONSEQUENCE_LINE_MESSAGE);
+    }
+
+    /**
+     * The bundle key of the owner steps that write into this mount (`drive-write|<store>|<space key>`): the writes of one
+     * turn into the same space join one card ({@see OwnerConsentRequest::$bundleKey}). A drive store sets it on the
+     * consent requests of its own write tools.
+     */
+    public function buildWriteBundleKey(): string
+    {
+        return OwnerConsentRequest::buildDriveWriteBundleKey($this->storeName, $this->spaceKey);
     }
 
     /** One line for the model's state note, e.g. `mount drivespaces/library · internal · rw · 2,310 files` */

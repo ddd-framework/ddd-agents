@@ -1,5 +1,56 @@
 # Changelog
 
+## Unreleased
+
+- **Added (breaking for own clients): several gated steps of one turn on one card.** With click-to-confirm
+  (`AI.ownerConsent.stepConfirmation.byButtonInChat`) every gated call stored one step and wrote one
+  `OwnerStepConfirmation` card: ten folder writes of one turn were ten cards. A consent request may now carry a
+  bundle key (`OwnerConsentRequest::$bundleKey`, `withBundleKey()`, `buildDriveWriteBundleKey()`; null = no bundling,
+  the default): a later gated step of the same turn (the owner message that started it) with the same key joins the
+  open step of that key (the head) as a member (`AgentStepConfirmation::$bundleStepConfirmationId`, `$bundleKey`),
+  writes no card of its own, and the tool answers "NOT DONE YET … added to step #N (k steps, waiting for the owner)"
+  (`OwnerConsentVerdict::awaitingOwnerClickInBundle()`). At most `AgentStepConfirmationsService::MAXIMUM_STEPS_PER_BUNDLE`
+  (25) steps per card; one more or a new turn starts a new card; a member expires with its head, so the reaper ends
+  the bundle as a whole.
+  - The owner's view: the three step routes also answer `bundleSteps` (the list the click runs, head first, each with
+    its two lines and, once run, its own status and result) and `bundleHash` (`AgentStepConfirmation::computeBundleHash()`);
+    an unbundled step is a list of itself (`AgentStepConfirmationsService::findStepsOfBundle()`).
+  - Run: `POST …/execute` takes `bundleHash`; 409 when the list changed since the owner read it, and — fail-closed —
+    409 when a list of several steps is run without it (a client that shows one step only would run steps the owner
+    never saw); a list of one runs without it as before; 400 for a member clicked on its own. One all-or-nothing claim
+    moves every step OPEN → RUNNING (`claimAllOpenSteps()`, rolled back unless all moved); each step then runs through
+    `runStoredStep()` with its own outcome, record changes and worked records; a failing step does not stop the others;
+    one signal lists every outcome. A step that joined after the owner's read never runs with that click (SUPERSEDED).
+    Discard of the head discards the list with one signal. A step of a bundle is no longer SUPERSEDED by a newer call
+    for the same target.
+  - Keys the package sets: `copyFiles` (`drive-write|<store>|<space key>`, `AgentDriveMount::buildWriteBundleKey()`)
+    and the file writes of a connected drive (`drive-write|connection:<id>|<drive>`). ddd-clouddrive sets the key on
+    its own write tools in a later release.
+  - Not bundled: the decision model's path and the phone line (one yes per step), transient conversations.
+  - The evaluation runner's click (`[[ownerStep:run]]`) sends the list's hash.
+  - Web: the `OwnerStepConfirmation` widget draws a list of several steps ("%count% steps, run together with one
+    click", "Run all") and re-reads it on 409 ("The list changed meanwhile. Review it again before you run it.");
+    `executeStepConfirmation(…, contentHash, bundleHash?)`; `ConversationStepConfirmation` gains
+    `bundleStepConfirmationId`, `bundleKey`, `bundleSteps`, `bundleHash`.
+  - Storage: no new column. The bundle is kept under the key `stepBundle` of the existing `targetText` JSON column
+    (`DBAgentStepConfirmation::TARGET_TEXT_STEP_BUNDLE_KEY`), like the step preview, so the code works with every
+    schema and a row written before reads and runs as a single step.
+
+  **Host steps:**
+  - Schema: none. `app:entity:show-sql` / the schema diff show no change for `AgentStepConfirmations` (the bundle
+    lives in the `targetText` JSON column, not in a column `bundleStepConfirmationId`).
+  - Web: rebuild the frontend with the new `@mgamadeus/ddd-agents`; the i18n export gains three keys (above).
+  - A host's own consent widget, own conversation-client binding or own evaluation click must read `bundleSteps` and
+    send `bundleHash` with the run — otherwise every list of several steps answers 409 "update the client". A
+    same-path subclass of `AgentStepConfirmationsService` that overrides `execute()` adds the parameter
+    `?string $bundleHash = null`.
+  - Regenerate the agent surface snapshot (`AgentSurfaceSnapshotTestCase`): a gated tool now answers "added to step
+    #N …" for a joined step and the step routes answer more fields. A consent-tool test that scans only the host's own
+    tools does not see this change.
+  - A drive store module that wants one card per turn sets `$targetMount->buildWriteBundleKey()` on the consent
+    requests of its write tools.
+  - No agent skill file changed: a host with its own copy of a package agent skill takes over no lines.
+
 ## 0.27.3
 
 - **Tests: `AgentDriveOutwardWriteConsentTest` passes on Core 3.60+.** It wrote `AI.drives.outwardWritesNeedConsent`

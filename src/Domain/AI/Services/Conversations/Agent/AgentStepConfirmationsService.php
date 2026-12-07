@@ -27,10 +27,14 @@ use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Exceptions\ConflictException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Infrastructure\Services\IssuesLogService;
 use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
+use Psr\Log\LogLevel;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -42,6 +46,13 @@ use Throwable;
  * of the owner ({@see AgentToolCallProvenance::forDirectCallWithoutAgent()}, carrying the row's id). The outcome reaches
  * the conversation as a platform signal (`STEP_CONFIRMATION`) and the agent continues. The decision model no longer
  * reads a "yes" from the chat; it stays for the phone line, where no button can be shown.
+ *
+ * Bundles: a step whose consent request carries a `bundleKey` joins the open step of the same key asked in the same
+ * turn (the head) as one more step of ONE card ({@see openForStep()}, at most {@see MAXIMUM_STEPS_PER_BUNDLE}); it
+ * writes no widget of its own. The owner reads the list ({@see findStepsOfBundle()}, {@see AgentStepConfirmation::computeBundleHash()}),
+ * and the click on the head runs every step of the list ({@see execute()} with the list's hash: a step that joined after
+ * the owner read it answers 409) after one all-or-nothing claim ({@see claimAllOpenSteps()}); each step runs through
+ * {@see runStoredStep()} with its own outcome; one signal lists all outcomes. A discard of the head discards the list.
  *
  * @method AgentStepConfirmation|null find(int|string|null $entityId, bool $useEntityRegistrCache = true)
  * @method AgentStepConfirmations findAll(?int $offset = null, $limit = null, bool $useEntityRegistrCache = true)
@@ -58,6 +69,24 @@ class AgentStepConfirmationsService extends EntitiesService
     public const string SIGNAL_DISCARDED = 'The owner (account %d) DISCARDED step #%d (%s). It was NOT carried out. Continue without it, or ask the owner what to do instead.';
     public const string SIGNAL_CHANGED = 'The owner (account %d) clicked "Run" on step #%d (%s), but the step now reads differently (%s — %s), so it was NOT carried out. Call the tool again with the same arguments: the owner gets the step as it reads now.';
 
+    /** @var int The most steps one bundle holds; one more starts a new bundle (a new card) */
+    public const int MAXIMUM_STEPS_PER_BUNDLE = 25;
+
+    /** @var int Characters of each step's result in the signal of a bundle (the row keeps {@see RESULT_EXCERPT_CHARS}) */
+    public const int BUNDLE_SIGNAL_RESULT_CHARS = 300;
+
+    public const string SIGNAL_BUNDLE_EXECUTED = 'The owner (account %d) clicked "Run" on step #%d, a list of %d steps. Each step was carried out as stored, in order, with its own outcome: %s — Continue the task; do not repeat a step that ran. Tell the owner briefly about every step that failed or was not carried out; do not retry those on your own.';
+    public const string SIGNAL_BUNDLE_DISCARDED = 'The owner (account %d) DISCARDED step #%d, a list of %d steps: %s. None of them was carried out. Continue without them, or ask the owner what to do instead.';
+
+    /** @var string The outcome line of a step that joined a list after the owner read it: it never runs with that click */
+    public const string JOINED_AFTER_REVIEW_TEXT = 'It joined the list after the owner read it, so it was NOT carried out; call the tool again for it if it is still needed.';
+
+    /** @var string 409 of a click whose list differs from the one the owner read */
+    public const string BUNDLE_CHANGED_TEXT = 'The list of steps changed since it was shown; review it again before running it.';
+
+    /** @var string 409 of a click without the list's hash on a list of several steps (a client that shows one step only) */
+    public const string BUNDLE_HASH_MISSING_TEXT = 'This step runs as a list of several steps, and this client did not show the list; update the client to review and run it.';
+
     /** @var string What the owner and the agent read when carrying out a step failed in our code (the error itself is logged) */
     public const string INTERNAL_FAILURE_TEXT = 'Carrying out the step failed with an internal error; it was reported.';
 
@@ -67,8 +96,13 @@ class AgentStepConfirmationsService extends EntitiesService
     /**
      * Stores the step of a call that needs the owner's click and writes its widget into the chat. The same step (same
      * hash) still open in the conversation is reused; an older open step of the same tool for the same target (the
-     * request's `targetKey`) there is SUPERSEDED (only the newest version of a step can run); open steps of the same
-     * tool for other targets stay open.
+     * request's `targetKey`) there is SUPERSEDED (only the newest version of a step can run), unless it belongs to a
+     * bundle (its card may list other steps); open steps of the same tool for other targets stay open.
+     *
+     * A request with a `bundleKey` joins the open head of the same key asked in the same turn (the owner message that
+     * started it) while that bundle holds fewer than {@see MAXIMUM_STEPS_PER_BUNDLE} steps: the new row is a member
+     * ({@see AgentStepConfirmation::$bundleStepConfirmationId}) and expires with the head. Otherwise the new row heads a
+     * new bundle. A call without a turn (no owner message) is not bundled.
      *
      * @return AgentStepConfirmation|null null when the call carries no tool call, package or stored conversation
      */
@@ -99,8 +133,120 @@ class AgentStepConfirmationsService extends EntitiesService
         $agentStepConfirmation->linesHash = AgentStepConfirmation::computeLinesHash($request);
         $agentStepConfirmation->status = AgentStepConfirmation::STATUS_OPEN;
         $agentStepConfirmation->expiresAt = (new DateTime())->modify('+' . max(1, OwnerConsentSettings::current()->stepConfirmationOpenHours) . ' hours');
+        $this->applyBundle($agentStepConfirmation, $callProvenance, $request);
         $this->persist($agentStepConfirmation);
         return $agentStepConfirmation;
+    }
+
+    /**
+     * The step's bundle: a member of the open head of the same key and turn that still has room, else the head of a new
+     * bundle; no bundle without a key or a turn.
+     */
+    protected function applyBundle(AgentStepConfirmation $agentStepConfirmation, AgentToolCallProvenance $callProvenance, OwnerConsentRequest $request): void
+    {
+        $bundleKey = $request->bundleKey;
+        $turnKey = static::findTurnKeyOfCall($callProvenance);
+        if ($bundleKey === null || $bundleKey === '' || $turnKey === null) {
+            return;
+        }
+        $agentStepConfirmation->bundleKey = $bundleKey;
+        $agentStepConfirmation->bundleTurnKey = $turnKey;
+        $bundleHead = $this->findOpenBundleHeadToJoin((int)$agentStepConfirmation->aiConversationId, $bundleKey, $turnKey);
+        if ($bundleHead === null) {
+            return;
+        }
+        $agentStepConfirmation->bundleStepConfirmationId = (int)$bundleHead->id;
+        // the bundle expires as a whole: the member keeps the head's expiry
+        $agentStepConfirmation->expiresAt = $bundleHead->expiresAt ?? $agentStepConfirmation->expiresAt;
+    }
+
+    /** The turn of a call: the owner message that started it; null without one (no bundle then) */
+    public static function findTurnKeyOfCall(AgentToolCallProvenance $callProvenance): ?string
+    {
+        $sourceUserMessageId = $callProvenance->getSourceUserMessageId();
+        return $sourceUserMessageId !== null ? 'message:' . $sourceUserMessageId : null;
+    }
+
+    /**
+     * The newest open head of `$bundleKey` asked in `$turnKey` whose bundle holds fewer than
+     * {@see MAXIMUM_STEPS_PER_BUNDLE} steps; null when none (a new bundle starts).
+     */
+    protected function findOpenBundleHeadToJoin(int $aiConversationId, string $bundleKey, string $turnKey): ?AgentStepConfirmation
+    {
+        $openStepConfirmations = $this->findOpenStepsOfConversation($aiConversationId);
+        $openStepCountsByHeadId = [];
+        foreach ($openStepConfirmations->getElements() as $openStepConfirmation) {
+            $headId = $openStepConfirmation->getBundleHeadStepConfirmationId();
+            if ($headId !== null && ($openStepConfirmation->bundleKey ?? null) !== null) {
+                $openStepCountsByHeadId[$headId] = ($openStepCountsByHeadId[$headId] ?? 0) + 1;
+            }
+        }
+        $bundleHead = null;
+        foreach ($openStepConfirmations->getElements() as $openStepConfirmation) {
+            if (!$openStepConfirmation->isBundleHead() || $openStepConfirmation->isExpired()
+                || $openStepConfirmation->bundleKey !== $bundleKey || ($openStepConfirmation->bundleTurnKey ?? null) !== $turnKey
+                || ($openStepCountsByHeadId[(int)$openStepConfirmation->id] ?? 1) >= static::MAXIMUM_STEPS_PER_BUNDLE
+            ) {
+                continue;
+            }
+            if ($bundleHead === null || (int)$openStepConfirmation->id > (int)$bundleHead->id) {
+                $bundleHead = $openStepConfirmation;
+            }
+        }
+        return $bundleHead;
+    }
+
+    /** The OPEN steps of a conversation, read without rights (the service checked the owner) */
+    protected function findOpenStepsOfConversation(int $aiConversationId): AgentStepConfirmations
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentStepConfirmations::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.aiConversationId = :aiConversationId")->setParameter('aiConversationId', $aiConversationId)
+                ->andWhere("$alias.status = :openStatus")->setParameter('openStatus', AgentStepConfirmation::STATUS_OPEN)
+                ->orderBy("$alias.id", 'ASC');
+            $openStepConfirmations = $repository->find($queryBuilder, false);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $openStepConfirmations instanceof AgentStepConfirmations ? $openStepConfirmations : AgentStepConfirmations::newInstance();
+    }
+
+    /**
+     * The steps of the bundle a step belongs to, in order, the head first: the head and every row that joined it,
+     * whatever their state. A step without a bundle is a list of itself.
+     */
+    public function findStepsOfBundle(AgentStepConfirmation $agentStepConfirmation): AgentStepConfirmations
+    {
+        $bundleSteps = AgentStepConfirmations::newInstance();
+        $headId = $agentStepConfirmation->getBundleHeadStepConfirmationId();
+        if (($agentStepConfirmation->bundleKey ?? null) === null || $headId === null || !isset($agentStepConfirmation->aiConversationId)) {
+            $bundleSteps->add($agentStepConfirmation);
+            return $bundleSteps;
+        }
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentStepConfirmations::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.aiConversationId = :aiConversationId")->setParameter('aiConversationId', (int)$agentStepConfirmation->aiConversationId)
+                ->andWhere("$alias.id >= :headId")->setParameter('headId', $headId)
+                ->orderBy("$alias.id", 'ASC');
+            $candidateSteps = $repository->find($queryBuilder, false);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        foreach ($candidateSteps?->getElements() ?? [] as $candidateStep) {
+            if ((int)$candidateStep->id === $headId || ($candidateStep->bundleStepConfirmationId ?? null) === $headId) {
+                $bundleSteps->add($candidateStep);
+            }
+        }
+        if ($bundleSteps->count() === 0) {
+            $bundleSteps->add($agentStepConfirmation);
+        }
+        return $bundleSteps;
     }
 
     /**
@@ -167,21 +313,41 @@ class AgentStepConfirmationsService extends EntitiesService
      * a STEP_CONFIRMATION signal that resumes the conversation; with `$resumesConversation = false` the signal is
      * written and the caller drives the next turn itself (the evaluation runner's click).
      *
-     * @throws ForbiddenException|NotFoundException|BadRequestException
+     * The head of a bundle runs its whole list ({@see executeBundle()}). `$bundleHash` is the hash of the list as the
+     * owner read it ({@see AgentStepConfirmation::computeBundleHash()}); the click is refused with 409 when it differs
+     * from the list as stored now (a step joined since), and — fail-closed — when a list of several steps is clicked
+     * without it (a client that shows one step only: it would run steps the owner never saw). A single step runs
+     * without it, as before. A member of a bundle is never clicked on its own (400).
+     *
+     * @throws ForbiddenException|NotFoundException|BadRequestException|ConflictException
      */
-    public function execute(int $aiConversationId, int $stepConfirmationId, string $contentHash, int $clickingAccountId, bool $resumesConversation = true): AgentStepConfirmation
+    public function execute(int $aiConversationId, int $stepConfirmationId, string $contentHash, int $clickingAccountId, bool $resumesConversation = true, ?string $bundleHash = null): AgentStepConfirmation
     {
         $agentStepConfirmation = $this->requireStepOfOwner($aiConversationId, $stepConfirmationId, $clickingAccountId);
+        if ($agentStepConfirmation->isBundleMember()) {
+            throw new BadRequestException('This step belongs to the list of step #' . $agentStepConfirmation->bundleStepConfirmationId . '; it runs only with that list.');
+        }
         if ($agentStepConfirmation->contentHash !== $contentHash) {
             throw new BadRequestException('This step changed meanwhile; only the step shown in the chat can run.');
         }
         if (!$agentStepConfirmation->isOpen()) {
             throw new ForbiddenException('This step is no longer open (' . $agentStepConfirmation->status . ').');
         }
+        $bundleSteps = $agentStepConfirmation->isBundleHead() ? $this->findStepsOfBundle($agentStepConfirmation) : null;
+        if ($bundleSteps !== null) {
+            $this->requireBundleHashOfClick($bundleSteps, $bundleHash);
+            if ($bundleSteps->count() > 1) {
+                return $this->executeBundle($agentStepConfirmation, $bundleSteps, $clickingAccountId, $resumesConversation);
+            }
+        }
         $label = $agentStepConfirmation->targetLine ?? '';
         // one click wins: a conditional UPDATE … WHERE status = OPEN; a double click or a retry changes no row
         if (!$this->claimOpen($agentStepConfirmation, AgentStepConfirmation::STATUS_RUNNING, $clickingAccountId)) {
             throw new ForbiddenException('This step was answered meanwhile.');
+        }
+        if ($bundleSteps !== null) {
+            // a step that joined between the owner's read and the claim never runs with this click
+            $this->supersedeStepsJoinedAfterReview($agentStepConfirmation, $bundleSteps);
         }
         $toolArguments = $agentStepConfirmation->getToolArguments();
         if (AgentStepConfirmation::computeContentHash($agentStepConfirmation->toolName ?? '', $toolArguments) !== $agentStepConfirmation->contentHash) {
@@ -225,22 +391,169 @@ class AgentStepConfirmationsService extends EntitiesService
     }
 
     /**
-     * The owner discards the step: it never runs. `$resumesConversation` as for {@see execute()}.
+     * The list's hash of a click: required for a list of several steps (fail-closed for a client that shows one step
+     * only), checked whenever it is sent.
      *
-     * @throws ForbiddenException|NotFoundException
+     * @throws ConflictException
+     */
+    protected function requireBundleHashOfClick(AgentStepConfirmations $bundleSteps, ?string $bundleHash): void
+    {
+        if ($bundleHash === null || $bundleHash === '') {
+            if ($bundleSteps->count() > 1) {
+                throw new ConflictException(static::BUNDLE_HASH_MISSING_TEXT);
+            }
+            return;
+        }
+        if (!hash_equals(AgentStepConfirmation::computeBundleHash($bundleSteps), $bundleHash)) {
+            throw new ConflictException(static::BUNDLE_CHANGED_TEXT);
+        }
+    }
+
+    /**
+     * Runs every step of a bundle after one all-or-nothing claim: every step moves from OPEN to RUNNING in one
+     * conditional UPDATE, or none does and the click is refused (no partial claim). Each step then runs through
+     * {@see runStoredStep()} — its own call, its own record changes and worked records, its own outcome on its row; a
+     * step that fails (in the tool or in our code) does not stop the others. One signal lists every outcome.
+     *
+     * @throws ForbiddenException
+     */
+    protected function executeBundle(AgentStepConfirmation $bundleHead, AgentStepConfirmations $bundleSteps, int $clickingAccountId, bool $resumesConversation): AgentStepConfirmation
+    {
+        if (!$this->claimAllOpenSteps($bundleSteps, AgentStepConfirmation::STATUS_RUNNING, $clickingAccountId)) {
+            throw new ForbiddenException('This list of steps was answered meanwhile.');
+        }
+        $outcomeLines = [];
+        foreach ($bundleSteps->getElements() as $bundleStep) {
+            $this->runClaimedBundleStep($bundleStep);
+            $outcomeLines[] = static::buildBundleOutcomeLine($bundleStep);
+        }
+        foreach ($this->supersedeStepsJoinedAfterReview($bundleHead, $bundleSteps)->getElements() as $lateStep) {
+            $outcomeLines[] = static::buildBundleOutcomeLine($lateStep);
+        }
+        $this->signalConversation($bundleHead, sprintf(
+            static::SIGNAL_BUNDLE_EXECUTED,
+            $clickingAccountId,
+            $bundleHead->id,
+            $bundleSteps->count(),
+            implode(' · ', $outcomeLines)
+        ), $resumesConversation);
+        return $bundleHead;
+    }
+
+    /** One claimed step of a bundle: run as stored, its outcome on its row; never throws */
+    protected function runClaimedBundleStep(AgentStepConfirmation $bundleStep): void
+    {
+        $toolArguments = $bundleStep->getToolArguments();
+        if (AgentStepConfirmation::computeContentHash($bundleStep->toolName ?? '', $toolArguments) !== $bundleStep->contentHash) {
+            $this->markOutcome($bundleStep, AgentStepConfirmation::STATUS_FAILED, 'the stored step does not match its hash');
+            return;
+        }
+        $callProvenance = $this->buildStoredStepProvenance($bundleStep, $toolArguments);
+        try {
+            $toolResult = $this->runStoredStep($bundleStep, $toolArguments, $callProvenance);
+        } catch (Throwable $executionFailure) {
+            $this->markOutcome($bundleStep, AgentStepConfirmation::STATUS_FAILED, static::INTERNAL_FAILURE_TEXT);
+            $this->logBundleStepFailure($bundleStep, $executionFailure);
+            return;
+        }
+        $changedStepConsentRequest = $callProvenance->changedStepConsentRequest;
+        if ($changedStepConsentRequest !== null) {
+            $this->markOutcome($bundleStep, AgentStepConfirmation::STATUS_SUPERSEDED, 'NOT carried out: the step now reads differently ('
+                . $changedStepConsentRequest->targetLine . ' — ' . $changedStepConsentRequest->consequenceLine . '); call the tool again for it.');
+            return;
+        }
+        $this->markOutcome($bundleStep, $toolResult->isError ? AgentStepConfirmation::STATUS_FAILED : AgentStepConfirmation::STATUS_EXECUTED, $toolResult->content);
+    }
+
+    /** A step of a bundle that failed in our code: into the issues log (the other steps go on) */
+    protected function logBundleStepFailure(AgentStepConfirmation $bundleStep, Throwable $executionFailure): void
+    {
+        $context = ['stepConfirmationId' => $bundleStep->id ?? null, 'conversationId' => $bundleStep->aiConversationId ?? null, 'toolName' => $bundleStep->toolName ?? null];
+        try {
+            /** @var IssuesLogService $issuesLogService */
+            $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
+            $issuesLogService->logThrowable(new RuntimeException('A step of a confirmed list failed: ' . $executionFailure->getMessage(), 0, $executionFailure), LogLevel::ERROR, $context);
+        } catch (Throwable $loggingFailure) {
+            DDDService::instance()->getLogger()->error('[StepConfirmation] a step of a confirmed list failed', $context + [
+                'reason' => $executionFailure::class . ': ' . mb_substr($executionFailure->getMessage(), 0, 200),
+                'issuesLogFailure' => mb_substr($loggingFailure->getMessage(), 0, 200),
+            ]);
+        }
+    }
+
+    /** The line of one step in the signal of a bundle: id, target, status, the start of its result */
+    public static function buildBundleOutcomeLine(AgentStepConfirmation $bundleStep): string
+    {
+        $resultExcerpt = trim((string)($bundleStep->resultExcerpt ?? ''));
+        if (mb_strlen($resultExcerpt) > static::BUNDLE_SIGNAL_RESULT_CHARS) {
+            $resultExcerpt = mb_substr($resultExcerpt, 0, static::BUNDLE_SIGNAL_RESULT_CHARS) . '…';
+        }
+        return '#' . ($bundleStep->id ?? 0) . ' (' . ($bundleStep->targetLine ?? '') . '): ' . $bundleStep->status
+            . ($resultExcerpt !== '' ? ' — ' . $resultExcerpt : '');
+    }
+
+    /**
+     * The steps that joined the bundle after the owner read it and are still open once the list was claimed: they
+     * never run with this click; SUPERSEDED with {@see JOINED_AFTER_REVIEW_TEXT}.
+     */
+    protected function supersedeStepsJoinedAfterReview(AgentStepConfirmation $bundleHead, AgentStepConfirmations $reviewedSteps): AgentStepConfirmations
+    {
+        $reviewedIds = [];
+        foreach ($reviewedSteps->getElements() as $reviewedStep) {
+            $reviewedIds[(int)$reviewedStep->id] = true;
+        }
+        $lateSteps = AgentStepConfirmations::newInstance();
+        foreach ($this->findStepsOfBundle($bundleHead)->getElements() as $bundleStep) {
+            if (!isset($reviewedIds[(int)$bundleStep->id]) && $bundleStep->status === AgentStepConfirmation::STATUS_OPEN
+                && $this->claimOpen($bundleStep, AgentStepConfirmation::STATUS_SUPERSEDED, null)
+            ) {
+                $this->markOutcome($bundleStep, AgentStepConfirmation::STATUS_SUPERSEDED, static::JOINED_AFTER_REVIEW_TEXT);
+                $lateSteps->add($bundleStep);
+            }
+        }
+        return $lateSteps;
+    }
+
+    /**
+     * The owner discards the step: it never runs. The head of a bundle discards every open step of its list, with one
+     * signal. `$resumesConversation` as for {@see execute()}. A member of a bundle is never discarded on its own (400).
+     *
+     * @throws ForbiddenException|NotFoundException|BadRequestException
      */
     public function discard(int $aiConversationId, int $stepConfirmationId, int $clickingAccountId, bool $resumesConversation = true): AgentStepConfirmation
     {
         $agentStepConfirmation = $this->requireStepOfOwner($aiConversationId, $stepConfirmationId, $clickingAccountId);
+        if ($agentStepConfirmation->isBundleMember()) {
+            throw new BadRequestException('This step belongs to the list of step #' . $agentStepConfirmation->bundleStepConfirmationId . '; it is discarded only with that list.');
+        }
         if (!$this->claimOpen($agentStepConfirmation, AgentStepConfirmation::STATUS_DISCARDED, $clickingAccountId)) {
             throw new ForbiddenException('This step was answered meanwhile.');
+        }
+        $discardedSteps = AgentStepConfirmations::newInstance();
+        $discardedSteps->add($agentStepConfirmation);
+        if ($agentStepConfirmation->isBundleHead()) {
+            foreach ($this->findStepsOfBundle($agentStepConfirmation)->getElements() as $bundleStep) {
+                if ((int)$bundleStep->id !== (int)$agentStepConfirmation->id && $bundleStep->status === AgentStepConfirmation::STATUS_OPEN
+                    && $this->claimOpen($bundleStep, AgentStepConfirmation::STATUS_DISCARDED, $clickingAccountId)
+                ) {
+                    $discardedSteps->add($bundleStep);
+                }
+            }
+        }
+        if ($discardedSteps->count() > 1) {
+            $discardedLines = [];
+            foreach ($discardedSteps->getElements() as $discardedStep) {
+                $discardedLines[] = '#' . $discardedStep->id . ' (' . ($discardedStep->targetLine ?? '') . ')';
+            }
+            $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_BUNDLE_DISCARDED, $clickingAccountId, $agentStepConfirmation->id, $discardedSteps->count(), implode(' · ', $discardedLines)), $resumesConversation);
+            return $agentStepConfirmation;
         }
         $this->signalConversation($agentStepConfirmation, sprintf(static::SIGNAL_DISCARDED, $clickingAccountId, $agentStepConfirmation->id, $agentStepConfirmation->targetLine ?? ''), $resumesConversation);
         return $agentStepConfirmation;
     }
 
     /**
-     * The step as the owner reads it.
+     * The step as the owner reads it. An expired head expires its whole list.
      *
      * @throws ForbiddenException|NotFoundException
      */
@@ -254,8 +567,14 @@ class AgentStepConfirmationsService extends EntitiesService
         if ($ownerAccountId === null || $ownerAccountId !== $accountId) {
             throw new ForbiddenException('Only the owner of the conversation runs its steps.');
         }
-        if ($agentStepConfirmation->status === AgentStepConfirmation::STATUS_OPEN && $agentStepConfirmation->isExpired()) {
-            $this->claimOpen($agentStepConfirmation, AgentStepConfirmation::STATUS_EXPIRED, null);
+        if ($agentStepConfirmation->status === AgentStepConfirmation::STATUS_OPEN && $agentStepConfirmation->isExpired()
+            && $this->claimOpen($agentStepConfirmation, AgentStepConfirmation::STATUS_EXPIRED, null) && $agentStepConfirmation->isBundleHead()
+        ) {
+            foreach ($this->findStepsOfBundle($agentStepConfirmation)->getElements() as $bundleStep) {
+                if ($bundleStep->status === AgentStepConfirmation::STATUS_OPEN) {
+                    $this->claimOpen($bundleStep, AgentStepConfirmation::STATUS_EXPIRED, null);
+                }
+            }
         }
         if ($agentStepConfirmation->isRunningPastTimeout()) {
             $this->failInterruptedRun($agentStepConfirmation);
@@ -370,8 +689,59 @@ class AgentStepConfirmationsService extends EntitiesService
     }
 
     /**
+     * Moves every step of `$agentStepConfirmations` from OPEN to `$newStatus` in ONE conditional UPDATE inside a
+     * transaction: when the UPDATE does not move every one of them (a step was answered, expired or superseded
+     * meanwhile) it is rolled back and nothing moved. Mirrors the new state on the entities.
+     *
+     * @return bool true when this call moved every step
+     */
+    public function claimAllOpenSteps(AgentStepConfirmations $agentStepConfirmations, string $newStatus, ?int $answeringAccountId): bool
+    {
+        $stepIds = [];
+        foreach ($agentStepConfirmations->getElements() as $agentStepConfirmation) {
+            $stepIds[] = (int)$agentStepConfirmation->id;
+        }
+        if ($stepIds === []) {
+            return false;
+        }
+        $answeredAt = new DateTime();
+        $entityManager = EntityManagerFactory::getInstance();
+        $connection = $entityManager->getConnection();
+        $connection->beginTransaction();
+        try {
+            $updateQuery = $entityManager->createQuery(
+                'UPDATE ' . DBAgentStepConfirmationModel::class . ' stepConfirmation'
+                . ' SET stepConfirmation.status = :newStatus, stepConfirmation.answeredByAccountId = :answeredByAccountId,'
+                . ' stepConfirmation.answeredAt = :answeredAt'
+                . ' WHERE stepConfirmation.id IN (:stepConfirmationIds) AND stepConfirmation.status = :openStatus'
+            );
+            $updateQuery->setParameters([
+                'newStatus' => $newStatus, 'answeredByAccountId' => $answeringAccountId, 'answeredAt' => $answeredAt,
+                'stepConfirmationIds' => $stepIds, 'openStatus' => AgentStepConfirmation::STATUS_OPEN,
+            ]);
+            if ((int)$updateQuery->execute() !== count(array_unique($stepIds))) {
+                $connection->rollBack();
+                return false;
+            }
+            $connection->commit();
+        } catch (Throwable $claimFailure) {
+            if ($connection->isTransactionActive()) {
+                $connection->rollBack();
+            }
+            throw $claimFailure;
+        }
+        foreach ($agentStepConfirmations->getElements() as $agentStepConfirmation) {
+            $agentStepConfirmation->status = $newStatus;
+            $agentStepConfirmation->answeredByAccountId = $answeringAccountId;
+            $agentStepConfirmation->answeredAt = $answeredAt;
+        }
+        return true;
+    }
+
+    /**
      * The sweep (the reaper, `app:agent:reap`): OPEN steps past their expiry become EXPIRED, RUNNING steps past
-     * {@see AgentStepConfirmation::RUNNING_TIMEOUT_MINUTES} become FAILED.
+     * {@see AgentStepConfirmation::RUNNING_TIMEOUT_MINUTES} become FAILED. A bundle expires as a whole: its members
+     * carry the head's expiry ({@see applyBundle()}).
      *
      * @return int[] The number of expired and of failed steps
      */
@@ -433,18 +803,30 @@ class AgentStepConfirmationsService extends EntitiesService
 
     /**
      * The open steps of the same tool for the same target become SUPERSEDED (a newer version of that step); steps of
-     * the same tool for other targets (two tickets closed in one conversation) stay open.
+     * the same tool for other targets (two tickets closed in one conversation) stay open, and so does a step of a bundle
+     * (its card may list other steps; the owner's click decides the list as a whole).
      */
     protected function supersedeOpenOfTarget(int $aiConversationId, string $toolName, string $targetKey): void
     {
+        $storedTargetKey = mb_substr($targetKey, 0, 255);
+        $supersededIds = [];
+        foreach ($this->findOpenStepsOfConversation($aiConversationId)->getElements() as $openStepConfirmation) {
+            if (($openStepConfirmation->toolName ?? null) === $toolName && ($openStepConfirmation->targetKey ?? null) === $storedTargetKey
+                && ($openStepConfirmation->bundleKey ?? null) === null
+            ) {
+                $supersededIds[] = (int)$openStepConfirmation->id;
+            }
+        }
+        if ($supersededIds === []) {
+            return;
+        }
         $updateQuery = EntityManagerFactory::getInstance()->createQuery(
             'UPDATE ' . DBAgentStepConfirmationModel::class . ' stepConfirmation SET stepConfirmation.status = :supersededStatus'
-            . ' WHERE stepConfirmation.aiConversationId = :aiConversationId AND stepConfirmation.toolName = :toolName'
-            . ' AND stepConfirmation.targetKey = :targetKey AND stepConfirmation.status = :openStatus'
+            . ' WHERE stepConfirmation.id IN (:stepConfirmationIds) AND stepConfirmation.status = :openStatus'
         );
         $updateQuery->setParameters([
-            'supersededStatus' => AgentStepConfirmation::STATUS_SUPERSEDED, 'aiConversationId' => $aiConversationId,
-            'toolName' => $toolName, 'targetKey' => mb_substr($targetKey, 0, 255), 'openStatus' => AgentStepConfirmation::STATUS_OPEN,
+            'supersededStatus' => AgentStepConfirmation::STATUS_SUPERSEDED, 'stepConfirmationIds' => $supersededIds,
+            'openStatus' => AgentStepConfirmation::STATUS_OPEN,
         ]);
         $updateQuery->execute();
     }

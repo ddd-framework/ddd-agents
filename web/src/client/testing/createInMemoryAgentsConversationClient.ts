@@ -287,17 +287,53 @@ export class InMemoryAgentsConversationClient implements AgentsConversationClien
     return stepConfirmation;
   }
 
+  /**
+   * The recorded steps of a step's bundle, head first: the head (the step itself, or the head a member names) and every
+   * recorded step whose `bundleStepConfirmationId` names it; a step outside a bundle alone.
+   */
+  protected readBundleStepsOf(conversationId: number, stepConfirmation: ConversationStepConfirmation): ConversationStepConfirmation[] {
+    const headId = stepConfirmation.bundleStepConfirmationId ?? stepConfirmation.id;
+    const recordedSteps = this.readRecord(conversationId).stepConfirmations ?? [];
+    const headStep = recordedSteps.find((recordedStep) => recordedStep.id === headId) ?? stepConfirmation;
+    return [headStep, ...recordedSteps.filter((recordedStep) => recordedStep.bundleStepConfirmationId === headId && recordedStep.id !== headId)];
+  }
+
+  /** The double's hash of a bundle's list: the ids and content hashes in order (the server hashes the line hashes). */
+  static buildBundleHash(bundleSteps: readonly ConversationStepConfirmation[]): string {
+    return bundleSteps.map((bundleStep) => `${bundleStep.id}:${bundleStep.contentHash ?? ""}`).join("|");
+  }
+
+  /** A recorded step as the routes answer it: with its bundle's steps (nested steps without their own list) and hash. */
+  protected answerStepConfirmation(conversationId: number, stepConfirmation: ConversationStepConfirmation): ConversationStepConfirmation {
+    const bundleSteps = this.readBundleStepsOf(conversationId, stepConfirmation);
+    return copyOf({
+      ...stepConfirmation,
+      bundleSteps: bundleSteps.map((bundleStep) => ({ ...bundleStep, bundleSteps: [], bundleHash: null })),
+      bundleHash: InMemoryAgentsConversationClient.buildBundleHash(bundleSteps),
+    });
+  }
+
+  /** The bundle hash the last run sent (null: none), for tests. */
+  lastExecutedBundleHash: string | null = null;
+
   getStepConfirmation = async (conversationId: number, stepConfirmationId: number): Promise<ConversationStepConfirmation> => {
     this.countRequest("getStepConfirmation");
-    return copyOf(this.readStepConfirmation(conversationId, stepConfirmationId));
+    return this.answerStepConfirmation(conversationId, this.readStepConfirmation(conversationId, stepConfirmationId));
   };
 
   /**
    * Runs a recorded step like the server: refused with HTTP 400 when the hash differs, with 403 when the step is no
-   * longer open; else it ends EXECUTED with the excerpt "Done.".
+   * longer open, with 409 when its bundle has several steps and the bundle hash is missing or no longer the list's; else
+   * every open step of the bundle ends EXECUTED with the excerpt "Done.".
    */
-  executeStepConfirmation = async (conversationId: number, stepConfirmationId: number, contentHash: string): Promise<ConversationStepConfirmation> => {
+  executeStepConfirmation = async (
+    conversationId: number,
+    stepConfirmationId: number,
+    contentHash: string,
+    bundleHash?: string | null,
+  ): Promise<ConversationStepConfirmation> => {
     this.countRequest("executeStepConfirmation");
+    this.lastExecutedBundleHash = bundleHash ?? null;
     const stepConfirmation = this.readStepConfirmation(conversationId, stepConfirmationId);
     if (stepConfirmation.contentHash !== contentHash) {
       throw new AgentsClientError("other", { httpStatus: 400, message: "This step changed meanwhile; only the step shown in the chat can run." });
@@ -305,20 +341,30 @@ export class InMemoryAgentsConversationClient implements AgentsConversationClien
     if (stepConfirmation.status !== "OPEN") {
       throw new AgentsClientError("forbidden", { httpStatus: 403, message: `This step is no longer open (${stepConfirmation.status ?? "unknown"}).` });
     }
-    stepConfirmation.status = "EXECUTED";
-    stepConfirmation.resultExcerpt = "Done.";
-    return copyOf(stepConfirmation);
+    const bundleSteps = this.readBundleStepsOf(conversationId, stepConfirmation);
+    const currentBundleHash = InMemoryAgentsConversationClient.buildBundleHash(bundleSteps);
+    if ((bundleSteps.length > 1 && (bundleHash ?? null) === null) || ((bundleHash ?? null) !== null && bundleHash !== currentBundleHash)) {
+      throw new AgentsClientError("other", { httpStatus: 409, message: "The list of steps changed meanwhile; review it again." });
+    }
+    for (const bundleStep of bundleSteps) {
+      if (bundleStep.status !== "OPEN") continue;
+      bundleStep.status = "EXECUTED";
+      bundleStep.resultExcerpt = "Done.";
+    }
+    return this.answerStepConfirmation(conversationId, stepConfirmation);
   };
 
-  /** Discards a recorded open step like the server (403 when it is no longer open). */
+  /** Discards a recorded open step like the server (403 when it is no longer open); the head discards its whole bundle. */
   discardStepConfirmation = async (conversationId: number, stepConfirmationId: number): Promise<ConversationStepConfirmation> => {
     this.countRequest("discardStepConfirmation");
     const stepConfirmation = this.readStepConfirmation(conversationId, stepConfirmationId);
     if (stepConfirmation.status !== "OPEN") {
       throw new AgentsClientError("forbidden", { httpStatus: 403, message: "This step was answered meanwhile." });
     }
-    stepConfirmation.status = "DISCARDED";
-    return copyOf(stepConfirmation);
+    for (const bundleStep of this.readBundleStepsOf(conversationId, stepConfirmation)) {
+      if (bundleStep.status === "OPEN") bundleStep.status = "DISCARDED";
+    }
+    return this.answerStepConfirmation(conversationId, stepConfirmation);
   };
 
   startConversation = async (request: {

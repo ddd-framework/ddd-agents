@@ -14,6 +14,7 @@ use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationEntitlement;
 use DDD\Domain\AI\Entities\Conversations\AIConversations;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -397,7 +398,8 @@ class AgentEvalRunnerService extends Service
      * 1. the click starts on fresh process state, as the button's own request does, and the rows the turn stored are
      *    read into the conversation in memory;
      * 2. the newest shown step that is still open is taken (the widget's step id and hash, as the frontend reads them);
-     * 3. {@see AgentStepConfirmationsService::execute()} (run) or `discard()`, the calls of the button's routes, under
+     * 3. {@see AgentStepConfirmationsService::execute()} (run, with the hash of the step's list as the card read it: a
+     *    bundle of steps runs as a whole) or `discard()`, the calls of the button's routes, under
      *    the authenticated evaluation owner with every check of the service (owner of the conversation, step open, hash
      *    unchanged) — with `$resumesConversation = false`: the outcome is written into the chat as a STEP_CONFIRMATION
      *    signal and no worker is asked to resume; the runner drives that turn inline, as every other owner turn;
@@ -439,8 +441,14 @@ class AgentEvalRunnerService extends Service
             return AgentEvalOwnerStepClick::notClicked($ownerStepAction, $conversationId, AgentEvalOwnerStepClick::REASON_NO_STEP_SHOWN);
         }
         try {
+            // the click sends the hash of the list the button's card read (a bundle of steps runs as a whole)
+            $bundleHash = $ownerStepAction === AgentEvalFollowUp::OWNER_STEP_RUN
+                ? AgentStepConfirmation::computeBundleHash($agentStepConfirmationsService->findStepsOfBundle(
+                    $agentStepConfirmationsService->requireStepOfOwner($conversationId, $shownOwnerStep->stepConfirmationId, (int)$clickingAccountId)
+                ))
+                : null;
             $answeredStepConfirmation = $ownerStepAction === AgentEvalFollowUp::OWNER_STEP_RUN
-                ? $agentStepConfirmationsService->execute($conversationId, $shownOwnerStep->stepConfirmationId, $shownOwnerStep->contentHash, (int)$clickingAccountId, false)
+                ? $agentStepConfirmationsService->execute($conversationId, $shownOwnerStep->stepConfirmationId, $shownOwnerStep->contentHash, (int)$clickingAccountId, false, $bundleHash)
                 : $agentStepConfirmationsService->discard($conversationId, $shownOwnerStep->stepConfirmationId, (int)$clickingAccountId, false);
         } catch (BadRequestException|ForbiddenException|NotFoundException $clickRefusal) {
             return AgentEvalOwnerStepClick::notClicked($ownerStepAction, $conversationId, AgentEvalOwnerStepClick::REASON_CLICK_REFUSED, $clickRefusal->getMessage(), $shownOwnerStep->stepConfirmationId);

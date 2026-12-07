@@ -330,6 +330,13 @@ compared lower-case with collapsed whitespace, without markdown marks and withou
 `stripQuotationMarks()`; the newest such row wins): the step counts as explained, the owner's yes stays the decision
 model's call.
 
+**One card per turn and drive.** The consent request of a connected drive's file write carries the bundle key
+"drive-write|connection:<id>|<drive>" and `copyFiles` the key of its target mount (`AgentDriveMount::buildWriteBundleKey()`,
+"drive-write|<store>|<space key>"; several targets only when all lie in one space): with the click on, the writes of
+one turn into the same drive join one card, each still its own stored step with its own outcome. A drive store module
+sets `$targetMount->buildWriteBundleKey()` on the requests of its write tools (`OwnerConsentRequest::withBundleKey()`).
+Rules: `ddd-module-agents-decisions-and-guards-specialist` › owner-consent, "Bundles".
+
 **The picture of the step.** Beside its two lines the stored step carries a `DRIVE_ITEM_CHANGE` preview
 (`AgentConnectionDriveStepsService::buildStepPreview()`, see agent-connections.md): the owner's `OwnerStepConfirmation`
 shows the item tile (a rename: the old name struck, the new one), the folder from → to and, once the step ran, the

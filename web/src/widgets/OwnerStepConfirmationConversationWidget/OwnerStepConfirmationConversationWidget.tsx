@@ -1,15 +1,16 @@
 import { useMemo } from "react";
-import type { ConversationStepConfirmationLine } from "../../contract/conversation";
+import type { ConversationStepConfirmation, ConversationStepConfirmationLine } from "../../contract/conversation";
 import { useAgentsTexts } from "../../provider/AgentsProvider";
 import { Button, Text } from "../../provider/components";
 import { escapePlainTextForText } from "../../provider/environment";
+import { textKey } from "../../provider/text-key";
 import { ModelText } from "../../kit/ModelText/ModelText";
 import { useConversationWidgetContext } from "../../renderer/ConversationWidgetCallbacksContext";
 import { useIsEmailWidgetRender } from "../../renderer/ConversationWidgetRenderContext";
 import type { PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
 import { useReportWidgetRenderStatus } from "../../renderer/render-report/widget-render-report";
 import { WidgetStatusChip, WidgetSurface, WidgetSurfaceSkeleton } from "../_shared/modern";
-import { STEP_STATUS_CHIP_TONES, translateStepStatusLabel } from "../_shared/step-proposal/step-confirmation-state";
+import { readShownStepStatus, STEP_STATUS_CHIP_TONES, translateStepStatusLabel } from "../_shared/step-proposal/step-confirmation-state";
 import { type StepConfirmationPort, useStepConfirmation, useStepConfirmationPort } from "../_shared/step-proposal/use-step-confirmation";
 import { parseOwnerStepConfirmationPayload } from "./owner-step-confirmation-payload";
 import { StepRunButton } from "../_shared/step-proposal/StepRunButton/StepRunButton";
@@ -28,6 +29,11 @@ const TEST_ID = "owner-step-confirmation-widget";
  * agent continues. After an action the state is read again from the server. A step that changed since it was shown
  * (the stored hash differs from the block's, or the server refuses the run as changed) is read again and shown with a
  * notice, to be confirmed anew. Without the client functions the widget is one line: the step cannot be confirmed here.
+ *
+ * A BUNDLE (several steps of one turn the server put under this step, `bundleSteps` of more than one): a header with the
+ * number of steps and the list of every step with its two lines and, once run, its own state and result. "Run" runs
+ * the list as read (it sends the list's `bundleHash`), "Discard" discards all of it. A list that changed since it was
+ * read (HTTP 409) is read again and shown with a notice; the owner reviews it and clicks again — nothing runs on its own.
  */
 export const OwnerStepConfirmationConversationWidget = (props: PayloadConversationWidgetProps) => {
   const { payload, interactive = false } = props;
@@ -79,7 +85,7 @@ interface OwnerStepConfirmationBodyProps {
 const OwnerStepConfirmationBody = ({ port, conversationId, stepConfirmationId, widgetContentHash, interactive }: OwnerStepConfirmationBodyProps) => {
   const texts = useAgentsTexts();
   const isEmailRender = useIsEmailWidgetRender();
-  const { stepConfirmation, isLoading, shownStatus, problem, isChanged, isOpen, canAct, busyAction, reload, act } = useStepConfirmation(
+  const { stepConfirmation, isLoading, shownStatus, problem, isChanged, isBundleChanged, isOpen, canAct, busyAction, reload, act } = useStepConfirmation(
     port,
     conversationId,
     stepConfirmationId,
@@ -110,6 +116,8 @@ const OwnerStepConfirmationBody = ({ port, conversationId, stepConfirmationId, w
 
   const translateLine = (englishLine: string, lineText: ConversationStepConfirmationLine | null): string =>
     lineText === null ? englishLine : texts.translate(lineText.template, lineText.replacements);
+  const bundleSteps = stepConfirmation.bundleSteps ?? [];
+  const isBundle = bundleSteps.length > 1;
   const targetLine = translateLine(stepConfirmation.targetLine, stepConfirmation.targetText);
   const consequenceLine = translateLine(stepConfirmation.consequenceLine, stepConfirmation.consequenceText);
   const showsActions = isOpen && interactive && canAct && !isEmailRender;
@@ -133,7 +141,13 @@ const OwnerStepConfirmationBody = ({ port, conversationId, stepConfirmationId, w
     <WidgetSurface testId={TEST_ID}>
       <div className={styles.root} data-status={shownStatus ?? "UNKNOWN"} aria-busy={busyAction !== null}>
         <div className={styles.header}>
-          {previewHeader !== null ? (
+          {isBundle ? (
+            <div className={styles.lines} data-testid={`${TEST_ID}-bundle-header`}>
+              <Text role="body" weight="medium" replacements={{ count: bundleSteps.length }}>
+                %count% steps, run together with one click
+              </Text>
+            </div>
+          ) : previewHeader !== null ? (
             <StepPreviewHead header={previewHeader} testId={TEST_ID} />
           ) : (
             <div className={styles.lines}>
@@ -151,13 +165,25 @@ const OwnerStepConfirmationBody = ({ port, conversationId, stepConfirmationId, w
             </span>
           ) : null}
         </div>
-        {preview !== null && PreviewBody !== null ? (
+        {isBundle ? (
+          <ol className={styles.bundleList} data-testid={`${TEST_ID}-bundle`}>
+            {bundleSteps.map((bundleStep) => (
+              <BundleStepItem key={bundleStep.id} bundleStep={bundleStep} translateLine={translateLine} />
+            ))}
+          </ol>
+        ) : null}
+        {!isBundle && preview !== null && PreviewBody !== null ? (
           <PreviewBody preview={preview} stepConfirmation={stepConfirmation} testId={`${TEST_ID}-preview`} />
         ) : null}
-        {previewHeader !== null ? consequence : null}
+        {!isBundle && previewHeader !== null ? consequence : null}
         {isChanged && isOpen ? (
           <div className={styles.notice} role="status" data-testid={`${TEST_ID}-changed`}>
             <Text role="help">This step changed meanwhile. Check it again before you run it.</Text>
+          </div>
+        ) : null}
+        {isBundleChanged && isOpen ? (
+          <div className={styles.notice} role="status" data-testid={`${TEST_ID}-bundle-changed`}>
+            <Text role="help">The list changed meanwhile. Review it again before you run it.</Text>
           </div>
         ) : null}
         {shownStatus === "SUPERSEDED" ? (
@@ -165,14 +191,14 @@ const OwnerStepConfirmationBody = ({ port, conversationId, stepConfirmationId, w
             A newer request replaced this step.
           </Text>
         ) : null}
-        {showsResult && stepConfirmation.resultExcerpt !== null ? (
+        {!isBundle && showsResult && stepConfirmation.resultExcerpt !== null ? (
           <div className={styles.result} data-testid={`${TEST_ID}-result`}>
             <ModelText role="caption" color="var(--agents-fg-light)" allowNewLines>
               {stepConfirmation.resultExcerpt}
             </ModelText>
           </div>
         ) : null}
-        {problem !== null ? (
+        {problem !== null && problem !== "bundleChanged" ? (
           <div role="alert" data-testid={`${TEST_ID}-problem`}>
             <Text role="help" color="var(--agents-fg-light)">
               {problem === "runFailed"
@@ -202,9 +228,9 @@ const OwnerStepConfirmationBody = ({ port, conversationId, stepConfirmationId, w
               Discard
             </Button>
             <StepRunButton
-              label={runAction?.label ?? "Run"}
-              icon={runAction?.icon ?? "play"}
-              isDestructive={runAction?.isDestructive ?? false}
+              label={isBundle ? textKey("Run all") : (runAction?.label ?? "Run")}
+              icon={isBundle ? "play" : (runAction?.icon ?? "play")}
+              isDestructive={isBundle ? false : (runAction?.isDestructive ?? false)}
               isRunning={busyAction === "run"}
               disabled={busyAction !== null}
               onRun={() => void act("run")}
@@ -214,5 +240,47 @@ const OwnerStepConfirmationBody = ({ port, conversationId, stepConfirmationId, w
         ) : null}
       </div>
     </WidgetSurface>
+  );
+};
+
+interface BundleStepItemProps {
+  bundleStep: ConversationStepConfirmation;
+  translateLine: (englishLine: string, lineText: ConversationStepConfirmationLine | null) => string;
+}
+
+/** One step of a bundle: its two lines and, once it is no longer waiting, its own state and result. */
+const BundleStepItem = ({ bundleStep, translateLine }: BundleStepItemProps) => {
+  const texts = useAgentsTexts();
+  const targetLine = translateLine(bundleStep.targetLine, bundleStep.targetText);
+  const consequenceLine = translateLine(bundleStep.consequenceLine, bundleStep.consequenceText);
+  const shownStatus = readShownStepStatus(bundleStep, Date.now());
+  const showsStatus = shownStatus !== null && shownStatus !== "OPEN";
+  const resultExcerpt = bundleStep.resultExcerpt;
+  const showsResult = (shownStatus === "EXECUTED" || shownStatus === "FAILED") && resultExcerpt !== null && resultExcerpt.trim() !== "";
+  return (
+    <li className={styles.bundleStep} data-status={shownStatus ?? "UNKNOWN"} data-testid={`${TEST_ID}-bundle-step`}>
+      <div className={styles.header}>
+        <div className={styles.lines}>
+          <ModelText role="body">{targetLine}</ModelText>
+          {consequenceLine.trim() !== "" ? (
+            <ModelText role="help" color="var(--agents-fg-light)">
+              {consequenceLine}
+            </ModelText>
+          ) : null}
+        </div>
+        {showsStatus && shownStatus !== null ? (
+          <span className={styles.statusChip} data-testid={`${TEST_ID}-bundle-step-status`}>
+            <WidgetStatusChip tone={STEP_STATUS_CHIP_TONES[shownStatus]} translate={false}>
+              {escapePlainTextForText(translateStepStatusLabel(shownStatus, texts))}
+            </WidgetStatusChip>
+          </span>
+        ) : null}
+      </div>
+      {showsResult && resultExcerpt !== null ? (
+        <ModelText role="caption" color="var(--agents-fg-light)" allowNewLines>
+          {resultExcerpt}
+        </ModelText>
+      ) : null}
+    </li>
   );
 };

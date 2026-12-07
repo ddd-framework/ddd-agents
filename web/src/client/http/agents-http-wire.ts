@@ -270,6 +270,8 @@ export interface WireStepConfirmation {
   answeredAt?: string | null;
   resultExcerpt?: string | null;
   preview?: WireStepPreview | null;
+  bundleStepConfirmationId?: number | null;
+  bundleKey?: string | null;
 }
 
 /** `AgentStepPreview`. */
@@ -311,6 +313,10 @@ export interface WireConversationConnectionsResponse {
 /** `AIConversationStepConfirmationGetResponseDto` (the read, the run and the discard of a step answer it). */
 export interface WireStepConfirmationResponse {
   agentStepConfirmation?: WireStepConfirmation | null;
+  /** The steps of the bundle, head first (one step outside a bundle); absent from a server before bundles. */
+  bundleSteps?: WireSet<WireStepConfirmation> | null;
+  /** The hash of the bundle's list; absent from a server before bundles. */
+  bundleHash?: string | null;
 }
 
 /** `AIConversationSearchGetResponseDto`. */

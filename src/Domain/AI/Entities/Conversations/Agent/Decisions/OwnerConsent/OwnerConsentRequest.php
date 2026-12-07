@@ -77,6 +77,14 @@ class OwnerConsentRequest extends ValueObject
     public ?AgentStepPreview $stepPreview = null;
 
     /**
+     * @var string|null The bundle a step held for the owner's click may join (`byButtonInChat`): a later gated step of
+     *     the same turn with the same key joins the open step of that key as one more step of ONE card, which the owner
+     *     runs or discards with one click (e.g. `drive-write|<store>|<space key>` for the writes into one drive space).
+     *     Null = no bundling: every step gets its own card. The decision model and the phone line never bundle.
+     */
+    public ?string $bundleKey = null;
+
+    /**
      * The typed proposal the owner's screen shows for this step INSTEAD of the generic step-confirmation widget (an
      * event to create, a contact change): bound to the stored step when it is held for the owner's click. Not
      * serialized with the request (telemetry and the decision dialogue read the two lines).
@@ -126,6 +134,27 @@ class OwnerConsentRequest extends ValueObject
     {
         $this->stepPreview = $stepPreview;
         return $this;
+    }
+
+    /**
+     * Lets the step join the open step of the same key and turn as one card ({@see $bundleKey}); null or an empty key
+     * = no bundling.
+     */
+    public function withBundleKey(?string $bundleKey): static
+    {
+        $this->bundleKey = $bundleKey !== null && trim($bundleKey) !== '' ? mb_substr(trim($bundleKey), 0, 255) : null;
+        return $this;
+    }
+
+    /**
+     * The bundle key of the writes into one drive space: `drive-write|<store>|<space key>`.
+     *
+     * @param string $storeName the drive store (or `connection:<id>` for a connected drive)
+     * @param string $spaceKey the space inside the store (a mount's space key, a drive id); '' for the store as a whole
+     */
+    public static function buildDriveWriteBundleKey(string $storeName, string $spaceKey): string
+    {
+        return 'drive-write|' . $storeName . '|' . $spaceKey;
     }
 
     /** Takes the thresholds of the settings. */

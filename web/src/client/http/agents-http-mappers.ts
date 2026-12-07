@@ -279,10 +279,9 @@ const mapWireOwnerConsentLine = (wireLine: WireOwnerConsentLine | null | undefin
   return { template: wireLine.template, replacements };
 };
 
-/** A stored step that waits for the owner's click (`AIConversationStepConfirmationGetResponseDto`); null without a step id. */
-export const mapWireStepConfirmation = (response: WireStepConfirmationResponse | null | undefined): ConversationStepConfirmation | null => {
-  const wireStep: WireStepConfirmation | null | undefined = response !== null && typeof response === "object" ? response.agentStepConfirmation : null;
-  const id = wireStep ? readNumberOrNull(wireStep.id) : null;
+/** One stored step of the wire, without its bundle; null without a step id. */
+const mapWireStepConfirmationRow = (wireStep: WireStepConfirmation | null | undefined): ConversationStepConfirmation | null => {
+  const id = wireStep && typeof wireStep === "object" ? readNumberOrNull(wireStep.id) : null;
   if (!wireStep || id === null) return null;
   return {
     id,
@@ -297,6 +296,31 @@ export const mapWireStepConfirmation = (response: WireStepConfirmationResponse |
     answeredAt: readStringOrNull(wireStep.answeredAt),
     resultExcerpt: readStringOrNull(wireStep.resultExcerpt),
     preview: mapWireStepPreview(wireStep.preview),
+    bundleStepConfirmationId: readNumberOrNull(wireStep.bundleStepConfirmationId),
+    bundleKey: readStringOrNull(wireStep.bundleKey),
+    bundleSteps: [],
+    bundleHash: null,
+  };
+};
+
+/**
+ * A stored step that waits for the owner's click (`AIConversationStepConfirmationGetResponseDto`), with the steps of its
+ * bundle (head first) and the bundle's hash; null without a step id. A server before bundles sends neither: the list is
+ * the step alone and the hash null.
+ */
+export const mapWireStepConfirmation = (response: WireStepConfirmationResponse | null | undefined): ConversationStepConfirmation | null => {
+  const isResponse = response !== null && typeof response === "object";
+  const stepConfirmation = mapWireStepConfirmationRow(isResponse ? response.agentStepConfirmation : null);
+  if (stepConfirmation === null) return null;
+  const bundleSteps: ConversationStepConfirmation[] = [];
+  for (const wireBundleStep of readWireSetElements(isResponse ? response.bundleSteps : null)) {
+    const bundleStep = mapWireStepConfirmationRow(wireBundleStep);
+    if (bundleStep !== null) bundleSteps.push(bundleStep);
+  }
+  return {
+    ...stepConfirmation,
+    bundleSteps: bundleSteps.length > 0 ? bundleSteps : [{ ...stepConfirmation }],
+    bundleHash: isResponse ? readStringOrNull(response.bundleHash) : null,
   };
 };
 

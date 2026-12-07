@@ -179,8 +179,9 @@ answers it like `/draft`; the screen then shows it for approval. Nothing changes
 
 **Steps that wait for the owner's click.** With `AI.ownerConsent.stepConfirmation.byButtonInChat` the chat controller
 mounts `AgentConversationStepConfirmationsTrait` (`GET /{aiConversationId}/stepConfirmations/{stepConfirmationId}`,
-`POST …/execute` with `contentHash`, `POST …/discard`); the package's widget `OwnerStepConfirmation` reads and acts on
-them through the conversation client (`getStepConfirmation`, `executeStepConfirmation`, `discardStepConfirmation`).
+`POST …/execute` with `contentHash` and `bundleHash`, `POST …/discard`); the package's widget `OwnerStepConfirmation`
+reads and acts on them through the conversation client (`getStepConfirmation`, `executeStepConfirmation`,
+`discardStepConfirmation`), a bundle of steps as one list.
 
 **The approval on screen.** `@mgamadeus/ddd-agents/admin` ships the approval block `AgentScheduleOrderDraftPanel` (on
 `createAgentSchedulesApi`'s `useAgentScheduleOrderDraftQuery` and `useApproveAgentScheduleMutation`), the chat widget

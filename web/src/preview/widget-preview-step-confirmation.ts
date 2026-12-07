@@ -36,7 +36,11 @@ export const buildPreviewConversationClient = (
           progressSteps: [],
         },
         messages: [],
-        stepConfirmations: stepConfirmation ? [stepConfirmation] : [],
+        // a bundle fixture lists its members in `bundleSteps`: they are recorded beside the head, so the client answers
+        // the list as the server does
+        stepConfirmations: stepConfirmation
+          ? [stepConfirmation, ...(stepConfirmation.bundleSteps ?? []).filter((bundleStep) => bundleStep.id !== stepConfirmation.id)]
+          : [],
         connections: connections ?? [],
       },
     ],

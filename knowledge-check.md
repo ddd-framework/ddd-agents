@@ -1,47 +1,59 @@
-# Knowledge check 0.27.3
+# Knowledge check 0.28.0
 
-Version: 0.27.3
-Since: v0.27.2
+Version: 0.28.0
+Since: v0.27.3
 
-A test-only release: two tests of the package passed only on Core 3.59 (the version in the package's own `vendor/`)
-and failed on Core 3.60+ / 3.61+, which hosts run. No class, setting, skill or behaviour of the package changes.
+A minor release (breaking for a host's own step-confirmation client): with click-to-confirm, the gated steps of one
+turn that carry the same bundle key share one `OwnerStepConfirmation` card, which the owner runs or discards with one
+click. Backend (consent request, step row, step service, routes, evaluation click) and web (widget, client, contract).
 
 ## Changelog entries
 
-- **Tests: the outward-write setting is set as an application config** (`AgentDriveOutwardWriteConsentTest`, the test
-  support class `TemporaryApplicationConfigDirectory`) — CHANGELOG.md only: no skill, reference or README describes the
-  tests' config handling
-- **Tests: `AgentConnectionLockCacheTest` passes on Core 3.61+** (`tests/Support/bin/probe-apcu-cache-locks.php`) —
-  CHANGELOG.md only; the connections reference already names Core 3.61's `CacheCapabilityUnavailableException`
+- **Several gated steps of one turn on one card** — decisions-and-guards skill, references/owner-consent.md, new
+  section "Bundles: several steps of one turn on one card" (join, cap, turn, expiry, owner view, run with
+  `bundleHash` and its two 409s, all-or-nothing claim, per-step outcomes, discard, supersede rule, evaluation click,
+  storage in the `targetText` JSON column, keys the package sets, what is not bundled), and the section "Writes into an
+  outward-visible drive space" (no longer "not bundled"); SKILL.md task row (many cards, "added to step #N", 409)
+- **Web widget and client** — widgets skill, references/widget-classes-and-wire-names.md (`OwnerStepConfirmation`
+  rows: the list, "Run all", the 409 notice, `executeStepConfirmation`'s `bundleHash`);
+  `web/src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.md`
+- **Host bindings** — specialist skill, references/host-duties.md (step confirmation row: `bundleHash`) and
+  references/admin-views.md
+- **Evaluation click** — observability skill, references/building-evaluation-in-the-host.md (`execute()` with
+  `bundleHash`)
+- **Drive keys** — tools skill, references/agent-files-and-connected-drives.md ("One card per turn and drive":
+  `copyFiles`, connected-drive file writes, `AgentDriveMount::buildWriteBundleKey()` for store modules)
 
 ## New symbols
 
-- None below `src/`. `DDD\Tests\Agents\Support\TemporaryApplicationConfigDirectory` is a test support class (below
-  `tests/`), no public surface of the package.
+- `OwnerConsentRequest::$bundleKey`, `withBundleKey()`, `buildDriveWriteBundleKey()`; `AgentDriveMount::buildWriteBundleKey()`
+- `AgentStepConfirmation::$bundleStepConfirmationId`, `$bundleKey`, `$bundleTurnKey`, `isBundleHead()`,
+  `isBundleMember()`, `getBundleHeadStepConfirmationId()`, `computeBundleHash()`
+- `DBAgentStepConfirmation::TARGET_TEXT_STEP_BUNDLE_KEY`, `TARGET_TEXT_SIDE_KEYS`, `SIDE_PROPERTY_NAMES`, `applyStoredBundle()`
+- `AgentStepConfirmationsService::MAXIMUM_STEPS_PER_BUNDLE`, `BUNDLE_SIGNAL_RESULT_CHARS`, `SIGNAL_BUNDLE_EXECUTED`,
+  `SIGNAL_BUNDLE_DISCARDED`, `JOINED_AFTER_REVIEW_TEXT`, `BUNDLE_CHANGED_TEXT`, `BUNDLE_HASH_MISSING_TEXT`,
+  `findTurnKeyOfCall()`, `findStepsOfBundle()`, `claimAllOpenSteps()`, `buildBundleOutcomeLine()`; `execute()` gains
+  `?string $bundleHash = null`
+- `OwnerConsentVerdict::$bundleHeadStepConfirmationId`, `$bundleStepCount`, `$isBundleHead`,
+  `awaitingOwnerClickInBundle()`
+- `AIConversationStepConfirmationGetResponseDto::$bundleSteps`, `$bundleHash`;
+  `AIConversationStepConfirmationExecutePostRequestDto::$bundleHash`
+- web: `ConversationStepConfirmation.bundleStepConfirmationId`, `bundleKey`, `bundleSteps`, `bundleHash`;
+  `executeStepConfirmation(…, bundleHash?)`; `StepConfirmationState.isBundleChanged`, problem `bundleChanged`
+
+`ddd-knowledge-check release --since v0.27.3`: 33 new symbols, 27 named by the knowledge, 6 left out with a reason
+(request and response DTOs), 0 not named; consistency 0 findings.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Scope: `git diff --stat v0.27.2..HEAD` touches only `CHANGELOG.md`, `knowledge-check.md` and four files below
-  `tests/` (the two tests, `tests/Support/TemporaryApplicationConfigDirectory.php`,
-  `tests/Support/bin/probe-apcu-cache-locks.php`); nothing below `src/`, `config/`, `i18n/` or the skills.
-- Read: CHANGELOG `## Unreleased` against the net diff. Both entries match: the drive test now writes `AI/drives.php`
-  into a temporary application root instead of `Config::$configTree`; the APCu probe catches a throwing
-  `acquireLock()` and the test accepts null or a `RuntimeException`. The connections reference
-  (tools skill references/agent-connections.md) already names Core's `CacheCapabilityUnavailableException`.
-- Helper isolation: `TemporaryApplicationConfigDirectory::create()` saves every listed static property of `Config`
-  that exists in the installed Core (roots, the tree, the root ranks, and the per-tier caches of Core 3.60+), clears the
-  read caches and adds the folder as an application root; `remove()` puts each property back and deletes the folder.
-  The list covers every cache `addConfigRootDirectory()` and `forgetConfigReadSoFar()` of Core 3.62.1 touch (the stage
-  roots stay empty: the folder has no `@stages/`). The test keeps the helper in a property before the read-back
-  assertion and removes it in `tearDown()`, so a failing case cleans up too. A create + remove round trip leaves the
-  config state equal (an uninitialized tree comes back as `[]`, which `Config` treats the same) and the folder gone; no
-  `ddd-agents-app-config-*` folder is left in the temp directory after the suite.
-- Run: both tests pass on the package's own Core 3.59.0 (7 and 9 tests) and on a scratch copy with Core 3.62.1
-  (7 and 9 tests; the drives and connections test folders: 507 tests OK). The v0.27.2 versions of the two tests fail on
-  Core 3.62.1 (one failure each), so the change is what makes them pass.
+Pending.
 
 ## Open points
 
-- Other tests write `Config::$configTree` the same way for settings that are read with `Config::get()` (not
-  `getSetting()`); they pass on Core 3.62. A test of a setting read through `Config::getSetting()` sets it as an
-  application config (`TemporaryApplicationConfigDirectory`).
+- The brief asked for a column `bundleStepConfirmationId`. It is kept in the `targetText` JSON column instead: a
+  mapped column the table does not have yet makes every read of `AgentStepConfirmations` fail until the DDL ran (the
+  generated model selects every column), which the code-before-schema rule forbids; the JSON key needs no DDL and no
+  column check.
+- Two gated steps of one turn run in parallel tool processes can both find no open head and start two cards; nothing
+  runs unseen (each card has its own list and hash).
+- ddd-clouddrive's own write tools set no bundle key yet (its next release).
