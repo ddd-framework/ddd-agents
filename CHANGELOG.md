@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.26.6
 
 - **Changed: `listConnections` names whom a send reaches per connection, not in one collective note.** The stage note
   (`stageRecipientNote`: "only a, b receive what is sent … a FAKE connection takes any address") was misread in
