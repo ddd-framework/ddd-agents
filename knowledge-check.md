@@ -36,13 +36,42 @@ result of the mail tools carries one more nullable field per attachment (`fileRe
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Pending: to be done by a session that did not build the change, against `git diff v0.30.0..HEAD`, before the tag.
+Done by a session that did not build the change, against `git diff v0.30.0..HEAD`, adversarially. Result: no
+blocker left; the one blocker found (the contract test `DeveloperSkillNamesExistTest` red on `_XX` and
+`mail/34-fixture_2Dmail_2D1-1`, the earlier "tests OK" did not hold) is fixed in `8e4bcbc9` (allowlist entries).
+
+- **Order of the connection checks.** The gates run only where the acting account has no access here; they never
+  call the provider, and they either refuse (audience or level reason, texts naming only the connection label, as
+  the "not released" texts did) or the boundary still answers `[]` / refuses: fail closed as before, nothing more
+  revealed. Calendar names and mail labels are filtered only after `runRead`, which already ran the same gates.
+  Reads and writes: the operation is the tool's declaration (`postChatMessage` checked as SEND); the gate asks the
+  level without recipients, at most the level the step asks later, so only the refusal text can differ. The swallowing
+  `findCalendarsWithinReachOrNone` writes no new owner button (`runRead` ran first). With access the boundary still
+  comes first: right, the space may use the connection, not that channel or calendar.
+- **Mail references.** The encoding is a prefix-free code (`_` itself is `_5F`), so injective; 200 000 random byte
+  ids round-tripped without collision. Decoding is strict: `_41`, `_2d`, `a_2`, `_`, `_ZZ`, a raw `-` and an empty
+  segment are refused; the segment carries no `-`, so the split into connection, message and part is unambiguous.
+  Gmail hex ids and IMAP UIDs (part `1_2` included) parse unchanged. The 128-character id cap runs before the
+  pattern, the 64-byte message id cap and the length of the re-encoded id after the decode, all inside `tryFromId`,
+  before the remembered content and the connection lookup. The connection id must be among the account's usable
+  connections in the call's reach, labels are checked again after the read. A decoded id may now hold any byte, but
+  the Gmail and IMAP adapters check their own strict id form before the provider call (no path or IMAP command
+  injection); the FAKE adapter compares strings only. `fileReferenceUnavailableReason` is one of two constants and
+  the note carries only a count. Part ids: Gmail's file-name fallback fails `PART_ID_PATTERN` (reason FORM); a file
+  name of digits and dots resolves by the real part id inside the same message, same connection and rights (as in
+  0.30.0, nothing crosses).
+- **Size precheck.** The listed `sizeBytes` is checked before the reader is called; the bytes are checked again
+  after the read with the same text, so a listing that names too small a size (or none) is still caught (test with
+  an over-cap reader and no listed size).
+- **Public surface.** No application or persona names, no local paths in the diff.
+- **Knowledge.** The changelog entries, the three references and SKILL.md name every new symbol and match the code;
+  the corrected 0.30.0 claim ("never kept") is consistent in the class description and the docs.
 
 ## Runs
 
-- `vendor/bin/phpunit`: 9765 tests OK (364 skipped), 59187 assertions.
-- `ddd-knowledge-check check --dir .`: coverage since v0.30.0 15 new symbols, 15 named, 0 left out, 0 not named;
-  consistency 6033 symbols and 243 links, 0 findings.
+- `vendor/bin/phpunit` (at `8e4bcbc9`): 9765 tests OK (364 skipped), 59187 assertions.
+- `ddd-knowledge-check release --since v0.30.0 --dir .`: coverage 15 new symbols, 15 named, 0 left out, 0 not named;
+  consistency 6033 symbols and 243 links, 0 findings; the only complaint is the version (bumped at release).
 
 ## Open points
 
