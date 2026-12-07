@@ -50,6 +50,9 @@ use Throwable;
  */
 class AgentConnectionInboundService
 {
+    /** @var AgentConnectionInbound|null The event that opens a new conversation, while its space is asked */
+    protected ?AgentConnectionInbound $inboundOfNewConversation = null;
+
     public const string FOREIGN_THREAD_LINE = 'This thread belongs to another person\'s conversation. Mention me in a new message to start your own.';
     public const string NOT_ALLOWED_HERE_LINE = 'I cannot answer you in this channel.';
 
@@ -151,7 +154,7 @@ class AgentConnectionInboundService
         } else {
             /** @var AIConversationsService $aIConversationsService */
             $aIConversationsService = DDDService::instance()->getService(AIConversationsService::class);
-            $newConversation = $aIConversationsService->findOrCreateConversationToDrive(null, $accountId, $this->findAgentSpaceForInboundConversation($account, $agentConnection, (string)$inbound->channelId));
+            $newConversation = $aIConversationsService->findOrCreateConversationToDrive(null, $accountId, $this->findAgentSpaceForNewThread($account, $agentConnection, $inbound));
             $agentConnectionThread = AgentConnectionThread::newInstance();
             $agentConnectionThread->agentConnectionId = (int)$agentConnection->id;
             $agentConnectionThread->externalChannelId = (string)$inbound->channelId;
@@ -348,13 +351,40 @@ class AgentConnectionInboundService
     }
 
     /**
-     * HOST HOOK. The space a new conversation from a chat thread works in. Default (since 0.32.0): the space that owns
-     * the system connection (`AgentConnection::$agentSpaceId`, one space or none) when the speaking account is a member
-     * of it ({@see AgentConnectionsService::isAccountMemberOfAgentSpace()}); else none (account level), as before for a
-     * connection the host owns. A host with another rule (a space per channel) overrides it.
+     * The space of a new conversation from a chat thread: asks {@see findAgentSpaceForInboundConversation()} while the
+     * event is known to it ({@see isDirectMessageOfNewConversation()}).
+     */
+    protected function findAgentSpaceForNewThread(Account $account, AgentConnection $agentConnection, AgentConnectionInbound $inbound): ?AgentSpace
+    {
+        $this->inboundOfNewConversation = $inbound;
+        try {
+            return $this->findAgentSpaceForInboundConversation($account, $agentConnection, (string)$inbound->channelId);
+        } finally {
+            $this->inboundOfNewConversation = null;
+        }
+    }
+
+    /** Whether the event that opens the new conversation is a direct message with the bot (read by its owner only) */
+    protected function isDirectMessageOfNewConversation(): bool
+    {
+        return $this->inboundOfNewConversation?->kind === AgentConnectionInbound::KIND_DIRECT_MESSAGE;
+    }
+
+    /**
+     * HOST HOOK. The space a new conversation from a chat thread works in. Default (since 0.32.0): for a DIRECT MESSAGE
+     * with the bot only (a thread read by its owner alone, `AgentConnectionThread::$readByOwnerOnly`), the space that
+     * owns the system connection (`AgentConnection::$agentSpaceId`) when the speaking account is a member of it
+     * ({@see AgentConnectionsService::isAccountMemberOfAgentSpace()}). A thread in a channel (a mention, a reply)
+     * stays at account level: the channel's readers are not the space's members, and a conversation in the space could
+     * carry space content (connections released to the space, recalled conversations of the space) into the channel.
+     * A host that overrides this for channels takes on that exposure; {@see isDirectMessageOfNewConversation()} tells
+     * a direct message.
      */
     public function findAgentSpaceForInboundConversation(Account $account, AgentConnection $agentConnection, string $channelId): ?AgentSpace
     {
+        if (!$this->isDirectMessageOfNewConversation()) {
+            return null;
+        }
         $owningAgentSpaceId = $agentConnection->isAgentOwned() ? $agentConnection->agentSpaceId : null;
         if ($owningAgentSpaceId === null || $account->id === null) {
             return null;
