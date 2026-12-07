@@ -681,8 +681,12 @@ trait AdminAgentConnectionsTrait
         foreach ($agentConnectionsService->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
             $responseDto->releases->add($agentConnectionRelease);
         }
-        $responseDto->addresses = $agentConnectionsService->findAddressesOfConnection($agentConnection);
-        $responseDto->accountLinks = $agentConnection->isAgentOwned() ? $agentConnectionsService->findAccountLinksOfConnection($agentConnection) : null;
+        // the channel settings (required right, purpose, audience) and the chat user → account links are management data:
+        // an account that only reads the connection (a space member through a release) gets neither
+        if ($this->mayManageConnection($account, $agentConnection)) {
+            $responseDto->addresses = $agentConnectionsService->findAddressesOfConnection($agentConnection);
+            $responseDto->accountLinks = $agentConnection->isAgentOwned() ? $agentConnectionsService->findAccountLinksOfConnection($agentConnection) : null;
+        }
         $responseDto->actions = $this->getActionsServiceOfEndpoints()->findLatestOfConnection((int)$agentConnection->id, 100);
         $responseDto->grantedScopes = $agentConnection->getGrantedScopeList();
         foreach ($responseDto->permissions->getElements() as $agentConnectionPermission) {
@@ -743,6 +747,18 @@ trait AdminAgentConnectionsTrait
             throw new ForbiddenException('Only the owner changes this connection.');
         }
         return $agentConnection;
+    }
+
+    /**
+     * Whether the account may manage the connection, the rule of {@see requireManageableConnection()} without throwing:
+     * a system connection with the system right, an own connection with the right to manage own connections
+     */
+    protected function mayManageConnection(Account $account, AgentConnection $agentConnection): bool
+    {
+        if ($agentConnection->isAgentOwned()) {
+            return $this->mayManageSystemConnections($account);
+        }
+        return (int)$agentConnection->accountId === (int)$account->id && $this->holdsConnectionsRight(AgentConnectionsAccountRights::MANAGE_OWN_AGENT_CONNECTIONS);
     }
 
     /** The right to connect and manage the account's own connections ({@see AgentConnectionsAccountRights}) */

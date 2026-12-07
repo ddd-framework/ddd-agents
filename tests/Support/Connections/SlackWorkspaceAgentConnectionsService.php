@@ -6,6 +6,8 @@ namespace DDD\Tests\Agents\Support\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAccountLinks;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
+use DDD\Domain\AI\Services\Connections\AgentConnectionAccess;
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Entities\Connections\AgentConnections;
 use Throwable;
@@ -32,6 +34,17 @@ class SlackWorkspaceAgentConnectionsService extends InMemoryAgentConnectionsServ
 
     /** @var AgentConnection[] the system connections of the stage (the list screen, with the system right) */
     public array $systemConnections = [];
+
+    /** @var AgentConnectionRelease|null The release through which the signed-in account reaches every connection; null = the default rule */
+    public ?AgentConnectionRelease $accessRelease = null;
+
+    public function getAccessOfAccount(AgentConnection $agentConnection, int $accountId, AgentConnectionReach $agentConnectionReach, ?string $capability = null): ?AgentConnectionAccess
+    {
+        if ($this->accessRelease !== null) {
+            return AgentConnectionAccess::throughRelease($this->accessRelease);
+        }
+        return parent::getAccessOfAccount($agentConnection, $accountId, $agentConnectionReach, $capability);
+    }
 
     public function findOfStage(?int $ownerAccountId = null, bool $onlySystem = false, ?string $provider = null): AgentConnections
     {

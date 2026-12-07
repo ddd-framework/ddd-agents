@@ -14,6 +14,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionAddressChoice;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddressChoices;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddresses;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionChannelsOverview;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRateLimitedException;
 use DDD\Domain\AI\Services\Connections\AgentConnectionActionsService;
@@ -360,6 +361,25 @@ class AdminAgentConnectionSlackTraitTest extends IntegrationTestCase
         $this->controller->holdsSystemRight = true;
         $responseDto = $this->controller->listAgentConnections(new AdminAgentConnectionsGetRequestDto());
         $this->assertSame(1, $responseDto->channelsOverviews->count());
+    }
+
+    public function testTheDetailCarriesChannelsAndLinksOnlyForAManager(): void
+    {
+        $detailRequest = new AdminAgentConnectionGetRequestDto();
+        $detailRequest->connectionId = self::CONNECTION_ID;
+        $managerDetail = $this->controller->getAgentConnection($detailRequest);
+        self::assertSame(2, $managerDetail->addresses?->count());
+        self::assertSame(1, $managerDetail->accountLinks?->count());
+
+        $agentConnectionRelease = AgentConnectionRelease::newInstance();
+        $agentConnectionRelease->agentConnectionId = self::CONNECTION_ID;
+        $agentConnectionRelease->agentSpaceId = 13;
+        $this->agentConnectionsService->accessRelease = $agentConnectionRelease;
+        $this->controller->holdsSystemRight = false;
+        $memberDetail = $this->controller->getAgentConnection($detailRequest);
+        self::assertSame(self::CONNECTION_ID, $memberDetail->connection->connectionId, 'a space member still reads the connection');
+        self::assertNull($memberDetail->addresses, 'but not its channels with their rights and purposes');
+        self::assertNull($memberDetail->accountLinks, 'nor which chat user is which account');
     }
 
     public function testAPostingUseCountsOnlyWhereTheAgentMayPost(): void

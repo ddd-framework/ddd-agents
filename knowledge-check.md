@@ -39,8 +39,10 @@ owns the connection. No entity or schema change.
   ("Dropped events are logged").
 - **Changed: the `postChatMessage` card names the channel** — the reference section of 0.32.0 ("The post card names
   the channel").
-- **Changed: a chat conversation works in the space that owns the connection** — the reference › "Host hooks"
-  (`findAgentSpaceForInboundConversation`).
+- **Changed: a direct message with the bot works in the space that owns the connection** (channels stay at account
+  level, with the reason) — the reference › "Host hooks" (`findAgentSpaceForInboundConversation`).
+- **Fixed: exposure of channel settings and account links in the connection detail** — the reference section of
+  0.32.0 ("The list's overview is management", the detail sentence).
 
 ## New symbols
 
@@ -64,7 +66,7 @@ owns the connection. No entity or schema change.
 Removed symbols: none.
 
 `ddd-knowledge-check release --since v0.31.2 --dir .`: 112 new symbols (40 members of classes the tag had), 98 named,
-14 left out with a reason, 0 not named; consistency 6182 symbols and 243 links, 0 findings (the release mode refuses
+14 left out with a reason, 0 not named; consistency 6186 symbols and 243 links, 0 findings (the release mode refuses
 only because `composer.json` still reads 0.31.2 until the bump).
 
 ## Knowledge pass (a fresh session, not the one that built the change)
@@ -73,11 +75,11 @@ Pending.
 
 ## Runs
 
-- phpunit: 9835 tests, 59459 assertions, 364 skipped, no failure (`AdminAgentConnectionSlackTraitTest` 14 tests,
+- phpunit: 9837 tests, 59467 assertions, 364 skipped, no failure (`AdminAgentConnectionSlackTraitTest` 15 tests,
   `AgentConnectionSlackWorkspaceEventsTest` 5, `SlackAgentConnectionAdapterTest` 14, `AgentConnectionAddressPostingUseTest` 3,
   `AgentConnectionsInboundInstallationCheckTest` 5, `ConnectionsInboundTransportInTheHostTemplatesTest` 2,
   `AgentConnectionDroppedInboundsTest` 4, `SlackSocketModeDroppedEventsTest` 2, `AgentConnectionSlackChannelNameTest` 4,
-  `AgentConnectionInboundSpaceTest` 4, `AgentConnectionChatChannelNamesTest` 14).
+  `AgentConnectionInboundSpaceTest` 5, `AgentConnectionChatChannelNamesTest` 14).
 - web (unchanged since the web commit): typecheck clean; vitest 312 files, 2761 tests; `pnpm build` with the package check; `public-api.json` adds 52
   names to `./admin` and removes none; `i18n-keys.json` fresh (2505 keys, 113 new, none removed).
 
@@ -101,7 +103,10 @@ Pending.
   the application logger.
 - A `postChatMessage` card shown before the update and clicked after it is shown anew (its lines hash now carries the
   channel name).
-- The inbound space default needs the host's `isAccountMemberOfAgentSpace()` (package default: no member): a host
-  without it keeps account level.
+- The inbound space default covers direct messages only and needs the host's `isAccountMemberOfAgentSpace()`
+  (package default: no member); channel threads stay at account level unless the host overrides the hook and accepts
+  that space content can reach the channel's readers.
+- `AdminAgentConnectionGetResponseDto::$addresses` is nullable now (it was required): a client that read it without a
+  guard must treat a missing list as empty (the package's web does).
 - Not run against a real Slack workspace: `conversations.info` and the dropped-event lines are covered by scripted
   answers only.

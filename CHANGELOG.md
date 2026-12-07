@@ -43,6 +43,12 @@
   the default of older rows, keeps its stored use.
 - **Added (connections): `AdminAgentConnectionsTrait::mayUnlinkChatUserFromAccount()`**, a host hook for
   `accountLinks/remove` (default true; false answers 403).
+- **Fixed (connections): exposure of channel settings and account links in the connection detail.**
+  `GET connections/{id}` returned every address (required right, purpose, audience) and every account link (chat user
+  id → account id) to anyone who can read the connection, among them a space member who reaches a system connection
+  only through a release (since the detail exists, before 0.32.0). Both are now filled only for an account that may
+  manage the connection (`AdminAgentConnectionsTrait::mayManageConnection()`); `AdminAgentConnectionGetResponseDto`
+  carries them as nullable (`addresses` was required). A client reads a missing list as empty.
 - **Fixed (connections): the list's `channelsOverviews` only for the system right.** A space member who sees the bot
   through a release no longer receives its channel overview.
 - **Added (installation): check `connectionsInbound` of `app:agent:check-installation`**
@@ -67,12 +73,15 @@
   content hash is unchanged, but its consent lines hash covers the shown lines: a post card shown before the update and
   clicked after it does not run on that click but is shown anew with the name (as for a record that changed in the
   meantime). New `AgentConnectionOperation::$recipientLabels`.
-- **Changed (connections): a chat conversation works in the space that owns the connection.**
-  `AgentConnectionInboundService::findAgentSpaceForInboundConversation()` (a host hook) now answers, by default, the
-  space that owns the system connection (`AgentConnection::$agentSpaceId`) when the speaking account is a member of it
-  (`AgentConnectionsService::isAccountMemberOfAgentSpace()`); before, every Slack conversation started at account level.
-  A connection the host owns (no space), a non-member and a host without membership keep account level. A host that
-  wants the old behaviour overrides the hook and returns null.
+- **Changed (connections): a direct message with the bot works in the space that owns the connection.**
+  `AgentConnectionInboundService::findAgentSpaceForInboundConversation()` (a host hook) now answers, by default and for
+  a direct message only, the space that owns the system connection (`AgentConnection::$agentSpaceId`) when the speaking
+  account is a member of it (`AgentConnectionsService::isAccountMemberOfAgentSpace()`); before, every Slack
+  conversation started at account level. A channel mention or reply stays at account level on purpose: the channel's
+  readers are not the space's members, and a conversation in the space can bring space content (connections released
+  to the space, recalled space conversations) into the channel. A host that overrides the hook for channels takes on
+  that exposure (`isDirectMessageOfNewConversation()` tells a direct message). A connection the host owns, a
+  non-member and a host without membership keep account level; a host that wants the old behaviour returns null.
 
 ## 0.31.2
 

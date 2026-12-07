@@ -26,9 +26,11 @@ class AdminAgentConnectionGetResponseDto extends RestResponseDto
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public AgentConnectionReleases $releases;
 
-    #[Parameter(in: Parameter::RESPONSE, required: true)]
-    public AgentConnectionAddresses $addresses;
+    /** @var AgentConnectionAddresses|null The channels and addresses with their settings; null for an account that may not manage the connection */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?AgentConnectionAddresses $addresses = null;
 
+    /** @var AgentConnectionAccountLinks|null The chat users linked to accounts (a system connection); null for an account that may not manage it */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?AgentConnectionAccountLinks $accountLinks = null;
 

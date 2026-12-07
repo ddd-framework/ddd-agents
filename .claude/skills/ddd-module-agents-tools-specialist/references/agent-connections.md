@@ -504,9 +504,15 @@ and `ALL_SHARED_DRIVES`); the top folder of My Drive by its real id is never a f
 [Agent.Files and connected drives](agent-files-and-connected-drives.md#drive-roots-of-a-connection)), `isConversationReadByOthers`,
 `getOwnerFacingText` (the widget reasons in the host's language). `AgentConnectionInboundService`:
 `findAccountIdByVerifiedEmail`, `accountHoldsRight`, `findAgentSpaceForInboundConversation` (since 0.32.0 by
-default the space that owns the system connection, `AgentConnection::$agentSpaceId`, when the speaking account is a
-member of it (`isAccountMemberOfAgentSpace()`); account level for a connection the host owns or a non-member; the
-space row is read by the protected `AgentConnectionInboundService::findAgentSpaceIgnoringRights()`).
+default, for a direct message with the bot only, the space that owns the system connection,
+`AgentConnection::$agentSpaceId`, when the speaking account is a member of it (`isAccountMemberOfAgentSpace()`); the
+space row is read by the protected `AgentConnectionInboundService::findAgentSpaceIgnoringRights()`, and
+`AgentConnectionInboundService::isDirectMessageOfNewConversation()` tells the hook whether the opening event is a
+direct message. A thread in a channel (a mention, a reply) stays at account level: the channel's readers are not the
+space's members, and a conversation in the space can bring space content into the channel — connections released to
+the space (drives, mail) and recalled conversations of the space (`AgentConversationRecallService::mayContentFlowInto()`).
+A host that overrides the hook for channels takes on that exposure; a connection the host owns and a non-member keep
+account level).
 `AdminAgentConnectionsTrait`: `throwForbiddenUnlessConnectionsAccessAllowed`, `mayManageSystemConnections`,
 `findSystemConnectionsAgentSpaceId`, `mayLinkChatUserToAccount`, the choices of the channel and link forms
 (0.32.0: `findAddressRightChoices`, `findAddressPurposeChoices`, `findAccountLinkChoices`, `mayUnlinkChatUserFromAccount`,
@@ -727,7 +733,12 @@ channel count and the released channels with a posting use other than NONE (`Age
   link back); a host that limits it overrides `AdminAgentConnectionsTrait::mayUnlinkChatUserFromAccount()` (default
   true; false answers 403).
 - **The list's overview is management.** `channelsOverviews` is filled only for an account with the system right
-  (`mayManageSystemConnections()`); a space member who sees the bot through a release gets none.
+  (`mayManageSystemConnections()`); a space member who sees the bot through a release gets none. The same holds for
+  the detail (`GET connections/{id}`, `AdminAgentConnectionsTrait::buildDetail()`): `addresses` (each channel's
+  required right, purpose, audience) and `accountLinks` (chat user → account) are filled only for an account that may
+  manage the connection (`AdminAgentConnectionsTrait::mayManageConnection()`, the rule of the write routes); an account
+  that reads it through a release gets the detail with both null. The web screens read them with `wireElementsOf()`
+  and show an empty list.
 
 The pieces by name:
 
