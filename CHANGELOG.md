@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.26.0
 
 - **Fixed: the calendar and contact widgets' links and labels.** `readSafeWebLink()` of the calendar widgets
   (`web/src/widgets/_shared/calendar/calendar-times.ts`) accepts `https:` only, as mail, contacts and drive do; the
