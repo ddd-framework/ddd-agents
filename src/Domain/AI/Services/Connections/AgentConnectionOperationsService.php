@@ -20,6 +20,10 @@ use DDD\Domain\AI\Exceptions\Conversations\OwnerConsentMissingException;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ContinueInPersonalSpaceConversationWidget;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThreads;
+use DDD\Domain\AI\Entities\Connections\AgentConnections;
+use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedConnectionDrive;
+use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedConnectionDrives;
+use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddress;
@@ -709,6 +713,69 @@ class AgentConnectionOperationsService
             $agentConnectionsService->getOwnerFacingText('continueInPersonalSpace.reason', '"%s" is only for you, and this conversation is in %s.', $connectionLabel, $audienceDescription)
         );
         return $this->appendOwnerWidgetOnce($agentConnectionOperation, $continueWidget);
+    }
+
+    /**
+     * The connected drives a drive search of this call leaves out because the gate refuses them here: every connection
+     * the acting account reaches that offers FILES (a level above OFF in its settings) and is CONNECTED, but whose
+     * FILES level in this call's reach is OFF. Each one runs into the same gates as a read of the connection tools
+     * ({@see requireLevel()}, which asks {@see requireAudienceFits()} first): in a conversation others read, a
+     * connection without access here is refused by the audience gate (its owner sees `ContinueInPersonalSpace`, a
+     * shared chat thread no button); otherwise the level gate refuses (its owner sees `ExtendConnectionPermission`).
+     * Anyone but the connection's owner gets the reason only. Nothing of a drive is read. In an evaluation case's
+     * workspace only FAKE connections count (no other drive is mounted there).
+     */
+    public function findSkippedConnectionDrivesOfCall(AgentToolCallProvenance $callProvenance): AgentDriveSkippedConnectionDrives
+    {
+        $skippedConnectionDrives = new AgentDriveSkippedConnectionDrives();
+        $actingAccountId = $callProvenance->getConversationOwnerAccountIdOrAuthAccountId(AuthService::instance()->getAccount()?->id !== null ? (int)AuthService::instance()->getAccount()->id : null);
+        if ($actingAccountId === null) {
+            return $skippedConnectionDrives;
+        }
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        $agentConnectionReach = AgentConnectionReach::ofCall($callProvenance);
+        foreach ($this->findDriveConnectionCandidatesOfCall($actingAccountId, $agentConnectionReach)->getElements() as $agentConnection) {
+            if ($agentConnection->status !== AgentConnection::STATUS_CONNECTED
+                || ($callProvenance->workspaceKey !== null && $agentConnection->provider !== AgentConnection::PROVIDER_FAKE)
+                || !$agentConnectionsService->offersCapability($agentConnection, AgentConnectionPermission::CAPABILITY_FILES)
+                || $agentConnectionsService->getEffectiveLevel($agentConnection, AgentConnectionPermission::CAPABILITY_FILES, $actingAccountId, $agentConnectionReach) !== AgentConnectionPermission::LEVEL_OFF) {
+                continue;
+            }
+            $agentConnectionOperation = AgentConnectionOperation::create(
+                $agentConnection,
+                AgentConnectionPermission::CAPABILITY_FILES,
+                AgentConnectionAction::OPERATION_SEARCH,
+                (string)($callProvenance->toolName ?? 'findFiles'),
+                $actingAccountId,
+                $callProvenance
+            );
+            $isRefusedByAudience = $agentConnectionReach->aIConversationId !== null
+                && $agentConnectionsService->isConversationSharedWithOthers($agentConnectionReach->aIConversationId, $agentConnection)
+                && $agentConnectionsService->getAccessOfAccount($agentConnection, $actingAccountId, $agentConnectionReach) === null;
+            try {
+                $this->requireLevel($agentConnectionOperation, AgentConnectionPermission::LEVEL_READ);
+                continue;
+            } catch (AgentConnectionRefusedException $refused) {
+                $skippedConnectionDrive = AgentDriveSkippedConnectionDrive::of(
+                    (int)$agentConnection->id,
+                    $agentConnection->getLabel(),
+                    $isRefusedByAudience
+                        ? ($agentConnectionsService->getVisibility($agentConnection) === AgentConnectionsService::VISIBILITY_OWNER_ONLY
+                            ? 'its connection is "only for me" and others read this conversation'
+                            : 'its connection is not released to this conversation\'s space and others read this conversation')
+                        : 'FILES is OFF for this connection here',
+                    $refused->getMessage()
+                );
+                $skippedConnectionDrives->add($skippedConnectionDrive);
+            }
+        }
+        return $skippedConnectionDrives;
+    }
+
+    /** The connections a drive search of the acting account may skip ({@see findSkippedConnectionDrivesOfCall()}) */
+    protected function findDriveConnectionCandidatesOfCall(int $actingAccountId, AgentConnectionReach $agentConnectionReach): AgentConnections
+    {
+        return $this->getAgentConnectionsService()->findUsableConnectionsOfAccount($actingAccountId, $agentConnectionReach);
     }
 
     /** @var int The parents a target line walks up at most */

@@ -357,6 +357,21 @@ class AgentDriveStoresService extends Service
     }
 
     /**
+     * Whether a registered resolver serves connected drives (an {@see AgentConnectionItemReferenceResolver}): only then
+     * does a drive search cover the connections' drives, and only then does `findFiles` name a connected drive it
+     * leaves out.
+     */
+    public function servesConnectedDrives(): bool
+    {
+        foreach ($this->agentDriveReferenceResolvers as $agentDriveReferenceResolver) {
+            if ($agentDriveReferenceResolver instanceof AgentConnectionItemReferenceResolver) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Whether the reference names an item of a connected drive (`external/<id>` of a resolver whose references are
      * connection items): such a file never reaches the sandbox, several are read with one readDocuments call.
      */

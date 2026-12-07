@@ -1,0 +1,154 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Tests\Agents\Domain\AI\Connections;
+
+use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ContinueInPersonalSpaceConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ExtendConnectionPermissionConversationWidget;
+use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedConnectionDrive;
+use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedConnectionDrives;
+use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionsService;
+use DDD\Tests\Agents\Support\Connections\SkippedDrivesAgentConnectionOperationsService;
+use DDD\Tests\Agents\Support\UnitTestCase;
+
+/**
+ * A drive search names every connected drive the gate refuses in its conversation, with the reason: the audience gate
+ * (a connection "only for me" in a conversation others read: its owner gets the button to continue in the personal
+ * space) or the level gate (FILES OFF in this space: its owner gets the button to the settings). Anyone else gets the
+ * reason only; a drive the call may read is never named.
+ */
+class AgentConnectionSkippedDrivesTest extends UnitTestCase
+{
+    protected const int OWNER_ACCOUNT_ID = 1;
+    protected const int MEMBER_ACCOUNT_ID = 5;
+    protected const int SHARED_CONVERSATION_ID = 700;
+    protected const int OWN_CONVERSATION_ID = 600;
+    protected const int AGENT_SPACE_ID = 13;
+
+    public function testAnOwnDriveOnlyForMeInAConversationOthersReadIsNamedAndItsOwnerGetsTheContinueButton(): void
+    {
+        $operationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: null);
+
+        $skippedConnectionDrives = $operationsService->findSkippedConnectionDrivesOfCall($this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID));
+
+        self::assertCount(1, $skippedConnectionDrives->getElements());
+        $skippedConnectionDrive = $skippedConnectionDrives->first();
+        self::assertInstanceOf(AgentDriveSkippedConnectionDrive::class, $skippedConnectionDrive);
+        self::assertSame('Not searched here: the connected drive "Anna (Google)" (its connection is "only for me" and others read this conversation).', $skippedConnectionDrive->buildResultLine());
+        self::assertStringContainsString('continues the request in the owner\'s personal space is already shown below', $skippedConnectionDrive->refusalText);
+        self::assertCount(1, $operationsService->appendedWidgets);
+        self::assertInstanceOf(ContinueInPersonalSpaceConversationWidget::class, $operationsService->appendedWidgets[0]);
+        self::assertSame(1, $operationsService->auditedRefusalCount, 'the refusal is audited like a refused read of the connection tools');
+    }
+
+    public function testAMemberSeesADriveWithFilesOffInTheSpaceWithTheReasonOnly(): void
+    {
+        $operationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: AgentConnectionPermission::LEVEL_OFF);
+
+        $skippedConnectionDrives = $operationsService->findSkippedConnectionDrivesOfCall($this->buildCallProvenance(self::MEMBER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID));
+
+        self::assertSame(['Not searched here: the connected drive "Anna (Google)" (FILES is OFF for this connection here).'], $skippedConnectionDrives->buildResultLines());
+        self::assertStringContainsString('Its owner raises the level in the connection settings.', $skippedConnectionDrives->first()?->refusalText ?? '');
+        self::assertSame([], $operationsService->appendedWidgets, 'no button for anyone but the connection\'s owner');
+    }
+
+    public function testTheOwnerOfADriveWithFilesOffInTheSpaceGetsTheSettingsButton(): void
+    {
+        $operationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: AgentConnectionPermission::LEVEL_OFF);
+
+        $skippedConnectionDrives = $operationsService->findSkippedConnectionDrivesOfCall($this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID));
+
+        self::assertSame(['Not searched here: the connected drive "Anna (Google)" (FILES is OFF for this connection here).'], $skippedConnectionDrives->buildResultLines());
+        self::assertCount(1, $operationsService->appendedWidgets);
+        self::assertInstanceOf(ExtendConnectionPermissionConversationWidget::class, $operationsService->appendedWidgets[0]);
+    }
+
+    public function testADriveTheCallMayReadIsNeverNamed(): void
+    {
+        $releasedOperationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: AgentConnectionPermission::LEVEL_READ);
+        self::assertTrue($releasedOperationsService->findSkippedConnectionDrivesOfCall($this->buildCallProvenance(self::MEMBER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID))->isEmpty(), 'released to the space with FILES');
+
+        $ownConversationOperationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: null);
+        self::assertTrue($ownConversationOperationsService->findSkippedConnectionDrivesOfCall($this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::OWN_CONVERSATION_ID))->isEmpty(), 'the owner\'s own conversation');
+        self::assertSame([], $ownConversationOperationsService->appendedWidgets);
+    }
+
+    public function testAConnectionWithoutFilesOrNotConnectedIsNoSkippedDrive(): void
+    {
+        $withoutFilesOperationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: null, filesLevel: AgentConnectionPermission::LEVEL_OFF);
+        self::assertTrue($withoutFilesOperationsService->findSkippedConnectionDrivesOfCall($this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID))->isEmpty(), 'FILES off in the connection\'s own settings: no drive at all');
+
+        $expiredOperationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: null);
+        $expiredOperationsService->candidateConnections->first()->status = AgentConnection::STATUS_EXPIRED;
+        self::assertTrue($expiredOperationsService->findSkippedConnectionDrivesOfCall($this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID))->isEmpty());
+    }
+
+    public function testTheSetBuildsOneResultAndOneGuidanceLinePerDrive(): void
+    {
+        $skippedConnectionDrives = new AgentDriveSkippedConnectionDrives();
+        $annaDrive = AgentDriveSkippedConnectionDrive::of(77, 'Anna (Google)', 'FILES is OFF for this connection here.', 'The connection allows FILES only at level OFF.');
+        $teamDrive = AgentDriveSkippedConnectionDrive::of(78, 'Team (Microsoft)', 'its connection is "only for me" and others read this conversation', 'This conversation is in a shared space.');
+        $skippedConnectionDrives->add($annaDrive);
+        $skippedConnectionDrives->add($teamDrive);
+
+        self::assertSame([
+            'Not searched here: the connected drive "Anna (Google)" (FILES is OFF for this connection here).',
+            'Not searched here: the connected drive "Team (Microsoft)" (its connection is "only for me" and others read this conversation).',
+        ], $skippedConnectionDrives->buildResultLines());
+        self::assertSame('Connected drive "Team (Microsoft)" not searched: This conversation is in a shared space.', $skippedConnectionDrives->buildGuidanceLines()[1]);
+    }
+
+    protected function buildOperationsService(?string $filesCeilingOfSpaceRelease, string $filesLevel = AgentConnectionPermission::LEVEL_READ): SkippedDrivesAgentConnectionOperationsService
+    {
+        $agentConnectionsService = new InMemoryAgentConnectionsService();
+        $agentConnectionsService->memberAgentSpaceIdsByAccountId[self::OWNER_ACCOUNT_ID] = [self::AGENT_SPACE_ID];
+        $agentConnectionsService->memberAgentSpaceIdsByAccountId[self::MEMBER_ACCOUNT_ID] = [self::AGENT_SPACE_ID];
+        $agentConnectionsService->conversationIdsReadByOthers = [self::SHARED_CONVERSATION_ID];
+        foreach ([AgentConnectionPermission::CAPABILITY_FILES => $filesLevel, AgentConnectionPermission::CAPABILITY_MAIL => AgentConnectionPermission::LEVEL_READ] as $capability => $level) {
+            $agentConnectionPermission = AgentConnectionPermission::newInstance();
+            $agentConnectionPermission->id = $agentConnectionsService->permissions->count() + 1;
+            $agentConnectionPermission->capability = $capability;
+            $agentConnectionPermission->level = $level;
+            $agentConnectionsService->permissions->add($agentConnectionPermission);
+        }
+        if ($filesCeilingOfSpaceRelease !== null) {
+            $agentConnectionRelease = AgentConnectionRelease::newInstance();
+            $agentConnectionRelease->id = 130;
+            $agentConnectionRelease->targetType = AgentConnectionRelease::TARGET_AGENT_SPACE;
+            $agentConnectionRelease->agentSpaceId = self::AGENT_SPACE_ID;
+            $agentConnectionRelease->capabilityCeilings = AgentConnectionCapabilityCeilings::fromLevelsByCapability([
+                AgentConnectionPermission::CAPABILITY_MAIL => AgentConnectionPermission::LEVEL_READ,
+                AgentConnectionPermission::CAPABILITY_FILES => $filesCeilingOfSpaceRelease,
+            ]);
+            $agentConnectionsService->releases->add($agentConnectionRelease);
+        }
+        $agentConnection = AgentConnection::newInstance();
+        $agentConnection->id = 77;
+        $agentConnection->provider = 'GOOGLE';
+        $agentConnection->ownership = AgentConnection::OWNERSHIP_ACCOUNT_GRANTED;
+        $agentConnection->accountId = self::OWNER_ACCOUNT_ID;
+        $agentConnection->displayName = 'Anna (Google)';
+        $agentConnection->status = AgentConnection::STATUS_CONNECTED;
+        $operationsService = new SkippedDrivesAgentConnectionOperationsService($agentConnectionsService);
+        $operationsService->candidateConnections->add($agentConnection);
+        return $operationsService;
+    }
+
+    protected function buildCallProvenance(int $actingAccountId, int $conversationId): AgentToolCallProvenance
+    {
+        $sourceUserMessage = AIConversationMessage::newInstance();
+        $sourceUserMessage->indexInConversation = 4;
+        $sourceUserMessage->message = 'Find the framework contract';
+        $callProvenance = new AgentToolCallProvenance(sourceUserMessage: $sourceUserMessage, conversationId: $conversationId, toolName: 'findFiles');
+        $callProvenance->agentSpaceId = self::AGENT_SPACE_ID;
+        $callProvenance->conversationOwnerAccountId = $actingAccountId;
+        return $callProvenance;
+    }
+}

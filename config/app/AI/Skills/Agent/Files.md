@@ -57,6 +57,10 @@ references, then compute from that answer; the sandbox does not reach a connecte
 
 **Where a file lies:** answer from the place line above its `findFiles` hit (mount, root, connection, account).
 
+**A connected drive not searched here** (`Not searched here: the connected drive …` in a `findFiles` answer): say in
+one line why it is left out, beside what was found. Point to a button only when the platform note says one is shown;
+anyone else asks the connection's owner. Never guess its files.
+
 **Writes** into others' spaces or a Google Drive only through tools, never the shell; they name the target and
 wait for the owner's yes. A moved revision is refused: read again. Outside the released folders nothing is read.
 

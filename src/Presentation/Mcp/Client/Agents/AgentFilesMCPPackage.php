@@ -27,6 +27,9 @@ use DDD\Domain\AI\Entities\Drives\AgentDrivePath;
 use DDD\Domain\AI\Entities\Drives\AgentDrivePaths;
 use DDD\Domain\AI\Entities\Drives\AgentDrivePlaceLines;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFindPlace;
+use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedConnectionDrives;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
+use DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
@@ -267,7 +270,6 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
      */
     #[MCPTool]
     #[MCPToolEffect(MCPToolEffect::READ)]
-    #[MCPToolParallelSafe('reads of the drive stores and the connected drives')]
     #[MCPToolSummary('Finds files in every drive at once (own drive, mounted spaces, connected Google Drives: name and content); `*.json` searches by extension; filters in, kinds (alone: lists all such files), changedSince.')]
     public function findFiles(
         AgentDriveFilesFindRequestDto $requestDto,
@@ -357,22 +359,49 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             $agentDriveFindAnswer->notes[] = $placeNote;
         }
         $this->addActionLines($agentDriveFindAnswer, $requestDto, $agentDriveStoresService, $agentDocumentTextExtractionService, $callProvenance);
+        // a search over every place names each connected drive the gate refuses here, with the reason (and its owner's button)
+        $skippedConnectionDrives = $inMount === null ? $this->findSkippedConnectionDrives($agentDriveStoresService, $callProvenance) : new AgentDriveSkippedConnectionDrives();
         $agentDriveFindMcpResponseDto = new AgentDriveFindMcpResponseDto();
         $agentDriveFindMcpResponseDto->lines = $agentDriveFindAnswer->lines;
         $agentDriveFindMcpResponseDto->continuation = $agentDriveFindAnswer->continuation;
-        $agentDriveFindMcpResponseDto->note = $agentDriveFindAnswer->notes !== [] ? implode(' ', $agentDriveFindAnswer->notes) : null;
-        $guidanceLines = $agentDriveFindAnswer->guidanceLines;
+        $noteLines = $agentDriveFindAnswer->notes !== [] ? [implode(' ', $agentDriveFindAnswer->notes)] : [];
+        array_push($noteLines, ...$skippedConnectionDrives->buildResultLines());
+        $agentDriveFindMcpResponseDto->note = $noteLines !== [] ? implode("\n", $noteLines) : null;
+        $guidanceLines = [...$agentDriveFindAnswer->guidanceLines, ...$skippedConnectionDrives->buildGuidanceLines()];
         // "list it with listFiles" is advice to the model: the platform note, never the screened result
         $mountNameHint = $agentDriveFindAnswer->hits->isEmpty() ? static::buildMountNameHint((string)$requestDto->query, $agentDriveMounts, $agentDriveFindAnswer->placeLines) : null;
         if ($mountNameHint !== null) {
             array_unshift($guidanceLines, $mountNameHint);
         }
-        if ($agentDriveFindAnswer->hits->isEmpty()) {
+        if ($agentDriveFindAnswer->hits->isEmpty() && $skippedConnectionDrives->isEmpty()) {
             // nothing found: a place this call does not mount may be why (a drive set "Only for me" in a shared conversation)
             array_push($guidanceLines, ...$agentDriveMounts->buildOmissionNoteLines());
         }
         $agentDriveFindMcpResponseDto->setGuidanceLines($guidanceLines);
         return $agentDriveFindMcpResponseDto;
+    }
+
+    /**
+     * The connected drives a search over every place leaves out because the connection gate refuses them in this call
+     * ({@see AgentConnectionOperationsService::findSkippedConnectionDrivesOfCall()}): only where a drive store serves
+     * connected drives ({@see AgentDriveStoresService::servesConnectedDrives()}) and the connections are switched on.
+     * A failure leaves the list empty (logged); it never fails the search.
+     */
+    protected function findSkippedConnectionDrives(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance): AgentDriveSkippedConnectionDrives
+    {
+        if (!$agentDriveStoresService->servesConnectedDrives() || !AgentConnectionsConfiguration::current()->isEnabled()) {
+            return new AgentDriveSkippedConnectionDrives();
+        }
+        try {
+            /** @var AgentConnectionOperationsService $agentConnectionOperationsService */
+            $agentConnectionOperationsService = DDDService::instance()->getService(AgentConnectionOperationsService::class);
+            return $agentConnectionOperationsService->findSkippedConnectionDrivesOfCall($callProvenance);
+        } catch (AgentRunClaimLostException $runClaimLost) {
+            throw $runClaimLost;
+        } catch (Throwable $throwable) {
+            DDDService::instance()->getLogger()->warning('[AgentDrive] skipped connected drives of a search failed', ['reason' => $throwable->getMessage()]);
+            return new AgentDriveSkippedConnectionDrives();
+        }
     }
 
     /**

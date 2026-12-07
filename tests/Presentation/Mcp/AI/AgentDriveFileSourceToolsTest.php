@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Presentation\Mcp\AI;
 
 use DDD\Domain\AI\Services\Drives\AgentFileTransfersService;
+use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedConnectionDrive;
+use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedConnectionDrives;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetDelivery;
 use DDD\Domain\AI\Entities\Conversations\Widgets\DriveFilesConversationWidget;
@@ -192,6 +194,54 @@ class AgentDriveFileSourceToolsTest extends IntegrationTestCase
 
         self::assertStringNotContainsString('listFiles', $agentDriveFindMcpResponseDto->toLlmMarkdown(), 'advice to the model is never in the screened result');
         self::assertStringContainsString('is a mounted drive, not a file or folder in one', (string)$agentDriveFindMcpResponseDto->buildPlatformNoteForModel());
+    }
+
+    public function testASearchOverEveryPlaceNamesEachSkippedConnectedDriveWithItsReason(): void
+    {
+        $findRequestDto = new AgentDriveFilesFindRequestDto();
+        $findRequestDto->query = 'Rahmenvertrag';
+        $agentDriveMCPPackage = new class () extends AgentFilesMCPPackage {
+            protected function findSkippedConnectionDrives(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance): AgentDriveSkippedConnectionDrives
+            {
+                $skippedConnectionDrives = new AgentDriveSkippedConnectionDrives();
+                $skippedConnectionDrive = AgentDriveSkippedConnectionDrive::of(77, 'Anna (Google)', 'its connection is "only for me" and others read this conversation', 'This conversation is in a shared space. A button that continues the request in the owner\'s personal space is already shown below.');
+                $skippedConnectionDrives->add($skippedConnectionDrive);
+                return $skippedConnectionDrives;
+            }
+        };
+
+        $agentDriveFindMcpResponseDto = $agentDriveMCPPackage->findFiles(
+            $findRequestDto,
+            $this->agentDriveStoresService,
+            new AgentDriveFindService(),
+            new AgentDocumentTextExtractionService(),
+            AgentToolCallProvenance::forEvalHarness(null)
+        );
+
+        self::assertStringContainsString('Not searched here: the connected drive "Anna (Google)" (its connection is "only for me" and others read this conversation).', $agentDriveFindMcpResponseDto->toLlmMarkdown(), 'the fact in the result');
+        self::assertStringNotContainsString('button', $agentDriveFindMcpResponseDto->toLlmMarkdown(), 'what to tell the owner is never in the screened result');
+        self::assertStringContainsString('Connected drive "Anna (Google)" not searched: This conversation is in a shared space. A button', (string)$agentDriveFindMcpResponseDto->buildPlatformNoteForModel());
+    }
+
+    public function testASearchInOneNamedPlaceNamesNoSkippedConnectedDrive(): void
+    {
+        $findRequestDto = new AgentDriveFilesFindRequestDto();
+        $findRequestDto->query = 'Plan';
+        $findRequestDto->in = 'reports';
+        $agentDriveMCPPackage = new class () extends AgentFilesMCPPackage {
+            public int $askedCount = 0;
+
+            protected function findSkippedConnectionDrives(AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance): AgentDriveSkippedConnectionDrives
+            {
+                $this->askedCount++;
+                return new AgentDriveSkippedConnectionDrives();
+            }
+        };
+
+        $agentDriveMCPPackage->findFiles($findRequestDto, $this->agentDriveStoresService, new AgentDriveFindService(), new AgentDocumentTextExtractionService(), AgentToolCallProvenance::forEvalHarness(null));
+
+        self::assertSame(0, $agentDriveMCPPackage->askedCount);
+        self::assertFalse($this->agentDriveStoresService->servesConnectedDrives(), 'no resolver of connected drives is registered here');
     }
 
     public function testThePackageIsAvailableWithAFileSourceAndWithoutADrive(): void
