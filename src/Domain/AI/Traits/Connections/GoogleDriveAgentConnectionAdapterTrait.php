@@ -131,6 +131,15 @@ trait GoogleDriveAgentConnectionAdapterTrait
         return $this->getDriveWorkspaceClient()->searchDriveItemsInSharedDrive($sharedDriveId, $query, $pageToken, $pageSize);
     }
 
+    /** {@see \DDD\Domain\AI\Services\Connections\Adapters\MyDriveSearchingDriveAgentConnectionAdapter::searchDriveItemsInMyDrive()} */
+    public function searchDriveItemsInMyDrive(string $query, ?string $pageToken, int $pageSize, ?\DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters $searchFilters = null): AgentConnectionDriveItems
+    {
+        if ($searchFilters !== null && !$searchFilters->isEmpty()) {
+            $searchFilters->requireSupported($this->getSupportedDriveItemSearchFilters());
+        }
+        return $this->getDriveWorkspaceClient()->searchDriveItemsInMyDrive($query, $pageToken, $pageSize, $searchFilters);
+    }
+
     public function searchDriveFolders(string $query, ?string $pageToken, int $pageSize): AgentConnectionDriveItems
     {
         return $this->getDriveWorkspaceClient()->searchDriveFolders($query, $pageToken, $pageSize);

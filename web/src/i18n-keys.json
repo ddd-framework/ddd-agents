@@ -159,6 +159,19 @@
       ]
     },
     {
+      "key": "%agentName% may then open every file of My Drive",
+      "defaultText": "%agentName% may then open every file of My Drive",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-drive-scope"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
+      ]
+    },
+    {
       "key": "%agentName% may then open every file of this account",
       "defaultText": "%agentName% may then open every file of this account",
       "placeholders": [
@@ -1174,6 +1187,20 @@
       ]
     },
     {
+      "key": "%name% · %account%",
+      "defaultText": "%name% · %account%",
+      "placeholders": [
+        "account",
+        "name"
+      ],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-drive-scope.ts"
+      ]
+    },
+    {
       "key": "%passed% of %judged% judged cases",
       "defaultText": "%passed% of %judged% judged cases",
       "placeholders": [
@@ -2178,6 +2205,28 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
+      ]
+    },
+    {
+      "key": "All of My Drive of this account, new folders automatically. Shared drives and what was shared with you stay out.",
+      "defaultText": "All of My Drive of this account, new folders automatically. Shared drives and what was shared with you stay out.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive-scope"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
+      ]
+    },
+    {
+      "key": "All of My Drive, new folders automatically",
+      "defaultText": "All of My Drive, new folders automatically",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
       ]
     },
     {
@@ -8168,10 +8217,13 @@
       "defaultText": "My Drive",
       "placeholders": [],
       "contexts": [
-        "agent-connection-drive"
+        "agent-connection-drive",
+        "agent-connection-drive-scope"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionDriveScopeDialog.tsx",
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx",
+        "src/admin/connections/agent-connection-drive-scope.ts",
         "src/admin/connections/agent-connection-drives.ts"
       ]
     },
@@ -10795,8 +10847,30 @@
       ]
     },
     {
+      "key": "Private documents too, also for everyone the connection is shared with.",
+      "defaultText": "Private documents too, also for everyone the connection is shared with.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive-scope"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
+      ]
+    },
+    {
       "key": "Private documents too. It stays visible to you alone: sharing the connection is off while “Everything” is chosen.",
       "defaultText": "Private documents too. It stays visible to you alone: sharing the connection is off while “Everything” is chosen.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive-scope"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
+      ]
+    },
+    {
+      "key": "Private documents too. It stays visible to you alone: sharing the connection is off while “My Drive” is chosen.",
+      "defaultText": "Private documents too. It stays visible to you alone: sharing the connection is off while “My Drive” is chosen.",
       "placeholders": [],
       "contexts": [
         "agent-connection-drive-scope"
@@ -22322,6 +22396,17 @@
     {
       "key": "“Everything” keeps the connection yours alone.",
       "defaultText": "“Everything” keeps the connection yours alone.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive-scope"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
+      ]
+    },
+    {
+      "key": "“My Drive” keeps the connection yours alone.",
+      "defaultText": "“My Drive” keeps the connection yours alone.",
       "placeholders": [],
       "contexts": [
         "agent-connection-drive-scope"

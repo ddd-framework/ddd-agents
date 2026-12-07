@@ -11,6 +11,7 @@ import {
   AGENT_CONNECTION_DRIVE_PICKER_SEARCH_FILTER_FIELDS,
   AGENT_CONNECTION_DRIVE_PICKER_SEARCH_TYPES,
   AGENT_CONNECTION_DRIVE_RULE_LABEL,
+  AGENT_CONNECTION_DRIVE_RULE_WITH_ACCOUNT_LABEL,
   type AgentConnectionDriveSearchFilterName,
   type AgentConnectionDriveSearchFilters,
   agentConnectionDriveRuleResolutionOf,
@@ -612,9 +613,15 @@ export const AgentConnectionDrivesDrawer = ({
     document.getElementById(agentConnectionDriveRootDomId(connectionId, highlightedDriveRootId))?.scrollIntoView({ block: "center" });
   }, [connectionId, highlightedDriveRootId, roots, isPicking]);
 
-  // a rule root is named by its kind (the stored name is the same English key)
-  const nameOf = (root: AgentConnectionDriveRoot): string =>
-    isAgentConnectionDriveRuleKind(root.rootKind) ? t(AGENT_CONNECTION_DRIVE_RULE_LABEL[root.rootKind], { context: AGENT_CONNECTION_DRIVE_CONTEXT }) : root.itemName || root.itemId || "";
+  // a rule root is named by its kind (the stored name is the same English key); My Drive with the account it belongs to
+  const nameOf = (root: AgentConnectionDriveRoot): string => {
+    if (!isAgentConnectionDriveRuleKind(root.rootKind)) return root.itemName || root.itemId || "";
+    const ruleName = t(AGENT_CONNECTION_DRIVE_RULE_LABEL[root.rootKind], { context: AGENT_CONNECTION_DRIVE_CONTEXT });
+    const account = connection?.externalAddress ?? "";
+    return root.rootKind === "MY_DRIVE" && account !== ""
+      ? t(AGENT_CONNECTION_DRIVE_RULE_WITH_ACCOUNT_LABEL, { context: AGENT_CONNECTION_DRIVE_CONTEXT, replacements: { name: ruleName, account } })
+      : ruleName;
+  };
   const supportedSearchFilters = useMemo(() => supportedAgentConnectionDriveSearchFiltersOf(query.currentData), [query.currentData]);
   const accountNameOf = (accountId: number): string => agentConnectionDriveLabelOf(accountLabels, accountId) ?? t("Account #%id%", { replacements: { id: accountId } });
 
@@ -801,7 +808,13 @@ export const AgentConnectionDrivesDrawer = ({
                         const roleLabel = AGENT_CONNECTION_DRIVE_ROLE_LABEL[root.providerRole ?? ""];
                         // a rule says what it stands for; an item how it came, from where and the provider's role
                         const facts = isRule
-                          ? [root.rootKind === "WHOLE_ACCOUNT" ? t("My Drive and every shared drive, new ones automatically", { context: "agent-connection-drive" }) : t("Every shared drive, new ones automatically", { context: "agent-connection-drive" })]
+                          ? [
+                              root.rootKind === "WHOLE_ACCOUNT"
+                                ? t("My Drive and every shared drive, new ones automatically", { context: "agent-connection-drive" })
+                                : root.rootKind === "MY_DRIVE"
+                                  ? t("All of My Drive, new folders automatically", { context: "agent-connection-drive" })
+                                  : t("Every shared drive, new ones automatically", { context: "agent-connection-drive" }),
+                            ]
                           : [
                               wayLabel !== undefined ? t(wayLabel, { context: AGENT_CONNECTION_DRIVE_CONTEXT, replacements: { agentName } }) : (root.releaseWay ?? null),
                               source !== null ? t("from “%name%”", { context: "agent-connection-drive", replacements: { name: agentConnectionNameOf(source) } }) : null,

@@ -180,8 +180,9 @@ trait AdminAgentConnectionDrivesTrait
     /**
      * EXTENSION POINT (rule roots): the rule kinds of {@see AdminAgentConnectionDriveRootPostRequestDto::RULE_ROOT_KINDS}
      * a root of the connection may be added as; the drive answers carry them as `supportedRootKinds`, a screen offers
-     * only these and the add route refuses the others. Default: both on every connection of a drive adapter (they
-     * are resolved through its shared drives, {@see AgentConnectionDriveRootRulesService}), none on any other.
+     * only these and the add route refuses the others. Default: all three on every connection of a drive adapter (they
+     * are resolved through its shared drives and its own drive, {@see AgentConnectionDriveRootRulesService}), none on
+     * any other.
      *
      * @return string[]
      */
@@ -192,8 +193,9 @@ trait AdminAgentConnectionDrivesTrait
 
     /**
      * Adds a rule root (no item): reached only for a kind {@see supportedDriveRootKindsOf()} lists, with the rights of
-     * the add route checked and WHOLE_ACCOUNT only on a connection visible to its owner alone; a second active rule
-     * root of the kind answers 409
+     * the add route checked and WHOLE_ACCOUNT only on a connection visible to its owner alone; MY_DRIVE is refused by
+     * the service while a share of the connection is not allowed for it
+     * ({@see AgentConnectionsService::mayShareWholeMyDriveRoot()}); a second active rule root of the kind answers 409
      *
      * @throws AgentConnectionRefusedException
      * @throws ConflictException
@@ -205,8 +207,8 @@ trait AdminAgentConnectionDrivesTrait
 
     /**
      * What the active rule roots of a connection stand for now (read through the rules service: cached per
-     * connection, a provider failure resolves to nothing). The count is of shared drives; the whole account lists the
-     * account's own drive first.
+     * connection, a provider failure resolves to nothing). The count is of shared drives (0 for MY_DRIVE); the whole
+     * account lists the account's own drive first, MY_DRIVE that drive alone.
      *
      * @return AgentConnectionDriveRootRuleResolutions
      */
@@ -259,7 +261,7 @@ trait AdminAgentConnectionDrivesTrait
 
     /**
      * Adds a root to a connection the account manages: one item (a folder, shared drive or file), or a rule without
-     * an item (`rootKind` ALL_SHARED_DRIVES or WHOLE_ACCOUNT) where the connection supports it
+     * an item (`rootKind` ALL_SHARED_DRIVES, WHOLE_ACCOUNT or MY_DRIVE) where the connection supports it
      */
     #[Post('/connections/{connectionId}/driveRoots', requirements: ['connectionId' => '\d+'])]
     #[Summary('AgentConnection Add Drive Root')]
@@ -533,9 +535,33 @@ trait AdminAgentConnectionDrivesTrait
         }
         $responseDto->driveRootRuleResolutions = $this->buildDriveRootRuleResolutions($agentConnection, $responseDto->driveRoots);
         $responseDto->supportedRootKinds = $this->supportedDriveRootKindsOf($agentConnection);
+        $responseDto->myDriveRootShareableAgentSpaceIds = $account !== null && in_array(AgentConnectionDriveRoot::KIND_MY_DRIVE, $responseDto->supportedRootKinds, true)
+            ? $this->findMyDriveRootShareableAgentSpaceIds($agentConnection, $account, [...$responseDto->connectionAgentSpaceIds, ...$responseDto->releasableAgentSpaceIds])
+            : [];
         $responseDto->supportedSearchFilters = $this->supportedDriveSearchFiltersOf($agentConnection);
         $responseDto->note = $note;
         return $responseDto;
+    }
+
+    /**
+     * Of the spaces the connection is or may be shared with, those whose share may keep the whole My Drive as a root
+     * ({@see AgentConnectionsService::isWholeMyDriveRootShareableToAgentSpace()}); a system connection's own space is
+     * asked too
+     *
+     * @param int[] $candidateAgentSpaceIds
+     * @return int[]
+     */
+    protected function findMyDriveRootShareableAgentSpaceIds(AgentConnection $agentConnection, Account $account, array $candidateAgentSpaceIds): array
+    {
+        $agentConnectionsService = $this->getAgentConnectionsServiceOfEndpoints();
+        $candidateAgentSpaceIds = [...$candidateAgentSpaceIds, ...$agentConnectionsService->findWholeShareAgentSpaceIds($agentConnection)];
+        $shareableAgentSpaceIds = [];
+        foreach (array_values(array_unique(array_map('intval', $candidateAgentSpaceIds))) as $agentSpaceId) {
+            if ($agentConnectionsService->isWholeMyDriveRootShareableToAgentSpace($agentConnection, $agentSpaceId, (int)$account->id)) {
+                $shareableAgentSpaceIds[] = $agentSpaceId;
+            }
+        }
+        return $shareableAgentSpaceIds;
     }
 
     /** The answer of a route that changed the drive state: as {@see buildDriveRootsResponse()}, kinds read are stored */

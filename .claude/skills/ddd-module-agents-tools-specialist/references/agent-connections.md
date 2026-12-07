@@ -154,7 +154,9 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 ## Drives of a connection
 
 A drive connection is reached only below its ACTIVE roots (`AgentConnectionDriveRoot`: a folder or a shared drive,
-or a rule `ALL_SHARED_DRIVES` / `WHOLE_ACCOUNT`), each released to agent spaces. The base file tools of `Agent.Files`
+or a rule `ALL_SHARED_DRIVES` / `WHOLE_ACCOUNT` / `MY_DRIVE`), each released to agent spaces. The whole My Drive
+(`MY_DRIVE`, 0.24.0) stays with a connection its owner alone sees unless the host hook `mayShareWholeMyDriveRoot()`
+allows a share (below). The base file tools of `Agent.Files`
 (`findFiles`, `listFiles`, `readDocument`, `readDocuments`, `copyFiles`, `showFiles`) read and copy them; the
 connection packages add the writes (`Agent.Connections.Files`: `createFile`, `renameFile`, `moveItem`,
 `trashDriveItem`) and the native Google documents (`Agent.Connections.Documents`). Item arguments take the reference
@@ -169,7 +171,11 @@ range key: [Agent.Files and connected drives](agent-files-and-connected-drives.m
 list, in its order; default the single check per space; a host whose membership is one query overrides it, same
 answer as the single check), `findShareableAgentSpaceIdsOfAccount`, `mayShareToAgentSpace`,
 `findHighestAllowedLevel` (the application's limit per capability, above), `buildShareCeilingsOfCapabilities` (the
-level of each capability a share gives a space, [Share ceilings](#share-ceilings-0232)), `isConversationReadByOthers`,
+level of each capability a share gives a space, [Share ceilings](#share-ceilings-0232)), `mayShareWholeMyDriveRoot`
+(protected, 0.24.0: whether a share of the whole connection to a space may keep the whole My Drive as a root; default
+false, so `MY_DRIVE` is only for a connection its owner alone sees; asked when the root is added and on every share
+while it is active, a refusal is a 400 naming the root and the space; details in
+[Agent.Files and connected drives](agent-files-and-connected-drives.md#drive-roots-of-a-connection)), `isConversationReadByOthers`,
 `getOwnerFacingText` (the widget reasons in the host's language). `AgentConnectionInboundService`:
 `findAccountIdByVerifiedEmail`, `accountHoldsRight`, `findAgentSpaceForInboundConversation`.
 `AdminAgentConnectionsTrait`: `throwForbiddenUnlessConnectionsAccessAllowed`, `mayManageSystemConnections`,
@@ -274,6 +280,10 @@ moved by `oAuthCallbackPath` is made public at its own path.
 nonce, trigger runs, typed settings, mail sender checks, drive documents, contacts, the application's limits per
 capability and releases that name nothing (`AgentConnectionCapabilityLevelCeilingsTest`), the share ceiling hook on
 both share paths (`AgentConnectionShareCeilingsHookTest`), the bulk membership hook
-(`AgentConnectionMemberAgentSpacesTest`), committed values and the callback path (`AgentConnectionsCommittedValuesTest`). Database-free doubles in
+(`AgentConnectionMemberAgentSpacesTest`), committed values and the callback path (`AgentConnectionsCommittedValuesTest`);
+the whole My Drive as a root: the rule (`DriveRootRulesTest`), the search over the own drive and new folders
+(`DriveMyDriveRootSearchTest`), the reach through shares (`AgentConnectionAccessDriveRulesTest`), the corpus of the
+Google search (`GoogleDriveWorkspaceClientTest`), owner alone by default and the host hook
+(`AdminAgentConnectionDrivesTraitTest`). Database-free doubles in
 `tests/Support/Connections/` (`InMemoryAgentConnectionsService`, `LimitTestAgentConnectionOperationsService`,
 `ClaimTestApprovalRequestsService`, `RecordingTriggersRunService`).

@@ -324,12 +324,36 @@ ACTIVE roots carry a `FOLDER:` boundary line; an ended root keeps its row and is
   the system right assigns them), release to the agent (shared with the agent's identity at a chosen role, only where
   the host allows publishing into the space), a person's own connection (`addRoot()`), a Picker-only connection.
 - **`addRoot()` attaches a folder or a shared drive only** (`ATTACHABLE_ROOT_KINDS`): a whole drive and a single file
-  are refused with `AgentConnectionRefusedException`, the file's refusal names it ("pick the folder that holds it").
-  `KIND_FILE` exists for older rows only.
+  are refused with `AgentConnectionRefusedException`, the file's refusal names it ("pick the folder that holds it"), the
+  drive's names the rule MY_DRIVE. `KIND_FILE` exists for older rows only.
 - **Rule roots** (`AgentConnectionDriveRootRulesService`, `itemId` null): `ALL_SHARED_DRIVES` (every shared drive the
-  account sees, new ones automatically) and `WHOLE_ACCOUNT` (My Drive plus all of them; only for a connection visible to
-  its owner alone; releases for released drive roots only do not count as sharing, see below). Resolved through the
-  provider, remembered `RESOLUTION_TTL_SECONDS` (300); a provider failure resolves to nothing (fail closed).
+  account sees, new ones automatically), `WHOLE_ACCOUNT` (My Drive plus all of them; only for a connection visible to
+  its owner alone; releases for released drive roots only do not count as sharing, see below) and `MY_DRIVE` (0.24.0,
+  below). Resolved through the provider, remembered `RESOLUTION_TTL_SECONDS` (300); a provider failure resolves to
+  nothing (fail closed). Stored in the existing columns (`rootKind`, a `FOLDER_RULE` boundary line): no schema change,
+  older rows read as before.
+- **The whole My Drive as one root (`MY_DRIVE`, 0.24.0).** `AgentConnectionDriveRoot::KIND_MY_DRIVE`, added through
+  `POST driveRoots` with `rootKind: MY_DRIVE` (`addRuleRoot()`), stored with the name `My Drive`; the screens show it
+  translated with the account ("My Drive · <address>"). It resolves to the drive's top folder
+  (`AgentConnectionDriveRootRulesService::RULE_MY_DRIVE`, `findMyDriveItem()`: `files.get('root')`, the item with its
+  own id, which the items directly in My Drive name as their parent; no name = `MY_DRIVE_NAME`). From there it is a
+  folder root: listed with `listFolderInsideRoots()`, an item is inside when its walk reaches that folder, so a folder
+  created in My Drive later is reached without a new root. A search whose only root is My Drive runs over the account's
+  own corpus (`MyDriveSearchingDriveAgentConnectionAdapter::searchDriveItemsInMyDrive()`; Google `corpora=user`,
+  `includeItemsFromAllDrives=false`, with the filters of `searchDriveItemsWithFilters()`), never over the shared
+  drives; the walk still drops what others merely shared with the account. With more roots the search runs over the
+  whole corpus as before. Paths below it start under the top folder (`resolveFileTargetPlace()`: drive "My Drive").
+  **Scope:** only on a connection its owner alone sees, by default. The protected host hook
+  `AgentConnectionsService::mayShareWholeMyDriveRoot($agentConnection, $agentSpaceId, $accountId)` (default false)
+  lets a host allow it for a share: asked by `addRuleRoot()` for every space the whole connection is shared with
+  (`requireWholeMyDriveRootAllowedByShares()`, `findWholeShareAgentSpaceIds()`; a system connection's own space too) and
+  by `releaseToAgentSpace()` for the target of every share of the whole connection
+  (`requireWholeMyDriveRootShareableToAgentSpace()`: the settings route, the release route, a share chosen at connect
+  time). A refusal is `AgentConnectionRefusedException` (400) naming the root and the space. Single folders of My Drive
+  released to a space (a release for released drive roots only) are no share of the whole drive and keep working. An
+  allowed share still gets its levels from the share ceilings and the owner's rights. The drive answer lists
+  `myDriveRootShareableAgentSpaceIds` (the spaces the hook allows among those the connection is or may be shared with);
+  the dialog "What may the agent see?" offers My Drive there, else only while the connection is "Just for me".
 - **Which spaces use a root:** all the connection is released to, until the root is restricted
   (`releaseRootToAgentSpace()`, `restrictRootToAgentSpaces()`, `revokeRootRelease()`, `followConnectionSharing()`); the
   rows are `AgentConnectionDriveRootRelease` (`AgentConnectionDriveRootReleasesService`), what is enforced are the
@@ -390,7 +414,7 @@ Namespaces `DDD\Domain\AI\Entities\Drives`, `…\Entities\Connections` and `DDD\
 | `AgentConnectionItemReference` | an item of a connected drive as a tool names it: a reference or provider id, and its connection |
 | `AgentConnectionDriveFolderPaths` | the folders of one batch copy found or made so far: provider id by path below the target folder (`''` = the target) |
 | `AgentConnectionDriveRootReleases` | the set of `AgentConnectionDriveRootRelease` rows |
-| `AgentConnectionDriveRootRuleResolution` / `AgentConnectionDriveRootRuleResolutions` | what an active rule root (`AgentConnectionDriveRoot::RULE_KINDS`) stands for now: the shared drives it covers and, for the whole account, the own drive; one per rule root, as the management view lists them |
+| `AgentConnectionDriveRootRuleResolution` / `AgentConnectionDriveRootRuleResolutions` | what an active rule root (`AgentConnectionDriveRoot::RULE_KINDS`) stands for now: the shared drives it covers and, for the whole account and for My Drive, the own drive (`resolvedDriveCount` 0 for MY_DRIVE); one per rule root, as the management view lists them |
 | `AgentConnectionDriveSearchContinuation` | where a search inside the roots goes on: the provider's page token and the position inside that page (hits are filtered by the roots); one opaque token bound to its search |
 | `AgentConnectionStepContent` | the bytes an upload or content replacement sends, opened right before the write from the step's `contentReference` through `AgentConnectionStepContentSource`: a stream, its exact size and its content type |
 

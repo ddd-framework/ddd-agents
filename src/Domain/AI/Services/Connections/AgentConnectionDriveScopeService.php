@@ -14,6 +14,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchContinuation;
 use DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters;
 use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\MyDriveSearchingDriveAgentConnectionAdapter;
 
 /**
  * The roots of a drive connection, enforced on every operation for every release way (the agent's own identity
@@ -149,7 +150,9 @@ class AgentConnectionDriveScopeService
      *
      * @param string|null $continuation the `nextPageToken` of the previous answer of the same search; null = from the start
      * @param string|null $onlyRootItemId keeps only hits below this root (it must be a root of the reach); a shared
-     * drive as the root is searched alone ({@see DriveAgentConnectionAdapter::searchDriveItemsInSharedDrive()})
+     * drive as the root is searched alone ({@see DriveAgentConnectionAdapter::searchDriveItemsInSharedDrive()}); the
+     * whole My Drive as the only root searched (named here, or the one root of the reach) over the account's own drive
+     * only, where the adapter can ({@see MyDriveSearchingDriveAgentConnectionAdapter})
      * @param string[] $knownInsideItemIds folders the caller already knows inside the roots searched: a walk that meets
      * one ends as inside at once
      * @param AgentConnectionDriveSearchFilters|null $searchFilters the one filter set; empty = none (the words alone)
@@ -179,6 +182,9 @@ class AgentConnectionDriveScopeService
             $walkScope .= ':root:' . $onlyRootItemId;
             $sharedDriveId = $this->isSharedDriveRoot($driveAdapter, $walkScope, $onlyRootItemId) ? $onlyRootItemId : null;
         }
+        // the whole My Drive alone: its own corpus, never the items of the shared drives
+        $myDriveRootId = $sharedDriveId === null && count($rootIds) === 1 && $driveAdapter instanceof MyDriveSearchingDriveAgentConnectionAdapter
+            && $this->isMyDriveRuleRoot($agentConnection, $rootIds[0]) ? $rootIds[0] : null;
         // a continuation belongs to its words AND its filters
         $searchKey = AgentConnectionDriveSearchContinuation::keyOfSearch((int)$agentConnection->id, $searchFilters === null ? $query : $query . '|' . json_encode(get_object_vars($searchFilters)), $onlyRootItemId);
         $searchContinuation = AgentConnectionDriveSearchContinuation::fromToken($continuation, $searchKey);
@@ -191,6 +197,7 @@ class AgentConnectionDriveScopeService
         $folderTree = $sharedDriveId === null ? $this->findFolderTreeOfRoots($driveAdapter, $rootIds, $walkScope) : null;
         for ($pageNumber = 0; $pageNumber < static::MAXIMUM_SEARCH_PAGES; $pageNumber++) {
             $pageItems = match (true) {
+                $myDriveRootId !== null && $driveAdapter instanceof MyDriveSearchingDriveAgentConnectionAdapter => $driveAdapter->searchDriveItemsInMyDrive($query, $pageToken, static::SEARCH_PAGE_SIZE, $searchFilters),
                 $searchFilters !== null => $driveAdapter->searchDriveItemsWithFilters($query, $pageToken, static::SEARCH_PAGE_SIZE, $searchFilters, $sharedDriveId),
                 $sharedDriveId !== null => $driveAdapter->searchDriveItemsInSharedDrive($sharedDriveId, $query, $pageToken, static::SEARCH_PAGE_SIZE),
                 default => $driveAdapter->searchDriveItems($query, $pageToken, static::SEARCH_PAGE_SIZE),
@@ -301,6 +308,21 @@ class AgentConnectionDriveScopeService
             $this->sharedDriveRootByScope[$walkScope] = $rootItem->driveId !== null && $rootItem->driveId === $rootItem->itemId;
         }
         return $this->sharedDriveRootByScope[$walkScope];
+    }
+
+    /**
+     * Whether a root is the account's whole My Drive as the connection's rule root MY_DRIVE stands for it (resolved and
+     * remembered by {@see AgentConnectionDriveRootRulesService}, as the roots of the reach were); a connection without
+     * that rule asks nothing
+     */
+    protected function isMyDriveRuleRoot(AgentConnection $agentConnection, string $rootItemId): bool
+    {
+        if (!in_array(AgentConnectionScopeBoundary::FOLDER_RULE_MY_DRIVE, $agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER_RULE), true)) {
+            return false;
+        }
+        /** @var AgentConnectionDriveRootRulesService $agentConnectionDriveRootRulesService */
+        $agentConnectionDriveRootRulesService = DDDService::instance()->getService(AgentConnectionDriveRootRulesService::class);
+        return in_array($rootItemId, $agentConnectionDriveRootRulesService->resolveRuleItemIds($agentConnection, [AgentConnectionDriveRootRulesService::RULE_MY_DRIVE]), true);
     }
 
     /** The change feed narrowed to the roots: a changed item outside them counts as removed (moved out) */

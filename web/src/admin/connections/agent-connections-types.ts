@@ -283,9 +283,11 @@ export type AgentConnectionDriveRootStatus = "ACTIVE" | "UNASSIGNED" | "REVOKED"
 /**
  * A root that is a rule, not one item (no `itemId`): `ALL_SHARED_DRIVES` = every shared drive the account sees, new ones
  * automatically; `WHOLE_ACCOUNT` = the account's own drive and every shared drive, only while the connection is visible
- * to its owner alone. Offered only where the drive answers list it in `supportedRootKinds`.
+ * to its owner alone; `MY_DRIVE` = the account's whole own drive, new folders in it automatically, only while the
+ * connection is visible to its owner alone unless the application allows it for a share
+ * (`myDriveRootShareableAgentSpaceIds`). Offered only where the drive answers list it in `supportedRootKinds`.
  */
-export type AgentConnectionDriveRootRuleKind = "ALL_SHARED_DRIVES" | "WHOLE_ACCOUNT";
+export type AgentConnectionDriveRootRuleKind = "ALL_SHARED_DRIVES" | "WHOLE_ACCOUNT" | "MY_DRIVE";
 
 /**
  * What a root is at the provider (`AgentConnectionDriveRoot::KIND_*`), or a rule; `UNKNOWN` for a row stored before the
@@ -401,6 +403,11 @@ export interface AgentConnectionDriveRootsResponse {
   driveRootRuleResolutions?: AdminWireSet<AgentConnectionDriveRootRuleResolution> | null;
   /** The rule kinds a root of this connection may be added as; absent or empty = single folders and shared drives only. */
   supportedRootKinds?: string[] | null;
+  /**
+   * The spaces the connection may be shared with (or is shared with) while its root is the whole My Drive (`MY_DRIVE`):
+   * those the application allows it for. Empty by default: the whole My Drive stays with a connection its owner alone sees.
+   */
+  myDriveRootShareableAgentSpaceIds?: number[] | null;
   /** The filters the item search of this connection applies (`AgentConnectionDriveSearchFilterName`); a filter not listed is refused. */
   supportedSearchFilters?: string[] | null;
   note?: string | null;

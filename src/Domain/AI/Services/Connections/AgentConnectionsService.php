@@ -43,7 +43,7 @@ use Symfony\Contracts\Service\Attribute\Required;
  * with several and no default the tool asks which one.
  *
  * Host hooks (an application's subclass at the same path): {@see findAgentSpaceIdForSharing()},
- * {@see mayShareToAgentSpace()}, {@see isAccountMemberOfAgentSpace()}.
+ * {@see mayShareToAgentSpace()}, {@see isAccountMemberOfAgentSpace()}, {@see mayShareWholeMyDriveRoot()}.
  *
  * @method AgentConnection|null find(int|string|null $entityId, bool $useEntityRegistrCache = true)
  * @method AgentConnections findAll(?int $offset = null, $limit = null, bool $useEntityRegistrCache = true)
@@ -364,6 +364,7 @@ class AgentConnectionsService extends EntitiesService
             || !$this->mayShareToAgentSpace($agentConnection, $changedByAccountId, $agentSpaceId)) {
             throw new AgentConnectionRefusedException('This connection cannot be shared with that space by this account.');
         }
+        $this->requireWholeMyDriveRootShareableToAgentSpace($agentConnection, $agentSpaceId, $changedByAccountId);
         $cappedCeilings = $this->capCeilingsToAllowedLevels($agentConnection, $capabilityCeilings ?? AgentConnectionCapabilityCeilings::fromLevelsByCapability([]))->normalized();
         if ($cappedCeilings->count() === 0) {
             // nothing named is nothing shared: a release never opens capabilities the owner did not pick
@@ -723,6 +724,102 @@ class AgentConnectionsService extends EntitiesService
     public function mayShareToAgentSpace(AgentConnection $agentConnection, int $accountId, int $agentSpaceId): bool
     {
         return !$agentConnection->isAgentOwned() && $agentConnection->accountId !== null && (int)$agentConnection->accountId === $accountId;
+    }
+
+    /** The visible name of the My Drive root in refusals (the screens name it in their own words) */
+    public const string MY_DRIVE_ROOT_NAME = 'My Drive';
+
+    /**
+     * HOST HOOK. Whether a connection whose drive root is the account's whole My Drive
+     * ({@see AgentConnectionScopeBoundary::FOLDER_RULE_MY_DRIVE}) may be shared with the space `$agentSpaceId` by
+     * `$accountId`, so that the members of that space reach every file of that person's own drive. Asked for every share
+     * of the whole connection (the settings route, the release route, a share chosen at connect time) while the root is
+     * active, and for every existing share when the root is added. Single folders of My Drive released to a space are
+     * no share of the whole drive and never ask. Default: false; a whole My Drive is personal and stays with a
+     * connection its owner alone sees. A host that allows it overrides this in its same-path subclass; the share's
+     * levels still come from {@see buildShareCeilingsOfCapabilities()} and the owner's rights.
+     */
+    protected function mayShareWholeMyDriveRoot(AgentConnection $agentConnection, int $agentSpaceId, int $accountId): bool
+    {
+        return false;
+    }
+
+    /** Whether the connection has an active drive root of the whole My Drive */
+    public function hasWholeMyDriveRoot(AgentConnection $agentConnection): bool
+    {
+        return in_array(AgentConnectionScopeBoundary::FOLDER_RULE_MY_DRIVE, $agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER_RULE), true);
+    }
+
+    /** Whether the whole My Drive root may go with a share of the connection to the space ({@see mayShareWholeMyDriveRoot()}) */
+    public function isWholeMyDriveRootShareableToAgentSpace(AgentConnection $agentConnection, int $agentSpaceId, int $accountId): bool
+    {
+        return $this->mayShareWholeMyDriveRoot($agentConnection, $agentSpaceId, $accountId);
+    }
+
+    /**
+     * Refuses a share of the whole connection to a space while its drive root is the whole My Drive and the host does
+     * not allow it there ({@see mayShareWholeMyDriveRoot()}); a connection without that root passes
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function requireWholeMyDriveRootShareableToAgentSpace(AgentConnection $agentConnection, int $agentSpaceId, int $accountId): void
+    {
+        if (!$this->hasWholeMyDriveRoot($agentConnection) || $this->mayShareWholeMyDriveRoot($agentConnection, $agentSpaceId, $accountId)) {
+            return;
+        }
+        throw new AgentConnectionRefusedException(sprintf(
+            'The root "%s" (the whole own drive of %s) stays with the connection\'s owner: it is not shared with a space. Remove the root "%s" first, or share single folders of it.',
+            static::MY_DRIVE_ROOT_NAME,
+            (string)($agentConnection->externalAddress ?? $agentConnection->getLabel()),
+            static::MY_DRIVE_ROOT_NAME
+        ));
+    }
+
+    /**
+     * The spaces the whole connection is shared with now (its own space for a system connection), without the
+     * releases that exist only for drive roots released to a space
+     *
+     * @return int[]
+     */
+    public function findWholeShareAgentSpaceIds(AgentConnection $agentConnection): array
+    {
+        $agentSpaceIds = [];
+        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            if (!$agentConnectionRelease->isDriveRootsOnly() && $agentConnectionRelease->agentSpaceId !== null) {
+                $agentSpaceIds[] = (int)$agentConnectionRelease->agentSpaceId;
+            }
+        }
+        if ($agentConnection->isAgentOwned() && $agentConnection->agentSpaceId !== null) {
+            $agentSpaceIds[] = (int)$agentConnection->agentSpaceId;
+        }
+        return array_values(array_unique($agentSpaceIds));
+    }
+
+    /**
+     * Refuses the whole My Drive as a root while the connection is shared with a space the host does not allow it for
+     * ({@see mayShareWholeMyDriveRoot()}): by default on every connection that is not its owner's alone (a release for
+     * released drive roots only is no share). Names the spaces.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function requireWholeMyDriveRootAllowedByShares(AgentConnection $agentConnection, int $accountId): void
+    {
+        $refusingAgentSpaceIds = [];
+        foreach ($this->findWholeShareAgentSpaceIds($agentConnection) as $agentSpaceId) {
+            if (!$this->mayShareWholeMyDriveRoot($agentConnection, $agentSpaceId, $accountId)) {
+                $refusingAgentSpaceIds[] = $agentSpaceId;
+            }
+        }
+        if ($refusingAgentSpaceIds === []) {
+            return;
+        }
+        throw new AgentConnectionRefusedException(sprintf(
+            'The root "%s" (the whole own drive) is only for a connection visible to its owner alone, and this one is shared with the space%s %s. End that share first, or add single folders of %s.',
+            static::MY_DRIVE_ROOT_NAME,
+            count($refusingAgentSpaceIds) === 1 ? '' : 's',
+            implode(', ', $refusingAgentSpaceIds),
+            static::MY_DRIVE_ROOT_NAME
+        ));
     }
 
     /**

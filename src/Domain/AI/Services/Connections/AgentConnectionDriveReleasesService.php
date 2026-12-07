@@ -61,6 +61,7 @@ class AgentConnectionDriveReleasesService
     public const array RULE_ROOT_NAMES = [
         AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES => 'All shared drives',
         AgentConnectionDriveRoot::KIND_WHOLE_ACCOUNT => 'Whole account',
+        AgentConnectionDriveRoot::KIND_MY_DRIVE => 'My Drive',
     ];
 
     /** @var iterable<AgentConnectionDriveRootsChangedListener> */
@@ -103,7 +104,8 @@ class AgentConnectionDriveReleasesService
     /**
      * Adds an item the connection's token can reach as an ACTIVE root (the caller checked that `$accountId` manages the
      * connection). The item must be a folder or a shared drive: never the whole drive, never a single file (the picker
-     * attaches only folders and shared drives; a file is reached through the folder that holds it).
+     * attaches only folders and shared drives; a file is reached through the folder that holds it). The whole My Drive
+     * is the rule root MY_DRIVE ({@see addRuleRoot()}).
      *
      * @throws AgentConnectionRefusedException the item is a whole drive or a file
      */
@@ -111,7 +113,7 @@ class AgentConnectionDriveReleasesService
     {
         $driveItem = $this->requireDriveAdapter($agentConnection)->getDriveItem($itemId);
         if ($driveItem->itemId === '' || in_array($driveItem->itemId, ['root', 'my-drive'], true)) {
-            throw new AgentConnectionRefusedException('A whole drive is never a root: pick a folder or a shared drive.');
+            throw new AgentConnectionRefusedException('A whole drive is never an item root: pick a folder or a shared drive, or add the whole My Drive as the root kind MY_DRIVE.');
         }
         if (!in_array(AgentConnectionDriveRoot::kindOfDriveItem($driveItem), self::ATTACHABLE_ROOT_KINDS, true)) {
             throw new AgentConnectionRefusedException("\"{$driveItem->name}\" is a file: a root is a folder or a shared drive. Pick the folder that holds it.");
@@ -124,9 +126,11 @@ class AgentConnectionDriveReleasesService
 
     /**
      * Adds a rule root (no item; {@see AgentConnectionDriveRoot::RULE_KINDS}) as ACTIVE: every shared drive the
-     * connection's account sees, or with WHOLE_ACCOUNT also its own drive, resolved at use
-     * ({@see AgentConnectionDriveRootRulesService}). The caller checked that `$accountId` manages the connection and,
-     * for the whole account, that the connection is its owner's alone. One active rule root per kind; an ended one
+     * connection's account sees, or with WHOLE_ACCOUNT also its own drive, or with MY_DRIVE that own drive alone,
+     * resolved at use ({@see AgentConnectionDriveRootRulesService}). The caller checked that `$accountId` manages the
+     * connection and, for the whole account, that the connection is its owner's alone; MY_DRIVE is refused here while
+     * the connection is shared with a space the host does not allow it for
+     * ({@see AgentConnectionsService::requireWholeMyDriveRootAllowedByShares()}). One active rule root per kind; an ended one
      * of the kind is attached again. The connection carries the rule as a {@see AgentConnectionScopeBoundary::KIND_FOLDER_RULE} line.
      *
      * @throws AgentConnectionRefusedException
@@ -138,6 +142,9 @@ class AgentConnectionDriveReleasesService
             throw new AgentConnectionRefusedException('A rule root is one of ' . implode(', ', AgentConnectionDriveRoot::RULE_KINDS) . '.');
         }
         $this->requireDriveAdapter($agentConnection);
+        if ($ruleKind === AgentConnectionDriveRoot::KIND_MY_DRIVE) {
+            $this->getAgentConnectionsService()->requireWholeMyDriveRootAllowedByShares($agentConnection, $accountId);
+        }
         $agentConnectionDriveRoot = $this->findRuleRoot($agentConnection, $ruleKind);
         if ($agentConnectionDriveRoot !== null && !$agentConnectionDriveRoot->hasEnded()) {
             throw new ConflictException("The connection already has an active root of the kind {$ruleKind}.");

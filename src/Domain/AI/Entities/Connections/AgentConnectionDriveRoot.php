@@ -69,9 +69,15 @@ class AgentConnectionDriveRoot extends Entity
     public const string KIND_ALL_SHARED_DRIVES = 'ALL_SHARED_DRIVES';
     /** @var string a rule without an item: My Drive and every shared drive (only on a connection its owner alone sees) */
     public const string KIND_WHOLE_ACCOUNT = 'WHOLE_ACCOUNT';
+    /**
+     * @var string a rule without an item: the account's whole own drive (Google "My Drive"), new folders in it included;
+     * only on a connection its owner alone sees, unless the host allows it for a share
+     * ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionsService::mayShareWholeMyDriveRoot()})
+     */
+    public const string KIND_MY_DRIVE = 'MY_DRIVE';
     /** @var string[] the kinds that are rules: such a root has no `itemId` */
-    public const array RULE_KINDS = [self::KIND_ALL_SHARED_DRIVES, self::KIND_WHOLE_ACCOUNT];
-    public const array KINDS = [self::KIND_SHARED_DRIVE, self::KIND_FOLDER, self::KIND_FILE, self::KIND_UNKNOWN, self::KIND_ALL_SHARED_DRIVES, self::KIND_WHOLE_ACCOUNT];
+    public const array RULE_KINDS = [self::KIND_ALL_SHARED_DRIVES, self::KIND_WHOLE_ACCOUNT, self::KIND_MY_DRIVE];
+    public const array KINDS = [self::KIND_SHARED_DRIVE, self::KIND_FOLDER, self::KIND_FILE, self::KIND_UNKNOWN, self::KIND_ALL_SHARED_DRIVES, self::KIND_WHOLE_ACCOUNT, self::KIND_MY_DRIVE];
 
     public ?int $agentConnectionId = null;
 

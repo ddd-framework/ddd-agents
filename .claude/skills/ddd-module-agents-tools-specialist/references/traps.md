@@ -127,7 +127,9 @@ forgets, the loop keeps:
 - `moveItem` stays inside one connected drive; a released root is never moved.
 - A module that mirrors a connected drive registers `AgentConnectionDriveItemWrittenListener`, or its copy keeps the
   old name or folder after `renameFile`, `moveItem` or `trashDriveItem`.
-- `addRoot()` refuses a single file and a whole drive: a root is a folder or a shared drive (`ATTACHABLE_ROOT_KINDS`).
+- `addRoot()` refuses a single file and a whole drive: a root is a folder or a shared drive (`ATTACHABLE_ROOT_KINDS`);
+  the whole My Drive is the rule root `MY_DRIVE` (`addRuleRoot()`), refused while the connection is shared with a space
+  the host hook `mayShareWholeMyDriveRoot()` does not allow (default: every space).
 
 Details: [Agent.Files and connected drives](agent-files-and-connected-drives.md).
 

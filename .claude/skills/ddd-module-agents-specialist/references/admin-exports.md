@@ -638,7 +638,7 @@ builders, wire types, values and OAuth helpers without any package by `@mgamadeu
 | `AgentConnectionDriveReleaseRole` | type | The roles a release to the agent may grant (`AgentConnectionDriveReleasesService::RELEASE_ROLES`). |
 | `AgentConnectionDriveRoot` | type | One root of a drive connection (`AgentConnectionDriveRoot`): a folder, shared drive or file the agent may use. |
 | `AgentConnectionDriveRootKind` | type | What a root is at the provider (`AgentConnectionDriveRoot::KIND_*`), or a rule; `UNKNOWN` for a row stored before the kind was kept. |
-| `AgentConnectionDriveRootRuleKind` | type | A root that is a rule, not one item (no `itemId`): `ALL_SHARED_DRIVES` = every shared drive the account sees, new ones automatically; `WHOLE_ACCOUNT` = the account's own drive and every shared drive, only while the connection is visible to … |
+| `AgentConnectionDriveRootRuleKind` | type | A root that is a rule, not one item (no `itemId`): `ALL_SHARED_DRIVES` = every shared drive the account sees, new ones automatically; `WHOLE_ACCOUNT` = the account's own drive and every shared drive, only while the connection is visible to its owner alone; `MY_DRIVE` = the account's whole own drive, new folders automatically, only while the connection is visible to its owner alone unless the application allows it for a share. |
 | `AgentConnectionDriveRootRuleResolution` | type | What an active rule root stands for now (`AgentConnectionDriveRootRuleResolution`). |
 | `AgentConnectionDriveRootRelease` | type | One release of a root to one agent space (`AgentConnectionDriveRootRelease`); `revokedAt` empty = active. |
 | `AgentConnectionDriveRootsResponse` | type | The answer of every drive route: the roots (the ended ones too unless `includeRevoked` was false), their releases to agent spaces, the spaces the viewer may release to, the connection is shared with (`connectionAgentSpaceIds`) and that use only their released roots (`driveRootsOnlyAgentSpaceIds`), the host's labels, the items of a … |
@@ -733,7 +733,7 @@ builders, wire types, values and OAuth helpers without any package by `@mgamadeu
 | `agentConnectionDriveReleaseTargetsOf` | function | The agent's own drive identities an item of `source` can be released to: connected system connections of the same provider with an address and drive access, never `source` itself. |
 | `agentConnectionDriveRootActionsOf` | function | What the viewer may do with a drive root: from the connection's ownership and the viewer. |
 | `agentConnectionDriveRootAttachWayOf` | function | The way an ended root is attached again (`POST driveRoots`): the way it came, a picked root by default. |
-| `agentConnectionDriveRootGroupsOf` | value | The roots of a connection by what they are at the provider: the rules first (all shared drives, the whole account), then the shared drives, the folders (a root whose kind nobody stored counts as one), then the single files; a group without … |
+| `agentConnectionDriveRootGroupsOf` | value | The roots of a connection by what they are at the provider: the rules first (all shared drives, the whole account, My Drive), then the shared drives, the folders (a root whose kind nobody stored counts as one), then the single files; a group without roots is left out. |
 | `agentConnectionDriveRootIdOf` | function | The numeric id of a root row, `null` for a row without one. |
 | `agentConnectionDriveRootReleaseIdOf` | function | The numeric id of a release row, `null` for a row without one. |
 | `agentConnectionDriveRootSpaceStateOf` | function | Whether a drive root is open to every agent space or restricted, with its releases. |
@@ -771,12 +771,13 @@ builders, wire types, values and OAuth helpers without any package by `@mgamadeu
 | `AGENT_CONNECTION_DRIVE_PICKER_SEARCH_TYPES` | constant | The kinds the picker offers: only folders and shared drives become roots there. |
 | `AGENT_CONNECTION_DRIVE_RULE_KINDS` | constant | The rule kinds, in the order the dialog offers them (`AdminAgentConnectionDriveRootPostRequestDto::RULE_ROOT_KINDS`). |
 | `AGENT_CONNECTION_DRIVE_RULE_LABEL` | constant | The name of a rule root (the server's `itemName` of a rule is the same key). |
-| `AGENT_CONNECTION_DRIVE_SCOPE_CHOICES` | constant | The scope choices of the drive dialog: chosen areas, all shared drives, the whole account, decide later. |
+| `AGENT_CONNECTION_DRIVE_RULE_WITH_ACCOUNT_LABEL` | constant | The key "%name% · %account%": a rule root named with the account it belongs to (the drawer shows "My Drive · <address>"). |
+| `AGENT_CONNECTION_DRIVE_SCOPE_CHOICES` | constant | The scope choices of the drive dialog: chosen areas, My Drive, all shared drives, the whole account, decide later. |
 | `AGENT_CONNECTION_DRIVE_SEARCH_FILTER_FIELDS` | constant | The filter fields of the drive item search: modified, created, types, size, location. |
 | `AGENT_CONNECTION_DRIVE_SEARCH_FILTER_NAMES` | constant | The filter names a drive answer reports as applied (modifiedFrom … inFolderId). |
 | `AGENT_CONNECTION_DRIVE_SEARCH_TYPE_LABEL` | constant | The label of each searchable item type. |
 | `AGENT_CONNECTION_DRIVE_SEARCH_TYPES` | constant | The item types the drive search filters by (folder, shared drive, PDF, document, …). |
-| `AgentConnectionDriveScopeBlocker` | type | Why a choice cannot be taken, `null` when it can: `comingSoon` = the server does not support the rule kind for this connection yet; `onlyMe` = the whole account only while the connection is visible to its owner alone (never a system … |
+| `AgentConnectionDriveScopeBlocker` | type | Why a choice cannot be taken, `null` when it can: `comingSoon` = the server does not support the rule kind for this connection yet; `onlyMe` = the whole account (and My Drive, unless the application allows its share) only while the connection is visible to its owner alone (never a system connection of the agent). |
 | `AgentConnectionDriveScopeChoice` | type | The choices of the dialog: certain areas (picked next), a rule, or nothing now. |
 | `AgentConnectionDriveScopePlan` | type | What saving the dialog does, in this order (removals, visibility, level, rule, picker); a step is left out when nothing changes. |
 | `AgentConnectionDriveSearchFilterField` | type | The groups of controls; each is on when the server applies at least one of its filters. |
@@ -784,8 +785,8 @@ builders, wire types, values and OAuth helpers without any package by `@mgamadeu
 | `AgentConnectionDriveSearchFilters` | type | The filter values as the controls hold them: days `YYYY-MM-DD`, sizes in megabytes as typed, `""` = not set. |
 | `AgentConnectionDriveSearchType` | type | The kinds `types` names (`AdminAgentConnectionDriveItemsSearchGetRequestDto::TYPES`). |
 | `agentConnectionDriveRuleResolutionOf` | function | What an active rule root covers now (`driveRootRuleResolutions` of the drive answer), `null` without an answer for it. |
-| `agentConnectionDriveScopeBlockerOf` | function | Why a scope choice cannot be taken (`comingSoon`: the server does not support the rule kind for this connection yet; `onlyMe`: the whole account only while the connection is visible to its owner alone), null when it can. |
-| `agentConnectionDriveScopeChoiceOf` | function | The choice the dialog opens with: the active rule (the whole account first), else certain areas (the default). |
+| `agentConnectionDriveScopeBlockerOf` | function | Why a scope choice cannot be taken (`comingSoon`: the server does not support the rule kind for this connection yet; `onlyMe`: the whole account, or My Drive without `isMyDriveShareable`, only while the connection is visible to its owner alone), null when it can. |
+| `agentConnectionDriveScopeChoiceOf` | function | The choice the dialog opens with: the active rule (the whole account first, then My Drive), else certain areas (the default). |
 | `agentConnectionDriveSearchFilterArgsOf` | function | The request fields of the filters: only the ones the server applies and that hold a value (the route refuses the others); the kinds as the given list in their fixed order. |
 | `agentConnectionDriveSizeBytesOf` | function | Megabytes as typed (a comma counts as the decimal point) in bytes, `null` for nothing or no number of zero or more. |
 | `agentConnectionFilesLevelOf` | function | The saved level of Files of a connection; OFF when it lists none. |
@@ -795,13 +796,15 @@ builders, wire types, values and OAuth helpers without any package by `@mgamadeu
 | `isAgentConnectionDriveRuleKind` | function | Whether a value is a rule kind of a drive root. |
 | `isAgentConnectionDriveRuleRoot` | function | Whether a root is a rule (no item) rather than one folder, shared drive or file. |
 | `isAgentConnectionDriveScopeAsked` | function | Whether the dialog opens by itself after a connect: a new connection of a drive provider that lists Files. |
+| `isAgentConnectionMyDriveShareable` | function | Whether a share may keep the whole My Drive as a root: the space the dialog shares with is one the application allows it for (a system connection: any). |
+| `myDriveRootShareableAgentSpaceIdsOf` | function | The spaces a share may keep the whole My Drive in (`myDriveRootShareableAgentSpaceIds` of the drive answer); none when absent. |
 | `isAgentConnectionDriveSearchFilterFieldSupported` | function | Whether the drive answer supports a filter field. |
 | `isAgentConnectionDriveSearchLeavingSharedDrivesOut` | function | Whether the search leaves shared drives out (`AgentConnectionDriveSearchFilters::allowsSharedDrives()`): a day range, a place or a size, since the provider answers neither dates nor a parent folder for a shared drive. |
 | `isAgentConnectionDriveSearchRangeReversed` | function | A range whose start lies after its end (days compare as text; sizes as numbers): the control says so, the search still runs. |
 | `planAgentConnectionDriveScope` | function | What the drive dialog saves for a scope choice: the rule roots to remove, the changed visibility and Files level, the rule root to add, and whether the area picker opens afterwards. |
 | `supportedAgentConnectionDriveRuleKindsOf` | function | The rule kinds a drive answer says the connection supports; absent = none. |
 | `supportedAgentConnectionDriveSearchFiltersOf` | function | The filters a drive answer says the search applies; absent = none. |
-| `AgentConnectionDriveScopeDialog` | component | "What may the agent see?" of one drive connection, right after it was connected and again from "Drives and folders": certain areas (the default; picked next in the three sections of the picker), all shared drives (a rule: new ones … |
+| `AgentConnectionDriveScopeDialog` | component | "What may the agent see?" of one drive connection, right after it was connected and again from "Drives and folders": certain areas (the default; picked next in the three sections of the picker), My Drive (a rule: the whole own drive, new folders automatically; only-for-me unless the application allows its share), all shared drives (a rule: new ones automatically), everything, or later; with the visibility and the level of Files. |
 | `AgentConnectionDriveSearchLocation` | type | A place the search can stay below; `null` = everywhere. |
 | `AgentConnectionDriveSearchFiltersPanel` | component | The filters of a drive search: changed and created between two days, kind, size in megabytes, and the place it stays below. |
 | `AgentConnectionDriveSearchFilterToggle` | component | "Filters" beside the search field: opens and closes the filters, the number says how many are set. |

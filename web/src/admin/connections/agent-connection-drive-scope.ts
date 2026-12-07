@@ -22,7 +22,7 @@ import type {
 // ---- rule roots ----------------------------------------------------------------------------------------------------
 
 /** The rule kinds, in the order the dialog offers them (`AdminAgentConnectionDriveRootPostRequestDto::RULE_ROOT_KINDS`). */
-export const AGENT_CONNECTION_DRIVE_RULE_KINDS: readonly AgentConnectionDriveRootRuleKind[] = ["ALL_SHARED_DRIVES", "WHOLE_ACCOUNT"];
+export const AGENT_CONNECTION_DRIVE_RULE_KINDS: readonly AgentConnectionDriveRootRuleKind[] = ["ALL_SHARED_DRIVES", "WHOLE_ACCOUNT", "MY_DRIVE"];
 
 export const isAgentConnectionDriveRuleKind = (value: string | null | undefined): value is AgentConnectionDriveRootRuleKind => AGENT_CONNECTION_DRIVE_RULE_KINDS.some((kind) => kind === value);
 
@@ -35,7 +35,18 @@ export const AGENT_CONNECTION_DRIVE_RULE_LABEL: Readonly<Record<AgentConnectionD
     context: "agent-connection-drive",
   }),
   WHOLE_ACCOUNT: m("Whole account", { context: "agent-connection-drive" }),
+  MY_DRIVE: m("My Drive", { context: "agent-connection-drive" }),
 };
+
+/**
+ * The name of a rule root with the account it belongs to: "My Drive" alone says nothing about whose drive it is, so the
+ * screens show it as "My Drive · <account>" (`account` = the connection's address; left out when unknown).
+ */
+export const AGENT_CONNECTION_DRIVE_RULE_WITH_ACCOUNT_LABEL = m("%name% · %account%", { context: "agent-connection-drive" });
+
+/** The spaces a share may keep the whole My Drive in (`myDriveRootShareableAgentSpaceIds` of the drive answer); absent = none. */
+export const myDriveRootShareableAgentSpaceIdsOf = (response: Pick<AgentConnectionDriveRootsResponse, "myDriveRootShareableAgentSpaceIds"> | null | undefined): number[] =>
+  (response?.myDriveRootShareableAgentSpaceIds ?? []).map(Number).filter((agentSpaceId) => Number.isFinite(agentSpaceId));
 
 /** The rule kinds a drive answer says the connection supports; absent = none. */
 export const supportedAgentConnectionDriveRuleKindsOf = (response: Pick<AgentConnectionDriveRootsResponse, "supportedRootKinds"> | null | undefined): AgentConnectionDriveRootRuleKind[] =>
@@ -61,23 +72,26 @@ export const findActiveAgentConnectionDriveRuleRoot = <TRoot extends Pick<AgentC
 /** The choices of the dialog: certain areas (picked next), a rule, or nothing now. */
 export type AgentConnectionDriveScopeChoice = "AREAS" | AgentConnectionDriveRootRuleKind | "LATER";
 
-export const AGENT_CONNECTION_DRIVE_SCOPE_CHOICES: readonly AgentConnectionDriveScopeChoice[] = ["AREAS", "ALL_SHARED_DRIVES", "WHOLE_ACCOUNT", "LATER"];
+export const AGENT_CONNECTION_DRIVE_SCOPE_CHOICES: readonly AgentConnectionDriveScopeChoice[] = ["AREAS", "MY_DRIVE", "ALL_SHARED_DRIVES", "WHOLE_ACCOUNT", "LATER"];
 
 /** The levels of the capability Files the dialog offers, lowest first (`AgentConnectionPermission::LEVELS` of a drive). */
 export const AGENT_CONNECTION_DRIVE_FILES_LEVELS: readonly AgentConnectionLevel[] = ["OFF", "READ", "WRITE_WITH_APPROVAL", "DELETE_WITH_APPROVAL"];
 
-/** The choice the dialog opens with: the active rule (the whole account first), else certain areas (the default). */
+/** The choice the dialog opens with: the active rule (the whole account first, then My Drive), else certain areas (the default). */
 export const agentConnectionDriveScopeChoiceOf = (roots: readonly Pick<AgentConnectionDriveRoot, "rootKind" | "status">[]): AgentConnectionDriveScopeChoice =>
   findActiveAgentConnectionDriveRuleRoot(roots, "WHOLE_ACCOUNT") !== null
     ? "WHOLE_ACCOUNT"
-    : findActiveAgentConnectionDriveRuleRoot(roots, "ALL_SHARED_DRIVES") !== null
-      ? "ALL_SHARED_DRIVES"
-      : "AREAS";
+    : findActiveAgentConnectionDriveRuleRoot(roots, "MY_DRIVE") !== null
+      ? "MY_DRIVE"
+      : findActiveAgentConnectionDriveRuleRoot(roots, "ALL_SHARED_DRIVES") !== null
+        ? "ALL_SHARED_DRIVES"
+        : "AREAS";
 
 /**
  * Why a choice cannot be taken, `null` when it can: `comingSoon` = the server does not support the rule kind for this
  * connection yet; `onlyMe` = the whole account only while the connection is visible to its owner alone (never a
- * system connection of the agent).
+ * system connection of the agent); the same for My Drive unless the application allows it for the share
+ * (`isMyDriveShareable`).
  */
 export type AgentConnectionDriveScopeBlocker = "comingSoon" | "onlyMe";
 
@@ -87,13 +101,24 @@ export const agentConnectionDriveScopeBlockerOf = (
     supportedRuleKinds: readonly AgentConnectionDriveRootRuleKind[];
     visibility: AgentConnectionVisibility;
     isAgentOwned: boolean;
+    /** The application lets a share of this connection keep the whole My Drive (`myDriveRootShareableAgentSpaceIds`). */
+    isMyDriveShareable?: boolean;
   },
 ): AgentConnectionDriveScopeBlocker | null => {
   if (choice === "AREAS" || choice === "LATER") return null;
   if (!facts.supportedRuleKinds.includes(choice)) return "comingSoon";
-  if (choice === "WHOLE_ACCOUNT" && (facts.isAgentOwned || facts.visibility !== "OWNER_ONLY")) return "onlyMe";
+  const isShared = facts.isAgentOwned || facts.visibility !== "OWNER_ONLY";
+  if (choice === "WHOLE_ACCOUNT" && isShared) return "onlyMe";
+  if (choice === "MY_DRIVE" && isShared && facts.isMyDriveShareable !== true) return "onlyMe";
   return null;
 };
+
+/**
+ * Whether a share may keep the whole My Drive as a root: the space the dialog shares with (a system connection: any
+ * space it is shared with) is one the application allows it for.
+ */
+export const isAgentConnectionMyDriveShareable = (facts: { shareableAgentSpaceIds: readonly number[]; sharedAgentSpaceId: number | null; isAgentOwned: boolean }): boolean =>
+  facts.isAgentOwned ? facts.shareableAgentSpaceIds.length > 0 : facts.sharedAgentSpaceId !== null && facts.shareableAgentSpaceIds.includes(facts.sharedAgentSpaceId);
 
 /** What saving the dialog does, in this order (removals, visibility, level, rule, picker); a step is left out when nothing changes. */
 export interface AgentConnectionDriveScopePlan {
@@ -103,7 +128,8 @@ export interface AgentConnectionDriveScopePlan {
   filesLevel: AgentConnectionLevel | null;
   /**
    * `POST driveRoots/remove` with these rule kinds, first of all: the active rules the choice ends (certain areas end
-   * both, everything ends the narrower all shared drives, all shared drives ends everything)
+   * every rule; a rule ends the other rules: everything ends My Drive and all shared drives, each of those ends
+   * everything)
    */
   removeRuleKinds: AgentConnectionDriveRootRuleKind[];
   /** `POST driveRoots` with this rule kind and no item (`releaseWay` as the connection's own roots). */

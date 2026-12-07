@@ -333,12 +333,20 @@ class GoogleDriveWorkspaceClient
         return static::sendResult((string)($replyJson['id'] ?? $commentId));
     }
 
-    protected function listFiles(string $query, ?string $pageToken, int $pageSize, ?string $sharedDriveId): AgentConnectionDriveItems
+    /**
+     * `files.list`: over the user's corpus and every shared drive, over one shared drive (`$sharedDriveId`,
+     * `corpora=drive`), or with `$onlyUserCorpus` over the user's own corpus without any shared drive's items
+     * (`corpora=user`, `includeItemsFromAllDrives=false`: My Drive and what others shared with the account)
+     */
+    protected function listFiles(string $query, ?string $pageToken, int $pageSize, ?string $sharedDriveId, bool $onlyUserCorpus = false): AgentConnectionDriveItems
     {
         $queryParameters = [
-            'q' => $query, 'pageSize' => (string)max(1, min(1000, $pageSize)), 'supportsAllDrives' => 'true', 'includeItemsFromAllDrives' => 'true',
+            'q' => $query, 'pageSize' => (string)max(1, min(1000, $pageSize)), 'supportsAllDrives' => 'true', 'includeItemsFromAllDrives' => $onlyUserCorpus ? 'false' : 'true',
             'fields' => 'nextPageToken,files(' . static::ITEM_FIELDS . ')',
         ];
+        if ($onlyUserCorpus) {
+            $queryParameters['corpora'] = 'user';
+        }
         // The provider refuses a sort order on a query with a fullText term (403 "Sorting is not supported for queries
         // with fullText terms"); such a query answers by relevance.
         if (!str_contains($query, 'fullText contains')) {
@@ -567,6 +575,40 @@ class GoogleDriveWorkspaceClient
     public function renameDriveItem(string $itemId, string $newName): AgentConnectionDriveItem
     {
         return static::toDriveItem($this->requestJson('PATCH', static::DRIVE_URL . 'files/' . rawurlencode($itemId), ['supportsAllDrives' => 'true', 'fields' => static::ITEM_FIELDS], ['name' => $newName]));
+    }
+
+    /**
+     * {@see searchDriveItems()} over the account's own drive (`corpora=user`, no shared drive's items), for a search
+     * whose root is the whole My Drive; with filters as {@see searchDriveItemsWithFilters()}. The corpus still holds
+     * items others shared with the account: the caller keeps only hits below the My Drive root.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function searchDriveItemsInMyDrive(string $query, ?string $pageToken, int $pageSize, ?\DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters $searchFilters = null): AgentConnectionDriveItems
+    {
+        $clauses = ['trashed = false'];
+        if (trim($query) !== '') {
+            $escapedQuery = static::escapeQueryValue(trim($query));
+            $clauses[] = "(name contains '$escapedQuery' or fullText contains '$escapedQuery')";
+        }
+        if ($searchFilters !== null && !$searchFilters->isEmpty()) {
+            array_push($clauses, ...$searchFilters->toGoogleQueryClauses());
+            if ($searchFilters->inFolderId !== null) {
+                $clauses[] = $this->buildBelowFolderClause($searchFilters->inFolderId);
+            }
+        }
+        $pageItems = $this->listFiles(implode(' and ', $clauses), $pageToken, $pageSize, null, true);
+        if ($searchFilters === null || $searchFilters->isEmpty()) {
+            return $pageItems;
+        }
+        $driveItems = AgentConnectionDriveItems::newInstance();
+        foreach ($pageItems->getElements() as $driveItem) {
+            if ($searchFilters->matchesSize($driveItem->isFolder() ? null : $driveItem->sizeBytes)) {
+                $driveItems->add($driveItem);
+            }
+        }
+        $driveItems->nextPageToken = $pageItems->nextPageToken;
+        return $driveItems;
     }
 
     /** {@see searchDriveItems()} over one shared drive (`corpora=drive`, `driveId`) */

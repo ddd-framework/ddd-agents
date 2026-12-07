@@ -391,6 +391,30 @@ class GoogleDriveWorkspaceClientTest extends UnitTestCase
         self::assertSame('folder,name', $this->sentRequests[2]['options']['query']['orderBy']);
     }
 
+    /** The whole My Drive as a root: the user's corpus without the items of any shared drive */
+    public function testTheSearchOfMyDriveAsksTheUsersCorpusWithoutSharedDrives(): void
+    {
+        $myDriveFileJson = ['id' => 'file-2', 'name' => 'Offer.txt', 'mimeType' => 'text/plain', 'parents' => ['0AMyDriveId'], 'ownedByMe' => true, 'trashed' => false];
+        $driveClient = $this->buildClient(
+            static::jsonResponse(['files' => [$myDriveFileJson], 'nextPageToken' => 'page-2']),
+            static::jsonResponse(['files' => [$myDriveFileJson]])
+        );
+        $pageItems = $driveClient->searchDriveItemsInMyDrive('offer', null, 100);
+        self::assertSame('page-2', $pageItems->nextPageToken);
+        $query = $this->sentRequests[0]['options']['query'];
+        self::assertSame('user', $query['corpora']);
+        self::assertSame('false', $query['includeItemsFromAllDrives']);
+        self::assertSame('true', $query['supportsAllDrives']);
+        self::assertArrayNotHasKey('driveId', $query);
+        self::assertSame("trashed = false and (name contains 'offer' or fullText contains 'offer')", $query['q']);
+
+        $driveClient->searchDriveItemsInMyDrive('', 'page-2', 100, new \DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters(modifiedFrom: '2026-11-01'));
+        $query = $this->sentRequests[1]['options']['query'];
+        self::assertSame('user', $query['corpora']);
+        self::assertSame('page-2', $query['pageToken']);
+        self::assertStringStartsWith('trashed = false and modifiedTime >= ', $query['q']);
+    }
+
     public function testTheFolderSearchOfThePickerAsksAllDrivesAndListsMatchingSharedDrivesFirst(): void
     {
         $driveClient = $this->buildClient(

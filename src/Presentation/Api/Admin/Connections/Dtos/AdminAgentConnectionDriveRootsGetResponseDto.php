@@ -57,18 +57,26 @@ class AdminAgentConnectionDriveRootsGetResponseDto extends RestResponseDto
     public AgentInspectLabels $accountLabels;
 
     /**
-     * @var AgentConnectionDriveRootRuleResolutions Per active rule root (ALL_SHARED_DRIVES, WHOLE_ACCOUNT) what it
+     * @var AgentConnectionDriveRootRuleResolutions Per active rule root (ALL_SHARED_DRIVES, WHOLE_ACCOUNT, MY_DRIVE) what it
      * stands for now: how many shared drives and which items
      */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public AgentConnectionDriveRootRuleResolutions $driveRootRuleResolutions;
 
     /**
-     * @var string[] The rule kinds a root of this connection may be added as (ALL_SHARED_DRIVES, WHOLE_ACCOUNT); empty:
-     * only single folders and shared drives
+     * @var string[] The rule kinds a root of this connection may be added as (ALL_SHARED_DRIVES, WHOLE_ACCOUNT,
+     * MY_DRIVE); empty: only single folders and shared drives
      */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public array $supportedRootKinds = [];
+
+    /**
+     * @var int[] The spaces the connection may be shared with (or is shared with) while its root is the whole My Drive
+     * (MY_DRIVE): those the application allows it for. Empty by default: the whole My Drive stays with a connection its
+     * owner alone sees
+     */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public array $myDriveRootShareableAgentSpaceIds = [];
 
     /**
      * @var string[] The filters the item search of this connection applies (modifiedFrom, modifiedTo, createdFrom,

@@ -20,6 +20,7 @@ class AgentConnectionAccessDriveRulesTest extends UnitTestCase
 {
     protected const string ALL_SHARED_DRIVES = 'ALL_SHARED_DRIVES';
     protected const string WHOLE_ACCOUNT = 'WHOLE_ACCOUNT';
+    protected const string MY_DRIVE = 'MY_DRIVE';
 
     public function testARuleOfTheConnectionIsResolvedToTheIdsOfItsSharedDrives(): void
     {
@@ -59,6 +60,34 @@ class AgentConnectionAccessDriveRulesTest extends UnitTestCase
         $agentConnectionAccess = TestDriveRulesAgentConnectionAccess::throughRelease($agentConnectionRelease);
         $agentConnectionAccess->resolvedItemIdsByRule = [self::ALL_SHARED_DRIVES => ['drive-1', 'drive-2']];
         self::assertSame(['drive-2'], $agentConnectionAccess->getAllowedBoundaryValues($agentConnection, AgentConnectionScopeBoundary::KIND_FOLDER));
+    }
+
+    public function testMyDriveReachesTheOwnDriveThroughAWholeShareButNotThroughSingleReleasedFolders(): void
+    {
+        $agentConnection = $this->buildConnection(
+            AgentConnectionScopeBoundary::of(AgentConnectionScopeBoundary::KIND_FOLDER, 'folder-a'),
+            AgentConnectionScopeBoundary::of(AgentConnectionScopeBoundary::KIND_FOLDER_RULE, self::MY_DRIVE),
+        );
+        $resolvedItemIdsByRule = [self::MY_DRIVE => ['my-drive']];
+        self::assertSame(['folder-a', 'my-drive'], $this->buildOwnerAccess($resolvedItemIdsByRule)->getAllowedBoundaryValues($agentConnection, AgentConnectionScopeBoundary::KIND_FOLDER), 'the owner');
+
+        $wholeShare = AgentConnectionRelease::newInstance();
+        $wholeShare->id = 8;
+        $wholeShare->agentSpaceId = 13;
+        $throughWholeShare = TestDriveRulesAgentConnectionAccess::throughRelease($wholeShare);
+        $throughWholeShare->resolvedItemIdsByRule = $resolvedItemIdsByRule;
+        self::assertSame(['folder-a', 'my-drive'], $throughWholeShare->getAllowedBoundaryValues($agentConnection, AgentConnectionScopeBoundary::KIND_FOLDER), 'a share the host allowed');
+
+        $foldersOnly = AgentConnectionRelease::newInstance();
+        $foldersOnly->id = 9;
+        $foldersOnly->agentSpaceId = 14;
+        $foldersOnly->scopeBoundaries = AgentConnectionScopeBoundaries::ofBoundaries(
+            AgentConnectionScopeBoundary::of(AgentConnectionScopeBoundary::KIND_DRIVE_ROOTS_ONLY, AgentConnectionScopeBoundary::DRIVE_ROOTS_ONLY_VALUE),
+            AgentConnectionScopeBoundary::of(AgentConnectionScopeBoundary::KIND_FOLDER, 'folder-a'),
+        );
+        $throughFoldersOnly = TestDriveRulesAgentConnectionAccess::throughRelease($foldersOnly);
+        $throughFoldersOnly->resolvedItemIdsByRule = $resolvedItemIdsByRule;
+        self::assertSame(['folder-a'], $throughFoldersOnly->getAllowedBoundaryValues($agentConnection, AgentConnectionScopeBoundary::KIND_FOLDER), 'a folder released to the team never opens My Drive');
     }
 
     public function testARuleNeverLimitsAnotherBoundaryKind(): void

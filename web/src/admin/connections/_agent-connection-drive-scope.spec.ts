@@ -10,6 +10,8 @@ import {
   isAgentConnectionDriveScopeAsked,
   isAgentConnectionDriveSearchLeavingSharedDrivesOut,
   isAgentConnectionDriveSearchRangeReversed,
+  isAgentConnectionMyDriveShareable,
+  myDriveRootShareableAgentSpaceIdsOf,
   planAgentConnectionDriveScope,
   supportedAgentConnectionDriveRuleKindsOf,
   supportedAgentConnectionDriveSearchFiltersOf,
@@ -144,6 +146,38 @@ describe("What may the agent see?", () => {
         isAgentOwned: true,
       }),
     ).toBe("onlyMe");
+  });
+
+  it("offers My Drive as one rule: to a connection its owner alone sees, or where the application allows the share", () => {
+    const facts = {
+      supportedRuleKinds: ["ALL_SHARED_DRIVES", "WHOLE_ACCOUNT", "MY_DRIVE"] as const,
+      visibility: "OWNER_ONLY" as const,
+      isAgentOwned: false,
+    };
+    expect(supportedAgentConnectionDriveRuleKindsOf({ supportedRootKinds: ["MY_DRIVE", "ALL_SHARED_DRIVES"] })).toEqual(["ALL_SHARED_DRIVES", "MY_DRIVE"]);
+    expect(agentConnectionDriveScopeBlockerOf("MY_DRIVE", { ...facts, supportedRuleKinds: ["ALL_SHARED_DRIVES"] })).toBe("comingSoon");
+    expect(agentConnectionDriveScopeBlockerOf("MY_DRIVE", facts)).toBeNull();
+    expect(agentConnectionDriveScopeBlockerOf("MY_DRIVE", { ...facts, visibility: "AGENT_SPACE" })).toBe("onlyMe");
+    expect(agentConnectionDriveScopeBlockerOf("MY_DRIVE", { ...facts, isAgentOwned: true })).toBe("onlyMe");
+    expect(agentConnectionDriveScopeBlockerOf("MY_DRIVE", { ...facts, visibility: "AGENT_SPACE", isMyDriveShareable: true })).toBeNull();
+    expect(agentConnectionDriveScopeBlockerOf("WHOLE_ACCOUNT", { ...facts, visibility: "AGENT_SPACE", isMyDriveShareable: true })).toBe("onlyMe");
+
+    expect(myDriveRootShareableAgentSpaceIdsOf({})).toEqual([]);
+    const shareableAgentSpaceIds = myDriveRootShareableAgentSpaceIdsOf({ myDriveRootShareableAgentSpaceIds: [13] });
+    expect(isAgentConnectionMyDriveShareable({ shareableAgentSpaceIds, sharedAgentSpaceId: 13, isAgentOwned: false })).toBe(true);
+    expect(isAgentConnectionMyDriveShareable({ shareableAgentSpaceIds, sharedAgentSpaceId: 14, isAgentOwned: false })).toBe(false);
+    expect(isAgentConnectionMyDriveShareable({ shareableAgentSpaceIds: [], sharedAgentSpaceId: 13, isAgentOwned: false })).toBe(false);
+    expect(isAgentConnectionMyDriveShareable({ shareableAgentSpaceIds, sharedAgentSpaceId: null, isAgentOwned: true })).toBe(true);
+
+    expect(agentConnectionDriveScopeChoiceOf([{ rootKind: "MY_DRIVE", status: "ACTIVE" }])).toBe("MY_DRIVE");
+    expect(agentConnectionDriveRootGroupsOf([{ rootKind: "MY_DRIVE", status: "ACTIVE" }]).map((group) => group.kind)).toEqual(["RULE"]);
+    const base = { visibility: "OWNER_ONLY" as const, savedVisibility: "OWNER_ONLY" as const, filesLevel: "READ" as const, savedFilesLevel: "READ" as const };
+    expect(planAgentConnectionDriveScope({ ...base, choice: "MY_DRIVE", roots: [{ rootKind: "WHOLE_ACCOUNT", status: "ACTIVE" }] })).toMatchObject({
+      removeRuleKinds: ["WHOLE_ACCOUNT"],
+      ruleKind: "MY_DRIVE",
+      pickAreas: false,
+    });
+    expect(planAgentConnectionDriveScope({ ...base, choice: "AREAS", roots: [{ rootKind: "MY_DRIVE", status: "ACTIVE" }] }).removeRuleKinds).toEqual(["MY_DRIVE"]);
   });
 
   it("plans removals, visibility, level, rule and the picker", () => {

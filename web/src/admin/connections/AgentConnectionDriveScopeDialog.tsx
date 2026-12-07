@@ -3,7 +3,7 @@ import { useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { type FormSubmitError, notify, toFormSubmitError } from "@mgamadeus/ddd-admin-ui/logic";
 import { StatusCallout } from "@mgamadeus/ddd-admin-ui/page";
 import { cn, SegmentedControl, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton } from "@mgamadeus/ddd-admin-ui/primitives";
-import { CalendarClock, FolderTree, Globe, HardDrive, ShieldAlert, type LucideIcon } from "lucide-react";
+import { CalendarClock, FolderTree, Globe, HardDrive, ShieldAlert, UserRound, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { wireElementsOf } from "../wire/admin-wire";
 import {
@@ -17,6 +17,9 @@ import {
   agentConnectionDriveScopeChoiceOf,
   agentConnectionFilesLevelOf,
   findActiveAgentConnectionDriveRuleRoot,
+  isAgentConnectionDriveRuleRoot,
+  isAgentConnectionMyDriveShareable,
+  myDriveRootShareableAgentSpaceIdsOf,
   planAgentConnectionDriveScope,
   supportedAgentConnectionDriveRuleKindsOf,
 } from "./agent-connection-drive-scope";
@@ -37,6 +40,7 @@ import { useAgentConnect } from "./use-agent-connect";
 
 const CHOICE_ICON: Readonly<Record<AgentConnectionDriveScopeChoice, LucideIcon>> = {
   AREAS: FolderTree,
+  MY_DRIVE: UserRound,
   ALL_SHARED_DRIVES: HardDrive,
   WHOLE_ACCOUNT: Globe,
   LATER: CalendarClock,
@@ -52,9 +56,11 @@ export interface AgentConnectionDriveScopeDialogProps {
 
 /**
  * "What may the agent see?" of one drive connection, right after it was connected and again from "Drives and
- * folders": certain areas (the default; picked next in the three sections of the picker), all shared drives (a rule:
- * new ones automatically), everything (the account's own drive and all shared drives; only with a warning and only
- * while the connection is visible to its owner alone), or later; with the visibility and the level of Files in the
+ * folders": certain areas (the default; picked next in the three sections of the picker), My Drive (a rule: the
+ * account's whole own drive, new folders automatically; with a warning, and only while the connection is visible to its
+ * owner alone unless the application allows it for the share, `myDriveRootShareableAgentSpaceIds`), all shared drives
+ * (a rule: new ones automatically), everything (the account's own drive and all shared drives; only with a warning and
+ * only while the connection is visible to its owner alone), or later; with the visibility and the level of Files in the
  * same form. A rule the server does not support for the connection (`supportedRootKinds`) is shown off as "comes
  * soon". Saving runs in this order: the visibility (`POST settings`), the level (`POST level`; a level the grant does
  * not cover goes through the provider's consent last, the browser leaves), the rule (`POST driveRoots` with
@@ -102,29 +108,42 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
 
   const isAgentOwned = connection?.ownership === "AGENT_OWNED";
   const canManage = connection !== null && canManageAgentConnection(connection, viewer);
+  // the application may let a share keep the whole My Drive (by default it never does)
+  const isMyDriveShareable = isAgentConnectionMyDriveShareable({
+    shareableAgentSpaceIds: myDriveRootShareableAgentSpaceIdsOf(rootsQuery.currentData),
+    sharedAgentSpaceId,
+    isAgentOwned,
+  });
   const blockerOf = (option: AgentConnectionDriveScopeChoice): AgentConnectionDriveScopeBlocker | null =>
     agentConnectionDriveScopeBlockerOf(option, {
       supportedRuleKinds,
       visibility,
       isAgentOwned,
+      isMyDriveShareable,
     });
-  // the whole account keeps the connection its owner's: sharing is off while it is chosen (an active one ends first otherwise)
+  // the whole account (and My Drive, unless the application allows its share) keeps the connection its owner's: sharing
+  // is off while it is chosen (an active one ends first otherwise)
   const hasWholeAccountRoot = findActiveAgentConnectionDriveRuleRoot(roots, "WHOLE_ACCOUNT") !== null;
+  const hasMyDriveRoot = findActiveAgentConnectionDriveRuleRoot(roots, "MY_DRIVE") !== null;
   const keepsWholeAccount = choice === "WHOLE_ACCOUNT" || (choice === "LATER" && hasWholeAccountRoot);
+  const keepsMyDrive = !isMyDriveShareable && (choice === "MY_DRIVE" || (choice === "LATER" && hasMyDriveRoot));
+  const keepsOwnerAlone = keepsWholeAccount || keepsMyDrive;
 
   // a choice that became impossible (the visibility changed) falls back to certain areas
   useEffect(() => {
+    const hasChosenRoot = choice === "WHOLE_ACCOUNT" ? hasWholeAccountRoot : choice === "MY_DRIVE" ? hasMyDriveRoot : true;
     if (
-      choice === "WHOLE_ACCOUNT" &&
-      !hasWholeAccountRoot &&
+      (choice === "WHOLE_ACCOUNT" || choice === "MY_DRIVE") &&
+      !hasChosenRoot &&
       agentConnectionDriveScopeBlockerOf(choice, {
         supportedRuleKinds,
         visibility,
         isAgentOwned,
+        isMyDriveShareable,
       }) !== null
     )
       setChoice("AREAS");
-  }, [choice, hasWholeAccountRoot, supportedRuleKinds, visibility, isAgentOwned]);
+  }, [choice, hasWholeAccountRoot, hasMyDriveRoot, supportedRuleKinds, visibility, isAgentOwned, isMyDriveShareable]);
 
   const grantedFilesLevel = useMemo(() => {
     const entry = detail?.grantedLevels?.find((granted) => granted.capability === "FILES");
@@ -146,7 +165,7 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
   });
   const isPending = settingsState.isLoading || levelState.isLoading || addState.isLoading || removeState.isLoading || connect.isPending;
   const isDirty = plan.visibility !== null || plan.filesLevel !== null || plan.ruleKind !== null || plan.removeRuleKinds.length > 0;
-  const itemRootCount = roots.filter((root) => !isAgentConnectionDriveRootEnded(root) && root.rootKind !== "ALL_SHARED_DRIVES" && root.rootKind !== "WHOLE_ACCOUNT").length;
+  const itemRootCount = roots.filter((root) => !isAgentConnectionDriveRootEnded(root) && !isAgentConnectionDriveRuleRoot(root)).length;
   const agentName = texts.agentName;
   // a saved level outside the usual ones (a provider of its own) stays choosable, else the select would be empty
   const filesLevelOptions = AGENT_CONNECTION_DRIVE_FILES_LEVELS.includes(savedFilesLevel) ? AGENT_CONNECTION_DRIVE_FILES_LEVELS : [...AGENT_CONNECTION_DRIVE_FILES_LEVELS, savedFilesLevel];
@@ -227,6 +246,10 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
       title: t("Certain areas", { context: "agent-connection-drive-scope" }),
       description: t("You pick folders and shared drives next. Only these, nothing else.", { context: "agent-connection-drive-scope" }),
     },
+    MY_DRIVE: {
+      title: t("My Drive", { context: "agent-connection-drive-scope" }),
+      description: t("All of My Drive of this account, new folders automatically. Shared drives and what was shared with you stay out.", { context: "agent-connection-drive-scope" }),
+    },
     ALL_SHARED_DRIVES: {
       title: t("All shared drives", {
         context: "agent-connection-drive-scope",
@@ -269,9 +292,11 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
       return itemRootCount > 0
         ? t("{count, plural, one {Now: # folder or shared drive} other {Now: # folders and shared drives}}", { context: "agent-connection-drive-scope", count: itemRootCount })
         : null;
-    if (option !== "ALL_SHARED_DRIVES" && option !== "WHOLE_ACCOUNT") return null;
+    if (option !== "ALL_SHARED_DRIVES" && option !== "WHOLE_ACCOUNT" && option !== "MY_DRIVE") return null;
     const activeRule = findActiveAgentConnectionDriveRuleRoot(roots, option);
     if (activeRule === null) return null;
+    // My Drive covers no shared drive: no count
+    if (option === "MY_DRIVE") return t("Active", { context: "agent-connection-drive-scope" });
     const count = agentConnectionDriveRuleResolutionOf(rootsQuery.currentData, activeRule)?.resolvedDriveCount;
     return count == null
       ? t("Active", { context: "agent-connection-drive-scope" })
@@ -383,6 +408,22 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
             })}
           </div>
         )}
+        {choice === "MY_DRIVE" && (
+          <StatusCallout
+            size="compact"
+            tone="warning"
+            icon={ShieldAlert}
+            title={t("%agentName% may then open every file of My Drive", {
+              context: "agent-connection-drive-scope",
+              replacements: { agentName },
+            })}
+            description={
+              isMyDriveShareable
+                ? t("Private documents too, also for everyone the connection is shared with.", { context: "agent-connection-drive-scope" })
+                : t("Private documents too. It stays visible to you alone: sharing the connection is off while “My Drive” is chosen.", { context: "agent-connection-drive-scope" })
+            }
+          />
+        )}
         {choice === "WHOLE_ACCOUNT" && (
           <StatusCallout
             size="compact"
@@ -403,7 +444,11 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
                 ? t("“Everything” keeps the connection yours alone.", {
                     context: "agent-connection-drive-scope",
                   })
-                : `${texts.sharedVisibilityHelp} ${t("Shared from here: the files only, for reading; mail, calendar and contacts stay with you.", { context: "agent-connection-drive-scope" })}`
+                : keepsMyDrive
+                  ? t("“My Drive” keeps the connection yours alone.", {
+                      context: "agent-connection-drive-scope",
+                    })
+                  : `${texts.sharedVisibilityHelp} ${t("Shared from here: the files only, for reading; mail, calendar and contacts stay with you.", { context: "agent-connection-drive-scope" })}`
             }
           >
             {() => (
@@ -413,7 +458,7 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
                 onValueChange={setVisibility}
                 options={visibilityOptions.map((option) => {
                   const isOff =
-                    !canManage || !writesAllowed || (option.value === "OWNER_ONLY" && isAgentOwned) || (option.value === "AGENT_SPACE" && (sharedAgentSpaceId === null || keepsWholeAccount));
+                    !canManage || !writesAllowed || (option.value === "OWNER_ONLY" && isAgentOwned) || (option.value === "AGENT_SPACE" && (sharedAgentSpaceId === null || keepsOwnerAlone));
                   return isOff ? { ...option, disabled: true } : option;
                 })}
                 height={36}

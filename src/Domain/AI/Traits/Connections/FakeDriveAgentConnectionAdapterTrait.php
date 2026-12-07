@@ -652,6 +652,42 @@ trait FakeDriveAgentConnectionAdapterTrait
         return $driveItems;
     }
 
+    /**
+     * {@see \DDD\Domain\AI\Services\Connections\Adapters\MyDriveSearchingDriveAgentConnectionAdapter::searchDriveItemsInMyDrive()}
+     * over the fixture: the items of no shared drive (no `driveId`), as the provider's user corpus
+     */
+    public function searchDriveItemsInMyDrive(string $query, ?string $pageToken, int $pageSize, ?\DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters $searchFilters = null): AgentConnectionDriveItems
+    {
+        $searchFilters ??= new \DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters();
+        $searchFilters->requireSupported($this->getSupportedDriveItemSearchFilters());
+        $belowFolderIds = $searchFilters->inFolderId !== null ? $this->findFakeFolderTreeIds($searchFilters->inFolderId) : null;
+        $matchingItemsJson = [];
+        foreach ((array)(static::driveWorld()['items'] ?? []) as $itemJson) {
+            $itemJson = (array)$itemJson;
+            $mimeType = (string)($itemJson['mimeType'] ?? '');
+            $sizeBytes = isset($itemJson['size']) ? (int)$itemJson['size'] : null;
+            if (!empty($itemJson['trashed']) || (string)($itemJson['driveId'] ?? '') !== ''
+                || !static::matchesFakeSearch($itemJson, $query)
+                || !$searchFilters->matchesType($mimeType, false)
+                || !\DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters::matchesDayRange(isset($itemJson['modifiedTime']) ? (string)$itemJson['modifiedTime'] : null, $searchFilters->modifiedFrom, $searchFilters->modifiedTo)
+                || !\DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters::matchesDayRange(isset($itemJson['createdTime']) ? (string)$itemJson['createdTime'] : null, $searchFilters->createdFrom, $searchFilters->createdTo)
+                || !$searchFilters->matchesSize($mimeType === 'application/vnd.google-apps.folder' ? null : $sizeBytes)
+                || ($belowFolderIds !== null && array_intersect((array)($itemJson['parents'] ?? []), $belowFolderIds) === [])
+            ) {
+                continue;
+            }
+            $matchingItemsJson[] = $itemJson;
+        }
+        $pageOffset = max(0, (int)$pageToken);
+        $driveItems = AgentConnectionDriveItems::newInstance();
+        foreach (array_slice($matchingItemsJson, $pageOffset, max(1, $pageSize)) as $itemJson) {
+            $driveItem = GoogleDriveWorkspaceClient::toDriveItem($itemJson);
+            $driveItems->add($driveItem);
+        }
+        $driveItems->nextPageToken = $pageOffset + max(1, $pageSize) < count($matchingItemsJson) ? (string)($pageOffset + max(1, $pageSize)) : null;
+        return $driveItems;
+    }
+
     /** @return string[] */
     public function getSupportedDriveItemSearchFilters(): array
     {

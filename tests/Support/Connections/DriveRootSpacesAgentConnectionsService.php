@@ -7,7 +7,10 @@ namespace DDD\Tests\Agents\Support\Connections;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveReleasesService;
 
-/** The in-memory connections service with the host's answer which spaces an account may publish a connection into */
+/**
+ * The in-memory connections service with the host's answer which spaces an account may publish a connection into, and
+ * in which spaces a share may keep the whole My Drive as a root
+ */
 class DriveRootSpacesAgentConnectionsService extends InMemoryAgentConnectionsService
 {
     /** @var int[] */
@@ -18,6 +21,14 @@ class DriveRootSpacesAgentConnectionsService extends InMemoryAgentConnectionsSer
 
     /** @var int[] the accounts the host lets publish into the space of a system connection */
     public array $accountIdsPublishingIntoSystemSpaces = [];
+
+    /** @var int[] the spaces the host lets a share keep the whole My Drive as a root in (none: the package's default) */
+    public array $myDriveRootShareableAgentSpaceIds = [];
+
+    protected function mayShareWholeMyDriveRoot(AgentConnection $agentConnection, int $agentSpaceId, int $accountId): bool
+    {
+        return in_array($agentSpaceId, $this->myDriveRootShareableAgentSpaceIds, true);
+    }
 
     public function findShareableAgentSpaceIdsOfAccount(AgentConnection $agentConnection, int $accountId): array
     {

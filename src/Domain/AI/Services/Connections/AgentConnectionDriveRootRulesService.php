@@ -15,7 +15,9 @@ use DDD\Infrastructure\Services\DDDService;
 /**
  * Drive roots that are a RULE, not one item (`AgentConnectionDriveRoot::rootKind`, `itemId` null): ALL_SHARED_DRIVES
  * = every shared drive the connection's account sees now (new ones automatically), WHOLE_ACCOUNT = My Drive plus all
- * of them (only for a connection visible to its owner alone; the root route enforces that). A rule is resolved to the
+ * of them (only for a connection visible to its owner alone; the root route enforces that), MY_DRIVE = the account's
+ * own drive alone, as one root: every folder in it, new ones included (only for a connection visible to its owner
+ * alone unless the host allows a share, {@see AgentConnectionsService::mayShareWholeMyDriveRoot()}). A rule is resolved to the
  * concrete items through the provider (`drives.list`, `files.get('root')`), remembered per connection for
  * {@see RESOLUTION_TTL_SECONDS}. A provider failure resolves a rule to nothing (fail closed) and is logged.
  */
@@ -25,7 +27,15 @@ class AgentConnectionDriveRootRulesService
 
     public const string RULE_WHOLE_ACCOUNT = 'WHOLE_ACCOUNT';
 
-    public const array RULES = [self::RULE_ALL_SHARED_DRIVES, self::RULE_WHOLE_ACCOUNT];
+    public const string RULE_MY_DRIVE = 'MY_DRIVE';
+
+    public const array RULES = [self::RULE_ALL_SHARED_DRIVES, self::RULE_WHOLE_ACCOUNT, self::RULE_MY_DRIVE];
+
+    /** @var string[] the rules that stand for the account's own drive (My Drive) */
+    public const array RULES_WITH_MY_DRIVE = [self::RULE_WHOLE_ACCOUNT, self::RULE_MY_DRIVE];
+
+    /** @var string[] the rules that stand for the shared drives */
+    public const array RULES_WITH_SHARED_DRIVES = [self::RULE_ALL_SHARED_DRIVES, self::RULE_WHOLE_ACCOUNT];
 
     public const int RESOLUTION_TTL_SECONDS = 300;
 
@@ -47,7 +57,8 @@ class AgentConnectionDriveRootRulesService
     }
 
     /**
-     * The items the rules stand for now (shared drives, and for WHOLE_ACCOUNT My Drive), each once.
+     * The items the rules stand for now (shared drives; for WHOLE_ACCOUNT also My Drive, for MY_DRIVE My Drive alone),
+     * each once.
      *
      * @param string[] $ruleValues
      */
@@ -122,15 +133,14 @@ class AgentConnectionDriveRootRulesService
         $driveAdapter = $this->findDriveAdapter($agentConnection);
         if ($driveAdapter !== null) {
             try {
-                if ($ruleValue === static::RULE_WHOLE_ACCOUNT) {
-                    $myDrive = $driveAdapter->getDriveItem('root');
-                    if ($myDrive->name === '') {
-                        $myDrive->name = static::MY_DRIVE_NAME;
-                    }
+                if (in_array($ruleValue, static::RULES_WITH_MY_DRIVE, true)) {
+                    $myDrive = $this->findMyDriveItem($driveAdapter);
                     $resolvedItems->add($myDrive);
                 }
-                foreach ($this->listAllSharedDrives($driveAdapter)->getElements() as $sharedDrive) {
-                    $resolvedItems->add($sharedDrive);
+                if (in_array($ruleValue, static::RULES_WITH_SHARED_DRIVES, true)) {
+                    foreach ($this->listAllSharedDrives($driveAdapter)->getElements() as $sharedDrive) {
+                        $resolvedItems->add($sharedDrive);
+                    }
                 }
             } catch (AgentConnectionRefusedException $refused) {
                 // fail closed: the rule stands for nothing until the provider answers again
@@ -144,6 +154,22 @@ class AgentConnectionDriveRootRulesService
         }
         $this->resolutionsByKey[$key] = ['resolvedAt' => time(), 'items' => $resolvedItems];
         return $resolvedItems;
+    }
+
+    /**
+     * The top folder of the account's own drive: the provider's alias `root` read as the item it stands for (its own id,
+     * which the items directly in My Drive name as their parent), named {@see MY_DRIVE_NAME} when the provider answers
+     * no name
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    protected function findMyDriveItem(DriveAgentConnectionAdapter $driveAdapter): AgentConnectionDriveItem
+    {
+        $myDrive = $driveAdapter->getDriveItem('root');
+        if ($myDrive->name === '') {
+            $myDrive->name = static::MY_DRIVE_NAME;
+        }
+        return $myDrive;
     }
 
     protected function listAllSharedDrives(DriveAgentConnectionAdapter $driveAdapter): AgentConnectionDriveItems

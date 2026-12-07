@@ -29,7 +29,8 @@ class AgentConnectionScopeBoundary extends ValueObject
 
     /**
      * @var string A drive root that is a rule instead of one item: {@see $value} is the rule (`ALL_SHARED_DRIVES`, every
-     * shared drive the account sees, new ones included; `WHOLE_ACCOUNT`, My Drive and every shared drive). Readers of
+     * shared drive the account sees, new ones included; `WHOLE_ACCOUNT`, My Drive and every shared drive; `MY_DRIVE`, the
+     * account's whole My Drive, new folders in it included). Readers of
      * the folder boundary get the item ids the rule stands for now, never the rule itself. Written by the drive roots
      * service only.
      */
@@ -37,7 +38,8 @@ class AgentConnectionScopeBoundary extends ValueObject
 
     public const string FOLDER_RULE_ALL_SHARED_DRIVES = 'ALL_SHARED_DRIVES';
     public const string FOLDER_RULE_WHOLE_ACCOUNT = 'WHOLE_ACCOUNT';
-    public const array FOLDER_RULES = [self::FOLDER_RULE_ALL_SHARED_DRIVES, self::FOLDER_RULE_WHOLE_ACCOUNT];
+    public const string FOLDER_RULE_MY_DRIVE = 'MY_DRIVE';
+    public const array FOLDER_RULES = [self::FOLDER_RULE_ALL_SHARED_DRIVES, self::FOLDER_RULE_WHOLE_ACCOUNT, self::FOLDER_RULE_MY_DRIVE];
 
     /**
      * @var string Marks a release of the connection to an agent space that exists only because single drive roots were

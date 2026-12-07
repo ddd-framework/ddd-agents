@@ -17,7 +17,7 @@ class AdminAgentConnectionDriveRootItemPostRequestDto extends RequestDto
     public string $itemId = '';
 
     /**
-     * @var string|null Removing only: a rule root (ALL_SHARED_DRIVES, WHOLE_ACCOUNT) instead of an item; the active
+     * @var string|null Removing only: a rule root (ALL_SHARED_DRIVES, WHOLE_ACCOUNT, MY_DRIVE) instead of an item; the active
      * rule root of that kind is removed
      */
     #[Parameter(in: Parameter::BODY, required: false)]

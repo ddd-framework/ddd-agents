@@ -83,14 +83,14 @@ export interface AgentConnectionDriveRootGroup<TRoot> {
 }
 
 /**
- * The roots of a connection by what they are at the provider: the rules first (all shared drives, the whole account),
+ * The roots of a connection by what they are at the provider: the rules first (all shared drives, the whole account, My Drive),
  * then the shared drives, the folders (a root whose kind nobody stored counts as one), then the single files; a group
  * without roots is left out. Inside a group the roots in use come first, the ended ones (revoked, lost) after them,
  * each in the order given.
  */
 export const agentConnectionDriveRootGroupsOf = <TRoot extends Pick<AgentConnectionDriveRoot, "rootKind" | "status">>(roots: readonly TRoot[]): AgentConnectionDriveRootGroup<TRoot>[] => {
   const groupKindOf = (root: TRoot): AgentConnectionDriveRootGroupKind =>
-    root.rootKind === "ALL_SHARED_DRIVES" || root.rootKind === "WHOLE_ACCOUNT" ? "RULE" : root.rootKind === "SHARED_DRIVE" ? "SHARED_DRIVE" : root.rootKind === "FILE" ? "FILE" : "FOLDER";
+    root.rootKind === "ALL_SHARED_DRIVES" || root.rootKind === "WHOLE_ACCOUNT" || root.rootKind === "MY_DRIVE" ? "RULE" : root.rootKind === "SHARED_DRIVE" ? "SHARED_DRIVE" : root.rootKind === "FILE" ? "FILE" : "FOLDER";
   const groupKinds: readonly AgentConnectionDriveRootGroupKind[] = ["RULE", "SHARED_DRIVE", "FOLDER", "FILE"];
   return groupKinds
     .map((kind) => {
@@ -175,8 +175,8 @@ export const agentConnectionDriveRootActionsOf = (root: AgentConnectionDriveRoot
   const isReleasedByViewer = viewer.accountId !== null && root.grantedByAccountId != null && String(root.grantedByAccountId) === String(viewer.accountId);
   const canRevokeRelease = isReleasedToAgent && agentConnectionDriveRootIdOf(root) !== null && (isReleasedByViewer || viewer.mayManageSystemConnections);
   const hasEnded = isAgentConnectionDriveRootEnded(root);
-  // a rule (all shared drives, the whole account) follows the sharing of its connection: never released to single spaces
-  const isRule = root.rootKind === "ALL_SHARED_DRIVES" || root.rootKind === "WHOLE_ACCOUNT";
+  // a rule (all shared drives, the whole account, My Drive) follows the sharing of its connection: never released to single spaces
+  const isRule = root.rootKind === "ALL_SHARED_DRIVES" || root.rootKind === "WHOLE_ACCOUNT" || root.rootKind === "MY_DRIVE";
   const canChangeSpaces = canManage && !isRule && root.status === "ACTIVE" && agentConnectionDriveRootIdOf(root) !== null;
   const isRestricted = root.restrictedToAgentSpaces === true;
   return {

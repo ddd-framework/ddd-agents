@@ -104,6 +104,16 @@ describe("kinds and ended roots", () => {
     expect(groups.map((group) => [...group.querySelectorAll<HTMLElement>("[data-drive-root]")].map((row) => row.dataset.driveRoot))).toEqual([["31"], ["32", "34", "35"], ["33"]]);
   });
 
+  it("names the whole My Drive with the account it belongs to and says that new folders come by themselves", () => {
+    const driveRoots = () => driveAnswer({ driveRoots: { elements: [{ id: 40, agentConnectionId: 1, itemId: null, itemName: "My Drive", rootKind: "MY_DRIVE", releaseWay: "PERSON_ROOT", status: "ACTIVE" }] } });
+    renderDrawer({ data: { driveRoots } });
+    const row = document.querySelector<HTMLElement>('[data-drive-root="40"]');
+    expect(row).not.toBeNull();
+    expect(within(row as HTMLElement).getByText("My Drive · person@example.com")).toBeTruthy();
+    expect(within(row as HTMLElement).getByText("All of My Drive, new folders automatically")).toBeTruthy();
+    expect([...document.querySelectorAll<HTMLElement>("[data-drive-root-group]")].map((group) => group.dataset.driveRootGroup)).toEqual(["RULE"]);
+  });
+
   it("shows no heading of a group without roots", () => {
     const driveRoots = () => driveAnswer({ driveRoots: { elements: [{ id: 32, agentConnectionId: 1, itemId: "folder-b", itemName: "Projects", rootKind: "FOLDER", releaseWay: "PERSON_ROOT", status: "ACTIVE" }] } });
     const { drawer } = renderDrawer({ data: { driveRoots } });

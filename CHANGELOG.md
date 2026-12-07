@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- **Added: the whole My Drive as one drive root.** A Google connection's own drive can now be ONE root, the rule kind
+  `MY_DRIVE` (`AgentConnectionDriveRoot::KIND_MY_DRIVE`, `POST …/driveRoots` with `rootKind: MY_DRIVE`; before, a whole
+  drive was refused as a root and only "all shared drives" or "the whole account" covered it). It resolves to the
+  drive's top folder (`AgentConnectionDriveRootRulesService::RULE_MY_DRIVE`) and is listed and searched like a folder
+  root; folders created in My Drive later are reached without adding them. A search whose only root is My Drive asks
+  the provider for the account's own corpus only (`MyDriveSearchingDriveAgentConnectionAdapter::searchDriveItemsInMyDrive()`,
+  Google `corpora=user` without shared drives); the walk to the root still drops what others merely shared. The root
+  is named "My Drive" (translated) with the account on the screens.
+  **Only for me by default:** like "the whole account", My Drive is personal. While it is a root the whole connection is
+  shared with no space, and it is refused as a root while the connection is shared; the refusal (400) names the root
+  and the space. A host may allow it for chosen spaces with the protected hook
+  `AgentConnectionsService::mayShareWholeMyDriveRoot($agentConnection, $agentSpaceId, $accountId)` (default false, in
+  its same-path subclass); the share's levels still come from `buildShareCeilingsOfCapabilities()` and the owner's
+  levels. Single folders of My Drive released to a space keep working. The drive answer carries
+  `myDriveRootShareableAgentSpaceIds`; the dialog "What may the agent see?" offers "My Drive" (`./admin`:
+  `isAgentConnectionMyDriveShareable()`, `myDriveRootShareableAgentSpaceIdsOf()`,
+  `AGENT_CONNECTION_DRIVE_RULE_WITH_ACCOUNT_LABEL`), the drawer shows the root as "My Drive · <address>".
+  Stored in the existing columns (`rootKind`, a `FOLDER_RULE` boundary line): no schema change; existing roots and rows
+  read as before. Not breaking for a host; a screen of its own that switches over `rootKind` meets the new value
+  `MY_DRIVE`, a drive adapter of its own may implement the new optional interface.
+
 ## 0.23.2
 
 - **Added: the level of a share is a host hook.** A share of the whole connection to a space (`setVisibility()`

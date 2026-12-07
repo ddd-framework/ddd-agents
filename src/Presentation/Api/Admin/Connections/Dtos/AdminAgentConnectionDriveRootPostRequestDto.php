@@ -18,8 +18,14 @@ class AdminAgentConnectionDriveRootPostRequestDto extends RequestDto
     /** @var string A rule: the account's own drive and every shared drive, only while the connection is its owner's alone (no `itemId`) */
     public const string ROOT_KIND_WHOLE_ACCOUNT = 'WHOLE_ACCOUNT';
 
+    /**
+     * @var string A rule: the account's whole own drive (My Drive), new folders in it included; only while the
+     * connection is its owner's alone, unless the application allows it for a share (no `itemId`)
+     */
+    public const string ROOT_KIND_MY_DRIVE = 'MY_DRIVE';
+
     /** @var string[] The kinds that are rules, not items */
-    public const array RULE_ROOT_KINDS = [self::ROOT_KIND_ALL_SHARED_DRIVES, self::ROOT_KIND_WHOLE_ACCOUNT];
+    public const array RULE_ROOT_KINDS = [self::ROOT_KIND_ALL_SHARED_DRIVES, self::ROOT_KIND_WHOLE_ACCOUNT, self::ROOT_KIND_MY_DRIVE];
 
     #[Parameter(in: Parameter::PATH, required: true)]
     public int $connectionId;
@@ -34,7 +40,8 @@ class AdminAgentConnectionDriveRootPostRequestDto extends RequestDto
 
     /**
      * @var string|null FOLDER (default: the item `itemId`), or a rule without an item: ALL_SHARED_DRIVES,
-     * WHOLE_ACCOUNT (only when the connection is visible to its owner alone). A rule is refused unless the drive
+     * WHOLE_ACCOUNT (only when the connection is visible to its owner alone), MY_DRIVE (only when the connection is
+     * visible to its owner alone, unless the application allows it for its shares). A rule is refused unless the drive
      * answers name it in `supportedRootKinds`.
      */
     #[Parameter(in: Parameter::BODY, required: false)]

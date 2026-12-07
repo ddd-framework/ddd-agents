@@ -193,6 +193,40 @@ describe("What may the agent see? after a connect", () => {
     await waitFor(() => expect(screen.queryByTestId("agent-connection-drive-scope-dialog")).toBeNull());
   });
 
+  it("offers My Drive only while the connection is visible to its owner alone by default, with a warning, and then keeps it so", async () => {
+    const { calls } = renderAfterConnect({
+      data: {
+        driveRoots: () => rootsAnswer({ supportedRootKinds: ["ALL_SHARED_DRIVES", "WHOLE_ACCOUNT", "MY_DRIVE"] }),
+      },
+    });
+    expect(radioOf("MY_DRIVE").disabled).toBe(true);
+    expect(choiceOf("MY_DRIVE").dataset.blocker).toBe("onlyMe");
+    fireEvent.click(dialog().getByRole("radio", { name: "Just for me" }));
+    await waitFor(() => expect(radioOf("MY_DRIVE").disabled).toBe(false));
+    fireEvent.click(radioOf("MY_DRIVE"));
+    expect(dialog().getByText("Ada may then open every file of My Drive")).toBeTruthy();
+    expect(dialog().getByRole("radio", { name: "For the shared space" }).getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(dialog().getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.add).toHaveBeenCalledWith({ connectionId: 5, rootKind: "MY_DRIVE", releaseWay: "PERSON_ROOT" }));
+    expect(calls.settings).toHaveBeenCalledWith({ connectionId: 5, visibility: "OWNER_ONLY", targetAgentSpaceId: null, sharedCapabilities: null });
+  });
+
+  it("offers My Drive to a shared connection where the application allows the share", async () => {
+    const { calls } = renderAfterConnect({
+      data: {
+        driveRoots: () => rootsAnswer({ supportedRootKinds: ["MY_DRIVE"], myDriveRootShareableAgentSpaceIds: [6] }),
+      },
+    });
+    await waitFor(() => expect(radioOf("MY_DRIVE").disabled).toBe(false));
+    expect(choiceOf("MY_DRIVE").dataset.blocker).toBeUndefined();
+    fireEvent.click(radioOf("MY_DRIVE"));
+    expect(dialog().getByText("Private documents too, also for everyone the connection is shared with.")).toBeTruthy();
+    expect(dialog().getByRole("radio", { name: "For the shared space" }).getAttribute("aria-disabled")).not.toBe("true");
+    fireEvent.click(dialog().getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.add).toHaveBeenCalledWith({ connectionId: 5, rootKind: "MY_DRIVE", releaseWay: "PERSON_ROOT" }));
+    expect(calls.settings).not.toHaveBeenCalled();
+  });
+
   it("offers everything only while the connection is visible to its owner alone, with a warning, and then keeps it so", async () => {
     const { calls } = renderAfterConnect({
       data: {
