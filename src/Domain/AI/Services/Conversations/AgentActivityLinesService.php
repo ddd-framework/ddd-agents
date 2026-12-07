@@ -184,7 +184,9 @@ class AgentActivityLinesService extends Service
             $narratorLockToken = null;
             if ((int)$cache->get($callsKey) >= self::MAX_NARRATOR_CALLS_PER_CONVERSATION_AND_HOUR
                 || (int)$cache->get($linesKey) >= self::MAX_LINES_PER_CONVERSATION
-                || ($narratorLockToken = $cache->acquireLock($lockKey, self::NARRATOR_LOCK_TTL_SECONDS)) === null
+                || (($narratorLockToken = $cache->acquireLock($lockKey, self::NARRATOR_LOCK_TTL_SECONDS)) === null
+                    // a cache that refuses every lock (APCu switched off for the CLI) narrates without the lock
+                    && $this->canCacheHoldLocks($cache, $lockKey))
             ) {
                 $this->lastNarrationFoundTheLockHeld = $narratorLockToken === null
                     && (int)$cache->get($callsKey) < self::MAX_NARRATOR_CALLS_PER_CONVERSATION_AND_HOUR
@@ -221,9 +223,11 @@ class AgentActivityLinesService extends Service
         } catch (Throwable) {
             // The lines stay null; the states are still shown and the next request narrates again.
         } finally {
-            try {
-                $cache->releaseLock($lockKey, $narratorLockToken);
-            } catch (Throwable) {
+            if ($narratorLockToken !== null) {
+                try {
+                    $cache->releaseLock($lockKey, $narratorLockToken);
+                } catch (Throwable) {
+                }
             }
         }
         $this->writeTurnFeed($cache, $conversation, $turnIndex, $elements);
@@ -537,6 +541,25 @@ class AgentActivityLinesService extends Service
     }
 
     /** The shared (Redis) cache; null when none is configured, in which case every request narrates afresh. */
+    /**
+     * Whether the cache takes a lock at all: a probe lock under a fresh key beside `$lockKey`, released right away. False
+     * when it refuses the probe or throws (APCu loaded but switched off for the CLI refuses every lock).
+     */
+    protected function canCacheHoldLocks(Cache $cache, string $lockKey): bool
+    {
+        $probeKey = $lockKey . ':probe:' . bin2hex(random_bytes(8));
+        try {
+            $probeToken = $cache->acquireLock($probeKey, 1);
+            if ($probeToken === null) {
+                return false;
+            }
+            $cache->releaseLock($probeKey, $probeToken);
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     protected function cache(): ?Cache
     {
         try {

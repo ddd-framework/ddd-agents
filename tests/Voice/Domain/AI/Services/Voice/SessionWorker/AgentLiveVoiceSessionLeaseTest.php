@@ -39,6 +39,24 @@ class AgentLiveVoiceSessionLeaseTest extends AgentLiveVoiceSessionWorkerTestCase
         static::assertSame([], $worker->agentVoiceCallsService->persistedCallEnds, 'the call is the holder\'s, it is not ended');
         static::assertSame([], $this->leaseAndCounterCache->lockReleaseRequests, 'the holder\'s lease is never released');
         static::assertSame(0, $this->scriptedEventLoop->runCount);
+        static::assertCount(1, $this->leaseAndCounterCache->probeLockKeys, 'one probe: the cache takes locks, so the lease is held');
+    }
+
+    public function testACacheThatRefusesEveryLockAttachesWithoutALeaseAtOnce(): void
+    {
+        $worker = $this->buildWorker();
+        // APCu loaded but switched off for the CLI: every lock is refused, a fresh probe as well
+        $this->leaseAndCounterCache->refusesEveryLock = true;
+
+        $this->attachExpectingTheConnectToFail($worker);
+
+        static::assertCount(1, $this->leaseAndCounterCache->lockAcquireRequests, 'one try, no wait');
+        static::assertCount(1, $this->leaseAndCounterCache->probeLockKeys);
+        static::assertStringStartsWith(static::LEASE_KEY . '.probe.', $this->leaseAndCounterCache->probeLockKeys[0]);
+        static::assertSame([], RecordedSessionWorkerSleeps::$sleptSeconds);
+        static::assertSame(['LIVE ' . static::PROVIDER_SESSION_ID . ' attach lease unavailable (the cache takes no locks) — attaching without it'], $worker->findVoiceLogLinesContaining('attach lease'));
+        static::assertCount(3, $worker->voiceProviderAdapter->sidebandWebSocketUrlRequests, 'the call is attached');
+        static::assertSame([], $this->leaseAndCounterCache->lockReleaseRequests, 'no lease, nothing to give back');
     }
 
     public function testAStaleLeaseIsTakenOverOnceItExpired(): void

@@ -10,11 +10,12 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 1. [Files](#files)
 2. [Rules the code keeps](#rules-the-code-keeps)
 3. [Drives of a connection](#drives-of-a-connection)
-4. [Host hooks](#host-hooks)
-5. [Share ceilings](#share-ceilings-0232)
-6. [Committed values instead of env](#committed-values-instead-of-env-0211)
-7. [Firewall](#firewall)
-8. [Tests](#tests)
+4. [Locks and counters of the connections](#locks-and-counters-of-the-connections-0241)
+5. [Host hooks](#host-hooks)
+6. [Share ceilings](#share-ceilings-0232)
+7. [Committed values instead of env](#committed-values-instead-of-env-0211)
+8. [Firewall](#firewall)
+9. [Tests](#tests)
 
 ## Files
 
@@ -164,6 +165,38 @@ connection packages add the writes (`Agent.Connections.Files`: `createFile`, `re
 resolvers, the listeners (`AgentConnectionDriveItemWrittenListener`, `AgentConnectionDriveRootsChangedListener`),
 the batch copy (`STEP_COPY_BATCH`, `CopyingDriveAgentConnectionAdapter`), listed vs usable connections and the sheet
 range key: [Agent.Files and connected drives](agent-files-and-connected-drives.md).
+
+## Locks and counters of the connections (0.24.1)
+
+Two things of the connections need a cache that every web and worker process shares and that takes locks and counters:
+the token refresh lock of the Google adapter (`agentConnectionTokenRefresh_<id>`: parallel calls wait for one refresh
+and read its stored token) and the generation counter of the read cache (`AgentConnectionReadCacheService`:
+`invalidateConnection()` bumps it with `increment()`, `remember()` reads it with `getCounter()` — one key space, and
+the cached results live in the same cache). `AgentConnectionLockCacheService::getLockAndCounterCache()` picks the group:
+
+1. `AI.agentConnections.lockCacheGroup` when set (`AgentConnectionsConfiguration::getLockCacheGroup()`);
+2. else `redis` (Redis or Valkey) when Core has settings for that group (`Cache::getCacheConfig()` is not empty);
+3. else Core's default group.
+
+A cache may still refuse every lock and counter: APCu loaded but switched off for the CLI (`apc.enable_cli=0`, PHP's
+default and the usual production image) answers every `acquireLock()` with null and every `increment()` with an
+exception. The probes `canCacheHoldLocks()` (a lock under a fresh key, released at once) and `canCacheCount()` (a
+fresh counter stepped, read back, deleted) tell that apart from a lock another process holds; only a yes is
+remembered per cache instance. Then:
+
+| Cache | Token refresh | Read cache |
+|---|---|---|
+| takes locks and counters | under the lock; a held lock is waited for (250 ms steps, up to 20 s, then "Another call is refreshing the Google token …") | served by generation; an invalidation reaches the next read in every process |
+| refuses them | without the lock, at once (two parallel refreshes are harmless: the refresh token stays valid, the last stored token wins) | bypassed: every read asks the provider; `invalidateConnection()` never throws |
+
+Before 0.24.1 a worker without APCu failed every due refresh after 20 s, and the generation was read with `get()`
+from another key space than `increment()` wrote, so it stayed 0 and an invalidation never took effect (a changed
+level, boundary or release could be answered from a cached read for up to 120 s). Override points:
+`GoogleAgentConnectionAdapter::getRefreshLockCache()`, `canCacheHoldLocks()`, `waitForRefreshLock()`;
+`AgentConnectionReadCacheService::getCounterCache()`, `getResultCache()`.
+
+The same probe guards the other locks of the package that waited on a refused lock: the attach lease of the voice
+session worker attaches without the lease, and the narrator lock of the activity lines narrates without it.
 
 ## Host hooks
 
