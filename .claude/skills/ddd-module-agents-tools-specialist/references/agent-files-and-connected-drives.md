@@ -50,11 +50,16 @@ route (ddd-agent-sandbox). An import on demand (the sandbox fetching the file it
 `external/<id>`) has no `FileReference` the `files` picture store resolves. `viewImages` then reads it through the
 store's `AgentDriveFileContentReader`, the reader of `readDocument`, under the same checks (for ddd-clouddrive: the
 connection usable, the root released, FILES at READ or higher; the scan): `AgentFilePicturesService::readDriveFilePictureContent()`
-refuses a type that names no picture before a byte is read, reads within `maxViewedImageSourceBytes`, measures type,
+refuses a type that names no picture, and a listed size over `maxViewedImageSourceBytes`, before a byte is read
+(0.30.1; one text before and after the read: `AgentFilePicturesService::PICTURE_SOURCE_TOO_LARGE`,
+`AgentFilePicturesService::buildPictureSourceTooLargeText()`), reads within
+`maxViewedImageSourceBytes` and checks the bytes against it again, measures type,
 size, sha256 and pixel size from the bytes, refuses more than `maxViewedImageSourcePixels` before the decode and asks
 the flow rule with the target MODEL (audience PERSONAL by default: a protected hook `findAudienceOfDriveFile()`; Core's
 rule lets it through, not durable). `AgentFilePicturesService::renderDriveFilePictureForModel()` renders it like every
-picture of the store (pinned decoder, HEIC as JPEG, no metadata) and writes nothing to the tiers. Its picture id is
+picture of the store (pinned decoder, HEIC as JPEG, no metadata) and writes nothing to the tiers of the tool picture
+store. The store's reader may keep a copy of its own: ddd-clouddrive's reader (`readForAgent()`) keeps the downloaded
+bytes in the connected drive's blob store, as for `readDocument`. Its picture id is
 `external/<id>:<edge>:<fp>` in the store `files`; a later model call shows it again only inside a tool call (read
 again through the store with every check), otherwise it leaves the context and is looked at again with `viewImages`.
 An edit file of a photo app is refused as such (`AgentFilePicturesService::buildNoPictureText()`).

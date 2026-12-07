@@ -33,7 +33,8 @@ use DDD\Tests\Agents\Support\IntegrationTestCase;
  * viewImages with files of a drive store that is no file source (a connected drive's `external/<id>`): the picture is
  * read through the store's content reader (the reader of readDocument) within the byte cap, measured from its bytes,
  * asked to the flow rule with the target MODEL and rendered; a refusal of the store or the rule, an edit file of a
- * photo app and a picture over the pixel cap are not shown. The picture stays out of the tiers and is read again
+ * photo app and a picture over the pixel cap are not shown; a picture over the byte cap is refused from the size the
+ * listing names before the reader downloads it, and again on the bytes. The picture stays out of the tiers and is read again
  * through the store only inside a tool call.
  */
 class AgentConnectedDrivePicturesTest extends IntegrationTestCase
@@ -167,6 +168,43 @@ class AgentConnectedDrivePicturesTest extends IntegrationTestCase
         self::assertSame('image/jpeg', $fileContent->fileFacts->contentType, 'measured from the bytes');
         self::assertSame(800, $fileContent->fileFacts->width);
         self::assertTrue($fileContent->fileFacts->isContentUntrusted);
+    }
+
+    public function testAPictureOverTheByteCapIsRefusedFromTheListedSizeBeforeTheReaderIsCalled(): void
+    {
+        $agentFilePicturesService = new AgentFilePicturesService();
+        $maxBytes = $agentFilePicturesService->getSettings()->maxViewedImageSourceBytes;
+        $agentDrivePath = $this->agentDriveStoresService->resolveDrivePath($this->agentDriveStoresService->findMountsOfCall(AgentToolCallProvenance::forEvalHarness(null)), 'team-event/IMG_0001.jpg');
+        $agentDriveFile = $this->connectedDriveStore->findDriveFiles(AgentToolCallProvenance::forEvalHarness(null), [$agentDrivePath])->first();
+        $agentDriveFile->sizeBytes = $maxBytes + 1;
+
+        try {
+            $agentFilePicturesService->readDriveFilePictureContent(AgentToolCallProvenance::forEvalHarness(null), $agentDrivePath, $agentDriveFile);
+            self::fail('a picture over the byte cap is refused');
+        } catch (BadRequestException $badRequestException) {
+            self::assertSame(AgentFilePicturesService::buildPictureSourceTooLargeText('external/77', $maxBytes + 1, $maxBytes), $badRequestException->getMessage());
+        }
+        self::assertSame([], $this->connectedDriveStore->readPaths, 'the store\'s reader never downloads it');
+    }
+
+    public function testAReaderThatHandsOverMoreThanTheCapIsRefusedAfterTheReadWithTheSameText(): void
+    {
+        $agentFilePicturesService = new AgentFilePicturesService();
+        $maxBytes = $agentFilePicturesService->getSettings()->maxViewedImageSourceBytes;
+        $this->connectedDriveStore->ignoresMaxBytes = true;
+        $this->connectedDriveStore->bytesByPath['team-event/IMG_0001.jpg'] .= str_repeat("\0", $maxBytes);
+        $agentDrivePath = $this->agentDriveStoresService->resolveDrivePath($this->agentDriveStoresService->findMountsOfCall(AgentToolCallProvenance::forEvalHarness(null)), 'team-event/IMG_0001.jpg');
+        $agentDriveFile = $this->connectedDriveStore->findDriveFiles(AgentToolCallProvenance::forEvalHarness(null), [$agentDrivePath])->first();
+        $agentDriveFile->sizeBytes = null;
+
+        try {
+            $agentFilePicturesService->readDriveFilePictureContent(AgentToolCallProvenance::forEvalHarness(null), $agentDrivePath, $agentDriveFile);
+            self::fail('bytes over the cap are refused after the read');
+        } catch (BadRequestException $badRequestException) {
+            $readSizeBytes = strlen($this->connectedDriveStore->bytesByPath['team-event/IMG_0001.jpg']);
+            self::assertSame(AgentFilePicturesService::buildPictureSourceTooLargeText('external/77', $readSizeBytes, $maxBytes), $badRequestException->getMessage());
+        }
+        self::assertSame(['team-event/IMG_0001.jpg'], $this->connectedDriveStore->readPaths);
     }
 
     public function testListFilesSaysHowManyPicturesAFolderOfEditFilesHolds(): void

@@ -1,105 +1,58 @@
-# Knowledge check 0.30.0
+# Knowledge check 0.30.1
 
-Version: 0.30.0
-Since: v0.29.0
+Version: 0.30.1
+Since: v0.30.0
 
-A minor release (new public members): the gaps a host test of "slides with team-event photos from my Google Drive"
-found in the file tools. `viewImages` shows pictures of a connected drive, the route of such pictures into a deck or
-the sandbox (`copyFiles` into the own drive) is named, a call whose arguments name none of the tool's is refused at
-dispatch, an unrelated restricted connected drive gets no owner button, and edit files of photo apps are named as such.
+A patch release: three fixes of the connection and file tools. The space check runs before a boundary of the
+release in the chat and connection tools, a mail attachment of any message id gets its file reference (and one that
+cannot says why), and a picture of a connected drive over the byte cap is refused before the download.
 
 ## Changelog entries
 
-- **`viewImages` shows pictures of a connected drive** — tools skill (SKILL.md, file area paragraph),
-  references/agent-files-and-connected-drives.md ("Pictures of a connected drive"), references/file-sources-in-the-drive-tools.md
-  (the other way beside the tiers, the worked flow), references/traps.md (file tools).
-- **The route into slides or the sandbox** — agent skills Agent.Files and Agent.Connections.Files;
-  references/agent-files-and-connected-drives.md; the sandbox side is ddd-agent-sandbox (its own Unreleased entry).
-- **The unknown-argument refusal** — references/schema-and-dtos.md ("How the arguments reach a request DTO"); the
-  tools SKILL.md names it.
-- **No button for an unrelated connected drive** — references/agent-files-and-connected-drives.md (findFiles,
-  connected drives the gate refuses); agent skill Agent.Files (a skipped drive).
-- **Edit files of photo apps** — references/agent-files-and-connected-drives.md ("Pictures and edit files"); agent
-  skill Agent.Files.
+- **The space check comes first in the chat and connection tools** — tools references/agent-connections.md (the
+  bullet "A capability OFF here": tools that check a boundary before their read run the gates first).
+- **Mail attachments of message ids with `-` get a file reference** — tools references/file-sources-in-the-drive-tools.md
+  ("Mail attachments": the escaped message id, the strict forms, the reason of an attachment without reference),
+  references/agent-connections.md ("Mail attachments as files"), tools SKILL.md (file area paragraph).
+- **A picture of a connected drive over the byte cap is refused before the download** — tools
+  references/agent-files-and-connected-drives.md ("Pictures of a connected drive": the check before and after the
+  read, the copy the store's reader keeps), references/file-sources-in-the-drive-tools.md (the other way beside the
+  tiers), tools SKILL.md (file area paragraph). The 0.30.0 claim "never kept" is corrected in the class description
+  of `AgentFilePicturesService`, the two references and the SKILL.md.
 
 ## New symbols
 
-- `AgentFilePicturesService::readDriveFilePictureContent()`, `AgentFilePicturesService::renderDriveFilePictureForModel()`,
-  `AgentFilePicturesService::buildNoPictureText()` (protected: `resolveDriveFilePicture()`,
-  `buildMeasuredFactsOfDriveFile()`, `findAudienceOfDriveFile()`).
-- `AgentPictureFileKinds` (`SIDECAR_FILE_EXTENSIONS`, `PICTURE_FILE_EXTENSIONS`, `isSidecarFileName()`,
-  `isPictureFile()`, `buildPictureCountLine()`).
-- `AgentFilesMCPPackage::buildConnectedPicturesHint()`, `AgentFilesMCPPackage::buildCopyIntoOwnDriveExample()`.
-- `MCPToolExecutorService::findArgumentNamesOfToolMethod()`, `MCPToolExecutorService::CLIENT_META_ARGUMENT_PREFIX`
-  (protected: `refuseCallWithOnlyUnknownArguments()`).
-- `AgentConnectionOperation::$withholdsOwnerButtons`, `AgentDriveSkippedConnectionDrive::$isLeftOutBesideSearchedDrives`.
+| Symbol | Knowledge |
+|---|---|
+| `AgentConnectionOperationsService::requireConnectionUsableHere()` | CHANGELOG.md; references/agent-connections.md |
+| `AgentConnectionsBaseMCPPackage::requireConnectionGatesBeforeBoundary()` (protected), `AgentConnectionsBaseMCPPackage::findToolOperationDeclaration()` (protected) | CHANGELOG.md; references/agent-connections.md (the first) |
+| `AgentConnectionMailAttachmentReference::encodeMessageId()`, `decodeMessageIdSegment()`, `findReasonWithoutReference()`, `MESSAGE_ID_SEGMENT_PATTERN`, `LITERAL_MESSAGE_ID_CHARACTERS`, `MESSAGE_ID_ESCAPE`, `MAX_MESSAGE_ID_LENGTH`, `MAX_ID_LENGTH` | CHANGELOG.md; references/file-sources-in-the-drive-tools.md |
+| `AgentConnectionMailAttachment::$fileReferenceUnavailableReason`, `FILE_REFERENCE_UNAVAILABLE_FORM`, `FILE_REFERENCE_UNAVAILABLE_TOO_LONG` | CHANGELOG.md; references/file-sources-in-the-drive-tools.md |
+| `AgentConnectionsMailMCPPackage::ATTACHMENTS_WITHOUT_REFERENCE_NOTE` | CHANGELOG.md; references/file-sources-in-the-drive-tools.md |
+| `AgentFilePicturesService::PICTURE_SOURCE_TOO_LARGE`, `AgentFilePicturesService::buildPictureSourceTooLargeText()` | CHANGELOG.md; references/agent-files-and-connected-drives.md |
+
+No class, config key, route, console command, server message or web export is new; `web/` is unchanged. The tool
+result of the mail tools carries one more nullable field per attachment (`fileReferenceUnavailableReason`).
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Done by a session that did not build the change, against `git diff v0.29.0..HEAD` (21 files), as an adversarial
-review. Nothing blocks.
-
-- CHANGELOG `## Unreleased` against the net diff: the five entries match the code; the new symbols are named in the
-  tools skill and its references. No web change: `web/` and `web/public-api.json` are untouched.
-- Pictures of a connected drive, security:
-  - Reach: `external/<id>` resolves only against the mounts of the running call (`findMountsOfCall()`, ddd-clouddrive's
-    `findMountOfReference()`), and the reader checks the space's reach for the acting account on every read
-    (`requireReachOfSpace()`), proves the item inside the released roots (`refreshItem()`, `requireItemInsideRoots()`)
-    and goes through the FILES gate of the connection (`runProviderRead()`). A guessed id of another account's or
-    space's drive finds no mount and answers "not found"; nothing is read.
-  - Order: the store's listing is read first (metadata only), a type that names no picture is refused before the
-    reader is called; the reader's checks run before any provider download.
-  - Bytes: the reader is called with `maxViewedImageSourceBytes` and refuses larger content (see Open points for when
-    the cap bites on a connected drive).
-  - Pixels: the size is read from the header (`RasterImageDecoder::probe()`, `pingImageBlob`) and checked against
-    `maxViewedImageSourcePixels` before any decode, and checked again by Core's `renderImagePreviewOfContent()`; the
-    decode is `RasterImageDecoder` (magic-byte allow-list, pinned coder), no raw Imagick in the change. A forged PNG
-    header of 54 MP is refused in a test.
-  - A file that claims to be a picture: the type is measured from the bytes; bytes outside the raster allow-list (SVG,
-    PDF, PostScript, HTML) are no image for the facts or are refused by the render as `UnsupportedImageFormatException`
-    turned into a 400; a corrupt raster becomes a 400 as well, so one bad file never fails the whole `viewImages` call.
-  - HEIC is rendered as JPEG and the metadata is removed (Core's preview path, as for every picture of the store).
-  - Flow rule: `decideFileFlow()` with `FileFlowTarget::forModel()`, audience PERSONAL by default (hook
-    `findAudienceOfDriveFile()`), facts marked untrusted.
-  - Caching: the rendered picture is never written to the picture tiers or the spool; its id (`external/<id>:<edge>:<fp>`)
-    is re-resolved only inside a running tool call, with that call's rights, every check again and the fingerprint
-    compared. Nothing crosses conversations or accounts in this package.
-  - `UntrustedSinkScanTest` passes; the allow-list is unchanged.
-- Unknown-argument refusal, blast radius:
-  - Only PHP `#[MCPTool]` methods pass this gate (inline, background job, HTTP-MCP mount); the package has no outbound
-    passthrough to an external MCP server, so no raw-passthrough tool exists to break.
-  - Known names: builtin parameters by name, public properties of request DTOs and framework objects (inherited ones
-    included), the application's name of the space argument; a parameter hidden by an overlay is still a known name.
-    No tool DTO of the package renames a property for input (`OverwritePropertyName` / `Aliases` appear only in the
-    schema entities).
-  - A tool whose arguments are all optional and that gets only a wrapped object is now refused instead of running on
-    its defaults: intended. A known argument beside unknown ones, no arguments, a tool without arguments and `_…`
-    names still run. The 91 fixture files (eval, contract, command, executor) hold no wrapped-argument call; the
-    full suite is green.
-- Unrelated drive buttons: the withheld button is limited to the case where another connected drive's FILES level is
-  not OFF in the same call; the drive is still named with its reason. The gap is documented (see Open points).
-- Photo edit files: counting only, no read path changes; `viewImages` names an edit file as such.
-- Public surface: no host, persona or application name, no local path in code, texts, tests or docs of the diff.
+Pending: to be done by a session that did not build the change, against `git diff v0.30.0..HEAD`, before the tag.
 
 ## Runs
 
-- `vendor/bin/phpunit`: 9757 tests OK (364 skipped), 59146 assertions; `tests/Untrusted/UntrustedSinkScanTest.php` OK.
-- `ddd-knowledge-check release --since v0.29.0`: coverage 10 new symbols, 10 named, 0 left out, 0 not named;
-  consistency 6016 symbols and 243 links, 0 findings; only the version check fails until the release bumps
-  `composer.json` to 0.30.0.
+- `vendor/bin/phpunit`: 9765 tests OK (364 skipped), 59187 assertions.
+- `ddd-knowledge-check check --dir .`: coverage since v0.30.0 15 new symbols, 15 named, 0 left out, 0 not named;
+  consistency 6033 symbols and 243 links, 0 findings.
 
 ## Open points
 
-- The byte cap on a connected drive bites after the provider download, not before it: ddd-clouddrive's
-  `readForAgent()` materializes the rendition (download bounded by `EXTERNAL_MAXIMUM_FILE_BYTES`, 100 MB, then the
-  intake scan, the rendition kept in the drive's own blob store) and only then compares its size with
-  `maxViewedImageSourceBytes` (20 MB). The same holds for `readDocument` and is not new; the store's listing already
-  carries `sizeBytes`, so a check of it in `readDriveFilePictureContent()` before the reader is called would spare
-  the download of an oversized picture. Not a hole (bounded, under every check), a cost.
-- The rendition the reader keeps is a durable copy inside ddd-clouddrive's store (as for `readDocument`); "never kept"
-  in the changelog speaks of this package's picture tiers only.
-- A restricted drive the owner actually means gets no button while another connected drive is searchable, and the
-  model cannot get it by calling `findFiles` on its own (the other drive still counts). The note tells the model to
-  name the drive when the asked files lie there; the owner then opens the connection settings by hand. Accepted as
-  documented; a later way to ask for the button explicitly would close it.
-- A positional or non-object argument list (`["a"]`) is now refused like a wrapped one; before it ran on the defaults.
+- The space check runs before a boundary only where the acting account has no access to the connection here (the
+  case in which the boundary refused with "not released"). With access, the boundary still runs before the level
+  gate of the read; a boundary refusal there is the right answer (the space may use the connection, not that
+  channel or calendar).
+- The part id of a mail attachment is not escaped like the message id: Gmail part ids and IMAP section numbers are
+  digits and dots. A part id of another form (Gmail's file-name fallback for a part without id, a fixture's own
+  attachment id) still gets no reference; it now says so (`fileReferenceUnavailableReason`) instead of vanishing.
+- ddd-clouddrive's reader keeps its own post-read size check with its own text ("… the agent reads documents up to
+  … MB"); the package's two checks share `PICTURE_SOURCE_TOO_LARGE`. When the listing names no size, the download
+  still happens before the cap bites (bounded by the reader's own limit).

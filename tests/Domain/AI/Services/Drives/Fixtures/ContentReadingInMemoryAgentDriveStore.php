@@ -27,6 +27,9 @@ class ContentReadingInMemoryAgentDriveStore extends InMemoryAgentDriveStore impl
     /** @var int[] The byte limits the reads were given, in order */
     public array $readMaxBytes = [];
 
+    /** @var bool A reader that hands over more bytes than it was given as limit (the caller's own check must refuse) */
+    public bool $ignoresMaxBytes = false;
+
     public function readDriveFileContent(AgentToolCallProvenance $callProvenance, AgentDrivePath $agentDrivePath, int $maxBytes): AgentDriveFileContent
     {
         $workspacePath = $agentDrivePath->getWorkspacePath();
@@ -41,7 +44,7 @@ class ContentReadingInMemoryAgentDriveStore extends InMemoryAgentDriveStore impl
         if (!isset($this->bytesByPath[$workspacePath])) {
             throw new NotFoundException($workspacePath . ' does not exist.');
         }
-        if (strlen($this->bytesByPath[$workspacePath]) > $maxBytes) {
+        if (!$this->ignoresMaxBytes && strlen($this->bytesByPath[$workspacePath]) > $maxBytes) {
             throw new BadRequestException($workspacePath . ' is larger than the agent may read.');
         }
         $agentDriveFileContent = AgentDriveFileContent::fromBytes($this->bytesByPath[$workspacePath], basename($workspacePath));

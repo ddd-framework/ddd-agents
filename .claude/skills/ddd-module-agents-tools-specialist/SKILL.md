@@ -178,14 +178,16 @@ before it reads a byte. `viewImages` shows up to four pictures (references or dr
 `AgentFilePicturesService` asks the flow rule (target MODEL), renders through `FileSourcesService::renderImagePreview()`
 and keeps the picture in the tool picture store under the store `files` (id `<source>/<id>:<edge>:<fingerprint>`;
 durable only when the rule allows a durable copy). The package's own source `mail` makes every attachment of a
-connected mailbox such a file (`mail/<connectionId>-<messageId>-<part>`, printed by the mail tools as `fileReference`;
+connected mailbox such a file (`mail/<connectionId>-<messageId>-<part>`, any message id escaped as `_XX`, printed by
+the mail tools as `fileReference`, else `fileReferenceUnavailableReason`;
 read through the connection gate, the running call from `AgentToolCallScopeService`;
 [file sources](references/file-sources-in-the-drive-tools.md)). `agent.files` is available as soon as a drive store OR a file source
 is installed. Config `config/app/AI/fileSources.php` (`AI.fileSources`): `findTools` (source name => the tool that
 finds its files, named when the model tries to list a source), `viewImages` (`maxPerCall` ≤ 4, `maxSourceBytes`,
 `maxSourcePixels`). A host tool that showed pictures of its own store through an own `ToolCallImageStore` drops it and
 names the reference instead. A picture of a connected drive (`external/<id>`, no file source) is read through the
-store's content reader below, measured, capped, asked to the flow rule and never kept in the tiers; a deck or the
+store's content reader below (its listed size checked against the byte cap first), measured, capped, asked to the
+flow rule and kept out of the picture tiers (the store's reader may keep its own copy); a deck or the
 sandbox gets it by `copyFiles` into the own drive. A call whose arguments name none of the tool's (a wrapped
 `{"parameters": …}`) is refused at dispatch with the arguments the tool takes ([schema and DTOs](references/schema-and-dtos.md)).
 Details (the find/view split, `findTools`, picture ids and tiers):

@@ -46,15 +46,21 @@ use Throwable;
  * A file of a drive store that is no file source (a connected drive's `external/<id>`, read through an
  * {@see AgentDriveReferenceResolver}) is read through the store's {@see AgentDriveFileContentReader}, the reader of
  * `readDocument`, under the call's rights (for a connected drive: the connection's reach and its FILES level, READ or
- * higher), within `maxViewedImageSourceBytes`; its facts are measured from the bytes, the pixel cap is checked before
+ * higher), within `maxViewedImageSourceBytes` (checked against the size the listing names before the reader is
+ * called, and against the bytes after it); its facts are measured from the bytes, the pixel cap is checked before
  * the decode, the flow rule is asked with the target MODEL ({@see readDriveFilePictureContent()}). Such a picture is
- * never kept in the tiers: a later model call shows it again only inside a tool call, read again through the store
- * ({@see resolvePicture()}); otherwise it leaves the context and is looked at again with `viewImages`.
+ * not kept in this service's tiers: a later model call shows it again only inside a tool call, read again through
+ * the store ({@see resolvePicture()}); otherwise it leaves the context and is looked at again with `viewImages`. The
+ * store's reader may keep a copy of its own: a connected drive of `mgamadeus/ddd-clouddrive` keeps the downloaded
+ * bytes in its blob store (`readForAgent()`), like for `readDocument`.
  */
 class AgentFilePicturesService extends Service
 {
     /** @var string The store name of the pictures this service serves */
     public const string STORE_NAME = 'files';
+
+    /** @var string The refusal of a picture over `maxViewedImageSourceBytes` (`%1$s` the file, `%2$s` its size, `%3$s` the cap) */
+    public const string PICTURE_SOURCE_TOO_LARGE = '%1$s has %2$s; pictures are looked at up to %3$s.';
 
     /** @var int The length of the fingerprint of the source bytes in a picture id */
     public const int FINGERPRINT_LENGTH = 12;
@@ -147,9 +153,10 @@ class AgentFilePicturesService extends Service
 
     /**
      * The bytes and measured facts of a picture of a drive store that is no file source (a connected drive's
-     * `external/<id>`): a file whose store names another type than a picture is refused before a byte is read; the
-     * bytes come from the store's content reader (the one `readDocument` uses: rights, reach, level, scan) within
-     * `maxViewedImageSourceBytes`; type, size, sha256 and pixel size are measured from the bytes; a picture over
+     * `external/<id>`): a file whose store names another type than a picture, or a size over
+     * `maxViewedImageSourceBytes`, is refused before a byte is read; the bytes come from the store's content reader
+     * (the one `readDocument` uses: rights, reach, level, scan) within `maxViewedImageSourceBytes`, checked again on
+     * the bytes ({@see buildPictureSourceTooLargeText()}, one text for both checks); type, size, sha256 and pixel size are measured from the bytes; a picture over
      * `maxViewedImageSourcePixels` is refused before it is decoded; the flow rule decides with the target MODEL.
      *
      * @throws NotFoundException When the file is no file for the caller, or a folder
@@ -165,13 +172,20 @@ class AgentFilePicturesService extends Service
         if ($agentDriveFile->contentType !== null && $agentDriveFile->contentType !== '' && !str_starts_with(strtolower($agentDriveFile->contentType), 'image/')) {
             throw new BadRequestException(static::buildNoPictureText($referenceText, $agentDriveFile->contentType, $agentDriveFile->name));
         }
+        $settings = $this->getSettings();
+        // the size the listing names, before the store's reader downloads a byte; the same check again on the bytes
+        if ($agentDriveFile->sizeBytes !== null && $agentDriveFile->sizeBytes > $settings->maxViewedImageSourceBytes) {
+            throw new BadRequestException(static::buildPictureSourceTooLargeText($referenceText, $agentDriveFile->sizeBytes, $settings->maxViewedImageSourceBytes));
+        }
         $agentDriveStore = $this->getAgentDriveStoresService()->requireDriveStoreOfPath($agentDrivePath);
         if (!$agentDriveStore instanceof AgentDriveFileContentReader) {
             throw new ForbiddenException(sprintf('The drive of %s hands no file contents to the agent: its pictures cannot be looked at here.', $referenceText));
         }
-        $settings = $this->getSettings();
         $agentDriveFileContent = $agentDriveStore->readDriveFileContent($callProvenance, $agentDrivePath, $settings->maxViewedImageSourceBytes);
         $bytes = $agentDriveFileContent->getBytes();
+        if (strlen($bytes) > $settings->maxViewedImageSourceBytes) {
+            throw new BadRequestException(static::buildPictureSourceTooLargeText($referenceText, strlen($bytes), $settings->maxViewedImageSourceBytes));
+        }
         $fileFacts = $this->buildMeasuredFactsOfDriveFile($referenceText, $agentDrivePath, $agentDriveFile, $bytes);
         if (!$fileFacts->isImage()) {
             throw new BadRequestException(static::buildNoPictureText($referenceText, $fileFacts->contentType, $agentDriveFile->name));
@@ -182,8 +196,18 @@ class AgentFilePicturesService extends Service
     }
 
     /**
+     * The refusal of a picture over `maxViewedImageSourceBytes` ({@see PICTURE_SOURCE_TOO_LARGE}): the same text before
+     * the read (the size the listing names) and after it (the bytes the store's reader handed over)
+     */
+    public static function buildPictureSourceTooLargeText(string $referenceText, int $sizeBytes, int $maxBytes): string
+    {
+        return sprintf(static::PICTURE_SOURCE_TOO_LARGE, $referenceText, AgentDriveFile::formatSize($sizeBytes), AgentDriveFile::formatSize($maxBytes));
+    }
+
+    /**
      * The picture for the model of bytes {@see readDriveFilePictureContent()} read: rendered like every picture of the
-     * store (pinned decoder, first frame, upright, without metadata, a HEIC picture as JPEG), never kept in the tiers.
+     * store (pinned decoder, first frame, upright, without metadata, a HEIC picture as JPEG), not kept in this service's
+     * tiers (the store's reader may keep its own copy, see the class description).
      *
      * @throws BadRequestException When the bytes are no raster picture the model can be shown
      */

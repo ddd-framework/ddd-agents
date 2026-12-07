@@ -53,8 +53,24 @@ take the reference with no code of their own.
 - **Reference:** `mail/<connectionId>-<messageId>-<part>` (`AgentConnectionMailAttachmentReference`), e.g.
   `mail/34-1a2507381b23a44f-1`, `mail/7-4211-2_1` (the IMAP part `2.1`, `.` written as `_`). The provider's own
   attachment id (Gmail's runs past 128 characters) is never in it: the adapter looks the part up again in the mail.
-  Checked before any lookup (`ID_PATTERN`): connection `[1-9][0-9]{0,17}`, message `[A-Za-z0-9]{1,64}`, part
-  of one to four digits, up to eight levels joined by `_`; an attachment whose ids have another form gets no reference.
+  The message id round-trips whatever the provider uses (0.30.1): the characters of
+  `AgentConnectionMailAttachmentReference::LITERAL_MESSAGE_ID_CHARACTERS` (letters, digits) as they are, every other
+  byte as `AgentConnectionMailAttachmentReference::MESSAGE_ID_ESCAPE` (`_`) and two upper-case hex digits
+  (`AgentConnectionMailAttachmentReference::encodeMessageId()`; the FAKE fixture id `fixture-mail-1` →
+  `mail/34-fixture_2Dmail_2D1-1`). Gmail's ids (hexadecimal) and IMAP UIDs (decimal) need no escape, so their
+  references keep the form of earlier versions and stored or shown ones still resolve. Checked before any lookup
+  (`AgentConnectionMailAttachmentReference::ID_PATTERN`, then
+  `AgentConnectionMailAttachmentReference::decodeMessageIdSegment()` on
+  `AgentConnectionMailAttachmentReference::MESSAGE_ID_SEGMENT_PATTERN`): connection `[1-9][0-9]{0,17}`, a message id
+  of 1 to `AgentConnectionMailAttachmentReference::MAX_MESSAGE_ID_LENGTH` (64) bytes in its single written form (an
+  escaped letter or digit, or lower-case hex, is no reference), part of one to four digits, up to eight levels joined
+  by `_`, the whole id at most `AgentConnectionMailAttachmentReference::MAX_ID_LENGTH` (128) characters. An attachment
+  that gets no reference (a part id of another form, ids too long) is never left out silently: it carries
+  `AgentConnectionMailAttachment::$fileReferenceUnavailableReason`
+  (`AgentConnectionMailAttachment::FILE_REFERENCE_UNAVAILABLE_FORM`,
+  `AgentConnectionMailAttachment::FILE_REFERENCE_UNAVAILABLE_TOO_LONG`;
+  `AgentConnectionMailAttachmentReference::findReasonWithoutReference()`) and the platform note counts it
+  (`AgentConnectionsMailMCPPackage::ATTACHMENTS_WITHOUT_REFERENCE_NOTE`).
 - **Gate:** every read is a mail read of `AgentConnectionOperationsService::runRead()` (operation READ, audited under
   the calling tool): the connection must be one the call's account reaches (else not found), usable, fit the
   conversation's audience and allow MAIL at READ or higher (those refusals name their reason, 400); the mail must carry
@@ -179,7 +195,9 @@ reaches the object store; after the TTL it is rendered again from the source, un
 account. The tiers and the store are configured in `AI.toolCallImageStore` (context skill).
 
 A drive path whose file is no file source (a connected drive's `external/<id>`) takes the other way (0.30.0): the
-store's content reader, measured facts, the pixel cap before the decode, the flow rule, no tiers
+byte cap against the listed size before the reader is called (0.30.1), the store's content reader, the byte cap again
+on the bytes, measured facts, the pixel cap before the decode, the flow rule, none of this service's tiers (the
+store's reader may keep a copy of its own: ddd-clouddrive keeps the downloaded bytes in its blob store)
 (`AgentFilePicturesService::readDriveFilePictureContent()`, `AgentFilePicturesService::renderDriveFilePictureForModel()`;
 references/agent-files-and-connected-drives.md).
 

@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: the space check comes first in the chat and connection tools.** `readChatThread` and `postChatMessage`
+  checked the channel of the release before the space: in a conversation others read, the owner's connection "only
+  for me" answered "The channel … is not released" instead of the audience refusal with the `ContinueInPersonalSpace`
+  button. The calendar tools (calendar boundary), the contacts tools (contacts scope) and the drive and document tools
+  (drive reach) had the same order. Where the acting account has no access to the connection here, these checks now
+  run the connection gates first, with the operation the tool declares: usable, audience, level
+  (`AgentConnectionsBaseMCPPackage::requireConnectionGatesBeforeBoundary()`, `findToolOperationDeclaration()`,
+  `AgentConnectionOperationsService::requireConnectionUsableHere()`); the boundary refuses only when they pass.
+- **Fixed: mail attachments of message ids with `-` (and any other character) get a file reference.** The reference
+  `mail/<connectionId>-<messageId>-<part>` took only letters and digits in the message id, so an attachment of the
+  FAKE fixture mail `fixture-mail-1` silently had no `fileReference`. The message id is now written with letters and
+  digits as they are and every other byte as `_` and two upper-case hex digits (`mail/34-fixture_2Dmail_2D1-1`;
+  `AgentConnectionMailAttachmentReference::encodeMessageId()`, `decodeMessageIdSegment()`,
+  `MESSAGE_ID_SEGMENT_PATTERN`, `MAX_MESSAGE_ID_LENGTH`, `MAX_ID_LENGTH`). Gmail's ids (hexadecimal) and IMAP UIDs
+  (decimal) need no escape: every reference stored or shown before keeps its form and still resolves. An attachment
+  that still gets no reference (a part id of another form, ids too long) says why in
+  `AgentConnectionMailAttachment::$fileReferenceUnavailableReason` (`FILE_REFERENCE_UNAVAILABLE_FORM`,
+  `FILE_REFERENCE_UNAVAILABLE_TOO_LONG`, `AgentConnectionMailAttachmentReference::findReasonWithoutReference()`), and
+  the platform note counts such attachments (`AgentConnectionsMailMCPPackage::ATTACHMENTS_WITHOUT_REFERENCE_NOTE`).
+- **Fixed: a picture of a connected drive over the byte cap is refused before the download.**
+  `AgentFilePicturesService::readDriveFilePictureContent()` checks the size the listing names against
+  `maxViewedImageSourceBytes` before it calls the store's content reader, and the bytes again after the read, with one
+  text (`PICTURE_SOURCE_TOO_LARGE`, `buildPictureSourceTooLargeText()`). Corrected with it: 0.30.0 said such a
+  picture is "never kept"; it is kept out of the tiers of the tool picture store, but the store's reader may keep a
+  copy of its own (ddd-clouddrive keeps the downloaded bytes in the connected drive's blob store through
+  `readForAgent()`, as for `readDocument`).
+
 ## 0.30.0
 
 - **Fixed: `viewImages` shows pictures of a connected drive.** A file of a drive store that is no file source (a
