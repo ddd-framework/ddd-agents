@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.26.3
 
 - **Fixed: a host's "not for" tail reaches the connection contacts.** The catalog lists only the root
   `Agent.Connections.Overview`; `Agent.Connections.Contacts` is its sub-skill and shows in the root's block once the
