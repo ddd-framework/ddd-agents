@@ -12,12 +12,14 @@
   rewrites it to that form.
 - **Fixed: one person in two connections is opened, not put to the owner as a choice.** Hits of `findContacts` that
   share an e-mail (`sameEmailAs`) read as a hint while the skill said "several candidates: ask which one", so the
-  agent asked which of the two entries was meant. They are now one person: a search over every connection lists the
-  space's main or default connection first, the result's note carries
-  `AgentConnectionsContactsMCPPackage::SAME_PERSON_NOTE` (use the first, name another only where its fields differ,
-  never ask), `CONTACTS_LIST_SHOWN` and the `ContactsList` widget's `WHEN_TO_USE` ask only between different people,
-  and the Contacts skill says so ("One person in several connections"). Nothing is merged unless the owner asks for
-  that merge. Host step: a host with its own copy of `Agent/Connections/Contacts.md` takes over the "Never guess a
+  agent asked which of the two entries was meant. Hits that share an address AND whose display names agree after
+  folding (case, accents, whitespace; a missing name never agrees) now carry `AgentConnectionContact::$samePersonAs`
+  and are one person: a search over every connection lists the space's main or default connection first, the
+  result's note carries `AgentConnectionsContactsMCPPackage::SAME_PERSON_NOTE` (use the first, name another only
+  where its fields differ, never ask). Hits that share only the address (two people on `info@…`) keep the 0.26.2
+  behaviour: `sameEmailAs` as a hint, separate people, and the note carries `SHARED_EMAIL_NOTE` (ask which one).
+  `CONTACTS_LIST_SHOWN` and the `ContactsList` widget's `WHEN_TO_USE` say the same, and so does the Contacts skill
+  ("One person in several connections"). Nothing is merged unless the owner asks for that merge. Host step: a host with its own copy of `Agent/Connections/Contacts.md` takes over the "Never guess a
   recipient" and "One person in several connections" passages.
 - **Fixed: the fake address book counts the members of a label.** `listContactGroups` of the FAKE adapter reported a
   label ("Customers") with 0 members although fixture contacts carried it: the count was read only from the fixture's
@@ -26,8 +28,9 @@
 - **Fixed: every fake mail has a date.** A fixture mail without `sentAt` reached the agent without a date (a real
   mail always has one, from its Date header), and the date filters kept it. The fake mailbox now dates such a mail
   (and one whose `sentAt` it cannot read) before the run's clock cut to the full hour, one hour apart in fixture order,
-  the last one newest (`findFixtureMailsWithSentAt()`, `DERIVED_SENT_AT_STEP_SECONDS`); search and thread read give
-  the same date, and a mail the fake adapter sends is dated at the clock. Host step: an evaluation case whose expected
+  the last one newest (`findFixtureMailsWithSentAt()`, `DERIVED_SENT_AT_STEP_SECONDS`), counted back from the
+  fixture's own mail count (`FakeAgentConnectionAdapter::findFixtureMailCount()`), so a mail the fake adapter sends
+  moves none of them; search and thread read give the same date, and a sent mail is dated at the clock. Host step: an evaluation case whose expected
   hits of `newer_than:` / `after:` relied on undated mails being kept is checked once.
 - **Fixed: `findFiles` names a connected drive it leaves out, with the reason and the owner's button.** In a
   conversation others read, a connected drive set "Only for me" (or with FILES at OFF in the space) was left out of a
@@ -41,7 +44,10 @@
   drives (`AgentDriveStoresService::servesConnectedDrives()`); a search with `in` naming one place names none.
   `findFiles` stays `MCPToolParallelSafe`: a parallel call (a fork-join child,
   `AgentToolCallProvenance::$isInParallelToolCallChild`) writes no conversation row, so it shows no button; the drive
-  is named with its reason and "ask again on its own to get the button", and a call on its own shows the button. The
+  is named with its reason and "ask again on its own to get the button" where a call on its own would show it (the
+  writer's checks run without writing: `AgentConnectionOperationsService::wouldWriteWidgetOncePerOwnerMessage()`,
+  `AIConversationMessagesService::findToolRowDeliveryWithoutRow()`; not when the button is already shown for this
+  owner message, nor in a chat thread, a delegation child, on the phone line or in an evaluation harness call). The
   Files skill tells the agent to say why in one line, and to call `findFiles` again as the only call of a response
   when the owner needs the button. Host step: a host with its own copy of `Agent/Files.md` takes over the passage "A
   connected drive not searched here".
@@ -51,8 +57,10 @@
   `false`, so the refusal texts promise no button there. This covers every parallel-safe read that reaches a
   connection gate (`listFiles`, `readDocument`, `readDocuments` on a connected drive besides `findFiles`). Host step: a
   host tool that calls `appendWidgetOncePerOwnerMessage()` from a `MCPToolParallelSafe` method handles the `false`
-  (says no widget was shown); a host that runs `app:agent:execute-tool-call` in-process (a test through
-  `CommandTester`) resets `AgentToolCallExecutionService::$executesInForkedChildProcess` afterwards.
+  (says no widget was shown). `app:agent:execute-tool-call` restores
+  `AgentToolCallExecutionService::$executesInForkedChildProcess` and the evaluation blocks of `MCPToolExecutorService`
+  when it returns, so a process that runs it in-process (a worker handling a `RunCommandMessage`, a test through
+  `CommandTester`) keeps inline calls afterwards.
 
 ## 0.26.2
 

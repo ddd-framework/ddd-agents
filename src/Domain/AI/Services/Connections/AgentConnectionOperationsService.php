@@ -457,7 +457,8 @@ class AgentConnectionOperationsService
      * stored after that message counts as written (read from the rows, so it holds across processes and worker
      * messages). A turn that came in through a chat connection gets no widget: a chat shows no buttons. A parallel call
      * ({@see AgentToolCallProvenance::$isInParallelToolCallChild}) writes no conversation row: no widget, and the
-     * operation notes it ({@see AgentConnectionOperation::$isOwnerButtonWithheldInParallelCall}).
+     * operation notes it ({@see AgentConnectionOperation::$isOwnerButtonWithheldInParallelCall}) only when the same call
+     * on its own would write it ({@see wouldWriteWidgetOncePerOwnerMessage()}).
      *
      * @param array<string, int|string> $matchingFields fields that tell two widgets of the type apart
      */
@@ -465,8 +466,8 @@ class AgentConnectionOperationsService
     {
         $callProvenance = $agentConnectionOperation->callProvenance;
         if ($callProvenance !== null && $callProvenance->isInParallelToolCallChild) {
-            // the same call on its own shows the button
-            $agentConnectionOperation->isOwnerButtonWithheldInParallelCall = !static::isChatConnectionCall($callProvenance);
+            // the hint "ask again on its own" only where the same call on its own shows the button
+            $agentConnectionOperation->isOwnerButtonWithheldInParallelCall = $this->wouldWriteWidgetOncePerOwnerMessage($callProvenance, $conversationWidget, $matchingFields);
             return false;
         }
         return $this->writeOwnerWidgetOnce($agentConnectionOperation, $conversationWidget, $matchingFields);
@@ -496,6 +497,44 @@ class AgentConnectionOperationsService
         if ($callProvenance === null || $conversationId === null || $callProvenance->isInParallelToolCallChild || static::isChatConnectionCall($callProvenance)) {
             return false;
         }
+        if ($this->isWidgetShownAfterOwnerMessage($callProvenance, $conversationId, $conversationWidget, $matchingFields)) {
+            return true;
+        }
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        return $aIConversationMessagesService->appendWidget($callProvenance, $conversationWidget)->isWritten();
+    }
+
+    /**
+     * The checks of {@see appendWidgetOncePerOwnerMessage()} without writing and without its parallel-call stop: true
+     * when the same call on its own would write the widget now (a conversation outside a chat thread, a row the writer
+     * would deliver — {@see AIConversationMessagesService::findToolRowDeliveryWithoutRow()} — and no such widget shown
+     * after the owner's message yet). Asked by a parallel call to decide its "ask again on its own" hint.
+     *
+     * @param array<string, int|string|array<int|string>> $matchingFields fields that tell two widgets of the type apart
+     */
+    public function wouldWriteWidgetOncePerOwnerMessage(?AgentToolCallProvenance $callProvenance, ConversationWidget $conversationWidget, array $matchingFields = []): bool
+    {
+        $conversationId = $callProvenance?->conversationId ?? $callProvenance?->rootConversationId;
+        if ($callProvenance === null || $conversationId === null || static::isChatConnectionCall($callProvenance)) {
+            return false;
+        }
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        if ($aIConversationMessagesService->findToolRowDeliveryWithoutRow($callProvenance) !== null) {
+            return false;
+        }
+        return !$this->isWidgetShownAfterOwnerMessage($callProvenance, $conversationId, $conversationWidget, $matchingFields);
+    }
+
+    /**
+     * Whether a widget of the same type and `$matchingFields` is stored after the owner's message of the call (read from
+     * the rows, so it holds across processes and worker messages).
+     *
+     * @param array<string, int|string|array<int|string>> $matchingFields fields that tell two widgets of the type apart
+     */
+    protected function isWidgetShownAfterOwnerMessage(AgentToolCallProvenance $callProvenance, int $conversationId, ConversationWidget $conversationWidget, array $matchingFields): bool
+    {
         /** @var AIConversationMessagesService $aIConversationMessagesService */
         $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
         DDDService::instance()->deactivateEntityRightsRestrictions();
@@ -513,7 +552,7 @@ class AgentConnectionOperationsService
                 }
             }
         }
-        return $aIConversationMessagesService->appendWidget($callProvenance, $conversationWidget)->isWritten();
+        return false;
     }
 
 

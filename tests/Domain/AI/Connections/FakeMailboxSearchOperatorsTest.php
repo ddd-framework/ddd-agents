@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Connections;
 
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
 use DDD\Domain\AI\Entities\RecordedRuns\RecordedRunIdSource;
 use DDD\Domain\AI\Entities\RecordedRuns\RecordedRunNowSource;
 use DDD\Domain\AI\Libs\RecordedRuns\RecordedRunClockAndIdSources;
@@ -169,5 +170,39 @@ class FakeMailboxSearchOperatorsTest extends UnitTestCase
         self::assertSame($clockHour - 3600, $sentAtsByMessageId['new'], 'an unreadable date counts as none; the last mail is the newest');
         self::assertSame($sentAtsByMessageId['new'], $threadSentAt, 'the thread read gives the same date');
         self::assertSame(['new', 'old'], $newerThanOneDay, 'the date filters see the derived dates');
+    }
+
+    public function testAMailTheFakeAdapterSendsMovesNoDerivedDate(): void
+    {
+        FakeAgentConnectionAdapter::seed(['mails' => [
+            ['messageId' => 'old', 'subject' => 'Oldest', 'bodyText' => 'First.'],
+            ['messageId' => 'new', 'subject' => 'Newest', 'bodyText' => 'Last.'],
+        ]]);
+        $sourcesInstalledBefore = RecordedRunClockAndIdSources::installPinnedSources(RecordedRunNowSource::pinnedAt(new DateTime('2026-12-07T09:41:00+00:00')), RecordedRunIdSource::seeded('fake-mail-sent'));
+        try {
+            $sentAtsBeforeSend = $this->findSentAtsByMessageId();
+            $mailDraft = AgentConnectionMailDraft::newInstance();
+            $mailDraft->to = ['anna@example.org'];
+            $mailDraft->subject = 'Reply';
+            $mailDraft->bodyText = 'Sent by the agent.';
+            (new FakeAgentConnectionAdapter())->sendMail($mailDraft);
+            $sentAtsAfterSend = $this->findSentAtsByMessageId();
+        } finally {
+            RecordedRunClockAndIdSources::restoreInstalledSources($sourcesInstalledBefore);
+        }
+
+        self::assertCount(3, $sentAtsAfterSend, 'the sent mail is in the mailbox');
+        self::assertSame($sentAtsBeforeSend['old'], $sentAtsAfterSend['old'], 'counted back from the fixture\'s own mails');
+        self::assertSame($sentAtsBeforeSend['new'], $sentAtsAfterSend['new']);
+    }
+
+    /** @return array<string, int|null> */
+    protected function findSentAtsByMessageId(): array
+    {
+        $sentAtsByMessageId = [];
+        foreach ((new FakeAgentConnectionAdapter())->searchMail('', 10)->getElements() as $mailMessage) {
+            $sentAtsByMessageId[$mailMessage->messageId] = $mailMessage->sentAt?->getTimestamp();
+        }
+        return $sentAtsByMessageId;
     }
 }

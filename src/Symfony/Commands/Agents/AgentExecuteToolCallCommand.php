@@ -102,12 +102,31 @@ class AgentExecuteToolCallCommand extends AgentConsoleCommand
             $output->writeln('<error>messageId and --lease are required.</error>');
             return Command::FAILURE;
         }
+        // the process-wide switches are restored after the call: a host that runs this command inside a long-running
+        // process (a Messenger worker handling a RunCommandMessage, a test) keeps its own values for what follows
+        $blockedToolNamesBefore = MCPToolExecutorService::$blockedToolNames;
+        $everyWriteToolBlockedBefore = MCPToolExecutorService::$everyWriteToolBlocked;
+        $executesInForkedChildProcessBefore = AgentToolCallExecutionService::$executesInForkedChildProcess;
         // the evaluation guards of the worker process travel explicitly: a fresh process has none
         MCPToolExecutorService::$blockedToolNames = array_values(array_filter(array_map('trim', explode(',', (string)$input->getOption('blocked-tools')))));
         MCPToolExecutorService::$everyWriteToolBlocked = (bool)$input->getOption('every-write-blocked');
         // every call of this process is a parallel call: its provenance says so, a tool writes no conversation row
         AgentToolCallExecutionService::$executesInForkedChildProcess = true;
+        try {
+            return $this->executeToolCallAsParallelCall($input, $output, $messageId, $lease, $timeoutSeconds);
+        } finally {
+            MCPToolExecutorService::$blockedToolNames = $blockedToolNamesBefore;
+            MCPToolExecutorService::$everyWriteToolBlocked = $everyWriteToolBlockedBefore;
+            AgentToolCallExecutionService::$executesInForkedChildProcess = $executesInForkedChildProcessBefore;
+        }
+    }
 
+    /**
+     * The call of {@see executeConsoleWork()} once the process-wide switches of a parallel call are set: claims the
+     * lease, runs the tool, writes the outcome; returns the exit code.
+     */
+    protected function executeToolCallAsParallelCall(InputInterface $input, OutputInterface $output, int $messageId, string $lease, int $timeoutSeconds): int
+    {
         $aIConversationMessagesService = $this->getAIConversationMessagesService();
         if (!$this->loadToolCallMessageAndConversation($messageId, (string)$input->getOption('run-token'), $output)) {
             return Command::FAILURE;

@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ContinueInPersonalSpaceConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ExtendConnectionPermissionConversationWidget;
@@ -87,6 +88,24 @@ class AgentConnectionSkippedDrivesTest extends UnitTestCase
         self::assertSame([], $operationsService->appendedWidgets);
         self::assertSame(['Not searched here: the connected drive "Anna (Google)" (FILES is OFF for this connection here); ask again on its own to get the button.'], $skippedConnectionDrives->buildResultLines());
         self::assertStringContainsString('Its owner raises the level in the connection settings.', $skippedConnectionDrives->buildGuidanceLines()[0]);
+    }
+
+    public function testAParallelCallNamesNoHintWhereACallOnItsOwnWouldWriteNoButtonEither(): void
+    {
+        $operationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: AgentConnectionPermission::LEVEL_OFF);
+        $operationsService->shownWidgetTypes = [ExtendConnectionPermissionConversationWidget::WIDGET_TYPE];
+        $callProvenance = $this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID);
+        $callProvenance->isInParallelToolCallChild = true;
+
+        $skippedConnectionDrives = $operationsService->findSkippedConnectionDrivesOfCall($callProvenance);
+
+        self::assertSame(['Not searched here: the connected drive "Anna (Google)" (FILES is OFF for this connection here).'], $skippedConnectionDrives->buildResultLines(), 'the button is already shown for this owner message');
+
+        $harnessOperationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: AgentConnectionPermission::LEVEL_OFF);
+        $harnessCallProvenance = $this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID);
+        $harnessCallProvenance->isInParallelToolCallChild = true;
+        $harnessCallProvenance->isEvalHarnessCall = true;
+        self::assertFalse($harnessOperationsService->findSkippedConnectionDrivesOfCall($harnessCallProvenance)->first()?->isOwnerButtonWithheldInParallelCall, 'an evaluation harness call writes no row on its own either');
     }
 
     public function testAParallelCallOfAMemberNamesNoButtonHint(): void
@@ -198,7 +217,8 @@ class AgentConnectionSkippedDrivesTest extends UnitTestCase
         $sourceUserMessage = AIConversationMessage::newInstance();
         $sourceUserMessage->indexInConversation = 4;
         $sourceUserMessage->message = 'Find the framework contract';
-        $callProvenance = new AgentToolCallProvenance(sourceUserMessage: $sourceUserMessage, conversationId: $conversationId, toolName: 'findFiles');
+        // a transient conversation: the writer's checks pass (no phone line, no delegation child), nothing is read
+        $callProvenance = new AgentToolCallProvenance(sourceUserMessage: $sourceUserMessage, conversationId: $conversationId, toolName: 'findFiles', conversation: AIConversation::newInstance());
         $callProvenance->agentSpaceId = self::AGENT_SPACE_ID;
         $callProvenance->conversationOwnerAccountId = $actingAccountId;
         return $callProvenance;

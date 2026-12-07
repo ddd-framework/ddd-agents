@@ -354,7 +354,7 @@ class ContactsTest extends UnitTestCase
         $contactsPackage->getContact($getRequest, $callProvenance);
         self::assertSame([], $contactsPackage->recordingOperationsService->writtenWidgets);
         self::assertStringNotContainsString('widget', (string)$searchResponse->note, 'nothing is shown, so the note says nothing about a widget');
-        self::assertSame(RecordingContactsMCPPackage::SAME_PERSON_NOTE, $searchResponse->note, 'the two hits sharing an e-mail are one person');
+        self::assertSame(RecordingContactsMCPPackage::SHARED_EMAIL_NOTE, $searchResponse->note, 'two names on one e-mail: different people, a question');
         self::assertCount(3, $searchResponse->contacts?->getElements() ?? [], 'the read itself is unchanged');
     }
 
@@ -403,8 +403,54 @@ class ContactsTest extends UnitTestCase
         }
         self::assertSame(['Office / DIRECTORY', 'Anna (Google) / DIRECTORY'], $sources, 'the default connection first: its hit is the one to use');
         self::assertSame('Dora Directory (Anna (Google) / DIRECTORY)', $searchResponse->contacts?->first()?->sameEmailAs);
+        self::assertSame('Dora Directory (Anna (Google) / DIRECTORY)', $searchResponse->contacts?->first()?->samePersonAs, 'the same e-mail and the same name');
         self::assertStringContainsString(RecordingContactsMCPPackage::SAME_PERSON_NOTE, (string)$searchResponse->note, 'one person: never a question which one');
-        self::assertStringContainsString('hits linked by sameEmailAs are one person', (string)$searchResponse->note);
+        self::assertStringNotContainsString(RecordingContactsMCPPackage::SHARED_EMAIL_NOTE, (string)$searchResponse->note, 'no one to choose between');
+        self::assertStringContainsString('hits linked by samePersonAs are one person', (string)$searchResponse->note);
+    }
+
+    public function testTwoNamesOnOneAddressStayTwoPeopleAndTheOwnerIsAsked(): void
+    {
+        FakeAgentConnectionAdapter::reset();
+        FakeAgentConnectionAdapter::seed(['contacts' => [
+            ['contactId' => 'people/s1', 'name' => 'Anna Schmidt', 'emailAddresses' => ['info@schmidt.example'], 'source' => 'CONTACTS'],
+            ['contactId' => 'people/s2', 'name' => 'Peter Schmidt', 'emailAddresses' => ['Info@Schmidt.example', 'peter@schmidt.example'], 'source' => 'CONTACTS'],
+            ['contactId' => 'people/s3', 'name' => '', 'emailAddresses' => ['info@schmidt.example'], 'source' => 'CONTACTS'],
+        ]]);
+        $contactsPackage = new RecordingContactsMCPPackage();
+        $searchRequest = new AgentConnectionContactsSearchRequestDto();
+        $searchRequest->connection = 'Anna (Google)';
+        $searchRequest->query = 'info';
+
+        $searchResponse = $contactsPackage->findContacts($searchRequest, new AgentToolCallProvenance(conversationId: 50));
+
+        $contacts = $searchResponse->contacts?->getElements() ?? [];
+        self::assertCount(3, $contacts);
+        self::assertSame('Peter Schmidt (CONTACTS),  (CONTACTS)', $contacts[0]->sameEmailAs, 'the shared address stays a hint');
+        foreach ($contacts as $contact) {
+            self::assertNull($contact->samePersonAs, 'other names, or no name: never one person');
+        }
+        self::assertStringContainsString(RecordingContactsMCPPackage::SHARED_EMAIL_NOTE, (string)$searchResponse->note, 'the owner is asked which one');
+        self::assertStringNotContainsString(RecordingContactsMCPPackage::SAME_PERSON_NOTE, (string)$searchResponse->note);
+    }
+
+    public function testOneNameWrittenTwoWaysIsOnePersonWithoutAQuestion(): void
+    {
+        FakeAgentConnectionAdapter::reset();
+        FakeAgentConnectionAdapter::seed(['contacts' => [
+            ['contactId' => 'people/w1', 'name' => 'Jürgen  Weiß', 'emailAddresses' => ['jw@example.org'], 'source' => 'CONTACTS'],
+            ['contactId' => 'people/w2', 'name' => ' jurgen weiss', 'emailAddresses' => ['JW@example.org'], 'source' => 'DIRECTORY'],
+        ]]);
+        $contactsPackage = new RecordingContactsMCPPackage();
+        $searchRequest = new AgentConnectionContactsSearchRequestDto();
+        $searchRequest->connection = 'Anna (Google)';
+        $searchRequest->query = 'jw';
+
+        $searchResponse = $contactsPackage->findContacts($searchRequest, new AgentToolCallProvenance(conversationId: 50));
+
+        self::assertSame(' jurgen weiss (DIRECTORY)', $searchResponse->contacts?->first()?->samePersonAs, 'case, accents and whitespace folded');
+        self::assertStringContainsString(RecordingContactsMCPPackage::SAME_PERSON_NOTE, (string)$searchResponse->note, 'one person: no question');
+        self::assertStringNotContainsString(RecordingContactsMCPPackage::SHARED_EMAIL_NOTE, (string)$searchResponse->note);
     }
 
     public function testDifferentPeopleGetNoSamePersonNote(): void

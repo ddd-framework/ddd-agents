@@ -149,7 +149,11 @@ php -d memory_limit=1024M <project>/<consoleScript> --no-debug <commandName> <me
 
 The package's command does the following, in this order; a host command that replaces it keeps the same contract:
 
-1. Apply `--blocked-tools` and `--every-write-blocked` to the static blocks of `MCPToolExecutorService`.
+1. Apply `--blocked-tools` and `--every-write-blocked` to the static blocks of `MCPToolExecutorService` and set
+   `AgentToolCallExecutionService::$executesInForkedChildProcess` (every call of the process is a parallel call). The
+   three are restored to their previous values when the command returns (`executeToolCallAsParallelCall()` runs inside
+   that bracket), so a process that runs the command in-process — a Messenger worker handling a `RunCommandMessage`, a
+   test through `CommandTester` — keeps its own values for what follows.
 2. Load the tool-call row `<messageId>` and its conversation fresh (exit 1 when either is missing), adopt the parent's
    claim when `--run-token` is given (`AIConversationRunClaimsService::adoptRunTokenOfParentProcess()`), and
    authenticate as the CONVERSATION's account (never the console's default account), so the tool sees the rights the

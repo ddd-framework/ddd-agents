@@ -7,9 +7,11 @@ Patch: five follow-ups of a host's evaluation of the connection skills after 0.2
 pass, Contacts 5/6). New: the value object pair `AgentDriveSkippedConnectionDrive` / `AgentDriveSkippedConnectionDrives`,
 `AgentConnectionOperationsService::findSkippedConnectionDrivesOfCall()` (and its protected
 `findDriveConnectionCandidatesOfCall()`), `AgentDriveStoresService::servesConnectedDrives()`,
-`AgentConnectionsContactsMCPPackage::SAME_PERSON_NOTE` (with the protected `findConnectionsMainFirst()` and
-`hasSameEmailHits()`), the fake adapter's `findFixtureMailsWithSentAt()`, `DERIVED_SENT_AT_STEP_SECONDS` and
-`countContactGroupMembers()`, `AgentToolCallProvenance::$isInParallelToolCallChild`,
+`AgentConnectionsContactsMCPPackage::SAME_PERSON_NOTE` and `SHARED_EMAIL_NOTE` (with the protected
+`findConnectionsMainFirst()`, `buildSameEmailNotes()` and `foldContactName()`), `AgentConnectionContact::$samePersonAs`,
+the fake adapter's `findFixtureMailsWithSentAt()`, `findFixtureMailCount()`, `DERIVED_SENT_AT_STEP_SECONDS` and
+`countContactGroupMembers()`, `AgentConnectionOperationsService::wouldWriteWidgetOncePerOwnerMessage()`,
+`AIConversationMessagesService::findToolRowDeliveryWithoutRow()`, `AgentExecuteToolCallCommand::executeToolCallAsParallelCall()`, `AgentToolCallProvenance::$isInParallelToolCallChild`,
 `AgentToolCallExecutionService::$executesInForkedChildProcess`, `AgentConnectionOperation::$isOwnerButtonWithheldInParallelCall`,
 `AgentDriveSkippedConnectionDrive::BUTTON_WITHHELD_IN_PARALLEL_CALL_HINT` and `buildGuidanceLine()`. `findFiles` stays
 `MCPToolParallelSafe`: a parallel call writes no button and says to ask again on its own. No route, config key, table or column. Changed
@@ -24,7 +26,7 @@ texts: `CONTACTS_LIST_SHOWN`, the `ContactsList` widget's `WHEN_TO_USE`, the ski
   skills")
 - **Fixed: one person in two connections is opened, not put to the owner as a choice.** —
   `ddd-module-agents-tools-specialist` references/agent-connections.md ("Contact widgets": `sameEmailAs`,
-  `SAME_PERSON_NOTE`, `findConnectionsMainFirst()`); the Contacts skill file
+  `samePersonAs`, `SAME_PERSON_NOTE`, `SHARED_EMAIL_NOTE`, `findConnectionsMainFirst()`); the Contacts skill file
 - **Fixed: the fake address book counts the members of a label.** — `ddd-module-agents-tools-specialist`
   references/agent-connections.md ("Adapters by capability": the fake adapter's member count)
 - **Fixed: every fake mail has a date.** — `ddd-module-agents-tools-specialist` references/agent-connections.md
@@ -45,9 +47,14 @@ texts: `CONTACTS_LIST_SHOWN`, the `ContactsList` widget's `WHEN_TO_USE`, the ski
   `AgentConnectionOperation::$isOwnerButtonWithheldInParallelCall`,
   `AgentDriveSkippedConnectionDrive::BUTTON_WITHHELD_IN_PARALLEL_CALL_HINT`, `buildGuidanceLine()` —
   references/agent-files-and-connected-drives.md ("findFiles": a parallel call writes no button)
-- `AgentConnectionsContactsMCPPackage::SAME_PERSON_NOTE` — references/agent-connections.md
-- `FakeMailAgentConnectionAdapterTrait::findFixtureMailsWithSentAt()`, `DERIVED_SENT_AT_STEP_SECONDS` —
-  references/agent-connections.md
+- `AgentConnectionsContactsMCPPackage::SAME_PERSON_NOTE`, `SHARED_EMAIL_NOTE`, `foldContactName()`,
+  `AgentConnectionContact::$samePersonAs` — references/agent-connections.md ("Contact widgets")
+- `FakeMailAgentConnectionAdapterTrait::findFixtureMailsWithSentAt()`, `DERIVED_SENT_AT_STEP_SECONDS`,
+  `FakeAgentConnectionAdapter::findFixtureMailCount()` — references/agent-connections.md
+- `AgentConnectionOperationsService::wouldWriteWidgetOncePerOwnerMessage()`,
+  `AIConversationMessagesService::findToolRowDeliveryWithoutRow()` — references/agent-connections.md ("Outward
+  steps"), references/agent-files-and-connected-drives.md
+- `AgentExecuteToolCallCommand::executeToolCallAsParallelCall()` — references/time-limits-and-parallel-calls.md
 - Test support `SkippedDrivesAgentConnectionOperationsService` (tests only)
 
 ## Knowledge pass (a fresh session, not the one that built the change)
@@ -120,3 +127,29 @@ texts: `CONTACTS_LIST_SHOWN`, the `ContactsList` widget's `WHEN_TO_USE`, the ski
     (src/Domain/AI/Traits/Connections/FakeMailAgentConnectionAdapterTrait.php:99-103), so each mail the fake adapter
     sends moves every undated mail one hour earlier within the same run; without a pinned clock they also move with
     the wall-clock hour. Counting back from the undated fixture mails only would keep them stable.
+
+## Fixed after the knowledge pass (the blocking finding and the small ones)
+
+- BLOCKING, fixed: `sameEmailAs` no longer merges different people. `markSameEmail()` sets `sameEmailAs` (a hint) on
+  hits that share an address and `samePersonAs` only where the display names also agree after folding (case,
+  accents, whitespace; `foldContactName()`; a missing name never agrees). `SAME_PERSON_NOTE` names `samePersonAs`;
+  hits that share only the address get `SHARED_EMAIL_NOTE` (different people, ask which one), as in 0.26.2.
+  `CONTACTS_LIST_SHOWN`, the `ContactsList` widget's `WHEN_TO_USE` and the Contacts skill
+  (`Agent/Connections/Contacts.md`, body only) say the same. Tests: two names (and a nameless entry) on one
+  `info@` address stay separate and get the question; one name written two ways (accents, case, spaces) is one person
+  without a question; the cross-connection case asserts `samePersonAs`.
+- Fixed: the parallel hint is set only where a call on its own would show the button.
+  `AgentConnectionOperationsService::wouldWriteWidgetOncePerOwnerMessage()` runs the writer's checks without writing
+  (no chat thread, `AIConversationMessagesService::findToolRowDeliveryWithoutRow()` — the checks `appendToolRow()`
+  now shares —, not yet shown after the owner message: `isWidgetShownAfterOwnerMessage()`). Tests: already shown, and
+  an evaluation harness call, name no hint.
+- Fixed: the flag no longer leaks. `app:agent:execute-tool-call` restores `$executesInForkedChildProcess` and the two
+  evaluation blocks of `MCPToolExecutorService` when it returns (a long-running process may run it in-process, e.g.
+  a Messenger worker handling a `RunCommandMessage`; the package itself never does); the budget test resets them in
+  `tearDown()` and asserts the restore.
+- Fixed: the derived fake dates count back from the fixture's own mail count (`findFixtureMailCount()`, taken at seed
+  or fixture load), so a sent mail moves none of them. Test: a send between two searches leaves the dates unchanged
+  (fails without the fix).
+- Left as noted (not blocking, unchanged): a refused connected-drive read in a child (`readDocuments`, `listFiles`)
+  gets the gate's text without a button and no "ask again" hint; the dates still move with the wall-clock hour
+  without a pinned clock.

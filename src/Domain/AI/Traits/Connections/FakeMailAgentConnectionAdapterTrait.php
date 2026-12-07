@@ -88,19 +88,23 @@ trait FakeMailAgentConnectionAdapterTrait
     /**
      * The fixture's mails in fixture order, each with a `sentAt`: a mail without a readable one is dated before the
      * fixture clock ({@see RecordedRunClockAndIdSources::readNow()}, cut to the full hour so that the dates hold within
-     * a run), one {@see DERIVED_SENT_AT_STEP_SECONDS} apart in fixture order: the last mail is the newest, an hour
-     * before the clock's hour, as the search lists them (newest first in fixture order).
+     * a run), one {@see DERIVED_SENT_AT_STEP_SECONDS} apart in fixture order, counted back from the fixture's own mail
+     * count ({@see findFixtureMailCount()}, before any mail this adapter sends, so a sent mail moves none of them): the
+     * last fixture mail is the newest, an hour before the clock's hour, as the search lists them (newest first in
+     * fixture order). The mails this adapter sends follow, dated at the clock.
      *
      * @return array<int, array<string, mixed>>
      */
     protected function findFixtureMailsWithSentAt(): array
     {
         $mails = array_values(array_filter(static::world()['mails'] ?? [], 'is_array'));
-        $mailCount = count($mails);
+        $fixtureMailCount = static::findFixtureMailCount();
         $clockHourTimestamp = intdiv(RecordedRunClockAndIdSources::readNow()->getTimestamp(), 3600) * 3600;
         foreach ($mails as $mailIndex => $mail) {
             if (static::parseTime((string)($mail['sentAt'] ?? '')) === null) {
-                $mails[$mailIndex]['sentAt'] = DateTime::fromTimestamp($clockHourTimestamp - ($mailCount - $mailIndex) * static::DERIVED_SENT_AT_STEP_SECONDS)->format(DATE_ATOM);
+                // a mail past the fixture's count (only a sent one, which carries its date) still lands before the clock
+                $hoursBeforeClock = max(1, $fixtureMailCount - $mailIndex);
+                $mails[$mailIndex]['sentAt'] = DateTime::fromTimestamp($clockHourTimestamp - $hoursBeforeClock * static::DERIVED_SENT_AT_STEP_SECONDS)->format(DATE_ATOM);
             }
         }
         return $mails;

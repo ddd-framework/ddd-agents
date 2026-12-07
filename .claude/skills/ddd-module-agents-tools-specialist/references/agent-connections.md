@@ -189,12 +189,16 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 - **Contact widgets.** In an attended run `findContacts` and `listContactGroupMembers` write `ContactsList`, `getContact`
   writes `ContactCard` (once per owner message, `appendWidgetOncePerOwnerMessage()`); the result then carries
   `AgentConnectionsContactsMCPPackage::CONTACTS_LIST_SHOWN` / `CONTACT_CARD_SHOWN`, so the model writes one line and
-  does not list the people again. Hits that share an e-mail carry `sameEmailAs` and are ONE person (in two address
-  books, or twice in one), never a choice: a search over every connection lists the main or default connection's
-  first (`findConnectionsMainFirst()`), and the result's note carries `SAME_PERSON_NOTE` (use the first, name another
-  only where its fields differ, never ask which one); the Contacts skill says the same. Nothing is merged unless the
-  owner asks for that merge (0.26.3). `markSameEmail()` links hits on any shared address (primary or not, case
-  folded) and does not compare names, so two people listed with one shared mailbox (`info@…`) are linked as well.
+  does not list the people again. `markSameEmail()` links the hits of a search: hits that share an address (primary
+  or not, case folded) carry `sameEmailAs` (a hint, the other hits' names), and those whose display names also agree
+  after folding (case, accents, whitespace: `foldContactName()`; a hit without a name never agrees) carry
+  `samePersonAs` as well. Hits linked by `samePersonAs` are ONE person (in two address books, or twice in one), never a
+  choice: a search over every connection lists the main or default connection's first (`findConnectionsMainFirst()`),
+  and the result's note carries `SAME_PERSON_NOTE` (use the first, name another only where its fields differ, never ask
+  which one). Hits that share only the address (two people on `info@…`, a family address) stay different people: the
+  note carries `SHARED_EMAIL_NOTE` (ask which one, never guess a recipient). The Contacts skill says the same; the
+  `ContactsList` widget's rows keep `sameEmailAs` as a grouping hint only. Nothing is merged unless the owner asks for
+  that merge (0.26.3).
   Each contact write hands a `ContactChangeProposal` to the gate
   (`$stepProposalWidget`); a merge's gains and losses come from `AgentConnectionContactMergesService::findMergeGains()`
   and `findMergeLosses()`, a label change names at most 25 people per direction (one read per person, the rest counted).
@@ -264,9 +268,10 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   `GoogleAgentConnectionAdapter::MAXIMUM_BODY_CHARACTERS` like the real adapters (0.26.2). Every fake mail has a
   date, as a real one has from its Date header: a fixture mail without a readable `sentAt` is dated before the
   run's clock cut to the full hour, `DERIVED_SENT_AT_STEP_SECONDS` (an hour) apart in fixture order, the last one
-  newest (`findFixtureMailsWithSentAt()`); a sent mail is dated at the clock. The dates are fixed under a pinned
-  clock (a recorded run, a test); on the wall clock they move with its hour, and each mail the fake adapter sends
-  moves the derived dates one step earlier (they count back from the number of mails). The fake address book counts a label's
+  newest (`findFixtureMailsWithSentAt()`), counted back from the fixture's own mail count
+  (`FakeAgentConnectionAdapter::findFixtureMailCount()`, taken when the world is seeded or read from the fixture,
+  before any mail the fake adapter sends), so a sent mail moves none of them; a sent mail is dated at the clock. The
+  dates are fixed under a pinned clock (a recorded run, a test); on the wall clock they move with its hour. The fake address book counts a label's
   members from the fixture contacts that carry it (`labels`, My Contacts only) as the provider's `memberCount` does;
   a larger `memberCount` of the fixture stays (0.26.3).
 - **Outward steps** carry `AgentConnectionStepArguments` (one typed payload per kind); an approval stores
@@ -277,7 +282,10 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   (`AgentToolCallProvenance::$isInParallelToolCallChild`): a parallel-safe read that reaches a gate there (`findFiles`
   and its skipped connected drives; `listFiles`, `readDocument` or `readDocuments` on a connected drive) gets the
   gate's text without a button, and the operation notes it (`AgentConnectionOperation::$isOwnerButtonWithheldInParallelCall`,
-  set only where the owner would have got the button). Only `findFiles` turns that into "ask again on its own"; a
+  set only where the same call on its own would write the button: `wouldWriteWidgetOncePerOwnerMessage()` runs the
+  writer's checks without writing — no chat thread, a row `AIConversationMessagesService::findToolRowDeliveryWithoutRow()`
+  would deliver (no evaluation harness, delegation child or phone line), not yet shown for this owner message). Only
+  `findFiles` turns that into "ask again on its own"; a
   host tool that calls `appendWidgetOncePerOwnerMessage()` from a parallel-safe method gets `false` there (0.26.3).
 - **Approvals** run at most once: a conditional `UPDATE … WHERE status = OPEN`; expired requests are refused and
   expired by the sweep; an approved step runs the stored arguments after a content-hash check.

@@ -41,6 +41,7 @@ use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionContactMergeRequ
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionContactsSearchRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionContactUpdateRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionResultMcpResponseDto;
+use Normalizer;
 use Throwable;
 
 /**
@@ -60,21 +61,28 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
     public static ?string $description = 'Contacts of connected accounts (own contacts, other contacts, the directory): find people, read one, labels; create, change, label, merge or delete with approval.';
 
     /** @var string Appended to a read whose people the owner sees as a list ({@see ContactsListConversationWidget}) */
-    public const string CONTACTS_LIST_SHOWN = 'The owner sees these people as a list (ContactsList widget): write one short line about them, do not list them again; with several different people ask which one is meant (hits linked by sameEmailAs are one person).';
+    public const string CONTACTS_LIST_SHOWN = 'The owner sees these people as a list (ContactsList widget): write one short line about them, do not list them again; with several different people ask which one is meant (hits linked by samePersonAs are one person; hits that only share an e-mail are different people).';
 
     /**
-     * @var string Appended to a search whose hits share an e-mail ({@see markSameEmail()}): those hits are the same person in
-     *     several address books (or twice in one), never a choice to put to the owner
+     * @var string Appended to a search whose hits share an e-mail AND the name ({@see markSameEmail()}): those hits are
+     *     the same person in several address books (or twice in one), never a choice to put to the owner
      */
-    public const string SAME_PERSON_NOTE = 'Hits linked by sameEmailAs are ONE person found in several address books: never ask which of them is meant. Use the first of them (listed first: the main or default connection) for getContact and as the recipient, and name another one only where its fields differ (another phone, organization or address).';
+    public const string SAME_PERSON_NOTE = 'Hits linked by samePersonAs (the same e-mail address and the same name) are ONE person found in several address books: never ask which of them is meant. Use the first of them (listed first: the main or default connection) for getContact and as the recipient, and name another one only where its fields differ (another phone, organization or address).';
+
+    /**
+     * @var string Appended to a search with hits that share an e-mail under different names, or without a name on one
+     *     side ({@see markSameEmail()}): different people behind one address (`info@…`), a choice for the owner
+     */
+    public const string SHARED_EMAIL_NOTE = 'Hits that share an e-mail but not the name (sameEmailAs without samePersonAs, e.g. two people on one info@ address) are DIFFERENT people: ask the owner which one is meant; never guess a recipient.';
 
     /** @var string Appended to a read whose person the owner sees ({@see ContactCardConversationWidget}) */
     public const string CONTACT_CARD_SHOWN = 'The owner sees this person as a widget (ContactCard): write one short line, do not repeat its fields.';
 
     /**
      * Finds people. Without `connection` every usable contacts connection is searched (the main or default connection
-     * first); each hit's `source` names its connection and source, and hits sharing an e-mail carry `sameEmailAs`: they
-     * are one person in several address books, so use the first of them and never ask which one. Name search is by
+     * first); each hit's `source` names its connection and source. Hits sharing an e-mail carry `sameEmailAs`; those that
+     * also share the name carry `samePersonAs`: one person in several address books, so use the first of them and never
+     * ask which one. Hits that share only the e-mail are different people: ask. Name search is by
      * prefix (name, e-mail, phone, organization); for "everyone @example.org" or "everyone at Example" set
      * `domainOrOrganization`. Several different people: ask the owner which one; never guess a recipient.
      *
@@ -96,9 +104,8 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
             $responseDto = $this->newResponse($agentConnection);
             $responseDto->contacts = $this->readContacts($agentConnection, $callProvenance, $readKind, $requestDto->query, $maximumResults);
             $this->markSameEmail($responseDto->contacts);
-            if ($this->hasSameEmailHits($responseDto->contacts)) {
-                $responseDto->note = static::SAME_PERSON_NOTE;
-            }
+            $sameEmailNotes = $this->buildSameEmailNotes($responseDto->contacts);
+            $responseDto->note = $sameEmailNotes !== [] ? implode(' ', $sameEmailNotes) : null;
             $contactsListWidget->applyConnection($agentConnection);
             $this->addContactsToList($contactsListWidget, $responseDto->contacts, null, $maximumResults);
             $this->showReadWidget($callProvenance, $responseDto, $contactsListWidget, $contactsListWidget->buildMatchingFields(), static::CONTACTS_LIST_SHOWN);
@@ -130,9 +137,7 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
         }
         $this->markSameEmail($responseDto->contacts);
         $noteParts = $failures !== [] ? ['Not searched: ' . implode('; ', $failures)] : [];
-        if ($this->hasSameEmailHits($responseDto->contacts)) {
-            $noteParts[] = static::SAME_PERSON_NOTE;
-        }
+        array_push($noteParts, ...$this->buildSameEmailNotes($responseDto->contacts));
         $responseDto->note = $noteParts !== [] ? implode(' ', $noteParts) : null;
         if ($searchedConnectionCount === 0) {
             return $responseDto;
@@ -621,35 +626,84 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
         return $orderedConnections;
     }
 
-    protected function hasSameEmailHits(AgentConnectionContacts $contacts): bool
+    /**
+     * The notes a search's e-mail links need: {@see SAME_PERSON_NOTE} when hits are one person (`samePersonAs`),
+     * {@see SHARED_EMAIL_NOTE} when hits share an e-mail under different names (`sameEmailAs` naming someone who is not
+     * in `samePersonAs`); none without links
+     *
+     * @return string[]
+     */
+    protected function buildSameEmailNotes(AgentConnectionContacts $contacts): array
     {
+        $hasSamePersonHits = false;
+        $hasSharedEmailHits = false;
         foreach ($contacts->getElements() as $contact) {
-            if ($contact->sameEmailAs !== null) {
-                return true;
+            if ($contact->samePersonAs !== null) {
+                $hasSamePersonHits = true;
+            }
+            if ($contact->sameEmailAs !== null && $contact->sameEmailAs !== $contact->samePersonAs) {
+                $hasSharedEmailHits = true;
             }
         }
-        return false;
+        $notes = [];
+        if ($hasSamePersonHits) {
+            $notes[] = static::SAME_PERSON_NOTE;
+        }
+        if ($hasSharedEmailHits) {
+            $notes[] = static::SHARED_EMAIL_NOTE;
+        }
+        return $notes;
     }
 
-    /** Hits that share an e-mail get `sameEmailAs` (the other hits' names): one person, shown grouped, never merged */
+    /**
+     * Hits that share an e-mail get `sameEmailAs` (the other hits' names, a hint); those whose folded names also agree
+     * ({@see foldContactName()}) get `samePersonAs` as well: one person. A hit without a name is never one person with
+     * another. The records are never merged.
+     */
     protected function markSameEmail(AgentConnectionContacts $contacts): void
     {
-        $namesByEmail = [];
+        $hitsByEmail = [];
         foreach ($contacts->getElements() as $contact) {
             foreach ($contact->emailAddresses as $emailAddress) {
-                $namesByEmail[mb_strtolower($emailAddress)][] = $contact->name . ' (' . $contact->source . ')';
+                $hitsByEmail[mb_strtolower(trim($emailAddress))][] = $contact;
             }
         }
         foreach ($contacts->getElements() as $contact) {
-            $others = [];
+            $ownLabel = $contact->name . ' (' . $contact->source . ')';
+            $ownFoldedName = $this->foldContactName($contact->name);
+            $sharingLabels = [];
+            $samePersonLabels = [];
             foreach ($contact->emailAddresses as $emailAddress) {
-                foreach ($namesByEmail[mb_strtolower($emailAddress)] ?? [] as $otherName) {
-                    if ($otherName !== $contact->name . ' (' . $contact->source . ')') {
-                        $others[$otherName] = true;
+                foreach ($hitsByEmail[mb_strtolower(trim($emailAddress))] ?? [] as $otherContact) {
+                    $otherLabel = $otherContact->name . ' (' . $otherContact->source . ')';
+                    if ($otherContact === $contact || $otherLabel === $ownLabel) {
+                        continue;
+                    }
+                    $sharingLabels[$otherLabel] = true;
+                    if ($ownFoldedName !== '' && $ownFoldedName === $this->foldContactName($otherContact->name)) {
+                        $samePersonLabels[$otherLabel] = true;
                     }
                 }
             }
-            $contact->sameEmailAs = $others !== [] ? implode(', ', array_keys($others)) : null;
+            $contact->sameEmailAs = $sharingLabels !== [] ? implode(', ', array_keys($sharingLabels)) : null;
+            $contact->samePersonAs = $samePersonLabels !== [] ? implode(', ', array_keys($samePersonLabels)) : null;
         }
+    }
+
+    /** A display name compared without case, accents and repeated or outer whitespace; '' for none */
+    protected function foldContactName(?string $name): string
+    {
+        $foldedName = mb_strtolower(trim((string)$name));
+        if ($foldedName === '') {
+            return '';
+        }
+        if (class_exists(Normalizer::class)) {
+            $decomposedName = Normalizer::normalize($foldedName, Normalizer::FORM_D);
+            if (is_string($decomposedName)) {
+                $foldedName = (string)preg_replace('/\p{Mn}+/u', '', $decomposedName);
+            }
+        }
+        $foldedName = str_replace('ß', 'ss', $foldedName);
+        return (string)preg_replace('/\s+/u', ' ', $foldedName);
     }
 }

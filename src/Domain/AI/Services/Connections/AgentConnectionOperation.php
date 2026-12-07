@@ -58,7 +58,9 @@ class AgentConnectionOperation
     /**
      * @var bool Set by the gate when it would have shown the owner a button (to the settings, or to continue in the
      *     personal space) but the call runs as a parallel call, which writes no conversation row
-     *     ({@see AgentToolCallProvenance::$isInParallelToolCallChild}): the same call on its own shows it
+     *     ({@see AgentToolCallProvenance::$isInParallelToolCallChild}); set only when the same call on its own would show
+     *     it (the writer's checks run without writing: no chat thread, phone line, delegation child or evaluation
+     *     harness, not yet shown for this owner message)
      */
     public bool $isOwnerButtonWithheldInParallelCall = false;
 

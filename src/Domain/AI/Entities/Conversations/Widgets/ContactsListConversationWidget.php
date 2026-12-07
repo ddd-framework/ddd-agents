@@ -13,7 +13,8 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionContact;
  * model, never read again by a client route. A search over every usable connection names no connection in the head;
  * each row names its own ({@see addContact()}). A row carries what the read already returned for the owner's inline
  * expand (`details`, the card body without labels) and, when another listed row shares one of its e-mails, those
- * rows' names (`sameEmailAs`, computed over the listed rows only: one person, shown grouped; the records are not merged).
+ * rows' names (`sameEmailAs`, computed over the listed rows only: a hint shown grouped, not a claim of one person; the
+ * model's result says which hits are one person, `samePersonAs`; the records are never merged).
  */
 class ContactsListConversationWidget extends ConnectionSnapshotConversationWidget
 {
@@ -21,7 +22,7 @@ class ContactsListConversationWidget extends ConnectionSnapshotConversationWidge
 
     public const string SUMMARY = 'The people a contacts search or a label of a connected address book holds, one row each with e-mail, number, organization and source.';
 
-    public const string WHEN_TO_USE = 'Written by `findContacts` and `listContactGroupMembers` only (the owner sees the people they read): write one short line, never the rows again; with several different people ask which one is meant (rows linked by sameEmailAs are one person).';
+    public const string WHEN_TO_USE = 'Written by `findContacts` and `listContactGroupMembers` only (the owner sees the people they read): write one short line, never the rows again; with several different people ask which one is meant (rows sharing an e-mail are one person only when the result links them by samePersonAs; otherwise ask).';
 
     /** @var int The most people one list shows */
     public const int MAX_CONTACTS = 25;

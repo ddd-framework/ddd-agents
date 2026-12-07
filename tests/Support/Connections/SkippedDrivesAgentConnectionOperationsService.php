@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Support\Connections;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Connections\AgentConnections;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidget;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperation;
@@ -24,6 +25,9 @@ class SkippedDrivesAgentConnectionOperationsService extends AgentConnectionOpera
 
     /** @var int The audited refusals */
     public int $auditedRefusalCount = 0;
+
+    /** @var string[] The widget types shown after the owner's message already (the rows a call would read) */
+    public array $shownWidgetTypes = [];
 
     public function __construct(public InMemoryAgentConnectionsService $inMemoryAgentConnectionsService)
     {
@@ -46,7 +50,12 @@ class SkippedDrivesAgentConnectionOperationsService extends AgentConnectionOpera
         return true;
     }
 
-    protected function audit(AgentConnectionOperation $agentConnectionOperation, string $outcome, string $target, ?string $outcomeText, ?int $approvalRequestId = null): void
+    protected function isWidgetShownAfterOwnerMessage(AgentToolCallProvenance $callProvenance, int $conversationId, ConversationWidget $conversationWidget, array $matchingFields): bool
+    {
+        return in_array($conversationWidget::WIDGET_TYPE, $this->shownWidgetTypes, true);
+    }
+
+        protected function audit(AgentConnectionOperation $agentConnectionOperation, string $outcome, string $target, ?string $outcomeText, ?int $approvalRequestId = null): void
     {
         $this->auditedRefusalCount++;
     }

@@ -61,6 +61,12 @@ class FakeAgentConnectionAdapter extends AgentConnectionAdapter implements MailA
     /** @var array<string, mixed>|null the world of all fake connections of this process */
     protected static ?array $world = null;
 
+    /**
+     * @var int|null The mails of the world as seeded or read from the fixture, before any mail this adapter sends: the
+     *     undated ones are dated counting back from it, so a sent mail moves none of them
+     */
+    protected static ?int $fixtureMailCount = null;
+
     /** @var AgentConnectionFakeRecordedSteps|null every outward step, oldest first */
     public static ?AgentConnectionFakeRecordedSteps $recordedSteps = null;
 
@@ -68,12 +74,14 @@ class FakeAgentConnectionAdapter extends AgentConnectionAdapter implements MailA
     public static function seed(array $world): void
     {
         static::$world = $world;
+        static::$fixtureMailCount = static::countMailsOfWorld($world);
         static::$recordedSteps = new AgentConnectionFakeRecordedSteps();
     }
 
     public static function reset(): void
     {
         static::$world = null;
+        static::$fixtureMailCount = null;
         static::$recordedSteps = new AgentConnectionFakeRecordedSteps();
     }
 
@@ -83,8 +91,24 @@ class FakeAgentConnectionAdapter extends AgentConnectionAdapter implements MailA
         if (static::$world === null) {
             $fixture = Config::get('AI.agentConnections.adapters.FAKE.fixture');
             static::$world = is_array($fixture) ? $fixture : [];
+            static::$fixtureMailCount = static::countMailsOfWorld(static::$world);
         }
         return static::$world;
+    }
+
+    /**
+     * The mails of the fixture, the count {@see $fixtureMailCount} holds; a world seeded or loaded before it existed
+     * counts its mails now.
+     */
+    protected static function findFixtureMailCount(): int
+    {
+        return static::$fixtureMailCount ??= static::countMailsOfWorld(static::world());
+    }
+
+    /** @param array<string, mixed> $world */
+    protected static function countMailsOfWorld(array $world): int
+    {
+        return count(array_filter(is_array($world['mails'] ?? null) ? $world['mails'] : [], 'is_array'));
     }
 
     public function getCapabilities(): array

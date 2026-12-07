@@ -11,6 +11,8 @@ use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
 use DDD\Domain\AI\Entities\UsageLogs\AIBudgetBypassGrant;
 use DDD\Domain\AI\Entities\UsageLogs\Enums\AIUsageInitiator;
 use DDD\Domain\AI\Exceptions\AiBudgetExceededException;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallExecutionService;
+use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
 use DDD\Symfony\Commands\Agents\AgentExecuteToolCallCommand;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use ReflectionClass;
@@ -26,6 +28,15 @@ use Symfony\Component\Console\Tester\CommandTester;
  */
 class AgentExecuteToolCallCommandBudgetBypassTest extends UnitTestCase
 {
+    protected function tearDown(): void
+    {
+        // the command restores the process-wide switches itself; reset anyway, so a failing test leaks nothing
+        AgentToolCallExecutionService::$executesInForkedChildProcess = false;
+        MCPToolExecutorService::$blockedToolNames = [];
+        MCPToolExecutorService::$everyWriteToolBlocked = false;
+        parent::tearDown();
+    }
+
     public function testTheCommandKeepsItsNameAndIsHidden(): void
     {
         $agentExecuteToolCallCommand = new AgentExecuteToolCallCommand();
@@ -113,6 +124,7 @@ class AgentExecuteToolCallCommandBudgetBypassTest extends UnitTestCase
         self::assertSame(AIConversationMessage::STATUS_FAILED, $toolCall->status);
         self::assertStringStartsWith(AiBudgetExceededException::ERROR_CODE . ': the account\'s monthly AI budget is used up', (string)$toolCall->result);
         self::assertSame('lease-of-the-worker', $toolCall->executionLease, 'the lease stays on the written outcome');
+        self::assertFalse(AgentToolCallExecutionService::$executesInForkedChildProcess, 'the command restores the switch: a process that runs it in-process keeps inline calls');
     }
 
     public function testTheChildNeverGrantsForTheProcess(): void

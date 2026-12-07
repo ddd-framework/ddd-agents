@@ -153,8 +153,10 @@ the platform note says no button is shown and that `findFiles` alone in a respon
 writes the button as described. A search with `in` naming one place names no skipped drive. The other parallel-safe
 reads (`listFiles`, `readDocument`, `readDocuments`) that run into a connection gate in a child get the gate's text
 without a button and no "ask again" hint (the writers of `AgentConnectionOperationsService` write nothing in a child;
-references/agent-connections.md, "Outward steps"). The hint is shown for the connection's owner only, and also where the
-button would not have been written anyway (already shown for this owner message, a delegation child, the phone line).
+references/agent-connections.md, "Outward steps"). The hint is shown for the connection's owner only, and only where
+the same call on its own would write the button: not where it is already shown for this owner message, nor in a chat
+thread, a delegation child, on the phone line or in an evaluation harness call
+(`AgentConnectionOperationsService::wouldWriteWidgetOncePerOwnerMessage()`).
 
 Words and filters: `query` may be empty when `in` or a filter is given; kinds without words list every such file of the
 place (the finder of the ddd-clouddrive package sends the kinds to the service). `*.json` in the query is an extension

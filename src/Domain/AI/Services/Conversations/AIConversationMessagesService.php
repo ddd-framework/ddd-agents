@@ -2966,6 +2966,27 @@ class AIConversationMessagesService extends EntitiesService
      */
     protected function appendToolRow(AgentToolCallProvenance $agentToolCallProvenance, string $toolRowText, string $toolRowLabel): ConversationWidgetDelivery
     {
+        $deliveryWithoutRow = $this->findToolRowDeliveryWithoutRow($agentToolCallProvenance);
+        if ($deliveryWithoutRow !== null) {
+            return $deliveryWithoutRow;
+        }
+        $trimmedToolRowText = trim($toolRowText);
+        /** @var AIConversation $conversation the check above returned for a call without one */
+        $conversation = $agentToolCallProvenance->getConversationToWriteInto();
+        if ($trimmedToolRowText === '') {
+            return ConversationWidgetDelivery::noChat();
+        }
+        return ConversationWidgetDelivery::written($this->writeWidgetRow($conversation, $toolRowLabel, $trimmedToolRowText));
+    }
+
+    /**
+     * The checks of {@see appendToolRow()} before the row's text, without writing: the delivery a tool row of this call
+     * gets without a row (eval harness, delegation child, no conversation, phone line), null when a non-blank row
+     * would be written. A caller that may not write (a parallel call) asks it to tell whether the same call on its own
+     * would show its widget.
+     */
+    public function findToolRowDeliveryWithoutRow(AgentToolCallProvenance $agentToolCallProvenance): ?ConversationWidgetDelivery
+    {
         if ($agentToolCallProvenance->isEvalHarnessCall) {
             return ConversationWidgetDelivery::noChat();
         }
@@ -2979,11 +3000,7 @@ class AIConversationMessagesService extends EntitiesService
         if ($conversation->isOwnerOnThePhoneLine()) {
             return ConversationWidgetDelivery::phoneLine();
         }
-        $trimmedToolRowText = trim($toolRowText);
-        if ($trimmedToolRowText === '') {
-            return ConversationWidgetDelivery::noChat();
-        }
-        return ConversationWidgetDelivery::written($this->writeWidgetRow($conversation, $toolRowLabel, $trimmedToolRowText));
+        return null;
     }
 
     /**
