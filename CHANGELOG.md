@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.31.0
 
 - **Added: the chat channels usable here, as name and id.** No tool showed the model the channels released for a
   chat connection, so it called `readChatThread` / `postChatMessage` with a channel's display name as `channelId`
