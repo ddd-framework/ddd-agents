@@ -29,5 +29,20 @@ else `attachment-<part>`, with the extension of the measured type appended where
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Pending: to be done by a session that did not build the change, before the tag. Also to check there: the Gmail
-  test `testGmailTakesTheDispositionThenTheTypeNameThenItsOwnFileName` needs `google/apiclient` (skipped without it).
+- Read: CHANGELOG `## Unreleased`, tools reference file-sources-in-the-drive-tools.md › "Name (0.27.1)" against
+  `AgentConnectionMailAttachmentFileName`, `AgentConnectionMimeHeaderParameters`, `ImapFetchResponseParser::readFileName()`,
+  `GoogleMailAgentConnectionAdapterTrait::chooseFileNameOfPart()`, `FakeMailAgentConnectionAdapterTrait::chooseFixtureAttachmentFileName()`
+  and `AgentConnectionMailAttachmentFileSourceService::buildFileFacts()`. The four steps, the order of the declared
+  names, the generic stems, the subject fallback, `attachment-<part>`, the measured-type extension rule and the
+  cleaning match the code; facts and read share one `FileContent`, so a copy stores the corrected name (covered by
+  `AgentMailAttachmentCopyFilesTest`).
+- Probed with foreign headers: `../`, `\`, `%2F` and `%00` from RFC 2231, continuations up to `*9999` (capped at
+  `MAXIMUM_CONTINUATIONS`), bidi and zero-width characters, U+2028, names of only dots or spaces, unknown charsets
+  (RFC 2231 and 2047), invalid UTF-8, 50 MB inputs (no ReDoS, linear time) — all end in a plain last segment or the
+  neutral name, without a warning under a throwing error handler.
+- The Gmail test `testGmailTakesTheDispositionThenTheTypeNameThenItsOwnFileName` and the other Gmail attachment
+  tests ran green in a copy with `google/apiclient`.
+- No host step: an own `MailAgentConnectionAdapter` keeps its listed name; the subject fallback and the extension apply.
+- Fixed after the pass: a backticked `.dat` in the reference read as a symbol (DeveloperSkillNamesExistTest), the subject
+  wording ("replaced by spaces"), and the 0.27.0 test that built `CacheCapabilityUnavailableException` with one argument
+  (Core 3.61+ takes four).

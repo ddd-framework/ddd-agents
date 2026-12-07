@@ -85,9 +85,9 @@ take the reference with no code of their own.
      provider's own name (Gmail's `filename`). Gmail reads the part's headers, IMAP the BODYSTRUCTURE disposition and
      type parameters, FAKE the fixture keys `contentDispositionHeader` / `contentTypeHeader` / `fileName`. A generic
      value (`isGenericFileName()`: empty, `attachment`, `noname`, `unknown`, `untitled`; any case, any extension such
-     as `.dat` / `.bin`) counts as missing; the listing keeps it only when nothing better is there.
+     as .dat / .bin) counts as missing; the listing keeps it only when nothing better is there.
   2. *Neutral name* (`buildNeutralFileName()`): no usable declared name → the mail's subject (path separators as
-     dashes, `:*?"<>|` and control characters dropped, at most `MAXIMUM_SUBJECT_CHARACTERS`), e.g.
+     dashes, `:*?"<>|` and control characters replaced by spaces, at most `MAXIMUM_SUBJECT_CHARACTERS`), e.g.
      `Your receipt from ACME #2051.pdf`; no subject → `attachment-<part>` (`attachment-2-1` for the IMAP part `2.1`).
   3. *Extension of the MEASURED type* (`appendExtensionOfMeasuredContentType()`, map `EXTENSIONS_BY_CONTENT_TYPE`):
      a name without an extension, or with one that does not fit the measured type, gets the type's extension

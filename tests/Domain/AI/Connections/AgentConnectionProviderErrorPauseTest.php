@@ -81,8 +81,8 @@ class AgentConnectionProviderErrorPauseTest extends UnitTestCase
             new AgentConnectionInternalFailureException('The IMAP answer is larger than 1000 bytes.'),
         ];
         if (class_exists(CacheCapabilityUnavailableException::class)) {   // Core 3.61.0 and later
-            $ownFailures[] = new CacheCapabilityUnavailableException('APCu is switched off: no locks');
-            $ownFailures[] = new AgentConnectionProviderException('Google token refresh failed', previous: new CacheCapabilityUnavailableException('no locks'));
+            $ownFailures[] = new CacheCapabilityUnavailableException('Apc', 'locks', 'acquireLock', 'APCu is switched off');
+            $ownFailures[] = new AgentConnectionProviderException('Google token refresh failed', previous: new CacheCapabilityUnavailableException('Apc', 'locks', 'acquireLock', 'no locks'));
         }
         foreach ($ownFailures as $ownFailure) {
             self::assertStringContainsString('failed on our side', $this->callProviderFailingWith($ownFailure), get_class($ownFailure));
