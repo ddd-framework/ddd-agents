@@ -11,7 +11,7 @@ namespace DDD\Domain\AI\Entities\Conversations\Widgets;
  * (`GET …/{aiConversationId}/stepConfirmations/{stepConfirmationId}`) and runs it with the hash it was given
  * (`POST …/execute`). Buttons: run ("Ausführen") and discard.
  */
-class OwnerStepConfirmationConversationWidget extends ConversationWidget
+class OwnerStepConfirmationConversationWidget extends ConversationWidget implements OwnerStepBoundConversationWidget
 {
     public const string WIDGET_TYPE = 'OwnerStepConfirmation';
 
@@ -35,6 +35,16 @@ class OwnerStepConfirmationConversationWidget extends ConversationWidget
         $ownerStepConfirmationWidget->stepConfirmationId = $stepConfirmationId;
         $ownerStepConfirmationWidget->contentHash = $contentHash;
         return $ownerStepConfirmationWidget;
+    }
+
+    public function findOwnerStepConfirmationId(): ?int
+    {
+        return $this->stepConfirmationId > 0 && $this->contentHash !== '' ? $this->stepConfirmationId : null;
+    }
+
+    public function findOwnerStepContentHash(): ?string
+    {
+        return $this->findOwnerStepConfirmationId() !== null ? $this->contentHash : null;
     }
 
     protected function getWidgetFields(): array

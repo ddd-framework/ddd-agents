@@ -13,7 +13,6 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSources;
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
-use DDD\Domain\AI\Entities\Conversations\Widgets\OwnerStepConfirmationConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlock;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlocks;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCase;
@@ -28,6 +27,7 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalOwnerStepClick;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunCounts;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunOptions;
 use DDD\Domain\AI\Entities\Evals\AgentEvalScope;
+use DDD\Domain\AI\Entities\Evals\AgentEvalShownOwnerStep;
 use DDD\Domain\AI\Entities\Evals\AgentEvalShownOwnerSteps;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSimCase;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSimRunResult;
@@ -1480,7 +1480,9 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
     }
 
     /**
-     * The text of a step the owner confirms with a click (widget OwnerStepConfirmation) as the simulated owner reads it:
+     * The text of a step the owner confirms with a click (a widget bound to a stored step: OwnerStepConfirmation or a
+     * proposal such as MailDraftPreview, ContactChangeProposal, CalendarEventProposal — {@see AgentEvalShownOwnerStep::fromWidgetBlock()})
+     * as the simulated owner reads it:
      * what the step does, its buttons and the exact answers that click them while it is open (in a case whose script
      * clicks its steps: no buttons, the script decides — {@see TRANSCRIPT_OWNER_STEP_OPEN_LEFT_TO_SCRIPT}), else what
      * became of it; null for every other widget. The application's own text of a widget ({@see buildTextOfHostWidgetShownToOwner()})
@@ -1491,11 +1493,11 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
      */
     protected function buildTextOfOwnerStepWidgetShownToOwner(WidgetBlock $widgetBlock): ?string
     {
-        $widgetFields = $widgetBlock->getFieldsAsArray() ?? [];
-        if (($widgetFields['type'] ?? null) !== OwnerStepConfirmationConversationWidget::WIDGET_TYPE) {
+        $shownOwnerStep = AgentEvalShownOwnerStep::fromWidgetBlock($widgetBlock, null);
+        if ($shownOwnerStep === null) {
             return null;
         }
-        $stepConfirmationId = is_numeric($widgetFields['stepConfirmationId'] ?? null) ? (int)$widgetFields['stepConfirmationId'] : 0;
+        $stepConfirmationId = $shownOwnerStep->stepConfirmationId;
         try {
             $agentStepConfirmation = $stepConfirmationId > 0 ? $this->getAgentStepConfirmationsService()->findIgnoringRights($stepConfirmationId) : null;
         } catch (Throwable) {

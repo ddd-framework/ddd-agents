@@ -30,7 +30,7 @@ class AgentEvalOwnerStepClick extends ValueObject
 
     /** @var string[] The text of each reason, as the case's failure reads it */
     public const array REASON_TEXTS = [
-        self::REASON_NO_STEP_SHOWN => 'the agent showed no step to click: no OwnerStepConfirmation widget with an open step in the conversation (the tool was not called, its consent stored no step, or the step was answered already)',
+        self::REASON_NO_STEP_SHOWN => 'the agent showed no step to click: no widget with an open stored step in the conversation (OwnerStepConfirmation or a proposal bound to a step) (the tool was not called, its consent stored no step, or the step was answered already)',
         self::REASON_CONVERSATION_NOT_STORED => 'the run does not store its conversation (--transient): a step is stored and clicked only in a stored conversation',
         self::REASON_NO_CLICKING_ACCOUNT => 'no account is authenticated to click as the owner',
         self::REASON_CLICK_REFUSED => 'the click was refused',

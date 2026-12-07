@@ -23,7 +23,7 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
  * discarded, expired) is read live from the stored step. A subclass declares its `WIDGET_TYPE`, its `CHANGE_KINDS` and
  * its preview fields ({@see getProposalFields()}); everything else is here.
  */
-abstract class StepProposalConversationWidget extends ConversationWidget
+abstract class StepProposalConversationWidget extends ConversationWidget implements OwnerStepBoundConversationWidget
 {
     public const string OWNER_CONTROL = 'buttons (run, discard)';
 
@@ -76,6 +76,24 @@ abstract class StepProposalConversationWidget extends ConversationWidget
     public function isBound(): bool
     {
         return ($this->stepConfirmationId !== null && $this->contentHash !== null) || $this->approvalRequestId !== null;
+    }
+
+    /**
+     * The stored step of the Run and Discard buttons: set only while the proposal is bound to a stored step (attended);
+     * null for an approval request or an unbound proposal. A subclass whose block shows the buttons only in some states
+     * narrows it ({@see MailDraftPreviewConversationWidget}: DRAFT only).
+     */
+    public function findOwnerStepConfirmationId(): ?int
+    {
+        if ($this->stepConfirmationId === null || $this->stepConfirmationId < 1 || $this->contentHash === null || trim($this->contentHash) === '') {
+            return null;
+        }
+        return $this->stepConfirmationId;
+    }
+
+    public function findOwnerStepContentHash(): ?string
+    {
+        return $this->findOwnerStepConfirmationId() !== null ? trim((string)$this->contentHash) : null;
     }
 
     /** Whether the kind is one the subclass proposes (any kind when it declares none). */

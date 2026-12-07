@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Evals;
 
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
-use DDD\Domain\AI\Entities\Conversations\Widgets\OwnerStepConfirmationConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ShownConversationWidgets;
 use DDD\Domain\Base\Entities\ObjectSet;
 
 /**
- * The steps shown in a conversation with their run button ({@see AgentEvalShownOwnerStep}), the newest first.
+ * The steps shown in a conversation with their run button ({@see AgentEvalShownOwnerStep}), the newest first: every
+ * widget bound to a stored step ({@see \DDD\Domain\AI\Entities\Conversations\Widgets\OwnerStepBoundConversationWidget}),
+ * the generic step confirmation and the proposals alike.
  *
  * @property AgentEvalShownOwnerStep[] $elements
  * @method AgentEvalShownOwnerStep[] getElements()
@@ -21,8 +22,9 @@ use DDD\Domain\Base\Entities\ObjectSet;
 class AgentEvalShownOwnerSteps extends ObjectSet
 {
     /**
-     * The steps shown in these rows, the newest first (by the position of the row that shows them); a widget without
-     * a step id or hash is left out, a step shown twice counts once (its newest showing).
+     * The steps shown in these rows, the newest first (by the position of the row that shows them); a widget that
+     * carries no stored step with its hash ({@see AgentEvalShownOwnerStep::fromWidgetBlock()}) is left out, a step shown
+     * twice counts once (its newest showing).
      *
      * @param AIConversationMessages $messages
      * @return static
@@ -31,16 +33,12 @@ class AgentEvalShownOwnerSteps extends ObjectSet
     {
         $shownOwnerSteps = [];
         foreach (ShownConversationWidgets::buildFor($messages)->getElements() as $shownConversationWidget) {
-            if ($shownConversationWidget->widgetType !== OwnerStepConfirmationConversationWidget::WIDGET_TYPE) {
-                continue;
+            $shownOwnerStep = $shownConversationWidget->widgetBlock !== null
+                ? AgentEvalShownOwnerStep::fromWidgetBlock($shownConversationWidget->widgetBlock, $shownConversationWidget->hostIndexInConversation)
+                : null;
+            if ($shownOwnerStep !== null) {
+                $shownOwnerSteps[] = $shownOwnerStep;
             }
-            $widgetFields = $shownConversationWidget->widgetBlock?->getFieldsAsArray() ?? [];
-            $stepConfirmationId = is_numeric($widgetFields['stepConfirmationId'] ?? null) ? (int)$widgetFields['stepConfirmationId'] : 0;
-            $contentHash = is_string($widgetFields['contentHash'] ?? null) ? $widgetFields['contentHash'] : '';
-            if ($stepConfirmationId < 1 || $contentHash === '') {
-                continue;
-            }
-            $shownOwnerSteps[] = AgentEvalShownOwnerStep::forWidget($stepConfirmationId, $contentHash, $shownConversationWidget->hostIndexInConversation);
         }
         usort(
             $shownOwnerSteps,

@@ -151,6 +151,32 @@ class AgentEvalJudgedRunServiceTranscriptAndPromptsTest extends IntegrationTestC
         self::assertStringContainsString('[[ownerStep:run]]', $agentEvalJudgedRunService->buildDriverPrompt($conversation, $this->buildSimCase())->getPromptTextWithParametersApplied());
     }
 
+    public function testAProposalBoundToAStoredStepShowsTheSameButtonsAsTheGenericStep(): void
+    {
+        $openStep = new AgentStepConfirmation();
+        $openStep->id = 31;
+        $openStep->targetLine = 'mail "Offer" to anna@example.org';
+        $openStep->consequenceLine = 'the mail goes out from Anna (Google)';
+        $openStep->status = AgentStepConfirmation::STATUS_OPEN;
+        $stepConfirmationsDouble = new AgentStepConfirmationsServiceRecordingClicksDouble();
+        $stepConfirmationsDouble->stepsById = [31 => $openStep];
+        $this->replaceService(AgentStepConfirmationsService::class, $stepConfirmationsDouble);
+        $proposalText = "```widget\n{\"type\":\"MailDraftPreview\",\"stepConfirmationId\":31,\"contentHash\":\"h\",\"changeKind\":\"SEND\",\"status\":\"DRAFT\",\"to\":[\"anna@example.org\"],\"subject\":\"Offer\"}\n```";
+        $approvalBoundText = "```widget\n{\"type\":\"CalendarEventProposal\",\"approvalRequestId\":9,\"contentHash\":\"h\",\"changeKind\":\"CREATE\",\"title\":\"Review\"}\n```";
+        $conversation = $this->buildConversation(
+            $this->buildMessage(AIConversationMessage::MESSAGE_TOOL_MESSAGE, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_TOOL, $proposalText),
+            $this->buildMessage(AIConversationMessage::MESSAGE_TOOL_MESSAGE, AIConversationMessage::ROLE_ASSISTANT, AIConversationMessage::AUTHOR_TOOL, $approvalBoundText)
+        );
+        $agentEvalJudgedRunService = new AgentEvalJudgedRunServiceScriptedModelsDouble();
+
+        self::assertSame(
+            'ASSISTANT: ' . sprintf(AgentEvalJudgedRunService::TRANSCRIPT_OWNER_STEP_OPEN, $openStep->targetLine, $openStep->consequenceLine, '[[ownerStep:run]]', '[[ownerStep:discard]]')
+            . "\n\nASSISTANT: " . $approvalBoundText,
+            $agentEvalJudgedRunService->getUserVisibleTranscript($conversation),
+            'a proposal waiting for an approval has no button: its block stays as written'
+        );
+    }
+
     public function testAStepOfACaseWhoseScriptClicksItsStepsIsShownWithoutButtons(): void
     {
         $openStep = new AgentStepConfirmation();

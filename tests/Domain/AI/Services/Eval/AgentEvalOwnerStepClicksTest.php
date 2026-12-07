@@ -24,10 +24,12 @@ use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * The evaluation owner's click on a shown step (a typed "yes" runs nothing in the chat, only the click on the
- * OwnerStepConfirmation widget does): the follow-up entry in its object and short form, the step the click takes, the
+ * The evaluation owner's click on a shown step (a typed "yes" runs nothing in the chat, only the click on a widget
+ * bound to a stored step does: OwnerStepConfirmation and the proposals MailDraftPreview, ContactChangeProposal,
+ * CalendarEventProposal): the follow-up entry in its object and short form, the step the click takes, the
  * click through the button's service call without a resume, the outcome the expectations read, and the failure when
  * nothing could be clicked. Without a database and without a model call.
  */
@@ -192,6 +194,67 @@ class AgentEvalOwnerStepClicksTest extends IntegrationTestCase
         );
     }
 
+    public function testEveryWidgetBoundToAStoredStepIsAShownStepAndNoOtherIs(): void
+    {
+        $messages = self::buildMessages(
+            self::buildStepWidgetRow(1, 21),
+            self::buildWidgetRow(2, ['type' => 'MailDraftPreview', 'stepConfirmationId' => 22, 'contentHash' => 'hash-22', 'changeKind' => 'SEND', 'status' => 'DRAFT', 'connectionId' => 4, 'to' => ['anna@example.org'], 'subject' => 'Offer', 'bodyText' => 'Hello']),
+            self::buildWidgetRow(3, ['type' => 'ContactChangeProposal', 'stepConfirmationId' => 23, 'contentHash' => 'hash-23', 'changeKind' => 'CREATE', 'contactName' => 'Petra Vogel']),
+            self::buildWidgetRow(4, ['type' => 'CalendarEventProposal', 'stepConfirmationId' => 24, 'contentHash' => 'hash-24', 'changeKind' => 'CREATE', 'title' => 'Review']),
+            // no Run / Discard here: a sent mail, a proposal waiting for an approval, an unbound draft, a proposal without its hash
+            self::buildWidgetRow(5, ['type' => 'MailDraftPreview', 'stepConfirmationId' => 25, 'contentHash' => 'hash-25', 'changeKind' => 'SEND', 'status' => 'SENT', 'to' => ['anna@example.org']]),
+            self::buildWidgetRow(6, ['type' => 'CalendarEventProposal', 'approvalRequestId' => 9, 'contentHash' => 'hash-a9', 'changeKind' => 'UPDATE', 'title' => 'Review']),
+            self::buildWidgetRow(7, ['type' => 'MailDraftPreview', 'contentHash' => 'hash-unbound', 'status' => 'DRAFT', 'to' => ['anna@example.org']]),
+            self::buildWidgetRow(8, ['type' => 'ContactChangeProposal', 'stepConfirmationId' => 28, 'changeKind' => 'DELETE'])
+        );
+
+        $shownOwnerSteps = AgentEvalShownOwnerSteps::fromMessagesNewestFirst($messages);
+
+        self::assertSame([24, 23, 22, 21], array_map(static fn (AgentEvalShownOwnerStep $shownOwnerStep): int => $shownOwnerStep->stepConfirmationId, $shownOwnerSteps->getElements()));
+        self::assertSame(
+            ['CalendarEventProposal', 'ContactChangeProposal', 'MailDraftPreview', 'OwnerStepConfirmation'],
+            array_map(static fn (AgentEvalShownOwnerStep $shownOwnerStep): ?string => $shownOwnerStep->widgetType, $shownOwnerSteps->getElements())
+        );
+        self::assertSame('hash-22', $shownOwnerSteps->getByUniqueKey(AgentEvalShownOwnerStep::uniqueKeyStatic('22'))?->contentHash);
+    }
+
+    /** @return array<string, array{0: array<string, mixed>}> */
+    public static function proposalWidgetFieldsProvider(): array
+    {
+        return [
+            'MailDraftPreview (send after yes)' => [['type' => 'MailDraftPreview', 'changeKind' => 'SEND', 'status' => 'DRAFT', 'connectionId' => 4, 'to' => ['anna@example.org', 'otto@example.org'], 'subject' => 'Offer', 'bodyText' => 'Hello']],
+            'ContactChangeProposal (create, add to a label)' => [['type' => 'ContactChangeProposal', 'changeKind' => 'LINK', 'group' => ['groupId' => 'contactGroups/partners', 'name' => 'Partners', 'isNew' => false]]],
+            'CalendarEventProposal (create own event)' => [['type' => 'CalendarEventProposal', 'changeKind' => 'CREATE', 'title' => 'Review', 'startsAt' => '2026-12-11T15:00:00+01:00', 'endsAt' => '2026-12-11T16:00:00+01:00']],
+        ];
+    }
+
+    /** @param array<string, mixed> $proposalFields */
+    #[DataProvider('proposalWidgetFieldsProvider')]
+    public function testTheClickRunsOrDiscardsAProposalThroughTheButtonsCallWithItsStoredHash(array $proposalFields): void
+    {
+        $stepConfirmationsDouble = new AgentStepConfirmationsServiceRecordingClicksDouble();
+        $stepConfirmationsDouble->stepsById = [41 => self::buildStoredStep(41, AgentStepConfirmation::STATUS_OPEN)];
+        $this->replaceService(AgentStepConfirmationsService::class, $stepConfirmationsDouble);
+        $clickingAccount = self::buildAccount(7);
+        AuthService::instance()->setAccount($clickingAccount);
+        $runner = new AgentEvalRunnerServiceWithRecordedOwnerTurnsDouble();
+        $runner->startCase();
+        $conversation = new AIConversation();
+        $conversation->id = self::CONVERSATION_ID;
+        $conversation->messages = self::buildMessages(self::buildWidgetRow(3, array_merge($proposalFields, ['stepConfirmationId' => 41, 'contentHash' => 'hash-41'])));
+
+        self::assertTrue($runner->sendFollowUp($conversation, '[[ownerStep:run]]', new AgentEvalRunOptions()));
+
+        self::assertSame([['execute', 41, 'hash-41', 7, false]], $stepConfirmationsDouble->clicks, 'Run: the button\'s call with the hash the widget was written for');
+        self::assertSame([], $runner->getOwnerStepClicksOfCase()->buildFailures());
+        self::assertSame(AgentStepConfirmation::STATUS_EXECUTED, $runner->getOwnerStepClicksOfCase()->first()?->stepStatus);
+
+        $stepConfirmationsDouble->stepsById[41]->status = AgentStepConfirmation::STATUS_OPEN;
+        self::assertTrue($runner->sendFollowUp($conversation, '[[ownerStep:discard]]', new AgentEvalRunOptions()));
+        self::assertSame(['discard', 41, '', 7, false], $stepConfirmationsDouble->clicks[1], 'Discard: the button\'s call');
+        self::assertSame([], $runner->typedOwnerMessages, 'a click is never typed into the chat');
+    }
+
     protected static function buildClick(string $ownerStepAction, string $stepStatus, ?string $resultExcerpt, string $toolCallId = self::TOOL_CALL_ID): AgentEvalOwnerStepClick
     {
         $agentStepConfirmation = self::buildStoredStep(24, $stepStatus);
@@ -247,6 +310,18 @@ class AgentEvalOwnerStepClicksTest extends IntegrationTestCase
             'contentHash' => 'hash-' . $stepConfirmationId,
             'emittedBy' => 'tool:setChallengeArchived',
         ]) . "\n```";
+        return $conversationMessage;
+    }
+
+    /** @param array<string, mixed> $widgetFields */
+    protected static function buildWidgetRow(int $indexInConversation, array $widgetFields): AIConversationMessage
+    {
+        $conversationMessage = new AIConversationMessage();
+        $conversationMessage->indexInConversation = $indexInConversation;
+        $conversationMessage->role = AIConversationMessage::ROLE_ASSISTANT;
+        $conversationMessage->messageType = AIConversationMessage::MESSAGE_TOOL_MESSAGE;
+        $conversationMessage->authorType = AIConversationMessage::AUTHOR_TOOL;
+        $conversationMessage->message = "```widget\n" . json_encode($widgetFields + ['emittedBy' => 'tool:connectionGate']) . "\n```";
         return $conversationMessage;
     }
 
