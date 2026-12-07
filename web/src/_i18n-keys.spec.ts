@@ -47,6 +47,13 @@ describe("i18n-keys.json", () => {
     expect(entryOf("Background job")?.contexts).toEqual(["", "agent-background-jobs"]);
     expect(entryOf("timed out")?.contexts).toEqual(["", "background-job-state"]);
     expect(entryOf("Declined")?.contexts).toEqual(["", "agent-voice-call-end-reason"]);
+    // a marker in a table another file translates without a context (the connection widgets) is a use without one,
+    // although the admin screens ask the same text with a context
+    expect(entryOf("Calendar")?.contexts).toEqual(["", "agent-connection-capability"]);
+    expect(entryOf("Read only")?.contexts).toEqual(["", "agent-connection-drive"]);
+    expect(entryOf("Connected")?.contexts).toEqual(["", "agent-connection-date", "agent-connection-status"]);
+    // a marker a translate call of the same file reaches takes that call's contexts only
+    expect(entryOf("Confirm %count% selection")?.contexts).toEqual(["one", "other"]);
     // asked only without a context, or only with contexts: no empty context
     expect(entryOf("Background tasks")?.contexts).toEqual([]);
     expect(entryOf("No background jobs")?.contexts).toEqual(["agent-background-jobs"]);

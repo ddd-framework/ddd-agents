@@ -17,8 +17,10 @@
 //
 // `contexts` lists the contexts a key is asked in. A key asked only without a context has `contexts: []`; a key asked
 // with a context in one place and without one in another lists that use as the empty context `""` (first), so an export
-// that keys a text with a context as `<text>__<context>` keeps the plain `<text>` too. The marker `textKey(…)` alone is
-// no use without a context (the call that translates the key tells it); a context the generator cannot resolve is none.
+// that keys a text with a context as `<text>__<context>` keeps the plain `<text>` too. A marker `textKey(…)` that a
+// translate call of the same file reaches takes that call's context; any other marker is a use of its own, in the context
+// of its second argument (`textKey("Calendar", "some-context")`), none = without a context. A context the generator
+// cannot resolve is none.
 //
 // `defaultTextOther` is the English text in the context `other` (a count other than one), listed for every key asked in
 // `other` or given a plural: a key written as its singular ("%count% contact") takes its plural from
@@ -165,6 +167,8 @@ const extractKeysOfFile = (ast) => {
   });
 
   const found = [];
+  /** The `textKey(…)` calls a translate call, child or prop of this file resolved its key through. */
+  const markersReachedByTranslateCalls = new Set();
   /** The strings an expression can be, following variables. */
   const collectStrings = (node, isResolved, depth, sink) => {
     if (!node || depth > RESOLVE_DEPTH) return;
@@ -191,6 +195,8 @@ const extractKeysOfFile = (ast) => {
       return;
     }
     if (node.type === "CallExpression" && node.callee.type === "Identifier" && node.callee.name === "textKey") {
+      // a marker a translate call of this file reaches: that call tells the context
+      markersReachedByTranslateCalls.add(node);
       collectStrings(node.arguments[0], false, depth, sink);
       return;
     }
@@ -214,10 +220,10 @@ const extractKeysOfFile = (ast) => {
   // generator cannot resolve is neither: it adds no context and does not count as a use without one.
   const isAbsentContext = (contextNode) =>
     !contextNode || (contextNode.type === "Identifier" && contextNode.name === "undefined") || (contextNode.type === "Literal" && contextNode.value === null);
-  const addKeys = (valueNode, contextNode, isMarker = false) => {
+  const addKeys = (valueNode, contextNode) => {
     const keys = [];
     collectStrings(valueNode, false, 0, keys);
-    const withoutContext = !isMarker && isAbsentContext(contextNode);
+    const withoutContext = isAbsentContext(contextNode);
     const contexts = withoutContext ? [] : readContexts(contextNode);
     for (const key of keys) found.push({ key, contexts, withoutContext });
   };
@@ -236,8 +242,9 @@ const extractKeysOfFile = (ast) => {
     if (isTranslateCall) {
       // `useTranslatedText(text, translate, replacements, context)`; the others take `(key, replacements, context)`.
       const contextArgument = callee.type === "Identifier" && callee.name === "useTranslatedText" ? node.arguments[3] : node.arguments[2];
-      // the marker `textKey("…")` only names a key; the call that translates it tells the context
-      addKeys(node.arguments[0], contextArgument, callee.type === "Identifier" && callee.name === "textKey");
+      // the marker `textKey(…)` alone is read after this walk (below)
+      if (callee.type === "Identifier" && callee.name === "textKey") return;
+      addKeys(node.arguments[0], contextArgument);
       return;
     }
     if (callee.type !== "Identifier" || callee.name !== JSX_FACTORY) return;
@@ -251,6 +258,15 @@ const extractKeysOfFile = (ast) => {
     for (const propName of PROP_TRANSLATING_COMPONENTS[componentNode.name] ?? []) {
       if (props.has(propName)) addKeys(props.get(propName), props.get("context"));
     }
+  });
+  // A marker no translate call of this file reaches names a key that a call elsewhere translates (a table of labels
+  // another file reads, a helper's argument), where the generator cannot follow it: the marker's second argument is the
+  // context of that call, none = the key is asked without a context. Counting such a marker as no use at all lost the
+  // plain key of every text that another file also asks with a context.
+  walk(ast, (node) => {
+    if (node.type !== "CallExpression" || node.callee.type !== "Identifier" || node.callee.name !== "textKey") return;
+    if (markersReachedByTranslateCalls.has(node)) return;
+    addKeys(node.arguments[0], node.arguments[1]);
   });
   return found;
 };

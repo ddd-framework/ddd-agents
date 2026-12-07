@@ -1977,6 +1977,7 @@
       "defaultText": "Access revoked",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-status"
       ],
       "usedIn": [
@@ -3580,6 +3581,7 @@
       "defaultText": "Calendar",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-capability"
       ],
       "usedIn": [
@@ -3945,6 +3947,7 @@
       "defaultText": "Change with approval",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-level"
       ],
       "usedIn": [
@@ -4009,6 +4012,7 @@
       "defaultText": "Chat",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-capability",
         "agent-conversation-origin",
         "agent-origin"
@@ -4353,6 +4357,7 @@
       "defaultText": "Compaction summary",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-context-segment"
       ],
       "usedIn": [
@@ -4511,6 +4516,7 @@
       "defaultText": "Connected",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-date",
         "agent-connection-status"
       ],
@@ -4547,6 +4553,7 @@
       "defaultText": "Connecting",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-status"
       ],
       "usedIn": [
@@ -5777,6 +5784,7 @@
       "defaultText": "Delete",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-schedule"
       ],
       "usedIn": [
@@ -5807,6 +5815,7 @@
       "defaultText": "Delete with approval",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-level"
       ],
       "usedIn": [
@@ -6025,6 +6034,7 @@
       "defaultText": "Disconnected",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-status"
       ],
       "usedIn": [
@@ -6141,6 +6151,7 @@
       "defaultText": "Drafts",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-level"
       ],
       "usedIn": [
@@ -6224,6 +6235,7 @@
       "defaultText": "Edit",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-schedule"
       ],
       "usedIn": [
@@ -6951,6 +6963,7 @@
       "defaultText": "Files",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-capability",
         "agent-connection-drive",
         "agent-conversation-tab",
@@ -7361,6 +7374,7 @@
       "defaultText": "From",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-drive-search"
       ],
       "usedIn": [
@@ -8705,6 +8719,7 @@
       "defaultText": "Mail",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-capability"
       ],
       "usedIn": [
@@ -8932,6 +8947,7 @@
       "defaultText": "Messaging",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-capability"
       ],
       "usedIn": [
@@ -9223,6 +9239,7 @@
       "defaultText": "Name",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection",
         "column-header"
       ],
@@ -10718,6 +10735,7 @@
       "defaultText": "Off",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-level",
         "agent-setting-value"
       ],
@@ -11620,6 +11638,7 @@
       "defaultText": "Paused",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-status",
         "agent-schedule-status"
       ],
@@ -12104,6 +12123,7 @@
       "defaultText": "Presentation",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-drive-type"
       ],
       "usedIn": [
@@ -12566,6 +12586,7 @@
       "defaultText": "Read",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-level"
       ],
       "usedIn": [
@@ -12589,6 +12610,7 @@
       "defaultText": "Read only",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-drive"
       ],
       "usedIn": [
@@ -12974,6 +12996,7 @@
       "defaultText": "Rename",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection"
       ],
       "usedIn": [
@@ -14216,6 +14239,7 @@
       "defaultText": "Send with approval",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-level"
       ],
       "usedIn": [
@@ -14471,6 +14495,7 @@
       "defaultText": "Shared request parameters",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-context-segment"
       ],
       "usedIn": [
@@ -15309,6 +15334,7 @@
       "defaultText": "Spreadsheet",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-drive-type"
       ],
       "usedIn": [
@@ -15801,6 +15827,7 @@
       "defaultText": "Sub-agent directive",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-context-segment"
       ],
       "usedIn": [
@@ -15999,6 +16026,7 @@
       "defaultText": "System prompt",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-context-segment"
       ],
       "usedIn": [
@@ -16138,6 +16166,7 @@
       "defaultText": "Task plan",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-context-segment",
         "agent-step-kind"
       ],
@@ -18921,6 +18950,7 @@
       "defaultText": "To",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-drive-search"
       ],
       "usedIn": [
@@ -19124,6 +19154,7 @@
       "defaultText": "Tool call",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-context-segment",
         "agent-step-kind"
       ],
@@ -19232,6 +19263,7 @@
       "defaultText": "Tool result",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-context-segment"
       ],
       "usedIn": [
@@ -19840,6 +19872,7 @@
       "defaultText": "User message",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-context-segment"
       ],
       "usedIn": [
@@ -22597,6 +22630,7 @@
       "defaultText": "not asked",
       "placeholders": [],
       "contexts": [
+        "",
         "decision-status"
       ],
       "usedIn": [

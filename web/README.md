@@ -247,7 +247,10 @@ setAgentsEnvironment({
 
 Icon-only buttons carry their accessible name through the same function (the composer's send button: `Send message`;
 the scroll-to-latest button beside it: `Scroll to the latest message`). In the package, `pnpm i18n-keys` rewrites the manifest from the sources; the build and the specs fail when it is stale. A
-key the generator cannot see as a literal is wrapped in `textKey("…")`. The admin screens of `/voice/admin` and `/admin` are the
+key the generator cannot see as a literal is wrapped in `textKey("…")`; a marker that no translate call of its file
+reaches (a table of labels another file reads) counts as asked without a context, or in the context of its second
+argument (`textKey("Calendar", "some-context")`). Before 0.26.1 such a marker counted as no use, so a widget text that an
+admin screen also asks with a context lacked its plain key (`""`) in the manifest. The admin screens of `/voice/admin` and `/admin` are the
 exception to the first sentence: they ask the text function of `@mgamadeus/ddd-admin-ui` (see there); the manifest lists
 their keys with their contexts.
 
