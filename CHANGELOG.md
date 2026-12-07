@@ -31,15 +31,19 @@
   (not released there, or "Only for me" in a conversation others read) the agent skipped the mail search and answered
   that it had no access, so the owner never saw the button. The Overview and Mail skills and the `lowerLevelNote`
   guidance of `listConnections` (`AgentConnectionsListMcpResponseDto::LOWER_LEVEL_NOTE_GUIDANCE_LINE`) now say: call
-  the step's tool anyway; the level gate refuses without reading and shows `ExtendConnectionPermission`, and the agent
-  names the reason in one line.
+  the step's tool anyway, and the agent names the reason in one line. The gates refuse before any provider call or
+  cached read: in a conversation others read, a connection without access here is refused by the audience gate (its
+  owner sees `ContinueInPersonalSpace`; a shared chat thread shows no button); otherwise the level gate refuses and
+  shows its owner `ExtendConnectionPermission`. Anyone else gets the refusal text only, no button.
 - **Fixed: a simulated owner's click on a step never shown is reported, not sent.** The judged run sent every
   `[[ownerStep:…]]` the driver wrote: a click while no step waited failed the case as "the agent showed no step to
   click", and a marker naming no button (`[[ownerStep:confirm]]`) threw. A driver's click is now sent only for a known
   button while a step waits (words around it are dropped); otherwise the progress line names the marker and why
   (`AgentEvalJudgedRunService::DRIVER_OWNER_STEP_CLICK_REFUSED`) and the text without it goes on as the owner's
   message, with no gate failure. Scripted clicks are unchanged. `Driver.md` says there is nothing to click without a
-  waiting step. Host step: an application with its own `Driver.md` copies that sentence.
+  waiting step. Host step: an application with its own `Driver.md` copies that sentence; a case that must fail when
+  the agent shows no step scripts the click in `followUpPrompts` (a scripted click left at the end fails) or gates the
+  step's tool (`requiredTools`, `tool` with `status`), since a driver's click is no gate any more.
 
 ## 0.26.1
 

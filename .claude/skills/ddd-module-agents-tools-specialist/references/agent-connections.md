@@ -141,8 +141,11 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
     writing-good-agent-skills, "Host person skills beside the connection contacts".
   - **A capability OFF here.** A connection whose capability `listConnections` shows at OFF in this conversation (not
     released to the space, "Only for me" in a conversation others read; `lowerLevelNote` says why) still resolves for
-    its owner: the tool of the step runs into the level gate, which refuses without reading and shows the owner
-    `ExtendConnectionPermission` (`AgentConnectionOperationsService::requireLevel()`). The Overview and Mail skills and
+    its owner: the tool of the step runs into the gates of `AgentConnectionOperationsService::runRead()`, which refuse
+    before any provider call or cached read. In a conversation others read, a connection without access here is
+    refused by the audience gate (`requireAudienceFits()`: its owner sees `ContinueInPersonalSpace`, a shared chat
+    thread no button); otherwise the level gate (`requireLevel()`) refuses and shows its owner
+    `ExtendConnectionPermission`. Anyone but the connection's owner gets the refusal text only. The Overview and Mail skills and
     `AgentConnectionsListMcpResponseDto::LOWER_LEVEL_NOTE_GUIDANCE_LINE` tell the model to call the tool anyway, never
     to skip the request (0.26.2).
   - A host that hid such tools with a tool overlay requiring a right nobody holds drops that overlay: it put every
