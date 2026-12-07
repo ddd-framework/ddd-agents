@@ -10,6 +10,7 @@ import { type AgentsEnvironment, getAgentsEnvironment, setAgentsEnvironment } fr
 import { ConversationWidgetContext, defaultConversationWidgetCallbacks } from "../../renderer/ConversationWidgetCallbacksContext";
 import { OwnerStepConfirmationConversationWidget } from "./OwnerStepConfirmationConversationWidget";
 import { hashToConfirm, parseOwnerStepConfirmationPayload, readShownStepStatus } from "./owner-step-confirmation-payload";
+import { findStepPreviewRunAction, registerStepPreviewRunAction } from "./step-previews/step-preview-bodies";
 
 /**
  * The widget reads the stored step through the conversation client, runs exactly the step shown (its hash), discards
@@ -221,6 +222,29 @@ describe("OwnerStepConfirmation widget", () => {
     renderWidget({ ...client, executeStepConfirmation: undefined, discardStepConfirmation: undefined });
     expect(await screen.findByText("«This step cannot be confirmed here.»")).toBeInTheDocument();
     expect(screen.queryByTestId("owner-step-confirmation-widget-run")).toBeNull();
+  });
+
+  it("names the Run button after the drive change, the trash in the danger tone", async () => {
+    renderWidget(buildClient({ ...openStep, preview: { kind: "DRIVE_ITEM_CHANGE", data: { change: "TRASH", driveName: "Google Drive", folderPath: "Preise", item: { name: "preisliste-2025.pdf", kind: "FILE" } } } }));
+    const runButton = await screen.findByTestId("owner-step-confirmation-widget-run");
+    expect(runButton).toHaveTextContent("«Move to the trash»");
+    expect(runButton.closest("[data-destructive]")).toHaveAttribute("data-destructive", "true");
+  });
+
+  it("names every drive change's Run; keeps Run for an unknown change and an unknown kind; a host reader wins", () => {
+    expect(findStepPreviewRunAction({ kind: "DRIVE_ITEM_CHANGE", data: { change: "RENAME" } })).toEqual({ label: "Rename", icon: "edit", isDestructive: false });
+    expect(findStepPreviewRunAction({ kind: "DRIVE_ITEM_CHANGE", data: { change: "EDIT_DOC" } })?.label).toBe("Save the change");
+    expect(findStepPreviewRunAction({ kind: "DRIVE_ITEM_CHANGE", data: { change: "SHRED" } })).toBeNull();
+    expect(findStepPreviewRunAction({ kind: "TICKET_CHANGE", data: {} })).toBeNull();
+    registerStepPreviewRunAction("TICKET_CHANGE", () => ({ label: "Close the ticket", icon: "check", isDestructive: false }));
+    expect(findStepPreviewRunAction({ kind: "TICKET_CHANGE", data: {} })?.label).toBe("Close the ticket");
+  });
+
+  it("shows Run for a step without preview", async () => {
+    renderWidget(buildClient(openStep));
+    const runButton = await screen.findByTestId("owner-step-confirmation-widget-run");
+    expect(runButton).toHaveTextContent("«Run»");
+    expect(runButton.closest("[data-destructive]")).toHaveAttribute("data-destructive", "false");
   });
 
   it("parses the block and reads the shown state", () => {

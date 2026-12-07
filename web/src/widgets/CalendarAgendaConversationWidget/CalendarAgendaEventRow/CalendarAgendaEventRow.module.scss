@@ -1,0 +1,84 @@
+@import "../../../styles/spacings";
+
+// One event: the time column, the calendar's colour as a bar, the title and its facts.
+.row {
+  display: flex;
+  gap: $x1;
+  min-width: 0;
+  padding: $x0_5 0;
+}
+
+.time {
+  flex: none;
+  // room for a 12-hour range ("11:00 AM – 12:00 PM") on one line
+  width: 9rem;
+  padding-top: $x0_125;
+  white-space: nowrap;
+}
+
+.row[data-faded="true"] {
+  opacity: 0.6;
+}
+
+// The calendar's colour arrives as the inline `--calendar-agenda-color` of the bar (it wins over this default).
+.colorBar {
+  --calendar-agenda-color: var(--agents-divider-gl);
+  flex: none;
+  width: $x0_5;
+  border-radius: $x0_25;
+  background: var(--calendar-agenda-color);
+}
+
+.main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: $x0_25;
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: $x0_5 $x1;
+  min-width: 0;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x0_5 $x1_5;
+  min-width: 0;
+}
+
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_5;
+  min-width: 0;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_5;
+  color: var(--agents-fg-cta, var(--agents-fg));
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: $x0_25 solid var(--agents-fg-cta, var(--agents-fg));
+    outline-offset: $x0_25;
+    border-radius: $x0_25;
+  }
+}
+
+.overlap {
+  display: inline-flex;
+  flex: none;
+}

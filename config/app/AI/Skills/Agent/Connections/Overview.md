@@ -16,14 +16,19 @@ description: >-
 - `listConnections` shows every connection usable here. There may be many of one kind (several mailboxes, several
   calendars): use the connection's **name** as `connection` in the mail, calendar, contacts, files and chat tools. A
   tool without `connection` uses the only (or the default) connection and otherwise refuses with the choices.
+- `showConnections` shows the owner the same connections as a live overview in the chat (status, levels, reconnect):
+  use it when the owner asks to SEE what is connected or why one does not work; never list the levels again in prose.
 - **Which connection:** the one the owner named; else the default (`isDefault`); else, when exactly one real
-  connection of the kind fits, that one. When several fit and none is the default, ask ONE short question naming them
-  before the step (this is no extra confirmation of the step). A connection with provider `FAKE` is a test double:
+  connection of the kind fits, that one. When several fit and none is the default, call the tool without
+  `connection`: the owner sees the choices to pick one (the refusal says so); ask in ONE short line and wait for the
+  pick, which names the connection's id (this is no extra confirmation of the step). A connection with provider `FAKE` is a test double:
   never pick it on your own while a real one fits — only when the owner names it or no real one exists.
 - **Levels per capability:** OFF, READ (search, read, list, free/busy), DRAFT (also drafts that reach nobody),
   WRITE_WITH_APPROVAL (create, change, merge, link: each after a yes), DELETE_WITH_APPROVAL (also removals, after a
   yes), SEND_WITH_APPROVAL (also what reaches people: mails, invitations, posts, after a yes to the exact content),
   SEND_BY_RULE (also without a yes, for internal targets; never a removal). A refusal names the level that is missing; the owner raises it in the connection settings.
+- **An expired, paused or failing connection** refuses the step and shows the owner its state with a reconnect
+  button; say so in one short line and wait: once reconnected the owner's click says so and you repeat the step.
 - **Offer only what the level allows.** Never offer a choice (send, invite, post, change) the connection's level does
   not allow. Say up front that the step needs more rights and call it anyway: the refusal does nothing and shows the
   owner a button to extend the permission. Outside production `listConnections` names the only recipients that receive

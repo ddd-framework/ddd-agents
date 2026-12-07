@@ -1,0 +1,63 @@
+@import "../../../../styles/spacings";
+@import "../../../../styles/person-tones";
+
+// The initials tile and three lines of text (sender and marks, subject, snippet); everything wraps or ellipsises.
+.content {
+  display: grid;
+  grid-template-columns: $x4 minmax(0, 1fr);
+  align-items: start;
+  gap: $x1_5;
+  min-width: 0;
+  text-align: start;
+}
+
+.initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: $x4;
+  height: $x4;
+  border-radius: 50%;
+  background: var(--agents-bg-var);
+  color: var(--agents-fg-light);
+
+  @include person-tones;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_25;
+  min-width: 0;
+}
+
+.topLine,
+.subjectLine {
+  display: flex;
+  align-items: center;
+  gap: $x0_5 $x1;
+  min-width: 0;
+}
+
+.topLine {
+  flex-wrap: wrap;
+}
+
+.sender {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.unreadDot {
+  flex: none;
+  width: $x1;
+  height: $x1;
+  border-radius: 50%;
+  background: var(--agents-fg-cta, var(--agents-fg));
+}

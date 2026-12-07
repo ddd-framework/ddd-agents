@@ -1,0 +1,44 @@
+@import "../../../styles/spacings";
+
+// The label, then one line per person: + added, − removed (the sign is an icon; the sentence says it).
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  min-width: 0;
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x1;
+  min-width: 0;
+  color: var(--agents-fg-light);
+  overflow-wrap: anywhere;
+}
+
+.members {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  margin: 0;
+  padding: 0;
+}
+
+.member {
+  display: flex;
+  align-items: center;
+  gap: $x1;
+  min-width: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.member[data-change="add"] {
+  color: var(--agents-success-500);
+}
+
+.member[data-change="remove"] {
+  color: var(--agents-danger-500);
+}

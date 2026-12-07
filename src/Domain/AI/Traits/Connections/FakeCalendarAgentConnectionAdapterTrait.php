@@ -1,0 +1,187 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Domain\AI\Traits\Connections;
+
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionBusyPeriod;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionBusyPeriods;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendar;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarAttendee;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarAttendees;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarEvent;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarEvents;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendars;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Infrastructure\Base\DateTime\DateTime;
+
+/**
+ * The calendar side of the fake adapter: the fixture's calendars and events, recorded writes. An event of the fixture
+ * may carry `attendeeDetails` (a list of {@see AgentConnectionCalendarAttendee} fields) and an `etag`; a change of an
+ * event whose `etag` differs from the one it was read at is refused, a change or cancel updates the world (a new etag,
+ * a cancelled event is gone). A calendar listed in the world's `unreadableCalendarIds` answers free/busy as unreadable.
+ * The using class provides `world()`, `recordStep()`, `fill()`, `toTimestamp()` and
+ * `parseTime()`.
+ */
+trait FakeCalendarAgentConnectionAdapterTrait
+{
+    public function listCalendars(): AgentConnectionCalendars
+    {
+        $calendars = new AgentConnectionCalendars();
+        foreach (static::world()['calendars'] ?? [['calendarId' => 'primary', 'name' => 'Primary', 'isPrimary' => true]] as $calendar) {
+            $addedElement = static::fill(new AgentConnectionCalendar(), $calendar);
+            $calendars->add($addedElement);
+        }
+        return $calendars;
+    }
+
+    public function getFreeBusy(array $calendarIds, DateTime $fromTime, DateTime $toTime): AgentConnectionBusyPeriods
+    {
+        $busyPeriods = new AgentConnectionBusyPeriods();
+        $unreadableCalendarIds = static::world()['unreadableCalendarIds'] ?? [];
+        foreach ($calendarIds as $calendarId) {
+            if (in_array($calendarId, $unreadableCalendarIds, true)) {
+                $busyPeriods->addUnreadableCalendar($calendarId);
+            }
+        }
+        foreach ($this->eventsBetween($fromTime, $toTime) as $event) {
+            if (!$busyPeriods->isCalendarReadable((string)($event['calendarId'] ?? 'primary'))) {
+                continue;
+            }
+            if ($calendarIds === [] || in_array($event['calendarId'] ?? 'primary', $calendarIds, true)) {
+                $addedElement = static::fill(new AgentConnectionBusyPeriod(), ['calendarId' => $event['calendarId'] ?? 'primary', 'startsAt' => $event['startsAt'], 'endsAt' => $event['endsAt']]);
+                $busyPeriods->add($addedElement);
+            }
+        }
+        return $busyPeriods;
+    }
+
+    public function listCalendarEvents(string $calendarId, DateTime $fromTime, DateTime $toTime, ?string $query, int $maximumResults): AgentConnectionCalendarEvents
+    {
+        $calendarEvents = new AgentConnectionCalendarEvents();
+        foreach ($this->eventsBetween($fromTime, $toTime) as $event) {
+            if (($event['calendarId'] ?? 'primary') !== $calendarId) {
+                continue;
+            }
+            if ($query !== null && $query !== '' && !str_contains(mb_strtolower((string)($event['title'] ?? '')), mb_strtolower($query))) {
+                continue;
+            }
+            $addedElement = $this->toFakeCalendarEvent($event);
+            $calendarEvents->add($addedElement);
+            if ($calendarEvents->count() >= $maximumResults) {
+                break;
+            }
+        }
+        return $calendarEvents;
+    }
+
+    public function getCalendarEvent(string $calendarId, string $eventId): ?AgentConnectionCalendarEvent
+    {
+        $eventIndex = $this->findFakeEventIndex($calendarId, $eventId);
+        return $eventIndex !== null ? $this->toFakeCalendarEvent(static::world()['events'][$eventIndex]) : null;
+    }
+
+    public function createCalendarEvent(AgentConnectionCalendarEvent $calendarEvent): AgentConnectionSendResult
+    {
+        $sendResult = $this->recordStep('CALENDAR:CREATE', $calendarEvent->toObject(false), 'event-');
+        $storedEvent = $this->toFakeWorldEvent($calendarEvent);
+        $storedEvent['eventId'] = $sendResult->externalId;
+        $storedEvent['etag'] = 'etag-' . $sendResult->externalId;
+        static::$world['events'][] = $storedEvent;
+        return $sendResult;
+    }
+
+    public function updateCalendarEvent(AgentConnectionCalendarEvent $calendarEvent, array $fieldNames): AgentConnectionSendResult
+    {
+        $calendarId = $calendarEvent->calendarId !== '' ? $calendarEvent->calendarId : 'primary';
+        $eventIndex = $this->findFakeEventIndex($calendarId, $calendarEvent->eventId);
+        if ($eventIndex === null) {
+            throw new AgentConnectionRefusedException("The event {$calendarEvent->eventId} is no longer in the calendar $calendarId.");
+        }
+        $storedEvent = static::world()['events'][$eventIndex];
+        if ($calendarEvent->etag !== null && $calendarEvent->etag !== '' && ($storedEvent['etag'] ?? null) !== $calendarEvent->etag) {
+            throw new AgentConnectionRefusedException("The event \"{$calendarEvent->title}\" changed in the calendar since it was read: read it again and propose the change anew.");
+        }
+        $sendResult = $this->recordStep('CALENDAR:UPDATE', ['event' => $calendarEvent->toObject(false), 'fieldNames' => $fieldNames], 'event-change-');
+        $changedValues = $this->toFakeWorldEvent($calendarEvent);
+        foreach ($fieldNames as $fieldName) {
+            if (in_array($fieldName, AgentConnectionCalendarEvent::CHANGEABLE_FIELDS, true) && array_key_exists($fieldName, $changedValues)) {
+                $storedEvent[$fieldName] = $changedValues[$fieldName];
+            }
+        }
+        $storedEvent['etag'] = 'etag-' . $sendResult->externalId;
+        static::$world['events'][$eventIndex] = $storedEvent;
+        $sendResult->externalId = $calendarEvent->eventId;
+        return $sendResult;
+    }
+
+    public function cancelCalendarEvent(string $calendarId, string $eventId, bool $notifyAttendees): AgentConnectionSendResult
+    {
+        $calendarId = $calendarId !== '' ? $calendarId : 'primary';
+        $sendResult = $this->recordStep('CALENDAR:DELETE', ['calendarId' => $calendarId, 'eventId' => $eventId, 'notifyAttendees' => $notifyAttendees], 'event-cancel-');
+        $eventIndex = $this->findFakeEventIndex($calendarId, $eventId);
+        if ($eventIndex !== null) {
+            unset(static::$world['events'][$eventIndex]);
+            static::$world['events'] = array_values(static::$world['events']);
+        }
+        $sendResult->externalId = $eventId;
+        return $sendResult;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    protected function eventsBetween(DateTime $fromTime, DateTime $toTime): array
+    {
+        $fromUnixTime = $fromTime->getTimestamp();
+        $toUnixTime = $toTime->getTimestamp();
+        $events = [];
+        foreach (static::world()['events'] ?? [] as $event) {
+            if ((static::toTimestamp((string)($event['endsAt'] ?? '')) ?? 0) > $fromUnixTime && (static::toTimestamp((string)($event['startsAt'] ?? '')) ?? 0) < $toUnixTime) {
+                $events[] = $event;
+            }
+        }
+        return $events;
+    }
+
+    /** The position of an event of the world, or null */
+    protected function findFakeEventIndex(string $calendarId, string $eventId): ?int
+    {
+        foreach (static::world()['events'] ?? [] as $eventIndex => $event) {
+            if (($event['calendarId'] ?? 'primary') === $calendarId && (string)($event['eventId'] ?? '') === $eventId) {
+                return (int)$eventIndex;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * An event as the world stores it: its fields, the times as ISO 8601 with offset (a date for an all-day event).
+     *
+     * @return array<string, mixed>
+     */
+    protected function toFakeWorldEvent(AgentConnectionCalendarEvent $calendarEvent): array
+    {
+        $worldEvent = (array)json_decode((string)json_encode($calendarEvent->toObject(false)), true);
+        $worldEvent['startsAt'] = $calendarEvent->describeTime($calendarEvent->startsAt);
+        $worldEvent['endsAt'] = $calendarEvent->describeTime($calendarEvent->endsAt);
+        return $worldEvent;
+    }
+
+    /** @param array<string, mixed> $event an event of the world (`attendeeDetails` as a list of attendee fields) */
+    protected function toFakeCalendarEvent(array $event): AgentConnectionCalendarEvent
+    {
+        $attendeeDetailsFields = is_array($event['attendeeDetails'] ?? null) ? $event['attendeeDetails'] : null;
+        unset($event['attendeeDetails']);
+        $calendarEvent = static::fill(new AgentConnectionCalendarEvent(), $event);
+        if ($attendeeDetailsFields !== null) {
+            $attendeeDetails = new AgentConnectionCalendarAttendees();
+            foreach ($attendeeDetailsFields as $attendeeFields) {
+                $calendarAttendee = static::fill(new AgentConnectionCalendarAttendee(), (array)$attendeeFields);
+                $calendarAttendee->address = mb_strtolower(trim($calendarAttendee->address));
+                $attendeeDetails->add($calendarAttendee);
+            }
+            $calendarEvent->attendeeDetails = $attendeeDetails;
+        }
+        return $calendarEvent;
+    }
+}

@@ -134,3 +134,35 @@ export {
   readAttachedFiles,
   type AttachedFile,
 } from "../widgets/AttachedFilesConversationWidget/attached-files";
+// The frame of a proposal widget (`StepProposalConversationWidget` on the server): an app's own proposal (its typed
+// preview) inside, the stored step's state, "changed meanwhile", Run and Discard around it.
+export { StepProposalShell, type StepProposalShellProps } from "../widgets/_shared/step-proposal/StepProposalShell";
+export { parseStepProposalBinding, readBlockFields, type StepProposalBinding } from "../widgets/_shared/step-proposal/step-proposal-payload";
+// A body per kind of step preview (`AgentStepPreview`) the generic step confirmation draws under its head, the head per
+// kind in place of the two consent lines ("Rename a file" with the account), and the name of its Run button per kind
+// ("Rename", "Move to the trash" in the danger tone).
+export {
+  findStepPreviewBody,
+  findStepPreviewHeader,
+  findStepPreviewRunAction,
+  registerStepPreviewBody,
+  registerStepPreviewHeader,
+  registerStepPreviewRunAction,
+  type StepPreviewBodyProps,
+  type StepPreviewHeader,
+  type StepPreviewHeaderReader,
+  type StepPreviewRunAction,
+  type StepPreviewRunActionReader,
+} from "../widgets/OwnerStepConfirmationConversationWidget/step-previews/step-preview-bodies";
+// The account chip, the capability mark and the "as of" line of the connection widgets.
+export { ConnectionChip, type ConnectionChipProps } from "../widgets/_shared/connections/ConnectionChip";
+export { CapabilityMark, type CapabilityMarkProps } from "../widgets/_shared/connections/CapabilityMark";
+export { SnapshotAsOf, type SnapshotAsOfProps } from "../widgets/_shared/connections/SnapshotAsOf";
+// The live state of a snapshot's connection: the stored rows dimmed and "Connect again" when it expired or lost its grant.
+export {
+  SnapshotBody,
+  type SnapshotBodyProps,
+  SnapshotReconnectNotice,
+  type SnapshotReconnectNoticeProps,
+} from "../widgets/_shared/connections/SnapshotReconnectNotice";
+export { type SnapshotConnectionState, useSnapshotConnection } from "../widgets/_shared/connections/use-snapshot-connection";

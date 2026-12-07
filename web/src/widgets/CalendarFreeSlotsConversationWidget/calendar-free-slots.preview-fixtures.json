@@ -1,0 +1,261 @@
+{
+  "wireName": "CalendarFreeSlots",
+  "fixtures": [
+    {
+      "name": "default",
+      "description": "An hour with a colleague over three days: the day timeline (the owner's busy times, the colleague's hatched, the free slots outlined), four slots spread over the days, the owner picks the second one.",
+      "payload": {
+        "connectionId": 31,
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.com",
+        "provider": "GOOGLE",
+        "fromTime": "2026-12-07T23:00:00+00:00",
+        "toTime": "2026-12-10T23:00:00+00:00",
+        "durationMinutes": 60,
+        "timeZone": "Europe/Berlin",
+        "dayStartTime": "08:00",
+        "dayEndTime": "18:00",
+        "calendarsConsidered": [
+          "Anna",
+          "sophie@example.com"
+        ],
+        "busyPeriods": [
+          {
+            "startsAt": "2026-12-08T09:00:00+01:00",
+            "endsAt": "2026-12-08T12:00:00+01:00",
+            "isOwn": true
+          },
+          {
+            "startsAt": "2026-12-09T08:00:00+01:00",
+            "endsAt": "2026-12-09T18:00:00+01:00",
+            "isOwn": true
+          },
+          {
+            "startsAt": "2026-12-08T14:00:00+01:00",
+            "endsAt": "2026-12-08T16:00:00+01:00",
+            "isOwn": false
+          },
+          {
+            "startsAt": "2026-12-10T09:00:00+01:00",
+            "endsAt": "2026-12-10T10:30:00+01:00",
+            "isOwn": false
+          }
+        ],
+        "slots": [
+          {
+            "startsAt": "2026-12-08T08:00:00+01:00",
+            "endsAt": "2026-12-08T09:00:00+01:00",
+            "isRecommended": true
+          },
+          {
+            "startsAt": "2026-12-08T12:00:00+01:00",
+            "endsAt": "2026-12-08T13:00:00+01:00"
+          },
+          {
+            "startsAt": "2026-12-10T10:30:00+01:00",
+            "endsAt": "2026-12-10T11:30:00+01:00"
+          },
+          {
+            "startsAt": "2026-12-10T16:30:00+01:00",
+            "endsAt": "2026-12-10T17:30:00+01:00"
+          }
+        ],
+        "readAt": "2026-12-07T15:42:00+00:00",
+        "otherCalendars": [
+          "sophie@example.com"
+        ]
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390,
+      "interactions": [
+        {
+          "name": "pick-the-recommended-slot",
+          "click": {
+            "selector": "[data-testid='calendar-free-slots-widget-slot-0-button']"
+          }
+        }
+      ]
+    },
+    {
+      "name": "no-free-time-in-english",
+      "description": "A full day: no free slot of two hours, English, wide pane.",
+      "payload": {
+        "connectionId": 31,
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.com",
+        "provider": "GOOGLE",
+        "fromTime": "2026-12-07T23:00:00+00:00",
+        "toTime": "2026-12-08T23:00:00+00:00",
+        "durationMinutes": 120,
+        "timeZone": "Europe/Berlin",
+        "dayStartTime": "08:00",
+        "dayEndTime": "18:00",
+        "calendarsConsidered": [
+          "Anna"
+        ],
+        "busyPeriods": [
+          {
+            "startsAt": "2026-12-08T08:30:00+01:00",
+            "endsAt": "2026-12-08T17:00:00+01:00",
+            "isOwn": true
+          }
+        ],
+        "slots": [],
+        "readAt": "2026-12-07T15:42:00+00:00"
+      },
+      "locale": "en",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "partly-visible",
+      "description": "A colleague's free/busy is not shared: the note names the calendar, the slots consider the owner's calendar only.",
+      "payload": {
+        "connectionId": 31,
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.com",
+        "provider": "GOOGLE",
+        "fromTime": "2026-12-07T23:00:00+00:00",
+        "toTime": "2026-12-10T23:00:00+00:00",
+        "durationMinutes": 60,
+        "timeZone": "Europe/Berlin",
+        "dayStartTime": "08:00",
+        "dayEndTime": "18:00",
+        "calendarsConsidered": [
+          "Anna"
+        ],
+        "busyPeriods": [
+          {
+            "startsAt": "2026-12-08T09:00:00+01:00",
+            "endsAt": "2026-12-08T12:00:00+01:00",
+            "isOwn": true
+          },
+          {
+            "startsAt": "2026-12-09T08:00:00+01:00",
+            "endsAt": "2026-12-09T18:00:00+01:00",
+            "isOwn": true
+          }
+        ],
+        "slots": [
+          {
+            "startsAt": "2026-12-08T08:00:00+01:00",
+            "endsAt": "2026-12-08T09:00:00+01:00",
+            "isRecommended": true
+          },
+          {
+            "startsAt": "2026-12-08T12:00:00+01:00",
+            "endsAt": "2026-12-08T13:00:00+01:00"
+          },
+          {
+            "startsAt": "2026-12-10T10:30:00+01:00",
+            "endsAt": "2026-12-10T11:30:00+01:00"
+          },
+          {
+            "startsAt": "2026-12-10T16:30:00+01:00",
+            "endsAt": "2026-12-10T17:30:00+01:00"
+          }
+        ],
+        "readAt": "2026-12-07T15:42:00+00:00",
+        "unreadableCalendars": [
+          "sophie@example.com"
+        ]
+      },
+      "locale": "en",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "connection-expired",
+      "description": "The stored slots of a connection that expired since: the slots dimmed and not pickable, the notice with \"Connect again\" (the live read through the preview's connections).",
+      "payload": {
+        "connectionId": 31,
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.com",
+        "provider": "GOOGLE",
+        "fromTime": "2026-12-07T23:00:00+00:00",
+        "toTime": "2026-12-10T23:00:00+00:00",
+        "durationMinutes": 60,
+        "timeZone": "Europe/Berlin",
+        "dayStartTime": "08:00",
+        "dayEndTime": "18:00",
+        "calendarsConsidered": [
+          "Anna",
+          "sophie@example.com"
+        ],
+        "busyPeriods": [
+          {
+            "startsAt": "2026-12-08T09:00:00+01:00",
+            "endsAt": "2026-12-08T12:00:00+01:00",
+            "isOwn": true
+          },
+          {
+            "startsAt": "2026-12-09T08:00:00+01:00",
+            "endsAt": "2026-12-09T18:00:00+01:00",
+            "isOwn": true
+          },
+          {
+            "startsAt": "2026-12-08T14:00:00+01:00",
+            "endsAt": "2026-12-08T16:00:00+01:00",
+            "isOwn": false
+          },
+          {
+            "startsAt": "2026-12-10T09:00:00+01:00",
+            "endsAt": "2026-12-10T10:30:00+01:00",
+            "isOwn": false
+          }
+        ],
+        "slots": [
+          {
+            "startsAt": "2026-12-08T08:00:00+01:00",
+            "endsAt": "2026-12-08T09:00:00+01:00",
+            "isRecommended": true
+          },
+          {
+            "startsAt": "2026-12-08T12:00:00+01:00",
+            "endsAt": "2026-12-08T13:00:00+01:00"
+          },
+          {
+            "startsAt": "2026-12-10T10:30:00+01:00",
+            "endsAt": "2026-12-10T11:30:00+01:00"
+          },
+          {
+            "startsAt": "2026-12-10T16:30:00+01:00",
+            "endsAt": "2026-12-10T17:30:00+01:00"
+          }
+        ],
+        "readAt": "2026-12-07T15:42:00+00:00",
+        "otherCalendars": [
+          "sophie@example.com"
+        ]
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390,
+      "connections": [
+        {
+          "connectionId": 31,
+          "name": "Anna (Google)",
+          "provider": "GOOGLE",
+          "externalAddress": "anna@example.com",
+          "status": "EXPIRED",
+          "visibility": "OWNER_ONLY",
+          "isDefault": true,
+          "isAgentOwned": false,
+          "mayManage": true,
+          "levels": [
+            {
+              "capability": "CALENDAR",
+              "level": "READ",
+              "ceiling": "WRITE_WITH_APPROVAL"
+            }
+          ],
+          "lowerLevelNote": null,
+          "lastErrorText": null,
+          "lastErrorAt": null,
+          "lastUsedAt": null
+        }
+      ]
+    }
+  ]
+}

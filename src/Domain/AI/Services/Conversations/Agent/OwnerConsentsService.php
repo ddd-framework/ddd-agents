@@ -776,7 +776,7 @@ class OwnerConsentsService extends Service
         if ($agentStepConfirmation === null) {
             return null;
         }
-        $isShownInChat = $agentStepConfirmationsService->showInChat($callProvenance, $agentStepConfirmation);
+        $isShownInChat = $agentStepConfirmationsService->showStepInChat($callProvenance, $agentStepConfirmation, $request);
         return OwnerConsentVerdict::awaitingOwnerClick((int)$agentStepConfirmation->id, $isShownInChat);
     }
 

@@ -128,6 +128,13 @@ class AgentStepConfirmation extends Entity
     public ?OwnerConsentLine $consequenceText;
 
     /**
+     * @var AgentStepPreview|null A typed picture of what the step changes (the consent request's `stepPreview`): the
+     *     widget draws a body per kind beside the two lines; null = the two lines alone
+     */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?AgentStepPreview $preview;
+
+    /**
      * @var string|null The stable key of the step's target (the consent request's `targetKey`: the record ids, the new
      *     value): a newer step of the same tool replaces an open one only when it means the same target
      */

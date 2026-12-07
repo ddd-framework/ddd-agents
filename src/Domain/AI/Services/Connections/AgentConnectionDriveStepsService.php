@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Services\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveFolderPaths;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepPreview;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDocumentEditRequests;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSheetRange;
@@ -142,7 +143,277 @@ class AgentConnectionDriveStepsService
             && in_array($agentConnectionOperation->stepArguments->stepKind, static::STEPS, true);
     }
 
-    /** @throws AgentConnectionRefusedException */
+    /** @var string The change of a new text file (`createFile`: no `stepKind`, a `fileName`) in a drive change preview */
+    public const string PREVIEW_CHANGE_CREATE_FILE = 'CREATE_FILE';
+
+    /** @var int The characters of a new file's or document's text a preview names; a longer text ends in `…` */
+    public const int PREVIEW_TEXT_EXCERPT_CHARACTERS = 600;
+
+    /** @var int The characters of a comment or reply a preview names; a longer one ends in `…` */
+    public const int PREVIEW_COMMENT_EXCERPT_CHARACTERS = 300;
+
+    /** @var int The rows of a sheet write a preview names */
+    public const int PREVIEW_MAXIMUM_ROWS = 20;
+
+    /** @var int The cells of one row a preview names */
+    public const int PREVIEW_MAXIMUM_CELLS_PER_ROW = 10;
+
+    /** @var int The characters of one cell a preview names; a longer text ends in `…` */
+    public const int PREVIEW_CELL_CHARACTERS = 60;
+
+    /** @var int The part names of a batch copy a preview names (the count names the rest) */
+    public const int PREVIEW_MAXIMUM_ITEM_NAMES = 5;
+
+    /**
+     * The typed preview of a drive write the owner confirms (`AgentStepPreview::KIND_DRIVE_ITEM_CHANGE`): what changes on
+     * which item, from the step's arguments and the place the gate resolved right before
+     * (`$agentConnectionOperation->fileTargetPlace`, set by {@see AgentConnectionOperationsService::applyFileConsentLines()},
+     * with the item as the provider answered then). Asked by the gate for every file write that has no preview of its
+     * own; nothing is read for it. Null = no drive write (the step confirmation shows its two lines only).
+     *
+     * The data ({@see buildStepPreviewData()}): `change` (a step kind, or `CREATE_FILE` for a new text file),
+     * `connectionName` and `provider` (the account), `driveName`, `folderPath` (the folder the item lies in or a new
+     * item lands in; for a move the item's current folder is not read and left out), `item` (`name`, `kind`, `mimeType`, `sizeBytes`, `modifiedAt` ATOM,
+     * `modifiedByName`, `webViewLink` https only), `newName` (rename), `toFolderPath` (move), `textExcerpt` (a new
+     * file's or document's text), `range`, `rows` and `rowCount` (a sheet write), `commentExcerpt` (a comment or reply),
+     * `itemCount` and `itemNames` (a batch copy). Unknown values are left out, never null. The data stays below
+     * {@see AgentStepPreview::MAX_DATA_BYTES}: rows, then the text, then the names are cut before
+     * ({@see fitStepPreviewData()}).
+     */
+    public function buildStepPreview(AgentConnectionOperation $agentConnectionOperation): ?AgentStepPreview
+    {
+        if ($agentConnectionOperation->capability !== AgentConnectionPermission::CAPABILITY_FILES) {
+            return null;
+        }
+        $previewChange = static::findStepPreviewChange($agentConnectionOperation->stepArguments);
+        if ($previewChange === null) {
+            return null;
+        }
+        $previewData = $this->fitStepPreviewData($this->buildStepPreviewData($agentConnectionOperation, $previewChange));
+        return AgentStepPreview::of(AgentStepPreview::KIND_DRIVE_ITEM_CHANGE, $previewData);
+    }
+
+    /** The change a preview names: the drive step kind, `CREATE_FILE` for a new text file, null for anything else */
+    public static function findStepPreviewChange(AgentConnectionStepArguments $stepArguments): ?string
+    {
+        if (in_array($stepArguments->stepKind, static::STEPS, true)) {
+            return $stepArguments->stepKind;
+        }
+        if ($stepArguments->stepKind === '' && trim((string)$stepArguments->fileName) !== '') {
+            return static::PREVIEW_CHANGE_CREATE_FILE;
+        }
+        return null;
+    }
+
+    /**
+     * The fields of a drive change preview (see {@see buildStepPreview()}), before the size limit.
+     *
+     * @return array<string, mixed>
+     */
+    protected function buildStepPreviewData(AgentConnectionOperation $agentConnectionOperation, string $previewChange): array
+    {
+        $stepArguments = $agentConnectionOperation->stepArguments;
+        $fileTargetPlace = $agentConnectionOperation->fileTargetPlace;
+        $placePath = $fileTargetPlace !== null ? implode('/', $fileTargetPlace->folderNames) : null;
+        $previewData = [
+            'change' => $previewChange,
+            // the account the step runs through, for the head of the picture ("Anna (Google) · Drive")
+            'connectionName' => $agentConnectionOperation->agentConnection->getLabel(),
+            'provider' => $agentConnectionOperation->agentConnection->provider,
+            'driveName' => $fileTargetPlace?->driveName,
+            // a move resolves the target folder; the item's current folder is not read for the preview
+            'folderPath' => $previewChange === static::STEP_MOVE ? null : $placePath,
+            'item' => $previewChange === static::STEP_COPY_BATCH ? null : $this->buildStepPreviewItem($agentConnectionOperation, $previewChange),
+        ];
+        if ($previewChange === static::STEP_RENAME) {
+            $previewData['newName'] = $stepArguments->fileName;
+        }
+        if ($previewChange === static::STEP_MOVE) {
+            $previewData['toFolderPath'] = $placePath;
+        }
+        if (trim((string)$stepArguments->fileText) !== '') {
+            $previewData['textExcerpt'] = static::cutPreviewText((string)$stepArguments->fileText, static::PREVIEW_TEXT_EXCERPT_CHARACTERS);
+        }
+        if (trim((string)$stepArguments->rowsJson) !== '') {
+            $previewData += $this->buildStepPreviewRows($stepArguments);
+        }
+        if (in_array($previewChange, [static::STEP_COMMENT, static::STEP_REPLY], true) && trim((string)$stepArguments->commentContent) !== '') {
+            $previewData['commentExcerpt'] = static::cutPreviewText((string)$stepArguments->commentContent, static::PREVIEW_COMMENT_EXCERPT_CHARACTERS);
+        }
+        if ($previewChange === static::STEP_COPY_BATCH) {
+            $previewData += $this->buildStepPreviewCopyParts($stepArguments);
+        }
+        return static::withoutNullPreviewValues($previewData);
+    }
+
+    /**
+     * The item of the preview: the item as the provider answered while the gate read the place (a step on an existing
+     * item), or the new item the step makes (its name, its kind, the size of a new text). Null when neither is known.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function buildStepPreviewItem(AgentConnectionOperation $agentConnectionOperation, string $previewChange): ?array
+    {
+        $stepArguments = $agentConnectionOperation->stepArguments;
+        $fileTargetPlace = $agentConnectionOperation->fileTargetPlace;
+        $isNewItem = $previewChange === static::PREVIEW_CHANGE_CREATE_FILE || in_array($previewChange, static::STEPS_CREATING_IN_FOLDER, true);
+        if ($isNewItem) {
+            return static::withoutNullPreviewValues([
+                'name' => $stepArguments->fileName,
+                'kind' => static::kindOfNewItem($previewChange, $stepArguments),
+                'mimeType' => static::mimeTypeOfNewItem($previewChange, $stepArguments),
+                'sizeBytes' => $previewChange === static::PREVIEW_CHANGE_CREATE_FILE ? strlen((string)$stepArguments->fileText) : null,
+            ]);
+        }
+        $driveItem = $fileTargetPlace?->item;
+        if ($driveItem instanceof AgentConnectionDriveItem) {
+            return static::withoutNullPreviewValues([
+                'name' => $driveItem->name,
+                'kind' => $driveItem->kind,
+                'mimeType' => $driveItem->mimeType !== '' ? $driveItem->mimeType : null,
+                'sizeBytes' => $driveItem->isFolder() ? null : $driveItem->sizeBytes,
+                'modifiedAt' => $driveItem->modifiedAt?->format(DATE_ATOM),
+                'modifiedByName' => $driveItem->modifiedByName,
+                'webViewLink' => static::findSafeWebLink($driveItem->webViewLink),
+            ]);
+        }
+        $currentItemName = $fileTargetPlace?->currentItemName;
+        return $currentItemName !== null && $currentItemName !== '' ? ['name' => $currentItemName] : null;
+    }
+
+    /** The kind of the item a create makes (`AgentConnectionDriveItem::KIND_*`) */
+    protected static function kindOfNewItem(string $previewChange, AgentConnectionStepArguments $stepArguments): string
+    {
+        return match ($previewChange) {
+            static::STEP_CREATE_FOLDER => AgentConnectionDriveItem::KIND_FOLDER,
+            static::STEP_CREATE_DOCUMENT => (string)($stepArguments->documentKind ?? AgentConnectionDriveItem::KIND_GOOGLE_OTHER),
+            default => AgentConnectionDriveItem::KIND_FILE,
+        };
+    }
+
+    /** The content type of the item a create makes, where the step decides it (a folder, a native document, a text file) */
+    protected static function mimeTypeOfNewItem(string $previewChange, AgentConnectionStepArguments $stepArguments): ?string
+    {
+        if ($previewChange === static::PREVIEW_CHANGE_CREATE_FILE) {
+            return 'text/plain';
+        }
+        $newItemKind = static::kindOfNewItem($previewChange, $stepArguments);
+        $mimeTypeOfKind = array_search($newItemKind, AgentConnectionDriveItem::KIND_BY_MIME_TYPE, true);
+        return is_string($mimeTypeOfKind) && $newItemKind !== AgentConnectionDriveItem::KIND_FILE ? $mimeTypeOfKind : null;
+    }
+
+    /**
+     * The rows of a sheet write as the preview names them: at most {@see PREVIEW_MAXIMUM_ROWS} rows of
+     * {@see PREVIEW_MAXIMUM_CELLS_PER_ROW} cells, each text cut to {@see PREVIEW_CELL_CHARACTERS}; `rowCount` the rows of
+     * the whole write.
+     *
+     * @return array<string, mixed>
+     */
+    protected function buildStepPreviewRows(AgentConnectionStepArguments $stepArguments): array
+    {
+        $decodedRows = json_decode((string)$stepArguments->rowsJson, true);
+        if (!is_array($decodedRows) || !array_is_list($decodedRows)) {
+            return [];
+        }
+        $previewRows = [];
+        foreach (array_slice($decodedRows, 0, static::PREVIEW_MAXIMUM_ROWS) as $decodedRow) {
+            $previewRow = [];
+            foreach (array_slice(is_array($decodedRow) ? array_values($decodedRow) : [$decodedRow], 0, static::PREVIEW_MAXIMUM_CELLS_PER_ROW) as $cellValue) {
+                $previewRow[] = static::toPreviewCell($cellValue);
+            }
+            $previewRows[] = $previewRow;
+        }
+        return ['range' => $stepArguments->range, 'rows' => $previewRows, 'rowCount' => count($decodedRows)];
+    }
+
+    /** A cell as the preview names it: a number or a truth value as it is, a text cut, anything else empty */
+    protected static function toPreviewCell(mixed $cellValue): string|int|float|bool
+    {
+        if (is_int($cellValue) || is_float($cellValue) || is_bool($cellValue)) {
+            return $cellValue;
+        }
+        return is_string($cellValue) ? static::cutPreviewText($cellValue, static::PREVIEW_CELL_CHARACTERS) : '';
+    }
+
+    /**
+     * The parts of a batch copy as the preview names them: how many, and the first names (a folder part ends in `/`).
+     *
+     * @return array<string, mixed>
+     */
+    protected function buildStepPreviewCopyParts(AgentConnectionStepArguments $stepArguments): array
+    {
+        $copyParts = json_decode((string)$stepArguments->copyPartsJson, true);
+        if (!is_array($copyParts) || !array_is_list($copyParts)) {
+            return [];
+        }
+        $itemNames = [];
+        foreach (array_slice($copyParts, 0, static::PREVIEW_MAXIMUM_ITEM_NAMES) as $copyPart) {
+            $partName = is_array($copyPart) ? trim((string)($copyPart['name'] ?? '')) : '';
+            if ($partName !== '') {
+                $itemNames[] = $partName . (($copyPart['isFolder'] ?? false) === true ? '/' : '');
+            }
+        }
+        return ['itemCount' => count($copyParts), 'itemNames' => $itemNames];
+    }
+
+    /**
+     * The data cut until its JSON fits {@see AgentStepPreview::MAX_DATA_BYTES}: rows first (from the end), then the
+     * text, the comment and the copy names (each halved); what still does not fit is dropped by
+     * {@see AgentStepPreview::of()}.
+     *
+     * @param array<string, mixed> $previewData
+     * @return array<string, mixed>
+     */
+    protected function fitStepPreviewData(array $previewData): array
+    {
+        while (static::measurePreviewBytes($previewData) > AgentStepPreview::MAX_DATA_BYTES) {
+            if (($previewData['rows'] ?? []) !== []) {
+                array_pop($previewData['rows']);
+            } elseif (mb_strlen((string)($previewData['textExcerpt'] ?? '')) > 1) {
+                $previewData['textExcerpt'] = static::cutPreviewText((string)$previewData['textExcerpt'], intdiv(mb_strlen((string)$previewData['textExcerpt']), 2));
+            } elseif (mb_strlen((string)($previewData['commentExcerpt'] ?? '')) > 1) {
+                $previewData['commentExcerpt'] = static::cutPreviewText((string)$previewData['commentExcerpt'], intdiv(mb_strlen((string)$previewData['commentExcerpt']), 2));
+            } elseif (($previewData['itemNames'] ?? []) !== []) {
+                array_pop($previewData['itemNames']);
+            } else {
+                break;
+            }
+        }
+        return $previewData;
+    }
+
+    /** @param array<string, mixed> $previewData */
+    protected static function measurePreviewBytes(array $previewData): int
+    {
+        return strlen((string)json_encode($previewData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    /** A text cut to at most `$maximumCharacters` (the cut ones end in `…`, which counts as one) */
+    protected static function cutPreviewText(string $text, int $maximumCharacters): string
+    {
+        $trimmedText = trim($text);
+        if (mb_strlen($trimmedText) <= $maximumCharacters) {
+            return $trimmedText;
+        }
+        return rtrim(mb_substr($trimmedText, 0, max(0, $maximumCharacters - 1))) . '…';
+    }
+
+    /** The provider's own page of an item, only as an https URL (a browser opens it as a plain link) */
+    protected static function findSafeWebLink(?string $webLink): ?string
+    {
+        $trimmedWebLink = trim((string)$webLink);
+        return str_starts_with(strtolower($trimmedWebLink), 'https://') && !preg_match('/\s/', $trimmedWebLink) ? $trimmedWebLink : null;
+    }
+
+    /**
+     * @param array<string, mixed> $previewValues
+     * @return array<string, mixed>
+     */
+    protected static function withoutNullPreviewValues(array $previewValues): array
+    {
+        return array_filter($previewValues, static fn (mixed $previewValue): bool => $previewValue !== null);
+    }
+
     public function executeStep(AgentConnectionOperation $agentConnectionOperation): AgentConnectionSendResult
     {
         $stepArguments = $agentConnectionOperation->stepArguments;

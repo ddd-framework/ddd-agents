@@ -1,0 +1,14 @@
+// One row of the header grid: the label and the value become its cells.
+.field {
+  display: contents;
+
+  dt,
+  dd {
+    margin: 0;
+  }
+}
+
+.fieldValue {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

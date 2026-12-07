@@ -1,0 +1,10 @@
+// The tone of a person's initials (`data-tone` 1–8 from `readPersonTone()`): one chart colour per person, the
+// on-accent text over it, so the same sender looks the same in every list.
+@mixin person-tones {
+  @for $tone from 1 through 8 {
+    &[data-tone="#{$tone}"] {
+      background: var(--agents-chart-0#{$tone});
+      color: var(--agents-fg-on-accent);
+    }
+  }
+}

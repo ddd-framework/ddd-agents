@@ -1,5 +1,239 @@
 # Changelog
 
+## Unreleased
+
+- **Added: proposal widgets (a stored step shown as a typed proposal).** `StepProposalConversationWidget` is the base of
+  every widget that shows ONE outward step exactly as it will run (an event to create, a contact change): a tool hands
+  it to the consent request (`OwnerConsentRequest::withStepProposalWidget()`, or `AgentConnectionOperation::$stepProposalWidget`
+  for a connection step) and the step-confirmation service writes it bound to the stored step and its hash
+  (`AgentStepConfirmationsService::showStepInChat()` / `buildStepWidget()`) instead of the generic `OwnerStepConfirmation`;
+  Run and Discard go through the same port (no chat message, the hash check and "changed meanwhile" included). In an
+  unattended run the connection gate writes the proposal bound to the approval request (`approvalRequestId`, no
+  buttons). Web: `StepProposalShell` (exported from `./widgets`, with `parseStepProposalBinding()` → `StepProposalBinding`
+  and `readBlockFields()` for the block) frames an app's own proposal body, its `header` slot puts the proposal's head
+  on the state chip's line and the body under it at full width (a stopped step dims head and body); the step life moved
+  into `useStepConfirmation`, which `OwnerStepConfirmation` uses unchanged. `AgentStepConfirmationsService::showInChat()`
+  is deprecated (the consent step calls `showStepInChat()`; an override of `showInChat()` is no longer asked).
+- **Added: typed step previews.** `AgentStepPreview` (`kind`, `data`, at most 16 000 bytes of JSON) is stored on the step
+  (`OwnerConsentRequest::withStepPreview()`, `AgentConnectionOperation::$stepPreview`) and read with it
+  (`ConversationStepConfirmation.preview`, optional, a `ConversationStepPreview`; wire `WireStepPreview`, mapper
+  `mapWireStepPreview()`). `OwnerStepConfirmation` draws a body per kind (`registerStepPreviewBody()` /
+  `findStepPreviewBody()`, exported from `./widgets`; the package's own bodies in
+  `step-previews/package-step-preview-bodies.ts`: `DRIVE_ITEM_CHANGE`); an unknown kind shows the two lines as before.
+  **Schema (additive):** the column `AgentStepConfirmations.preview` (JSON, nullable). Generate with
+  `app:entity:show-sql` for `AgentStepConfirmation`; until it exists every step write fails, so apply it with the update.
+- **Added: the drive change preview (`DRIVE_ITEM_CHANGE`).** Every write on a connected drive that waits for the
+  owner's click now carries a typed picture of its change: `AgentConnectionDriveStepsService::buildStepPreview()` builds
+  it from the step's arguments and the item the gate read for the step (`AgentConnectionFileTargetPlace::$item`, no read
+  of its own): `change` (the step kind, `CREATE_FILE` for a new text file), `driveName`, `folderPath`, `item` (`name`,
+  `kind`, `mimeType`, `sizeBytes`, `modifiedAt`, `modifiedByName`, `webViewLink` https only), `newName` (rename),
+  `toFolderPath` (move), `textExcerpt` (600 characters), `range`/`rows`/`rowCount` (20 × 10 cells), `commentExcerpt`
+  (300 characters), `itemCount`/`itemNames` (a batch copy); cut before `AgentStepPreview::MAX_DATA_BYTES`. Web: the
+  package's first preview body, `DriveItemChangePreviewBody` in `PACKAGE_STEP_PREVIEW_BODIES`, draws it in
+  `OwnerStepConfirmation` under the step's own head (`findStepPreviewHeader()`, a host names its kinds' heads with
+  `registerStepPreviewHeader()`, types `StepPreviewHeader` / `StepPreviewHeaderReader`; the package's in
+  `PACKAGE_STEP_PREVIEW_HEADERS`): the change's mark, the account with its product mark (`connectionName`, `provider`
+  in the data) and what the step does ("Rename a file", "Copy 4 files") in place of the target line, the consequence
+  line under the body (item tile, the old name struck for a rename, the folder line from → to, the start of a
+  text or comment as plain text, the cells, the names of a copy, "Open at the provider" once the step ran).
+- **Added: the Run button names the step.** `OwnerStepConfirmation` asks the step's preview kind how to name its Run
+  button (`findStepPreviewRunAction()`; a host names its own kinds with `registerStepPreviewRunAction()`, types
+  `StepPreviewRunAction` / `StepPreviewRunActionReader`, all from `./widgets`): a drive change says "Create", "Upload",
+  "Rename", "Move", "Copy", "Move to the trash", "Replace", "Save the change", "Overwrite", "Add the rows", "Comment",
+  "Reply" or "Resolve"; an unknown change keeps "Run". A step that removes
+  something (a trash, a cancelled event, a deleted or merged contact) draws its Run button in the danger tone
+  (`--agents-danger-500`) with the warning icon, in `OwnerStepConfirmation` and in every `StepProposalShell`; the button
+  says "Running…" while the step runs.
+- **Added: preview fixtures serve a stored step.** A widget preview fixture may carry `stepConfirmation` (a
+  `ConversationStepConfirmation` with the block's id and hash): the preview host serves it through an in-memory
+  conversation client, so `OwnerStepConfirmation` and the bound proposals show their state, Run and Discard, and a
+  click changes the step in memory. The drive, contact, calendar (`update-bound`, `cancel-bound`) and mail
+  (`bound-draft`) fixtures use it.
+- **Added: `CanvasWidgetSwitch` passes `translateTitle`** to the canvas launcher, for a card titled by a business
+  value (the `MailThread` card names its subject as data).
+- **Changed (build): `pnpm typecheck` types every source file** (`web/tsconfig.typecheck.json`: all of `src/` except
+  specs, spec helpers and stories), the widget folders included; before, it typed only what the published entries
+  import, and the widgets (registered by folder glob) were never typed.
+- **Added: English plurals for counted texts.** The package ships the English plural of every key written as its
+  singular (`src/provider/english-plural-texts.json`: "%count% contact" → "%count% contacts"); the default texts
+  (`DEFAULT_AGENTS_TEXTS`) show it for the context `other`, `readEnglishDefaultText(key, context)` (from the root and
+  `./provider`) gives it to a host's fallback, and `i18n-keys.json` lists it as `defaultTextOther` on every key asked in
+  `other`. `pnpm i18n-keys` and the build fail when a key asked in `one` and `other` has no plural, a plural names no key,
+  or its placeholders differ.
+- **Added: connection snapshot widgets base.** `ConnectionSnapshotConversationWidget` is the base of every widget that
+  shows what a connection tool read (written by the tool, data-complete, never re-read by a client route): the
+  connection fields of the head chip and `readAt`, the "as of" line (`SnapshotAsOf` in the web; the head chip
+  `ConnectionChip` and the product mark `CapabilityMark`, exported from `./widgets`).
+  A snapshot may carry the headline in the owner's words the tool call named (`title`,
+  `ConnectionSnapshotConversationWidget::withTitle()`, at most `MAX_TITLE_CHARACTERS` 120): `searchMail`, `listAgenda`
+  and `listCalendarEvents` take an optional `title` argument ("Unread mails · last 7 days", "This week"). Web: a
+  snapshot reads its connection live once (`useSnapshotConnection`, shared by the snapshots of a conversation for a
+  minute); a stored list whose connection expired or lost its grant is dimmed (`SnapshotBody`) and
+  `SnapshotReconnectNotice` offers its owner "Connect again" (all from `./widgets`).
+- **Added: `ConnectionPicker`.** A connection tool called without `connection` among several fitting connections and no
+  default shows the owner a picker (once per owner message, attended runs only, at least two connections that can do
+  the step): each connection with provider, address, its level for the capability, greyed with the reason when it
+  cannot do the step (level below the tool's `#[AgentConnectionToolOperation]`, not connected). The refusal the model
+  reads says so (`AgentConnectionsBaseMCPPackage::CONNECTION_PICKER_SHOWN`). The pick is a widget click with a stored
+  sentence (`connection-picker-widget-contract.json`, answer `ConnectionPick`); with "always use this one" the platform
+  makes the connection the default of its capabilities at the next turn open
+  (`ConnectionPickerConversationWidget::applyOwnerEditAtTurnOpen()`, `AgentConnectionsService::rememberDefaultConnection()`:
+  only the connection's owner, the owner's other connections of the capability lose the flag).
+  `resolveConnectionForCapability()` now throws `AgentConnectionChoiceRequiredException` (a subclass of
+  `AgentConnectionRefusedException`, same message) with the candidates.
+- **Added: `ConnectionStatus`.** The live state of connections, the one connection widget that reads itself: written by
+  the gate where an expired, paused, failing or disconnected connection blocks a step (once per owner message and
+  connection, attended runs, the refusal adds `AgentConnectionOperationsService::CONNECTION_STATUS_SHOWN`), and by the new
+  tool `showConnections` (`agent.connections.overview`, the overview; `listConnections` stays the parallel-safe read).
+  New route trait `AgentConversationConnectionsTrait` (`GET /{aiConversationId}/connections?connectionIds=…`): the named
+  connections as the viewer reaches them in the conversation's space (`AgentConnectionsService::buildStatusViews()` →
+  `AgentConnectionStatusViews` of `AgentConnectionStatusView`, levels per capability as `AgentConnectionCapabilityLevels`
+  of `AgentConnectionCapabilityLevel`, `mayManage`). Client port `getConversationConnections` (HTTP, polling wrapper,
+  in-memory client; contract `ConversationConnectionStatus` with `ConversationConnectionCapabilityLevel`, wire
+  `WireConversationConnectionsResponse` / `WireConnectionStatusView` / `WireConnectionCapabilityLevel`, mapper
+  `mapWireConversationConnections()`). Environment hooks `reconnectConnection(target)` (an
+  `AgentsConnectionReconnectTarget`; resolve true once the provider's flow completed; `canReconnectConnection()`) and
+  `openConnectionSettings(connectionId)` (`canOpenConnectionSettings()`); after a reconnect started on the widget it posts the stored sentence
+  (`connection-status-widget-contract.json`) and the agent continues. A revoked grant (`GRANT_REVOKED`, 0.25.0) is shown like an expired
+  one with its own reason (`ConnectionStatusConversationWidget::REASON_GRANT_REVOKED`, "Access revoked", reconnect),
+  by the gate before a step and where a refused refresh revokes it during one; the status view's levels are 0.25.0's
+  `AgentConnectionCapabilityLevels` from `AgentConnectionsService::buildCapabilityLevels()` (`level` and its `ceiling`;
+  web `ConversationConnectionCapabilityLevel.ceiling`). The connection picker shows only where the resolution of
+  0.25.0 found nothing: not the only offering connection, no main connection of the space, no default.
+- **Added: the mail widgets.** `searchMail` shows the owner `MailMessages` (`MailMessagesConversationWidget`: one row
+  per mail with sender, subject, snippet, date, unread and attachment marks, "Sender not verified" when the receiving
+  server did not authenticate the sender, the provider's page; at most 20, newest first, "the mailbox has more") and
+  `readMailThread` shows `MailThread` (`MailThreadConversationWidget`: the mails oldest first, the newest open and the
+  others folded, bodies as plain text up to 4 000 characters, attachments by name and size, at most 15 with the older
+  ones counted in `omittedMessageCount`), in attended runs, once per call and connection
+  (`AgentConnectionOperationsService::appendWidgetOncePerOwnerMessage()`); the tool result tells the model so
+  (`AgentConnectionsMailMCPPackage::MAIL_MESSAGES_SHOWN`, `MAIL_THREAD_SHOWN`). Mail text is foreign: the web shows it
+  as plain text, never as markdown or HTML, and links only the provider's https page.
+  The owner may pick a thread of the list: the click posts the stored sentence "User picked the mail thread
+  <threadId> on the MailMessages widget." and `MailMessagesConversationWidget::readAnswer()` reads it as a
+  `MailMessagesPick` (thread and connection; `AnswerableConversationWidget`, optional, `mail-messages-widget-contract.json`);
+  the agent reads that thread. A long thread (more than 3 mails or a body over 1 500 characters) opens in the new
+  package canvas `mailThread` (`MailThreadCanvasBody`): a card on a wide chat, the thread with "Open in canvas" on a
+  narrow one.
+  The initials of a person take one tone per person in every list (`readPersonTone()`, the chart colours, the
+  `person-tones` mixin): MailMessages, MailThread and the contact avatars.
+- **Changed: `MailDraftPreview` is the send step's proposal.** `MailDraftPreviewConversationWidget` extends
+  `StepProposalConversationWidget` (`CHANGE_KIND_SEND`); `sendMail` hands it to the gate
+  (`AgentConnectionOperation::$stepProposalWidget`), so with `byButtonInChat` the stored send step is shown as the mail
+  itself with Run ("Send") and Discard, and unattended it is written bound to the approval request ("Awaiting
+  approval" with the request's number, no button); the gate writes no second DRAFT preview then. A discarded, expired,
+  replaced or failed step shows its stored state and dims the mail. New fields: `connectionName`, `connectionAddress`,
+  `provider` (the head chip; `from` stays for old blocks), `inReplyToSubject` (the thread a reply answers, from one
+  audited read of the thread when the tool gets a `threadId`), `sentAt` (SENT), and the status `SAVED` with
+  `draftWebLink`: `draftMail` now shows the owner the saved draft (attended runs, once per owner message and draft;
+  the result says so, `AgentConnectionsMailMCPPackage::MAIL_DRAFT_SAVED_SHOWN`; Google links the thread or the drafts
+  folder, `GoogleMailAgentConnectionAdapterTrait::buildMailDraftWebLink()`). A SAVED row is never a consent's evidence.
+  A block without `stepConfirmationId` keeps the one-button form. The class now inherits `IS_WRITTEN_BY_TOOLS_ONLY`: a
+  `MailDraftPreview` fence the model writes is stripped.
+- **Added: mail adapter fields.** `AgentConnectionMailMessage` gains `fromName`, `isUnread`, `hasAttachments`,
+  `attachments` (`AgentConnectionMailAttachments` of `AgentConnectionMailAttachment`: `attachmentId` = the MIME part id,
+  `fileName`, `mimeType`, `sizeBytes`) and `webLink`, with `applyFromHeader()`, `addAttachment()`, `getFromAddress()`,
+  `readDisplayName()`, `readAddress()` and `cutText()`. Google reads the UNREAD label, the parts with a filename and
+  links `https://mail.google.com/mail/#all/<threadId>` (`GoogleMailAgentConnectionAdapterTrait::buildMailThreadWebLink()`);
+  IMAP reads `\Seen` and the attachments from `BODYSTRUCTURE` (`ImapClient::fetchFlagsAndBodyStructure()`,
+  `ImapFetchResponseParser`), no link; the fake adapter takes the fixture keys `fromName`, `isUnread`, `attachments`,
+  `webLink`. A search result cached before the update reads without attachments until it expires.
+- **Added: the contact widgets.** `findContacts` and `listContactGroupMembers` show the owner `ContactsList`
+  (`ContactsListConversationWidget`: one row per person with name, first e-mail and number, organization and source, at
+  most 25, more only noted; a search over every connection names the connection per row) and `getContact` shows
+  `ContactCard` (`ContactCardConversationWidget`: the person with role, source, e-mails, numbers, addresses, birthday,
+  websites as text, labels by name, notes, a read-only line for the directory and Other contacts, the provider's page),
+  in attended runs, once per owner message (`AgentConnectionOperationsService::appendWidgetOncePerOwnerMessage()`);
+  the tool result tells the model so (`AgentConnectionsContactsMCPPackage::CONTACTS_LIST_SHOWN`, `CONTACT_CARD_SHOWN`).
+  Each contact write (`createContact`, `updateContact`, `deleteContact`, `mergeContacts`, `changeContactGroupMembers`)
+  hands the gate a `ContactChangeProposal` (`ContactChangeProposalConversationWidget`, kinds CREATE, UPDATE, DELETE,
+  MERGE, LINK, UNLINK): the new contact, each changed field before → after, the person deleted, both sides of a merge
+  with what the survivor gains and what is lost (`AgentConnectionContactMergesService::findMergeGains()` /
+  `findMergeLosses()`), the label with the people added and removed; delete and merge run as destructive. Label names
+  cost one audited groups read, only where a widget needs them. `AgentConnectionContact` gains `addresses`, `birthday`
+  (`Y-m-d`, or `--m-d` without a year), `websites` and `webLink` (the Google page of an own contact); the Google read
+  mask also asks addresses, birthdays and urls. **Value types:** `emailAddressTypes`, `phoneNumberTypes` and
+  `addressTypes` hold each value's type by index (`work`, `mobile`, `home` … or the owner's own label; Google `type`,
+  else `formattedType`); a write sends the type with its value and `updateContact` keeps the type of a value that
+  stays (`AgentConnectionContact::replaceTypedValues()`), so an update no longer drops the owner's types. The card,
+  the list rows and the proposal show them. A `ContactsList` row also carries `details` (what the read returned beyond
+  the row: the owner expands the row in place, no read of its own) and `sameEmailAs` (the other listed rows sharing an
+  e-mail, a hint only). `ContactChangeProposal` names the account (connection chip) and the agent's one line why: the
+  write tools take an optional `reason` (plain text, at most 200 characters). A merge keeps the donor's type on every e-mail and number
+  it adds to the survivor. A contact step stored before the update
+  and still pending gets a new content hash once re-read (the step arguments carry the new fields): the owner confirms
+  it anew.
+- **Added: calendar tools `listAgenda`, `findFreeSlots`, `updateCalendarEvent`, `cancelCalendarEvent`.**
+  `listAgenda` (READ) reads the events of several calendars of one connection (default: every released calendar with
+  readable events, `AgentConnectionCalendar::canListEvents()`), merged by start, at most 100. `findFreeSlots` (READ)
+  computes free slots of a length from `getFreeBusy` (`AgentConnectionCalendarFreeSlotsService`, query
+  `AgentConnectionCalendarFreeSlotQuery`, result `AgentConnectionCalendarFreeSlots` of `AgentConnectionCalendarFreeSlot`):
+  busy periods merged across calendars, a day window in the conversation's time zone (else the primary calendar's;
+  default 08:00–18:00, weekdays, `includeWeekends`), a quarter-hour grid, spread over the days, at most 12; the answer
+  is `AgentConnectionCalendarFreeSlotsMcpResponseDto`. `updateCalendarEvent` (UPDATE, WRITE_WITH_APPROVAL, outward)
+  reads the event first, changes only the given fields and tells the attendees unless `notifyAttendees` is false;
+  `cancelCalendarEvent` (DELETE, outward) always needs a yes. `CalendarAgentConnectionAdapter` gains
+  `getCalendarEvent()`, `updateCalendarEvent()` (refused when the event's etag changed since it was read; Google:
+  `events.patch` with `sendUpdates`) and `cancelCalendarEvent()` (Google: `events.delete` with `sendUpdates`; an event
+  already gone counts as cancelled). `AgentConnectionCalendarEvent` gains `webLink`, `conferenceLink`, `etag`,
+  `timeZone`, `recurringEventId`, `isRecurring`, `attendeeDetails` (`AgentConnectionCalendarAttendees` of
+  `AgentConnectionCalendarAttendee`: address, name, responseStatus, isOrganizer, isOptional, isSelf) and
+  `notifyAttendees`; a step's recipients are `getNotifiedAddresses()` (never the connected account itself).
+  `AgentConnectionCalendar` gains `color`. A calendar step stored before the update and still pending gets a new
+  content hash once re-read (the event carries the new fields): an approval opened before the update fails its hash
+  check and is asked anew.
+- **Added: the calendar widgets.** `listAgenda` and `listCalendarEvents` show the owner `CalendarAgenda`
+  (`CalendarAgendaConversationWidget`: the events grouped by day with calendar colour, time, title, place, attendee
+  count, the owner's own answer, video call and calendar links); `findFreeSlots` shows `CalendarFreeSlots`
+  (`CalendarFreeSlotsConversationWidget`, answerable: the owner picks one slot, read as `CalendarSlotPick` from the
+  sentence pinned in `calendar-free-slots-widget-contract.json`; a pick chooses a time and approves nothing), both in
+  attended runs, once per owner message and range; the tool result tells the model so
+  (`AgentConnectionsCalendarMCPPackage::AGENDA_SHOWN`, `FREE_SLOTS_SHOWN`). `createCalendarEvent`,
+  `updateCalendarEvent` and `cancelCalendarEvent` hand the gate a `CalendarEventProposal`
+  (`CalendarEventProposalConversationWidget`, kinds CREATE, UPDATE, DELETE): the event as the step writes it, the
+  attendees (new invitees marked) and whether they are told, the event before a change; a cancel runs as destructive.
+  `CalendarAgenda` draws the board: the headline in the owner's words with the dates, the calendars as chips that hide
+  or show their events in the browser, the time column, today marked, the days without events of a range of at most 14
+  days, the calendars left out in a note, the footer with the number of calendars.
+- **Added: the calendar board extras.** `CalendarFreeSlots` draws a day timeline over the day window: the busy
+  periods carry `isOwn` (the account's own calendars, `AgentConnectionCalendar::isOwnedByAccount()`, merged apart from
+  colleagues' and shared calendars), the free slots outlined; the block names `otherCalendars` and
+  `unreadableCalendars`. A free/busy answer names the calendars that did not answer
+  (`AgentConnectionBusyPeriods::$unreadableCalendarIds`, `addUnreadableCalendar()`, `isCalendarReadable()`; Google: a
+  calendar answering with `errors`): `getCalendarFreeBusy` and `findFreeSlots` tell the model
+  (`AgentConnectionsCalendarMCPPackage::FREE_BUSY_UNREADABLE`), the widget shows a note line, and `findFreeSlots` is
+  refused when no calendar answered. `CalendarEventProposal` marks attendees outside the account's domain
+  (`isExternal`; `markExternalAttendees()`, every other address for an account on one of `PERSONAL_MAIL_DOMAINS`) and
+  names what the event's time overlaps (`conflicts`, at most `MAX_CONFLICTS`; `addConflict()`): `createCalendarEvent`
+  and an `updateCalendarEvent` that moves the event read the target calendar's free/busy for the event's window once,
+  and the calendar's events in it for their titles when the calendar is the account's own; another calendar's overlap
+  has no title; the event itself never counts; a failed read names nothing and never stops the step. `CalendarAgenda`
+  with more than 12 events opens the new package canvas `calendarAgenda` (the agenda in week columns) through the
+  canvas launcher; a narrow viewport keeps the folded list with "Open in canvas". The Google update patches under
+  `If-Match` on the etag it read: a change landing in between is refused (412), never overwritten. `CalendarAgenda` also marks an event that starts before an earlier one ended ("Overlaps another
+  event", from the times alone) and names the calendars `listAgenda` left out (`omittedCalendars`: `{name, reason}`,
+  `CalendarAgendaConversationWidget::OMITTED_NOT_RELEASED` outside the space's release boundary, `OMITTED_NO_EVENT_ACCESS`
+  busy times only; `addOmittedCalendar()`), read from the one calendar list the tool already reads; the result tells
+  the model the agenda is partial.
+  The slots are pills with their day and time; the earliest slot carries `isRecommended` (`addSlots()`) and is outlined
+  as the suggestion; a pick fills its pill, fades the others and says "You picked …".
+- **Changed: `ExtendConnectionPermission` shows the level ladder.** The block carries `currentLevel`, `connectionName`
+  and `isAllowedByApplication` (`withLevels()`, set by the gate); the widget shows "<Capability> · <connection>", the level
+  now and the level needed, the ladder and the consent note; a level the application does not offer is stated without a
+  button. A block stored before keeps the one-line notice.
+  The rungs between the current and the needed level are hatched (what the step lacks).
+- **Changed: the Google and Slack marks** live in `widgets/_shared/connections/connection-marks.tsx` (no styling package);
+  the admin's `GoogleLogo` … `GoogleDriveLogo` wrap them with their size classes, unchanged for hosts.
+- **Changed (internal): adapters by capability.** The mail, calendar and contacts methods of
+  `GoogleAgentConnectionAdapter` and `FakeAgentConnectionAdapter` moved unchanged into one trait per capability (see the
+  tools skill › agent-connections, "Adapters by capability"); a same-path subclass that overrides one of them keeps
+  working. `MailDraftPreviewConversationWidget::forOperation()` builds the mail preview of a step;
+  `AgentConnectionDriveStepsService::buildStepPreview()` is the drive write's typed preview (see the drive change
+  preview above).
+- Host duties: mount `AgentConversationConnectionsTrait` beside the step-confirmation trait; set `reconnectConnection`
+  and `openConnectionSettings`; apply the `preview` column. Not breaking otherwise: a host without them shows the
+  widgets without the live read or the buttons.
+
 ## 0.25.0
 
 Wire changes (additive): a new connection status value `GRANT_REVOKED`; new fields `capabilityLevels` and

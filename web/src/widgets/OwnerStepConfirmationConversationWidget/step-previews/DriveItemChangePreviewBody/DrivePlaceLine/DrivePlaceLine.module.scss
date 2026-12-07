@@ -1,0 +1,21 @@
+@import "../../../../../styles/spacings";
+
+// The folder line under the item: wraps on a phone, never overflows.
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x0_5 $x1;
+  min-width: 0;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--agents-fg-light);
+}
+
+.place {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

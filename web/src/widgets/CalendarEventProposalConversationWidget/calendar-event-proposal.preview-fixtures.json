@@ -1,0 +1,488 @@
+{
+  "wireName": "CalendarEventProposal",
+  "fixtures": [
+    {
+      "name": "default",
+      "description": "A meeting moved to the afternoon and a new attendee added, in an unattended run: the old time, the new invitee marked, the attendees told; it waits for a person's approval.",
+      "payload": {
+        "approvalRequestId": 77,
+        "contentHash": "4f1c0e5d",
+        "changeKind": "UPDATE",
+        "readAt": "2026-12-07T15:42:00+00:00",
+        "connection": "Anna (Google)",
+        "provider": "GOOGLE",
+        "calendarId": "primary",
+        "calendarName": "Anna",
+        "eventId": "ev-1",
+        "title": "Weekly sync",
+        "startsAt": "2026-12-10T14:00:00+00:00",
+        "endsAt": "2026-12-10T15:00:00+00:00",
+        "isAllDay": false,
+        "location": "Room 2",
+        "attendees": [
+          { "address": "sophie@example.com", "name": "Sophie Martin", "isNew": false },
+          { "address": "max@example.org", "isNew": true }
+        ],
+        "notifyAttendees": true,
+        "before": { "title": "Weekly sync", "startsAt": "2026-12-10T09:00:00+00:00", "endsAt": "2026-12-10T10:00:00+00:00", "isAllDay": false, "location": "Room 2" },
+        "changedFields": ["startsAt", "endsAt", "attendees"]
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390
+    },
+    {
+      "name": "new-event-in-english",
+      "description": "A new event with an invitee of the own domain and an external one, a description and an overlap in the calendar, waiting for an approval, English, wide pane.",
+      "payload": {
+        "approvalRequestId": 78,
+        "contentHash": "9a2b7c11",
+        "changeKind": "CREATE",
+        "connection": "Anna (Google)",
+        "provider": "GOOGLE",
+        "calendarId": "primary",
+        "calendarName": "Anna",
+        "title": "Kick-off with Sophie",
+        "startsAt": "2026-12-08T11:00:00+00:00",
+        "endsAt": "2026-12-08T12:00:00+00:00",
+        "isAllDay": false,
+        "description": "Scope, timeline and who does what.\nBring the offer.",
+        "attendees": [
+          { "address": "sophie@example.com", "isNew": true, "isExternal": false },
+          { "address": "lena.berg@example.org", "name": "Lena Berg", "isNew": true, "isExternal": true }
+        ],
+        "notifyAttendees": true,
+        "conflicts": [
+          { "title": "Flour delivery", "startsAt": "2026-12-08T11:30:00+00:00", "endsAt": "2026-12-08T12:00:00+00:00" },
+          { "startsAt": "2026-12-08T11:00:00+00:00", "endsAt": "2026-12-08T11:15:00+00:00" }
+        ]
+      },
+      "locale": "en",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "cancel-all-day",
+      "description": "An all-day offsite over two days to cancel without telling the attendees.",
+      "payload": {
+        "approvalRequestId": 79,
+        "contentHash": "c0ffee01",
+        "changeKind": "DELETE",
+        "readAt": "2026-12-07T15:42:00+00:00",
+        "connection": "Anna (Google)",
+        "provider": "GOOGLE",
+        "calendarId": "primary",
+        "calendarName": "Anna",
+        "eventId": "ev-3",
+        "title": "Offsite",
+        "startsAt": "2026-12-11",
+        "endsAt": "2026-12-13",
+        "isAllDay": true,
+        "location": "Kassel",
+        "attendees": [{ "address": "team@example.com", "isNew": false }],
+        "notifyAttendees": false,
+        "before": { "title": "Offsite", "startsAt": "2026-12-11", "endsAt": "2026-12-13", "isAllDay": true, "location": "Kassel" }
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390
+    },
+    {
+      "name": "update-bound",
+      "description": "The change of `default`, bound to the stored step the owner confirms in the chat: Run \"Save the change\" and Discard.",
+      "payload": {
+        "contentHash": "4f1c0e5d",
+        "changeKind": "UPDATE",
+        "readAt": "2026-12-07T15:42:00+00:00",
+        "connection": "Anna (Google)",
+        "provider": "GOOGLE",
+        "calendarId": "primary",
+        "calendarName": "Anna",
+        "eventId": "ev-1",
+        "title": "Weekly sync",
+        "startsAt": "2026-12-10T14:00:00+00:00",
+        "endsAt": "2026-12-10T15:00:00+00:00",
+        "isAllDay": false,
+        "location": "Room 2",
+        "attendees": [
+          {
+            "address": "sophie@example.com",
+            "name": "Sophie Martin",
+            "isNew": false
+          },
+          {
+            "address": "max@example.org",
+            "isNew": true
+          }
+        ],
+        "notifyAttendees": true,
+        "before": {
+          "title": "Weekly sync",
+          "startsAt": "2026-12-10T09:00:00+00:00",
+          "endsAt": "2026-12-10T10:00:00+00:00",
+          "isAllDay": false,
+          "location": "Room 2"
+        },
+        "changedFields": [
+          "startsAt",
+          "endsAt",
+          "attendees"
+        ],
+        "stepConfirmationId": 5600
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390,
+      "stepConfirmation": {
+        "id": 5600,
+        "toolName": "updateCalendarEvent",
+        "contentHash": "4f1c0e5d",
+        "targetLine": "updateCalendarEvent \"Weekly sync\"",
+        "consequenceLine": "the attendees are told",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null
+      }
+    },
+    {
+      "name": "cancel-bound",
+      "description": "The cancel of `cancel-all-day`, bound to the stored step: Run \"Cancel the event\" in the danger tone, and Discard.",
+      "payload": {
+        "contentHash": "c0ffee01",
+        "changeKind": "DELETE",
+        "readAt": "2026-12-07T15:42:00+00:00",
+        "connection": "Anna (Google)",
+        "provider": "GOOGLE",
+        "calendarId": "primary",
+        "calendarName": "Anna",
+        "eventId": "ev-3",
+        "title": "Offsite",
+        "startsAt": "2026-12-11",
+        "endsAt": "2026-12-13",
+        "isAllDay": true,
+        "location": "Kassel",
+        "attendees": [
+          {
+            "address": "team@example.com",
+            "isNew": false
+          }
+        ],
+        "notifyAttendees": false,
+        "before": {
+          "title": "Offsite",
+          "startsAt": "2026-12-11",
+          "endsAt": "2026-12-13",
+          "isAllDay": true,
+          "location": "Kassel"
+        },
+        "stepConfirmationId": 5601
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390,
+      "stepConfirmation": {
+        "id": 5601,
+        "toolName": "cancelCalendarEvent",
+        "contentHash": "c0ffee01",
+        "targetLine": "cancelCalendarEvent \"Offsite\"",
+        "consequenceLine": "nobody is told",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null
+      }
+    },
+    {
+      "name": "update-executed",
+      "description": "The change ran: the state chip \"Done\", no buttons.",
+      "payload": {
+        "contentHash": "4f1c0e5d",
+        "changeKind": "UPDATE",
+        "readAt": "2026-12-07T15:42:00+00:00",
+        "connection": "Anna (Google)",
+        "provider": "GOOGLE",
+        "calendarId": "primary",
+        "calendarName": "Anna",
+        "eventId": "ev-1",
+        "title": "Weekly sync",
+        "startsAt": "2026-12-10T14:00:00+00:00",
+        "endsAt": "2026-12-10T15:00:00+00:00",
+        "isAllDay": false,
+        "location": "Room 2",
+        "attendees": [
+          {
+            "address": "sophie@example.com",
+            "name": "Sophie Martin",
+            "isNew": false
+          },
+          {
+            "address": "max@example.org",
+            "isNew": true
+          }
+        ],
+        "notifyAttendees": true,
+        "before": {
+          "title": "Weekly sync",
+          "startsAt": "2026-12-10T09:00:00+00:00",
+          "endsAt": "2026-12-10T10:00:00+00:00",
+          "isAllDay": false,
+          "location": "Room 2"
+        },
+        "changedFields": [
+          "startsAt",
+          "endsAt",
+          "attendees"
+        ],
+        "stepConfirmationId": 5600
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390,
+      "stepConfirmation": {
+        "id": 5600,
+        "toolName": "updateCalendarEvent",
+        "contentHash": "4f1c0e5d",
+        "targetLine": "updateCalendarEvent \"Weekly sync\"",
+        "consequenceLine": "the attendees are told",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "EXECUTED",
+        "expiresAt": null,
+        "answeredAt": "2026-12-07T10:05:00+01:00",
+        "resultExcerpt": "Done."
+      }
+    },
+    {
+      "name": "update-changed-meanwhile",
+      "description": "The stored step changed since the widget was written: the notice, read again, to be confirmed anew.",
+      "payload": {
+        "contentHash": "4f1c0e5d",
+        "changeKind": "UPDATE",
+        "readAt": "2026-12-07T15:42:00+00:00",
+        "connection": "Anna (Google)",
+        "provider": "GOOGLE",
+        "calendarId": "primary",
+        "calendarName": "Anna",
+        "eventId": "ev-1",
+        "title": "Weekly sync",
+        "startsAt": "2026-12-10T14:00:00+00:00",
+        "endsAt": "2026-12-10T15:00:00+00:00",
+        "isAllDay": false,
+        "location": "Room 2",
+        "attendees": [
+          {
+            "address": "sophie@example.com",
+            "name": "Sophie Martin",
+            "isNew": false
+          },
+          {
+            "address": "max@example.org",
+            "isNew": true
+          }
+        ],
+        "notifyAttendees": true,
+        "before": {
+          "title": "Weekly sync",
+          "startsAt": "2026-12-10T09:00:00+00:00",
+          "endsAt": "2026-12-10T10:00:00+00:00",
+          "isAllDay": false,
+          "location": "Room 2"
+        },
+        "changedFields": [
+          "startsAt",
+          "endsAt",
+          "attendees"
+        ],
+        "stepConfirmationId": 5600
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390,
+      "stepConfirmation": {
+        "id": 5600,
+        "toolName": "updateCalendarEvent",
+        "contentHash": "changed-since-shown",
+        "targetLine": "updateCalendarEvent \"Weekly sync\"",
+        "consequenceLine": "the attendees are told",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null
+      }
+    },
+    {
+      "name": "update-discarded",
+      "description": "The owner discarded the change: dimmed, no buttons.",
+      "payload": {
+        "contentHash": "4f1c0e5d",
+        "changeKind": "UPDATE",
+        "readAt": "2026-12-07T15:42:00+00:00",
+        "connection": "Anna (Google)",
+        "provider": "GOOGLE",
+        "calendarId": "primary",
+        "calendarName": "Anna",
+        "eventId": "ev-1",
+        "title": "Weekly sync",
+        "startsAt": "2026-12-10T14:00:00+00:00",
+        "endsAt": "2026-12-10T15:00:00+00:00",
+        "isAllDay": false,
+        "location": "Room 2",
+        "attendees": [
+          {
+            "address": "sophie@example.com",
+            "name": "Sophie Martin",
+            "isNew": false
+          },
+          {
+            "address": "max@example.org",
+            "isNew": true
+          }
+        ],
+        "notifyAttendees": true,
+        "before": {
+          "title": "Weekly sync",
+          "startsAt": "2026-12-10T09:00:00+00:00",
+          "endsAt": "2026-12-10T10:00:00+00:00",
+          "isAllDay": false,
+          "location": "Room 2"
+        },
+        "changedFields": [
+          "startsAt",
+          "endsAt",
+          "attendees"
+        ],
+        "stepConfirmationId": 5600
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390,
+      "stepConfirmation": {
+        "id": 5600,
+        "toolName": "updateCalendarEvent",
+        "contentHash": "4f1c0e5d",
+        "targetLine": "updateCalendarEvent \"Weekly sync\"",
+        "consequenceLine": "the attendees are told",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "DISCARDED",
+        "expiresAt": null,
+        "answeredAt": "2026-12-07T10:05:00+01:00",
+        "resultExcerpt": null
+      }
+    },
+    {
+      "name": "update-expired",
+      "description": "Nobody clicked in time: the step expired, dimmed, no buttons.",
+      "payload": {
+        "contentHash": "4f1c0e5d",
+        "changeKind": "UPDATE",
+        "readAt": "2026-12-07T15:42:00+00:00",
+        "connection": "Anna (Google)",
+        "provider": "GOOGLE",
+        "calendarId": "primary",
+        "calendarName": "Anna",
+        "eventId": "ev-1",
+        "title": "Weekly sync",
+        "startsAt": "2026-12-10T14:00:00+00:00",
+        "endsAt": "2026-12-10T15:00:00+00:00",
+        "isAllDay": false,
+        "location": "Room 2",
+        "attendees": [
+          {
+            "address": "sophie@example.com",
+            "name": "Sophie Martin",
+            "isNew": false
+          },
+          {
+            "address": "max@example.org",
+            "isNew": true
+          }
+        ],
+        "notifyAttendees": true,
+        "before": {
+          "title": "Weekly sync",
+          "startsAt": "2026-12-10T09:00:00+00:00",
+          "endsAt": "2026-12-10T10:00:00+00:00",
+          "isAllDay": false,
+          "location": "Room 2"
+        },
+        "changedFields": [
+          "startsAt",
+          "endsAt",
+          "attendees"
+        ],
+        "stepConfirmationId": 5600
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390,
+      "stepConfirmation": {
+        "id": 5600,
+        "toolName": "updateCalendarEvent",
+        "contentHash": "4f1c0e5d",
+        "targetLine": "updateCalendarEvent \"Weekly sync\"",
+        "consequenceLine": "the attendees are told",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "EXPIRED",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null
+      }
+    },
+    {
+      "name": "update-awaiting-approval",
+      "description": "A run without the owner: the change waits for a person's approval (the line, no buttons).",
+      "payload": {
+        "contentHash": "4f1c0e5d",
+        "changeKind": "UPDATE",
+        "readAt": "2026-12-07T15:42:00+00:00",
+        "connection": "Anna (Google)",
+        "provider": "GOOGLE",
+        "calendarId": "primary",
+        "calendarName": "Anna",
+        "eventId": "ev-1",
+        "title": "Weekly sync",
+        "startsAt": "2026-12-10T14:00:00+00:00",
+        "endsAt": "2026-12-10T15:00:00+00:00",
+        "isAllDay": false,
+        "location": "Room 2",
+        "attendees": [
+          {
+            "address": "sophie@example.com",
+            "name": "Sophie Martin",
+            "isNew": false
+          },
+          {
+            "address": "max@example.org",
+            "isNew": true
+          }
+        ],
+        "notifyAttendees": true,
+        "before": {
+          "title": "Weekly sync",
+          "startsAt": "2026-12-10T09:00:00+00:00",
+          "endsAt": "2026-12-10T10:00:00+00:00",
+          "isAllDay": false,
+          "location": "Room 2"
+        },
+        "changedFields": [
+          "startsAt",
+          "endsAt",
+          "attendees"
+        ],
+        "approvalRequestId": 41
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390
+    }
+  ]
+}

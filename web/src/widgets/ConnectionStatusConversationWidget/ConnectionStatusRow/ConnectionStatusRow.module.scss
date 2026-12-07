@@ -1,0 +1,41 @@
+@import "../../../styles/spacings";
+
+// One connection: a flat nested tile; everything wraps at phone width.
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  min-width: 0;
+  padding: $x1 $x1_5;
+  border-radius: $x1_5;
+  background: var(--agents-bg-var);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $x0_5 $x1;
+  min-width: 0;
+}
+
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: $x0_5;
+}
+
+.note {
+  padding: $x1;
+  border-left: $x0_5 solid var(--agents-divider-gl);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: $x1;
+}

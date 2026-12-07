@@ -4,6 +4,7 @@ import { canOpenConnectionPermissions, openConnectionPermissions } from "../../p
 import type { PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
 import { useReportWidgetRenderStatus } from "../../renderer/render-report/widget-render-report";
 import { WidgetSurface } from "../_shared/modern";
+import { ExtendConnectionPermissionLadder } from "./ExtendConnectionPermissionLadder/ExtendConnectionPermissionLadder";
 import { parseExtendConnectionPermissionPayload } from "./extend-connection-permission-payload";
 import styles from "./ExtendConnectionPermissionConversationWidget.module.scss";
 
@@ -13,8 +14,10 @@ const TEST_ID = "extend-connection-permission-widget";
  * `ExtendConnectionPermission` (written by the backend, never by the model): a step needs a level the connection does
  * not have, or a permission the provider has not granted yet. The widget says so and offers to open the connection's
  * settings with that permission preselected (`AgentsEnvironment.openConnectionPermissions`); the level takes effect only
- * once the owner raised it there. The button may be used again (the owner may close the settings unchanged). Without
- * the hook, or without a connection, capability and level in the block, the widget renders nothing.
+ * once the owner raised it there. The button may be used again (the owner may close the settings unchanged). A block
+ * with the level now (`currentLevel`) shows the capability's level ladder (now, needed) and the connection's name; a
+ * level the application does not offer is stated without a button. Without the hook (an older block), or without a
+ * connection, capability and level in the block, the widget renders nothing.
  */
 export const ExtendConnectionPermissionConversationWidget = (props: PayloadConversationWidgetProps) => {
   const { payload, interactive } = props;
@@ -25,7 +28,11 @@ export const ExtendConnectionPermissionConversationWidget = (props: PayloadConve
     parsedPayload === null ? "INVALID_PROP" : undefined,
     parsedPayload === null ? "the block names no connection, capability and level" : undefined,
   );
-  if (parsedPayload === null || !canOpen) return null;
+  if (parsedPayload === null) return null;
+  if (parsedPayload.currentLevel !== null) {
+    return <ExtendConnectionPermissionLadder permission={parsedPayload} canOpen={canOpen} interactive={interactive !== false} />;
+  }
+  if (!canOpen) return null;
 
   return (
     <WidgetSurface testId={TEST_ID} compact>

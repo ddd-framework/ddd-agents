@@ -14,9 +14,33 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionContactsScope;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionContactMergesService;
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ContactCardConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ContactChangeProposalConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ContactsListConversationWidget;
+use DDD\Domain\AI\Services\Connections\Adapters\Google\GoogleAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionContactCreateRequestDto;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionContactDeleteRequestDto;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionContactGetRequestDto;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionContactGroupMembersChangeRequestDto;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionContactGroupMembersRequestDto;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionContactMergeRequestDto;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionContactsSearchRequestDto;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionContactUpdateRequestDto;
+use DDD\Tests\Agents\Support\Connections\PersonMappingGoogleAgentConnectionAdapter;
+use DDD\Tests\Agents\Support\Connections\RecordingContactsMCPPackage;
 use DDD\Tests\Agents\Support\UnitTestCase;
+use Google\Service\PeopleService as GooglePeopleService;
 
-/** Contacts: the scope (sources, label allowlist, fail closed), the merge plan, the fake adapter's etag and label rules. */
+/**
+ * Contacts: the scope (sources, label allowlist, fail closed), the merge plan, the fake adapter's etag and label rules;
+ * the fields the adapters map (addresses, birthday, websites, the provider's page); the widgets of the tools — a read
+ * shows the owner one snapshot per call (never in a run without the owner), a write hands its typed proposal to the
+ * gate, which binds it to the stored step.
+ */
 class ContactsTest extends UnitTestCase
 {
     protected function setUp(): void
@@ -31,8 +55,8 @@ class ContactsTest extends UnitTestCase
         return [
             'contactGroups' => [['groupId' => 'contactGroups/partners', 'name' => 'Partners'], ['groupId' => 'contactGroups/private', 'name' => 'Private']],
             'contacts' => [
-                ['contactId' => 'people/c1', 'name' => 'Anna Kaltofen', 'emailAddresses' => ['anna@example.org'], 'organization' => 'Example GmbH', 'labels' => ['contactGroups/partners'], 'etag' => $survivorEtag, 'source' => 'CONTACTS'],
-                ['contactId' => 'people/c2', 'name' => 'Anna K.', 'emailAddresses' => ['anna@example.org'], 'phoneNumbers' => ['+49 30 1234'], 'labels' => ['contactGroups/private'], 'etag' => $donorEtag, 'source' => 'CONTACTS', 'hasPhoto' => true],
+                ['contactId' => 'people/c1', 'name' => 'Anna Kaltofen', 'emailAddresses' => ['anna@example.org'], 'organization' => 'Example GmbH', 'labels' => ['contactGroups/partners'], 'etag' => $survivorEtag, 'source' => 'CONTACTS', 'addresses' => ['Hauptstraße 1, 10115 Berlin'], 'birthday' => '1980-04-17', 'websites' => ['https://example.org'], 'webLink' => 'https://contacts.example/person/c1'],
+                ['contactId' => 'people/c2', 'name' => 'Anna K.', 'emailAddresses' => ['anna@example.org'], 'emailAddressTypes' => ['home'], 'phoneNumbers' => ['+49 30 1234'], 'phoneNumberTypes' => ['mobile'], 'labels' => ['contactGroups/private'], 'etag' => $donorEtag, 'source' => 'CONTACTS', 'hasPhoto' => true],
                 ['contactId' => 'otherContacts/o1', 'name' => 'Otto Other', 'emailAddresses' => ['otto@example.net'], 'source' => 'OTHER_CONTACTS'],
                 ['contactId' => 'people/d1', 'name' => 'Dora Directory', 'emailAddresses' => ['dora@example.org'], 'source' => 'DIRECTORY'],
             ],
@@ -92,6 +116,16 @@ class ContactsTest extends UnitTestCase
         self::assertStringContainsString('donor is deleted', $mergePlan->describeForApproval());
     }
 
+    public function testAValueTheMergeAddsKeepsTheDonorsType(): void
+    {
+        $fakeAdapter = new FakeAgentConnectionAdapter();
+        $survivor = $fakeAdapter->getContact('people/c1', AgentConnectionContactsScope::newInstance());
+        $donor = $fakeAdapter->getContact('people/c2', AgentConnectionContactsScope::newInstance());
+        $mergePlan = $this->getContactMergesService()->buildMergePlan($survivor, $donor);
+        self::assertSame(['+49 30 1234'], $mergePlan->survivor->phoneNumbers);
+        self::assertSame(['mobile'], $mergePlan->survivor->phoneNumberTypes, 'the donor\'s number arrives with its type');
+    }
+
     public function testAMergeWithAnOtherContactIsRefused(): void
     {
         $other = AgentConnectionContact::newInstance();
@@ -133,6 +167,303 @@ class ContactsTest extends UnitTestCase
         self::assertSame('people/c1', $sendResult->externalId);
         self::assertNull($fakeAdapter->getContact('people/c2', AgentConnectionContactsScope::newInstance()), 'the donor is deleted on the second run');
         self::assertSame('people/c1', $this->getContactMergesService()->executeMerge($agentConnectionOperation, $fakeAdapter)->externalId, 'a donor already gone is a finished merge');
+    }
+
+    public function testTheFakeAdapterReadsTheNewFieldsFromItsFixture(): void
+    {
+        $contact = (new FakeAgentConnectionAdapter())->getContact('people/c1', AgentConnectionContactsScope::newInstance());
+        self::assertSame(['Hauptstraße 1, 10115 Berlin'], $contact?->addresses);
+        self::assertSame('1980-04-17', $contact->birthday);
+        self::assertSame(['https://example.org'], $contact->websites);
+        self::assertSame('https://contacts.example/person/c1', $contact->webLink);
+        $other = (new FakeAgentConnectionAdapter())->getContact('people/c2', AgentConnectionContactsScope::newInstance());
+        self::assertSame([], $other?->addresses);
+        self::assertNull($other->birthday);
+    }
+
+    public function testTheGoogleMappingReadsAddressesBirthdayWebsitesAndTheOwnPage(): void
+    {
+        self::assertStringContainsString('addresses,birthdays,urls', GoogleAgentConnectionAdapter::CONTACT_READ_MASK);
+        $person = new GooglePeopleService\Person();
+        $person->setResourceName('people/c4821');
+        $name = new GooglePeopleService\Name();
+        $name->setDisplayName('Marco Schulz');
+        $person->setNames([$name]);
+        $formattedAddress = new GooglePeopleService\Address();
+        $formattedAddress->setFormattedValue("Mühlenweg 3\n34117 Kassel\nGermany");
+        $partsAddress = new GooglePeopleService\Address();
+        $partsAddress->setStreetAddress('Am Hafen 5');
+        $partsAddress->setPostalCode('20457');
+        $partsAddress->setCity('Hamburg');
+        $person->setAddresses([$formattedAddress, $partsAddress, new GooglePeopleService\Address()]);
+        $birthdayDate = new GooglePeopleService\Date();
+        $birthdayDate->setMonth(4);
+        $birthdayDate->setDay(7);
+        $birthday = new GooglePeopleService\Birthday();
+        $birthday->setDate($birthdayDate);
+        $person->setBirthdays([$birthday]);
+        $url = new GooglePeopleService\Url();
+        $url->setValue('https://mill.example');
+        $person->setUrls([$url, new GooglePeopleService\Url()]);
+
+        $googleAdapter = new PersonMappingGoogleAgentConnectionAdapter();
+        $contact = $googleAdapter->mapPerson($person, AgentConnectionContact::SOURCE_CONTACTS);
+        self::assertSame(['Mühlenweg 3, 34117 Kassel, Germany', 'Am Hafen 5, 20457 Hamburg'], $contact?->addresses);
+        self::assertSame('--04-07', $contact->birthday, 'a birthday without a year');
+        self::assertSame(['https://mill.example'], $contact->websites);
+        self::assertSame('https://contacts.google.com/person/c4821', $contact->webLink);
+
+        $birthdayDate->setYear(1975);
+        self::assertSame('1975-04-07', $googleAdapter->mapPerson($person, AgentConnectionContact::SOURCE_CONTACTS)?->birthday);
+        self::assertNull($googleAdapter->mapPerson($person, AgentConnectionContact::SOURCE_DIRECTORY)?->webLink, 'the directory has no page of the person');
+        $person->setResourceName('otherContacts/c99');
+        self::assertNull($googleAdapter->mapPerson($person, AgentConnectionContact::SOURCE_OTHER_CONTACTS)?->webLink, 'other contacts have no page');
+    }
+
+    public function testTheGoogleMappingReadsTheTypeOfEachValueAndWritesItBack(): void
+    {
+        $person = new GooglePeopleService\Person();
+        $person->setResourceName('people/c4821');
+        $workAddress = new GooglePeopleService\EmailAddress();
+        $workAddress->setValue('marco@mill.example');
+        $workAddress->setType('work');
+        $untypedAddress = new GooglePeopleService\EmailAddress();
+        $untypedAddress->setValue('marco@home.example');
+        $emptyAddress = new GooglePeopleService\EmailAddress();
+        $emptyAddress->setType('home');
+        $person->setEmailAddresses([$workAddress, $emptyAddress, $untypedAddress]);
+        $ownLabelNumber = new GooglePeopleService\PhoneNumber();
+        $ownLabelNumber->setValue('+49 561 700 21 30');
+        $ownLabelNumber->setFormattedType('Warehouse');
+        $person->setPhoneNumbers([$ownLabelNumber]);
+        $homeAddress = new GooglePeopleService\Address();
+        $homeAddress->setFormattedValue('Mühlenweg 3, 34117 Kassel');
+        $homeAddress->setType('home');
+        $person->setAddresses([$homeAddress]);
+
+        $googleAdapter = new PersonMappingGoogleAgentConnectionAdapter();
+        $contact = $googleAdapter->mapPerson($person, AgentConnectionContact::SOURCE_CONTACTS);
+        self::assertSame(['marco@mill.example', 'marco@home.example'], $contact?->emailAddresses);
+        self::assertSame(['work', ''], $contact->emailAddressTypes, 'a type stays at the index of its value; a value without one has none');
+        self::assertSame(['Warehouse'], $contact->phoneNumberTypes, 'without a type the formatted type (the owner\'s own label)');
+        self::assertSame(['home'], $contact->addressTypes);
+
+        $untypedPerson = new GooglePeopleService\Person();
+        $untypedPerson->setEmailAddresses([$untypedAddress]);
+        self::assertSame([], $googleAdapter->mapPerson($untypedPerson, AgentConnectionContact::SOURCE_CONTACTS)?->emailAddressTypes, 'no types at all: an empty list');
+
+        $writtenPerson = $googleAdapter->buildPerson($contact);
+        self::assertSame(['work', null], array_map(static fn(GooglePeopleService\EmailAddress $emailAddress): ?string => $emailAddress->getType(), $writtenPerson->getEmailAddresses()));
+        self::assertSame('Warehouse', $writtenPerson->getPhoneNumbers()[0]->getType(), 'a write keeps the owner\'s label');
+    }
+
+    public function testATypedListKeepsTheTypeOfAValueThatStays(): void
+    {
+        $contact = (new FakeAgentConnectionAdapter())->getContact('people/c2', AgentConnectionContactsScope::newInstance());
+        self::assertSame(['mobile'], $contact?->phoneNumberTypes, 'the fake reads the types from its fixture');
+        $contact->replaceTypedValues('phoneNumbers', ['+49 30 999', '+49 (30) 12-34']);
+        self::assertSame(['+49 30 999', '+49 (30) 12-34'], $contact->phoneNumbers);
+        self::assertSame(['', 'mobile'], $contact->phoneNumberTypes, 'the same number written another way keeps its type; a new one has none');
+        self::assertSame('mobile', $contact->findTypeOfValue('phoneNumbers', '+493012 34'));
+
+        $survivor = AgentConnectionContact::newInstance();
+        $survivor->emailAddresses = ['a@example.org'];
+        $survivor->replaceTypedValues('emailAddresses', ['A@example.org', 'anna@example.org'], $contact);
+        self::assertSame(['', 'home'], $survivor->emailAddressTypes, 'a type from the second source (the donor)');
+        $survivor->replaceTypedValues('emailAddresses', ['new@example.org']);
+        self::assertSame([], $survivor->emailAddressTypes, 'no type left: an empty list');
+    }
+
+    public function testEveryReadToolShowsOneSnapshotPerCall(): void
+    {
+        $contactsPackage = new RecordingContactsMCPPackage();
+        $callProvenance = new AgentToolCallProvenance(conversationId: 50);
+        $searchRequest = new AgentConnectionContactsSearchRequestDto();
+        $searchRequest->connection = 'Anna (Google)';
+        $searchRequest->query = 'anna';
+
+        $searchResponse = $contactsPackage->findContacts($searchRequest, $callProvenance);
+        $contactsPackage->findContacts($searchRequest, $callProvenance);
+        self::assertStringContainsString('ContactsList widget', (string)$searchResponse->note);
+        $writtenWidgets = $contactsPackage->recordingOperationsService->writtenWidgets;
+        self::assertCount(1, $writtenWidgets, 'the same search twice in one owner message: one widget');
+        self::assertInstanceOf(ContactsListConversationWidget::class, $writtenWidgets[0]);
+        self::assertSame(['people/c1', 'people/c2'], $writtenWidgets[0]->getContactIds());
+        self::assertSame(12, $writtenWidgets[0]->connectionId);
+        self::assertSame('anna', $writtenWidgets[0]->query);
+        self::assertNotNull($writtenWidgets[0]->readAt);
+
+        $searchRequest->query = 'otto';
+        $contactsPackage->findContacts($searchRequest, $callProvenance);
+        self::assertCount(2, $contactsPackage->recordingOperationsService->writtenWidgets, 'another search: its own widget');
+
+        $getRequest = new AgentConnectionContactGetRequestDto();
+        $getRequest->contactId = 'people/c1';
+        $getResponse = $contactsPackage->getContact($getRequest, $callProvenance);
+        self::assertStringContainsString('ContactCard', (string)$getResponse->note);
+        $contactCardWidget = $contactsPackage->recordingOperationsService->writtenWidgets[2];
+        self::assertInstanceOf(ContactCardConversationWidget::class, $contactCardWidget);
+        self::assertSame('people/c1', $contactCardWidget->contact['contactId']);
+        self::assertSame(['Partners'], $contactCardWidget->contact['groups'], 'the labels by name');
+        self::assertSame('1980-04-17', $contactCardWidget->contact['birthday']);
+
+        $membersRequest = new AgentConnectionContactGroupMembersRequestDto();
+        $membersRequest->groupId = 'contactGroups/private';
+        $contactsPackage->listContactGroupMembers($membersRequest, $callProvenance);
+        $labelWidget = $contactsPackage->recordingOperationsService->writtenWidgets[3];
+        self::assertInstanceOf(ContactsListConversationWidget::class, $labelWidget);
+        self::assertSame('Private', $labelWidget->groupName);
+        self::assertSame(['people/c2'], $labelWidget->getContactIds());
+        self::assertCount(4, $contactsPackage->recordingOperationsService->writtenWidgets);
+    }
+
+    public function testARunWithoutTheOwnerShowsNoSnapshot(): void
+    {
+        $contactsPackage = new RecordingContactsMCPPackage();
+        $contactsPackage->recordingOperationsService->isUnattended = true;
+        $callProvenance = new AgentToolCallProvenance(conversationId: 50);
+        $searchRequest = new AgentConnectionContactsSearchRequestDto();
+        $searchRequest->connection = 'Anna (Google)';
+        $searchResponse = $contactsPackage->findContacts($searchRequest, $callProvenance);
+        $getRequest = new AgentConnectionContactGetRequestDto();
+        $getRequest->contactId = 'people/c1';
+        $contactsPackage->getContact($getRequest, $callProvenance);
+        self::assertSame([], $contactsPackage->recordingOperationsService->writtenWidgets);
+        self::assertNull($searchResponse->note, 'nothing is shown, so the note says nothing about a widget');
+        self::assertCount(3, $searchResponse->contacts?->getElements() ?? [], 'the read itself is unchanged');
+    }
+
+    public function testASearchOverEveryConnectionNamesTheConnectionPerRow(): void
+    {
+        $contactsPackage = new RecordingContactsMCPPackage();
+        $officeConnection = RecordingContactsMCPPackage::buildConnection(15, 'Office', 'office@example.org');
+        $contactsPackage->usableConnections->add($officeConnection);
+        $agentConnectionPermission = AgentConnectionPermission::newInstance();
+        $agentConnectionPermission->id = 1;
+        $agentConnectionPermission->capability = AgentConnectionPermission::CAPABILITY_CONTACTS;
+        $agentConnectionPermission->level = AgentConnectionPermission::LEVEL_READ;
+        $contactsPackage->inMemoryConnectionsService->permissions->add($agentConnectionPermission);
+        $searchRequest = new AgentConnectionContactsSearchRequestDto();
+        $searchRequest->query = 'dora';
+        $searchResponse = $contactsPackage->findContacts($searchRequest, new AgentToolCallProvenance(conversationId: 50));
+        self::assertSame('Anna (Google) / DIRECTORY', $searchResponse->contacts?->first()?->source, 'the model reads connection and source in one');
+        $contactsListWidget = $contactsPackage->recordingOperationsService->writtenWidgets[0] ?? null;
+        self::assertInstanceOf(ContactsListConversationWidget::class, $contactsListWidget);
+        self::assertNull($contactsListWidget->connectionId, 'a list over several connections has no connection head');
+        self::assertSame(
+            [['contactId' => 'people/d1', 'name' => 'Dora Directory', 'primaryEmail' => 'dora@example.org', 'source' => 'DIRECTORY', 'connection' => 'Anna (Google)'], ['contactId' => 'people/d1', 'name' => 'Dora Directory', 'primaryEmail' => 'dora@example.org', 'source' => 'DIRECTORY', 'connection' => 'Office']],
+            $contactsListWidget->contacts
+        );
+    }
+
+    public function testEachWriteToolHandsItsProposalAndTheGateBindsIt(): void
+    {
+        $contactsPackage = new RecordingContactsMCPPackage();
+        $callProvenance = new AgentToolCallProvenance(conversationId: 50);
+        $recordingOperationsService = $contactsPackage->recordingOperationsService;
+
+        $createRequest = new AgentConnectionContactCreateRequestDto();
+        $createRequest->name = 'Petra Vogel';
+        $createRequest->emailAddresses = ['p.vogel@example.org'];
+        $createRequest->labels = ['contactGroups/partners'];
+        $createRequest->reason = "  Met her at the\n fair;  she asked for an offer.  ";
+        $contactsPackage->createContact($createRequest, $callProvenance);
+        $createProposal = $recordingOperationsService->lastOutwardOperation()?->stepProposalWidget;
+        self::assertInstanceOf(ContactChangeProposalConversationWidget::class, $createProposal);
+        self::assertSame('CREATE', $createProposal->changeKind);
+        self::assertSame(['Partners'], $createProposal->contact['groups']);
+        self::assertSame('Met her at the fair; she asked for an offer.', $createProposal->reason, 'one plain line');
+        self::assertSame('Anna (Google)', $createProposal->connection, 'the account the step runs through');
+        self::assertSame('GOOGLE', $createProposal->provider);
+
+        $typedUpdateRequest = new AgentConnectionContactUpdateRequestDto();
+        $typedUpdateRequest->contactId = 'people/c2';
+        $typedUpdateRequest->etag = 'e2';
+        $typedUpdateRequest->phoneNumbers = ['+49 30 1234', '+49 30 777'];
+        $contactsPackage->updateContact($typedUpdateRequest, $callProvenance);
+        $typedUpdateOperation = $recordingOperationsService->lastOutwardOperation();
+        self::assertSame(['mobile', ''], $typedUpdateOperation?->stepArguments->contact?->phoneNumberTypes, 'the number that stays keeps its type in the write');
+        self::assertSame(
+            ['field' => 'phoneNumbers', 'before' => '+49 30 1234', 'after' => '+49 30 1234, +49 30 777', 'beforeValues' => ['+49 30 1234'], 'beforeTypes' => ['mobile'], 'afterValues' => ['+49 30 1234', '+49 30 777'], 'afterTypes' => ['mobile', '']],
+            $typedUpdateOperation->stepProposalWidget?->changes[0]
+        );
+        self::assertNull($typedUpdateOperation->stepProposalWidget->reason, 'no reason given: none shown');
+
+        $updateRequest = new AgentConnectionContactUpdateRequestDto();
+        $updateRequest->contactId = 'people/c1';
+        $updateRequest->etag = 'e1';
+        $updateRequest->phoneNumbers = ['+49 30 999'];
+        $updateRequest->jobTitle = 'Owner';
+        $contactsPackage->updateContact($updateRequest, $callProvenance);
+        $updateProposal = $recordingOperationsService->lastOutwardOperation()?->stepProposalWidget;
+        self::assertSame('UPDATE', $updateProposal?->changeKind);
+        self::assertSame([
+            ['field' => 'phoneNumbers', 'before' => '', 'after' => '+49 30 999'],
+            ['field' => 'jobTitle', 'before' => '', 'after' => 'Owner'],
+        ], $updateProposal->changes);
+
+        $deleteRequest = new AgentConnectionContactDeleteRequestDto();
+        $deleteRequest->contactId = 'people/c2';
+        $contactsPackage->deleteContact($deleteRequest, $callProvenance);
+        $deleteProposal = $recordingOperationsService->lastOutwardOperation()?->stepProposalWidget;
+        self::assertSame('DELETE', $deleteProposal?->changeKind);
+        self::assertSame('Anna K.', $deleteProposal->contactName);
+
+        $mergeRequest = new AgentConnectionContactMergeRequestDto();
+        $mergeRequest->survivorContactId = 'people/c1';
+        $mergeRequest->donorContactId = 'people/c2';
+        $contactsPackage->mergeContacts($mergeRequest, $callProvenance);
+        $mergeProposal = $recordingOperationsService->lastOutwardOperation()?->stepProposalWidget;
+        self::assertSame('MERGE', $mergeProposal?->changeKind);
+        self::assertSame('Anna K.', $mergeProposal->donor['name']);
+        self::assertSame(['mobile'], $mergeProposal->donor['phoneNumberTypes'], 'a side shows the type of its values');
+        self::assertSame([['field' => 'phoneNumbers', 'value' => '+49 30 1234'], ['field' => 'groups', 'value' => 'Private']], $mergeProposal->survivor['gains']);
+        self::assertSame([['field' => 'name', 'value' => 'Anna K.']], $mergeProposal->losses);
+
+        $linkRequest = new AgentConnectionContactGroupMembersChangeRequestDto();
+        $linkRequest->groupId = 'contactGroups/partners';
+        $linkRequest->addContactIds = ['people/c2', 'people/gone'];
+        $contactsPackage->changeContactGroupMembers($linkRequest, $callProvenance);
+        $linkProposal = $recordingOperationsService->lastOutwardOperation()?->stepProposalWidget;
+        self::assertSame('LINK', $linkProposal?->changeKind);
+        self::assertSame(['groupId' => 'contactGroups/partners', 'name' => 'Partners', 'isNew' => false], $linkProposal->group);
+        self::assertSame([['contactId' => 'people/c2', 'name' => 'Anna K.'], ['contactId' => 'people/gone', 'name' => 'people/gone']], $linkProposal->addContacts);
+
+        $unlinkRequest = new AgentConnectionContactGroupMembersChangeRequestDto();
+        $unlinkRequest->groupId = 'contactGroups/partners';
+        $unlinkRequest->removeContactIds = ['people/c1'];
+        $contactsPackage->changeContactGroupMembers($unlinkRequest, $callProvenance);
+        self::assertSame('UNLINK', $recordingOperationsService->lastOutwardOperation()?->stepProposalWidget?->changeKind);
+
+        self::assertSame([], $recordingOperationsService->writtenWidgets, 'a tool never writes its proposal itself');
+        self::assertNull($updateProposal->stepConfirmationId, 'the tool hands it unbound');
+
+        // the gate's consent step stores the step and writes the proposal bound to it
+        $agentStepConfirmation = AgentStepConfirmation::newInstance();
+        $agentStepConfirmation->id = 77;
+        $agentStepConfirmation->contentHash = 'hash-77';
+        $boundWidget = (new AgentStepConfirmationsService())->buildStepWidget($agentStepConfirmation, (new OwnerConsentRequest())->withStepProposalWidget($updateProposal));
+        self::assertInstanceOf(ContactChangeProposalConversationWidget::class, $boundWidget);
+        self::assertSame(77, $boundWidget->stepConfirmationId);
+        self::assertSame('hash-77', $boundWidget->contentHash);
+        self::assertSame($updateProposal->changes, $boundWidget->changes);
+    }
+
+    public function testTheMergeLossesFollowTheRulesOfThePlan(): void
+    {
+        $fakeAdapter = new FakeAgentConnectionAdapter();
+        $survivor = $fakeAdapter->getContact('people/c1', AgentConnectionContactsScope::newInstance());
+        $donor = $fakeAdapter->getContact('people/c2', AgentConnectionContactsScope::newInstance());
+        $donor->organization = 'Other GmbH';
+        $donor->hasPhoto = true;
+        $survivor->hasPhoto = true;
+        $mergesService = $this->getContactMergesService();
+        $mergePlan = $mergesService->buildMergePlan($survivor, $donor);
+        $losses = $mergesService->findMergeLosses($survivor, $donor);
+        self::assertSame(['name', 'organization', 'photo'], array_column($losses, 'field'));
+        self::assertCount(count($mergePlan->lostLines), $losses, 'one loss per lost line of the plan');
+        self::assertSame('Other GmbH', $losses[1]['value']);
+        self::assertSame([['field' => 'phoneNumbers', 'value' => '+49 30 1234'], ['field' => 'groups', 'value' => 'contactGroups/private']], $mergesService->findMergeGains($survivor, $mergePlan), 'a label without a known name is named by its id');
     }
 
     protected function buildPlannedMerge(): AgentConnectionOperation

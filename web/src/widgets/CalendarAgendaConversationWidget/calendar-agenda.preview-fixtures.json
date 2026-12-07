@@ -1,0 +1,497 @@
+{
+  "wireName": "CalendarAgenda",
+  "fixtures": [
+    {
+      "name": "default",
+      "description": "A week across two calendars: a meeting with a video call and the owner's acceptance, an invitation not answered yet, a declined one, an all-day offsite over two days.",
+      "payload": {
+        "connectionId": 31,
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.com",
+        "provider": "GOOGLE",
+        "title": "This week",
+        "fromTime": "2026-12-06T23:00:00+00:00",
+        "toTime": "2026-12-13T23:00:00+00:00",
+        "timeZone": "Europe/Berlin",
+        "calendars": [
+          {
+            "calendarId": "primary",
+            "name": "Anna",
+            "color": "#4285f4"
+          },
+          {
+            "calendarId": "team@group.calendar.google.com",
+            "name": "Team",
+            "color": "#0b8043"
+          }
+        ],
+        "events": [
+          {
+            "eventId": "ev-2",
+            "calendarId": "team@group.calendar.google.com",
+            "title": "Release review",
+            "startsAt": "2026-12-09T13:00:00+00:00",
+            "endsAt": "2026-12-09T14:00:00+00:00",
+            "isAllDay": false,
+            "attendeeCount": 6,
+            "selfResponseStatus": "needsAction",
+            "webLink": "https://www.google.com/calendar/event?eid=ZXYtMg"
+          },
+          {
+            "eventId": "ev-1",
+            "calendarId": "primary",
+            "title": "Weekly sync",
+            "startsAt": "2026-12-10T09:00:00+00:00",
+            "endsAt": "2026-12-10T10:00:00+00:00",
+            "isAllDay": false,
+            "location": "Room 2",
+            "attendeeCount": 2,
+            "selfResponseStatus": "accepted",
+            "conferenceLink": "https://meet.google.com/abc-defg-hij",
+            "webLink": "https://www.google.com/calendar/event?eid=ZXYtMQ"
+          },
+          {
+            "eventId": "ev-4",
+            "calendarId": "primary",
+            "title": "Supplier call",
+            "startsAt": "2026-12-10T14:30:00+00:00",
+            "endsAt": "2026-12-10T15:00:00+00:00",
+            "isAllDay": false,
+            "attendeeCount": 3,
+            "selfResponseStatus": "declined"
+          },
+          {
+            "eventId": "ev-3",
+            "calendarId": "primary",
+            "title": "Offsite",
+            "startsAt": "2026-12-11",
+            "endsAt": "2026-12-13",
+            "isAllDay": true,
+            "location": "Kassel"
+          }
+        ],
+        "hasMore": false,
+        "readAt": "2026-12-07T15:42:00+00:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390
+    },
+    {
+      "name": "empty-in-english",
+      "description": "A free afternoon: no events in the range, English, wide pane.",
+      "payload": {
+        "connectionId": 31,
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.com",
+        "provider": "GOOGLE",
+        "fromTime": "2026-12-08T12:00:00+00:00",
+        "toTime": "2026-12-08T17:00:00+00:00",
+        "timeZone": "Europe/Berlin",
+        "calendars": [
+          {
+            "calendarId": "primary",
+            "name": "Anna",
+            "color": "#4285f4"
+          }
+        ],
+        "events": [],
+        "hasMore": false,
+        "readAt": "2026-12-07T15:42:00+00:00"
+      },
+      "locale": "en",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "more-than-twelve-events",
+      "description": "Fifteen events in a week: the canvas launcher opens the agenda in week columns; a phone keeps the folded list with \"Open in canvas\".",
+      "payload": {
+        "connectionId": 31,
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.com",
+        "provider": "GOOGLE",
+        "fromTime": "2026-12-06T23:00:00+00:00",
+        "toTime": "2026-12-13T23:00:00+00:00",
+        "timeZone": "Europe/Berlin",
+        "calendars": [
+          {
+            "calendarId": "primary",
+            "name": "Anna",
+            "color": "#4285f4"
+          },
+          {
+            "calendarId": "team@group.calendar.google.com",
+            "name": "Team",
+            "color": "#0b8043"
+          }
+        ],
+        "events": [
+          {
+            "eventId": "wk-0",
+            "calendarId": "team@group.calendar.google.com",
+            "title": "Stollen dough",
+            "startsAt": "2026-12-07T08:00:00+01:00",
+            "endsAt": "2026-12-07T09:00:00+01:00",
+            "isAllDay": false,
+            "attendeeCount": 0,
+            "webLink": "https://calendar.google.com/calendar/event?eid=wk0"
+          },
+          {
+            "eventId": "wk-1",
+            "calendarId": "primary",
+            "title": "Tax adviser call",
+            "startsAt": "2026-12-07T11:00:00+01:00",
+            "endsAt": "2026-12-07T12:00:00+01:00",
+            "isAllDay": false,
+            "attendeeCount": 2,
+            "webLink": "https://calendar.google.com/calendar/event?eid=wk1"
+          },
+          {
+            "eventId": "wk-2",
+            "calendarId": "primary",
+            "title": "Breakfast rolls meeting",
+            "startsAt": "2026-12-07T14:00:00+01:00",
+            "endsAt": "2026-12-07T15:00:00+01:00",
+            "isAllDay": false,
+            "attendeeCount": 0,
+            "webLink": "https://calendar.google.com/calendar/event?eid=wk2"
+          },
+          {
+            "eventId": "wk-3",
+            "calendarId": "primary",
+            "title": "Flour delivery",
+            "startsAt": "2026-12-08T08:00:00+01:00",
+            "endsAt": "2026-12-08T09:00:00+01:00",
+            "isAllDay": false,
+            "attendeeCount": 2,
+            "webLink": "https://calendar.google.com/calendar/event?eid=wk3"
+          },
+          {
+            "eventId": "wk-4",
+            "calendarId": "team@group.calendar.google.com",
+            "title": "Christmas market stand",
+            "startsAt": "2026-12-08T11:00:00+01:00",
+            "endsAt": "2026-12-08T12:00:00+01:00",
+            "isAllDay": false,
+            "attendeeCount": 0,
+            "webLink": "https://calendar.google.com/calendar/event?eid=wk4"
+          },
+          {
+            "eventId": "wk-5",
+            "calendarId": "primary",
+            "title": "Team round",
+            "startsAt": "2026-12-08T14:00:00+01:00",
+            "endsAt": "2026-12-08T15:00:00+01:00",
+            "isAllDay": false,
+            "attendeeCount": 2,
+            "webLink": "https://calendar.google.com/calendar/event?eid=wk5"
+          },
+          {
+            "eventId": "wk-6",
+            "calendarId": "primary",
+            "title": "Supplier visit",
+            "startsAt": "2026-12-09T08:00:00+01:00",
+            "endsAt": "2026-12-09T09:00:00+01:00",
+            "isAllDay": false,
+            "attendeeCount": 0,
+            "webLink": "https://calendar.google.com/calendar/event?eid=wk6"
+          },
+          {
+            "eventId": "wk-7",
+            "calendarId": "primary",
+            "title": "Oven service",
+            "startsAt": "2026-12-09T11:00:00+01:00",
+            "endsAt": "2026-12-09T12:00:00+01:00",
+            "isAllDay": false,
+            "attendeeCount": 2,
+            "webLink": "https://calendar.google.com/calendar/event?eid=wk7"
+          },
+          {
+            "eventId": "wk-8",
+            "calendarId": "team@group.calendar.google.com",
+            "title": "Order review",
+            "startsAt": "2026-12-09T14:00:00+01:00",
+            "endsAt": "2026-12-09T15:00:00+01:00",
+            "isAllDay": false,
+            "attendeeCount": 0,
+            "webLink": "https://calendar.google.com/calendar/event?eid=wk8"
+          },
+          {
+            "eventId": "wk-9",
+            "calendarId": "primary",
+            "title": "Staff planning",
+            "startsAt": "2026-12-10T08:00:00+01:00",
+            "endsAt": "2026-12-10T09:00:00+01:00",
+            "isAllDay": false,
+            "attendeeCount": 2,
+            "webLink": "https://calendar.google.com/calendar/event?eid=wk9"
+          },
+          {
+            "eventId": "wk-10",
+            "calendarId": "primary",
+            "title": "Window display",
+            "startsAt": "2026-12-10T11:00:00+01:00",
+            "endsAt": "2026-12-10T12:00:00+01:00",
+            "isAllDay": false,
+            "attendeeCount": 0,
+            "webLink": "https://calendar.google.com/calendar/event?eid=wk10"
+          },
+          {
+            "eventId": "wk-11",
+            "calendarId": "primary",
+            "title": "Inventory",
+            "startsAt": "2026-12-10T14:00:00+01:00",
+            "endsAt": "2026-12-10T15:00:00+01:00",
+            "isAllDay": false,
+            "attendeeCount": 2,
+            "webLink": "https://calendar.google.com/calendar/event?eid=wk11"
+          },
+          {
+            "eventId": "wk-12",
+            "calendarId": "team@group.calendar.google.com",
+            "title": "Packaging delivery",
+            "startsAt": "2026-12-11T08:00:00+01:00",
+            "endsAt": "2026-12-11T09:00:00+01:00",
+            "isAllDay": false,
+            "attendeeCount": 0,
+            "webLink": "https://calendar.google.com/calendar/event?eid=wk12"
+          },
+          {
+            "eventId": "wk-13",
+            "calendarId": "primary",
+            "title": "Tasting",
+            "startsAt": "2026-12-11T11:00:00+01:00",
+            "endsAt": "2026-12-11T12:00:00+01:00",
+            "isAllDay": false,
+            "attendeeCount": 2,
+            "webLink": "https://calendar.google.com/calendar/event?eid=wk13"
+          },
+          {
+            "eventId": "wk-14",
+            "calendarId": "primary",
+            "title": "Year-end review",
+            "startsAt": "2026-12-11T14:00:00+01:00",
+            "endsAt": "2026-12-11T15:00:00+01:00",
+            "isAllDay": false,
+            "attendeeCount": 0,
+            "webLink": "https://calendar.google.com/calendar/event?eid=wk14"
+          }
+        ],
+        "hasMore": false,
+        "readAt": "2026-12-07T15:42:00+00:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "overlap-and-partly-released",
+      "description": "Board CWG-04: a week across two calendars where Tuesday's delivery overlaps the meeting at the hotel (the later event carries the overlap mark), an all-day market, and the calendar “Lieferungen” left out because it is not released for this space (the note under the list).",
+      "payload": {
+        "connectionId": 12,
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna.weber@example.com",
+        "provider": "GOOGLE",
+        "title": "This week",
+        "fromTime": "2026-12-06T23:00:00+00:00",
+        "toTime": "2026-12-13T23:00:00+00:00",
+        "timeZone": "Europe/Berlin",
+        "calendars": [
+          {
+            "calendarId": "primary",
+            "name": "Anna",
+            "color": "#1a73e8"
+          },
+          {
+            "calendarId": "backstube@group.calendar.google.com",
+            "name": "Backstube",
+            "color": "#e67c73"
+          }
+        ],
+        "events": [
+          {
+            "eventId": "bk-1",
+            "calendarId": "backstube@group.calendar.google.com",
+            "title": "Stollenteig ansetzen",
+            "startsAt": "2026-12-07T05:00:00+00:00",
+            "endsAt": "2026-12-07T06:00:00+00:00",
+            "isAllDay": false
+          },
+          {
+            "eventId": "an-1",
+            "calendarId": "primary",
+            "title": "Telefonat Steuerberatung Keller",
+            "startsAt": "2026-12-07T13:00:00+00:00",
+            "endsAt": "2026-12-07T13:30:00+00:00",
+            "isAllDay": false,
+            "location": "Telefon",
+            "attendeeCount": 2
+          },
+          {
+            "eventId": "an-2",
+            "calendarId": "primary",
+            "title": "Besprechung Frühstücksbrötchen (Hotel Lindenhof)",
+            "startsAt": "2026-12-08T09:00:00+00:00",
+            "endsAt": "2026-12-08T10:00:00+00:00",
+            "isAllDay": false,
+            "location": "Hotel Lindenhof",
+            "attendeeCount": 2
+          },
+          {
+            "eventId": "bk-2",
+            "calendarId": "backstube@group.calendar.google.com",
+            "title": "Lieferung Mehlhandel",
+            "startsAt": "2026-12-08T09:30:00+00:00",
+            "endsAt": "2026-12-08T10:00:00+00:00",
+            "isAllDay": false,
+            "location": "Hof"
+          },
+          {
+            "eventId": "an-3",
+            "calendarId": "primary",
+            "title": "Weihnachtsmarkt – Stand am Königsplatz",
+            "startsAt": "2026-12-09",
+            "endsAt": "2026-12-10",
+            "isAllDay": true,
+            "location": "Königsplatz"
+          },
+          {
+            "eventId": "an-4",
+            "calendarId": "primary",
+            "title": "Teamrunde",
+            "startsAt": "2026-12-10T14:00:00+00:00",
+            "endsAt": "2026-12-10T15:00:00+00:00",
+            "isAllDay": false,
+            "location": "Café",
+            "attendeeCount": 6
+          }
+        ],
+        "hasMore": false,
+        "omittedCalendars": [
+          {
+            "name": "Lieferungen",
+            "reason": "NOT_RELEASED"
+          }
+        ],
+        "readAt": "2026-12-07T08:40:00+00:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "connection-expired",
+      "description": "The stored agenda of a connection that expired since: the rows dimmed, the calendar chips without clicks, the notice with \"Connect again\" (the live read through the preview's connections).",
+      "payload": {
+        "connectionId": 12,
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna.weber@example.com",
+        "provider": "GOOGLE",
+        "title": "This week",
+        "fromTime": "2026-12-06T23:00:00+00:00",
+        "toTime": "2026-12-13T23:00:00+00:00",
+        "timeZone": "Europe/Berlin",
+        "calendars": [
+          {
+            "calendarId": "primary",
+            "name": "Anna",
+            "color": "#1a73e8"
+          },
+          {
+            "calendarId": "backstube@group.calendar.google.com",
+            "name": "Backstube",
+            "color": "#e67c73"
+          }
+        ],
+        "events": [
+          {
+            "eventId": "bk-1",
+            "calendarId": "backstube@group.calendar.google.com",
+            "title": "Stollenteig ansetzen",
+            "startsAt": "2026-12-07T05:00:00+00:00",
+            "endsAt": "2026-12-07T06:00:00+00:00",
+            "isAllDay": false
+          },
+          {
+            "eventId": "an-1",
+            "calendarId": "primary",
+            "title": "Telefonat Steuerberatung Keller",
+            "startsAt": "2026-12-07T13:00:00+00:00",
+            "endsAt": "2026-12-07T13:30:00+00:00",
+            "isAllDay": false,
+            "location": "Telefon",
+            "attendeeCount": 2
+          },
+          {
+            "eventId": "an-2",
+            "calendarId": "primary",
+            "title": "Besprechung Frühstücksbrötchen (Hotel Lindenhof)",
+            "startsAt": "2026-12-08T09:00:00+00:00",
+            "endsAt": "2026-12-08T10:00:00+00:00",
+            "isAllDay": false,
+            "location": "Hotel Lindenhof",
+            "attendeeCount": 2
+          },
+          {
+            "eventId": "bk-2",
+            "calendarId": "backstube@group.calendar.google.com",
+            "title": "Lieferung Mehlhandel",
+            "startsAt": "2026-12-08T09:30:00+00:00",
+            "endsAt": "2026-12-08T10:00:00+00:00",
+            "isAllDay": false,
+            "location": "Hof"
+          },
+          {
+            "eventId": "an-3",
+            "calendarId": "primary",
+            "title": "Weihnachtsmarkt – Stand am Königsplatz",
+            "startsAt": "2026-12-09",
+            "endsAt": "2026-12-10",
+            "isAllDay": true,
+            "location": "Königsplatz"
+          },
+          {
+            "eventId": "an-4",
+            "calendarId": "primary",
+            "title": "Teamrunde",
+            "startsAt": "2026-12-10T14:00:00+00:00",
+            "endsAt": "2026-12-10T15:00:00+00:00",
+            "isAllDay": false,
+            "location": "Café",
+            "attendeeCount": 6
+          }
+        ],
+        "hasMore": false,
+        "readAt": "2026-12-07T08:40:00+00:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528,
+      "connections": [
+        {
+          "connectionId": 12,
+          "name": "Anna (Google)",
+          "provider": "GOOGLE",
+          "externalAddress": "anna.weber@example.com",
+          "status": "EXPIRED",
+          "visibility": "OWNER_ONLY",
+          "isDefault": true,
+          "isAgentOwned": false,
+          "mayManage": true,
+          "levels": [
+            {
+              "capability": "CALENDAR",
+              "level": "READ",
+              "ceiling": "WRITE_WITH_APPROVAL"
+            }
+          ],
+          "lowerLevelNote": null,
+          "lastErrorText": null,
+          "lastErrorAt": null,
+          "lastUsedAt": null
+        }
+      ]
+    }
+  ]
+}

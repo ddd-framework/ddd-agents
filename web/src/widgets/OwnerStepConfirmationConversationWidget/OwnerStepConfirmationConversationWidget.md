@@ -18,7 +18,7 @@ are data, shown as written.
 
 | State | Chip | Shown |
 |---|---|---|
-| `OPEN` | "Waiting for you" | "Run" and "Discard" while the message is interactive |
+| `OPEN` | "Waiting for you" | "Run" (or the verb a preview names) and "Discard" while the message is interactive |
 | `RUNNING` | "Running" | read again every 3 s until it ran |
 | `EXECUTED` | "Done" | the start of the result |
 | `FAILED` | "Failed" | the start of the failure |
@@ -37,6 +37,45 @@ The widget reports `failed` (`INVALID_PROP`) and shows "This step cannot be conf
 step or hash, the chat names no conversation (`conversationId` of the widget callbacks), or the conversation client
 has no `getStepConfirmation`. With `getStepConfirmation` but without `executeStepConfirmation` and
 `discardStepConfirmation` it shows the step and, while it waits, the same line instead of the buttons.
+
+## Preview of the step
+A step may carry a typed picture of what it changes (`preview`: `AgentStepPreview`, a `kind` and its `data`), drawn
+under the step's head by the body of its kind (`findStepPreviewBody(kind)`; a host adds kinds with
+`registerStepPreviewBody`). A kind may also name the step's head (`findStepPreviewHeader(preview)`, a host adds one with
+`registerStepPreviewHeader`, `StepPreviewHeader` / `StepPreviewHeaderReader`): its mark (the danger tone for a removal),
+the account with the product mark (`CapabilityMark`) and what the step does ("Rename a file", "Copy 4 files"), in place
+of the target line; the consequence line then stands under the body. A kind without a body, or data the body does not
+read, leaves the two lines alone. Test ids of the head: `-head`, `-head-account`, `-head-title`.
+
+The package draws `DRIVE_ITEM_CHANGE` (`DriveItemChangePreviewBody`), built by
+`AgentConnectionDriveStepsService::buildStepPreview()` for every write on a connected drive from the step's arguments
+and the item as read for the step (no read of its own):
+
+| `data` field | Shown |
+|---|---|
+| `connectionName`, `provider` | the head's account line with the product mark ("Anna (Google)" · Drive) |
+| `change` | the head: the change's title and icon ("Rename a file", "Move a folder", "Copy 4 files"): `CREATE_FILE`, `CREATE_FOLDER`, `UPLOAD`, `CREATE_DOCUMENT`, `REPLACE_CONTENT`, `RENAME`, `MOVE`, `TRASH` (marked destructive), `EDIT_DOC`, `EDIT_SLIDES`, `UPDATE_SHEET`, `APPEND_SHEET`, `COMMENT`, `REPLY`, `RESOLVE`, `COPY_BATCH` |
+| `item` (`name`, `kind`, `mimeType`, `sizeBytes`, `modifiedAt`, `modifiedByName`, `webViewLink`) | the item tile: the kind's icon, the name, type · size · "Changed … by …" |
+| `newName` | a rename: the old name struck, the new one under it |
+| `driveName`, `folderPath`, `toFolderPath` | the folder line: from → to (a move), from (a trash), to (a new item, a copy), else where the item stays |
+| `textExcerpt`, `commentExcerpt` | the start of a new text or of a comment (at most 600 / 300 characters), as plain text |
+| `range`, `rows`, `rowCount` | a sheet write: the range and at most 20 × 10 cells, "and N more rows" |
+| `itemCount`, `itemNames` | a batch copy: the first five names, "and N more items" |
+
+The Run button takes the verb of the change (`findStepPreviewRunAction()`; a host names its own kinds with
+`registerStepPreviewRunAction`): "Create" (a new file, folder or document), "Upload", "Rename", "Move", "Copy", and
+"Move to the trash" in the danger tone with the warning icon, "Replace", "Save the change" (a document or presentation
+edit), "Overwrite" and "Add the rows" (a sheet), "Comment", "Reply", "Resolve"; an unknown change keeps "Run".
+
+Every value is data: shown as plain text, never as markdown or HTML, never loaded by the browser. Once the step ran
+(`EXECUTED`, not a trash) the item's `webViewLink` (https only) is offered as "Open at the provider", a plain link in a
+new tab.
+
+Test ids of the body (`owner-step-confirmation-widget-preview…`): the root `-preview`,
+`-preview-item` (the tile, or the list of a copy with `-preview-item-<index>` and `-preview-more`),
+`-preview-item-name`, `-preview-item-facts`, `-preview-from` / `-preview-to` (old and new name of a rename; the
+folders of a move, a trash, a new item), `-preview-place`, `-preview-excerpt`, `-preview-rows` (with `-rows-range`,
+`-rows-row-<index>`, `-rows-more`), `-preview-open`.
 
 ## Data structure
 ```ts

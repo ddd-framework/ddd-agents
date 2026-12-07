@@ -46,6 +46,167 @@
       "locale": "de",
       "expectedState": "data",
       "width": 528
+    },
+    {
+      "name": "bound-draft-without-conversation-client",
+      "description": "A reply bound to its stored send step (Run and Discard through the step-confirmation port), outside a chat whose client reads step confirmations (the preview has none): the connection's chip, the thread it answers, the mail and the line that the step cannot be confirmed here.",
+      "payload": {
+        "status": "DRAFT",
+        "stepConfirmationId": 41,
+        "contentHash": "preview-bound-draft",
+        "changeKind": "SEND",
+        "connectionId": 7,
+        "from": "praxis@example.org",
+        "connectionName": "Praxis (Google)",
+        "connectionAddress": "praxis@example.org",
+        "provider": "GOOGLE",
+        "to": ["anna@example.org"],
+        "subject": "Re: Terminanfrage",
+        "inReplyToSubject": "Terminanfrage",
+        "bodyText": "Hallo Anna,\n\nDienstag um 10:00 passt gut. Bis dann!\n\nViele Grüße"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "sent-with-moment",
+      "description": "A sent reply with the connection's chip and the moment it went out.",
+      "payload": {
+        "status": "SENT",
+        "connectionId": 7,
+        "from": "praxis@example.org",
+        "connectionName": "Praxis (Google)",
+        "connectionAddress": "praxis@example.org",
+        "provider": "GOOGLE",
+        "to": ["anna@example.org"],
+        "subject": "Re: Terminanfrage",
+        "inReplyToSubject": "Terminanfrage",
+        "bodyText": "Hallo Anna,\n\nDienstag um 10:00 passt gut. Bis dann!\n\nViele Grüße",
+        "contentHash": "preview-sent-reply",
+        "sentAt": "2026-12-07T09:12:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390
+    },
+    {
+      "name": "saved",
+      "description": "A reply saved as a draft by draftMail: the connection's chip, the thread it answers, Saved as draft, the line that nothing was sent and the link to the draft.",
+      "payload": {
+        "status": "SAVED",
+        "connectionId": 7,
+        "from": "praxis@example.org",
+        "connectionName": "Praxis (Google)",
+        "connectionAddress": "praxis@example.org",
+        "provider": "GOOGLE",
+        "to": ["anna@example.org"],
+        "subject": "Re: Terminanfrage",
+        "inReplyToSubject": "Terminanfrage",
+        "bodyText": "Hallo Anna,\n\nDienstag um 10:00 passt gut. Bis dann!\n\nViele Grüße",
+        "contentHash": "preview-saved",
+        "draftWebLink": "https://mail.google.com/mail/#all/t-301"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "awaiting-approval",
+      "description": "A reply of a run without the owner, bound to approval request 418: Awaiting approval and the note that it goes out only after a person approved exactly this mail.",
+      "payload": {
+        "status": "DRAFT",
+        "approvalRequestId": 418,
+        "contentHash": "preview-approval",
+        "changeKind": "SEND",
+        "connectionId": 7,
+        "from": "praxis@example.org",
+        "connectionName": "Praxis (Google)",
+        "connectionAddress": "praxis@example.org",
+        "provider": "GOOGLE",
+        "to": ["anna@example.org"],
+        "subject": "Re: Terminanfrage",
+        "inReplyToSubject": "Terminanfrage",
+        "bodyText": "Hallo Anna,\n\nDienstag um 10:00 passt gut. Bis dann!\n\nViele Grüße",
+        "readAt": "2026-12-07T09:41:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390
+    },
+    {
+      "name": "bound-draft",
+      "description": "The send step stored for the owner's click (sendMail with byButtonInChat), served by the preview's conversation client: the mail, Run \"Send\" and Discard.",
+      "payload": {
+        "status": "DRAFT",
+        "stepConfirmationId": 5610,
+        "contentHash": "preview-bound-draft",
+        "changeKind": "SEND",
+        "connectionId": 7,
+        "from": "praxis@example.org",
+        "connectionName": "Praxis (Google)",
+        "connectionAddress": "praxis@example.org",
+        "provider": "GOOGLE",
+        "to": [
+          "anna@example.org"
+        ],
+        "subject": "Re: Terminanfrage",
+        "inReplyToSubject": "Terminanfrage",
+        "bodyText": "Hallo Anna,\n\nDienstag um 10:00 passt gut. Bis dann!\n\nViele Grüße"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528,
+      "stepConfirmation": {
+        "id": 5610,
+        "toolName": "sendMail",
+        "contentHash": "preview-bound-draft",
+        "targetLine": "send the mail \"Re: Terminanfrage\"",
+        "consequenceLine": "the mail goes out from the connected mailbox",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null
+      }
+    },
+    {
+      "name": "bound-draft-discarded",
+      "description": "The send step the owner discarded: the state chip, head and mail dimmed, no buttons.",
+      "payload": {
+        "status": "DRAFT",
+        "stepConfirmationId": 5610,
+        "contentHash": "preview-bound-draft",
+        "changeKind": "SEND",
+        "connectionId": 7,
+        "from": "praxis@example.org",
+        "connectionName": "Praxis (Google)",
+        "connectionAddress": "praxis@example.org",
+        "provider": "GOOGLE",
+        "to": [
+          "anna@example.org"
+        ],
+        "subject": "Re: Terminanfrage",
+        "inReplyToSubject": "Terminanfrage",
+        "bodyText": "Hallo Anna,\n\nDienstag um 10:00 passt gut. Bis dann!\n\nViele Grüße"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528,
+      "stepConfirmation": {
+        "id": 5610,
+        "toolName": "sendMail",
+        "contentHash": "preview-bound-draft",
+        "targetLine": "send the mail \"Re: Terminanfrage\"",
+        "consequenceLine": "the mail goes out from the connected mailbox",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "DISCARDED",
+        "expiresAt": null,
+        "answeredAt": "2026-12-07T10:05:00+01:00",
+        "resultExcerpt": null
+      }
     }
   ]
 }

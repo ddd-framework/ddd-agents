@@ -397,6 +397,20 @@
       ]
     },
     {
+      "key": "%count% attendee",
+      "defaultText": "%count% attendee",
+      "defaultTextOther": "%count% attendees",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "other"
+      ],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx"
+      ]
+    },
+    {
       "key": "%count% blocked",
       "defaultText": "%count% blocked",
       "placeholders": [
@@ -408,6 +422,21 @@
       ],
       "usedIn": [
         "src/chat/trace/task-plan-counts.ts"
+      ]
+    },
+    {
+      "key": "%count% calendar",
+      "defaultText": "%count% calendar",
+      "defaultTextOther": "%count% calendars",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "one",
+        "other"
+      ],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaList/CalendarAgendaList.tsx"
       ]
     },
     {
@@ -424,6 +453,7 @@
     {
       "key": "%count% character",
       "defaultText": "%count% character",
+      "defaultTextOther": "%count% characters",
       "placeholders": [
         "count"
       ],
@@ -463,6 +493,7 @@
     {
       "key": "%count% checks",
       "defaultText": "%count% checks",
+      "defaultTextOther": "%count% checks",
       "placeholders": [
         "count"
       ],
@@ -489,6 +520,7 @@
     {
       "key": "%count% commands",
       "defaultText": "%count% commands",
+      "defaultTextOther": "%count% commands",
       "placeholders": [
         "count"
       ],
@@ -497,6 +529,21 @@
       ],
       "usedIn": [
         "src/chat/trace/trace-counts.ts"
+      ]
+    },
+    {
+      "key": "%count% contact",
+      "defaultText": "%count% contact",
+      "defaultTextOther": "%count% contacts",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "one",
+        "other"
+      ],
+      "usedIn": [
+        "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx"
       ]
     },
     {
@@ -545,6 +592,29 @@
       ]
     },
     {
+      "key": "%count% events",
+      "defaultText": "%count% events",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "%count% events in %calendars% calendars",
+      "defaultText": "%count% events in %calendars% calendars",
+      "placeholders": [
+        "calendars",
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "%count% failed",
       "defaultText": "%count% failed",
       "placeholders": [
@@ -572,6 +642,7 @@
     {
       "key": "%count% files",
       "defaultText": "%count% files",
+      "defaultTextOther": "%count% files",
       "placeholders": [
         "count"
       ],
@@ -605,6 +676,38 @@
       ]
     },
     {
+      "key": "%count% mail",
+      "defaultText": "%count% mail",
+      "defaultTextOther": "%count% mails",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "one",
+        "other"
+      ],
+      "usedIn": [
+        "src/widgets/MailMessagesConversationWidget/MailMessagesConversationWidget.tsx",
+        "src/widgets/MailThreadConversationWidget/MailThreadConversationWidget.tsx",
+        "src/widgets/MailThreadConversationWidget/MailThreadView/MailThreadView.tsx"
+      ]
+    },
+    {
+      "key": "%count% mail shown, the mailbox has more",
+      "defaultText": "%count% mail shown, the mailbox has more",
+      "defaultTextOther": "%count% mails shown, the mailbox has more",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "one",
+        "other"
+      ],
+      "usedIn": [
+        "src/widgets/MailMessagesConversationWidget/MailMessagesConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "%count% message",
       "defaultText": "%count% message",
       "placeholders": [
@@ -620,6 +723,7 @@
     {
       "key": "%count% messages",
       "defaultText": "%count% messages",
+      "defaultTextOther": "%count% messages",
       "placeholders": [
         "count"
       ],
@@ -646,6 +750,7 @@
     {
       "key": "%count% model calls",
       "defaultText": "%count% model calls",
+      "defaultTextOther": "%count% model calls",
       "placeholders": [
         "count"
       ],
@@ -701,6 +806,21 @@
       ]
     },
     {
+      "key": "%count% older mail is not shown here",
+      "defaultText": "%count% older mail is not shown here",
+      "defaultTextOther": "%count% older mails are not shown here",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "one",
+        "other"
+      ],
+      "usedIn": [
+        "src/widgets/MailThreadConversationWidget/MailThreadView/MailThreadView.tsx"
+      ]
+    },
+    {
       "key": "%count% open",
       "defaultText": "%count% open",
       "placeholders": [
@@ -725,6 +845,7 @@
     {
       "key": "%count% place",
       "defaultText": "%count% place",
+      "defaultTextOther": "%count% places",
       "placeholders": [
         "count"
       ],
@@ -798,6 +919,7 @@
     {
       "key": "%count% skills loaded",
       "defaultText": "%count% skills loaded",
+      "defaultTextOther": "%count% skills loaded",
       "placeholders": [
         "count"
       ],
@@ -824,6 +946,7 @@
     {
       "key": "%count% steps",
       "defaultText": "%count% steps",
+      "defaultTextOther": "%count% steps",
       "placeholders": [
         "count"
       ],
@@ -850,6 +973,7 @@
     {
       "key": "%count% sub-agents",
       "defaultText": "%count% sub-agents",
+      "defaultTextOther": "%count% sub-agents",
       "placeholders": [
         "count"
       ],
@@ -944,6 +1068,7 @@
     {
       "key": "%count% tools",
       "defaultText": "%count% tools",
+      "defaultTextOther": "%count% tools",
       "placeholders": [
         "count"
       ],
@@ -957,6 +1082,7 @@
     {
       "key": "%count% view",
       "defaultText": "%count% view",
+      "defaultTextOther": "%count% views",
       "placeholders": [
         "count"
       ],
@@ -1184,6 +1310,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "%name% is busy",
+      "defaultText": "%name% is busy",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsTimeline/CalendarFreeSlotsTimeline.tsx"
       ]
     },
     {
@@ -1421,12 +1558,33 @@
       ]
     },
     {
+      "key": "(empty)",
+      "defaultText": "(empty)",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactFieldChangeRow/ContactFieldChangeRow.tsx"
+      ]
+    },
+    {
       "key": "(no line break at the end)",
       "defaultText": "(no line break at the end)",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/chat/trace/FileEditBlock.tsx"
+      ]
+    },
+    {
+      "key": "+ %field%: %value%",
+      "defaultText": "+ %field%: %value%",
+      "placeholders": [
+        "field",
+        "value"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactMergeSides/ContactMergeSides.tsx"
       ]
     },
     {
@@ -1572,7 +1730,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx",
+        "src/widgets/_shared/step-proposal/StepProposalShell.tsx"
       ]
     },
     {
@@ -1822,7 +1981,8 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionCard.tsx",
-        "src/admin/connections/agent-connection-format.ts"
+        "src/admin/connections/agent-connection-format.ts",
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -2055,6 +2215,17 @@
       ]
     },
     {
+      "key": "Add %name%",
+      "defaultText": "Add %name%",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactGroupMembersChange/ContactGroupMembersChange.tsx"
+      ]
+    },
+    {
       "key": "Add a folder or shared drive",
       "defaultText": "Add a folder or shared drive",
       "placeholders": [],
@@ -2070,6 +2241,24 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/connection-parts.tsx"
+      ]
+    },
+    {
+      "key": "Add rows to a spreadsheet",
+      "defaultText": "Add rows to a spreadsheet",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Add the rows",
+      "defaultText": "Add the rows",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ]
     },
     {
@@ -2099,6 +2288,15 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/EntityMentionConversationWidget/EntityMentionAskButton/EntityMentionAskButton.tsx"
+      ]
+    },
+    {
+      "key": "Address",
+      "defaultText": "Address",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ]
     },
     {
@@ -2208,6 +2406,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
+      ]
+    },
+    {
+      "key": "All day",
+      "defaultText": "All day",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx",
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaWeeks/CalendarAgendaWeeks.tsx",
+        "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalHead/CalendarEventProposalHead.tsx"
       ]
     },
     {
@@ -2553,6 +2762,17 @@
       ]
     },
     {
+      "key": "Approval request #%approvalRequestId%: the mail goes out only after a person approves it, exactly as shown.",
+      "defaultText": "Approval request #%approvalRequestId%: the mail goes out only after a person approves it, exactly as shown.",
+      "placeholders": [
+        "approvalRequestId"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewAwaitingApproval/MailDraftPreviewAwaitingApproval.tsx"
+      ]
+    },
+    {
       "key": "Approve",
       "defaultText": "Approve",
       "placeholders": [],
@@ -2662,6 +2882,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/ClockConversationWidget/ClockWidget/ClockWidget.tsx"
+      ]
+    },
+    {
+      "key": "As of %readMoment%",
+      "defaultText": "As of %readMoment%",
+      "placeholders": [
+        "readMoment"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/_shared/connections/SnapshotAsOf.tsx"
       ]
     },
     {
@@ -2866,6 +3097,15 @@
       ],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
+      ]
+    },
+    {
+      "key": "Awaiting approval",
+      "defaultText": "Awaiting approval",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
       ]
     },
     {
@@ -3096,7 +3336,16 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewConversationWidget.tsx"
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
+      ]
+    },
+    {
+      "key": "Before",
+      "defaultText": "Before",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
       ]
     },
     {
@@ -3109,6 +3358,18 @@
       ]
     },
     {
+      "key": "Between %dayStart% and %dayEnd%",
+      "defaultText": "Between %dayStart% and %dayEnd%",
+      "placeholders": [
+        "dayEnd",
+        "dayStart"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Between %min% and %max% tokens.",
       "defaultText": "Between %min% and %max% tokens.",
       "placeholders": [
@@ -3118,6 +3379,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/control-panel/SettingsTab.tsx"
+      ]
+    },
+    {
+      "key": "Birthday",
+      "defaultText": "Birthday",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ]
     },
     {
@@ -3254,6 +3524,16 @@
       ]
     },
     {
+      "key": "Busy",
+      "defaultText": "Busy",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx",
+        "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsTimeline/CalendarFreeSlotsTimeline.tsx"
+      ]
+    },
+    {
       "key": "By mail",
       "defaultText": "By mail",
       "placeholders": [],
@@ -3303,7 +3583,19 @@
         "agent-connection-capability"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-format.ts"
+        "src/admin/connections/agent-connection-format.ts",
+        "src/widgets/_shared/connections/connection-values.ts"
+      ]
+    },
+    {
+      "key": "Calendars checked: %calendars%",
+      "defaultText": "Calendars checked: %calendars%",
+      "placeholders": [
+        "calendars"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx"
       ]
     },
     {
@@ -3422,12 +3714,30 @@
       ]
     },
     {
+      "key": "Cancel an event",
+      "defaultText": "Cancel an event",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarEventProposalConversationWidget/shared/calendar-event-moment.ts"
+      ]
+    },
+    {
       "key": "Cancel run",
       "defaultText": "Cancel run",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ConversationActions.tsx"
+      ]
+    },
+    {
+      "key": "Cancel the event",
+      "defaultText": "Cancel the event",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalConversationWidget.tsx"
       ]
     },
     {
@@ -3464,6 +3774,7 @@
       "defaultText": "Cancelled",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-run-state",
         "agent-schedule-status",
         "step-state"
@@ -3471,7 +3782,8 @@
       "usedIn": [
         "src/admin/conversations/inspect-format.ts",
         "src/admin/schedules/agent-schedules-format.ts",
-        "src/chat/trace/trace-parts.tsx"
+        "src/chat/trace/trace-parts.tsx",
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx"
       ]
     },
     {
@@ -3553,7 +3865,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewConversationWidget.tsx"
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
       ]
     },
     {
@@ -3577,7 +3889,26 @@
       ],
       "usedIn": [
         "src/admin-chat-widgets/ScheduleOrderApprovalConversationWidget.tsx",
-        "src/admin/conversations/SandboxPanel.tsx"
+        "src/admin/conversations/SandboxPanel.tsx",
+        "src/widgets/_shared/connections/connection-values.ts"
+      ]
+    },
+    {
+      "key": "Change a contact",
+      "defaultText": "Change a contact",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Change a label",
+      "defaultText": "Change a label",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
       ]
     },
     {
@@ -3592,6 +3923,24 @@
       ]
     },
     {
+      "key": "Change the group",
+      "defaultText": "Change the group",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Change to an event",
+      "defaultText": "Change to an event",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarEventProposalConversationWidget/shared/calendar-event-moment.ts"
+      ]
+    },
+    {
       "key": "Change with approval",
       "defaultText": "Change with approval",
       "placeholders": [],
@@ -3599,7 +3948,8 @@
         "agent-connection-level"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-format.ts"
+        "src/admin/connections/agent-connection-format.ts",
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -3611,6 +3961,29 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveSearchFilters.tsx"
+      ]
+    },
+    {
+      "key": "Changed %modifiedAt%",
+      "defaultText": "Changed %modifiedAt%",
+      "placeholders": [
+        "modifiedAt"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/DriveChangeItemTile/DriveChangeItemTile.tsx"
+      ]
+    },
+    {
+      "key": "Changed %modifiedAt% by %modifiedByName%",
+      "defaultText": "Changed %modifiedAt% by %modifiedByName%",
+      "placeholders": [
+        "modifiedAt",
+        "modifiedByName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/DriveChangeItemTile/DriveChangeItemTile.tsx"
       ]
     },
     {
@@ -3643,7 +4016,8 @@
       "usedIn": [
         "src/admin/connections/agent-connection-format.ts",
         "src/admin/control-panel/StatisticsTab.tsx",
-        "src/admin/conversations/inspect-format.ts"
+        "src/admin/conversations/inspect-format.ts",
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -3904,6 +4278,24 @@
       ]
     },
     {
+      "key": "Comment",
+      "defaultText": "Comment",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Comment on a file",
+      "defaultText": "Comment on a file",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
       "key": "Commenter",
       "defaultText": "Commenter",
       "placeholders": [],
@@ -4034,6 +4426,7 @@
     {
       "key": "Confirm %count% selection",
       "defaultText": "Confirm %count% selection",
+      "defaultTextOther": "Confirm %count% selections",
       "placeholders": [
         "count"
       ],
@@ -4104,6 +4497,16 @@
       ]
     },
     {
+      "key": "Connect again",
+      "defaultText": "Connect again",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx",
+        "src/widgets/_shared/connections/SnapshotReconnectNotice.tsx"
+      ]
+    },
+    {
       "key": "Connected",
       "defaultText": "Connected",
       "placeholders": [],
@@ -4113,7 +4516,19 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionCard.tsx",
-        "src/admin/connections/agent-connection-format.ts"
+        "src/admin/connections/agent-connection-format.ts",
+        "src/widgets/_shared/connections/connection-values.ts"
+      ]
+    },
+    {
+      "key": "Connected again at %reconnectedAt%. The agent continues.",
+      "defaultText": "Connected again at %reconnectedAt%. The agent continues.",
+      "placeholders": [
+        "reconnectedAt"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx"
       ]
     },
     {
@@ -4135,7 +4550,8 @@
         "agent-connection-status"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-format.ts"
+        "src/admin/connections/agent-connection-format.ts",
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -4167,6 +4583,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionsPanel.tsx"
+      ]
+    },
+    {
+      "key": "Connection error",
+      "defaultText": "Connection error",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -4253,10 +4678,24 @@
       "defaultText": "Contacts",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-capability"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-format.ts"
+        "src/admin/connections/agent-connection-format.ts",
+        "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx",
+        "src/widgets/_shared/connections/connection-values.ts"
+      ]
+    },
+    {
+      "key": "Contacts for “%query%”",
+      "defaultText": "Contacts for “%query%”",
+      "placeholders": [
+        "query"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx"
       ]
     },
     {
@@ -4685,6 +5124,7 @@
         "src/chat/trace/trace-parts.tsx",
         "src/kit/components/inputs/Button.composed.tsx",
         "src/kit/components/rich/Code.composed.tsx",
+        "src/widgets/ContactCardConversationWidget/ContactValueRow/ContactValueRow.tsx",
         "src/widgets/WritingDraftConversationWidget/WritingDraftWidget/WritingDraftWidget.tsx"
       ]
     },
@@ -4698,7 +5138,31 @@
         "src/admin/blocks/DetailModal.tsx",
         "src/chat/trace/trace-parts.tsx",
         "src/kit/components/rich/Code.composed.tsx",
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts",
         "src/widgets/WritingDraftConversationWidget/WritingDraftWidget/WritingDraftWidget.tsx"
+      ]
+    },
+    {
+      "key": "Copy %count% file",
+      "defaultText": "Copy %count% file",
+      "defaultTextOther": "Copy %count% files",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Copy %value%",
+      "defaultText": "Copy %value%",
+      "placeholders": [
+        "value"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/ContactValueRow/ContactValueRow.tsx"
       ]
     },
     {
@@ -4884,6 +5348,51 @@
       ],
       "usedIn": [
         "src/admin/quality/AgentQualityScreen.tsx"
+      ]
+    },
+    {
+      "key": "Create",
+      "defaultText": "Create",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Create a document",
+      "defaultText": "Create a document",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Create a folder",
+      "defaultText": "Create a folder",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Create a text file",
+      "defaultText": "Create a text file",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Create the event",
+      "defaultText": "Create the event",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalConversationWidget.tsx"
       ]
     },
     {
@@ -5195,10 +5704,12 @@
       "defaultText": "Default",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-setting-value"
       ],
       "usedIn": [
-        "src/admin/control-panel/SettingsTab.tsx"
+        "src/admin/control-panel/SettingsTab.tsx",
+        "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerOptionRow/ConnectionPickerOptionRow.tsx"
       ]
     },
     {
@@ -5269,7 +5780,26 @@
         "agent-schedule"
       ],
       "usedIn": [
-        "src/admin/schedules/AgentSchedulesPanel.tsx"
+        "src/admin/schedules/AgentSchedulesPanel.tsx",
+        "src/widgets/_shared/connections/connection-values.ts"
+      ]
+    },
+    {
+      "key": "Delete a contact",
+      "defaultText": "Delete a contact",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Delete the contact",
+      "defaultText": "Delete the contact",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
       ]
     },
     {
@@ -5280,7 +5810,8 @@
         "agent-connection-level"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-format.ts"
+        "src/admin/connections/agent-connection-format.ts",
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -5312,6 +5843,15 @@
       ],
       "usedIn": [
         "src/admin/schedules/agent-schedules-format.ts"
+      ]
+    },
+    {
+      "key": "Deleted after the merge",
+      "defaultText": "Deleted after the merge",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactMergeSides/ContactMergeSides.tsx"
       ]
     },
     {
@@ -5407,6 +5947,15 @@
       ]
     },
     {
+      "key": "Directory",
+      "defaultText": "Directory",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
       "key": "Discard",
       "defaultText": "Discard",
       "placeholders": [],
@@ -5417,7 +5966,8 @@
       "usedIn": [
         "src/admin-chat-widgets/ScheduleOrderApprovalConversationWidget.tsx",
         "src/admin/control-panel/SettingsTab.tsx",
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx",
+        "src/widgets/_shared/step-proposal/StepProposalShell.tsx"
       ]
     },
     {
@@ -5444,7 +5994,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/_shared/step-proposal/step-confirmation-state.ts"
       ]
     },
     {
@@ -5478,7 +6028,17 @@
         "agent-connection-status"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-format.ts"
+        "src/admin/connections/agent-connection-format.ts",
+        "src/widgets/_shared/connections/connection-values.ts"
+      ]
+    },
+    {
+      "key": "Document",
+      "defaultText": "Document",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ]
     },
     {
@@ -5530,8 +6090,8 @@
         "src/chat/trace/TaskPlanDrawer.tsx",
         "src/chat/trace/TaskPlanRow.tsx",
         "src/chat/trace/trace-parts.tsx",
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx",
-        "src/widgets/WritingDraftConversationWidget/WritingDraftWidget/WritingDraftWidget.tsx"
+        "src/widgets/WritingDraftConversationWidget/WritingDraftWidget/WritingDraftWidget.tsx",
+        "src/widgets/_shared/step-proposal/step-confirmation-state.ts"
       ]
     },
     {
@@ -5584,7 +6144,8 @@
         "agent-connection-level"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-format.ts"
+        "src/admin/connections/agent-connection-format.ts",
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -5632,6 +6193,15 @@
       ]
     },
     {
+      "key": "E-mail",
+      "defaultText": "E-mail",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
       "key": "E-mail draft",
       "defaultText": "E-mail draft",
       "placeholders": [],
@@ -5659,6 +6229,24 @@
       "usedIn": [
         "src/admin/schedules/AgentSchedulesPanel.tsx",
         "src/widgets/WritingDraftConversationWidget/WritingDraftWidget/WritingDraftWidget.tsx"
+      ]
+    },
+    {
+      "key": "Edit a document",
+      "defaultText": "Edit a document",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Edit a presentation",
+      "defaultText": "Edit a presentation",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ]
     },
     {
@@ -5952,6 +6540,18 @@
       ]
     },
     {
+      "key": "Events %range%",
+      "defaultText": "Events %range%",
+      "placeholders": [
+        "range"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaConversationWidget.tsx",
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaTitle/CalendarAgendaTitle.tsx"
+      ]
+    },
+    {
       "key": "Every background job of the conversation and its sub-agents, newest first.",
       "defaultText": "Every background job of the conversation and its sub-agents, newest first.",
       "placeholders": [],
@@ -6161,7 +6761,8 @@
         "src/admin/connections/agent-connection-format.ts",
         "src/admin/schedules/agent-schedules-format.ts",
         "src/voice/admin/agent-voice-admin-format.ts",
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/_shared/connections/connection-values.ts",
+        "src/widgets/_shared/step-proposal/step-confirmation-state.ts"
       ]
     },
     {
@@ -6205,7 +6806,17 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/ExtendConnectionPermissionConversationWidget/ExtendConnectionPermissionConversationWidget.tsx"
+        "src/widgets/ExtendConnectionPermissionConversationWidget/ExtendConnectionPermissionConversationWidget.tsx",
+        "src/widgets/ExtendConnectionPermissionConversationWidget/ExtendConnectionPermissionLadder/ExtendConnectionPermissionLadder.tsx"
+      ]
+    },
+    {
+      "key": "External",
+      "defaultText": "External",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
       ]
     },
     {
@@ -6260,7 +6871,7 @@
         "src/admin/schedules/agent-schedules-format.ts",
         "src/chat/trace/trace-parts.tsx",
         "src/voice/admin/agent-voice-admin-format.ts",
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/_shared/step-proposal/step-confirmation-state.ts"
       ]
     },
     {
@@ -6349,7 +6960,8 @@
         "src/admin/connections/agent-connection-drives.ts",
         "src/admin/connections/agent-connection-format.ts",
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
-        "src/admin/conversations/SandboxPanel.tsx"
+        "src/admin/conversations/SandboxPanel.tsx",
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -6525,7 +7137,8 @@
       "usedIn": [
         "src/admin/connections/agent-connection-drive-scope.ts",
         "src/admin/connections/agent-connection-drives.ts",
-        "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
+        "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx",
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ]
     },
     {
@@ -6702,6 +7315,48 @@
       ]
     },
     {
+      "key": "Free",
+      "defaultText": "Free",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsTimeline/CalendarFreeSlotsTimeline.tsx"
+      ]
+    },
+    {
+      "key": "Free for everyone",
+      "defaultText": "Free for everyone",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsTimeline/CalendarFreeSlotsTimeline.tsx"
+      ]
+    },
+    {
+      "key": "Free times",
+      "defaultText": "Free times",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Free times of %minutes% minute",
+      "defaultText": "Free times of %minutes% minute",
+      "defaultTextOther": "Free times of %minutes% minutes",
+      "placeholders": [
+        "minutes"
+      ],
+      "contexts": [
+        "one",
+        "other"
+      ],
+      "usedIn": [
+        "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "From",
       "defaultText": "From",
       "placeholders": [],
@@ -6710,7 +7365,18 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveSearchFilters.tsx",
-        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewConversationWidget.tsx"
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
+      ]
+    },
+    {
+      "key": "From now on always use this account for %capability%",
+      "defaultText": "From now on always use this account for %capability%",
+      "placeholders": [
+        "capability"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
       ]
     },
     {
@@ -6735,6 +7401,15 @@
       "usedIn": [
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "From the organization's directory: read only.",
+      "defaultText": "From the organization's directory: read only.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ]
     },
     {
@@ -6827,6 +7502,15 @@
       ]
     },
     {
+      "key": "Google Voice",
+      "defaultText": "Google Voice",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
       "key": "Google account connected",
       "defaultText": "Google account connected",
       "placeholders": [],
@@ -6905,6 +7589,15 @@
       ]
     },
     {
+      "key": "Has attachments",
+      "defaultText": "Has attachments",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailMessagesConversationWidget/MailMessageRow/MailMessageRowContent/MailMessageRowContent.tsx"
+      ]
+    },
+    {
       "key": "Heartbeat %duration% ago",
       "defaultText": "Heartbeat %duration% ago",
       "placeholders": [
@@ -6931,6 +7624,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/ConversationMessage/ConversationTaskInstructionDisclosure/ConversationTaskInstructionDisclosure.tsx"
+      ]
+    },
+    {
+      "key": "Hide the details of %name%",
+      "defaultText": "Hide the details of %name%",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactsListConversationWidget/ContactsListRow/ContactsListRow.tsx"
       ]
     },
     {
@@ -6983,6 +7687,24 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+      ]
+    },
+    {
+      "key": "Home",
+      "defaultText": "Home",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
+      "key": "Home fax",
+      "defaultText": "Home fax",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ]
     },
     {
@@ -7094,6 +7816,15 @@
       ],
       "usedIn": [
         "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
+      "key": "In the mailbox drafts. Nothing was sent.",
+      "defaultText": "In the mailbox drafts. Nothing was sent.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
       ]
     },
     {
@@ -7289,6 +8020,15 @@
       ]
     },
     {
+      "key": "Its level is too low for this step",
+      "defaultText": "Its level is too low for this step",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Its messages are what was said in the call.",
       "defaultText": "Its messages are what was said in the call.",
       "placeholders": [],
@@ -7306,6 +8046,24 @@
       ],
       "usedIn": [
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "Job title",
+      "defaultText": "Job title",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
+      "key": "Join the call",
+      "defaultText": "Join the call",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx"
       ]
     },
     {
@@ -7363,6 +8121,26 @@
         "src/admin/connections/AgentConnectionDriveSearchFilters.tsx",
         "src/admin/control-panel/SpacesTab.tsx",
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "Label “%groupName%”",
+      "defaultText": "Label “%groupName%”",
+      "placeholders": [
+        "groupName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Labels",
+      "defaultText": "Labels",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ]
     },
     {
@@ -7881,6 +8659,27 @@
       ]
     },
     {
+      "key": "Lost: %field% “%value%”",
+      "defaultText": "Lost: %field% “%value%”",
+      "placeholders": [
+        "field",
+        "value"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactMergeSides/ContactMergeSides.tsx"
+      ]
+    },
+    {
+      "key": "Lost: the donor's photo (the survivor keeps its own)",
+      "defaultText": "Lost: the donor's photo (the survivor keeps its own)",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactMergeSides/ContactMergeSides.tsx"
+      ]
+    },
+    {
       "key": "Low",
       "defaultText": "Low",
       "placeholders": [],
@@ -7909,7 +8708,8 @@
         "agent-connection-capability"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-format.ts"
+        "src/admin/connections/agent-connection-format.ts",
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -7922,12 +8722,40 @@
       ]
     },
     {
+      "key": "Mail thread",
+      "defaultText": "Mail thread",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailThreadConversationWidget/MailThreadConversationWidget.tsx",
+        "src/widgets/MailThreadConversationWidget/MailThreadView/MailThreadView.tsx"
+      ]
+    },
+    {
       "key": "Mailbox connected",
       "defaultText": "Mailbox connected",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/admin/connections/ConnectDialogs.tsx"
+      ]
+    },
+    {
+      "key": "Mails",
+      "defaultText": "Mails",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailMessagesConversationWidget/MailMessagesConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Main",
+      "defaultText": "Main",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ]
     },
     {
@@ -7966,6 +8794,15 @@
       ]
     },
     {
+      "key": "Members of a label",
+      "defaultText": "Members of a label",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Memory conflict",
       "defaultText": "Memory conflict",
       "placeholders": [],
@@ -7981,6 +8818,24 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "Merge the contacts",
+      "defaultText": "Merge the contacts",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Merge two contacts",
+      "defaultText": "Merge two contacts",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
       ]
     },
     {
@@ -8080,7 +8935,8 @@
         "agent-connection-capability"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-format.ts"
+        "src/admin/connections/agent-connection-format.ts",
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -8103,6 +8959,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/schedules/AgentSchedulesPanel.tsx"
+      ]
+    },
+    {
+      "key": "Mobile",
+      "defaultText": "Mobile",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ]
     },
     {
@@ -8243,6 +9108,15 @@
       ]
     },
     {
+      "key": "More people match than shown here.",
+      "defaultText": "More people match than shown here.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Mount",
       "defaultText": "Mount",
       "placeholders": [],
@@ -8251,6 +9125,42 @@
       ],
       "usedIn": [
         "src/admin/conversations/SandboxPanel.tsx"
+      ]
+    },
+    {
+      "key": "Move",
+      "defaultText": "Move",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Move a file",
+      "defaultText": "Move a file",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Move a folder",
+      "defaultText": "Move a folder",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Move to the trash",
+      "defaultText": "Move to the trash",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ]
     },
     {
@@ -8300,6 +9210,15 @@
       ]
     },
     {
+      "key": "My contacts",
+      "defaultText": "My contacts",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
       "key": "Name",
       "defaultText": "Name",
       "placeholders": [],
@@ -8310,7 +9229,8 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionsPanel.tsx",
         "src/admin/connections/ConnectDialogs.tsx",
-        "src/admin/connections/connection-parts.tsx"
+        "src/admin/connections/connection-parts.tsx",
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ]
     },
     {
@@ -8386,12 +9306,30 @@
       ]
     },
     {
+      "key": "New",
+      "defaultText": "New",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
+      ]
+    },
+    {
       "key": "New connection",
       "defaultText": "New connection",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/admin/connections/connection-parts.tsx"
+      ]
+    },
+    {
+      "key": "New contact",
+      "defaultText": "New contact",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
       ]
     },
     {
@@ -8412,6 +9350,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/control-panel/SettingsTab.tsx"
+      ]
+    },
+    {
+      "key": "New event",
+      "defaultText": "New event",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarEventProposalConversationWidget/shared/calendar-event-moment.ts"
       ]
     },
     {
@@ -8695,6 +9642,26 @@
       ]
     },
     {
+      "key": "No contact matches “%query%”.",
+      "defaultText": "No contact matches “%query%”.",
+      "placeholders": [
+        "query"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "No contacts were found.",
+      "defaultText": "No contacts were found.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "No conversation in this period.",
       "defaultText": "No conversation in this period.",
       "placeholders": [],
@@ -8794,6 +9761,24 @@
       "contexts": [],
       "usedIn": [
         "src/admin/quality/AgentQualityScreen.tsx"
+      ]
+    },
+    {
+      "key": "No events",
+      "defaultText": "No events",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaList/CalendarAgendaList.tsx"
+      ]
+    },
+    {
+      "key": "No events in this time range.",
+      "defaultText": "No events in this time range.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaList/CalendarAgendaList.tsx"
       ]
     },
     {
@@ -8898,6 +9883,15 @@
       ]
     },
     {
+      "key": "No free time of this length in this range.",
+      "defaultText": "No free time of this length in this range.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "No general skill matches the search.",
       "defaultText": "No general skill matches the search.",
       "placeholders": [],
@@ -8935,6 +9929,15 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionLevelsDrawer.tsx"
+      ]
+    },
+    {
+      "key": "No mails found.",
+      "defaultText": "No mails found.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailMessagesConversationWidget/MailMessagesConversationWidget.tsx"
       ]
     },
     {
@@ -9466,6 +10469,15 @@
       ]
     },
     {
+      "key": "Not answered yet",
+      "defaultText": "Not answered yet",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx"
+      ]
+    },
+    {
       "key": "Not applicable",
       "defaultText": "Not applicable",
       "placeholders": [],
@@ -9526,6 +10538,17 @@
       ]
     },
     {
+      "key": "Not readable here: %calendars%. The free times consider only the other calendars.",
+      "defaultText": "Not readable here: %calendars%. The free times consider only the other calendars.",
+      "placeholders": [
+        "calendars"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Not readable in this period: %parts%.",
       "defaultText": "Not readable in this period: %parts%.",
       "placeholders": [
@@ -9574,6 +10597,15 @@
       ]
     },
     {
+      "key": "Notes",
+      "defaultText": "Notes",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
       "key": "Nothing changes now. You decide in “Drives and folders” whenever you like.",
       "defaultText": "Nothing changes now. You decide in “Drives and folders” whenever you like.",
       "placeholders": [],
@@ -9582,6 +10614,15 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
+      ]
+    },
+    {
+      "key": "Nothing is lost.",
+      "defaultText": "Nothing is lost.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactMergeSides/ContactMergeSides.tsx"
       ]
     },
     {
@@ -9652,6 +10693,18 @@
       ]
     },
     {
+      "key": "Now: %currentLevel% · needed for this step: %neededLevel%",
+      "defaultText": "Now: %currentLevel% · needed for this step: %neededLevel%",
+      "placeholders": [
+        "currentLevel",
+        "neededLevel"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ExtendConnectionPermissionConversationWidget/ExtendConnectionPermissionLadder/ExtendConnectionPermissionLadder.tsx"
+      ]
+    },
+    {
       "key": "Nudge of the loop",
       "defaultText": "Nudge of the loop",
       "placeholders": [],
@@ -9670,7 +10723,8 @@
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-format.ts",
-        "src/admin/control-panel/SettingsTab.tsx"
+        "src/admin/control-panel/SettingsTab.tsx",
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -9785,6 +10839,15 @@
       ]
     },
     {
+      "key": "Only for its owner",
+      "defaultText": "Only for its owner",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx"
+      ]
+    },
+    {
       "key": "Only for the owner",
       "defaultText": "Only for the owner",
       "placeholders": [],
@@ -9793,6 +10856,18 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+      ]
+    },
+    {
+      "key": "Only the first %count% events of this range are shown.",
+      "defaultText": "Only the first %count% events of this range are shown.",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaCanvasBody.tsx",
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaList/CalendarAgendaList.tsx"
       ]
     },
     {
@@ -9902,6 +10977,26 @@
       ]
     },
     {
+      "key": "Open at %provider%",
+      "defaultText": "Open at %provider%",
+      "placeholders": [
+        "provider"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/ContactCardConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Open at the provider",
+      "defaultText": "Open at the provider",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/DriveItemChangePreviewBody.tsx"
+      ]
+    },
+    {
       "key": "Open conversation #%id%",
       "defaultText": "Open conversation #%id%",
       "placeholders": [
@@ -9938,6 +11033,26 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/WritingDraftConversationWidget/WritingDraftWidget/WritingDraftWidget.tsx"
+      ]
+    },
+    {
+      "key": "Open in the calendar",
+      "defaultText": "Open in the calendar",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx"
+      ]
+    },
+    {
+      "key": "Open in the mailbox",
+      "defaultText": "Open in the mailbox",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx",
+        "src/widgets/MailMessagesConversationWidget/MailMessageRow/MailMessageRow.tsx",
+        "src/widgets/MailThreadConversationWidget/MailThreadView/MailThreadView.tsx"
       ]
     },
     {
@@ -9990,6 +11105,7 @@
     {
       "key": "Open the gallery at %alt%, %count% more picture",
       "defaultText": "Open the gallery at %alt%, %count% more picture",
+      "defaultTextOther": "Open the gallery at %alt%, %count% more pictures",
       "placeholders": [
         "alt",
         "count"
@@ -10128,6 +11244,15 @@
       ]
     },
     {
+      "key": "Organization",
+      "defaultText": "Organization",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
       "key": "Origin",
       "defaultText": "Origin",
       "placeholders": [],
@@ -10147,6 +11272,42 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Other",
+      "defaultText": "Other",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
+      "key": "Other contacts",
+      "defaultText": "Other contacts",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
+      "key": "Other fax",
+      "defaultText": "Other fax",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
+      "key": "Others are busy",
+      "defaultText": "Others are busy",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsTimeline/CalendarFreeSlotsTimeline.tsx"
       ]
     },
     {
@@ -10196,6 +11357,42 @@
       "usedIn": [
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
         "src/admin/conversations/RequestsPanel.tsx"
+      ]
+    },
+    {
+      "key": "Overlaps another event",
+      "defaultText": "Overlaps another event",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaWeeks/CalendarAgendaWeeks.tsx"
+      ]
+    },
+    {
+      "key": "Overlaps with",
+      "defaultText": "Overlaps with",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
+      ]
+    },
+    {
+      "key": "Overwrite",
+      "defaultText": "Overwrite",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Overwrite cells of a spreadsheet",
+      "defaultText": "Overwrite cells of a spreadsheet",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ]
     },
     {
@@ -10286,6 +11483,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "Pager",
+      "defaultText": "Pager",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ]
     },
     {
@@ -10419,7 +11625,8 @@
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-format.ts",
-        "src/admin/schedules/agent-schedules-format.ts"
+        "src/admin/schedules/agent-schedules-format.ts",
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -10495,6 +11702,15 @@
       ]
     },
     {
+      "key": "Phone",
+      "defaultText": "Phone",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
       "key": "Phone call declined",
       "defaultText": "Phone call declined",
       "placeholders": [],
@@ -10531,6 +11747,15 @@
       ]
     },
     {
+      "key": "Photo",
+      "defaultText": "Photo",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
       "key": "Pick a picture",
       "defaultText": "Pick a picture",
       "placeholders": [],
@@ -10551,6 +11776,15 @@
       ]
     },
     {
+      "key": "Picked for this step.",
+      "defaultText": "Picked for this step.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Picked on this connection",
       "defaultText": "Picked on this connection",
       "placeholders": [],
@@ -10559,6 +11793,15 @@
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-drives.ts"
+      ]
+    },
+    {
+      "key": "Picked, and kept as the default from now on.",
+      "defaultText": "Picked, and kept as the default from now on.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
       ]
     },
     {
@@ -10864,7 +12107,8 @@
         "agent-connection-drive-type"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-drive-scope.ts"
+        "src/admin/connections/agent-connection-drive-scope.ts",
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ]
     },
     {
@@ -11325,7 +12569,8 @@
         "agent-connection-level"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-format.ts"
+        "src/admin/connections/agent-connection-format.ts",
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -11347,7 +12592,17 @@
         "agent-connection-drive"
       ],
       "usedIn": [
-        "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+        "src/admin/connections/AgentConnectionDriveRootSpaces.tsx",
+        "src/widgets/_shared/connections/connection-values.ts"
+      ]
+    },
+    {
+      "key": "Read this mail thread",
+      "defaultText": "Read this mail thread",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailMessagesConversationWidget/MailMessageRow/MailMessageRow.tsx"
       ]
     },
     {
@@ -11690,7 +12945,8 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/widgets/AttachedFilesConversationWidget/AttachedFilesStrip.tsx"
+        "src/widgets/AttachedFilesConversationWidget/AttachedFilesStrip.tsx",
+        "src/widgets/ContactChangeProposalConversationWidget/ContactGroupMembersChange/ContactGroupMembersChange.tsx"
       ]
     },
     {
@@ -11722,7 +12978,8 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionsPanel.tsx",
-        "src/admin/connections/connection-parts.tsx"
+        "src/admin/connections/connection-parts.tsx",
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ]
     },
     {
@@ -11734,6 +12991,24 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/connection-parts.tsx"
+      ]
+    },
+    {
+      "key": "Rename a file",
+      "defaultText": "Rename a file",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Rename a folder",
+      "defaultText": "Rename a folder",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ]
     },
     {
@@ -11795,12 +13070,39 @@
       ]
     },
     {
+      "key": "Replace",
+      "defaultText": "Replace",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Replace the content of a file",
+      "defaultText": "Replace the content of a file",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
       "key": "Replaced",
       "defaultText": "Replaced",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/_shared/step-proposal/step-confirmation-state.ts"
+      ]
+    },
+    {
+      "key": "Reply",
+      "defaultText": "Reply",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ]
     },
     {
@@ -11828,6 +13130,26 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "Reply to a comment",
+      "defaultText": "Reply to a comment",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Reply to “%subject%”",
+      "defaultText": "Reply to “%subject%”",
+      "placeholders": [
+        "subject"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewHead/MailDraftPreviewHead.tsx"
       ]
     },
     {
@@ -11891,6 +13213,24 @@
       ]
     },
     {
+      "key": "Resolve",
+      "defaultText": "Resolve",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Resolve a comment",
+      "defaultText": "Resolve a comment",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
       "key": "Restricted for this user",
       "defaultText": "Restricted for this user",
       "placeholders": [],
@@ -11945,10 +13285,12 @@
       "defaultText": "Resume",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-schedule"
       ],
       "usedIn": [
-        "src/admin/schedules/AgentSchedulesPanel.tsx"
+        "src/admin/schedules/AgentSchedulesPanel.tsx",
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx"
       ]
     },
     {
@@ -12085,12 +13427,12 @@
       ]
     },
     {
-      "key": "Run",
-      "defaultText": "Run",
+      "key": "Rule",
+      "defaultText": "Rule",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -12293,7 +13635,7 @@
         "src/admin/schedules/agent-schedules-format.ts",
         "src/chat/trace/trace-parts.tsx",
         "src/voice/admin/agent-voice-admin-format.ts",
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/_shared/step-proposal/step-confirmation-state.ts"
       ]
     },
     {
@@ -12324,7 +13666,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/_shared/step-proposal/StepRunButton/StepRunButton.tsx"
       ]
     },
     {
@@ -12410,6 +13752,17 @@
       ]
     },
     {
+      "key": "Same e-mail as %names%",
+      "defaultText": "Same e-mail as %names%",
+      "placeholders": [
+        "names"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactsListConversationWidget/ContactsListRow/ContactsListRow.tsx"
+      ]
+    },
+    {
       "key": "Sandbox",
       "defaultText": "Sandbox",
       "placeholders": [],
@@ -12478,6 +13831,26 @@
       ]
     },
     {
+      "key": "Save the change",
+      "defaultText": "Save the change",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalConversationWidget.tsx",
+        "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx",
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Save the contact",
+      "defaultText": "Save the contact",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Save the run settings",
       "defaultText": "Save the run settings",
       "placeholders": [],
@@ -12493,6 +13866,24 @@
       "contexts": [],
       "usedIn": [
         "src/admin/control-panel/SettingsTab.tsx"
+      ]
+    },
+    {
+      "key": "Saved as draft",
+      "defaultText": "Saved as draft",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
+      ]
+    },
+    {
+      "key": "Saved from mail: read only.",
+      "defaultText": "Saved from mail: read only.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ]
     },
     {
@@ -12692,6 +14083,17 @@
       ]
     },
     {
+      "key": "Search: %query%",
+      "defaultText": "Search: %query%",
+      "placeholders": [
+        "query"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailMessagesConversationWidget/MailMessagesConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Seconds",
       "defaultText": "Seconds",
       "placeholders": [],
@@ -12775,7 +14177,9 @@
       "contexts": [],
       "usedIn": [
         "src/kit/components/form/Form.composed.tsx",
-        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewConversationWidget.tsx"
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewConversationWidget.tsx",
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewWithSendButton/MailDraftPreviewWithSendButton.tsx",
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -12799,6 +14203,15 @@
       ]
     },
     {
+      "key": "Send on its own by rule",
+      "defaultText": "Send on its own by rule",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/_shared/connections/connection-values.ts"
+      ]
+    },
+    {
       "key": "Send with approval",
       "defaultText": "Send with approval",
       "placeholders": [],
@@ -12806,7 +14219,8 @@
         "agent-connection-level"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-format.ts"
+        "src/admin/connections/agent-connection-format.ts",
+        "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
     {
@@ -12815,7 +14229,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewConversationWidget.tsx"
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewWithSendButton/MailDraftPreviewWithSendButton.tsx"
       ]
     },
     {
@@ -12838,7 +14252,7 @@
       "contexts": [],
       "usedIn": [
         "src/kit/components/form/Form.composed.tsx",
-        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewConversationWidget.tsx"
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
       ]
     },
     {
@@ -12969,10 +14383,12 @@
       "defaultText": "Settings",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-control-tab"
       ],
       "usedIn": [
-        "src/admin/control-panel/AgentControlPanelScreen.tsx"
+        "src/admin/control-panel/AgentControlPanelScreen.tsx",
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx"
       ]
     },
     {
@@ -13039,6 +14455,15 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
+      ]
+    },
+    {
+      "key": "Shared in this space",
+      "defaultText": "Shared in this space",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx"
       ]
     },
     {
@@ -13118,6 +14543,17 @@
       ]
     },
     {
+      "key": "Show %count% more",
+      "defaultText": "Show %count% more",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaList/CalendarAgendaList.tsx"
+      ]
+    },
+    {
       "key": "Show %count% more (%remaining% not shown)",
       "defaultText": "Show %count% more (%remaining% not shown)",
       "placeholders": [
@@ -13145,6 +14581,7 @@
     {
       "key": "Show %count% more lines",
       "defaultText": "Show %count% more lines",
+      "defaultTextOther": "Show %count% more lines",
       "placeholders": [
         "count"
       ],
@@ -13252,7 +14689,8 @@
       "contexts": [],
       "usedIn": [
         "src/kit/components/text/Text.composed.tsx",
-        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewConversationWidget.tsx"
+        "src/widgets/ContactCardConversationWidget/ContactCardDetails/ContactCardDetails.tsx",
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
       ]
     },
     {
@@ -13262,7 +14700,8 @@
       "contexts": [],
       "usedIn": [
         "src/kit/components/text/Text.composed.tsx",
-        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewConversationWidget.tsx"
+        "src/widgets/ContactCardConversationWidget/ContactCardDetails/ContactCardDetails.tsx",
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
       ]
     },
     {
@@ -13312,6 +14751,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/ConversationMessage/ConversationTaskInstructionDisclosure/ConversationTaskInstructionDisclosure.tsx"
+      ]
+    },
+    {
+      "key": "Show the details of %name%",
+      "defaultText": "Show the details of %name%",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactsListConversationWidget/ContactsListRow/ContactsListRow.tsx"
       ]
     },
     {
@@ -13738,6 +15188,7 @@
     {
       "key": "Source",
       "defaultText": "Source",
+      "defaultTextOther": "Sources",
       "placeholders": [],
       "contexts": [
         "agent-step-fact",
@@ -13861,7 +15312,8 @@
         "agent-connection-drive-type"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-drive-scope.ts"
+        "src/admin/connections/agent-connection-drive-scope.ts",
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ]
     },
     {
@@ -14019,6 +15471,24 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionsPanel.tsx"
+      ]
+    },
+    {
+      "key": "Stays and takes over:",
+      "defaultText": "Stays and takes over:",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactMergeSides/ContactMergeSides.tsx"
+      ]
+    },
+    {
+      "key": "Stays as it is",
+      "defaultText": "Stays as it is",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactMergeSides/ContactMergeSides.tsx"
       ]
     },
     {
@@ -14443,7 +15913,7 @@
       ],
       "usedIn": [
         "src/admin/conversations/StepDetailDialog.tsx",
-        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewConversationWidget.tsx",
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx",
         "src/widgets/WritingDraftConversationWidget/WritingDraftWidget/WritingDraftWidget.tsx"
       ]
     },
@@ -14808,6 +16278,42 @@
       ]
     },
     {
+      "key": "The attendees are not told.",
+      "defaultText": "The attendees are not told.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
+      ]
+    },
+    {
+      "key": "The attendees are told about the change.",
+      "defaultText": "The attendees are told about the change.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
+      ]
+    },
+    {
+      "key": "The attendees get an invitation.",
+      "defaultText": "The attendees get an invitation.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
+      ]
+    },
+    {
+      "key": "The attendees get the cancellation.",
+      "defaultText": "The attendees get the cancellation.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
+      ]
+    },
+    {
       "key": "The background jobs could not be loaded",
       "defaultText": "The background jobs could not be loaded",
       "placeholders": [],
@@ -14854,6 +16360,30 @@
       "contexts": [],
       "usedIn": [
         "src/admin/control-panel/BudgetsTab.tsx"
+      ]
+    },
+    {
+      "key": "The calendar %names% is not released for this space and is missing here.",
+      "defaultText": "The calendar %names% is not released for this space and is missing here.",
+      "defaultTextOther": "The calendars %names% are not released for this space and are missing here.",
+      "placeholders": [
+        "names"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaList/CalendarAgendaList.tsx"
+      ]
+    },
+    {
+      "key": "The calendar %names% shows only busy times and is missing here.",
+      "defaultText": "The calendar %names% shows only busy times and is missing here.",
+      "defaultTextOther": "The calendars %names% show only busy times and are missing here.",
+      "placeholders": [
+        "names"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaList/CalendarAgendaList.tsx"
       ]
     },
     {
@@ -14959,6 +16489,16 @@
       ]
     },
     {
+      "key": "The choice could not be sent. Try again.",
+      "defaultText": "The choice could not be sent. Try again.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx",
+        "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "The command runs in the background as job #%number%.",
       "defaultText": "The command runs in the background as job #%number%.",
       "placeholders": [
@@ -15006,6 +16546,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+      ]
+    },
+    {
+      "key": "The connection to %account% has expired. What you see here was read before; it is read again once you connect it again.",
+      "defaultText": "The connection to %account% has expired. What you see here was read before; it is read again once you connect it again.",
+      "placeholders": [
+        "account"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/_shared/connections/SnapshotReconnectNotice.tsx"
       ]
     },
     {
@@ -15672,6 +17223,15 @@
       ]
     },
     {
+      "key": "The pick could not be sent. Try again.",
+      "defaultText": "The pick could not be sent. Try again.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailMessagesConversationWidget/MailMessagesConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "The provider does not let you share this item.",
       "defaultText": "The provider does not let you share this item.",
       "placeholders": [],
@@ -15701,6 +17261,15 @@
       ]
     },
     {
+      "key": "The provider may ask for your consent once more.",
+      "defaultText": "The provider may ask for your consent once more.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ExtendConnectionPermissionConversationWidget/ExtendConnectionPermissionLadder/ExtendConnectionPermissionLadder.tsx"
+      ]
+    },
+    {
       "key": "The provider no longer accepts this connection: its access was taken back there. %agentName% can use this account again once you reconnect it.",
       "defaultText": "The provider no longer accepts this connection: its access was taken back there. %agentName% can use this account again once you reconnect it.",
       "placeholders": [
@@ -15718,6 +17287,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "The provider revoked the access to %account%. What you see here was read before; it is read again once you connect it again.",
+      "defaultText": "The provider revoked the access to %account%. What you see here was read before; it is read again once you connect it again.",
+      "placeholders": [
+        "account"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/_shared/connections/SnapshotReconnectNotice.tsx"
       ]
     },
     {
@@ -16227,6 +17807,24 @@
       ]
     },
     {
+      "key": "The state of the connection cannot be read here. Open the connection settings to check it.",
+      "defaultText": "The state of the connection cannot be read here. Open the connection settings to check it.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "The state of the connection could not be loaded.",
+      "defaultText": "The state of the connection could not be loaded.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "The statistics could not be loaded.",
       "defaultText": "The statistics could not be loaded.",
       "placeholders": [],
@@ -16241,7 +17839,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx",
+        "src/widgets/_shared/step-proposal/StepProposalShell.tsx"
       ]
     },
     {
@@ -16250,7 +17849,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx",
+        "src/widgets/_shared/step-proposal/StepProposalShell.tsx"
       ]
     },
     {
@@ -16259,7 +17859,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx",
+        "src/widgets/_shared/step-proposal/StepProposalShell.tsx"
       ]
     },
     {
@@ -16341,6 +17942,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin-chat-widgets/ScheduleOrderApprovalConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "The text is longer; the rest is in the mailbox.",
+      "defaultText": "The text is longer; the rest is in the mailbox.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailThreadConversationWidget/MailThreadMessage/MailThreadMessage.tsx"
       ]
     },
     {
@@ -16732,6 +18342,15 @@
       ]
     },
     {
+      "key": "This application does not offer this level for the connection.",
+      "defaultText": "This application does not offer this level for the connection.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ExtendConnectionPermissionConversationWidget/ExtendConnectionPermissionLadder/ExtendConnectionPermissionLadder.tsx"
+      ]
+    },
+    {
       "key": "This approval cannot be shown.",
       "defaultText": "This approval cannot be shown.",
       "placeholders": [],
@@ -16943,6 +18562,15 @@
       ]
     },
     {
+      "key": "This label has no members you can see here.",
+      "defaultText": "This label has no members you can see here.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "This location",
       "defaultText": "This location",
       "placeholders": [],
@@ -17029,7 +18657,28 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx",
+        "src/widgets/_shared/step-proposal/StepProposalShell.tsx"
+      ]
+    },
+    {
+      "key": "This step cannot use the account for %capability% right now",
+      "defaultText": "This step cannot use the account for %capability% right now",
+      "placeholders": [
+        "capability"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "This step cannot use the account right now",
+      "defaultText": "This step cannot use the account right now",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx"
       ]
     },
     {
@@ -17038,7 +18687,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx",
+        "src/widgets/_shared/step-proposal/StepProposalShell.tsx"
       ]
     },
     {
@@ -17057,6 +18707,27 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/ExtendConnectionPermissionConversationWidget/ExtendConnectionPermissionConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "This step needs: %level%",
+      "defaultText": "This step needs: %level%",
+      "placeholders": [
+        "level"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "This step waits for a person's approval.",
+      "defaultText": "This step waits for a person's approval.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewAwaitingApproval/MailDraftPreviewAwaitingApproval.tsx",
+        "src/widgets/_shared/step-proposal/StepProposalShell.tsx"
       ]
     },
     {
@@ -17254,7 +18925,7 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveSearchFilters.tsx",
-        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewConversationWidget.tsx",
+        "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx",
         "src/widgets/WritingDraftConversationWidget/WritingDraftWidget/WritingDraftWidget.tsx"
       ]
     },
@@ -17796,8 +19467,10 @@
       "usedIn": [
         "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx",
         "src/voice/AgentVoiceCallBand/AgentVoiceCallBand.tsx",
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx",
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx",
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx",
+        "src/widgets/_shared/step-proposal/StepProposalShell.tsx"
       ]
     },
     {
@@ -18017,6 +19690,15 @@
       ]
     },
     {
+      "key": "Unread",
+      "defaultText": "Unread",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailMessagesConversationWidget/MailMessageRow/MailMessageRowContent/MailMessageRowContent.tsx"
+      ]
+    },
+    {
       "key": "Up next",
       "defaultText": "Up next",
       "placeholders": [],
@@ -18043,6 +19725,24 @@
       "contexts": [],
       "usedIn": [
         "src/chat/ConversationErrorWidget/ConversationErrorWidget.tsx"
+      ]
+    },
+    {
+      "key": "Upload",
+      "defaultText": "Upload",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Upload a file",
+      "defaultText": "Upload a file",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ]
     },
     {
@@ -18480,7 +20180,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx"
+        "src/widgets/_shared/step-proposal/step-confirmation-state.ts"
       ]
     },
     {
@@ -18548,6 +20248,15 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/WebSearchResultsConversationWidget/WebSearchResultsCanvas.tsx"
+      ]
+    },
+    {
+      "key": "Website",
+      "defaultText": "Website",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ]
     },
     {
@@ -18831,6 +20540,15 @@
       ]
     },
     {
+      "key": "Which account should I use?",
+      "defaultText": "Which account should I use?",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Who the agent is talking to",
       "defaultText": "Who the agent is talking to",
       "placeholders": [],
@@ -19065,6 +20783,42 @@
       "contexts": [],
       "usedIn": [
         "src/admin/control-panel/StatisticsTab.tsx"
+      ]
+    },
+    {
+      "key": "Work",
+      "defaultText": "Work",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
+      "key": "Work fax",
+      "defaultText": "Work fax",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
+      "key": "Work mobile",
+      "defaultText": "Work mobile",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
+      "key": "Work pager",
+      "defaultText": "Work pager",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ]
     },
     {
@@ -19369,6 +21123,15 @@
       ]
     },
     {
+      "key": "You answered maybe",
+      "defaultText": "You answered maybe",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx"
+      ]
+    },
+    {
       "key": "You are already in a voice chat with %agentName%. End it first, then start a new one.",
       "defaultText": "You are already in a voice chat with %agentName%. End it first, then start a new one.",
       "placeholders": [
@@ -19380,6 +21143,24 @@
       ]
     },
     {
+      "key": "You are busy",
+      "defaultText": "You are busy",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsTimeline/CalendarFreeSlotsTimeline.tsx"
+      ]
+    },
+    {
+      "key": "You declined",
+      "defaultText": "You declined",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx"
+      ]
+    },
+    {
       "key": "You declined a voice chat with %agentName%",
       "defaultText": "You declined a voice chat with %agentName%",
       "placeholders": [
@@ -19388,6 +21169,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/ConversationMessage/ConversationCallMarkerChip/ConversationCallMarkerChip.tsx"
+      ]
+    },
+    {
+      "key": "You do not reach this connection here.",
+      "defaultText": "You do not reach this connection here.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx"
       ]
     },
     {
@@ -19410,6 +21200,17 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
+      ]
+    },
+    {
+      "key": "You picked %slot%.",
+      "defaultText": "You picked %slot%.",
+      "placeholders": [
+        "slot"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx"
       ]
     },
     {
@@ -19535,6 +21336,15 @@
       ]
     },
     {
+      "key": "Your connections",
+      "defaultText": "Your connections",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx"
+      ]
+    },
+    {
       "key": "Your message is over the %maxLength% character limit",
       "defaultText": "Your message is over the %maxLength% character limit",
       "placeholders": [
@@ -19615,6 +21425,15 @@
       ]
     },
     {
+      "key": "allowed",
+      "defaultText": "allowed",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/_shared/connections/ConnectionLevelLadder.tsx"
+      ]
+    },
+    {
       "key": "already loaded",
       "defaultText": "already loaded",
       "placeholders": [],
@@ -19634,6 +21453,51 @@
       "usedIn": [
         "src/chat/trace/LoadedSkillsDisclosure.tsx",
         "src/chat/trace/trace-format.ts"
+      ]
+    },
+    {
+      "key": "and %count% more item",
+      "defaultText": "and %count% more item",
+      "defaultTextOther": "and %count% more items",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "one",
+        "other"
+      ],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/DriveCopyItemNames/DriveCopyItemNames.tsx"
+      ]
+    },
+    {
+      "key": "and %count% more person",
+      "defaultText": "and %count% more person",
+      "defaultTextOther": "and %count% more people",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "one",
+        "other"
+      ],
+      "usedIn": [
+        "src/widgets/ContactChangeProposalConversationWidget/ContactGroupMembersChange/ContactGroupMembersChange.tsx"
+      ]
+    },
+    {
+      "key": "and %count% more row",
+      "defaultText": "and %count% more row",
+      "defaultTextOther": "and %count% more rows",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "one",
+        "other"
+      ],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/DriveSheetRows/DriveSheetRows.tsx"
       ]
     },
     {
@@ -20583,6 +22447,15 @@
       ]
     },
     {
+      "key": "needed for this step",
+      "defaultText": "needed for this step",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/_shared/connections/ConnectionLevelLadder.tsx"
+      ]
+    },
+    {
       "key": "never",
       "defaultText": "never",
       "placeholders": [],
@@ -20702,6 +22575,15 @@
       ]
     },
     {
+      "key": "not allowed",
+      "defaultText": "not allowed",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/_shared/connections/ConnectionLevelLadder.tsx"
+      ]
+    },
+    {
       "key": "not applied",
       "defaultText": "not applied",
       "placeholders": [],
@@ -20740,6 +22622,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/LoadedSkillsDisclosure.tsx"
+      ]
+    },
+    {
+      "key": "not offered",
+      "defaultText": "not offered",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/_shared/connections/ConnectionLevelLadder.tsx"
       ]
     },
     {
@@ -21618,14 +23509,27 @@
       ]
     },
     {
+      "key": "to %recipients%",
+      "defaultText": "to %recipients%",
+      "placeholders": [
+        "recipients"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/MailThreadConversationWidget/MailThreadMessage/MailThreadMessage.tsx"
+      ]
+    },
+    {
       "key": "today",
       "defaultText": "today",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-conversation-metric-period"
       ],
       "usedIn": [
-        "src/admin/conversations/AgentConversationsScreen.tsx"
+        "src/admin/conversations/AgentConversationsScreen.tsx",
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaList/CalendarAgendaList.tsx"
       ]
     },
     {
@@ -22525,6 +24429,7 @@
     {
       "key": "… %count% more lines",
       "defaultText": "… %count% more lines",
+      "defaultTextOther": "… %count% more lines",
       "placeholders": [
         "count"
       ],

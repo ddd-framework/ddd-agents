@@ -24,4 +24,7 @@ class AgentConnectionContactGroupMembersChangeRequestDto extends RequestDto
     /** @var string[] contactIds to remove */
     #[Parameter(in: Parameter::BODY, required: false)]
     public array $removeContactIds = [];
+    /** @var string|null One short line the owner reads on the proposal: why this change (plain text, at most 200 characters) */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $reason = null;
 }

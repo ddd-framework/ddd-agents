@@ -1,0 +1,37 @@
+@import "../../../../../styles/spacings";
+@import "../../../../../styles/surfaces";
+
+// The cells of a sheet write: a flat nested tile whose table scrolls sideways inside it (the page never does).
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  min-width: 0;
+}
+
+.scroller {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: $card-radius-compact;
+  background: var(--agents-bg-var);
+}
+
+.table {
+  border-collapse: collapse;
+  min-width: 100%;
+}
+
+.cell {
+  padding: $x0_5 $x1;
+  max-width: 24ch;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+
+  & + & {
+    border-left: 1px solid var(--agents-divider-gl);
+  }
+}
+
+tr + tr .cell {
+  border-top: 1px solid var(--agents-divider-gl);
+}

@@ -6,6 +6,7 @@
 src/Domain/AI/**/Connections/**	tools
 src/Presentation/**/Connections/**	tools
 src/Symfony/Commands/Agents/AgentConnections*	tools
+src/Presentation/Api/Agents/Conversations/Controller/AgentConversationConnectionsTrait.php	tools
 config/app/AI/agentConnections.php	tools
 config/app/AI/Skills/Agent/Connections/**	tools
 # voice (ddd-module-agents-voice-specialist): the voice channel; its Voice folders pierce the trace-event, installation, API, MCP, skill and config rules below, the enum of the call's signal sources pierces the widgets' signal source folder

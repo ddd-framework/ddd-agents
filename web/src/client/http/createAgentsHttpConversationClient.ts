@@ -14,6 +14,7 @@ import {
   type ConversationAttachmentReference,
   type ConversationBackgroundJobStop,
   type ConversationStepConfirmation,
+  type ConversationConnectionStatus,
   type ConversationListQueryOptions,
   type ConversationMessageSearchHit,
   type ConversationMessagesPage,
@@ -53,6 +54,7 @@ import {
   mapHttpFailureToAgentsClientError,
   mapWireBackgroundJobStop,
   mapWireStepConfirmation,
+  mapWireConversationConnections,
   mapWireBoundConversationSubject,
   mapWireConversation,
   mapWireConversationActivity,
@@ -81,6 +83,7 @@ import type {
   WireAccountRealtimeMessagesResponse,
   WireBackgroundJobStopResponse,
   WireStepConfirmationResponse,
+  WireConversationConnectionsResponse,
   WireConversationActivityResponse,
   WireConversationMessageSearchResponse,
   WireConversationMessagesResponse,
@@ -574,6 +577,20 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
         path: `/${conversationId}/stepConfirmations/${stepConfirmationId}/discard`,
       }),
     );
+
+  /** The live state of the connections a `ConnectionStatus` widget names (`AgentConversationConnectionsTrait`). */
+  getConversationConnections = async (conversationId: number, connectionIds: readonly number[]): Promise<ConversationConnectionStatus[]> => {
+    const namedConnectionIds = connectionIds.filter((connectionId) => Number.isInteger(connectionId) && connectionId > 0);
+    if (namedConnectionIds.length === 0) return [];
+    return mapWireConversationConnections(
+      await this.request<WireConversationConnectionsResponse>({
+        operation: "getConversationConnections",
+        method: "GET",
+        path: `/${conversationId}/connections`,
+        query: { connectionIds: namedConnectionIds.join(",") },
+      }),
+    );
+  };
 
   /** The step of an answer; an answer without one is a failure of the route. */
   protected readStepConfirmationAnswer(response: WireStepConfirmationResponse): ConversationStepConfirmation {

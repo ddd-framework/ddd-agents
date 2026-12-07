@@ -126,7 +126,7 @@ class ConnectionSkillProseUnderCapabilityCeilingTest extends UnitTestCase
 
         $hiddenToolNamesBySkillName = [
             AISkill::AGENT_CONNECTIONS_MAIL => ['draftMail', 'sendMail'],
-            AISkill::AGENT_CONNECTIONS_CALENDAR => ['createCalendarEvent'],
+            AISkill::AGENT_CONNECTIONS_CALENDAR => ['createCalendarEvent', 'updateCalendarEvent', 'cancelCalendarEvent'],
             AISkill::AGENT_CONNECTIONS_CONTACTS => ['createContact', 'updateContact', 'changeContactGroupMembers', 'mergeContacts', 'deleteContact'],
             AISkill::AGENT_CONNECTIONS_CHAT => ['postChatMessage'],
             AISkill::AGENT_CONNECTIONS_OVERVIEW => ['sendMail'],
@@ -194,7 +194,11 @@ class ConnectionSkillProseUnderCapabilityCeilingTest extends UnitTestCase
             AgentConnectionPermission::CAPABILITY_MAIL => AgentConnectionPermission::LEVEL_DRAFT,
             AgentConnectionPermission::CAPABILITY_CONTACTS => AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL,
             AgentConnectionPermission::CAPABILITY_FILES => AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL,
+            AgentConnectionPermission::CAPABILITY_CALENDAR => AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL,
         ]);
+        self::assertSame('connected calendars: free/busy, free slots, events, agenda; create and change events with approval', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_CALENDAR)->shortDescription);
+        self::assertStringNotContainsString('`cancelCalendarEvent`', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_CALENDAR)->instruction);
+        self::assertStringContainsString('`updateCalendarEvent`', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_CALENDAR)->instruction);
         self::assertSame('Read, search or draft e-mail in a connected mailbox.', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_MAIL)->decisionCriteria);
         self::assertSame('connected contacts and directory: find people, labels; create and change with approval', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_CONTACTS)->shortDescription);
         self::assertSame('connected drives: create a text file, rename or move an item, with approval', $aISkillsService->getAISkillByName(AISkill::AGENT_CONNECTIONS_FILES)->shortDescription);

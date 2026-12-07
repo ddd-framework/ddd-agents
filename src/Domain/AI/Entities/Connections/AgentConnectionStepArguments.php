@@ -28,7 +28,7 @@ class AgentConnectionStepArguments extends ValueObject
 
     public ?AgentConnectionChatPost $chatPost = null;
 
-    /** @var string[] The contact fields an update or a merge writes */
+    /** @var string[] The fields an update or a merge writes (a contact's, or an event's: AgentConnectionCalendarEvent::CHANGEABLE_FIELDS) */
     public array $fieldNames = [];
 
     /** @var string|null The contact to delete, or the donor of a merge */
@@ -129,8 +129,9 @@ class AgentConnectionStepArguments extends ValueObject
     public function getRecipients(): array
     {
         $recipients = $this->mailDraft?->getAllRecipients() ?? [];
-        foreach ($this->calendarEvent?->attendees ?? [] as $attendee) {
-            $recipients[] = mb_strtolower(trim((string)$attendee));
+        // an event step reaches its attendees only when it notifies them (never the connected account itself)
+        foreach ($this->calendarEvent?->getNotifiedAddresses() ?? [] as $attendee) {
+            $recipients[] = $attendee;
         }
         return array_values(array_unique(array_filter($recipients)));
     }

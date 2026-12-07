@@ -9,6 +9,8 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\ShownConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Messages\OwnerDevice;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ShownConversationWidgets;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ConnectionStatusConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ExtendConnectionPermissionConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\MailDraftPreviewConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\OwnerQuestionConversationWidget;
@@ -80,6 +82,9 @@ class AgentConnectionOperationsService
     public const string APPROVAL_PENDING = 'NOT DONE YET: this step needs a person\'s approval. An approval request #%d was created with the exact content%s. Do not repeat the call: when a person approves, exactly this step is carried out and you are told here. Tell the owner it waits for approval.';
 
     public const string MAIL_PREVIEW_SHOWN = 'NOT DONE — nothing was sent yet. The exact mail is shown to the owner right now as a preview with one send button (to, subject, body). Write ONE short line that asks whether to send it, in the owner\'s language — do NOT repeat the mail, its recipients or its text, do NOT call askOwner or write any other widget, and do not say the mail needs a confirmation. When the owner then says to send it (the button, or their own words, typos included), call this tool again with the SAME arguments.';
+
+    /** @var string Appended to a refusal when the gate showed the connection's state (ConnectionStatus) to the owner */
+    public const string CONNECTION_STATUS_SHOWN = 'The connection\'s state is shown to the owner right now with a reconnect button (ConnectionStatus): tell them in one short line, do not repeat the state and do not call the tool again until the owner says it is connected again.';
 
     public const string MAIL_PREVIEW_NOT_AGREED = 'NOT DONE — nothing was sent. The owner already saw this exact mail as a preview, and their last message was not read as an order to send it. Do NOT ask again, do NOT show the mail again and do NOT call askOwner: answer what the owner wrote. Call this tool again with the SAME arguments only when the owner says to send it.';
 
@@ -165,6 +170,9 @@ class AgentConnectionOperationsService
                 : ($agentConnectionOperation->consentConsequenceLine ?? $agentConnectionOperation->approvalContent),
             $agentConnectionOperation->getContentHash()
         );
+        // the owner's screen: the tool's typed proposal (an event, a contact change) instead of the generic step widget,
+        // and a typed preview beside the two lines (a drive change); both optional
+        $ownerConsentRequest->withStepProposalWidget($agentConnectionOperation->stepProposalWidget)->withStepPreview($agentConnectionOperation->stepPreview);
         // evidence for the consent step: the agent's own text that showed exactly this content (never a widget or tool row)
         $ownerConsentRequest->shownContentMessageIndex = $this->findShownContentMessageIndex($agentConnectionOperation);
         $contentWasShown = $ownerConsentRequest->shownContentMessageIndex !== null;
@@ -193,8 +201,24 @@ class AgentConnectionOperationsService
     {
         $agentConnectionApprovalRequest = $this->getApprovalRequestsService()->openRequest($agentConnectionOperation);
         $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_AWAITING_APPROVAL, $target, null, (int)$agentConnectionApprovalRequest->id);
+        $this->showProposalAwaitingApproval($agentConnectionOperation, (int)$agentConnectionApprovalRequest->id);
         $postedWhere = $agentConnectionApprovalRequest->postedExternalReference !== null ? ' and posted to the team\'s approval channel' : ' (shown in the approval list of the admin)';
         throw new AgentConnectionApprovalPendingException(sprintf(static::APPROVAL_PENDING, (int)$agentConnectionApprovalRequest->id, $postedWhere));
+    }
+
+    /**
+     * The tool's typed proposal of a step that waits for a person's approval (an unattended run): written into the run's
+     * conversation bound to the approval request, so whoever reads the run sees exactly what waits. Nothing without a
+     * proposal; never a button (the approval is answered where it was posted).
+     */
+    protected function showProposalAwaitingApproval(AgentConnectionOperation $agentConnectionOperation, int $approvalRequestId): bool
+    {
+        $stepProposalWidget = $agentConnectionOperation->stepProposalWidget;
+        if ($stepProposalWidget === null) {
+            return false;
+        }
+        $boundProposalWidget = (clone $stepProposalWidget)->bindToApprovalRequest($approvalRequestId, $agentConnectionOperation->getContentHash());
+        return $this->appendWidgetOncePerOwnerMessage($agentConnectionOperation->callProvenance, $boundProposalWidget, ['approvalRequestId' => $approvalRequestId]);
     }
 
     /**
@@ -319,6 +343,8 @@ class AgentConnectionOperationsService
         return match (true) {
             $stepKey === 'MAIL:SEND' && $adapter instanceof MailAgentConnectionAdapter && $stepArguments->mailDraft !== null => $adapter->sendMail($stepArguments->mailDraft),
             $stepKey === 'CALENDAR:CREATE' && $adapter instanceof CalendarAgentConnectionAdapter && $stepArguments->calendarEvent !== null => $adapter->createCalendarEvent($stepArguments->calendarEvent),
+            $stepKey === 'CALENDAR:UPDATE' && $adapter instanceof CalendarAgentConnectionAdapter && $stepArguments->calendarEvent !== null => $adapter->updateCalendarEvent($stepArguments->calendarEvent, $stepArguments->fieldNames),
+            $stepKey === 'CALENDAR:DELETE' && $adapter instanceof CalendarAgentConnectionAdapter && $stepArguments->calendarEvent !== null => $adapter->cancelCalendarEvent($stepArguments->calendarEvent->calendarId, $stepArguments->calendarEvent->eventId, $stepArguments->calendarEvent->notifyAttendees),
             $stepKey === 'CONTACTS:CREATE' && $adapter instanceof ContactsAgentConnectionAdapter && $stepArguments->contact !== null => $adapter->createContact($stepArguments->contact),
             $stepKey === 'CONTACTS:UPDATE' && $adapter instanceof ContactsAgentConnectionAdapter && $stepArguments->contact !== null => $adapter->updateContact($stepArguments->contact, $stepArguments->fieldNames),
             in_array($stepKey, ['CONTACTS:LINK', 'CONTACTS:UNLINK'], true) && $adapter instanceof ContactsAgentConnectionAdapter => $adapter->changeContactGroupMembers($stepArguments->groupId, $stepArguments->newGroupName, $stepArguments->addContactIds, $stepArguments->removeContactIds),
@@ -339,13 +365,16 @@ class AgentConnectionOperationsService
             $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, "The connection \"{$agentConnection->getLabel()}\" was created in another stage and is inert here.");
         }
         if ($agentConnection->status === AgentConnection::STATUS_GRANT_REVOKED) {
-            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, static::buildGrantRevokedText($agentConnection));
+            $statusShown = $this->showConnectionStatus($agentConnectionOperation, ConnectionStatusConversationWidget::REASON_GRANT_REVOKED);
+            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, static::buildGrantRevokedText($agentConnection) . ($statusShown ? ' ' . static::CONNECTION_STATUS_SHOWN : ''));
         }
         if ($agentConnection->status === AgentConnection::STATUS_EXPIRED) {
-            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, "The connection \"{$agentConnection->getLabel()}\" has expired: its owner must connect it again in the connection settings.");
+            $statusShown = $this->showConnectionStatus($agentConnectionOperation, ConnectionStatusConversationWidget::REASON_EXPIRED);
+            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, "The connection \"{$agentConnection->getLabel()}\" has expired: its owner must connect it again in the connection settings." . ($statusShown ? ' ' . static::CONNECTION_STATUS_SHOWN : ''));
         }
         if ($agentConnection->status !== AgentConnection::STATUS_CONNECTED) {
-            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, "The connection \"{$agentConnection->getLabel()}\" is {$agentConnection->status} and cannot be used now.");
+            $statusShown = $this->showConnectionStatus($agentConnectionOperation, (string)$agentConnection->status);
+            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, "The connection \"{$agentConnection->getLabel()}\" is {$agentConnection->status} and cannot be used now." . ($statusShown ? ' ' . static::CONNECTION_STATUS_SHOWN : ''));
         }
     }
 
@@ -404,6 +433,10 @@ class AgentConnectionOperationsService
             $agentConnectionOperation->capability,
             $neededLevel,
             $agentConnectionsService->getOwnerFacingText('extendPermission.reason', 'The connection "%s" is missing a permission for this step.', $agentConnection->getLabel())
+        )->withLevels(
+            $agentConnectionsService->getEffectiveLevel($agentConnection, $agentConnectionOperation->capability, (int)$agentConnectionOperation->actingAccountId, $agentConnectionOperation->getReach()),
+            $agentConnection->getLabel(),
+            AgentConnectionPermission::rankOfLevel($agentConnectionsService->findHighestAllowedLevel($agentConnection, $agentConnectionOperation->capability)) >= AgentConnectionPermission::rankOfLevel($neededLevel)
         );
         return $this->appendOwnerWidgetOnce($agentConnectionOperation, $extendWidget, ['connectionId' => (int)$agentConnection->id, 'capability' => $agentConnectionOperation->capability]);
     }
@@ -424,9 +457,20 @@ class AgentConnectionOperationsService
      */
     protected function appendOwnerWidgetOnce(AgentConnectionOperation $agentConnectionOperation, ConversationWidget $conversationWidget, array $matchingFields = []): bool
     {
-        $callProvenance = $agentConnectionOperation->callProvenance;
-        $conversationId = $agentConnectionOperation->getConversationId();
-        if ($callProvenance === null || $conversationId === null || static::isChatConnectionTurn($agentConnectionOperation)) {
+        return $this->appendWidgetOncePerOwnerMessage($agentConnectionOperation->callProvenance, $conversationWidget, $matchingFields);
+    }
+
+    /**
+     * {@see appendOwnerWidgetOnce()} for a tool call that has no operation yet (the connection picker of a call that
+     * names no connection): a widget of the same type and `$matchingFields` stored after the owner's message counts as
+     * written; a turn that came in through a chat connection gets no widget.
+     *
+     * @param array<string, int|string|array<int|string>> $matchingFields fields that tell two widgets of the type apart
+     */
+    public function appendWidgetOncePerOwnerMessage(?AgentToolCallProvenance $callProvenance, ConversationWidget $conversationWidget, array $matchingFields = []): bool
+    {
+        $conversationId = $callProvenance?->conversationId ?? $callProvenance?->rootConversationId;
+        if ($callProvenance === null || $conversationId === null || static::isChatConnectionCall($callProvenance)) {
             return false;
         }
         /** @var AIConversationMessagesService $aIConversationMessagesService */
@@ -463,6 +507,10 @@ class AgentConnectionOperationsService
         if ($contentWasShown) {
             return new OwnerConsentMissingException(static::MAIL_PREVIEW_NOT_AGREED, 0, $consentMissing);
         }
+        // a step stored for the owner's click whose widget is the tool's own proposal: that proposal is the preview
+        if ($agentConnectionOperation->stepProposalWidget !== null && ($agentConnectionOperation->callProvenance?->isWriteAwaitingOwnerClick ?? false)) {
+            return $consentMissing;
+        }
         if (!$this->showMailPreview($agentConnectionOperation, MailDraftPreviewConversationWidget::STATUS_DRAFT)) {
             return $consentMissing;
         }
@@ -475,20 +523,11 @@ class AgentConnectionOperationsService
      */
     protected function showMailPreview(AgentConnectionOperation $agentConnectionOperation, string $status): bool
     {
-        $mailDraft = $agentConnectionOperation->stepArguments->mailDraft;
-        if ($mailDraft === null) {
+        $mailDraftPreviewWidget = MailDraftPreviewConversationWidget::forOperation($agentConnectionOperation, $status);
+        if ($mailDraftPreviewWidget === null) {
             return false;
         }
-        $agentConnection = $agentConnectionOperation->agentConnection;
-        $contentHash = $agentConnectionOperation->getContentHash();
-        $mailDraftPreviewWidget = MailDraftPreviewConversationWidget::forMailDraft(
-            $mailDraft,
-            (int)$agentConnection->id,
-            (string)($agentConnection->externalAddress ?? $agentConnection->getLabel()),
-            $contentHash,
-            $status
-        );
-        return $this->appendOwnerWidgetOnce($agentConnectionOperation, $mailDraftPreviewWidget, ['contentHash' => $contentHash, 'status' => $status]);
+        return $this->appendOwnerWidgetOnce($agentConnectionOperation, $mailDraftPreviewWidget, ['contentHash' => $mailDraftPreviewWidget->contentHash, 'status' => $status]);
     }
 
     /**
@@ -569,19 +608,50 @@ class AgentConnectionOperationsService
     /** A turn whose owner message came in through a chat connection (a chat thread shows no buttons) */
     public static function isChatConnectionTurn(AgentConnectionOperation $agentConnectionOperation): bool
     {
-        return ($agentConnectionOperation->callProvenance?->sourceUserMessage?->ownerDevice?->kind ?? null) === OwnerDevice::KIND_CHAT_CONNECTION;
+        return static::isChatConnectionCall($agentConnectionOperation->callProvenance);
     }
 
-    /** @param array<string, int|string> $matchingFields */
+    /** Whether the call's turn came in through a chat connection (a chat shows no buttons) */
+    public static function isChatConnectionCall(?AgentToolCallProvenance $callProvenance): bool
+    {
+        return ($callProvenance?->sourceUserMessage?->ownerDevice?->kind ?? null) === OwnerDevice::KIND_CHAT_CONNECTION;
+    }
+
+    /** @param array<string, int|string|array<int|string>> $matchingFields a list value matches the same list, in order */
     public static function shownWidgetMatches(ShownConversationWidget $shownConversationWidget, array $matchingFields): bool
     {
         $shownFields = $shownConversationWidget->widgetBlock?->getFieldsAsArray() ?? [];
         foreach ($matchingFields as $fieldName => $fieldValue) {
-            if ((string)($shownFields[$fieldName] ?? '') !== (string)$fieldValue) {
+            $shownValue = $shownFields[$fieldName] ?? '';
+            if (is_array($fieldValue) || is_array($shownValue)) {
+                if (!is_array($fieldValue) || !is_array($shownValue) || array_map('strval', array_values($shownValue)) !== array_map('strval', array_values($fieldValue))) {
+                    return false;
+                }
+                continue;
+            }
+            if ((string)$shownValue !== (string)$fieldValue) {
                 return false;
             }
         }
         return true;
+    }
+
+    /**
+     * Shows the state of the step's connection where it blocks the step (expired, paused, failing): the live
+     * {@see ConnectionStatusConversationWidget} with "Reconnect", once per owner message and connection, in an attended
+     * run. True when the widget is there.
+     */
+    protected function showConnectionStatus(AgentConnectionOperation $agentConnectionOperation, string $reason): bool
+    {
+        if ($this->isRunUnattended($agentConnectionOperation) || !isset($agentConnectionOperation->agentConnection->id)) {
+            return false;
+        }
+        $connectionStatusWidget = ConnectionStatusConversationWidget::forBlockedConnection((int)$agentConnectionOperation->agentConnection->id, $reason, $agentConnectionOperation->capability);
+        return $this->appendWidgetOncePerOwnerMessage(
+            $agentConnectionOperation->callProvenance,
+            $connectionStatusWidget,
+            ['connectionIds' => $connectionStatusWidget->connectionIds, 'reason' => (string)$connectionStatusWidget->reason]
+        );
     }
 
     /**
@@ -689,6 +759,7 @@ class AgentConnectionOperationsService
                 if ($stepArguments->itemId !== null && $stepArguments->itemId !== '') {
                     $driveItem = $adapter->getDriveItem($stepArguments->itemId);
                     $fileTargetPlace->currentItemName = $driveItem->name;
+                    $fileTargetPlace->item = $driveItem;
                     $fileTargetPlace->targetName ??= $driveItem->name;
                     if ($folderId === null || $folderId === '') {
                         $folderId = $driveItem->parentIds[0] ?? null;
@@ -779,6 +850,8 @@ class AgentConnectionOperationsService
             $agentConnectionOperation->approvalSummary = trim($agentConnectionOperation->approvalSummary . "\n" . $fileTargetLine);
         }
         $this->applyFileConsentLines($agentConnectionOperation);
+        // the owner's screen: the typed preview of the drive change beside the two lines (the drive steps service builds it)
+        $agentConnectionOperation->stepPreview ??= $this->getDriveStepsService()->buildStepPreview($agentConnectionOperation);
     }
 
     /** The drive adapter of the connection for the target line; null when it has none */
@@ -1107,7 +1180,12 @@ class AgentConnectionOperationsService
      */
     public function isRunUnattended(AgentConnectionOperation $agentConnectionOperation): bool
     {
-        $callProvenance = $agentConnectionOperation->callProvenance;
+        return $this->isCallUnattended($agentConnectionOperation->callProvenance);
+    }
+
+    /** {@see isRunUnattended()} for a tool call that has no operation yet */
+    public function isCallUnattended(?AgentToolCallProvenance $callProvenance): bool
+    {
         if ($callProvenance === null) {
             return true;
         }
@@ -1138,11 +1216,13 @@ class AgentConnectionOperationsService
             // the provider refused the refresh: the access was taken back there (a transient failure lands below)
             $agentConnectionsService->markGrantRevoked($agentConnectionOperation->agentConnection, $refused->getMessage());
             $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_FAILED, $target, 'grant revoked', $approvalRequestId);
-            throw new AgentConnectionRefusedException(static::buildGrantRevokedText($agentConnectionOperation->agentConnection));
+            $statusShown = $this->showConnectionStatus($agentConnectionOperation, ConnectionStatusConversationWidget::REASON_GRANT_REVOKED);
+            throw new AgentConnectionRefusedException(static::buildGrantRevokedText($agentConnectionOperation->agentConnection) . ($statusShown ? ' ' . static::CONNECTION_STATUS_SHOWN : ''));
         } catch (AgentConnectionExpiredException $expired) {
             $agentConnectionsService->markExpired($agentConnectionOperation->agentConnection, $expired->getMessage());
             $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_FAILED, $target, 'expired', $approvalRequestId);
-            throw new AgentConnectionRefusedException("The connection \"{$agentConnectionOperation->agentConnection->getLabel()}\" has expired: its owner must connect it again in the connection settings.");
+            $statusShown = $this->showConnectionStatus($agentConnectionOperation, ConnectionStatusConversationWidget::REASON_EXPIRED);
+            throw new AgentConnectionRefusedException("The connection \"{$agentConnectionOperation->agentConnection->getLabel()}\" has expired: its owner must connect it again in the connection settings." . ($statusShown ? ' ' . static::CONNECTION_STATUS_SHOWN : ''));
         } catch (AgentConnectionRefusedException $refused) {
             $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $target, $refused->getMessage(), $approvalRequestId);
             throw $refused;

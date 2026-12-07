@@ -28,4 +28,7 @@ class AgentConnectionCalendarRangeRequestDto extends RequestDto
     /** @var int default 50 */
     #[Parameter(in: Parameter::BODY, required: false)]
     public int $maximumResults = 50;
+    /** @var string|null A short headline in the owner's language and words for what is shown ("This week", "Next Tuesday"); omitted = a plain headline */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $title = null;
 }

@@ -547,6 +547,68 @@ export interface ConversationStepConfirmation {
   answeredAt: string | null;
   /** generic — the first lines of the result or of the failure; data, never translated */
   resultExcerpt: string | null;
+  /**
+   * generic — a typed picture of what the step changes (`AgentStepPreview`), drawn beside the two lines by a body of
+   * its kind; null or absent = the two lines alone (also for a kind the widget does not know; optional for a
+   * binding of its own written before it)
+   */
+  preview?: ConversationStepPreview | null;
+}
+
+/** A typed picture of what a stored step changes (`AgentStepPreview`): a kind and its fields, data only. */
+export interface ConversationStepPreview {
+  /** generic — the shape of `data`, e.g. DRIVE_ITEM_CHANGE */
+  kind: string;
+  /** generic — the fields of the kind; data, shown as data, never translated or rendered as markup */
+  data: Record<string, unknown>;
+}
+
+/** One capability of a connection in a status view (`AgentConnectionCapabilityLevel`). */
+export interface ConversationConnectionCapabilityLevel {
+  /** generic — MAIL, CALENDAR, CONTACTS, FILES, CHAT or MESSAGING */
+  capability: string;
+  /** generic — the level the viewer may use here (OFF … SEND_BY_RULE) */
+  level: string;
+  /**
+   * generic — the cap of the level here: the application's highest level for the capability, lowered to the ceiling
+   * of the share that reaches the viewer; OFF where the viewer does not reach the connection
+   */
+  ceiling: string;
+}
+
+/**
+ * One agent connection as the `ConnectionStatus` widget reads it live (`AgentConnectionStatusView`, as
+ * `GET …/{id}/connections` answers it): facts for the viewer in the conversation's space, no secret.
+ */
+export interface ConversationConnectionStatus {
+  /** generic */
+  connectionId: number;
+  /** generic — the connection's name as the owner knows it */
+  name: string;
+  /** generic — GOOGLE, MICROSOFT, IMAP, SLACK, FAKE … */
+  provider: string;
+  /** generic */
+  externalAddress: string | null;
+  /** generic — CONNECTED, EXPIRED, GRANT_REVOKED, PAUSED, ERROR or REVOKED */
+  status: string;
+  /** generic — OWNER_ONLY or AGENT_SPACE */
+  visibility: string;
+  /** generic — the default of its capabilities */
+  isDefault: boolean;
+  /** generic — a system identity of the agent */
+  isAgentOwned: boolean;
+  /** generic — the viewer is its owner: reconnect and settings */
+  mayManage: boolean;
+  /** generic — the level per capability, in the order of the connection's permissions */
+  levels: ConversationConnectionCapabilityLevel[];
+  /** generic — why a level is lower here, and what helps; English, data */
+  lowerLevelNote: string | null;
+  /** generic — the provider's last error (status ERROR); data */
+  lastErrorText: string | null;
+  /** generic — a server date-time */
+  lastErrorAt: string | null;
+  /** generic — a server date-time; when the agent last used it */
+  lastUsedAt: string | null;
 }
 
 /** The activity of one turn (`GET …/activity`). */

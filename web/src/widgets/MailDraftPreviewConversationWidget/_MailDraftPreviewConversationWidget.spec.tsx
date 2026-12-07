@@ -2,6 +2,9 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AgentsConversationClientProvider } from "../../client/AgentsConversationClientContext";
+import { createInMemoryAgentsConversationClient } from "../../client/testing/createInMemoryAgentsConversationClient";
+import type { ConversationStepConfirmation } from "../../contract/conversation";
 import { type AgentsEnvironment, getAgentsEnvironment, setAgentsEnvironment } from "../../provider/environment";
 import {
   type ConversationWidgetTranscriptMessage,
@@ -13,8 +16,10 @@ import { isSentMailDraftPreviewOf, parseMailDraftPreviewPayload } from "./mail-d
 
 /**
  * The DRAFT preview's one button posts its translated label as the owner's message, once; the button goes away after a
- * later SENT row of the same step or a later owner message; a SENT preview shows the chip and no button; a block
- * without a recipient renders nothing.
+ * later SENT row of the same step or a later owner message; a SENT preview shows the chip, its moment and no button; a
+ * block without a recipient renders nothing. A block bound to a stored step runs exactly that step through the
+ * step-confirmation port (no chat message); one bound to an approval request only says it waits. The head is the
+ * connection's chip and names the thread a reply answers.
  */
 describe("MailDraftPreview widget", () => {
   let environmentBefore: AgentsEnvironment;
@@ -22,7 +27,13 @@ describe("MailDraftPreview widget", () => {
   beforeEach(() => {
     environmentBefore = getAgentsEnvironment();
     // A visible translation, so the spec sees that the label the owner reads is what goes out.
-    setAgentsEnvironment({ texts: { translate: (key) => `«${key}»` } });
+    // The replacements are filled in, so a sentence with a value reads as the owner sees it.
+    setAgentsEnvironment({
+      texts: {
+        translate: (key, replacements) =>
+          `«${Object.entries(replacements ?? {}).reduce((text, [name, value]) => text.split(`%${name}%`).join(String(value)), key)}»`,
+      },
+    });
   });
   afterEach(() => {
     cleanup();
@@ -133,12 +144,19 @@ describe("MailDraftPreview widget", () => {
       status: "DRAFT",
       connectionId: 7,
       from: "",
+      connectionName: null,
+      connectionAddress: null,
+      provider: null,
+      inReplyToSubject: null,
+      sentAt: null,
+      draftWebLink: null,
       to: ["a@example.org"],
       cc: [],
       bcc: [],
       subject: "",
       bodyText: "",
       contentHash: "",
+      binding: null,
     });
   });
 
@@ -154,5 +172,146 @@ describe("MailDraftPreview widget", () => {
     const { container } = renderWidget(payload, [hostRow]);
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByTestId("mail-draft-preview-widget-body").textContent).toContain("Logo");
+  });
+
+  describe("bound to a stored step", () => {
+    const openStep: ConversationStepConfirmation = {
+      id: 41,
+      toolName: "sendMail",
+      contentHash: "step-hash-41",
+      targetLine: "Send mail \"Quarterly numbers\" to first@example.org",
+      consequenceLine: "It reaches first@example.org.",
+      targetText: null,
+      consequenceText: null,
+      status: "OPEN",
+      expiresAt: null,
+      answeredAt: null,
+      resultExcerpt: null,
+    };
+
+    const boundFields = {
+      ...fields,
+      stepConfirmationId: 41,
+      contentHash: "step-hash-41",
+      changeKind: "SEND",
+      connectionName: "Anna (Google)",
+      connectionAddress: "owner@example.org",
+      provider: "GOOGLE",
+      inReplyToSubject: "Numbers for May",
+    };
+
+    const renderBound = (
+      payloadFields: Record<string, unknown>,
+      sendMessageToChat: (text: string) => void | Promise<boolean> = () => {},
+      storedStep: ConversationStepConfirmation = openStep,
+    ) => {
+      const client = createInMemoryAgentsConversationClient({
+        conversations: [
+          {
+            conversation: {
+              id: 7,
+              agentSpaceKey: 3,
+              runState: "IDLE",
+              agentTurnOwedAt: null,
+              title: "Mail",
+              titleManuallyEdited: false,
+              summary: null,
+              created: null,
+              updated: null,
+              purposeName: null,
+              initiatorType: null,
+              scheduleId: null,
+              entryPointKey: null,
+              progressSteps: [],
+            },
+            messages: [],
+            stepConfirmations: [storedStep],
+          },
+        ],
+      });
+      return render(
+        <AgentsConversationClientProvider client={client}>
+          <ConversationWidgetContext.Provider value={{ ...defaultConversationWidgetCallbacks, conversationId: 7, sendMessageToChat, messages: [hostRow] }}>
+            <MailDraftPreviewConversationWidget payload={JSON.stringify(payloadFields)} interactive messageId={10} />
+          </ConversationWidgetContext.Provider>
+        </AgentsConversationClientProvider>,
+      );
+    };
+
+    it("runs exactly the stored step and posts no chat message", async () => {
+      const sendMessageToChat = vi.fn();
+      renderBound(boundFields, sendMessageToChat);
+      await screen.findByTestId("mail-draft-preview-widget-run");
+      expect(screen.getByTestId("mail-draft-preview-widget-run")).toHaveTextContent("«Send»");
+      expect(screen.getByTestId("mail-draft-preview-widget-discard")).toBeInTheDocument();
+      expect(screen.queryByTestId("mail-draft-preview-widget-send")).toBeNull();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("mail-draft-preview-widget-run"));
+      });
+      expect(sendMessageToChat).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("mail-draft-preview-widget-run")).toBeNull();
+      expect(screen.getByTestId("mail-draft-preview-widget-result")).toBeInTheDocument();
+    });
+
+    it("heads the mail with the connection's chip and the thread it answers", async () => {
+      renderBound(boundFields);
+      await screen.findByTestId("mail-draft-preview-widget-run");
+      expect(screen.getByTestId("mail-draft-preview-widget-connection-name")).toHaveTextContent("Anna (Google)");
+      expect(screen.getByTestId("mail-draft-preview-widget-connection-address")).toHaveTextContent("owner@example.org");
+      expect(screen.queryByTestId("mail-draft-preview-widget-from")).toBeNull();
+      expect(screen.getByTestId("mail-draft-preview-widget-in-reply-to")).toHaveTextContent("Numbers for May");
+    });
+
+    it("only says it waits when bound to an approval request", () => {
+      const { stepConfirmationId: _unusedStepId, ...approvalFields } = boundFields;
+      renderBound({ ...approvalFields, approvalRequestId: 418 });
+      expect(screen.getByTestId("mail-draft-preview-widget-awaiting-approval")).toBeInTheDocument();
+      expect(screen.queryByTestId("mail-draft-preview-widget-run")).toBeNull();
+      expect(screen.queryByTestId("mail-draft-preview-widget-send")).toBeNull();
+      expect(screen.getByTestId("mail-draft-preview-widget-to")).toHaveTextContent("first@example.org");
+      expect(screen.getByTestId("mail-draft-preview-widget-awaiting-approval-chip")).toHaveTextContent("«Awaiting approval»");
+      expect(screen.getByTestId("mail-draft-preview-widget-awaiting-approval")).toHaveTextContent("#418");
+      expect(screen.queryByTestId("mail-draft-preview-widget-discard")).toBeNull();
+    });
+
+    it("dims the mail and drops the buttons once the owner discarded the step", async () => {
+      renderBound(boundFields);
+      await screen.findByTestId("mail-draft-preview-widget-discard");
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("mail-draft-preview-widget-discard"));
+      });
+      expect(screen.getByTestId("mail-draft-preview-widget-status")).toHaveTextContent("«Discarded»");
+      expect(screen.queryByTestId("mail-draft-preview-widget-run")).toBeNull();
+      expect(screen.getByTestId("mail-draft-preview-widget-to").closest('[data-status="DISCARDED"]')).not.toBeNull();
+    });
+
+    it("shows a step that expired meanwhile with its state and without buttons", async () => {
+      renderBound(boundFields, () => {}, { ...openStep, status: "EXPIRED" });
+      await screen.findByTestId("mail-draft-preview-widget-status");
+      expect(screen.getByTestId("mail-draft-preview-widget-status")).toHaveTextContent("«Expired»");
+      expect(screen.queryByTestId("mail-draft-preview-widget-run")).toBeNull();
+      expect(screen.getByTestId("mail-draft-preview-widget-to").closest('[data-status="EXPIRED"]')).not.toBeNull();
+    });
+  });
+
+  it("shows a saved draft: the chip, that nothing was sent, the link to the draft, no button", () => {
+    renderWidget(JSON.stringify({ ...fields, status: "SAVED", draftWebLink: "https://mail.google.com/mail/#drafts" }), [hostRow]);
+    expect(screen.getByTestId("mail-draft-preview-widget-saved")).toHaveTextContent("«Saved as draft»");
+    expect(screen.getByTestId("mail-draft-preview-widget-saved-note")).toBeInTheDocument();
+    const link = screen.getByTestId("mail-draft-preview-widget-open");
+    expect(link).toHaveAttribute("href", "https://mail.google.com/mail/#drafts");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.queryByTestId("mail-draft-preview-widget-send")).toBeNull();
+    expect(screen.queryByTestId("mail-draft-preview-widget-sent")).toBeNull();
+    cleanup();
+    renderWidget(JSON.stringify({ ...fields, status: "SAVED", draftWebLink: "javascript:alert(1)" }), [hostRow]);
+    expect(screen.queryByTestId("mail-draft-preview-widget-open")).toBeNull();
+  });
+
+  it("states when a sent mail went out", () => {
+    renderWidget(JSON.stringify({ ...fields, status: "SENT", sentAt: "2026-12-07T09:12:00+01:00" }), [hostRow]);
+    expect(screen.getByTestId("mail-draft-preview-widget-as-of")).toBeInTheDocument();
+    renderWidget(JSON.stringify({ ...fields, status: "SENT" }), [hostRow]);
+    expect(screen.getAllByTestId("mail-draft-preview-widget-as-of")).toHaveLength(1);
   });
 });

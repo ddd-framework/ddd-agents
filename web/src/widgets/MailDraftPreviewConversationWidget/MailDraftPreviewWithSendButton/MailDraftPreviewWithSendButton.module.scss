@@ -1,0 +1,14 @@
+@import "../../../styles/spacings";
+
+// The unbound preview: the mail (MailDraftPreviewBody) and, for a DRAFT, the send button at the end.
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1_5;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}

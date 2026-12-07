@@ -23,7 +23,9 @@ export type PackageCanvasId =
   | "webSearchResults"
   | "entityDetail"
   | "mapFullScreen"
-  | "imageGallery";
+  | "imageGallery"
+  | "calendarAgenda"
+  | "mailThread";
 
 /**
  * The id of a canvas: one of the package's (`PackageCanvasId`), one an app declares
@@ -106,6 +108,10 @@ export const packageCanvasBehaviours: Readonly<Record<PackageCanvasId, CanvasBeh
   mapFullScreen: { lifetime: "turn", layout: "split", widthPercent: 65, narrowViewport: "none", fullBleed: true },
   // An ImageGallery of many pictures (or `display: "canvas"`): the gallery beside the chat (a phone keeps the card).
   imageGallery: { lifetime: "turn", layout: "split", narrowViewport: "none", fullBleed: false },
+  // A CalendarAgenda of more than 12 events: the agenda in week columns beside the chat (a phone keeps the folded list).
+  calendarAgenda: { lifetime: "turn", layout: "split", widthPercent: 60, narrowViewport: "none", fullBleed: false },
+  // A long MailThread (more than 3 mails or a long body): the thread beside the chat (a phone keeps it inline).
+  mailThread: { lifetime: "turn", layout: "split", narrowViewport: "none", fullBleed: false },
 };
 
 const hasOwnCanvasBehaviour = (behaviours: Readonly<Record<string, CanvasBehaviour>>, canvasId: string): boolean =>

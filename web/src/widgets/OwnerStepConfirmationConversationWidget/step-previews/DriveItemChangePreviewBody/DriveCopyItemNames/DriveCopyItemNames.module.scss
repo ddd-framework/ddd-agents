@@ -1,0 +1,31 @@
+@import "../../../../../styles/spacings";
+@import "../../../../../styles/surfaces";
+
+// The files of a batch copy: one flat nested tile, a hairline between the rows.
+.list {
+  display: flex;
+  flex-direction: column;
+  padding: $x0_5 $x1_5;
+  border-radius: $card-radius-compact;
+  background: var(--agents-bg-var);
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: $x1;
+  padding: $x0_5 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  & + & {
+    border-top: 1px solid var(--agents-divider-gl);
+  }
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--agents-fg-light);
+}

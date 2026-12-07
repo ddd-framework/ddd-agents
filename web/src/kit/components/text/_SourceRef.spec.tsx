@@ -13,7 +13,7 @@ const NEWS_SOURCES = [
 describe("SourceRef — the source line node", () => {
   test("lists every source with its favicon and a link to its page", () => {
     const { reports, container } = renderTextNodeTree({ view: { type: "SourceRef", sources: NEWS_SOURCES } });
-    expect(screen.getByText("Source")).toBeTruthy();
+    expect(screen.getByText("Sources")).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     const wdrLink = screen.getByRole("link", { name: /WDR/ });
     expect(wdrLink.getAttribute("href")).toBe(NEWS_SOURCES[0].url);

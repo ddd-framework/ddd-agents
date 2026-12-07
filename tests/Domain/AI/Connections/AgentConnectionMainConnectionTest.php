@@ -10,9 +10,12 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
 use DDD\Domain\AI\Entities\Connections\AgentConnections;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionChoiceRequiredException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Tests\Agents\Support\Connections\BoardAgentConnectionsService;
+use DDD\Tests\Agents\Support\Connections\ConnectionResolvingTestMCPPackage;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -73,6 +76,26 @@ class AgentConnectionMainConnectionTest extends UnitTestCase
         self::assertSame($this->secondConnection, $this->agentConnectionsService->resolveConnectionForCapability($both, $files, 'Archive drive', self::SPACE_ID), 'a named connection wins');
         self::assertSame($this->secondConnection, $this->agentConnectionsService->resolveConnectionForCapability($this->setOf($this->secondConnection), $files, null, self::SPACE_ID), 'the only one wins');
         self::assertNull($this->agentConnectionsService->findMainConnectionOfAgentSpace(self::SPACE_ID, AgentConnectionPermission::CAPABILITY_MAIL, $this->firstConnection, $this->secondConnection), 'per capability');
+    }
+
+    public function testAToolCallInTheSpaceTakesItsMainConnectionBeforeAnyPicker(): void
+    {
+        $files = AgentConnectionPermission::CAPABILITY_FILES;
+        $connectionPackage = new ConnectionResolvingTestMCPPackage($this->agentConnectionsService, $this->setOf($this->firstConnection, $this->secondConnection));
+        $callProvenance = new AgentToolCallProvenance(conversationId: 7, scheduleId: 3, toolName: 'listDriveItems');
+        $callProvenance->agentSpaceId = self::SPACE_ID;
+        try {
+            $connectionPackage->resolveConnectionOfCall($callProvenance, $files);
+            self::fail('two without a main one and without a default are a choice');
+        } catch (AgentConnectionChoiceRequiredException $choiceRequired) {
+            self::assertSame([61, 62], array_keys($this->connectionsById($choiceRequired->candidateConnections)));
+        }
+
+        $this->agentConnectionsService->setMainConnectionOfAgentSpace($this->secondConnection, self::SPACE_ID, $files, true, self::OWNER_ACCOUNT_ID);
+        self::assertSame($this->secondConnection, $connectionPackage->resolveConnectionOfCall($callProvenance, $files), 'the call passes its space: the main one, no picker');
+        $callProvenance->agentSpaceId = self::OTHER_SPACE_ID;
+        $this->expectException(AgentConnectionChoiceRequiredException::class);
+        $connectionPackage->resolveConnectionOfCall($callProvenance, $files);
     }
 
     public function testOneMainConnectionPerSpaceAndCapabilityAndClearingIt(): void
@@ -219,6 +242,16 @@ class AgentConnectionMainConnectionTest extends UnitTestCase
             }
         }
         self::fail("no release $releaseId");
+    }
+
+    /** @return array<int, AgentConnection> */
+    protected function connectionsById(?AgentConnections $agentConnections): array
+    {
+        $connectionsById = [];
+        foreach ($agentConnections?->getElements() ?? [] as $agentConnection) {
+            $connectionsById[(int)$agentConnection->id] = $agentConnection;
+        }
+        return $connectionsById;
     }
 
     protected function setOf(AgentConnection ...$agentConnections): AgentConnections

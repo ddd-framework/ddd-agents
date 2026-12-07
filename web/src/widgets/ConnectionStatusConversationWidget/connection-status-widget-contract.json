@@ -1,0 +1,15 @@
+{
+  "wireName": "ConnectionStatus",
+  "note": "The stored contract of the ConnectionStatus reconnect sentence: the web widget posts exactly this text after a reconnect it started completed (connection-status-payload.ts); ConnectionStatusConversationWidget::readReconnectedConnectionId() reads it. Never reword it.",
+  "exampleBlocks": [
+    "```widget\n{\"type\":\"ConnectionStatus\",\"connectionIds\":[12],\"reason\":\"EXPIRED\",\"capability\":\"MAIL\"}\n```",
+    "```widget\n{\"type\":\"ConnectionStatus\",\"connectionIds\":[12,15,19]}\n```"
+  ],
+  "exampleReactions": [
+    {
+      "exampleBlock": 0,
+      "connectionId": 12,
+      "text": "User reconnected the connection 12 on the ConnectionStatus widget."
+    }
+  ]
+}

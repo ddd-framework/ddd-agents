@@ -1,7 +1,8 @@
-@import "../../styles/spacings";
+@import "../../../styles/spacings";
 
-// The mail as a mail program heads it: the header fields (label column, value column) with the "Sent" chip beside
-// them, a hairline, the body as markdown (a long body folds under a fade), the send button at the end.
+// The mail as a mail program heads it: the connection's chip and the thread a reply answers, the header fields (label
+// column, value column) with the "Sent" chip beside them, a hairline, the body as markdown (a long body folds under a
+// fade).
 .root {
   display: flex;
   flex-direction: column;
@@ -11,6 +12,7 @@
 
 .header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: $x1_5;
@@ -27,23 +29,12 @@
   margin: 0;
 }
 
-// One row of the grid: the label and the value become its cells.
-.field {
-  display: contents;
-
-  dt,
-  dd {
-    margin: 0;
-  }
-}
-
-.fieldValue {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.sentChip {
+.sentState {
+  display: flex;
   flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: $x0_25;
 }
 
 .bodySection {
@@ -111,7 +102,31 @@
   }
 }
 
-.actions {
+// A saved draft: the line that nothing was sent and the link to the draft, under a hairline.
+.savedFooter {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $x0_5 $x1;
+  padding-top: $x1;
+  border-top: $x0_125 solid var(--agents-divider-gl);
+}
+
+.open {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_5;
+  color: var(--agents-fg-cta, var(--agents-fg));
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    border-radius: $x0_5;
+    outline: $x0_25 solid var(--agents-fg-cta, var(--agents-fg));
+    outline-offset: $x0_25;
+  }
 }

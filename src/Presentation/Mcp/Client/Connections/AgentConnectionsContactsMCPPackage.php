@@ -16,11 +16,16 @@ use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ConnectionSnapshotConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ContactCardConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ContactChangeProposalConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ContactsListConversationWidget;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Services\Connections\Adapters\ContactsAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionContactLinksService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionContactMergesService;
@@ -53,6 +58,12 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
 
     public static ?string $description = 'Contacts of connected accounts (own contacts, other contacts, the directory): find people, read one, labels; create, change, label, merge or delete with approval.';
 
+    /** @var string Appended to a read whose people the owner sees as a list ({@see ContactsListConversationWidget}) */
+    public const string CONTACTS_LIST_SHOWN = 'The owner sees these people as a list (ContactsList widget): write one short line about them, do not list them again; with several candidates ask which one is meant.';
+
+    /** @var string Appended to a read whose person the owner sees ({@see ContactCardConversationWidget}) */
+    public const string CONTACT_CARD_SHOWN = 'The owner sees this person as a widget (ContactCard): write one short line, do not repeat its fields.';
+
     /**
      * Finds people. Without `connection` every usable contacts connection is searched; each hit's `source` names its
      * connection and source, and hits sharing an e-mail carry `sameEmailAs` (a hint: they stay separate people). Name
@@ -71,17 +82,22 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
     {
         $maximumResults = max(1, min(30, $requestDto->maximumResults));
         $readKind = $requestDto->domainOrOrganization ? AgentConnectionContactsReadCall::KIND_DOMAIN : AgentConnectionContactsReadCall::KIND_SEARCH;
+        $contactsListWidget = ContactsListConversationWidget::forSearch($requestDto->query);
         if ($requestDto->connection !== null && trim($requestDto->connection) !== '') {
             $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
             $responseDto = $this->newResponse($agentConnection);
             $responseDto->contacts = $this->readContacts($agentConnection, $callProvenance, $readKind, $requestDto->query, $maximumResults);
             $this->markSameEmail($responseDto->contacts);
+            $contactsListWidget->applyConnection($agentConnection);
+            $this->addContactsToList($contactsListWidget, $responseDto->contacts, null, $maximumResults);
+            $this->showReadWidget($callProvenance, $responseDto, $contactsListWidget, $contactsListWidget->buildMatchingFields(), static::CONTACTS_LIST_SHOWN);
             return $responseDto;
         }
         $responseDto = new AgentConnectionResultMcpResponseDto();
         $responseDto->connection = 'all';
         $responseDto->contacts = AgentConnectionContacts::newInstance();
         $failures = [];
+        $searchedConnectionCount = 0;
         foreach ($this->findUsableConnections($callProvenance)->getElements() as $agentConnection) {
             if ($this->getAgentConnectionsService()->getEffectiveLevel($agentConnection, static::CAPABILITY, $this->findActingAccountId($callProvenance), AgentConnectionReach::ofCall($callProvenance)) === AgentConnectionPermission::LEVEL_OFF) {
                 continue;
@@ -93,6 +109,9 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
                 $failures[] = $agentConnection->getLabel() . ': ' . mb_substr($searchFailure->getMessage(), 0, 150);
                 continue;
             }
+            $searchedConnectionCount++;
+            // the widget's rows name their connection beside the bare source; the model's rows carry both in `source`
+            $this->addContactsToList($contactsListWidget, $foundContacts, $agentConnection->getLabel(), $maximumResults);
             foreach ($foundContacts->getElements() as $contact) {
                 $contact->source = $agentConnection->getLabel() . ' / ' . $contact->source;
                 $responseDto->contacts->add($contact);
@@ -100,6 +119,10 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
         }
         $this->markSameEmail($responseDto->contacts);
         $responseDto->note = $failures !== [] ? 'Not searched: ' . implode('; ', $failures) : null;
+        if ($searchedConnectionCount === 0) {
+            return $responseDto;
+        }
+        $this->showReadWidget($callProvenance, $responseDto, $contactsListWidget, $contactsListWidget->buildMatchingFields(), static::CONTACTS_LIST_SHOWN);
         return $responseDto;
     }
 
@@ -126,6 +149,12 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
         $agentConnectionContactLinksService = DDDService::instance()->getService(AgentConnectionContactLinksService::class);
         $contact->hostLinks = $agentConnectionContactLinksService->findHostLinksOfPerson($agentConnection, $contact, $this->findActingAccountId($callProvenance));
         $responseDto->contact = $contact;
+        if (!$this->getOperationsService()->isCallUnattended($callProvenance)) {
+            // the labels by name: one read of the labels, only for the owner's widget
+            $groupNamesById = $contact->labels !== [] ? $this->findGroupNamesById($agentConnection, $callProvenance, 'getContact') : [];
+            $contactCardWidget = ContactCardConversationWidget::forContact($agentConnection, $contact, $groupNamesById);
+            $this->showReadWidget($callProvenance, $responseDto, $contactCardWidget, ['connectionId' => (int)$agentConnection->id, 'contactId' => $contact->contactId], static::CONTACT_CARD_SHOWN);
+        }
         return $responseDto;
     }
 
@@ -164,7 +193,15 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
     {
         $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
         $responseDto = $this->newResponse($agentConnection);
-        $responseDto->contacts = $this->readContacts($agentConnection, $callProvenance, AgentConnectionContactsReadCall::KIND_GROUP_MEMBERS, $requestDto->groupId, max(1, min(200, $requestDto->maximumResults)), 'listContactGroupMembers');
+        $maximumResults = max(1, min(200, $requestDto->maximumResults));
+        $responseDto->contacts = $this->readContacts($agentConnection, $callProvenance, AgentConnectionContactsReadCall::KIND_GROUP_MEMBERS, $requestDto->groupId, $maximumResults, 'listContactGroupMembers');
+        if (!$this->getOperationsService()->isCallUnattended($callProvenance)) {
+            $groupNamesById = $this->findGroupNamesById($agentConnection, $callProvenance, 'listContactGroupMembers');
+            $contactsListWidget = ContactsListConversationWidget::forGroup($requestDto->groupId, $groupNamesById[$requestDto->groupId] ?? null);
+            $contactsListWidget->applyConnection($agentConnection);
+            $this->addContactsToList($contactsListWidget, $responseDto->contacts, null, $maximumResults);
+            $this->showReadWidget($callProvenance, $responseDto, $contactsListWidget, $contactsListWidget->buildMatchingFields(), static::CONTACTS_LIST_SHOWN);
+        }
         return $responseDto;
     }
 
@@ -195,6 +232,10 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
         $agentConnectionOperation->approvalSummary = ($contact->contactId !== '' ? 'Copy contact ' : 'Create contact ') . $contact->name;
         $agentConnectionOperation->approvalContent = $contact->describeForApproval();
         $agentConnectionOperation->stepArguments->contact = $contact;
+        $groupNamesById = $contact->labels !== [] ? $this->findGroupNamesById($agentConnection, $callProvenance, 'createContact') : [];
+        $agentConnectionOperation->stepProposalWidget = ContactChangeProposalConversationWidget::forCreate($contact, $groupNamesById)
+            ->applyConnection($agentConnection)
+            ->withReason($requestDto->reason);
         $responseDto = $this->newResponse($agentConnection);
         $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
         $responseDto->note = 'Contact created.';
@@ -227,11 +268,12 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
             $fieldNames[] = 'names';
         }
         if ($requestDto->emailAddresses !== null) {
-            $changedContact->emailAddresses = array_values($requestDto->emailAddresses);
+            // a value the person keeps keeps its type (work, home …); a new one has none
+            $changedContact->replaceTypedValues('emailAddresses', array_values($requestDto->emailAddresses));
             $fieldNames[] = 'emailAddresses';
         }
         if ($requestDto->phoneNumbers !== null) {
-            $changedContact->phoneNumbers = array_values($requestDto->phoneNumbers);
+            $changedContact->replaceTypedValues('phoneNumbers', array_values($requestDto->phoneNumbers));
             $fieldNames[] = 'phoneNumbers';
         }
         if ($requestDto->organization !== null || $requestDto->jobTitle !== null) {
@@ -251,6 +293,9 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
         $agentConnectionOperation->approvalContent = "Before:\n" . $currentContact->describeForApproval() . "\n\nAfter:\n" . $changedContact->describeForApproval();
         $agentConnectionOperation->stepArguments->contact = $changedContact;
         $agentConnectionOperation->stepArguments->fieldNames = array_values($fieldNames);
+        $agentConnectionOperation->stepProposalWidget = ContactChangeProposalConversationWidget::forUpdate($currentContact, $changedContact, $fieldNames)
+            ->applyConnection($agentConnection)
+            ->withReason($requestDto->reason);
         $responseDto = $this->newResponse($agentConnection);
         $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
         $responseDto->note = 'Contact changed.';
@@ -288,6 +333,9 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
         $agentConnectionOperation->stepArguments->newGroupName = $requestDto->newGroupName;
         $agentConnectionOperation->stepArguments->addContactIds = array_values($requestDto->addContactIds);
         $agentConnectionOperation->stepArguments->removeContactIds = array_values($requestDto->removeContactIds);
+        $agentConnectionOperation->stepProposalWidget = $this->buildGroupMembersProposal($agentConnection, $callProvenance, $operation, $requestDto, $isNewGroup)
+            ->applyConnection($agentConnection)
+            ->withReason($requestDto->reason);
         $responseDto = $this->newResponse($agentConnection);
         $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
         $responseDto->note = 'Label members changed.';
@@ -324,6 +372,13 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
         $agentConnectionOperation->stepArguments->donorEtag = $mergePlan->donorEtag;
         $agentConnectionOperation->stepArguments->fieldNames = array_values($mergePlan->fieldNames);
         $agentConnectionOperation->stepArguments->labelsToAdd = array_values($mergePlan->labelsToAdd);
+        $groupNamesById = $mergePlan->labelsToAdd !== [] ? $this->findGroupNamesById($agentConnection, $callProvenance, 'mergeContacts') : [];
+        $agentConnectionOperation->stepProposalWidget = ContactChangeProposalConversationWidget::forMerge(
+            $survivor,
+            $donor,
+            $agentConnectionContactMergesService->findMergeGains($survivor, $mergePlan, $groupNamesById),
+            $agentConnectionContactMergesService->findMergeLosses($survivor, $donor)
+        )->applyConnection($agentConnection)->withReason($requestDto->reason);
         $responseDto = $this->newResponse($agentConnection);
         $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
         $responseDto->note = 'Contacts merged; the donor was deleted.';
@@ -350,6 +405,9 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
         $agentConnectionOperation->approvalSummary = 'Delete contact ' . $contact->name;
         $agentConnectionOperation->approvalContent = $contact->describeForApproval();
         $agentConnectionOperation->stepArguments->contactId = $contact->contactId;
+        $agentConnectionOperation->stepProposalWidget = ContactChangeProposalConversationWidget::forDelete($contact)
+            ->applyConnection($agentConnection)
+            ->withReason($requestDto->reason);
         $responseDto = $this->newResponse($agentConnection);
         $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
         $responseDto->note = 'Contact deleted.';
@@ -407,6 +465,121 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
         /** @var ContactsAgentConnectionAdapter $contactsAdapter */
         $contactsAdapter = $this->getCapabilityAdapter($agentConnection, ContactsAgentConnectionAdapter::class);
         return $contactsAdapter;
+    }
+
+    /**
+     * The proposal of a label change: the label by name (new, or read once), and the people added and removed by name
+     * (each read through the gate; one that cannot be read is named by its id). Past
+     * {@see ContactChangeProposalConversationWidget::MAX_MEMBERS} per direction the people are only counted, unread.
+     */
+    protected function buildGroupMembersProposal(AgentConnection $agentConnection, AgentToolCallProvenance $callProvenance, string $operation, AgentConnectionContactGroupMembersChangeRequestDto $requestDto, bool $isNewGroup): ContactChangeProposalConversationWidget
+    {
+        $groupId = (string)($requestDto->groupId ?? '');
+        $groupName = $isNewGroup ? trim((string)$requestDto->newGroupName) : ($this->findGroupNamesById($agentConnection, $callProvenance, 'changeContactGroupMembers')[$groupId] ?? $groupId);
+        $proposalWidget = ContactChangeProposalConversationWidget::forGroupMembers(
+            $operation === AgentConnectionAction::OPERATION_UNLINK ? ContactChangeProposalConversationWidget::CHANGE_KIND_UNLINK : ContactChangeProposalConversationWidget::CHANGE_KIND_LINK,
+            $isNewGroup ? null : $groupId,
+            $groupName,
+            $isNewGroup
+        );
+        $this->addMembersToProposal($proposalWidget, $agentConnection, $callProvenance, true, $requestDto->addContactIds);
+        $this->addMembersToProposal($proposalWidget, $agentConnection, $callProvenance, false, $requestDto->removeContactIds);
+        return $proposalWidget->stampReadAt();
+    }
+
+    /**
+     * Names the people of one direction of a label change; only the first
+     * {@see ContactChangeProposalConversationWidget::MAX_MEMBERS} are read, the rest are counted.
+     *
+     * @param string[] $contactIds
+     */
+    protected function addMembersToProposal(ContactChangeProposalConversationWidget $proposalWidget, AgentConnection $agentConnection, AgentToolCallProvenance $callProvenance, bool $isAdded, array $contactIds): void
+    {
+        foreach (array_values($contactIds) as $memberIndex => $contactId) {
+            $memberName = $memberIndex < ContactChangeProposalConversationWidget::MAX_MEMBERS ? $this->findContactName($agentConnection, $callProvenance, (string)$contactId) : '';
+            $proposalWidget->addMember($isAdded, (string)$contactId, $memberName);
+        }
+    }
+
+    /** The name of one person for a proposal, read through the gate; '' when it cannot be read */
+    protected function findContactName(AgentConnection $agentConnection, AgentToolCallProvenance $callProvenance, string $contactId): string
+    {
+        try {
+            return $this->readOne($agentConnection, $callProvenance, $contactId, 'changeContactGroupMembers')?->name ?? '';
+        } catch (AgentRunClaimLostException $runClaimLost) {
+            throw $runClaimLost;
+        } catch (Throwable) {
+            return '';
+        }
+    }
+
+    /**
+     * The display names of the labels this connection may show, by resource name: one read of the labels (audited
+     * as a list), for a widget only. A failed read names no label.
+     *
+     * @return array<string, string>
+     */
+    protected function findGroupNamesById(AgentConnection $agentConnection, AgentToolCallProvenance $callProvenance, string $toolName): array
+    {
+        try {
+            $contactGroups = $this->getOperationsService()->runRead(
+                $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_LIST, $toolName, $callProvenance),
+                new AgentConnectionContactsReadCall($this->getContactsAdapter($agentConnection), $this->buildContactsScope($agentConnection, $callProvenance), AgentConnectionContactsReadCall::KIND_GROUPS)
+            );
+        } catch (AgentRunClaimLostException $runClaimLost) {
+            throw $runClaimLost;
+        } catch (Throwable) {
+            return [];
+        }
+        $groupNamesById = [];
+        foreach ($contactGroups instanceof AgentConnectionContactGroups ? $contactGroups->getElements() : [] as $contactGroup) {
+            $groupNamesById[$contactGroup->groupId] = $contactGroup->name;
+        }
+        return $groupNamesById;
+    }
+
+    /**
+     * Adds the people of one read to the owner's list; a read that returned as many people as asked for may have more.
+     *
+     * @param string|null $connectionName the connection of each row, for a list over several connections
+     */
+    protected function addContactsToList(ContactsListConversationWidget $contactsListWidget, AgentConnectionContacts $contacts, ?string $connectionName, int $maximumResults): void
+    {
+        foreach ($contacts->getElements() as $contact) {
+            $contactsListWidget->addContact($contact, $connectionName);
+        }
+        if ($contacts->count() >= $maximumResults) {
+            $contactsListWidget->hasMore = true;
+        }
+    }
+
+    /**
+     * Writes what a read found as the owner's snapshot widget: only in an attended call, once per owner message and
+     * `$matchingFields` ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService::appendWidgetOncePerOwnerMessage()}).
+     * A written widget is invisible to the model: the note tells it. A failed write never fails the read.
+     *
+     * @param array<string, int|string> $matchingFields
+     */
+    protected function showReadWidget(AgentToolCallProvenance $callProvenance, AgentConnectionResultMcpResponseDto $responseDto, ConnectionSnapshotConversationWidget $snapshotWidget, array $matchingFields, string $shownNote): bool
+    {
+        $operationsService = $this->getOperationsService();
+        if ($operationsService->isCallUnattended($callProvenance)) {
+            return false;
+        }
+        try {
+            if ($snapshotWidget->readAt === null) {
+                $snapshotWidget->stampReadAt();
+            }
+            $isShown = $operationsService->appendWidgetOncePerOwnerMessage($callProvenance, $snapshotWidget, $matchingFields);
+        } catch (AgentRunClaimLostException $runClaimLost) {
+            throw $runClaimLost;
+        } catch (Throwable) {
+            return false;
+        }
+        if ($isShown) {
+            $responseDto->note = $responseDto->note !== null && $responseDto->note !== '' ? $responseDto->note . ' ' . $shownNote : $shownNote;
+        }
+        return $isShown;
     }
 
     /** Hits that share an e-mail get `sameEmailAs` (the other hits' names): grouped visually, never collapsed */

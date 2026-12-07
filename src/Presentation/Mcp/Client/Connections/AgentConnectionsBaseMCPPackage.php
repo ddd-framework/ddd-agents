@@ -17,6 +17,9 @@ use DDD\Domain\AI\Services\Connections\AgentConnectionAdaptersService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperation;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ConnectionPickerConversationWidget;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionChoiceRequiredException;
+use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Services\AuthService;
@@ -37,6 +40,9 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
 {
     /** The capability of the package; empty = all */
     public const string CAPABILITY = '';
+
+    /** @var string Appended to the refusal when the owner sees the connection picker */
+    public const string CONNECTION_PICKER_SHOWN = 'The owner sees these connections right now to pick one (ConnectionPicker): ask in one short line which one to use and do not call the tool again until the owner picked or named one; then call it with `connection` = that id.';
 
     /** @var array<string, AgentConnectionToolOperation|null> Per-process memo of the tools' declarations (code), keyed by `class::tool` */
     protected static array $toolOperationDeclarations = [];
@@ -79,16 +85,83 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
         return $this->getAgentConnectionsService()->findUsableConnectionsOfAccount($this->findActingAccountId($callProvenance), AgentConnectionReach::ofCall($callProvenance));
     }
 
-    /** @throws AgentConnectionRefusedException */
+    /**
+     * The connection the call names, else the only one, the space's main one or the default one. When several fit and none is named, the owner
+     * of an attended call sees a {@see ConnectionPickerConversationWidget} (once per owner message) and the refusal
+     * says so; otherwise the refusal names the choices.
+     *
+     * @throws AgentConnectionRefusedException
+     */
     protected function resolveConnection(AgentToolCallProvenance $callProvenance, ?string $connectionReference, string $capability = ''): AgentConnection
     {
-        // without a reference: the main connection of the conversation's space first, then the per-connection default
-        return $this->getAgentConnectionsService()->resolveConnectionForCapability(
-            $this->findUsableConnections($callProvenance),
-            $capability !== '' ? $capability : static::CAPABILITY,
-            $connectionReference,
-            AgentConnectionReach::ofCall($callProvenance)->agentSpaceId
-        );
+        try {
+            // without a reference: the main connection of the conversation's space first, then the per-connection default
+            return $this->getAgentConnectionsService()->resolveConnectionForCapability(
+                $this->findUsableConnections($callProvenance),
+                $capability !== '' ? $capability : static::CAPABILITY,
+                $connectionReference,
+                AgentConnectionReach::ofCall($callProvenance)->agentSpaceId
+            );
+        } catch (AgentConnectionChoiceRequiredException $choiceRequired) {
+            if ($this->showConnectionPicker($callProvenance, $choiceRequired)) {
+                throw new AgentConnectionRefusedException(
+                    rtrim($choiceRequired->getMessage(), '.') . '. ' . static::CONNECTION_PICKER_SHOWN,
+                    previous: $choiceRequired
+                );
+            }
+            throw $choiceRequired;
+        }
+    }
+
+    /**
+     * Shows the owner the connections a call could run through ({@see ConnectionPickerConversationWidget}): each with
+     * its level for the capability; the ones that cannot do the step (level below the tool's declared level, not
+     * connected) greyed. Only in an attended call, only when at least two can do the step; true when the picker is there.
+     */
+    protected function showConnectionPicker(AgentToolCallProvenance $callProvenance, AgentConnectionChoiceRequiredException $choiceRequired): bool
+    {
+        $operationsService = $this->getOperationsService();
+        if ($choiceRequired->candidateConnections === null || $operationsService->isCallUnattended($callProvenance)) {
+            return false;
+        }
+        try {
+            $agentConnectionsService = $this->getAgentConnectionsService();
+            $actingAccountId = $this->findActingAccountId($callProvenance);
+            $agentConnectionReach = AgentConnectionReach::ofCall($callProvenance);
+            $neededLevel = $this->findDeclaredNeededLevel((string)$callProvenance->toolName);
+            $connectionPickerWidget = ConnectionPickerConversationWidget::forCapability($choiceRequired->capability, $neededLevel);
+            foreach ($choiceRequired->candidateConnections->getElements() as $agentConnection) {
+                $effectiveLevel = $agentConnectionsService->getEffectiveLevel($agentConnection, $choiceRequired->capability, $actingAccountId, $agentConnectionReach);
+                $isUsableForStep = $agentConnection->status === AgentConnection::STATUS_CONNECTED
+                    && AgentConnectionPermission::rankOfLevel($effectiveLevel) >= AgentConnectionPermission::rankOfLevel($neededLevel ?? AgentConnectionPermission::LEVEL_READ);
+                $connectionPickerWidget->addOption($agentConnection, $effectiveLevel, $isUsableForStep);
+            }
+            if (!$connectionPickerWidget->hasChoice()) {
+                return false;
+            }
+            return $operationsService->appendWidgetOncePerOwnerMessage(
+                $callProvenance,
+                $connectionPickerWidget,
+                ['capability' => $connectionPickerWidget->capability]
+            );
+        } catch (AgentRunClaimLostException $runClaimLost) {
+            throw $runClaimLost;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /** The level a tool's #[AgentConnectionToolOperation] declares, or null for a tool without a declaration. */
+    protected function findDeclaredNeededLevel(string $toolName): ?string
+    {
+        if ($toolName === '' || !method_exists($this, $toolName)) {
+            return null;
+        }
+        $declarationKey = static::class . '::' . $toolName;
+        if (!array_key_exists($declarationKey, self::$toolOperationDeclarations)) {
+            self::$toolOperationDeclarations[$declarationKey] = AgentConnectionToolOperation::findOnToolMethod(new ReflectionMethod($this, $toolName));
+        }
+        return self::$toolOperationDeclarations[$declarationKey]?->getNeededLevel();
     }
 
     protected function createOperation(AgentConnection $agentConnection, string $operation, string $toolName, AgentToolCallProvenance $callProvenance, string $capability = ''): AgentConnectionOperation

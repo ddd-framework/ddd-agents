@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent;
 
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepPreview;
+use DDD\Domain\AI\Entities\Conversations\Widgets\StepProposalConversationWidget;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
@@ -69,6 +71,19 @@ class OwnerConsentRequest extends ValueObject
     public ?OwnerConsentLine $consequenceText = null;
 
     /**
+     * @var AgentStepPreview|null A typed picture of what the step changes, stored on the step and drawn by the
+     *     step-confirmation widget beside the two lines (e.g. the items of a drive change); null = the lines alone
+     */
+    public ?AgentStepPreview $stepPreview = null;
+
+    /**
+     * The typed proposal the owner's screen shows for this step INSTEAD of the generic step-confirmation widget (an
+     * event to create, a contact change): bound to the stored step when it is held for the owner's click. Not
+     * serialized with the request (telemetry and the decision dialogue read the two lines).
+     */
+    protected ?StepProposalConversationWidget $stepProposalWidget = null;
+
+    /**
      * The request for one step — the replay command's entry (the probe corpus). The tools build theirs from what they
      * loaded through their package's own factory (a method of the application's tool package, outside the AI core).
      * A line is a free English line or an {@see OwnerConsentLine} (a text key with its values): the decision model reads
@@ -91,6 +106,26 @@ class OwnerConsentRequest extends ValueObject
         $request->targetKey = $targetKey;
         $request->applyOwnerConsentSettings(OwnerConsentSettings::current());
         return $request;
+    }
+
+    /** Shows the step to the owner as this typed proposal instead of the generic step-confirmation widget. */
+    public function withStepProposalWidget(?StepProposalConversationWidget $stepProposalWidget): static
+    {
+        $this->stepProposalWidget = $stepProposalWidget;
+        return $this;
+    }
+
+    /** The typed proposal of the step, or null for the generic step-confirmation widget. */
+    public function getStepProposalWidget(): ?StepProposalConversationWidget
+    {
+        return $this->stepProposalWidget;
+    }
+
+    /** Draws the step with a typed preview beside its two lines (null = the lines alone). */
+    public function withStepPreview(?AgentStepPreview $stepPreview): static
+    {
+        $this->stepPreview = $stepPreview;
+        return $this;
     }
 
     /** Takes the thresholds of the settings. */

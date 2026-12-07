@@ -1,0 +1,80 @@
+@import "../../../styles/spacings";
+
+// One proposal the owner confirms: its first lines beside the state chip, the proposal below at full width, a notice
+// when the step changed, its outcome, then the "as of" line and the buttons.
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1_5;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+// The widget's first lines beside the state chip; the chip wraps under them in a narrow column.
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $x1 $x1_5;
+  min-width: 0;
+}
+
+.headerContent {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.statusChip {
+  flex: none;
+  margin-left: auto;
+}
+
+// The proposal itself takes the full width under the first line.
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  min-width: 0;
+}
+
+// A step that will not run (any more) keeps its proposal readable, dimmed; the chip says why.
+.root[data-dimmed="true"] .headerContent,
+.root[data-dimmed="true"] .body {
+  opacity: 0.6;
+}
+
+.notice {
+  padding: $x1 $x1_5;
+  border-left: $x0_5 solid var(--agents-divider-gl);
+  background: var(--agents-bg-var);
+}
+
+.result {
+  padding-top: $x1;
+  border-top: $x0_125 solid var(--agents-divider-gl);
+  min-width: 0;
+}
+
+.problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x1;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $x1;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: $x1;
+  margin-left: auto;
+}

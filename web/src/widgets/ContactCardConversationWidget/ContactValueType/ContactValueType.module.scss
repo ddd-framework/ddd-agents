@@ -1,0 +1,15 @@
+@import "../../../styles/spacings";
+
+// A value's type: a quiet tag beside the value, never wider than the row.
+.type {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  max-width: 10rem;
+  padding: 0 $x0_5;
+  border-radius: $x0_5;
+  background: var(--agents-bg-var);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

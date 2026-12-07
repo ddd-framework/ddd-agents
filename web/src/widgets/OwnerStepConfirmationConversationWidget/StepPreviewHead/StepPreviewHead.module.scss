@@ -1,0 +1,41 @@
+@import "../../../styles/spacings";
+
+// The change's mark beside two lines: the account, then what the step does.
+.root {
+  display: flex;
+  align-items: center;
+  gap: $x1_5;
+  min-width: 0;
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: $x5;
+  height: $x5;
+  border-radius: $x1_5;
+  background: color-mix(in srgb, var(--agents-warning-500) 14%, transparent);
+  color: var(--agents-warning-900);
+
+  &[data-destructive] {
+    background: color-mix(in srgb, var(--agents-danger-500) 14%, transparent);
+    color: var(--agents-danger-500);
+  }
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_25;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_5;
+  min-width: 0;
+}

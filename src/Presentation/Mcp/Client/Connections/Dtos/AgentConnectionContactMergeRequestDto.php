@@ -18,4 +18,7 @@ class AgentConnectionContactMergeRequestDto extends RequestDto
     /** @var string The person merged into it and deleted afterwards (My Contacts) */
     #[Parameter(in: Parameter::BODY, required: true)]
     public string $donorContactId = '';
+    /** @var string|null One short line the owner reads on the proposal: why this change (plain text, at most 200 characters) */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $reason = null;
 }

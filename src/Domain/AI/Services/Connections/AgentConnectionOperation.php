@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections;
 
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepPreview;
+use DDD\Domain\AI\Entities\Conversations\Widgets\StepProposalConversationWidget;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
@@ -46,6 +48,13 @@ class AgentConnectionOperation
     public ?int $coveringMandateId = null;
     /** @var AgentConnectionReach|null The reach the step is checked with when it is set (a person's request); else the call's */
     public ?AgentConnectionReach $reach = null;
+    /**
+     * @var StepProposalConversationWidget|null The step as a typed proposal (an event, a contact change): the owner's
+     *     screen shows it instead of the generic step confirmation (attended), or bound to the approval request (unattended)
+     */
+    public ?StepProposalConversationWidget $stepProposalWidget = null;
+    /** @var AgentStepPreview|null A typed picture of the step beside its two lines (a drive change); stored on the step */
+    public ?AgentStepPreview $stepPreview = null;
 
     public static function create(AgentConnection $agentConnection, string $capability, string $operation, string $toolName, ?int $actingAccountId, ?AgentToolCallProvenance $callProvenance): static
     {

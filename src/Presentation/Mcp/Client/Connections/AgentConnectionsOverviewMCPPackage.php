@@ -18,6 +18,9 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionsListMcpResponseDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionsListRequestDto;
+use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionsShowMcpResponseDto;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ConnectionStatusConversationWidget;
+use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionSummaryDto;
 
 /**
@@ -62,6 +65,41 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
                 . ($allowedRecipients === [] ? 'nobody' : implode(', ', $allowedRecipients))
                 . ' receive what is sent through a real connection; any other recipient is refused there even with the level. A FAKE connection (provider FAKE) takes any address. Drafts are never limited.';
         }
+        return $responseDto;
+    }
+
+    /**
+     * Shows the owner the connections usable here as a live overview in the chat (ConnectionStatus): each with its
+     * status, its level per capability, the default and, where one fails or expired, a reconnect button. Use it when the
+     * owner asks to SEE what is connected or why something does not work; use listConnections to read the facts yourself.
+     *
+     * @example {}
+     */
+    #[MCPTool]
+    #[MCPToolEffect(MCPToolEffect::READ)]
+    #[MCPToolSummary('Shows the owner the connections usable here as a live overview (status, levels, reconnect). For your own reading use listConnections.')]
+    public function showConnections(
+        AgentConnectionsListRequestDto $requestDto,
+        AgentToolCallProvenance $callProvenance,
+        AIConversationMessagesService $aIConversationMessagesService
+    ): AgentConnectionsShowMcpResponseDto {
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        $connectionIds = [];
+        foreach ($agentConnectionsService->findListedConnectionsOfAccount($this->findActingAccountId($callProvenance), AgentConnectionReach::ofCall($callProvenance))->getElements() as $agentConnection) {
+            $connectionIds[] = (int)$agentConnection->id;
+        }
+        $responseDto = new AgentConnectionsShowMcpResponseDto();
+        if ($connectionIds === []) {
+            $responseDto->note = 'Nothing is connected here; nothing was shown. Connecting is done by a person in the connection settings.';
+            return $responseDto;
+        }
+        $connectionStatusWidget = ConnectionStatusConversationWidget::forOverview($connectionIds);
+        $conversationWidgetDelivery = $aIConversationMessagesService->appendWidget($callProvenance, $connectionStatusWidget);
+        $responseDto->shownConnectionIds = $connectionStatusWidget->connectionIds;
+        $responseDto->dictationNote = $connectionStatusWidget->buildDictationNote($conversationWidgetDelivery, 'Name the connections and their state in one or two short sentences.');
+        $responseDto->note = $responseDto->dictationNote === null
+            ? sprintf('The owner sees %d connection(s) as a live overview in the chat.', count($responseDto->shownConnectionIds))
+            : 'The overview was not written into the chat.';
         return $responseDto;
     }
 

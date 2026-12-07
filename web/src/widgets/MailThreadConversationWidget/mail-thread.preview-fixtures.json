@@ -1,0 +1,273 @@
+{
+  "wireName": "MailThread",
+  "fixtures": [
+    {
+      "name": "thread",
+      "description": "A thread of three mails, oldest first: the two older folded to one line, the newest open with its body and an attachment; the subject, the connection's chip, the link to the provider's page and the moment it was read.",
+      "payload": {
+        "connectionId": 12,
+        "connection": "Praxis (Google)",
+        "connectionAddress": "praxis@example.org",
+        "provider": "GOOGLE",
+        "threadId": "t-301",
+        "subject": "Terminanfrage für nächste Woche",
+        "messages": [
+          {
+            "messageId": "m-299",
+            "from": "praxis@example.org",
+            "fromName": "Praxis",
+            "to": [
+              "anna@example.org"
+            ],
+            "sentAt": "2026-12-05T11:20:00+01:00",
+            "bodyText": "Hallo Frau Berger,\n\nbitte schicken Sie uns den Befund vorab.\n\nViele Grüße",
+            "attachments": [],
+            "senderAuthenticated": true
+          },
+          {
+            "messageId": "m-300",
+            "from": "anna@example.org",
+            "fromName": "Anna Berger",
+            "to": [
+              "praxis@example.org"
+            ],
+            "sentAt": "2026-12-06T08:02:00+01:00",
+            "bodyText": "Mache ich heute Abend.",
+            "attachments": [],
+            "senderAuthenticated": true
+          },
+          {
+            "messageId": "m-301",
+            "from": "anna@example.org",
+            "fromName": "Anna Berger",
+            "to": [
+              "praxis@example.org"
+            ],
+            "cc": [
+              "max@example.org"
+            ],
+            "sentAt": "2026-12-06T18:42:00+01:00",
+            "bodyText": "Hallo,\n\nhätten Sie Dienstag oder Donnerstag einen Termin frei? Den Befund hänge ich an.\n\nViele Grüße\nAnna Berger",
+            "attachments": [
+              {
+                "fileName": "Befund-2026-12.pdf",
+                "mimeType": "application/pdf",
+                "sizeBytes": 245760
+              }
+            ],
+            "senderAuthenticated": true
+          }
+        ],
+        "webLink": "https://mail.google.com/mail/#all/t-301",
+        "readAt": "2026-12-07T10:00:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "long-thread-unverified-sender",
+      "description": "The newest mails of a longer thread at phone width (inline, with Open in canvas): older mails left out and counted, an IMAP mailbox without a provider link, a sender the receiving server did not verify, a body cut at the cap.",
+      "payload": {
+        "connectionId": 15,
+        "connection": "Office (IMAP)",
+        "connectionAddress": "office@example.org",
+        "provider": "IMAP",
+        "threadId": "t-77",
+        "subject": "Invoice 2026-118",
+        "messages": [
+          {
+            "messageId": "m-77-9",
+            "from": "billing@example.net",
+            "to": [
+              "office@example.org"
+            ],
+            "sentAt": "2026-12-04T15:00:00+01:00",
+            "bodyText": "Dear customer,\n\nplease find the corrected invoice attached and transfer the amount to the new account below.",
+            "isTruncated": true,
+            "attachments": [
+              {
+                "fileName": "invoice-2026-118.pdf",
+                "mimeType": "application/pdf",
+                "sizeBytes": 88000
+              }
+            ],
+            "senderAuthenticated": false
+          }
+        ],
+        "omittedMessageCount": 8,
+        "readAt": "2026-12-07T10:00:00+01:00"
+      },
+      "locale": "en",
+      "expectedState": "data",
+      "width": 390
+    },
+    {
+      "name": "long-thread-canvas",
+      "description": "A thread of five mails on a wide chat: the card with the subject, the count and the senders that opens the thread in the canvas mailThread.",
+      "payload": {
+        "connectionId": 12,
+        "connection": "Praxis (Google)",
+        "connectionAddress": "praxis@example.org",
+        "provider": "GOOGLE",
+        "threadId": "t-900",
+        "subject": "Bestellung Weihnachtsfeier Hotel Lindenhof",
+        "messages": [
+          {
+            "messageId": "m-900",
+            "from": "petra@example.org",
+            "fromName": "Petra Vogel",
+            "to": [
+              "praxis@example.org"
+            ],
+            "sentAt": "2026-12-01T10:00:00+01:00",
+            "bodyText": "Nachricht 1 zur Weihnachtsfeier im Hotel Lindenhof.",
+            "attachments": [],
+            "senderAuthenticated": true
+          },
+          {
+            "messageId": "m-901",
+            "from": "marco@example.org",
+            "fromName": "Marco Schulz",
+            "to": [
+              "praxis@example.org"
+            ],
+            "sentAt": "2026-12-02T10:00:00+01:00",
+            "bodyText": "Nachricht 2 zur Weihnachtsfeier im Hotel Lindenhof.",
+            "attachments": [],
+            "senderAuthenticated": true
+          },
+          {
+            "messageId": "m-902",
+            "from": "praxis@example.org",
+            "fromName": "Praxis",
+            "to": [
+              "praxis@example.org"
+            ],
+            "sentAt": "2026-12-03T10:00:00+01:00",
+            "bodyText": "Nachricht 3 zur Weihnachtsfeier im Hotel Lindenhof.",
+            "attachments": [],
+            "senderAuthenticated": true
+          },
+          {
+            "messageId": "m-903",
+            "from": "petra@example.org",
+            "fromName": "Petra Vogel",
+            "to": [
+              "praxis@example.org"
+            ],
+            "sentAt": "2026-12-04T10:00:00+01:00",
+            "bodyText": "Nachricht 4 zur Weihnachtsfeier im Hotel Lindenhof.",
+            "attachments": [],
+            "senderAuthenticated": true
+          },
+          {
+            "messageId": "m-904",
+            "from": "marco@example.org",
+            "fromName": "Marco Schulz",
+            "to": [
+              "praxis@example.org"
+            ],
+            "sentAt": "2026-12-05T10:00:00+01:00",
+            "bodyText": "Nachricht 5 zur Weihnachtsfeier im Hotel Lindenhof.",
+            "attachments": [],
+            "senderAuthenticated": true
+          }
+        ],
+        "webLink": "https://mail.google.com/mail/#all/t-900",
+        "readAt": "2026-12-07T10:00:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "connection-expired",
+      "description": "The stored thread of a mailbox whose grant was revoked at the provider since: the mails stay readable, the notice offers \"Connect again\".",
+      "payload": {
+        "connectionId": 12,
+        "connection": "Praxis (Google)",
+        "connectionAddress": "praxis@example.org",
+        "provider": "GOOGLE",
+        "threadId": "t-301",
+        "subject": "Terminanfrage für nächste Woche",
+        "messages": [
+          {
+            "messageId": "m-299",
+            "from": "praxis@example.org",
+            "fromName": "Praxis",
+            "to": [
+              "anna@example.org"
+            ],
+            "sentAt": "2026-12-05T11:20:00+01:00",
+            "bodyText": "Hallo Frau Berger,\n\nbitte schicken Sie uns den Befund vorab.\n\nViele Grüße",
+            "attachments": [],
+            "senderAuthenticated": true
+          },
+          {
+            "messageId": "m-300",
+            "from": "anna@example.org",
+            "fromName": "Anna Berger",
+            "to": [
+              "praxis@example.org"
+            ],
+            "sentAt": "2026-12-06T08:02:00+01:00",
+            "bodyText": "Mache ich heute Abend.",
+            "attachments": [],
+            "senderAuthenticated": true
+          },
+          {
+            "messageId": "m-301",
+            "from": "anna@example.org",
+            "fromName": "Anna Berger",
+            "to": [
+              "praxis@example.org"
+            ],
+            "cc": [
+              "max@example.org"
+            ],
+            "sentAt": "2026-12-06T18:42:00+01:00",
+            "bodyText": "Hallo,\n\nhätten Sie Dienstag oder Donnerstag einen Termin frei? Den Befund hänge ich an.\n\nViele Grüße\nAnna Berger",
+            "attachments": [
+              {
+                "fileName": "Befund-2026-12.pdf",
+                "mimeType": "application/pdf",
+                "sizeBytes": 245760
+              }
+            ],
+            "senderAuthenticated": true
+          }
+        ],
+        "webLink": "https://mail.google.com/mail/#all/t-301",
+        "readAt": "2026-12-07T10:00:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528,
+      "connections": [
+        {
+          "connectionId": 12,
+          "name": "Praxis (Google)",
+          "provider": "GOOGLE",
+          "externalAddress": "praxis@example.org",
+          "status": "GRANT_REVOKED",
+          "visibility": "OWNER_ONLY",
+          "isDefault": true,
+          "isAgentOwned": false,
+          "mayManage": true,
+          "levels": [
+            {
+              "capability": "MAIL",
+              "level": "READ",
+              "ceiling": "WRITE_WITH_APPROVAL"
+            }
+          ],
+          "lowerLevelNote": null,
+          "lastErrorText": null,
+          "lastErrorAt": null,
+          "lastUsedAt": null
+        }
+      ]
+    }
+  ]
+}

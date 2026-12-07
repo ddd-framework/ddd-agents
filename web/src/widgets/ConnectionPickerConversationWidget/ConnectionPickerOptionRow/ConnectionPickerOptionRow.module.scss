@@ -1,0 +1,59 @@
+@import "../../../styles/spacings";
+
+// One option: a flat nested tile on the widget's surface, the whole tile is the button.
+.item {
+  list-style: none;
+  min-width: 0;
+}
+
+.surface {
+  border-radius: $x1_5;
+  background: var(--agents-bg-var);
+}
+
+.item[data-picked="true"] .surface {
+  box-shadow: inset 0 0 0 $x0_25 var(--agents-fg-cta, var(--agents-fg));
+}
+
+.item[data-usable="false"] {
+  opacity: 0.6;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  gap: $x1;
+  width: 100%;
+  min-width: 0;
+  padding: $x1 $x1_5;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: $x0_25 solid var(--agents-fg-cta, var(--agents-fg));
+    outline-offset: -$x0_25;
+  }
+}
+
+.main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: $x0_5;
+  min-width: 0;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $x0_5 $x1;
+}

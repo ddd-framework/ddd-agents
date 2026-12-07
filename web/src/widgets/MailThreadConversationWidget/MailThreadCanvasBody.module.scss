@@ -1,0 +1,22 @@
+@import "../../styles/spacings";
+
+// The canvas pane is the surface: a full-height column whose inner area scrolls, the thread inset from the edges.
+.canvas {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--agents-bg);
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.content {
+  max-width: 48rem;
+  padding: $x2 $x3 $x3;
+}

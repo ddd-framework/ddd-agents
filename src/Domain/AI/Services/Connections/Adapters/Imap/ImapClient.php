@@ -9,7 +9,8 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /**
- * A minimal IMAP4rev1 client over implicit TLS (port 993): LOGIN, SELECT, UID SEARCH, UID FETCH, APPEND, LOGOUT. Only
+ * A minimal IMAP4rev1 client over implicit TLS (port 993): LOGIN, SELECT, UID SEARCH, UID FETCH (headers, flags and
+ * body structure, the body), APPEND, LOGOUT. Only
  * what the mail capability needs; literals are sent synchronously. Every string sent to the server is quoted, so a
  * search text cannot inject a command. The host is checked by {@see MailServerEndpointGuard} (public addresses only,
  * port 993) and the connect goes to the checked address. A fetched message is capped at {@see MAXIMUM_MESSAGE_BYTES}.
@@ -106,6 +107,16 @@ class ImapClient
             }
         }
         return $headers;
+    }
+
+    /**
+     * The flags and the body structure of a message as the server answers them (the untagged lines joined), read by
+     * {@see ImapFetchResponseParser}. Reads no content and sets no flag.
+     */
+    public function fetchFlagsAndBodyStructure(int $uid): string
+    {
+        [, $lines] = $this->command("UID FETCH $uid (FLAGS BODYSTRUCTURE)");
+        return implode("\r\n", $lines);
     }
 
     /** The text of a message: the first text/plain part, else the stripped HTML; decoded */

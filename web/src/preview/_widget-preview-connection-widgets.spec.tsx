@@ -25,7 +25,19 @@ describe("the connection widgets in the preview", () => {
     setAgentsEnvironment(environmentBefore);
   });
 
-  it.each(["ContinueInPersonalSpace", "ExtendConnectionPermission", "MailDraftPreview"])("%s has preview fixtures", (wireName) => {
+  it.each([
+    "CalendarAgenda",
+    "CalendarEventProposal",
+    "CalendarFreeSlots",
+    "ContactCard",
+    "ContactChangeProposal",
+    "ContactsList",
+    "ContinueInPersonalSpace",
+    "ExtendConnectionPermission",
+    "MailDraftPreview",
+    "MailMessages",
+    "MailThread",
+  ])("%s has preview fixtures", (wireName) => {
     expect(findWidgetPreviewFixtures(wireName).length).toBeGreaterThan(0);
   });
 
@@ -47,6 +59,57 @@ describe("the connection widgets in the preview", () => {
     expect(screen.getByTestId("widget-preview-composer-log").textContent).toContain(
       "app: start in personal space: Was steht heute in meinem Postfach?",
     );
+  });
+
+  it("serves a fixture's stored step: the drive trash shows its Run button and runs in memory", async () => {
+    const fixture = findWidgetPreviewFixture("OwnerStepConfirmation", "drive-trash");
+    expect(fixture?.stepConfirmation).toBeDefined();
+    if (!fixture) return;
+    render(
+      <WidgetPreview
+        bootstrap={{ widgetName: "OwnerStepConfirmation", fixtureName: "drive-trash", mode: "interactive" }}
+        fixture={fixture}
+        readiness={createWidgetPreviewReadiness("data")}
+        hasHydrationError={() => false}
+      />,
+    );
+    const runButton = await screen.findByTestId("owner-step-confirmation-widget-run");
+    expect(runButton.textContent).toContain("Move to the trash");
+    await act(async () => {
+      fireEvent.click(runButton);
+    });
+    expect(await screen.findByTestId("owner-step-confirmation-widget-status")).toBeInTheDocument();
+    expect(screen.queryByTestId("owner-step-confirmation-widget-run")).toBeNull();
+  });
+
+  it("serves the stored step of a bound proposal: the contact update shows Run and Discard", async () => {
+    const fixture = findWidgetPreviewFixture("ContactChangeProposal", "update");
+    if (!fixture) throw new Error("fixture missing");
+    render(
+      <WidgetPreview
+        bootstrap={{ widgetName: "ContactChangeProposal", fixtureName: "update", mode: "interactive" }}
+        fixture={fixture}
+        readiness={createWidgetPreviewReadiness("data")}
+        hasHydrationError={() => false}
+      />,
+    );
+    expect(await screen.findByTestId("contact-change-proposal-widget-run")).toBeInTheDocument();
+    expect(screen.getByTestId("contact-change-proposal-widget-discard")).toBeInTheDocument();
+  });
+
+  it("serves a fixture's connections: ConnectionStatus shows a revoked grant with its own state line", async () => {
+    const fixture = findWidgetPreviewFixture("ConnectionStatus", "grant-revoked");
+    if (!fixture) throw new Error("fixture missing");
+    render(
+      <WidgetPreview
+        bootstrap={{ widgetName: "ConnectionStatus", fixtureName: "grant-revoked", mode: "interactive" }}
+        fixture={fixture}
+        readiness={createWidgetPreviewReadiness("data")}
+        hasHydrationError={() => false}
+      />,
+    );
+    const stateLine = await screen.findByTestId("connection-status-widget-connection-12-state");
+    expect(stateLine.textContent).toContain("The provider revoked the access");
   });
 
   it("keeps a hook the app set", () => {

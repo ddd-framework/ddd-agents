@@ -1,0 +1,95 @@
+@import "../../../styles/spacings";
+@import "../../../styles/person-tones";
+
+// One mail of the thread, divided from the one before by a hairline. The head is the toggle (a native button that owns
+// the click and the focus ring); the open mail shows its body and attachments under it.
+.message {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  padding: $x1 0;
+  border-top: $x0_125 solid var(--agents-divider-gl);
+  min-width: 0;
+
+  &:first-child {
+    border-top: 0;
+  }
+}
+
+.toggle {
+  display: grid;
+  grid-template-columns: $x4 minmax(0, 1fr) auto;
+  align-items: center;
+  gap: $x1_5;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:focus-visible {
+    border-radius: $x1;
+    outline: $x0_25 solid var(--agents-fg-cta, var(--agents-fg));
+    outline-offset: $x0_25;
+  }
+}
+
+.initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: $x4;
+  height: $x4;
+  border-radius: 50%;
+  background: var(--agents-bg-var);
+  color: var(--agents-fg-light);
+
+  @include person-tones;
+}
+
+.headText {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_25;
+  min-width: 0;
+}
+
+.senderLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 $x1;
+  min-width: 0;
+}
+
+.headEnd {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: $x0_5 $x1;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  padding-left: $x4 + $x1_5;
+  min-width: 0;
+}
+
+.body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+// a narrow thread (a phone, a side pane): the open mail uses the whole width
+@container (max-width: 30rem) {
+  .content {
+    padding-left: 0;
+  }
+}

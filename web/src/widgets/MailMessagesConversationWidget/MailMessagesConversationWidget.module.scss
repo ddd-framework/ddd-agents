@@ -1,0 +1,60 @@
+@import "../../styles/spacings";
+
+// The search as a mail program lists it: the head (the mark, the headline, the connection's chip), the rows divided by
+// hairlines, the footer (how many, the search, "as of"). Phone width first: the head and the footer wrap.
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $x1;
+  min-width: 0;
+}
+
+.headText {
+  display: flex;
+  align-items: center;
+  gap: $x1;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $x0_5 $x1;
+  padding-top: $x1;
+  border-top: $x0_125 solid var(--agents-divider-gl);
+}
+
+.footerFacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x0_5 $x1;
+  min-width: 0;
+}
+
+.query {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_5;
+  min-width: 0;
+  color: var(--agents-fg-light);
+}

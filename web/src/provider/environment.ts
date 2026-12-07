@@ -6,6 +6,10 @@ import type { AgentChatActivityTiming } from "../chat/controller/chat-activity-t
 import type { ComposedNodeSchemaApplicationPart } from "../renderer/widget-tree/composed-node-schema";
 import type { CanvasBehaviour } from "../renderer/canvas/canvas-behaviours";
 import type { OpenEntityActionTarget } from "../renderer/canvas/entity-detail-instance";
+import englishPluralTexts from "./english-plural-texts.json";
+
+/** The English plural of every counted key whose key is its singular (key → text for the context `other`). */
+const ENGLISH_PLURAL_TEXTS: Readonly<Record<string, string>> = englishPluralTexts;
 
 /** Translates interface copy. The key is the English source text. */
 export interface AgentsTexts {
@@ -20,6 +24,16 @@ export interface AgentsConnectionPermissionTarget {
   capability: string;
   /** The level the step needs (a level constant of the backend, e.g. SEND_WITH_APPROVAL). */
   level: string;
+}
+
+/** The connection a widget asks the app to connect again (`AgentsEnvironment.reconnectConnection`). */
+export interface AgentsConnectionReconnectTarget {
+  /** The connection's id. */
+  connectionId: number;
+  /** The connection's provider (GOOGLE, MICROSOFT, IMAP, SLACK, …): which consent flow to start. */
+  provider: string;
+  /** The connection's status before the reconnect: EXPIRED, PAUSED, ERROR or REVOKED (a revoked one is a new connect). */
+  status: string;
 }
 
 /** One image of a gallery the app opens over the page. */
@@ -243,6 +257,19 @@ export interface AgentsEnvironment {
    * Default: none — the widget then renders nothing.
    */
   openConnectionPermissions?: (target: AgentsConnectionPermissionTarget) => void;
+  /**
+   * Connects an agent connection again (the `ConnectionStatus` widget's "Reconnect"): the provider's consent flow for an
+   * expired, failing or disconnected connection, or the resume of a paused one. Resolve true once the app knows the flow
+   * completed (the widget then reads the state and, when connected, tells the agent to continue); return nothing when
+   * the flow leaves the page (the widget reads the state again when the page gets the focus back). Default: none — the
+   * widget then shows the state without the button.
+   */
+  reconnectConnection?: (target: AgentsConnectionReconnectTarget) => Promise<boolean> | boolean | void;
+  /**
+   * Opens the app's settings of one agent connection (the `ConnectionStatus` widget's "Settings"), without a
+   * permission preselected. Default: none — the widget then shows no settings button.
+   */
+  openConnectionSettings?: (connectionId: number) => void;
   /** Reports a widget that crashed while rendering. Default: nothing (the crash is logged to the console). */
   reportWidgetCrash?: (widgetName: string, error: Error, errorInfo: ErrorInfo) => void;
   /**
@@ -344,8 +371,18 @@ const substitutePlaceholders = (key: string, replacements?: Record<string, strin
       )
     : key;
 
-/** The package default: the English key with its placeholders substituted. */
-export const DEFAULT_AGENTS_TEXTS: AgentsTexts = { translate: substitutePlaceholders };
+/**
+ * The English text of a key in the context `other` (a count other than one): the plural the package ships
+ * (`english-plural-texts.json`, listed as `defaultTextOther` in `i18n-keys.json`), else the key. A host's translate may
+ * fall back to it for a key its own texts lack.
+ */
+export const readEnglishDefaultText = (key: string, context?: string): string =>
+  context === "other" ? (ENGLISH_PLURAL_TEXTS[key] ?? key) : key;
+
+/** The package default: the English text (the plural for the context `other`) with its placeholders substituted. */
+export const DEFAULT_AGENTS_TEXTS: AgentsTexts = {
+  translate: (key, replacements, context) => substitutePlaceholders(readEnglishDefaultText(key, context), replacements),
+};
 
 /** Translates an interface text through the app-wide environment, for a string a component hands on (a label). */
 export const translateText = (key: string, replacements?: Record<string, string | number>, context?: string): string =>
@@ -384,6 +421,29 @@ export const canOpenConnectionPermissions = (): boolean => appEnvironment.openCo
 export const openConnectionPermissions = (target: AgentsConnectionPermissionTarget): boolean => {
   if (!appEnvironment.openConnectionPermissions) return false;
   appEnvironment.openConnectionPermissions(target);
+  return true;
+};
+
+/** Whether the app can connect an agent connection again (`AgentsEnvironment.reconnectConnection`). */
+export const canReconnectConnection = (): boolean => appEnvironment.reconnectConnection !== undefined;
+
+/**
+ * Starts the app's reconnect of a connection. Resolves true when the app reports the flow completed, false when it
+ * reports it did not (or the app cannot reconnect), null when the flow left the page and the outcome is unknown.
+ */
+export const reconnectConnection = async (target: AgentsConnectionReconnectTarget): Promise<boolean | null> => {
+  if (!appEnvironment.reconnectConnection) return false;
+  const reconnectResult = await appEnvironment.reconnectConnection(target);
+  return typeof reconnectResult === "boolean" ? reconnectResult : null;
+};
+
+/** Whether the app can open the settings of a connection (`AgentsEnvironment.openConnectionSettings`). */
+export const canOpenConnectionSettings = (): boolean => appEnvironment.openConnectionSettings !== undefined;
+
+/** Opens the settings of a connection in the app; false when the app cannot. */
+export const openConnectionSettings = (connectionId: number): boolean => {
+  if (!appEnvironment.openConnectionSettings) return false;
+  appEnvironment.openConnectionSettings(connectionId);
   return true;
 };
 

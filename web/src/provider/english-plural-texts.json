@@ -1,0 +1,21 @@
+{
+  "%count% attendee": "%count% attendees",
+  "%count% calendar": "%count% calendars",
+  "%count% character": "%count% characters",
+  "%count% contact": "%count% contacts",
+  "%count% mail": "%count% mails",
+  "%count% mail shown, the mailbox has more": "%count% mails shown, the mailbox has more",
+  "%count% older mail is not shown here": "%count% older mails are not shown here",
+  "%count% place": "%count% places",
+  "%count% view": "%count% views",
+  "Confirm %count% selection": "Confirm %count% selections",
+  "Copy %count% file": "Copy %count% files",
+  "Free times of %minutes% minute": "Free times of %minutes% minutes",
+  "Open the gallery at %alt%, %count% more picture": "Open the gallery at %alt%, %count% more pictures",
+  "Source": "Sources",
+  "The calendar %names% is not released for this space and is missing here.": "The calendars %names% are not released for this space and are missing here.",
+  "The calendar %names% shows only busy times and is missing here.": "The calendars %names% show only busy times and are missing here.",
+  "and %count% more item": "and %count% more items",
+  "and %count% more person": "and %count% more people",
+  "and %count% more row": "and %count% more rows"
+}

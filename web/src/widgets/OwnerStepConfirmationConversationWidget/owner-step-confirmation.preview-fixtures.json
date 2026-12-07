@@ -11,6 +11,494 @@
       "locale": "de",
       "expectedState": "error",
       "width": 390
+    },
+    {
+      "name": "drive-rename",
+      "description": "A rename held for the owner's click (renameFile): the old name struck, the new name, the item's facts and the folder it stays in.",
+      "payload": {
+        "stepConfirmationId": 51,
+        "contentHash": "preview-drive-51"
+      },
+      "stepConfirmation": {
+        "id": 51,
+        "toolName": "renameFile",
+        "contentHash": "preview-drive-51",
+        "targetLine": "rename \"angebot_final_v3.docx\" in the folder \"Kunden/Berg\" of the drive \"Team-Ablage\" to \"Angebot Hochzeitstorte Berg.docx\"",
+        "consequenceLine": "only the name changes; the item keeps its folder and its content",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null,
+        "preview": {
+          "kind": "DRIVE_ITEM_CHANGE",
+          "data": {
+            "change": "RENAME",
+            "connectionName": "Anna (Google)",
+            "provider": "GOOGLE",
+            "driveName": "Team-Ablage",
+            "folderPath": "Kunden/Berg",
+            "item": {
+              "name": "angebot_final_v3.docx",
+              "kind": "FILE",
+              "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "sizeBytes": 48211,
+              "modifiedAt": "2026-11-30T09:12:00+01:00",
+              "modifiedByName": "Anna Berg",
+              "webViewLink": "https://drive.google.com/file/d/1AbC/view"
+            },
+            "newName": "Angebot Hochzeitstorte Berg.docx"
+          }
+        }
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "drive-rename-executed",
+      "description": "The same rename after the owner ran it: the state chip Done, the result, and the item's page at the provider.",
+      "payload": {
+        "stepConfirmationId": 52,
+        "contentHash": "preview-drive-52"
+      },
+      "stepConfirmation": {
+        "id": 52,
+        "toolName": "renameFile",
+        "contentHash": "preview-drive-52",
+        "targetLine": "rename \"angebot_final_v3.docx\" in the folder \"Kunden/Berg\" of the drive \"Team-Ablage\" to \"Angebot Hochzeitstorte Berg.docx\"",
+        "consequenceLine": "only the name changes; the item keeps its folder and its content",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "EXECUTED",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": "Renamed.",
+        "preview": {
+          "kind": "DRIVE_ITEM_CHANGE",
+          "data": {
+            "change": "RENAME",
+            "connectionName": "Anna (Google)",
+            "provider": "GOOGLE",
+            "driveName": "Team-Ablage",
+            "folderPath": "Kunden/Berg",
+            "item": {
+              "name": "angebot_final_v3.docx",
+              "kind": "FILE",
+              "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "sizeBytes": 48211,
+              "modifiedAt": "2026-11-30T09:12:00+01:00",
+              "modifiedByName": "Anna Berg",
+              "webViewLink": "https://drive.google.com/file/d/1AbC/view"
+            },
+            "newName": "Angebot Hochzeitstorte Berg.docx"
+          }
+        }
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "drive-move",
+      "description": "A move (moveItem): the item and the folder it moves into (the current folder is not read for the preview).",
+      "payload": {
+        "stepConfirmationId": 53,
+        "contentHash": "preview-drive-53"
+      },
+      "stepConfirmation": {
+        "id": 53,
+        "toolName": "moveItem",
+        "contentHash": "preview-drive-53",
+        "targetLine": "move \"rechnung-mehlhandel-2026-11.pdf\" into the folder \"Buchhaltung/Rechnungen 2026/November\" of the drive \"Meine Ablage\"",
+        "consequenceLine": "it is no longer in its current folder but in that one",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null,
+        "preview": {
+          "kind": "DRIVE_ITEM_CHANGE",
+          "data": {
+            "change": "MOVE",
+            "connectionName": "Anna (Google)",
+            "provider": "GOOGLE",
+            "driveName": "Meine Ablage",
+            "toFolderPath": "Buchhaltung/Rechnungen 2026/November",
+            "item": {
+              "name": "rechnung-mehlhandel-2026-11.pdf",
+              "kind": "FILE",
+              "mimeType": "application/pdf",
+              "sizeBytes": 86016,
+              "modifiedAt": "2026-11-28T16:40:00+01:00"
+            }
+          }
+        }
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "drive-trash",
+      "description": "A move to the trash (trashDriveItem) on a phone: the item, the folder it leaves, the change marked as destructive.",
+      "payload": {
+        "stepConfirmationId": 54,
+        "contentHash": "preview-drive-54"
+      },
+      "stepConfirmation": {
+        "id": 54,
+        "toolName": "trashDriveItem",
+        "contentHash": "preview-drive-54",
+        "targetLine": "move \"preisliste-2025.pdf\" from the folder \"Preise\" of the drive \"Team-Ablage\" to the trash",
+        "consequenceLine": "it is gone from that folder; it lies in the trash of the drive, where it can still be restored",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null,
+        "preview": {
+          "kind": "DRIVE_ITEM_CHANGE",
+          "data": {
+            "change": "TRASH",
+            "connectionName": "Anna (Google)",
+            "provider": "GOOGLE",
+            "driveName": "Team-Ablage",
+            "folderPath": "Preise",
+            "item": {
+              "name": "preisliste-2025.pdf",
+              "kind": "FILE",
+              "mimeType": "application/pdf",
+              "sizeBytes": 132000,
+              "modifiedAt": "2025-01-14T10:02:00+01:00",
+              "modifiedByName": "Anna Berg"
+            }
+          }
+        }
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390
+    },
+    {
+      "name": "drive-create-folder",
+      "description": "A new folder (a host's folder step, STEP_CREATE_FOLDER): the folder's name and where it lands.",
+      "payload": {
+        "stepConfirmationId": 55,
+        "contentHash": "preview-drive-55"
+      },
+      "stepConfirmation": {
+        "id": 55,
+        "toolName": null,
+        "contentHash": "preview-drive-55",
+        "targetLine": "Create the folder \"Silvester 2026\"\nWhere: account anna@example.com · connection Anna (Google) · drive Team-Ablage · target Bestellungen/Silvester 2026",
+        "consequenceLine": "",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null,
+        "preview": {
+          "kind": "DRIVE_ITEM_CHANGE",
+          "data": {
+            "change": "CREATE_FOLDER",
+            "connectionName": "Anna (Google)",
+            "provider": "GOOGLE",
+            "driveName": "Team-Ablage",
+            "folderPath": "Bestellungen",
+            "item": {
+              "name": "Silvester 2026",
+              "kind": "FOLDER",
+              "mimeType": "application/vnd.google-apps.folder"
+            }
+          }
+        }
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "drive-create-file",
+      "description": "A new text file (createFile): the file, where it lands and the start of its text as plain text.",
+      "payload": {
+        "stepConfirmationId": 56,
+        "contentHash": "preview-drive-56"
+      },
+      "stepConfirmation": {
+        "id": 56,
+        "toolName": "createFile",
+        "contentHash": "preview-drive-56",
+        "targetLine": "create the text file \"notiz-berg.txt\" with the text \"Rückruf Familie Berg: Torte für 40 Personen, Lieferung 14 Uhr.\" in the folder \"Kunden/Berg\" of the drive \"Team-Ablage\"",
+        "consequenceLine": "the new file stays in that drive until someone deletes it",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null,
+        "preview": {
+          "kind": "DRIVE_ITEM_CHANGE",
+          "data": {
+            "change": "CREATE_FILE",
+            "connectionName": "Anna (Google)",
+            "provider": "GOOGLE",
+            "driveName": "Team-Ablage",
+            "folderPath": "Kunden/Berg",
+            "item": {
+              "name": "notiz-berg.txt",
+              "kind": "FILE",
+              "mimeType": "text/plain",
+              "sizeBytes": 63
+            },
+            "textExcerpt": "Rückruf Familie Berg: Torte für 40 Personen, Lieferung 14 Uhr."
+          }
+        }
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390
+    },
+    {
+      "name": "drive-sheet-update",
+      "description": "Cells of a spreadsheet overwritten (updateSheetRange): the range, the first rows as values and how many more.",
+      "payload": {
+        "stepConfirmationId": 57,
+        "contentHash": "preview-drive-57"
+      },
+      "stepConfirmation": {
+        "id": 57,
+        "toolName": "updateSheetRange",
+        "contentHash": "preview-drive-57",
+        "targetLine": "Overwrite Tabelle1!A1:C24 (Anna (Google))",
+        "consequenceLine": "",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null,
+        "preview": {
+          "kind": "DRIVE_ITEM_CHANGE",
+          "data": {
+            "change": "UPDATE_SHEET",
+            "connectionName": "Anna (Google)",
+            "provider": "GOOGLE",
+            "driveName": "Team-Ablage",
+            "folderPath": "Bestellungen",
+            "item": {
+              "name": "Bestellungen Dezember",
+              "kind": "GOOGLE_SHEET",
+              "mimeType": "application/vnd.google-apps.spreadsheet",
+              "modifiedAt": "2026-12-06T18:22:00+01:00",
+              "modifiedByName": "Jonas Weber"
+            },
+            "range": "Tabelle1!A1:C24",
+            "rows": [
+              [
+                "Kunde",
+                "Torte",
+                "Menge"
+              ],
+              [
+                "Berg",
+                "Hochzeitstorte",
+                1
+              ],
+              [
+                "Schmidt",
+                "Obstkuchen",
+                3
+              ],
+              [
+                "Café Lind",
+                "Käsekuchen",
+                12
+              ]
+            ],
+            "rowCount": 24
+          }
+        }
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "drive-comment",
+      "description": "A comment on a file (commentOnGoogleFile): the start of the comment as plain text.",
+      "payload": {
+        "stepConfirmationId": 58,
+        "contentHash": "preview-drive-58"
+      },
+      "stepConfirmation": {
+        "id": 58,
+        "toolName": "commentOnGoogleFile",
+        "contentHash": "preview-drive-58",
+        "targetLine": "Comment on 1AbC (Anna (Google))",
+        "consequenceLine": "",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null,
+        "preview": {
+          "kind": "DRIVE_ITEM_CHANGE",
+          "data": {
+            "change": "COMMENT",
+            "connectionName": "Anna (Google)",
+            "provider": "GOOGLE",
+            "driveName": "Team-Ablage",
+            "folderPath": "Kunden/Berg",
+            "item": {
+              "name": "angebot_final_v3.docx",
+              "kind": "FILE",
+              "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "sizeBytes": 48211,
+              "modifiedAt": "2026-11-30T09:12:00+01:00",
+              "modifiedByName": "Anna Berg",
+              "webViewLink": "https://drive.google.com/file/d/1AbC/view"
+            },
+            "commentExcerpt": "Bitte den Preis für die Lieferung noch ergänzen."
+          }
+        }
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "drive-copy-batch",
+      "description": "A copy of several files into one folder (copyFiles into a connected drive): the first names, how many more, the target folder.",
+      "payload": {
+        "stepConfirmationId": 59,
+        "contentHash": "preview-drive-59"
+      },
+      "stepConfirmation": {
+        "id": 59,
+        "toolName": "copyFiles",
+        "contentHash": "preview-drive-59",
+        "targetLine": "Copy 4 files into Buchhaltung/Rechnungen 2026/November (Anna (Google))",
+        "consequenceLine": "",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null,
+        "preview": {
+          "kind": "DRIVE_ITEM_CHANGE",
+          "data": {
+            "change": "COPY_BATCH",
+            "connectionName": "Anna (Google)",
+            "provider": "GOOGLE",
+            "driveName": "Meine Ablage",
+            "folderPath": "Buchhaltung/Rechnungen 2026/November",
+            "itemCount": 4,
+            "itemNames": [
+              "rechnung-mehlhandel-2026-11.pdf",
+              "rechnung-muehle-fuldatal-2026-11.pdf",
+              "rechnung-biohof-2026-11.pdf"
+            ]
+          }
+        }
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "drive-rename-changed-meanwhile",
+      "description": "The stored rename changed since: the notice, to be confirmed anew.",
+      "payload": {
+        "stepConfirmationId": 51,
+        "contentHash": "preview-drive-51"
+      },
+      "stepConfirmation": {
+        "id": 51,
+        "toolName": "renameFile",
+        "contentHash": "changed-since-shown",
+        "targetLine": "rename \"angebot_final_v3.docx\" in the folder \"Kunden/Berg\" of the drive \"Team-Ablage\" to \"Angebot Hochzeitstorte Berg.docx\"",
+        "consequenceLine": "only the name changes; the item keeps its folder and its content",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null,
+        "preview": {
+          "kind": "DRIVE_ITEM_CHANGE",
+          "data": {
+            "change": "RENAME",
+            "connectionName": "Anna (Google)",
+            "provider": "GOOGLE",
+            "driveName": "Team-Ablage",
+            "folderPath": "Kunden/Berg",
+            "item": {
+              "name": "angebot_final_v3.docx",
+              "kind": "FILE",
+              "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "sizeBytes": 48211,
+              "modifiedAt": "2026-11-30T09:12:00+01:00",
+              "modifiedByName": "Anna Berg",
+              "webViewLink": "https://drive.google.com/file/d/1AbC/view"
+            },
+            "newName": "Angebot Hochzeitstorte Berg.docx"
+          }
+        }
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "drive-rename-expired",
+      "description": "Nobody clicked in time: the rename expired, dimmed, no buttons.",
+      "payload": {
+        "stepConfirmationId": 51,
+        "contentHash": "preview-drive-51"
+      },
+      "stepConfirmation": {
+        "id": 51,
+        "toolName": "renameFile",
+        "contentHash": "preview-drive-51",
+        "targetLine": "rename \"angebot_final_v3.docx\" in the folder \"Kunden/Berg\" of the drive \"Team-Ablage\" to \"Angebot Hochzeitstorte Berg.docx\"",
+        "consequenceLine": "only the name changes; the item keeps its folder and its content",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "EXPIRED",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null,
+        "preview": {
+          "kind": "DRIVE_ITEM_CHANGE",
+          "data": {
+            "change": "RENAME",
+            "connectionName": "Anna (Google)",
+            "provider": "GOOGLE",
+            "driveName": "Team-Ablage",
+            "folderPath": "Kunden/Berg",
+            "item": {
+              "name": "angebot_final_v3.docx",
+              "kind": "FILE",
+              "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "sizeBytes": 48211,
+              "modifiedAt": "2026-11-30T09:12:00+01:00",
+              "modifiedByName": "Anna Berg",
+              "webViewLink": "https://drive.google.com/file/d/1AbC/view"
+            },
+            "newName": "Angebot Hochzeitstorte Berg.docx"
+          }
+        }
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
     }
   ]
 }

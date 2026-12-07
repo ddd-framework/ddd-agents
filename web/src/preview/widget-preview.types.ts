@@ -1,3 +1,4 @@
+import type { ConversationConnectionStatus, ConversationStepConfirmation } from "../contract/conversation";
 import type { WidgetRenderReportEntry } from "../renderer/render-report/widget-render-report";
 
 /**
@@ -73,6 +74,17 @@ export interface WidgetPreviewFixture {
   /** The chat width the screenshot is taken at; the script adds a narrow one. */
   width?: number;
   interactions?: WidgetPreviewInteraction[];
+  /**
+   * The stored step a step widget is bound to (`OwnerStepConfirmation`, a proposal widget with `stepConfirmationId`):
+   * the preview serves it through an in-memory conversation client, so the fixture shows its state and Run / Discard.
+   * Its `id` and `contentHash` match the block's.
+   */
+  stepConfirmation?: ConversationStepConfirmation;
+  /**
+   * The connections of the conversation as the client's live read answers them (`ConnectionStatus` reads them by the
+   * block's `connectionIds`): served through the same in-memory conversation client.
+   */
+  connections?: ConversationConnectionStatus[];
   /** Render the kit's node types that have no component yet with the preview's stub components. */
   stubComposedViewComponents?: boolean;
   /**

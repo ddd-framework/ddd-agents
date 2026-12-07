@@ -1,0 +1,208 @@
+import type { ReactNode } from "react";
+import { useAgentsTexts } from "../../../provider/AgentsProvider";
+import type { AgentsIconName } from "../../../provider/components";
+import { Button, Text } from "../../../provider/components";
+import { escapePlainTextForText } from "../../../provider/environment";
+import { ModelText } from "../../../kit/ModelText/ModelText";
+import { useConversationWidgetContext } from "../../../renderer/ConversationWidgetCallbacksContext";
+import { useIsEmailWidgetRender } from "../../../renderer/ConversationWidgetRenderContext";
+import { WidgetStatusChip, WidgetSurface, WidgetSurfaceSkeleton } from "../modern";
+import { SnapshotAsOf } from "../connections/SnapshotAsOf";
+import { STEP_STATUS_CHIP_TONES, translateStepStatusLabel } from "./step-confirmation-state";
+import type { StepProposalBinding } from "./step-proposal-payload";
+import { StepRunButton } from "./StepRunButton/StepRunButton";
+import { type StepConfirmationPort, useStepConfirmation, useStepConfirmationPort } from "./use-step-confirmation";
+import styles from "./StepProposalShell.module.scss";
+
+/** The states of a step that will not run (any more): the proposal stays readable, dimmed. */
+const DIMMED_STATUSES: ReadonlySet<string> = new Set(["DISCARDED", "EXPIRED", "SUPERSEDED", "FAILED"]);
+
+export interface StepProposalShellProps {
+  /** The block's binding (`parseStepProposalBinding`). */
+  binding: StepProposalBinding;
+  /**
+   * The proposal's first lines (its kind, the connection, the title): drawn beside the state chip. Without a header the
+   * chip sits on its own line above the body.
+   */
+  header?: ReactNode;
+  /** The proposal itself, exactly as it will run (the event, the contact change): the widget's own body, full width. */
+  children: ReactNode;
+  /** The run button's label, a text key per kind of change ("Create the event", "Cancel the event"). */
+  runLabel: string;
+  /** The run button's icon. */
+  runIcon?: AgentsIconName;
+  /** The step removes or cancels something: the run button is drawn in the danger tone with the warning icon. */
+  isDestructive?: boolean;
+  /** Whether the owner may act here (the renderer's `interactive`). */
+  interactive: boolean;
+  /** The widget's root QA test id (`<kebab wire name>-widget`); the shell's parts are `<testId>-<part>`. */
+  testId: string;
+}
+
+/**
+ * The frame of every proposal widget (D1): the widget's own preview inside, and around it the life of the stored step
+ * it is bound to — its state chip, "changed meanwhile" (confirm anew), the outcome, and Run / Discard through the
+ * step-confirmation port (no chat message: the server signals the conversation). A proposal bound to an approval
+ * request (an unattended run) shows that it waits for a person's approval, without buttons. The "as of" line follows
+ * the block's `readAt`. The widget's `header` shares the first line with the state chip; the body below takes the full
+ * width.
+ */
+export const StepProposalShell = (props: StepProposalShellProps) => {
+  const { binding, header, children, interactive, testId } = props;
+  const { conversationId } = useConversationWidgetContext();
+  const port = useStepConfirmationPort();
+  if (binding.stepConfirmationId === null || binding.contentHash === null) {
+    return (
+      <WidgetSurface testId={testId}>
+        <div className={styles.root}>
+          {header}
+          {children}
+          <div className={styles.footer}>
+            <Text role="help" color="var(--agents-fg-light)" testId={`${testId}-awaiting-approval`}>
+              This step waits for a person's approval.
+            </Text>
+            <SnapshotAsOf readAt={binding.readAt} testId={`${testId}-as-of`} />
+          </div>
+        </div>
+      </WidgetSurface>
+    );
+  }
+  if (port === null || conversationId === undefined) {
+    return (
+      <WidgetSurface testId={testId}>
+        <div className={styles.root}>
+          {header}
+          {children}
+          <Text role="help" color="var(--agents-fg-light)" testId={`${testId}-unavailable`}>
+            This step cannot be confirmed here.
+          </Text>
+        </div>
+      </WidgetSurface>
+    );
+  }
+  return (
+    <BoundStepProposal
+      {...props}
+      port={port}
+      conversationId={conversationId}
+      stepConfirmationId={binding.stepConfirmationId}
+      contentHash={binding.contentHash}
+      interactive={interactive}
+    />
+  );
+};
+
+interface BoundStepProposalProps extends StepProposalShellProps {
+  port: StepConfirmationPort;
+  conversationId: number;
+  stepConfirmationId: number;
+  contentHash: string;
+}
+
+const BoundStepProposal = (props: BoundStepProposalProps) => {
+  const { binding, header, children, runLabel, runIcon = "check", isDestructive = false, interactive, testId, port, conversationId, stepConfirmationId, contentHash } = props;
+  const texts = useAgentsTexts();
+  const isEmailRender = useIsEmailWidgetRender();
+  const { stepConfirmation, isLoading, shownStatus, problem, isChanged, isOpen, canAct, busyAction, reload, act } = useStepConfirmation(
+    port,
+    conversationId,
+    stepConfirmationId,
+    contentHash,
+  );
+  if (isLoading && stepConfirmation === null) {
+    return <WidgetSurfaceSkeleton rowCount={2} testId={`${testId}-loading`} />;
+  }
+  const showsActions = isOpen && interactive && canAct && !isEmailRender;
+  const showsResult =
+    stepConfirmation !== null &&
+    (shownStatus === "EXECUTED" || shownStatus === "FAILED") &&
+    stepConfirmation.resultExcerpt !== null &&
+    stepConfirmation.resultExcerpt.trim() !== "";
+  return (
+    <WidgetSurface testId={testId}>
+      <div
+        className={styles.root}
+        data-status={shownStatus ?? "UNKNOWN"}
+        data-dimmed={shownStatus !== null && DIMMED_STATUSES.has(shownStatus)}
+        aria-busy={busyAction !== null}
+      >
+        <div className={styles.header}>
+          <div className={styles.headerContent}>{header}</div>
+          {shownStatus !== null ? (
+            <span className={styles.statusChip} data-testid={`${testId}-status`}>
+              <WidgetStatusChip tone={STEP_STATUS_CHIP_TONES[shownStatus]} translate={false}>
+                {escapePlainTextForText(translateStepStatusLabel(shownStatus, texts))}
+              </WidgetStatusChip>
+            </span>
+          ) : null}
+        </div>
+        <div className={styles.body}>{children}</div>
+        {isChanged && isOpen ? (
+          <div className={styles.notice} role="status" data-testid={`${testId}-changed`}>
+            <Text role="help">This step changed meanwhile. Check it again before you run it.</Text>
+          </div>
+        ) : null}
+        {shownStatus === "SUPERSEDED" ? (
+          <Text role="help" color="var(--agents-fg-light)">
+            A newer request replaced this step.
+          </Text>
+        ) : null}
+        {showsResult && stepConfirmation?.resultExcerpt ? (
+          <div className={styles.result} data-testid={`${testId}-result`}>
+            <ModelText role="caption" color="var(--agents-fg-light)" allowNewLines>
+              {stepConfirmation.resultExcerpt}
+            </ModelText>
+          </div>
+        ) : null}
+        {problem !== null ? (
+          <div className={styles.problem} role="alert" data-testid={`${testId}-problem`}>
+            <Text role="help" color="var(--agents-fg-light)">
+              {problem === "runFailed"
+                ? "The step could not be run."
+                : problem === "discardFailed"
+                  ? "The step could not be discarded."
+                  : "The step could not be loaded."}
+            </Text>
+            {stepConfirmation === null ? (
+              <Button size="small" variant="default" icon="refresh" onClick={reload} testId={`${testId}-retry`}>
+                Try again
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {isOpen && interactive && !canAct && !isEmailRender ? (
+          <Text role="help" color="var(--agents-fg-light)">
+            This step cannot be confirmed here.
+          </Text>
+        ) : null}
+        <div className={styles.footer}>
+          <SnapshotAsOf readAt={binding.readAt} testId={`${testId}-as-of`} />
+          {showsActions ? (
+            <div className={styles.actions}>
+              <Button
+                size="small"
+                variant="default"
+                icon="close"
+                onClick={() => void act("discard")}
+                disabled={busyAction !== null}
+                isLoading={busyAction === "discard"}
+                testId={`${testId}-discard`}
+              >
+                Discard
+              </Button>
+              <StepRunButton
+                label={runLabel}
+                icon={runIcon}
+                isDestructive={isDestructive}
+                isRunning={busyAction === "run"}
+                disabled={busyAction !== null}
+                onRun={() => void act("run")}
+                testId={`${testId}-run`}
+              />
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </WidgetSurface>
+  );
+};

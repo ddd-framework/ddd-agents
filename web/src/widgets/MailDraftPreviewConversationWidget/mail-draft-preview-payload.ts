@@ -1,19 +1,38 @@
 import { parseWidgetJsonObject } from "../../renderer/widget-fence-json";
 import { WIDGET_FENCE_LANG } from "../../renderer/widget-fence-syntax";
+import { parseStepProposalBinding, type StepProposalBinding } from "../_shared/step-proposal/step-proposal-payload";
 
 /** The wire name the backend writes (`MailDraftPreviewConversationWidget::WIDGET_TYPE`). */
 export const MAIL_DRAFT_PREVIEW_WIDGET_TYPE = "MailDraftPreview";
 
 /** `DRAFT`: the send step waits for the owner's yes. `SENT`: the mail went out. */
-export type MailDraftPreviewStatus = "DRAFT" | "SENT";
+/** DRAFT waits for the owner's yes, SENT went out, SAVED is a draft in the mailbox (nothing was sent). */
+export type MailDraftPreviewStatus = "DRAFT" | "SENT" | "SAVED";
 
 /** The fields of a `MailDraftPreview` block. */
 export interface MailDraftPreviewPayload {
   status: MailDraftPreviewStatus;
   /** The connection the mail goes through; null when the block carries none. */
   connectionId: number | null;
-  /** The connection's sending address or name; empty when the block carries none. */
+  /** The connection's sending address or name; empty when the block carries none (kept for blocks without the chip). */
   from: string;
+  /** The connection's name as the owner knows it: the chip in the head; null in a block written before the chip. */
+  connectionName: string | null;
+  /** The connection's sending address, shown in the chip. */
+  connectionAddress: string | null;
+  /** The connection's provider (GOOGLE, IMAP, …): the chip's mark. */
+  provider: string | null;
+  /** The subject of the thread a reply answers; null for a new mail. */
+  inReplyToSubject: string | null;
+  /** When the mail went out (ISO 8601 with offset); SENT only, null when the block carries none. */
+  sentAt: string | null;
+  /** The saved draft on the provider's own page (https only); SAVED only, null without one. */
+  draftWebLink: string | null;
+  /**
+   * The stored step the preview is bound to (the step-confirmation port: Run and Discard) or the approval request it
+   * waits on; null for a block without a binding (the one-button form).
+   */
+  binding: StepProposalBinding | null;
   /** At least one recipient. */
   to: string[];
   cc: string[];
@@ -26,6 +45,19 @@ export interface MailDraftPreviewPayload {
 }
 
 const readText = (value: unknown): string => (typeof value === "string" ? value : "");
+
+const readOptionalText = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
+
+/** An https address of the block, or null (another scheme or a broken address is no link). */
+const readHttpsLink = (value: unknown): string | null => {
+  const link = readOptionalText(value);
+  if (link === null) return null;
+  try {
+    return new URL(link).protocol === "https:" ? link : null;
+  } catch {
+    return null;
+  }
+};
 
 /** The non-empty addresses of a field; anything that is not a list of strings counts as none. */
 const readAddresses = (value: unknown): string[] =>
@@ -46,15 +78,22 @@ const readMailDraftPreviewFields = (fields: Record<string, unknown>): MailDraftP
   const to = readAddresses(fields.to);
   if (to.length === 0) return null;
   return {
-    status: fields.status === "SENT" ? "SENT" : "DRAFT",
+    status: fields.status === "SENT" || fields.status === "SAVED" ? fields.status : "DRAFT",
     connectionId: readConnectionId(fields.connectionId),
     from: readText(fields.from).trim(),
+    connectionName: readOptionalText(fields.connectionName),
+    connectionAddress: readOptionalText(fields.connectionAddress),
+    provider: readOptionalText(fields.provider),
+    inReplyToSubject: readOptionalText(fields.inReplyToSubject),
+    sentAt: readOptionalText(fields.sentAt),
+    draftWebLink: readHttpsLink(fields.draftWebLink),
     to,
     cc: readAddresses(fields.cc),
     bcc: readAddresses(fields.bcc),
     subject: readText(fields.subject),
     bodyText: readText(fields.bodyText),
     contentHash: readText(fields.contentHash),
+    binding: parseStepProposalBinding(fields),
   };
 };
 

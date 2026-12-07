@@ -1,0 +1,44 @@
+@import "../../styles/spacings";
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1_5;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: $x1;
+  min-width: 0;
+}
+
+.headText {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  gap: $x0_25;
+  min-width: 0;
+}
+
+// The pills wrap as they fit: one under the other on a phone, two or more in a wide pane.
+.slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $x1;
+  margin: 0;
+  padding: 0;
+}
+
+.picked,
+.problem {
+  display: flex;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+}

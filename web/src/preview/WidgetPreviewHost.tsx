@@ -13,6 +13,7 @@ import {
 } from "../renderer/ConversationWidgetContext";
 import { ConversationWidgetRenderContext } from "../renderer/ConversationWidgetRenderContext";
 import { ConversationWidgetErrorBoundary } from "../renderer/ConversationWidgetErrorBoundary";
+import { AgentsConversationClientProvider } from "../client/AgentsConversationClientContext";
 import {
   WidgetRenderReporter,
   WidgetRenderReportContext,
@@ -27,6 +28,7 @@ import { ComposedViewComponentsContext } from "../kit/composed-view-components";
 import { buildPreviewComposedViewComponents } from "./preview-stub-components";
 import { installWidgetPreviewAppHooks } from "./widget-preview-app-hooks";
 import { buildWidgetPreviewFence } from "./widget-preview-fixtures";
+import { buildPreviewConversationClient, PREVIEW_CONVERSATION_ID } from "./widget-preview-step-confirmation";
 import type { WidgetPreviewReadiness } from "./widget-preview-readiness";
 import type { WidgetPreviewBootstrap, WidgetPreviewFixture } from "./widget-preview.types";
 import styles from "./WidgetPreview.module.scss";
@@ -38,7 +40,10 @@ import styles from "./WidgetPreview.module.scss";
  * prefilled or signalled), so the interactions of the ChatGPT reference can be driven and checked. The app mounts it in
  * its store (the capture's store state); every request is served from the fixture (`widget-preview-requests.ts`). The fixture's
  * `hydration` is the capture's frozen hydration only in `email` mode; `interactive` and `replay` serve it through the
- * preview's hydrators (`widget-preview-hydration.ts`), so the widget runs as in the chat (a canvas auto-opens).
+ * preview's hydrators (`widget-preview-hydration.ts`), so the widget runs as in the chat (a canvas auto-opens). A
+ * fixture's `stepConfirmation` and `connections` are served through an in-memory conversation client
+ * (`widget-preview-step-confirmation.ts`), so a step widget shows its state and Run / Discard and `ConnectionStatus` its
+ * connections.
  */
 
 /** The key of the agent space a fixture without its own renders for. */
@@ -74,6 +79,15 @@ export const WidgetPreview = (props: WidgetPreviewProps) => {
   // The capture context switches every widget to its static e-mail branch (no canvas, no auto-open): e-mail mode only.
   const frozenHydration =
     isEmail && fixture.hydration && Object.keys(fixture.hydration).length > 0 ? fixture.hydration : null;
+  // A step widget's stored step and the conversation's connections, served through an in-memory conversation client
+  // (Run / Discard change the step in memory).
+  const stepConfirmationClient = useMemo(
+    () =>
+      fixture.stepConfirmation || fixture.connections
+        ? buildPreviewConversationClient(fixture.stepConfirmation, fixture.connections)
+        : null,
+    [fixture.stepConfirmation, fixture.connections],
+  );
 
   useEffect(() => {
     if (!entry) readiness.fail("UNKNOWN_WIDGET");
@@ -115,6 +129,7 @@ export const WidgetPreview = (props: WidgetPreviewProps) => {
       openCanvas: isEmail ? () => {} : openCanvas,
       closeCanvas: () => setCanvas(null),
       chatAgentSpaceKey: agentSpaceKey,
+      conversationId: stepConfirmationClient === null ? undefined : PREVIEW_CONVERSATION_ID,
       messages: [],
       sendMessageToChat: (text: string) => appendComposerLog("message", text),
       prefillComposer: (text: string) => appendComposerLog("prefill", text),
@@ -123,13 +138,13 @@ export const WidgetPreview = (props: WidgetPreviewProps) => {
         return Promise.resolve(true);
       },
     }),
-    [canvas, isEmail, openCanvas, agentSpaceKey, appendComposerLog],
+    [canvas, isEmail, openCanvas, agentSpaceKey, stepConfirmationClient, appendComposerLog],
   );
 
   if (!entry) return null;
   const WidgetComponent = entry.component;
   const CanvasBody = canvas ? canvasBodies[canvas.canvasId] : null;
-  const widget = (
+  const renderedWidget = (
     <ConversationWidgetErrorBoundary widgetName={entry.name} onCrash={readiness.recordWidgetCrash}>
       <WidgetRenderReportContext.Provider value={renderReporter}>
         <WidgetComponent
@@ -144,6 +159,12 @@ export const WidgetPreview = (props: WidgetPreviewProps) => {
       </WidgetRenderReportContext.Provider>
     </ConversationWidgetErrorBoundary>
   );
+  const widget =
+    stepConfirmationClient === null ? (
+      renderedWidget
+    ) : (
+      <AgentsConversationClientProvider client={stepConfirmationClient}>{renderedWidget}</AgentsConversationClientProvider>
+    );
   return (
     <StandaloneConversationWidgetProvider callbacks={callbacks}>
       <ConversationWidgetRenderContext.Provider value={isEmail ? "email" : "conversation"}>

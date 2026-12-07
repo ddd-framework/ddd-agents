@@ -16,20 +16,34 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\MailDraftPreviewConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\MailMessagesConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\MailThreadConversationWidget;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
+use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
+use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
+use DDD\Domain\AI\Services\Connections\Adapters\Google\GoogleAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\MailAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\AgentConnectionOperation;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionMailComposeRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionMailSearchRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionMailThreadRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionResultMcpResponseDto;
+use Throwable;
 
 /**
  * Mail through a connection (skill `Agent.Connections.Mail`, package id `agent.connections.mail`): search, read a
  * thread, draft, send. Sending needs SEND_WITH_APPROVAL (a yes to the exact mail) or SEND_BY_RULE for internal recipients;
  * outside production only allow-listed recipients.
+ *
+ * What the owner sees: a search writes {@see MailMessagesConversationWidget} and a thread read
+ * {@see MailThreadConversationWidget} (snapshots, attended runs only, once per owner message and connection with the
+ * same query or thread); a send hands {@see MailDraftPreviewConversationWidget} to the gate as the step's proposal.
  */
 #[MCPRequiresAccountRights(AgentConnectionsAccountRights::USE_AGENT_CONNECTIONS)]
 class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
@@ -42,6 +56,14 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
     public static ?string $name = 'agent.connections.mail';
 
     public static ?string $description = 'Mail of a connected mailbox: search, read a thread, draft, send with approval.';
+
+    /** @var string The note of a search the owner sees as a list */
+    public const string MAIL_MESSAGES_SHOWN = 'The owner sees these mails right now as a list (MailMessages: sender, subject, snippet, date, unread and attachment marks). Do not list them again: answer in a few lines what matters for the owner\'s question.';
+
+    /** @var string The note of a thread the owner sees */
+    public const string MAIL_DRAFT_SAVED_SHOWN = 'Draft saved; nothing was sent. The owner sees the saved draft right now (MailDraftPreview, "Saved as draft"): say in one short line where it is; do not repeat the mail.';
+
+    public const string MAIL_THREAD_SHOWN = 'The owner sees this thread right now (MailThread: every mail with its text and attachments). Do not paste the mails: summarise in one or two lines what matters.';
 
     /**
      * Searches a connected mailbox, newest first: per mail its id, thread id, sender, recipients, subject, snippet and
@@ -66,6 +88,15 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
             AgentConnectionProviderCall::of($mailAdapter, 'searchMail', $requestDto->query, max(1, min(50, $requestDto->maximumResults)))->cachedAs('searchMail:' . $requestDto->query . ':' . $requestDto->maximumResults)
         );
         $responseDto->mailMessages = $this->keepMessagesWithinLabels($mailMessages, $this->findAllowedBoundaryValues($agentConnection, $callProvenance, static::BOUNDARY_LABEL));
+        $mailMessagesWidget = MailMessagesConversationWidget::forSearch(
+            $agentConnection,
+            $requestDto->query,
+            $responseDto->mailMessages,
+            $mailMessages->count() >= max(1, min(50, $requestDto->maximumResults))
+        )->withTitle($requestDto->title);
+        if ($this->showMailWidget($callProvenance, $mailMessagesWidget, ['connectionId' => (int)$agentConnection->id, 'query' => (string)$mailMessagesWidget->query])) {
+            $responseDto->note = static::MAIL_MESSAGES_SHOWN;
+        }
         return $responseDto;
     }
 
@@ -93,6 +124,12 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
         if ($mailMessages->count() > 0 && $responseDto->mailMessages->count() === 0) {
             throw new AgentConnectionRefusedException("This thread is outside the labels \"{$agentConnection->getLabel()}\" is released for.");
         }
+        if ($responseDto->mailMessages->count() > 0) {
+            $mailThreadWidget = MailThreadConversationWidget::forThread($agentConnection, $requestDto->threadId, $responseDto->mailMessages);
+            if ($this->showMailWidget($callProvenance, $mailThreadWidget, ['connectionId' => (int)$agentConnection->id, 'threadId' => $requestDto->threadId])) {
+                $responseDto->note = static::MAIL_THREAD_SHOWN;
+            }
+        }
         return $responseDto;
     }
 
@@ -112,13 +149,18 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
         $mailAdapter = $this->getCapabilityAdapter($agentConnection, MailAgentConnectionAdapter::class);
         $this->requireThreadWithinLabels($agentConnection, $callProvenance, $mailAdapter, $requestDto->threadId);
         $mailDraft = $this->buildDraft($requestDto);
+        $agentConnectionOperation = $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_DRAFT, 'draftMail', $callProvenance);
+        $agentConnectionOperation->stepArguments->mailDraft = $mailDraft;
         $responseDto = $this->newResponse($agentConnection);
         $responseDto->sendResult = $this->getOperationsService()->runRead(
-            $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_DRAFT, 'draftMail', $callProvenance),
+            $agentConnectionOperation,
             AgentConnectionProviderCall::of($mailAdapter, 'createMailDraft', $mailDraft),
             implode(', ', $mailDraft->getAllRecipients())
         );
         $responseDto->note = 'Draft saved; nothing was sent.';
+        if ($this->showSavedDraft($agentConnectionOperation, $mailAdapter, $responseDto->sendResult?->threadId ?? $mailDraft->threadId)) {
+            $responseDto->note = static::MAIL_DRAFT_SAVED_SHOWN;
+        }
         return $responseDto;
     }
 
@@ -143,6 +185,12 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
         $agentConnectionOperation->approvalSummary = 'Send mail "' . mb_substr($mailDraft->subject, 0, 120) . '" to ' . implode(', ', $mailDraft->getAllRecipients());
         $agentConnectionOperation->approvalContent = $mailDraft->describeForApproval();
         $agentConnectionOperation->stepArguments->mailDraft = $mailDraft;
+        // the step as the owner confirms it: the exact mail with the connection's chip and the thread a reply answers
+        $mailDraftPreviewWidget = MailDraftPreviewConversationWidget::forOperation($agentConnectionOperation, MailDraftPreviewConversationWidget::STATUS_DRAFT);
+        if ($mailDraftPreviewWidget !== null) {
+            $mailDraftPreviewWidget->inReplyToSubject = $this->findReplyThreadSubject($agentConnection, $callProvenance, $mailDraft->threadId);
+            $agentConnectionOperation->stepProposalWidget = $mailDraftPreviewWidget;
+        }
         $responseDto = $this->newResponse($agentConnection);
         $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
         $responseDto->note = 'Sent. The sent mail is shown to the owner as a preview: say in one short line that it went out; do not repeat the mail.';
@@ -167,6 +215,75 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
             }
         }
         return $keptMessages;
+    }
+
+    /**
+     * Writes a read widget for the owner (a search, a thread): only in an attended run, once per owner message with the
+     * same `$matchingFields`. A failed write never fails the read. True when the widget is shown.
+     *
+     * @param array<string, int|string> $matchingFields
+     */
+    protected function showMailWidget(AgentToolCallProvenance $callProvenance, ConversationWidget $conversationWidget, array $matchingFields): bool
+    {
+        $operationsService = $this->getOperationsService();
+        if ($operationsService->isCallUnattended($callProvenance)) {
+            return false;
+        }
+        try {
+            return $operationsService->appendWidgetOncePerOwnerMessage($callProvenance, $conversationWidget, $matchingFields);
+        } catch (AgentRunClaimLostException|AgentToolExecutionTimeoutException $mustReachTheLoop) {
+            throw $mustReachTheLoop;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Shows the owner the draft `draftMail` just saved: the mail as a SAVED preview with the connection's chip, the
+     * thread a reply answers and the link to the draft on the provider's page. Attended runs only, once per owner message
+     * and draft; a failed write never fails the save. True when the preview is shown.
+     */
+    protected function showSavedDraft(AgentConnectionOperation $agentConnectionOperation, MailAgentConnectionAdapter $mailAdapter, ?string $threadId): bool
+    {
+        $callProvenance = $agentConnectionOperation->callProvenance;
+        if ($callProvenance === null || $this->getOperationsService()->isCallUnattended($callProvenance)) {
+            return false;
+        }
+        $savedDraftWidget = MailDraftPreviewConversationWidget::forOperation($agentConnectionOperation, MailDraftPreviewConversationWidget::STATUS_SAVED);
+        if ($savedDraftWidget === null) {
+            return false;
+        }
+        $savedDraftWidget->inReplyToSubject = $this->findReplyThreadSubject($agentConnectionOperation->agentConnection, $callProvenance, $agentConnectionOperation->stepArguments->mailDraft?->threadId, 'draftMail');
+        $savedDraftWidget->draftWebLink = $mailAdapter instanceof GoogleAgentConnectionAdapter ? $mailAdapter::buildMailDraftWebLink($threadId) : null;
+        return $this->showMailWidget($callProvenance, $savedDraftWidget, [
+            'connectionId' => $savedDraftWidget->connectionId,
+            'status' => MailDraftPreviewConversationWidget::STATUS_SAVED,
+            'contentHash' => (string)$savedDraftWidget->contentHash,
+        ]);
+    }
+
+    /**
+     * The subject of the thread a reply answers, read through the gate (an audited read of the thread, booked for
+     * `$toolName`); null for a new mail or when the thread cannot be read. A failed read never stops the send or the
+     * save: their own checks decide.
+     */
+    protected function findReplyThreadSubject(AgentConnection $agentConnection, AgentToolCallProvenance $callProvenance, ?string $threadId, string $toolName = 'sendMail'): ?string
+    {
+        if ($threadId === null || trim($threadId) === '') {
+            return null;
+        }
+        try {
+            $mailAdapter = $this->getCapabilityAdapter($agentConnection, MailAgentConnectionAdapter::class);
+            $threadMessages = $this->getOperationsService()->runRead(
+                $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_READ, $toolName, $callProvenance),
+                AgentConnectionProviderCall::of($mailAdapter, 'readMailThread', $threadId)
+            );
+        } catch (AgentConnectionRefusedException|AgentConnectionProviderException) {
+            return null;
+        }
+        $keptMessages = $this->keepMessagesWithinLabels($threadMessages, $this->findAllowedBoundaryValues($agentConnection, $callProvenance, static::BOUNDARY_LABEL));
+        $firstSubject = trim((string)$keptMessages->first()?->subject);
+        return $firstSubject !== '' ? mb_substr($firstSubject, 0, 300) : null;
     }
 
     /** A reply goes only into a thread the reach may read */

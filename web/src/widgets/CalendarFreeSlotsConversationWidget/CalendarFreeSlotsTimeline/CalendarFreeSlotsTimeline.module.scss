@@ -1,0 +1,124 @@
+@import "../../../styles/spacings";
+
+// Day label column + bar column; the axis row shares the columns so the hours sit under the bars.
+$label-column: 5.5rem;
+$bar-height: $x2_5;
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  min-width: 0;
+}
+
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day,
+.axis {
+  display: grid;
+  grid-template-columns: $label-column minmax(0, 1fr);
+  align-items: center;
+  gap: $x1;
+  min-width: 0;
+}
+
+.bar {
+  position: relative;
+  height: $bar-height;
+  overflow: hidden;
+  border-radius: $x0_5;
+  background: var(--agents-bg-var);
+}
+
+.ownBusy,
+.othersBusy,
+.slot {
+  position: absolute;
+  top: $x0_25;
+  bottom: $x0_25;
+  border-radius: $x0_5;
+}
+
+.ownBusy {
+  background: var(--agents-fg-light);
+  opacity: 0.45;
+}
+
+.othersBusy {
+  background: repeating-linear-gradient(135deg, var(--agents-fg-light) 0 $x0_25, transparent $x0_25 $x0_5);
+  opacity: 0.5;
+}
+
+.slot {
+  box-shadow: inset 0 0 0 $x0_25 var(--agents-fg-cta, var(--agents-fg));
+
+  &[data-picked="true"] {
+    background: var(--agents-fg-cta, var(--agents-fg));
+  }
+}
+
+.ticks {
+  position: relative;
+  height: $x2;
+}
+
+.tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  // an absolute box at the right edge has no width left: without this the last hour breaks into two lines
+  white-space: nowrap;
+
+  &:first-child {
+    transform: none;
+  }
+
+  &:last-child {
+    transform: translateX(-100%);
+  }
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $x0_5 $x1_5;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_5;
+}
+
+.ownBusySwatch,
+.othersBusySwatch,
+.slotSwatch {
+  display: inline-block;
+  width: $x1_5;
+  height: $x1_5;
+  border-radius: $x0_25;
+}
+
+.ownBusySwatch {
+  background: var(--agents-fg-light);
+  opacity: 0.45;
+}
+
+.othersBusySwatch {
+  background: repeating-linear-gradient(135deg, var(--agents-fg-light) 0 $x0_25, transparent $x0_25 $x0_5);
+  opacity: 0.6;
+}
+
+.slotSwatch {
+  box-shadow: inset 0 0 0 $x0_25 var(--agents-fg-cta, var(--agents-fg));
+}

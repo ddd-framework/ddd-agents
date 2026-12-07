@@ -1,0 +1,45 @@
+@import "../../../styles/spacings";
+
+// The calendars as small chips, each with its colour's dot; a switched-off calendar fades.
+.root {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $x0_5;
+  min-width: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_5;
+  min-width: 0;
+  padding: $x0_25 $x1;
+  border: 0;
+  border-radius: $x1;
+  background: var(--agents-bg-var);
+  color: var(--agents-fg);
+  font: inherit;
+
+  &:is(button) {
+    cursor: pointer;
+  }
+
+  &[data-shown="false"] {
+    opacity: 0.45;
+  }
+
+  &:focus-visible {
+    outline: $x0_25 solid var(--agents-fg-cta, var(--agents-fg));
+    outline-offset: $x0_25;
+  }
+}
+
+// The calendar's colour arrives as the inline `--calendar-filter-color` (it wins over this default).
+.dot {
+  --calendar-filter-color: var(--agents-divider-gl);
+  flex: none;
+  width: $x1;
+  height: $x1;
+  border-radius: $x0_25;
+  background: var(--calendar-filter-color);
+}

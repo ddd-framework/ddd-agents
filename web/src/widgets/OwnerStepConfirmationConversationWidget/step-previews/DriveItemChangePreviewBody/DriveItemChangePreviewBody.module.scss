@@ -1,0 +1,40 @@
+@import "../../../../styles/spacings";
+
+// The picture of a drive change under the step's head (StepPreviewHead names the change): the item tile, the folder
+// line, an excerpt or the cells, and the provider link once it ran. Phone width first: everything wraps, nothing scrolls.
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.excerpt {
+  padding: $x1 $x1_5;
+  border-left: $x0_5 solid var(--agents-divider-gl);
+  background: var(--agents-bg-var);
+  white-space: pre-wrap;
+}
+
+.open {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.openLink {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_5;
+  color: var(--agents-fg-cta);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: $x0_25 solid var(--agents-fg-cta);
+    outline-offset: $x0_25;
+  }
+}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections;
 
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItem;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /**
@@ -26,6 +27,12 @@ class AgentConnectionFileTargetPlace
 
     /** @var string|null The item's current name as the provider has it (a step on an existing item); null for a new file */
     public ?string $currentItemName = null;
+
+    /**
+     * @var AgentConnectionDriveItem|null The item of a step on an existing item as the provider answered while the place
+     *     was read (the drive change preview names it without a read of its own); null for a new file
+     */
+    public ?AgentConnectionDriveItem $item = null;
 
     /** The folder as an owner reads it: `the drive "Marketing"` or `the folder "Kampagnen/2027" of the drive "Marketing"` */
     public function describeFolder(): string

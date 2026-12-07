@@ -1,0 +1,111 @@
+{
+  "wireName": "ConnectionPicker",
+  "fixtures": [
+    {
+      "name": "default",
+      "description": "A mail to send while two Google mailboxes can send, an IMAP mailbox only drafts and an old account expired: two pickable rows, two greyed rows with the reason, the remember checkbox.",
+      "payload": {
+        "capability": "MAIL",
+        "neededLevel": "SEND_WITH_APPROVAL",
+        "requestSummary": { "template": "Send the offer to %recipient%", "replacements": { "recipient": "jonas@example.org" } },
+        "options": [
+          { "connectionId": 12, "name": "Anna (Google)", "provider": "GOOGLE", "externalAddress": "anna@example.com", "status": "CONNECTED", "level": "SEND_WITH_APPROVAL", "isDefault": false, "isUsableForStep": true },
+          { "connectionId": 15, "name": "Office", "provider": "GOOGLE", "externalAddress": "office@example.com", "status": "CONNECTED", "level": "SEND_WITH_APPROVAL", "isDefault": false, "isUsableForStep": true },
+          { "connectionId": 19, "name": "Info mailbox", "provider": "IMAP", "externalAddress": "info@example.com", "status": "CONNECTED", "level": "DRAFT", "isDefault": false, "isUsableForStep": false },
+          { "connectionId": 21, "name": "Old account", "provider": "GOOGLE", "externalAddress": "old@example.com", "status": "EXPIRED", "level": "SEND_WITH_APPROVAL", "isDefault": false, "isUsableForStep": false }
+        ]
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390
+    },
+    {
+      "name": "calendar-in-english",
+      "description": "Two calendars for a read, wide pane, English.",
+      "payload": {
+        "capability": "CALENDAR",
+        "neededLevel": "READ",
+        "options": [
+          { "connectionId": 31, "name": "Team calendar", "provider": "GOOGLE", "externalAddress": "team@example.com", "status": "CONNECTED", "level": "WRITE_WITH_APPROVAL", "isDefault": false, "isUsableForStep": true },
+          { "connectionId": 32, "name": "Private", "provider": "GOOGLE", "externalAddress": "anna.private@example.com", "status": "CONNECTED", "level": "READ", "isDefault": false, "isUsableForStep": true }
+        ]
+      },
+      "locale": "en",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "picked-and-remembered",
+      "description": "The owner ticked \"always use this account\" and picked the first one: the pick line says it stays the default.",
+      "payload": {
+        "capability": "MAIL",
+        "neededLevel": "SEND_WITH_APPROVAL",
+        "requestSummary": {
+          "template": "Send the offer to %recipient%",
+          "replacements": {
+            "recipient": "jonas@example.org"
+          }
+        },
+        "options": [
+          {
+            "connectionId": 12,
+            "name": "Anna (Google)",
+            "provider": "GOOGLE",
+            "externalAddress": "anna@example.com",
+            "status": "CONNECTED",
+            "level": "SEND_WITH_APPROVAL",
+            "isDefault": false,
+            "isUsableForStep": true
+          },
+          {
+            "connectionId": 15,
+            "name": "Office",
+            "provider": "GOOGLE",
+            "externalAddress": "office@example.com",
+            "status": "CONNECTED",
+            "level": "SEND_WITH_APPROVAL",
+            "isDefault": false,
+            "isUsableForStep": true
+          },
+          {
+            "connectionId": 19,
+            "name": "Info mailbox",
+            "provider": "IMAP",
+            "externalAddress": "info@example.com",
+            "status": "CONNECTED",
+            "level": "DRAFT",
+            "isDefault": false,
+            "isUsableForStep": false
+          },
+          {
+            "connectionId": 21,
+            "name": "Old account",
+            "provider": "GOOGLE",
+            "externalAddress": "old@example.com",
+            "status": "EXPIRED",
+            "level": "SEND_WITH_APPROVAL",
+            "isDefault": false,
+            "isUsableForStep": false
+          }
+        ]
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390,
+      "interactions": [
+        {
+          "name": "remember",
+          "click": {
+            "selector": "[data-testid='connection-picker-widget-remember'] input, [data-testid='connection-picker-widget-remember']"
+          }
+        },
+        {
+          "name": "pick-the-first",
+          "click": {
+            "selector": "[data-testid='connection-picker-widget-option-12-button']"
+          }
+        }
+      ]
+    }
+  ]
+}

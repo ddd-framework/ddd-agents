@@ -1,0 +1,427 @@
+{
+  "wireName": "ContactChangeProposal",
+  "fixtures": [
+    {
+      "name": "update",
+      "description": "A change of two fields and an emptied one, before → after, under the account chip with the agent's reason; the number keeps its type. The preview has no conversation client, so the frame says the step cannot be confirmed here.",
+      "payload": {
+        "stepConfirmationId": 5530,
+        "contentHash": "preview-update",
+        "changeKind": "UPDATE",
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.org",
+        "provider": "GOOGLE",
+        "contactName": "Marco Schulz",
+        "contactId": "people/c4821",
+        "reason": "Er hat heute seine neue Durchwahl geschickt.",
+        "changes": [
+          {
+            "field": "phoneNumbers",
+            "before": "+49 561 700 21 30",
+            "after": "+49 561 700 21 45",
+            "beforeValues": [
+              "+49 561 700 21 30"
+            ],
+            "beforeTypes": [
+              "work"
+            ],
+            "afterValues": [
+              "+49 561 700 21 45"
+            ],
+            "afterTypes": [
+              "work"
+            ]
+          },
+          {
+            "field": "jobTitle",
+            "before": "Vertrieb",
+            "after": "Vertriebsleiter"
+          },
+          {
+            "field": "notes",
+            "before": "Liefert montags.",
+            "after": ""
+          }
+        ],
+        "readAt": "2026-12-07T08:31:00+01:00"
+      },
+      "stepConfirmation": {
+        "id": 5530,
+        "toolName": "updateContact",
+        "contentHash": "preview-update",
+        "targetLine": "update the contact \"Marco Schulz\"",
+        "consequenceLine": "the change is written to the address book of the connection",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "create",
+      "description": "A new contact with its fields, only the new values.",
+      "payload": {
+        "stepConfirmationId": 5531,
+        "contentHash": "preview-create",
+        "changeKind": "CREATE",
+        "contactName": "Petra Vogel",
+        "contact": {
+          "name": "Petra Vogel",
+          "emailAddresses": [
+            "p.vogel@lindenhof.example"
+          ],
+          "phoneNumbers": [
+            "+49 6151 22 33 44"
+          ],
+          "organization": "Hotel Lindenhof",
+          "groups": [
+            "Großkunden"
+          ],
+          "source": "CONTACTS",
+          "hasPhoto": false
+        }
+      },
+      "stepConfirmation": {
+        "id": 5531,
+        "toolName": "createContact",
+        "contentHash": "preview-create",
+        "targetLine": "create the contact \"Petra Vogel\"",
+        "consequenceLine": "the change is written to the address book of the connection",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "delete-awaiting-approval",
+      "description": "A delete in an unattended run: the fields that go, and the line that the step waits for a person's approval.",
+      "payload": {
+        "contentHash": "preview-delete",
+        "approvalRequestId": 9,
+        "changeKind": "DELETE",
+        "contactName": "Klaus Fischer",
+        "contactId": "people/c9",
+        "contact": {
+          "contactId": "people/c9",
+          "name": "Klaus Fischer",
+          "emailAddresses": [
+            "k.fischer@alt.example"
+          ],
+          "organization": "Fischer & Söhne",
+          "source": "CONTACTS",
+          "hasPhoto": false,
+          "emailAddressTypes": [
+            "work"
+          ]
+        },
+        "readAt": "2026-12-07T08:40:00+01:00",
+        "reason": "Er hat das Unternehmen verlassen."
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "merge",
+      "description": "A merge at phone width: the donor beside the survivor, what the survivor takes over and what is lost.",
+      "payload": {
+        "stepConfirmationId": 5532,
+        "contentHash": "preview-merge",
+        "changeKind": "MERGE",
+        "contactName": "Marco Schulz",
+        "contactId": "people/c4821",
+        "donor": {
+          "contactId": "people/c2",
+          "name": "Mühle Bestellungen",
+          "emailAddresses": [
+            "bestellung@muehle.example"
+          ]
+        },
+        "survivor": {
+          "contactId": "people/c4821",
+          "name": "Marco Schulz",
+          "emailAddresses": [
+            "marco@muehle.example"
+          ],
+          "gains": [
+            {
+              "field": "emailAddresses",
+              "value": "bestellung@muehle.example"
+            },
+            {
+              "field": "groups",
+              "value": "Lieferanten"
+            }
+          ]
+        },
+        "losses": [
+          {
+            "field": "name",
+            "value": "Mühle Bestellungen"
+          },
+          {
+            "field": "photo",
+            "value": ""
+          }
+        ],
+        "readAt": "2026-12-07T08:35:00+01:00"
+      },
+      "stepConfirmation": {
+        "id": 5532,
+        "toolName": "mergeContacts",
+        "contentHash": "preview-merge",
+        "targetLine": "merge the contact \"Marco Schulz\"",
+        "consequenceLine": "the change is written to the address book of the connection",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390
+    },
+    {
+      "name": "label-change",
+      "description": "People added to and removed from a new label, with people past the cap counted.",
+      "payload": {
+        "stepConfirmationId": 5533,
+        "contentHash": "preview-label",
+        "changeKind": "LINK",
+        "group": {
+          "name": "Messe 2027",
+          "isNew": true
+        },
+        "addContacts": [
+          {
+            "contactId": "people/c4821",
+            "name": "Marco Schulz"
+          },
+          {
+            "contactId": "people/c4822",
+            "name": "Sabine Krüger"
+          }
+        ],
+        "removeContacts": [
+          {
+            "contactId": "people/c77",
+            "name": "Dora Weber"
+          }
+        ],
+        "unnamedMemberCount": 4
+      },
+      "stepConfirmation": {
+        "id": 5533,
+        "toolName": "changeContactGroupMembers",
+        "contentHash": "preview-label",
+        "targetLine": "link the contact \"\"",
+        "consequenceLine": "the change is written to the address book of the connection",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "update-executed",
+      "description": "The contact change ran: \"Done\", no buttons.",
+      "payload": {
+        "stepConfirmationId": 5530,
+        "contentHash": "preview-update",
+        "changeKind": "UPDATE",
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.org",
+        "provider": "GOOGLE",
+        "contactName": "Marco Schulz",
+        "contactId": "people/c4821",
+        "reason": "Er hat heute seine neue Durchwahl geschickt.",
+        "changes": [
+          {
+            "field": "phoneNumbers",
+            "before": "+49 561 700 21 30",
+            "after": "+49 561 700 21 45",
+            "beforeValues": [
+              "+49 561 700 21 30"
+            ],
+            "beforeTypes": [
+              "work"
+            ],
+            "afterValues": [
+              "+49 561 700 21 45"
+            ],
+            "afterTypes": [
+              "work"
+            ]
+          },
+          {
+            "field": "jobTitle",
+            "before": "Vertrieb",
+            "after": "Vertriebsleiter"
+          },
+          {
+            "field": "notes",
+            "before": "Liefert montags.",
+            "after": ""
+          }
+        ],
+        "readAt": "2026-12-07T08:31:00+01:00"
+      },
+      "stepConfirmation": {
+        "id": 5530,
+        "toolName": "updateContact",
+        "contentHash": "preview-update",
+        "targetLine": "update the contact \"Marco Schulz\"",
+        "consequenceLine": "the change is written to the address book of the connection",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "EXECUTED",
+        "expiresAt": null,
+        "answeredAt": "2026-12-07T10:05:00+01:00",
+        "resultExcerpt": "Done."
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "update-changed-meanwhile",
+      "description": "The stored step changed since: the notice, to be confirmed anew.",
+      "payload": {
+        "stepConfirmationId": 5530,
+        "contentHash": "preview-update",
+        "changeKind": "UPDATE",
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.org",
+        "provider": "GOOGLE",
+        "contactName": "Marco Schulz",
+        "contactId": "people/c4821",
+        "reason": "Er hat heute seine neue Durchwahl geschickt.",
+        "changes": [
+          {
+            "field": "phoneNumbers",
+            "before": "+49 561 700 21 30",
+            "after": "+49 561 700 21 45",
+            "beforeValues": [
+              "+49 561 700 21 30"
+            ],
+            "beforeTypes": [
+              "work"
+            ],
+            "afterValues": [
+              "+49 561 700 21 45"
+            ],
+            "afterTypes": [
+              "work"
+            ]
+          },
+          {
+            "field": "jobTitle",
+            "before": "Vertrieb",
+            "after": "Vertriebsleiter"
+          },
+          {
+            "field": "notes",
+            "before": "Liefert montags.",
+            "after": ""
+          }
+        ],
+        "readAt": "2026-12-07T08:31:00+01:00"
+      },
+      "stepConfirmation": {
+        "id": 5530,
+        "toolName": "updateContact",
+        "contentHash": "changed-since-shown",
+        "targetLine": "update the contact \"Marco Schulz\"",
+        "consequenceLine": "the change is written to the address book of the connection",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "OPEN",
+        "expiresAt": null,
+        "answeredAt": null,
+        "resultExcerpt": null
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "update-discarded",
+      "description": "The owner discarded the change: dimmed, no buttons.",
+      "payload": {
+        "stepConfirmationId": 5530,
+        "contentHash": "preview-update",
+        "changeKind": "UPDATE",
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.org",
+        "provider": "GOOGLE",
+        "contactName": "Marco Schulz",
+        "contactId": "people/c4821",
+        "reason": "Er hat heute seine neue Durchwahl geschickt.",
+        "changes": [
+          {
+            "field": "phoneNumbers",
+            "before": "+49 561 700 21 30",
+            "after": "+49 561 700 21 45",
+            "beforeValues": [
+              "+49 561 700 21 30"
+            ],
+            "beforeTypes": [
+              "work"
+            ],
+            "afterValues": [
+              "+49 561 700 21 45"
+            ],
+            "afterTypes": [
+              "work"
+            ]
+          },
+          {
+            "field": "jobTitle",
+            "before": "Vertrieb",
+            "after": "Vertriebsleiter"
+          },
+          {
+            "field": "notes",
+            "before": "Liefert montags.",
+            "after": ""
+          }
+        ],
+        "readAt": "2026-12-07T08:31:00+01:00"
+      },
+      "stepConfirmation": {
+        "id": 5530,
+        "toolName": "updateContact",
+        "contentHash": "preview-update",
+        "targetLine": "update the contact \"Marco Schulz\"",
+        "consequenceLine": "the change is written to the address book of the connection",
+        "targetText": null,
+        "consequenceText": null,
+        "status": "DISCARDED",
+        "expiresAt": null,
+        "answeredAt": "2026-12-07T10:05:00+01:00",
+        "resultExcerpt": null
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    }
+  ]
+}

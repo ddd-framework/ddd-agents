@@ -1,0 +1,243 @@
+{
+  "wireName": "MailMessages",
+  "fixtures": [
+    {
+      "name": "search",
+      "description": "A search in one mailbox: the connection's chip, the search, three mails (one unread with an attachment, one whose sender the receiving server did not verify), each with a link to the provider's page, and the moment it was read.",
+      "payload": {
+        "connectionId": 12,
+        "connection": "Praxis (Google)",
+        "connectionAddress": "praxis@example.org",
+        "provider": "GOOGLE",
+        "title": "Mails from Anna · last 30 days",
+        "query": "from:anna newer_than:30d",
+        "messages": [
+          {
+            "messageId": "m-301",
+            "threadId": "t-301",
+            "from": "anna@example.org",
+            "fromName": "Anna Berger",
+            "to": ["praxis@example.org"],
+            "subject": "Terminanfrage für nächste Woche",
+            "snippet": "Hallo, hätten Sie Dienstag oder Donnerstag einen Termin frei? Ich hänge den Befund an.",
+            "sentAt": "2026-12-06T18:42:00+01:00",
+            "isUnread": true,
+            "hasAttachments": true,
+            "senderAuthenticated": true,
+            "webLink": "https://mail.google.com/mail/#all/t-301"
+          },
+          {
+            "messageId": "m-288",
+            "threadId": "t-288",
+            "from": "anna@example.org",
+            "fromName": "Anna Berger",
+            "to": ["praxis@example.org"],
+            "subject": "Re: Rechnung November",
+            "snippet": "Danke, die Rechnung ist angekommen und bezahlt.",
+            "sentAt": "2026-11-28T09:05:00+01:00",
+            "isUnread": false,
+            "hasAttachments": false,
+            "senderAuthenticated": true,
+            "webLink": "https://mail.google.com/mail/#all/t-288"
+          },
+          {
+            "messageId": "m-270",
+            "threadId": "t-270",
+            "from": "anna.berger@example.net",
+            "to": ["praxis@example.org"],
+            "subject": "Neue Bankverbindung",
+            "snippet": "Bitte überweisen Sie künftig auf das folgende Konto …",
+            "sentAt": "2026-11-20T07:15:00+01:00",
+            "isUnread": false,
+            "hasAttachments": false,
+            "senderAuthenticated": false
+          }
+        ],
+        "hasMore": true,
+        "readAt": "2026-12-07T10:00:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "empty",
+      "description": "A search that found nothing: the head and the line that no mails were found.",
+      "payload": {
+        "connectionId": 12,
+        "connection": "Praxis (Google)",
+        "connectionAddress": "praxis@example.org",
+        "provider": "GOOGLE",
+        "query": "subject:Mahnung",
+        "messages": [],
+        "hasMore": false,
+        "readAt": "2026-12-07T10:00:00+01:00"
+      },
+      "locale": "en",
+      "expectedState": "data",
+      "width": 390
+    },
+    {
+      "name": "row-picked",
+      "description": "The owner picked the first mail: the row outlined, the others no buttons any more (the pick goes out as a widget click).",
+      "payload": {
+        "connectionId": 12,
+        "connection": "Praxis (Google)",
+        "connectionAddress": "praxis@example.org",
+        "provider": "GOOGLE",
+        "title": "Mails from Anna · last 30 days",
+        "query": "from:anna newer_than:30d",
+        "messages": [
+          {
+            "messageId": "m-301",
+            "threadId": "t-301",
+            "from": "anna@example.org",
+            "fromName": "Anna Berger",
+            "to": [
+              "praxis@example.org"
+            ],
+            "subject": "Terminanfrage für nächste Woche",
+            "snippet": "Hallo, hätten Sie Dienstag oder Donnerstag einen Termin frei? Ich hänge den Befund an.",
+            "sentAt": "2026-12-06T18:42:00+01:00",
+            "isUnread": true,
+            "hasAttachments": true,
+            "senderAuthenticated": true,
+            "webLink": "https://mail.google.com/mail/#all/t-301"
+          },
+          {
+            "messageId": "m-288",
+            "threadId": "t-288",
+            "from": "anna@example.org",
+            "fromName": "Anna Berger",
+            "to": [
+              "praxis@example.org"
+            ],
+            "subject": "Re: Rechnung November",
+            "snippet": "Danke, die Rechnung ist angekommen und bezahlt.",
+            "sentAt": "2026-11-28T09:05:00+01:00",
+            "isUnread": false,
+            "hasAttachments": false,
+            "senderAuthenticated": true,
+            "webLink": "https://mail.google.com/mail/#all/t-288"
+          },
+          {
+            "messageId": "m-270",
+            "threadId": "t-270",
+            "from": "anna.berger@example.net",
+            "to": [
+              "praxis@example.org"
+            ],
+            "subject": "Neue Bankverbindung",
+            "snippet": "Bitte überweisen Sie künftig auf das folgende Konto …",
+            "sentAt": "2026-11-20T07:15:00+01:00",
+            "isUnread": false,
+            "hasAttachments": false,
+            "senderAuthenticated": false
+          }
+        ],
+        "hasMore": true,
+        "readAt": "2026-12-07T10:00:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528,
+      "interactions": [
+        {
+          "name": "pick-the-first-mail",
+          "click": {
+            "selector": "[data-testid='mail-messages-widget-message-m-301-pick']"
+          }
+        }
+      ]
+    },
+    {
+      "name": "connection-expired",
+      "description": "The stored list of a mailbox that expired since: the rows dimmed and not pickable, the notice with \"Connect again\".",
+      "payload": {
+        "connectionId": 12,
+        "connection": "Praxis (Google)",
+        "connectionAddress": "praxis@example.org",
+        "provider": "GOOGLE",
+        "title": "Mails from Anna · last 30 days",
+        "query": "from:anna newer_than:30d",
+        "messages": [
+          {
+            "messageId": "m-301",
+            "threadId": "t-301",
+            "from": "anna@example.org",
+            "fromName": "Anna Berger",
+            "to": [
+              "praxis@example.org"
+            ],
+            "subject": "Terminanfrage für nächste Woche",
+            "snippet": "Hallo, hätten Sie Dienstag oder Donnerstag einen Termin frei? Ich hänge den Befund an.",
+            "sentAt": "2026-12-06T18:42:00+01:00",
+            "isUnread": true,
+            "hasAttachments": true,
+            "senderAuthenticated": true,
+            "webLink": "https://mail.google.com/mail/#all/t-301"
+          },
+          {
+            "messageId": "m-288",
+            "threadId": "t-288",
+            "from": "anna@example.org",
+            "fromName": "Anna Berger",
+            "to": [
+              "praxis@example.org"
+            ],
+            "subject": "Re: Rechnung November",
+            "snippet": "Danke, die Rechnung ist angekommen und bezahlt.",
+            "sentAt": "2026-11-28T09:05:00+01:00",
+            "isUnread": false,
+            "hasAttachments": false,
+            "senderAuthenticated": true,
+            "webLink": "https://mail.google.com/mail/#all/t-288"
+          },
+          {
+            "messageId": "m-270",
+            "threadId": "t-270",
+            "from": "anna.berger@example.net",
+            "to": [
+              "praxis@example.org"
+            ],
+            "subject": "Neue Bankverbindung",
+            "snippet": "Bitte überweisen Sie künftig auf das folgende Konto …",
+            "sentAt": "2026-11-20T07:15:00+01:00",
+            "isUnread": false,
+            "hasAttachments": false,
+            "senderAuthenticated": false
+          }
+        ],
+        "hasMore": true,
+        "readAt": "2026-12-07T10:00:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528,
+      "connections": [
+        {
+          "connectionId": 12,
+          "name": "Praxis (Google)",
+          "provider": "GOOGLE",
+          "externalAddress": "praxis@example.org",
+          "status": "EXPIRED",
+          "visibility": "OWNER_ONLY",
+          "isDefault": true,
+          "isAgentOwned": false,
+          "mayManage": true,
+          "levels": [
+            {
+              "capability": "MAIL",
+              "level": "READ",
+              "ceiling": "WRITE_WITH_APPROVAL"
+            }
+          ],
+          "lowerLevelNote": null,
+          "lastErrorText": null,
+          "lastErrorAt": null,
+          "lastUsedAt": null
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+@import "../../styles/spacings";
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1_5;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: $x1;
+  min-width: 0;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  margin: 0;
+  padding: 0;
+}

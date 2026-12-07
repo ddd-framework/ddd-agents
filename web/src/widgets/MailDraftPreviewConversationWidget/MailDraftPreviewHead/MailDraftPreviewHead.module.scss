@@ -1,0 +1,21 @@
+@import "../../../styles/spacings";
+
+// The account chip, then the thread a reply answers as a quiet pill.
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $x0_5;
+  min-width: 0;
+}
+
+.inReplyTo {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_5;
+  max-width: 100%;
+  padding: $x0_25 $x1;
+  border-radius: $x1;
+  background: var(--agents-bg-var);
+  overflow-wrap: anywhere;
+}

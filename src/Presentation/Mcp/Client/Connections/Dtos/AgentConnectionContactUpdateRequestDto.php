@@ -36,4 +36,7 @@ class AgentConnectionContactUpdateRequestDto extends RequestDto
     /** @var ?string  */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $notes = null;
+    /** @var string|null One short line the owner reads on the proposal: why this change (plain text, at most 200 characters) */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $reason = null;
 }

@@ -13,7 +13,9 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmations;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetDelivery;
+use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\OwnerStepConfirmationConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Widgets\StepProposalConversationWidget;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResult;
 use DDD\Domain\AI\Repo\DB\Conversations\RecordChanges\AgentToolCallRecordChangeCapture;
 use DDD\Domain\AI\Services\Conversations\AIConversationWorkedSubjectsService;
@@ -92,6 +94,7 @@ class AgentStepConfirmationsService extends EntitiesService
         $agentStepConfirmation->toolArgumentsJson = (string)json_encode($toolArguments, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $agentStepConfirmation->contentHash = $contentHash;
         static::applyRequestLines($agentStepConfirmation, $request);
+        $agentStepConfirmation->preview = $request->stepPreview;
         $agentStepConfirmation->targetKey = mb_substr($request->targetKey, 0, 255);
         $agentStepConfirmation->linesHash = AgentStepConfirmation::computeLinesHash($request);
         $agentStepConfirmation->status = AgentStepConfirmation::STATUS_OPEN;
@@ -113,9 +116,11 @@ class AgentStepConfirmationsService extends EntitiesService
     }
 
     /**
-     * Writes the step's widget into the chat as the tool's row.
+     * Writes the generic step widget into the chat as the tool's row.
      *
      * @return bool whether the widget reached the chat
+     * @deprecated since the proposal widgets: the consent step calls {@see showStepInChat()}, which writes the request's
+     *     typed proposal when it has one; an override of this method is no longer asked
      */
     public function showInChat(AgentToolCallProvenance $callProvenance, AgentStepConfirmation $agentStepConfirmation): bool
     {
@@ -126,6 +131,34 @@ class AgentStepConfirmationsService extends EntitiesService
             OwnerStepConfirmationConversationWidget::forStep((int)$agentStepConfirmation->id, (string)$agentStepConfirmation->contentHash)
         );
         return $conversationWidgetDelivery->type === ConversationWidgetDelivery::TYPE_WRITTEN;
+    }
+
+    /**
+     * Writes the step's widget into the chat as the tool's row: the request's typed proposal bound to the stored step
+     * (an event to create, a contact change: {@see StepProposalConversationWidget}) when the tool gave one, else the
+     * generic {@see OwnerStepConfirmationConversationWidget}. Both run and discard through the same port.
+     *
+     * @return bool whether the widget reached the chat
+     */
+    public function showStepInChat(AgentToolCallProvenance $callProvenance, AgentStepConfirmation $agentStepConfirmation, OwnerConsentRequest $request): bool
+    {
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        $conversationWidgetDelivery = $aIConversationMessagesService->appendWidget($callProvenance, $this->buildStepWidget($agentStepConfirmation, $request));
+        return $conversationWidgetDelivery->type === ConversationWidgetDelivery::TYPE_WRITTEN;
+    }
+
+    /**
+     * The widget that shows a stored step: a copy of the request's typed proposal bound to the step and its hash, or
+     * the generic step confirmation.
+     */
+    public function buildStepWidget(AgentStepConfirmation $agentStepConfirmation, OwnerConsentRequest $request): ConversationWidget
+    {
+        $stepProposalWidget = $request->getStepProposalWidget();
+        if ($stepProposalWidget === null) {
+            return OwnerStepConfirmationConversationWidget::forStep((int)$agentStepConfirmation->id, (string)$agentStepConfirmation->contentHash);
+        }
+        return (clone $stepProposalWidget)->bindToStep((int)$agentStepConfirmation->id, (string)$agentStepConfirmation->contentHash);
     }
 
     /**

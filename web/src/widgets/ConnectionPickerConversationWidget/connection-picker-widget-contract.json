@@ -1,0 +1,28 @@
+{
+  "wireName": "ConnectionPicker",
+  "note": "The stored contract of the ConnectionPicker pick sentences: the web widget posts exactly these texts (connection-picker-payload.ts) and ConnectionPickerConversationWidget::readAnswer() reads them. Never reword a sentence; add a new one.",
+  "exampleBlocks": [
+    "```widget\n{\"type\":\"ConnectionPicker\",\"capability\":\"MAIL\",\"neededLevel\":\"SEND_WITH_APPROVAL\",\"requestSummary\":{\"template\":\"Send the offer to %recipient%\",\"replacements\":{\"recipient\":\"jonas@example.org\"}},\"options\":[{\"connectionId\":12,\"name\":\"Anna (Google)\",\"provider\":\"GOOGLE\",\"externalAddress\":\"anna@example.com\",\"status\":\"CONNECTED\",\"level\":\"SEND_WITH_APPROVAL\",\"isDefault\":false,\"isUsableForStep\":true},{\"connectionId\":15,\"name\":\"Office\",\"provider\":\"GOOGLE\",\"externalAddress\":\"office@example.com\",\"status\":\"CONNECTED\",\"level\":\"SEND_WITH_APPROVAL\",\"isDefault\":false,\"isUsableForStep\":true},{\"connectionId\":19,\"name\":\"Info mailbox\",\"provider\":\"IMAP\",\"externalAddress\":\"info@example.com\",\"status\":\"CONNECTED\",\"level\":\"DRAFT\",\"isDefault\":false,\"isUsableForStep\":false},{\"connectionId\":21,\"name\":\"Old account\",\"provider\":\"GOOGLE\",\"externalAddress\":\"old@example.com\",\"status\":\"EXPIRED\",\"level\":\"SEND_WITH_APPROVAL\",\"isDefault\":false,\"isUsableForStep\":false}]}\n```"
+  ],
+  "exampleReactions": [
+    {
+      "exampleBlock": 0,
+      "connectionId": 12,
+      "rememberAsDefault": false,
+      "text": "User picked the connection 12 on the ConnectionPicker widget."
+    },
+    {
+      "exampleBlock": 0,
+      "connectionId": 15,
+      "rememberAsDefault": true,
+      "text": "User picked the connection 15 on the ConnectionPicker widget and made it the default for MAIL."
+    }
+  ],
+  "foreignReactions": [
+    {
+      "exampleBlock": 0,
+      "text": "User picked the connection 99 on the ConnectionPicker widget.",
+      "why": "99 is no option of the block"
+    }
+  ]
+}

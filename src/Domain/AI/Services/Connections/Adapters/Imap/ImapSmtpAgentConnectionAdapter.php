@@ -22,7 +22,9 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
  * port, user, password of IMAP and SMTP) are stored per connection, encrypted. No PHP extension needed: a small IMAP
  * client over TLS ({@see ImapClient}) and an SMTP client ({@see SmtpClient}).
  *
- * IMAP has no threads: a message is its own thread (`threadId` = its UID); a reply carries In-Reply-To.
+ * IMAP has no threads: a message is its own thread (`threadId` = its UID); a reply carries In-Reply-To. Unread is a
+ * message without `\Seen`; the attachments come from the BODYSTRUCTURE ({@see ImapFetchResponseParser}); IMAP has no
+ * page of its own for a mail, so `webLink` stays null.
  */
 #[Exclude]
 class ImapSmtpAgentConnectionAdapter extends AgentConnectionAdapter implements MailAgentConnectionAdapter
@@ -53,7 +55,7 @@ class ImapSmtpAgentConnectionAdapter extends AgentConnectionAdapter implements M
             $uids = $imapClient->searchUids($query);
             $mailMessages = new AgentConnectionMailMessages();
             foreach (array_slice(array_reverse($uids), 0, max(1, min(50, $maximumResults))) as $uid) {
-                $addedElement = $this->toMailMessage($uid, $imapClient->fetchHeaders($uid), null);
+                $addedElement = $this->toMailMessage($uid, $imapClient->fetchHeaders($uid), null, $imapClient->fetchFlagsAndBodyStructure($uid));
                 $mailMessages->add($addedElement);
             }
             return $mailMessages;
@@ -71,7 +73,7 @@ class ImapSmtpAgentConnectionAdapter extends AgentConnectionAdapter implements M
         try {
             $imapClient->select('INBOX');
             $mailMessages = new AgentConnectionMailMessages();
-            $addedElement = $this->toMailMessage((int)$threadId, $imapClient->fetchHeaders((int)$threadId), $imapClient->fetchPlainBody((int)$threadId));
+            $addedElement = $this->toMailMessage((int)$threadId, $imapClient->fetchHeaders((int)$threadId), $imapClient->fetchPlainBody((int)$threadId), $imapClient->fetchFlagsAndBodyStructure((int)$threadId));
             $mailMessages->add($addedElement);
             return $mailMessages;
         } finally {
@@ -117,19 +119,26 @@ class ImapSmtpAgentConnectionAdapter extends AgentConnectionAdapter implements M
         return ImapClient::open((string)$secrets->get('imapHost'), (int)$secrets->getInt('imapPort'), (string)$secrets->get('username'), (string)$secrets->get('password'));
     }
 
-    /** @param array<string, string> $headers */
-    protected function toMailMessage(int $uid, array $headers, ?string $bodyText): AgentConnectionMailMessage
+    /**
+     * @param array<string, string> $headers
+     * @param string $flagsAndStructure the answer of {@see ImapClient::fetchFlagsAndBodyStructure()}; empty = unknown
+     */
+    protected function toMailMessage(int $uid, array $headers, ?string $bodyText, string $flagsAndStructure = ''): AgentConnectionMailMessage
     {
         $mailMessage = new AgentConnectionMailMessage();
         $mailMessage->messageId = (string)$uid;
         $mailMessage->threadId = (string)$uid;
         $mailMessage->internetMessageId = $headers['message-id'] ?? null;
-        $mailMessage->from = static::decodeHeader($headers['from'] ?? '');
+        $mailMessage->applyFromHeader(static::decodeHeader($headers['from'] ?? ''));
         $mailMessage->to = array_values(array_filter(array_map('trim', explode(',', static::decodeHeader($headers['to'] ?? '')))));
         $mailMessage->cc = array_values(array_filter(array_map('trim', explode(',', static::decodeHeader($headers['cc'] ?? '')))));
         $mailMessage->subject = static::decodeHeader($headers['subject'] ?? '');
         $mailMessage->sentAt = static::parseProviderTime($headers['date'] ?? null);
         $mailMessage->senderAuthenticated = static::isSenderAuthenticated(isset($headers['authentication-results']) ? [$headers['authentication-results']] : [], $mailMessage->from, $this->getSettings()->trustedAuthenticationServerIds);
+        $mailMessage->isUnread = ImapFetchResponseParser::isUnread($flagsAndStructure);
+        foreach (ImapFetchResponseParser::readAttachments($flagsAndStructure)->getElements() as $mailAttachment) {
+            $mailMessage->addAttachment($mailAttachment);
+        }
         if ($bodyText !== null) {
             $mailMessage->bodyText = static::shorten($bodyText, static::MAXIMUM_BODY_CHARACTERS);
             $mailMessage->snippet = static::shorten(trim((string)preg_replace('/\s+/', ' ', $bodyText)), 140);

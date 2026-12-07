@@ -40,6 +40,25 @@ describe("ExtendConnectionPermission widget", () => {
     expect(screen.queryByTestId("extend-connection-permission-widget")).toBeNull();
   });
 
+  it("draws the ladder with the level now and the level needed, and opens the permissions", () => {
+    setAgentsEnvironment({ openConnectionPermissions: (target) => openedTargets.push(target) });
+    const ladderPayload = JSON.stringify({ connectionId: 3, capability: "MAIL", level: "SEND_WITH_APPROVAL", currentLevel: "DRAFT", connectionName: "Anna (Google)", isAllowedByApplication: true });
+    render(<ExtendConnectionPermissionConversationWidget payload={ladderPayload} interactive />);
+    expect(screen.getByTestId("extend-connection-permission-widget-ladder-DRAFT").getAttribute("data-state")).toBe("granted");
+    expect(screen.getByTestId("extend-connection-permission-widget-ladder-DELETE_WITH_APPROVAL").getAttribute("data-state")).toBe("open");
+    expect(screen.getByTestId("extend-connection-permission-widget-ladder-SEND_WITH_APPROVAL").getAttribute("data-state")).toBe("needed");
+    fireEvent.click(screen.getByTestId("extend-connection-permission-widget-button"));
+    expect(openedTargets).toEqual([{ connectionId: 3, capability: "MAIL", level: "SEND_WITH_APPROVAL" }]);
+  });
+
+  it("states a level the application does not offer, without a button and without the hook", () => {
+    setAgentsEnvironment({});
+    const notOfferedPayload = JSON.stringify({ connectionId: 3, capability: "MAIL", level: "SEND_BY_RULE", currentLevel: "SEND_WITH_APPROVAL", isAllowedByApplication: false });
+    render(<ExtendConnectionPermissionConversationWidget payload={notOfferedPayload} interactive />);
+    expect(screen.getByTestId("extend-connection-permission-widget-not-offered")).toBeTruthy();
+    expect(screen.queryByTestId("extend-connection-permission-widget-button")).toBeNull();
+  });
+
   it("parses the payload leniently and refuses incomplete blocks", () => {
     expect(parseExtendConnectionPermissionPayload("{")).toBeNull();
     expect(parseExtendConnectionPermissionPayload(JSON.stringify({ connectionId: 0, capability: "MAIL", level: "READ" }))).toBeNull();
@@ -47,6 +66,9 @@ describe("ExtendConnectionPermission widget", () => {
     expect(parseExtendConnectionPermissionPayload(JSON.stringify({ connectionId: "7", capability: "FILES", level: "WRITE" }))).toEqual({
       target: { connectionId: 7, capability: "FILES", level: "WRITE" },
       reason: null,
+      currentLevel: null,
+      connectionName: null,
+      isAllowedByApplication: null,
     });
   });
 });

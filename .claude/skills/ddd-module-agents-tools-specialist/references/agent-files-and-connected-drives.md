@@ -273,6 +273,11 @@ compared lower-case with collapsed whitespace, without markdown marks and withou
 `stripQuotationMarks()`; the newest such row wins): the step counts as explained, the owner's yes stays the decision
 model's call.
 
+**The picture of the step.** Beside its two lines the stored step carries a `DRIVE_ITEM_CHANGE` preview
+(`AgentConnectionDriveStepsService::buildStepPreview()`, see agent-connections.md): the owner's `OwnerStepConfirmation`
+shows the item tile (a rename: the old name struck, the new one), the folder from → to and, once the step ran, the
+item's page at the provider. It is built from what the gate read, so it adds no provider call.
+
 **Provider status.** `AgentConnectionRefusedException` (a 4xx of the provider, or a guard) and
 `AgentConnectionProviderException` (a 5xx, the network) carry the provider's HTTP status as a typed field
 (`AgentConnectionProviderStatusTrait`: `getProviderStatus()`, set with `::withProviderStatus($message, $status)` by

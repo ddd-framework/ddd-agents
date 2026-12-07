@@ -21,8 +21,19 @@ interface ExtendConnectionPermissionPayload {
   capability: string;    // MAIL, CALENDAR, CONTACTS, FILES or CHAT (required)
   level: string;         // the level the step needs (required)
   reason?: string;       // the backend's English reason; not shown
+  currentLevel?: string; // the level the connection allows here now: switches to the ladder form
+  connectionName?: string; // the connection's name, in the head of the ladder form
+  isAllowedByApplication?: boolean; // false = the application does not offer the level: the fact, no button
 }
 ```
+
+## Ladder form
+With `currentLevel` the widget shows the capability's mark, "<Capability> · <connection name>", the line
+"Now: <level> · needed for this step: <level>", the ladder of levels (Read, Drafts, Change, Delete, Send, Rule —
+`extend-connection-permission-widget-ladder-<LEVEL>`, `data-state` granted / needed / open / unavailable), the note that
+the provider may ask for consent again and the button (only with the app hook; the ladder form renders without it).
+With `isAllowedByApplication: false` it states that the application does not offer the level and shows no button. A block
+without `currentLevel` (written before) keeps the one-line notice.
 
 ## App duty
 Set `openConnectionPermissions` in the environment. Without it the widget renders nothing.

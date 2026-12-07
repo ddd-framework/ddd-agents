@@ -114,12 +114,12 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
     tools the same way; a tool without a declaration is never dropped and never checked.
   - **The skill prose follows.** The connection skills wrap every passage that names a tool above a typical READ
     ceiling in `<!-- ifToolOffered: … --> … <!-- else --> … <!-- endif -->` (Documents: edit, create, comment;
-    Files: trash; Mail: send, else drafts only, else read only; Calendar: create; Contacts: writes, merge and delete;
+    Files: trash; Mail: send, else drafts only, else read only; Calendar: create and change, cancel; Contacts: writes, merge and delete;
     Chat: post; Overview: the `sendMail` sentence; Agent.Files: "as a new Google Sheet / Doc"), decided at load time
     against the offered tools, so neither the model nor a host's lint of the effective text
     (`AISkillsService::getAISkillByName()`) sees a hidden tool. Their routing texts (`shortDescription`,
     `decisionCriteria`, `description`) follow through the frontmatter key `whenToolsNotOffered`: Documents, Agent.Files
-    and Calendar under READ and DRAFT (no write); Chat under every ceiling below SEND_WITH_APPROVAL (no post); Mail
+    and Calendar under READ and DRAFT (no write), Calendar also under WRITE_WITH_APPROVAL (no cancel); Chat under every ceiling below SEND_WITH_APPROVAL (no post); Mail
     under READ (read only) and DRAFT to DELETE_WITH_APPROVAL (drafts, no send); Contacts under READ and DRAFT (read
     only) and WRITE_WITH_APPROVAL (no merge, no delete); Files under WRITE_WITH_APPROVAL (no trash; below it the skill
     has no tool and is not offered). A host with its own copy of one of these files adds the key from the package file.
@@ -139,7 +139,81 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   `AgentsEnvironment.openConnectionPermissions(target)` (npm root entry) with an `AgentsConnectionPermissionTarget`
   (`connectionId`, `capability` MAIL / CALENDAR / CONTACTS / FILES / CHAT, `level` the step needs, e.g.
   `SEND_WITH_APPROVAL`): it opens the app's connection settings with that level preselected, which takes effect only once
-  the owner raised it there; a host without the hook gets no button (the widget renders nothing).
+  the owner raised it there; a host without the hook gets no button (the widget renders nothing). The block also
+  carries `currentLevel`, `connectionName` and `isAllowedByApplication` (`withLevels()`): the widget draws the level
+  ladder and states a level the application does not offer without a button.
+- **Owner widgets of the gate.** A tool call without `connection` among several fitting connections and no default
+  shows the owner `ConnectionPicker` (`AgentConnectionChoiceRequiredException` from `resolveConnectionForCapability()`,
+  caught in `AgentConnectionsBaseMCPPackage::resolveConnection()`; attended, once per owner message, at least two that
+  can do the step at the tool's declared level); the pick names the connection id, "always use this one" makes it the
+  default at turn open. An expired, paused, failing or disconnected connection shows `ConnectionStatus` (live, with
+  reconnect) where it blocks a step (`requireUsableConnection()`, an expiry in `callProvider()`); `showConnections`
+  writes the overview. A writing tool may hand a typed proposal (`AgentConnectionOperation::$stepProposalWidget`, a
+  `StepProposalConversationWidget`) or a typed preview (`$stepPreview`, an `AgentStepPreview`) to the gate: the owner
+  confirms that instead of the two lines; unattended, the proposal is written bound to the approval request.
+  `appendWidgetOncePerOwnerMessage()` is the public once-per-message writer for a call that has no operation yet.
+  The mail tools: `searchMail` writes `MailMessages` and `readMailThread` writes `MailThread` (snapshots, once per call
+  and connection, attended only; the result says so with `MAIL_MESSAGES_SHOWN` / `MAIL_THREAD_SHOWN`); the owner's pick
+  of a thread on `MailMessages` is a `MailMessagesPick` and the agent then reads that thread. `sendMail` hands
+  `MailDraftPreviewConversationWidget::forOperation()` as the step's proposal, with `inReplyToSubject` from one
+  audited, best-effort read of the thread (a refused or failing read leaves it empty and never blocks the send);
+  `draftMail` shows the saved draft as a `SAVED` preview (`MAIL_DRAFT_SAVED_SHOWN`), never a consent's evidence.
+- **Contact widgets.** In an attended run `findContacts` and `listContactGroupMembers` write `ContactsList`, `getContact`
+  writes `ContactCard` (once per owner message, `appendWidgetOncePerOwnerMessage()`); the result then carries
+  `AgentConnectionsContactsMCPPackage::CONTACTS_LIST_SHOWN` / `CONTACT_CARD_SHOWN`, so the model writes one line and
+  does not list the people again. Each contact write hands a `ContactChangeProposal` to the gate
+  (`$stepProposalWidget`); a merge's gains and losses come from `AgentConnectionContactMergesService::findMergeGains()`
+  and `findMergeLosses()`, a label change names at most 25 people per direction (one read per person, the rest counted).
+  Label names cost one extra audited groups read, only where a widget shows them. `AgentConnectionContact` carries
+  `addresses`, `birthday`, `websites` and `webLink` (Google: the read mask also asks addresses, birthdays and urls) and
+  the type of each e-mail, number and address by index (`emailAddressTypes`, `phoneNumberTypes`, `addressTypes`;
+  `findValueType()`, `findTypeOfValue()`); a write sends the types, and `updateContact` keeps the type of a value that
+  stays (`replaceTypedValues()`). The write tools take an optional `reason`, shown on the proposal.
+- **Calendar tools and widgets.** `listAgenda` reads several calendars of one connection (default: every released
+  calendar with readable events, `AgentConnectionCalendar::canListEvents()`; one SEARCH read per calendar), merged by
+  start, at most 100; without `calendarIds` it names the calendars it left out (not released, or busy times only) in
+  the result and in the widget's `omittedCalendars`. `findFreeSlots` computes free slots from `getFreeBusy` in `AgentConnectionCalendarFreeSlotsService`
+  (`findFreeSlots()` with an `AgentConnectionCalendarFreeSlotQuery`, giving `AgentConnectionCalendarFreeSlots` of
+  `AgentConnectionCalendarFreeSlot`; `mergeBusyPeriods()` for the widget): merged busy periods, a wall-clock day window in
+  the conversation's time zone (else the primary calendar's), a quarter-hour grid, spread over the days, at most 12.
+  `updateCalendarEvent` and `cancelCalendarEvent` read the event first (`getCalendarEvent()`, an audited READ) for the
+  before values and the etag; the update writes only the step's `AgentConnectionStepArguments::$fieldNames` and is refused when the etag changed
+  meanwhile (also when an approved request runs later). The event carries `attendeeDetails`
+  (`AgentConnectionCalendarAttendees` of `AgentConnectionCalendarAttendee`, `isSelf` marks the connected account) and
+  `notifyAttendees`; the step's recipients are `getNotifiedAddresses()` (the account itself never), so a change
+  without telling the attendees needs WRITE_WITH_APPROVAL, one that tells them SEND_WITH_APPROVAL; a cancel is a
+  removal and always waits for a yes. In an attended run `listAgenda` and `listCalendarEvents` write `CalendarAgenda`,
+  `findFreeSlots` writes `CalendarFreeSlots` (once per owner message, `appendWidgetOncePerOwnerMessage()`; a widget
+  that cannot be written never fails the read); the result then carries
+  `AgentConnectionsCalendarMCPPackage::AGENDA_SHOWN` / `FREE_SLOTS_SHOWN`. The owner's slot pick arrives as a widget
+  click (`CalendarSlotPick`); it approves nothing: the agent proposes the event with `createCalendarEvent`. Each event
+  write hands a `CalendarEventProposal` to the gate (`$stepProposalWidget`). A free/busy answer names the calendars
+  that did not answer (`AgentConnectionBusyPeriods::$unreadableCalendarIds`): their busy times are missing, never
+  free; the result says so (`FREE_BUSY_UNREADABLE`) and `findFreeSlots` is refused when none answered. Before a create
+  or a move the tool reads the target calendar's free/busy for the event's window (one audited READ under the write
+  tool's name) and, for a calendar of the account's own (`AgentConnectionCalendar::isOwnedByAccount()`), its events in
+  that window for titles: the proposal's `conflicts`. The Google update runs `events.patch` under `If-Match` on the
+  etag the step read (`patchGoogleEventIfUnchanged()`; a 412 is the same refusal as a changed etag).
+- **Adapters by capability.** The Google adapter and the fake adapter keep one trait per capability in
+  `src/Domain/AI/Traits/Connections/`: `GoogleMailAgentConnectionAdapterTrait`, `GoogleCalendarAgentConnectionAdapterTrait`,
+  `GoogleContactsAgentConnectionAdapterTrait` (beside the drive trait), and `FakeMailAgentConnectionAdapterTrait`,
+  `FakeCalendarAgentConnectionAdapterTrait`, `FakeContactsAgentConnectionAdapterTrait`. The classes keep the provider
+  plumbing (OAuth, token refresh, `getAuthorizedClient()`), the public constants (`CONTACT_READ_MASK` …) and the shared
+  helpers; a host's same-path subclass of an adapter overrides a method as before.
+  A drive write's typed preview comes from `AgentConnectionDriveStepsService::buildStepPreview()` (asked by the gate
+  after the consent lines): `DRIVE_ITEM_CHANGE` with the change (`findStepPreviewChange()`: the step kind, or
+  `PREVIEW_CHANGE_CREATE_FILE` for `createFile`), drive and folder, the item the gate read for the step
+  (`AgentConnectionFileTargetPlace::$item`; nothing is read for the preview), the new name, the target folder, the start
+  of a text (`PREVIEW_TEXT_EXCERPT_CHARACTERS`, 600) or comment (`PREVIEW_COMMENT_EXCERPT_CHARACTERS`, 300), the cells of
+  a sheet write (`PREVIEW_MAXIMUM_ROWS` 20 × `PREVIEW_MAXIMUM_CELLS_PER_ROW` 10, each `PREVIEW_CELL_CHARACTERS` 60) and
+  the names of a batch copy (`PREVIEW_MAXIMUM_ITEM_NAMES` 5); rows, texts and names are cut until the JSON fits
+  `AgentStepPreview::MAX_DATA_BYTES`. A host's own file step gets it by setting `stepKind` like the package's.
+  A mail message (`AgentConnectionMailMessage`) carries `fromName`, `isUnread`, `hasAttachments`, `attachments`
+  (`AgentConnectionMailAttachments` of `AgentConnectionMailAttachment`, id = the MIME part id) and `webLink`: Google
+  from the UNREAD label, the parts with a filename and `buildMailThreadWebLink()` (a saved draft:
+  `buildMailDraftWebLink()`); IMAP from `\Seen` and `BODYSTRUCTURE` (`ImapClient::fetchFlagsAndBodyStructure()`,
+  parsed by `ImapFetchResponseParser`: quoted strings, literals, at most 24 levels and 50 attachments), no link; the
+  fake adapter from its fixture keys.
 - **Outward steps** carry `AgentConnectionStepArguments` (one typed payload per kind); an approval stores
   `toStoredJson()` and runs exactly that. The per-recipient limit counts `AgentConnectionActionTargets` by exact
   target. Tools that may write a widget (the gated ones) are not `MCPToolParallelSafe`; a widget is written once per

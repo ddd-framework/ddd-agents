@@ -18,4 +18,7 @@ class AgentConnectionMailSearchRequestDto extends RequestDto
     /** @var int 1..50, default 10 */
     #[Parameter(in: Parameter::BODY, required: false)]
     public int $maximumResults = 10;
+    /** @var string|null A short headline in the owner's language and words for what is shown ("Unread mails · last 7 days"); omitted = a plain headline */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $title = null;
 }

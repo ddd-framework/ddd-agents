@@ -1,0 +1,45 @@
+@import "../../../styles/spacings";
+
+// name | before → after. The old value is struck and muted, the new one sits on a soft success tint; at phone width the
+// values wrap under the name.
+.row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr);
+  align-items: baseline;
+  gap: $x0_5 $x1_5;
+  min-width: 0;
+
+  @media (max-width: 420px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.name {
+  margin: 0;
+  min-width: 0;
+}
+
+.values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: $x0_5;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.before {
+  color: var(--agents-fg-light);
+  text-decoration: line-through;
+}
+
+.arrow {
+  color: var(--agents-fg-light);
+}
+
+.after {
+  padding: 0 $x0_5;
+  border-radius: $x0_5;
+  background: color-mix(in srgb, var(--agents-success-500) 14%, transparent);
+}

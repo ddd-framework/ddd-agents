@@ -1,0 +1,18 @@
+@import "../../../styles/spacings";
+
+// The waiting mail and the note under it: a flat tinted tile on the widget's surface, no border.
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1_5;
+  min-width: 0;
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: $x1;
+  padding: $x1 $x1_5;
+  border-radius: $x1_5;
+  background: var(--agents-bg-var);
+}

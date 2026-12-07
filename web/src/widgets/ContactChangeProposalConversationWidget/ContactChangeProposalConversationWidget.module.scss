@@ -1,0 +1,27 @@
+@import "../../styles/spacings";
+
+// The change itself under the head (field rows, the merge tiles or the label's people). The frame around it (the head
+// beside the state, buttons, "as of") is the proposal shell's.
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+// The agent's reason: its own words, quiet, behind a rule (never a heading).
+.reason {
+  padding-left: $x1_5;
+  border-left: $x0_25 solid var(--agents-divider-gl);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.changes {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  margin: 0;
+  padding: 0;
+}

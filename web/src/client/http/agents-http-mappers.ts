@@ -15,6 +15,9 @@ import {
   CONVERSATION_STEP_CONFIRMATION_STATUSES,
   type ConversationStepConfirmation,
   type ConversationStepConfirmationLine,
+  type ConversationStepPreview,
+  type ConversationConnectionCapabilityLevel,
+  type ConversationConnectionStatus,
   type ConversationMessageAuthorType,
   type ConversationMessageRole,
   type ConversationMessageSearchHit,
@@ -34,6 +37,9 @@ import type {
   WireOwnerConsentLine,
   WireStepConfirmation,
   WireStepConfirmationResponse,
+  WireStepPreview,
+  WireConnectionCapabilityLevel,
+  WireConversationConnectionsResponse,
   WireBoundConversationSubject,
   WireClientContext,
   WireClientContextRouteParameter,
@@ -290,7 +296,51 @@ export const mapWireStepConfirmation = (response: WireStepConfirmationResponse |
     expiresAt: readStringOrNull(wireStep.expiresAt),
     answeredAt: readStringOrNull(wireStep.answeredAt),
     resultExcerpt: readStringOrNull(wireStep.resultExcerpt),
+    preview: mapWireStepPreview(wireStep.preview),
   };
+};
+
+/** An `AgentStepPreview`; null without a kind or with data that is no object (an empty PHP array arrives as `[]`). */
+export const mapWireStepPreview = (wirePreview: WireStepPreview | null | undefined): ConversationStepPreview | null => {
+  if (!wirePreview || typeof wirePreview !== "object") return null;
+  const kind = readStringOrNull(wirePreview.kind)?.trim() ?? "";
+  if (kind === "") return null;
+  const data = wirePreview.data;
+  return { kind, data: data !== null && typeof data === "object" && !Array.isArray(data) ? data : {} };
+};
+
+const mapWireConnectionCapabilityLevel = (wireLevel: WireConnectionCapabilityLevel): ConversationConnectionCapabilityLevel => ({
+  capability: readStringOrNull(wireLevel.capability) ?? "",
+  level: readStringOrNull(wireLevel.level) ?? "OFF",
+  ceiling: readStringOrNull(wireLevel.ceiling) ?? "OFF",
+});
+
+/** The connections of a `GET …/{id}/connections` answer; a row without an id is left out. */
+export const mapWireConversationConnections = (response: WireConversationConnectionsResponse | null | undefined): ConversationConnectionStatus[] => {
+  const connectionStatuses: ConversationConnectionStatus[] = [];
+  for (const wireView of readWireSetElements(response?.connections)) {
+    const connectionId = readNumberOrNull(wireView?.connectionId);
+    if (!wireView || connectionId === null || connectionId <= 0) continue;
+    connectionStatuses.push({
+      connectionId,
+      name: readStringOrNull(wireView.name) ?? "",
+      provider: readStringOrNull(wireView.provider) ?? "",
+      externalAddress: readStringOrNull(wireView.externalAddress),
+      status: readStringOrNull(wireView.status) ?? "",
+      visibility: readStringOrNull(wireView.visibility) ?? "",
+      isDefault: wireView.isDefault === true,
+      isAgentOwned: wireView.isAgentOwned === true,
+      mayManage: wireView.mayManage === true,
+      levels: readWireSetElements(wireView.levels)
+        .map(mapWireConnectionCapabilityLevel)
+        .filter((capabilityLevel) => capabilityLevel.capability !== ""),
+      lowerLevelNote: readStringOrNull(wireView.lowerLevelNote),
+      lastErrorText: readStringOrNull(wireView.lastErrorText),
+      lastErrorAt: readStringOrNull(wireView.lastErrorAt),
+      lastUsedAt: readStringOrNull(wireView.lastUsedAt),
+    });
+  }
+  return connectionStatuses;
 };
 
 /** A `SemanticSearchHit`. */

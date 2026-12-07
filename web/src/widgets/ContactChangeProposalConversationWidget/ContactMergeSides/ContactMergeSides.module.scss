@@ -1,0 +1,74 @@
+@import "../../../styles/spacings";
+@import "../../../styles/surfaces";
+
+// donor tile → survivor tile (flat nested tiles), then the losses. At phone width the tiles stack.
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  min-width: 0;
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: $x1;
+  min-width: 0;
+
+  @media (max-width: 420px) {
+    grid-template-columns: minmax(0, 1fr);
+
+    .arrow {
+      transform: rotate(90deg);
+      justify-self: center;
+    }
+  }
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_25;
+  min-width: 0;
+  padding: $card-padding-compact $x1_5;
+  border-radius: $card-radius-compact;
+  background: var(--agents-bg-var);
+  overflow-wrap: anywhere;
+}
+
+.side[data-side="donor"] {
+  opacity: 0.85;
+}
+
+.arrow {
+  display: inline-flex;
+  align-items: center;
+  color: var(--agents-fg-light);
+}
+
+.line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x0_5;
+  min-width: 0;
+}
+
+.gains {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_25;
+  margin: 0;
+  padding: 0;
+}
+
+.gain {
+  list-style: none;
+}
+
+.losses {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_25;
+}

@@ -1,0 +1,53 @@
+@import "../../../styles/spacings";
+
+// One slot: a pill with its day and time; the whole pill is the button. The recommended one is outlined in the accent
+// colour, the picked one filled with it, the others fade once one is picked.
+.item {
+  list-style: none;
+  min-width: 0;
+}
+
+.surface {
+  border-radius: $x4;
+  box-shadow: inset 0 0 0 $x0_125 var(--agents-divider-gl);
+}
+
+.item[data-recommended] .surface {
+  box-shadow: inset 0 0 0 $x0_25 var(--agents-fg-cta, var(--agents-fg));
+}
+
+.item[data-picked="true"] .surface {
+  background: var(--agents-fg-cta, var(--agents-fg));
+  box-shadow: none;
+  color: var(--agents-fg-on-accent, var(--agents-bg));
+}
+
+.item[data-faded] {
+  opacity: 0.5;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: $x0_5;
+  width: 100%;
+  min-width: 0;
+  padding: $x1 $x1_5;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: $x0_25 solid var(--agents-fg-cta, var(--agents-fg));
+    outline-offset: $x0_25;
+  }
+}

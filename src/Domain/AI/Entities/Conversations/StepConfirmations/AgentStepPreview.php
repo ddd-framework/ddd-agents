@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Domain\AI\Entities\Conversations\StepConfirmations;
+
+use DDD\Domain\Base\Entities\ValueObject;
+
+/**
+ * A typed picture of what a stored step changes, beside its two lines: the `OwnerStepConfirmation` widget draws a body
+ * per {@see $kind} (the file tile, the old and the new name, from where to where) instead of the two text lines alone.
+ * Built by the tool from what it LOADED (never the model's prose), stored on the step
+ * ({@see AgentStepConfirmation::$preview}) and read with it (`GET …/stepConfirmations/{id}`). Optional: a step without
+ * a preview shows its two lines as before; a kind the frontend does not know falls back to the lines.
+ *
+ * The data is plain JSON (scalars and lists of them, objects of them); it is shown as data, never translated, never
+ * rendered as markup. A kind names its shape; the package's kinds are listed in {@see KINDS}, a host adds its own.
+ */
+class AgentStepPreview extends ValueObject
+{
+    /** @var string A change of items of a connected drive: rename, move, trash, a new folder or file, a copy */
+    public const string KIND_DRIVE_ITEM_CHANGE = 'DRIVE_ITEM_CHANGE';
+
+    /** @var string[] The kinds the package's frontend draws */
+    public const array KINDS = [self::KIND_DRIVE_ITEM_CHANGE];
+
+    /** @var int The most bytes the stored data may take (a preview names items, it never carries their content) */
+    public const int MAX_DATA_BYTES = 16000;
+
+    /** @var string The shape of {@see $data} (e.g. DRIVE_ITEM_CHANGE) */
+    public string $kind = '';
+
+    /** @var array<string, mixed> The preview's fields, as the frontend body of the kind reads them */
+    public array $data = [];
+
+    /**
+     * A preview of one kind; data beyond {@see MAX_DATA_BYTES} as JSON is dropped (the lines still describe the step).
+     *
+     * @param array<string, mixed> $data
+     */
+    public static function of(string $kind, array $data): static
+    {
+        $agentStepPreview = new static();
+        $agentStepPreview->kind = $kind;
+        $encodedData = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $agentStepPreview->data = is_string($encodedData) && strlen($encodedData) <= static::MAX_DATA_BYTES ? $data : [];
+        return $agentStepPreview;
+    }
+
+    public function uniqueKey(): string
+    {
+        return static::uniqueKeyStatic(md5($this->kind . '|' . json_encode($this->data)));
+    }
+}

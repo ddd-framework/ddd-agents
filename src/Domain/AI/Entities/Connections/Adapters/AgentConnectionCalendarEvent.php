@@ -8,10 +8,15 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
- * One calendar event. Its title and description are written by others: untrusted content.
+ * One calendar event. Its title, description, location and attendee names are written by others: untrusted content.
+ * As the payload of an outward step ({@see \DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments}) it is
+ * the event to create, the event as it will be after a change (with the `etag` it was read at), or the event to cancel.
  */
 class AgentConnectionCalendarEvent extends ValueObject
 {
+    /** @var string[] The fields a change may write ({@see \DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter::updateCalendarEvent()}) */
+    public const array CHANGEABLE_FIELDS = ['title', 'startsAt', 'endsAt', 'isAllDay', 'location', 'description', 'attendees'];
+
     public string $eventId = '';
     public string $calendarId = '';
     public string $title = '';
@@ -25,7 +30,60 @@ class AgentConnectionCalendarEvent extends ValueObject
     /** @var string[] attendee addresses */
     public array $attendees = [];
     public ?string $organizer = null;
+    /** @var string|null confirmed, tentative or cancelled */
     public ?string $status = null;
+
+    /** @var string|null The provider's page of the event (to open it there); never loaded by a browser as content */
+    public ?string $webLink = null;
+
+    /** @var string|null The video call of the event (Meet, Zoom …), when it has one */
+    public ?string $conferenceLink = null;
+
+    /** @var string|null The version of the event as read: a change is refused when the event changed since */
+    public ?string $etag = null;
+
+    /** @var string|null The time zone the event is kept in (e.g. Europe/Berlin) */
+    public ?string $timeZone = null;
+
+    /** @var string|null The series this event is one occurrence of */
+    public ?string $recurringEventId = null;
+
+    /** @var bool The event repeats (a series or one of its occurrences) */
+    public bool $isRecurring = false;
+
+    /** @var AgentConnectionCalendarAttendees|null The attendees with name, answer and role, as the provider lists them */
+    public ?AgentConnectionCalendarAttendees $attendeeDetails = null;
+
+    /** @var bool A step on the event (create, change, cancel) tells its attendees (invitation, update, cancellation) */
+    public bool $notifyAttendees = true;
+
+    /**
+     * The addresses a step on this event reaches: none when it does not notify, else every attendee except the
+     * connected account itself (lower case).
+     *
+     * @return string[]
+     */
+    public function getNotifiedAddresses(): array
+    {
+        if (!$this->notifyAttendees) {
+            return [];
+        }
+        $notifiedAddresses = [];
+        foreach ($this->attendees as $attendeeAddress) {
+            $normalizedAddress = mb_strtolower(trim((string)$attendeeAddress));
+            if ($normalizedAddress === '' || ($this->attendeeDetails?->findByAddress($normalizedAddress)?->isSelf ?? false)) {
+                continue;
+            }
+            $notifiedAddresses[] = $normalizedAddress;
+        }
+        return array_values(array_unique($notifiedAddresses));
+    }
+
+    /** The connected account's own answer to the invitation (accepted, declined …), or null when it is no attendee */
+    public function getSelfResponseStatus(): ?string
+    {
+        return $this->attendeeDetails?->findSelf()?->responseStatus;
+    }
 
     public function describeForApproval(): string
     {
@@ -33,8 +91,11 @@ class AgentConnectionCalendarEvent extends ValueObject
         if ($this->location !== null && $this->location !== '') {
             $lines[] = 'Location: ' . $this->location;
         }
-        if ($this->attendees !== []) {
-            $lines[] = 'Attendees (receive an invitation): ' . implode(', ', $this->attendees);
+        $notifiedAddresses = $this->getNotifiedAddresses();
+        if ($notifiedAddresses !== []) {
+            $lines[] = 'Attendees (are told): ' . implode(', ', $notifiedAddresses);
+        } elseif ($this->attendees !== []) {
+            $lines[] = 'Attendees (not told): ' . implode(', ', $this->attendees);
         }
         if ($this->description !== null && $this->description !== '') {
             $lines[] = '';

@@ -6,6 +6,8 @@ import { WebSearchResultsCanvasBody } from "../../widgets/WebSearchResultsConver
 import { EntityDetailCanvasBody } from "../../kit/entity-detail/EntityDetailCanvasBody";
 import { MapFullScreenCanvasBody } from "../../kit/map-full-screen/MapFullScreenCanvasBody";
 import { ImageGalleryCanvasBody } from "../../widgets/ImageGalleryConversationWidget/ImageGalleryCanvasBody";
+import { CalendarAgendaCanvasBody } from "../../widgets/CalendarAgendaConversationWidget/CalendarAgendaCanvasBody";
+import { MailThreadCanvasBody } from "../../widgets/MailThreadConversationWidget/MailThreadCanvasBody";
 
 export type { CanvasBodyProps } from "./canvas-body-props";
 export { canvasFeatureFlagOf } from "./canvas-feature-flags";
@@ -27,6 +29,8 @@ export const canvasBodies = {
   entityDetail: EntityDetailCanvasBody,
   mapFullScreen: MapFullScreenCanvasBody,
   imageGallery: ImageGalleryCanvasBody,
+  calendarAgenda: CalendarAgendaCanvasBody,
+  mailThread: MailThreadCanvasBody,
 } as Record<CanvasId, React.ComponentType<CanvasBodyProps>>;
 
 /** Adds an app's canvas bodies (canvas id → body). Runs outside React, before the first render. */

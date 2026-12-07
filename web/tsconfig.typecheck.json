@@ -1,0 +1,14 @@
+{
+  // `pnpm typecheck`: every source file, not only what the published entries reach. Widgets register by folder glob
+  // (`*.widget-registration.ts`), so no entry imports them and the declaration build alone never types them. Specs,
+  // their helpers and stories run under vitest (its globals and Node types) and are left out here.
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "emitDeclarationOnly": false
+  },
+  "files": [],
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "exclude": ["src/**/_*.spec.ts", "src/**/_*.spec.tsx", "src/**/_*.test.ts", "src/**/_*.test.tsx", "src/**/*.spec-helper.ts", "src/**/*.spec-helper.tsx", "src/**/*.stories.tsx", "src/**/*.story.tsx", "src/**/stories/**"]
+}

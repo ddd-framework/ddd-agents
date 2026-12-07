@@ -66,6 +66,7 @@ describe("step confirmations over HTTP", () => {
       expiresAt: "2026-12-04 12:00:00",
       answeredAt: null,
       resultExcerpt: null,
+      preview: null,
     });
     expect(executed?.status).toBe("EXECUTED");
     expect(executed?.resultExcerpt).toBe("Ticket closed.");

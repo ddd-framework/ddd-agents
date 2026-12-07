@@ -1,0 +1,33 @@
+{
+  "wireName": "CalendarFreeSlots",
+  "note": "The stored contract of the CalendarFreeSlots pick sentence: the web widget posts exactly this text (calendar-free-slots-payload.ts) and CalendarFreeSlotsConversationWidget::readAnswer() reads it. A pick chooses a time; it approves no event. Never reword the sentence; add a new one.",
+  "exampleBlocks": [
+    "```widget\n{\"type\":\"CalendarFreeSlots\",\"connectionId\":31,\"connection\":\"Work calendar\",\"connectionAddress\":\"anna@example.com\",\"provider\":\"GOOGLE\",\"fromTime\":\"2026-12-07T23:00:00+00:00\",\"toTime\":\"2026-12-10T23:00:00+00:00\",\"durationMinutes\":60,\"timeZone\":\"Europe/Berlin\",\"dayStartTime\":\"08:00\",\"dayEndTime\":\"18:00\",\"calendarsConsidered\":[\"Anna\",\"sophie@example.com\"],\"busyPeriods\":[{\"startsAt\":\"2026-12-08T09:00:00+01:00\",\"endsAt\":\"2026-12-08T12:00:00+01:00\"},{\"startsAt\":\"2026-12-09T08:00:00+01:00\",\"endsAt\":\"2026-12-09T10:30:00+01:00\"}],\"slots\":[{\"startsAt\":\"2026-12-08T08:00:00+01:00\",\"endsAt\":\"2026-12-08T09:00:00+01:00\"},{\"startsAt\":\"2026-12-08T12:00:00+01:00\",\"endsAt\":\"2026-12-08T13:00:00+01:00\"},{\"startsAt\":\"2026-12-09T10:30:00+01:00\",\"endsAt\":\"2026-12-09T11:30:00+01:00\"},{\"startsAt\":\"2026-12-10T08:00:00+01:00\",\"endsAt\":\"2026-12-10T09:00:00+01:00\"}],\"readAt\":\"2026-12-07T15:42:00+00:00\"}\n```"
+  ],
+  "exampleReactions": [
+    {
+      "exampleBlock": 0,
+      "slotStartsAt": "2026-12-08T12:00:00+01:00",
+      "slotEndsAt": "2026-12-08T13:00:00+01:00",
+      "text": "User picked the free slot 2026-12-08T12:00:00+01:00 on the CalendarFreeSlots widget."
+    },
+    {
+      "exampleBlock": 0,
+      "slotStartsAt": "2026-12-09T10:30:00+01:00",
+      "slotEndsAt": "2026-12-09T11:30:00+01:00",
+      "text": "User picked the free slot 2026-12-09T10:30:00+01:00 on the CalendarFreeSlots widget."
+    }
+  ],
+  "foreignReactions": [
+    {
+      "exampleBlock": 0,
+      "text": "User picked the free slot 2026-12-08T10:00:00+01:00 on the CalendarFreeSlots widget.",
+      "why": "10:00 on the 8th is no slot of the block (busy)"
+    },
+    {
+      "exampleBlock": 0,
+      "text": "User picked the free slot 2026-12-08T11:00:00+00:00 on the CalendarFreeSlots widget.",
+      "why": "the same instant as a slot in another offset is not the slot the widget offered"
+    }
+  ]
+}

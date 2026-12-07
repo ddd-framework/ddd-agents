@@ -1,0 +1,48 @@
+@import "../../styles/spacings";
+
+// The search or the label with the account, the people one row each, then the count and the "as of" line. Phone width
+// first: the head and the footer wrap.
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $x0_5 $x1;
+  min-width: 0;
+}
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: $x1;
+  min-width: 0;
+  color: var(--agents-fg-light);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x0_5 $x1_5;
+  padding-top: $x1;
+  border-top: 1px solid var(--agents-divider-gl);
+}
+
+.asOf {
+  margin-left: auto;
+}

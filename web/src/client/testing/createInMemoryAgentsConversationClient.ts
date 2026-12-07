@@ -9,6 +9,7 @@ import {
   type ConversationAttachmentReference,
   type ConversationBackgroundJobStop,
   type ConversationStepConfirmation,
+  type ConversationConnectionStatus,
   type ConversationChangeSignal,
   type ConversationListQueryOptions,
   type ConversationMessageSearchHit,
@@ -35,6 +36,8 @@ export interface RecordedConversation {
   activity?: ConversationActivity;
   /** The stored steps that wait for the owner's click (`getStepConfirmation`, `executeStepConfirmation`, `discardStepConfirmation`). */
   stepConfirmations?: ConversationStepConfirmation[];
+  /** The connections the viewer reaches in this conversation (`getConversationConnections`), as the live read answers them. */
+  connections?: ConversationConnectionStatus[];
 }
 
 export interface InMemoryAgentsConversationClientData {
@@ -261,6 +264,18 @@ export class InMemoryAgentsConversationClient implements AgentsConversationClien
       runningBackgroundJobs: runningBackgroundJobs.filter((runningBackgroundJob) => runningBackgroundJob.id !== backgroundJobId),
     };
     return { isStopped: true, state: "CANCELLED" };
+  };
+
+  /** The recorded connections the read names, in the order named; one the record does not hold is left out. */
+  getConversationConnections = async (conversationId: number, connectionIds: readonly number[]): Promise<ConversationConnectionStatus[]> => {
+    this.countRequest("getConversationConnections");
+    const recordedConnections = this.readRecord(conversationId).connections ?? [];
+    const namedConnections: ConversationConnectionStatus[] = [];
+    for (const connectionId of connectionIds) {
+      const recordedConnection = recordedConnections.find((connection) => connection.connectionId === connectionId);
+      if (recordedConnection && !namedConnections.includes(recordedConnection)) namedConnections.push(recordedConnection);
+    }
+    return copyOf(namedConnections);
   };
 
   /** A recorded step of the conversation, or `notFound` like the server. */

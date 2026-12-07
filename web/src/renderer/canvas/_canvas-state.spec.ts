@@ -94,6 +94,8 @@ describe("canvas behaviours", () => {
       "entityDetail",
       "mapFullScreen",
       "imageGallery",
+      "calendarAgenda",
+      "mailThread",
     ]);
     const declaredCanvasIds = getDeclaredCanvasIds();
     expect(declaredCanvasIds).toEqual([...new Set(declaredCanvasIds)]);

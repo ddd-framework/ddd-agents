@@ -25,6 +25,53 @@
       "locale": "en",
       "expectedState": "data",
       "width": 528
+    },
+    {
+      "name": "ladder",
+      "description": "A send needs SEND_WITH_APPROVAL while the mailbox allows DRAFT: the capability and the connection in the head, now and needed in words, the level ladder, the button and the consent note.",
+      "payload": {
+        "connectionId": 7,
+        "capability": "MAIL",
+        "level": "SEND_WITH_APPROVAL",
+        "currentLevel": "DRAFT",
+        "connectionName": "Anna (Google)",
+        "isAllowedByApplication": true,
+        "reason": "Sending mail needs the level SEND_WITH_APPROVAL; the connection allows DRAFT."
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390
+    },
+    {
+      "name": "not-offered",
+      "description": "The application offers no send level for this provider: the ladder with the fact and no button.",
+      "payload": {
+        "connectionId": 7,
+        "capability": "MAIL",
+        "level": "SEND_BY_RULE",
+        "currentLevel": "SEND_WITH_APPROVAL",
+        "connectionName": "Info mailbox",
+        "isAllowedByApplication": false
+      },
+      "locale": "en",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "drive",
+      "description": "A drive write on a read-only connection: the ladder from Read to Change with approval.",
+      "payload": {
+        "connectionId": 7,
+        "capability": "FILES",
+        "level": "WRITE_WITH_APPROVAL",
+        "currentLevel": "READ",
+        "connectionName": "Anna (Google)",
+        "isAllowedByApplication": true,
+        "reason": "Renaming a file needs the level WRITE_WITH_APPROVAL; the connection allows READ."
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390
     }
   ]
 }

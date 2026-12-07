@@ -1,0 +1,83 @@
+@import "../../../styles/spacings";
+
+.weeks {
+  display: flex;
+  flex-direction: column;
+  gap: $x2;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week {
+  min-width: 0;
+}
+
+// Seven columns that share the pane; a narrow pane scrolls the week sideways instead of crushing the columns.
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(6.5rem, 1fr));
+  gap: $x0_5;
+  margin: 0;
+  padding: 0 0 $x0_5;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  min-width: 0;
+  padding: $x1;
+  border-radius: $x1_5;
+  background: var(--agents-bg-var);
+}
+
+.day[data-empty="true"] {
+  opacity: 0.6;
+}
+
+.events {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// One event: the calendar's colour as a bar on the start edge, the start above the title.
+// The calendar's colour arrives as the inline `--calendar-agenda-color` of the entry (it wins over this default).
+.event {
+  --calendar-agenda-color: var(--agents-fg-light);
+  display: flex;
+  flex-direction: column;
+  gap: $x0_125;
+  min-width: 0;
+  padding-inline-start: $x0_5;
+  border-inline-start: $x0_25 solid var(--calendar-agenda-color);
+  overflow-wrap: anywhere;
+}
+
+.event[data-faded="true"] {
+  opacity: 0.55;
+}
+
+.link {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: $x0_25;
+  color: inherit;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
+.overlap {
+  display: inline-flex;
+  flex: none;
+}

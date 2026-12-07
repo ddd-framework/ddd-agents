@@ -9,6 +9,12 @@ export interface ExtendConnectionPermissionPayload {
   target: AgentsConnectionPermissionTarget;
   /** The backend's reason in English; for logs and tests only — the widget shows its own translated text. */
   reason: string | null;
+  /** The level the connection allows here now; null in a block written before the ladder (the plain notice is shown). */
+  currentLevel: string | null;
+  /** The connection's name as the owner knows it; null when the block does not say. */
+  connectionName: string | null;
+  /** False when the application does not offer the needed level at all (the fact, no button); null when not said. */
+  isAllowedByApplication: boolean | null;
 }
 
 /** The payload of a block, or null when it names no connection, capability or level. */
@@ -29,5 +35,8 @@ export const parseExtendConnectionPermissionPayload = (payload: string | undefin
   return {
     target: { connectionId, capability, level },
     reason: typeof fields.reason === "string" ? fields.reason : null,
+    currentLevel: typeof fields.currentLevel === "string" && fields.currentLevel.trim() !== "" ? fields.currentLevel.trim() : null,
+    connectionName: typeof fields.connectionName === "string" && fields.connectionName.trim() !== "" ? fields.connectionName.trim() : null,
+    isAllowedByApplication: typeof fields.isAllowedByApplication === "boolean" ? fields.isAllowedByApplication : null,
   };
 };

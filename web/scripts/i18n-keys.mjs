@@ -20,6 +20,12 @@
 // that keys a text with a context as `<text>__<context>` keeps the plain `<text>` too. The marker `textKey(…)` alone is
 // no use without a context (the call that translates the key tells it); a context the generator cannot resolve is none.
 //
+// `defaultTextOther` is the English text in the context `other` (a count other than one), listed for every key asked in
+// `other` or given a plural: a key written as its singular ("%count% contact") takes its plural from
+// `src/provider/english-plural-texts.json`, which the package's default texts read as well; any other key is its own
+// plural ("%count% files"). The build fails when a key asked in both `one` and `other` has no plural there, when a plural
+// names a key the sources do not translate, or when a plural's placeholders differ from its key's.
+//
 // The admin screens (`src/voice/admin/`) stand on the blocks of `@mgamadeus/ddd-admin-ui`, whose status maps, filters
 // and badges translate through that package's own text store. In a file that imports from its `i18n` entry a key is
 // the first argument of the marker `m(…)` and of the `t(…)` that `useTranslate()` hands out, its context the `context`
@@ -36,6 +42,7 @@ import { parseAst, transformWithEsbuild } from "vite";
 
 const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const I18N_KEYS_FILE = path.join(packageDir, "src", "i18n-keys.json");
+export const ENGLISH_PLURAL_TEXTS_FILE = path.join(packageDir, "src", "provider", "english-plural-texts.json");
 
 const JSX_FACTORY = "__agentsJsx";
 const TRANSLATE_FUNCTIONS = new Set(["translateText", "useTranslatedText", "textKey"]);
@@ -250,8 +257,32 @@ const extractKeysOfFile = (ast) => {
 
 const readPlaceholders = (key) => [...new Set([...key.matchAll(/%([A-Za-z0-9_]+)%/g)].map((match) => match[1]))].sort();
 
+const readEnglishPluralTexts = (sourceDir) => {
+  const file = path.join(sourceDir, "provider", "english-plural-texts.json");
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf-8")) : {};
+};
+
+/** What is wrong with the English plurals against the manifest's keys (an empty list when nothing is). */
+export const findEnglishPluralProblems = (manifest, pluralTexts) => {
+  const problems = [];
+  const entriesByKey = new Map(manifest.keys.map((entry) => [entry.key, entry]));
+  for (const [key, plural] of Object.entries(pluralTexts)) {
+    if (!entriesByKey.has(key)) problems.push(`the plural of "${key}" names a key the sources do not translate`);
+    else if (readPlaceholders(plural).join(",") !== readPlaceholders(key).join(",")) {
+      problems.push(`the plural "${plural}" has other placeholders than its key "${key}"`);
+    }
+  }
+  for (const entry of manifest.keys) {
+    if (entry.contexts.includes("one") && entry.contexts.includes("other") && !Object.hasOwn(pluralTexts, entry.key)) {
+      problems.push(`"${entry.key}" is asked in "one" and "other" but has no English plural in src/provider/english-plural-texts.json`);
+    }
+  }
+  return problems;
+};
+
 /** The manifest the sources give: one entry per key, sorted by key. */
 export const buildI18nKeysManifest = async (sourceDir = path.join(packageDir, "src")) => {
+  const pluralTexts = readEnglishPluralTexts(sourceDir);
   const entriesByKey = new Map();
   for (const file of readSourceFiles(sourceDir)) {
     const code = fs.readFileSync(path.join(sourceDir, file), "utf-8");
@@ -279,6 +310,7 @@ export const buildI18nKeysManifest = async (sourceDir = path.join(packageDir, "s
     .map(([key, entry]) => ({
       key,
       defaultText: key,
+      ...(entry.contexts.has("other") || Object.hasOwn(pluralTexts, key) ? { defaultTextOther: pluralTexts[key] ?? key } : {}),
       placeholders: readPlaceholders(key),
       // a key asked with a context AND without one lists the use without as the empty context `""` (first); a key asked
       // only without a context keeps `contexts: []`
@@ -292,7 +324,13 @@ export const serializeI18nKeysManifest = (manifest) => `${JSON.stringify(manifes
 
 const isRunDirectly = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isRunDirectly) {
-  const manifestText = serializeI18nKeysManifest(await buildI18nKeysManifest());
+  const manifest = await buildI18nKeysManifest();
+  const pluralProblems = findEnglishPluralProblems(manifest, readEnglishPluralTexts(path.join(packageDir, "src")));
+  if (pluralProblems.length > 0) {
+    for (const problem of pluralProblems) console.error(problem);
+    process.exit(1);
+  }
+  const manifestText = serializeI18nKeysManifest(manifest);
   if (process.argv.includes("--write")) {
     fs.writeFileSync(I18N_KEYS_FILE, manifestText);
     console.log(`wrote ${path.relative(packageDir, I18N_KEYS_FILE)} (${JSON.parse(manifestText).keys.length} keys)`);

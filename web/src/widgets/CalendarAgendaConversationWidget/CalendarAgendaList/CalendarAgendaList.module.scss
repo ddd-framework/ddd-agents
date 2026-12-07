@@ -1,0 +1,90 @@
+@import "../../../styles/spacings";
+
+// The agenda as the board draws it: the headline with the account, the calendar chips, the days (today marked) with
+// their rows, the notes, the footer (how many calendars, "as of"). Phone width first: everything wraps.
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1_5;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $x1;
+  min-width: 0;
+}
+
+.headline {
+  display: flex;
+  align-items: center;
+  gap: $x1;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: $x1_5;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  min-width: 0;
+}
+
+.dayHead {
+  display: flex;
+  align-items: baseline;
+  gap: $x0_5;
+  min-width: 0;
+}
+
+.events {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// A run of days without events: one quiet line under the time column.
+.noEvents {
+  padding-left: calc(9rem + #{$x1});
+}
+
+.omitted {
+  display: flex;
+  align-items: flex-start;
+  gap: $x1;
+  min-width: 0;
+  padding: $x1 $x1_5;
+  border-radius: $x1;
+  background: color-mix(in srgb, var(--agents-warning-500) 12%, transparent);
+  color: var(--agents-warning-900, var(--agents-fg));
+}
+
+.more {
+  display: flex;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $x0_5 $x1;
+  padding-top: $x1;
+  border-top: $x0_125 solid var(--agents-divider-gl);
+}

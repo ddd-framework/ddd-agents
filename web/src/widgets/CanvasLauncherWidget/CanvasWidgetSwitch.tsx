@@ -29,6 +29,8 @@ export interface CanvasWidgetSwitchProps {
   title: string;
   /** `%token%` → value replacements for `title`, so an interpolated headline stays one stable translation key. */
   titleReplacements?: Record<string, string | number>;
+  /** False when `title` is a business/user value that must render as-is (a mail subject), not a text key. Default true. */
+  translateTitle?: boolean;
   /** Optional second line on the card (e.g. "5 sources", a filter summary). Used only when it opens as a canvas. */
   subtitle?: string;
   /** `%token%` → value replacements for `subtitle`, so an interpolated second line stays one stable translation key. */
@@ -68,6 +70,7 @@ export const CanvasWidgetSwitch = ({
   exceedsInlineLimit = false,
   title,
   titleReplacements,
+  translateTitle,
   subtitle,
   subtitleReplacements,
   translateSubtitle,
@@ -90,6 +93,7 @@ export const CanvasWidgetSwitch = ({
     <CanvasLauncherWidget
       title={title}
       titleReplacements={titleReplacements}
+      translateTitle={translateTitle}
       subtitle={subtitle}
       subtitleReplacements={subtitleReplacements}
       translateSubtitle={translateSubtitle}

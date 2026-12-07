@@ -1,0 +1,156 @@
+{
+  "wireName": "ContactCard",
+  "fixtures": [
+    {
+      "name": "own-contact",
+      "description": "An own contact with every field: two e-mails (one typed Work), a number with the owner's own label, a typed address, a birthday without a year, a website, two labels, notes and the link to the provider's page.",
+      "payload": {
+        "connectionId": 12,
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.org",
+        "provider": "GOOGLE",
+        "contact": {
+          "contactId": "people/c4821",
+          "name": "Marco Schulz",
+          "emailAddresses": [
+            "marco@muehle.example",
+            "bestellung@muehle.example"
+          ],
+          "phoneNumbers": [
+            "+49 561 700 21 30"
+          ],
+          "organization": "Mühle Nordhessen",
+          "jobTitle": "Vertriebsleiter",
+          "addresses": [
+            "Mühlenweg 3, 34117 Kassel, Deutschland"
+          ],
+          "birthday": "--04-17",
+          "websites": [
+            "https://muehle.example"
+          ],
+          "notes": "Liefert dienstags. Bestellungen bis Montag 12 Uhr.",
+          "groups": [
+            "Lieferanten",
+            "Bio"
+          ],
+          "source": "CONTACTS",
+          "webLink": "https://contacts.google.com/person/c4821",
+          "hasPhoto": true,
+          "emailAddressTypes": [
+            "work",
+            ""
+          ],
+          "phoneNumberTypes": [
+            "Lager"
+          ],
+          "addressTypes": [
+            "work"
+          ]
+        },
+        "readAt": "2026-12-07T09:44:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "directory-person",
+      "description": "A person of the organization's directory at phone width: few fields, the read-only line, no link.",
+      "payload": {
+        "connectionId": 14,
+        "connection": "Büro (Microsoft)",
+        "provider": "MICROSOFT",
+        "contact": {
+          "contactId": "people/d1",
+          "name": "Dora Verzeichnis-Langname von Hohenstein",
+          "emailAddresses": [
+            "dora.von.hohenstein@buero.example"
+          ],
+          "jobTitle": "Buchhaltung",
+          "source": "DIRECTORY",
+          "hasPhoto": false
+        },
+        "readAt": "2026-12-07T09:46:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390
+    },
+    {
+      "name": "connection-expired",
+      "description": "The stored card of an account that expired since: the details dimmed, the notice with \"Connect again\".",
+      "payload": {
+        "connectionId": 12,
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.org",
+        "provider": "GOOGLE",
+        "contact": {
+          "contactId": "people/c4821",
+          "name": "Marco Schulz",
+          "emailAddresses": [
+            "marco@muehle.example",
+            "bestellung@muehle.example"
+          ],
+          "phoneNumbers": [
+            "+49 561 700 21 30"
+          ],
+          "organization": "Mühle Nordhessen",
+          "jobTitle": "Vertriebsleiter",
+          "addresses": [
+            "Mühlenweg 3, 34117 Kassel, Deutschland"
+          ],
+          "birthday": "--04-17",
+          "websites": [
+            "https://muehle.example"
+          ],
+          "notes": "Liefert dienstags. Bestellungen bis Montag 12 Uhr.",
+          "groups": [
+            "Lieferanten",
+            "Bio"
+          ],
+          "source": "CONTACTS",
+          "webLink": "https://contacts.google.com/person/c4821",
+          "hasPhoto": true,
+          "emailAddressTypes": [
+            "work",
+            ""
+          ],
+          "phoneNumberTypes": [
+            "Lager"
+          ],
+          "addressTypes": [
+            "work"
+          ]
+        },
+        "readAt": "2026-12-07T09:44:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528,
+      "connections": [
+        {
+          "connectionId": 12,
+          "name": "Anna (Google)",
+          "provider": "GOOGLE",
+          "externalAddress": "anna@example.org",
+          "status": "EXPIRED",
+          "visibility": "OWNER_ONLY",
+          "isDefault": true,
+          "isAgentOwned": false,
+          "mayManage": true,
+          "levels": [
+            {
+              "capability": "CONTACTS",
+              "level": "READ",
+              "ceiling": "WRITE_WITH_APPROVAL"
+            }
+          ],
+          "lowerLevelNote": null,
+          "lastErrorText": null,
+          "lastErrorAt": null,
+          "lastUsedAt": null
+        }
+      ]
+    }
+  ]
+}

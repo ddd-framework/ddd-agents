@@ -1,0 +1,130 @@
+@import "../../../styles/spacings";
+
+// The shared pieces of the connection widgets. Phone width first: every row wraps, nothing has a fixed width.
+
+.chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x0_5 $x1;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.providerMark,
+.capabilityMark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: $x2_5;
+  height: $x2_5;
+}
+
+.markGraphic {
+  width: $x2;
+  height: $x2;
+}
+
+.ladder {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: $x0_5;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rung {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $x0_5;
+  min-width: 0;
+  color: var(--agents-fg-light);
+  overflow-wrap: anywhere;
+}
+
+.tick {
+  width: 100%;
+  height: $x0_5;
+  border-radius: $x0_25;
+  background: var(--agents-divider-gl);
+}
+
+.rung[data-state="granted"] {
+  color: var(--agents-fg);
+
+  .tick {
+    background: var(--agents-fg-cta, var(--agents-fg));
+  }
+}
+
+.rung[data-state="needed"] {
+  color: var(--agents-fg);
+  font-weight: 600;
+
+  .tick {
+    background: transparent;
+    box-shadow: inset 0 0 0 $x0_125 var(--agents-fg-cta, var(--agents-fg));
+  }
+}
+
+// The rungs a step lacks, from the current level up to the needed one: hatched in the accent colour.
+.rung[data-gap] .tick {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--agents-fg-cta, var(--agents-fg)) 45%, transparent) 0 $x0_25,
+    transparent $x0_25 $x0_5
+  );
+}
+
+.rung[data-state="unavailable"] {
+  opacity: 0.5;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: $x1;
+  min-width: 0;
+  color: var(--agents-fg-light);
+}
+
+.messageText {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+// The stored rows of a snapshot whose connection must be connected again: dimmed, no clicks.
+.snapshotBody {
+  min-width: 0;
+
+  &[data-stale] {
+    opacity: 0.55;
+  }
+}
+
+// The notice under such a snapshot: the danger tint, the line, "Connect again".
+.reconnectNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x1;
+  min-width: 0;
+  padding: $x1 $x1_5;
+  border-radius: $x1;
+  background: color-mix(in srgb, var(--agents-danger-500) 10%, transparent);
+  color: var(--agents-danger-900, var(--agents-fg));
+}

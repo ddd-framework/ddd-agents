@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, test } from "vitest";
+import { DEFAULT_AGENTS_TEXTS } from "./provider/environment";
+import englishPluralTexts from "./provider/english-plural-texts.json";
 
 /**
  * `i18n-keys.json`, the manifest of the package's text keys: it is what the sources give (`pnpm i18n-keys` rewrites it),
@@ -17,6 +19,7 @@ const generateManifestText = (): string => execFileSync(process.execPath, [gener
 interface I18nKeyEntry {
   key: string;
   defaultText: string;
+  defaultTextOther?: string;
   placeholders: string[];
   contexts: string[];
   usedIn: string[];
@@ -49,5 +52,26 @@ describe("i18n-keys.json", () => {
     expect(entryOf("No background jobs")?.contexts).toEqual(["agent-background-jobs"]);
     // A text the package shows as it is (a model's words, a number) is no key.
     expect(keys.every((entry) => /\p{L}/u.test(entry.key))).toBe(true);
+  });
+
+  test("gives a counted key its English plural: in the manifest and in the package's default texts", () => {
+    const { keys } = JSON.parse(committedManifestText()) as { keys: I18nKeyEntry[] };
+    const entryOf = (key: string) => keys.find((entry) => entry.key === key);
+
+    expect(entryOf("%count% contact")).toMatchObject({ defaultText: "%count% contact", defaultTextOther: "%count% contacts" });
+    expect(entryOf("and %count% more person")?.defaultTextOther).toBe("and %count% more people");
+    // a key that is its own plural keeps it; a key never counted has none
+    expect(entryOf("%count% files")?.defaultTextOther).toBe("%count% files");
+    expect(entryOf("Ask anything")?.defaultTextOther).toBeUndefined();
+    // every key asked in "one" and "other" has a plural, and every plural a key
+    for (const entry of keys.filter((candidate) => candidate.contexts.includes("one") && candidate.contexts.includes("other"))) {
+      expect(Object.hasOwn(englishPluralTexts, entry.key), entry.key).toBe(true);
+    }
+    for (const key of Object.keys(englishPluralTexts)) expect(entryOf(key), key).toBeDefined();
+
+    expect(DEFAULT_AGENTS_TEXTS.translate("%count% contact", { count: 1 }, "one")).toBe("1 contact");
+    expect(DEFAULT_AGENTS_TEXTS.translate("%count% contact", { count: 3 }, "other")).toBe("3 contacts");
+    expect(DEFAULT_AGENTS_TEXTS.translate("%count% files", { count: 3 }, "other")).toBe("3 files");
+    expect(DEFAULT_AGENTS_TEXTS.translate("Ask anything")).toBe("Ask anything");
   });
 });

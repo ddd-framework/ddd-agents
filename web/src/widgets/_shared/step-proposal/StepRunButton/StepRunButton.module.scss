@@ -1,0 +1,14 @@
+// The wrapper takes no box; a destructive step paints the button it holds in the danger tone (a host's button too).
+.plain,
+.destructive {
+  display: contents;
+}
+
+.destructive :global(button) {
+  background: var(--agents-danger-500);
+  color: var(--agents-fg-on-cta);
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--agents-danger-500) 86%, var(--agents-fg));
+  }
+}

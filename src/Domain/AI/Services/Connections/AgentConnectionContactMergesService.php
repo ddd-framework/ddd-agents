@@ -38,12 +38,12 @@ class AgentConnectionContactMergesService
         $mergePlan->donorName = $donor->name;
         $addedEmailAddresses = array_values(array_diff($donor->emailAddresses, $survivor->emailAddresses));
         if ($addedEmailAddresses !== []) {
-            $mergedSurvivor->emailAddresses = [...$survivor->emailAddresses, ...$addedEmailAddresses];
+            $mergedSurvivor->replaceTypedValues('emailAddresses', [...$survivor->emailAddresses, ...$addedEmailAddresses], $donor);
             $mergePlan->fieldNames[] = 'emailAddresses';
         }
         $addedPhoneNumbers = array_values(array_diff($donor->phoneNumbers, $survivor->phoneNumbers));
         if ($addedPhoneNumbers !== []) {
-            $mergedSurvivor->phoneNumbers = [...$survivor->phoneNumbers, ...$addedPhoneNumbers];
+            $mergedSurvivor->replaceTypedValues('phoneNumbers', [...$survivor->phoneNumbers, ...$addedPhoneNumbers], $donor);
             $mergePlan->fieldNames[] = 'phoneNumbers';
         }
         if ($donor->name !== '' && $survivor->name === '') {
@@ -64,6 +64,65 @@ class AgentConnectionContactMergesService
         }
         $mergePlan->survivor = $mergedSurvivor;
         return $mergePlan;
+    }
+
+    /**
+     * What a merge loses, as the proposal widget shows it (`ContactChangeProposal` › `losses`): the same rules as the
+     * plan's `lostLines` ({@see buildMergePlan()}), one entry per field — the donor's other name, the donor's other
+     * organization, the donor's photo when the survivor keeps its own.
+     *
+     * @return array<int, array{field: string, value: string}>
+     */
+    public function findMergeLosses(AgentConnectionContact $survivor, AgentConnectionContact $donor): array
+    {
+        $losses = [];
+        if ($donor->name !== '' && $survivor->name !== '' && $donor->name !== $survivor->name) {
+            $losses[] = ['field' => 'name', 'value' => $donor->name];
+        }
+        $donorHasOrganization = $donor->organization !== null || $donor->jobTitle !== null;
+        $survivorHasOrganization = $survivor->organization !== null || $survivor->jobTitle !== null;
+        if ($donorHasOrganization && $survivorHasOrganization && ($donor->organization !== $survivor->organization || $donor->jobTitle !== $survivor->jobTitle)) {
+            $losses[] = ['field' => 'organization', 'value' => trim(($donor->organization ?? '') . ' ' . ($donor->jobTitle ?? ''))];
+        }
+        if ($donor->hasPhoto && $survivor->hasPhoto) {
+            $losses[] = ['field' => 'photo', 'value' => ''];
+        }
+        return $losses;
+    }
+
+    /**
+     * What the survivor gains from the donor, as the proposal widget shows it (`ContactChangeProposal` › `survivor`):
+     * the added e-mails and numbers, the organization or notes it takes over, the labels it joins (by name when known).
+     *
+     * @param array<string, string> $groupNamesById label resource name => display name
+     * @return array<int, array{field: string, value: string}>
+     */
+    public function findMergeGains(AgentConnectionContact $survivor, AgentConnectionContactMergePlan $mergePlan, array $groupNamesById = []): array
+    {
+        $mergedSurvivor = $mergePlan->survivor;
+        if ($mergedSurvivor === null) {
+            return [];
+        }
+        $gains = [];
+        foreach (array_diff($mergedSurvivor->emailAddresses, $survivor->emailAddresses) as $emailAddress) {
+            $gains[] = ['field' => 'emailAddresses', 'value' => $emailAddress];
+        }
+        foreach (array_diff($mergedSurvivor->phoneNumbers, $survivor->phoneNumbers) as $phoneNumber) {
+            $gains[] = ['field' => 'phoneNumbers', 'value' => $phoneNumber];
+        }
+        if (in_array('names', $mergePlan->fieldNames, true)) {
+            $gains[] = ['field' => 'name', 'value' => $mergedSurvivor->name];
+        }
+        if (in_array('organizations', $mergePlan->fieldNames, true)) {
+            $gains[] = ['field' => 'organization', 'value' => trim(($mergedSurvivor->organization ?? '') . ' ' . ($mergedSurvivor->jobTitle ?? ''))];
+        }
+        if (in_array('biographies', $mergePlan->fieldNames, true)) {
+            $gains[] = ['field' => 'notes', 'value' => mb_substr(trim((string)$mergedSurvivor->notes), 0, 1000)];
+        }
+        foreach ($mergePlan->labelsToAdd as $groupId) {
+            $gains[] = ['field' => 'groups', 'value' => $groupNamesById[$groupId] ?? $groupId];
+        }
+        return $gains;
     }
 
     /**

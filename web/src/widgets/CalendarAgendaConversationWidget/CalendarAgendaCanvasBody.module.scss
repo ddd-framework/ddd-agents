@@ -1,0 +1,21 @@
+@import "../../styles/spacings";
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x2;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x1;
+  min-width: 0;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+}

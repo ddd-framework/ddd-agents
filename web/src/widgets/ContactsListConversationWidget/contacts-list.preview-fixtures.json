@@ -1,0 +1,241 @@
+{
+  "wireName": "ContactsList",
+  "fixtures": [
+    {
+      "name": "search",
+      "description": "A search in one account: three people from My contacts and Other contacts with typed first e-mail and number; two rows share an e-mail (the hint), the first can expand to the card body it holds.",
+      "payload": {
+        "connectionId": 12,
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.org",
+        "provider": "GOOGLE",
+        "query": "Mühle",
+        "contacts": [
+          {
+            "contactId": "people/c4821",
+            "name": "Marco Schulz",
+            "primaryEmail": "marco@muehle.example",
+            "primaryPhone": "+49 561 700 21 30",
+            "organization": "Mühle Nordhessen",
+            "source": "CONTACTS",
+            "primaryEmailType": "work",
+            "primaryPhoneType": "mobile",
+            "sameEmailAs": [
+              "Mühle Bestellungen"
+            ],
+            "details": {
+              "emailAddresses": [
+                "marco@muehle.example",
+                "bestellung@muehle.example"
+              ],
+              "emailAddressTypes": [
+                "work",
+                ""
+              ],
+              "phoneNumbers": [
+                "+49 561 700 21 30"
+              ],
+              "phoneNumberTypes": [
+                "mobile"
+              ],
+              "jobTitle": "Vertriebsleiter",
+              "addresses": [
+                "Mühlenweg 3, 34117 Kassel"
+              ],
+              "addressTypes": [
+                "work"
+              ],
+              "notes": "Liefert dienstags."
+            }
+          },
+          {
+            "contactId": "people/c4822",
+            "name": "Sabine Krüger",
+            "primaryEmail": "s.krueger@muehle.example",
+            "organization": "Mühle Nordhessen",
+            "source": "CONTACTS"
+          },
+          {
+            "contactId": "otherContacts/o9",
+            "name": "Mühle Bestellungen",
+            "primaryEmail": "bestellung@muehle.example",
+            "source": "OTHER_CONTACTS",
+            "sameEmailAs": [
+              "Marco Schulz"
+            ]
+          }
+        ],
+        "hasMore": false,
+        "readAt": "2026-12-07T09:45:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528,
+      "interactions": [
+        {
+          "name": "expand-first-row",
+          "click": {
+            "selector": "[data-testid=\"contacts-list-widget-contact-people/c4821-expand\"]"
+          }
+        }
+      ]
+    },
+    {
+      "name": "every-connection",
+      "description": "A search over every connection at phone width: no account in the head, each row names its connection; more matches than shown.",
+      "payload": {
+        "query": "Dora",
+        "contacts": [
+          {
+            "contactId": "people/d1",
+            "name": "Dora Hohenstein",
+            "primaryEmail": "dora@buero.example",
+            "source": "DIRECTORY",
+            "connection": "Büro (Microsoft)"
+          },
+          {
+            "contactId": "people/c77",
+            "name": "Dora Weber",
+            "primaryPhone": "+49 171 555 01 23",
+            "source": "CONTACTS",
+            "connection": "Anna (Google)"
+          }
+        ],
+        "hasMore": true,
+        "readAt": "2026-12-07T09:47:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390
+    },
+    {
+      "name": "empty-label",
+      "description": "A label without members: the label's name in the head and the empty line.",
+      "payload": {
+        "connectionId": 12,
+        "connection": "Anna (Google)",
+        "provider": "GOOGLE",
+        "groupId": "contactGroups/messe",
+        "groupName": "Messe 2027",
+        "contacts": [],
+        "hasMore": false,
+        "readAt": "2026-12-07T09:48:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "empty",
+      "width": 528
+    },
+    {
+      "name": "connection-expired",
+      "description": "The stored list of an account that expired since: the rows dimmed, the notice with \"Connect again\".",
+      "payload": {
+        "connectionId": 12,
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.org",
+        "provider": "GOOGLE",
+        "query": "Mühle",
+        "contacts": [
+          {
+            "contactId": "people/c4821",
+            "name": "Marco Schulz",
+            "primaryEmail": "marco@muehle.example",
+            "primaryPhone": "+49 561 700 21 30",
+            "organization": "Mühle Nordhessen",
+            "source": "CONTACTS",
+            "primaryEmailType": "work",
+            "primaryPhoneType": "mobile",
+            "sameEmailAs": [
+              "Mühle Bestellungen"
+            ],
+            "details": {
+              "emailAddresses": [
+                "marco@muehle.example",
+                "bestellung@muehle.example"
+              ],
+              "emailAddressTypes": [
+                "work",
+                ""
+              ],
+              "phoneNumbers": [
+                "+49 561 700 21 30"
+              ],
+              "phoneNumberTypes": [
+                "mobile"
+              ],
+              "jobTitle": "Vertriebsleiter",
+              "addresses": [
+                "Mühlenweg 3, 34117 Kassel"
+              ],
+              "addressTypes": [
+                "work"
+              ],
+              "notes": "Liefert dienstags."
+            }
+          },
+          {
+            "contactId": "people/c4822",
+            "name": "Sabine Krüger",
+            "primaryEmail": "s.krueger@muehle.example",
+            "organization": "Mühle Nordhessen",
+            "source": "CONTACTS"
+          },
+          {
+            "contactId": "otherContacts/o9",
+            "name": "Mühle Bestellungen",
+            "primaryEmail": "bestellung@muehle.example",
+            "source": "OTHER_CONTACTS",
+            "sameEmailAs": [
+              "Marco Schulz"
+            ]
+          }
+        ],
+        "hasMore": false,
+        "readAt": "2026-12-07T09:45:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528,
+      "connections": [
+        {
+          "connectionId": 12,
+          "name": "Anna (Google)",
+          "provider": "GOOGLE",
+          "externalAddress": "anna@example.org",
+          "status": "EXPIRED",
+          "visibility": "OWNER_ONLY",
+          "isDefault": true,
+          "isAgentOwned": false,
+          "mayManage": true,
+          "levels": [
+            {
+              "capability": "CONTACTS",
+              "level": "READ",
+              "ceiling": "WRITE_WITH_APPROVAL"
+            }
+          ],
+          "lowerLevelNote": null,
+          "lastErrorText": null,
+          "lastErrorAt": null,
+          "lastUsedAt": null
+        }
+      ]
+    },
+    {
+      "name": "empty-search",
+      "description": "A search without a hit: the line that no contact matches.",
+      "payload": {
+        "connectionId": 12,
+        "connection": "Anna (Google)",
+        "connectionAddress": "anna@example.org",
+        "provider": "GOOGLE",
+        "query": "Zimmermann",
+        "contacts": [],
+        "hasMore": false,
+        "readAt": "2026-12-07T09:45:00+01:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 528
+    }
+  ]
+}

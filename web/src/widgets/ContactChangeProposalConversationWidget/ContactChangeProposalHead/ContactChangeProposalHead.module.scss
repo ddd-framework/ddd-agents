@@ -1,0 +1,44 @@
+@import "../../../styles/spacings";
+
+// Initials (or the change's mark) beside two lines: the kind of change with the account, then whom it changes.
+.root {
+  display: flex;
+  align-items: center;
+  gap: $x1_5;
+  min-width: 0;
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: $x5;
+  height: $x5;
+  border-radius: 50%;
+  background: var(--agents-bg-var);
+  color: var(--agents-fg-light);
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_25;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x0_25 $x1;
+  min-width: 0;
+}
+
+.kind {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_5;
+  color: var(--agents-fg-light);
+}

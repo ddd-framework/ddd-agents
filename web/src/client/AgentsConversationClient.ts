@@ -17,6 +17,7 @@ import type {
   ConversationSearchOptions,
   ConversationSignal,
   ConversationStepConfirmation,
+  ConversationConnectionStatus,
   ConversationSubscriptionEndReason,
   PostedMessage,
   BoundConversationSubject,
@@ -204,6 +205,14 @@ export interface AgentsConversationClient {
 
   /** Discards the stored step: it never runs (`POST …/stepConfirmations/{stepConfirmationId}/discard`). */
   discardStepConfirmation?: (conversationId: number, stepConfirmationId: number) => Promise<ConversationStepConfirmation>;
+
+  /**
+   * The live state of agent connections a `ConnectionStatus` widget names (`GET …/{id}/connections?connectionIds=…`,
+   * `AgentConversationConnectionsTrait`), as the viewer reaches them in the conversation's space: status, levels per
+   * capability, the default flag, the last error, whether the viewer may manage them. A connection the viewer does not
+   * reach is left out. Optional: without it the widget shows only that the state cannot be read here.
+   */
+  getConversationConnections?: (conversationId: number, connectionIds: readonly number[]) => Promise<ConversationConnectionStatus[]>;
 
   /**
    * What the agent did, turn by turn (`GET …/{id}/trace`): the newest turns without options, a window of turns, or the

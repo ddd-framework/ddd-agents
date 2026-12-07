@@ -21,12 +21,15 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionReleases;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionModel;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionStatusView;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionStatusViews;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundaries;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\AgentConnections;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionConsentRequiredException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionChoiceRequiredException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\OAuthAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters;
@@ -1084,7 +1087,121 @@ class AgentConnectionsService extends EntitiesService
                 return $agentConnection;
             }
         }
-        throw new AgentConnectionRefusedException("Several $capability connections are available; name one with `connection`: " . static::describeConnectionChoices(...$offeringConnections) . '.');
+        $candidateConnections = AgentConnections::newInstance();
+        foreach ($offeringConnections as $agentConnection) {
+            $candidateConnections->add($agentConnection);
+        }
+        throw AgentConnectionChoiceRequiredException::forCandidates(
+            "Several $capability connections are available; name one with `connection`: " . static::describeConnectionChoices(...$offeringConnections) . '.',
+            $capability,
+            $candidateConnections
+        );
+    }
+
+    /**
+     * Makes a connection the default of its capabilities for its owner: the owner's pick with "always use this one" on
+     * a connection picker. Only the connection's owner (an account's own connection) sets it; the owner's other
+     * connections that offer the same capability lose their default flag, so the next tool call without `connection`
+     * resolves to this one. Returns the connection, or null when `$accountId` may not set it (another account's
+     * connection, a system connection, a connection that does not offer the capability).
+     */
+    public function rememberDefaultConnection(int $connectionId, string $capability, int $accountId): ?AgentConnection
+    {
+        $agentConnection = $this->findIgnoringRights($connectionId);
+        if ($agentConnection === null || $agentConnection->isAgentOwned() || (int)($agentConnection->accountId ?? 0) !== $accountId
+            || !$this->offersCapability($agentConnection, $capability)) {
+            return null;
+        }
+        foreach ($this->findConnectionsOfAccountInStatuses($accountId, AgentConnectionReach::inSpace(null), [AgentConnection::STATUS_CONNECTED, AgentConnection::STATUS_EXPIRED, AgentConnection::STATUS_GRANT_REVOKED, AgentConnection::STATUS_PAUSED])->getElements() as $otherConnection) {
+            if ((int)$otherConnection->id === $connectionId || !$otherConnection->isDefaultForItsCapabilities || (int)($otherConnection->accountId ?? 0) !== $accountId
+                || $otherConnection->isAgentOwned() || !$this->offersCapability($otherConnection, $capability)) {
+                continue;
+            }
+            $otherConnection->isDefaultForItsCapabilities = false;
+            $this->persistPropertiesIgnoringRights($otherConnection, 'isDefaultForItsCapabilities');
+        }
+        if (!$agentConnection->isDefaultForItsCapabilities) {
+            $agentConnection->isDefaultForItsCapabilities = true;
+            $this->persistPropertiesIgnoringRights($agentConnection, 'isDefaultForItsCapabilities');
+        }
+        return $agentConnection;
+    }
+
+    /** Whether the connection has the capability at a level above OFF. */
+    public function offersCapability(AgentConnection $agentConnection, string $capability): bool
+    {
+        foreach ($this->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+            if ($agentConnectionPermission->capability === $capability && $agentConnectionPermission->level !== AgentConnectionPermission::LEVEL_OFF) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The `ConnectionStatus` widget's live read: the named connections `$accountId` reaches with `$agentConnectionReach`
+     * (others are left out, never named), in the order named, each with its level per capability for the viewer, the
+     * default flag, the lower-level note, the last error and whether the viewer may manage it.
+     *
+     * @param int[] $connectionIds
+     */
+    public function buildStatusViews(array $connectionIds, int $accountId, AgentConnectionReach $agentConnectionReach): AgentConnectionStatusViews
+    {
+        $agentConnectionStatusViews = AgentConnectionStatusViews::newInstance();
+        $reachableConnections = [];
+        foreach ($this->findConnectionsForStatusView($accountId, $agentConnectionReach)->getElements() as $agentConnection) {
+            $reachableConnections[(int)$agentConnection->id] = $agentConnection;
+        }
+        foreach (array_values(array_unique(array_map('intval', $connectionIds))) as $connectionId) {
+            if (isset($reachableConnections[$connectionId])) {
+                $agentConnectionStatusView = $this->buildStatusView($reachableConnections[$connectionId], $accountId, $agentConnectionReach);
+                $agentConnectionStatusViews->add($agentConnectionStatusView);
+            }
+        }
+        return $agentConnectionStatusViews;
+    }
+
+    /** One connection as the `ConnectionStatus` widget shows it to `$accountId`. */
+    public function buildStatusView(AgentConnection $agentConnection, int $accountId, AgentConnectionReach $agentConnectionReach): AgentConnectionStatusView
+    {
+        $agentConnectionStatusView = new AgentConnectionStatusView();
+        $agentConnectionStatusView->connectionId = (int)$agentConnection->id;
+        $agentConnectionStatusView->name = $agentConnection->getLabel();
+        $agentConnectionStatusView->provider = (string)$agentConnection->provider;
+        $agentConnectionStatusView->externalAddress = $agentConnection->externalAddress;
+        $agentConnectionStatusView->status = $agentConnection->status;
+        $agentConnectionStatusView->visibility = $this->getVisibility($agentConnection);
+        $agentConnectionStatusView->isDefault = $agentConnection->isDefaultForItsCapabilities;
+        $agentConnectionStatusView->isAgentOwned = $agentConnection->isAgentOwned();
+        $agentConnectionStatusView->mayManage = !$agentConnection->isAgentOwned() && (int)($agentConnection->accountId ?? 0) === $accountId;
+        $agentConnectionStatusView->lastErrorText = $agentConnection->status === AgentConnection::STATUS_ERROR ? $agentConnection->lastErrorText : null;
+        $agentConnectionStatusView->lastErrorAt = $agentConnection->status === AgentConnection::STATUS_ERROR ? $agentConnection->lastErrorAt : null;
+        $agentConnectionStatusView->lastUsedAt = $agentConnection->lastUsedAt;
+        $lowerLevelNotes = [];
+        foreach ($this->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+            $capability = (string)$agentConnectionPermission->capability;
+            $lowerLevelNote = $this->explainLowerLevel($agentConnection, $capability, $accountId, $agentConnectionReach);
+            if ($lowerLevelNote !== null) {
+                $lowerLevelNotes[] = $lowerLevelNote;
+            }
+        }
+        $agentConnectionStatusView->levels = $this->buildCapabilityLevels($agentConnection, $accountId, $agentConnectionReach);
+        $agentConnectionStatusView->lowerLevelNote = $lowerLevelNotes !== [] ? implode(' ', array_values(array_unique($lowerLevelNotes))) : null;
+        return $agentConnectionStatusView;
+    }
+
+    /**
+     * The connections `$accountId` reaches with `$agentConnectionReach` as a status view shows them (the
+     * `ConnectionStatus` widget): those of {@see findListedConnectionsOfAccount()} and the account's own disconnected
+     * ones (REVOKED: shown as disconnected, with a new connect). Nothing of them is read; only for the view.
+     */
+    public function findConnectionsForStatusView(int $accountId, AgentConnectionReach $agentConnectionReach): AgentConnections
+    {
+        return $this->findConnectionsOfAccountInStatuses(
+            $accountId,
+            $agentConnectionReach,
+            [AgentConnection::STATUS_CONNECTED, AgentConnection::STATUS_EXPIRED, AgentConnection::STATUS_GRANT_REVOKED, AgentConnection::STATUS_PAUSED, AgentConnection::STATUS_ERROR, AgentConnection::STATUS_REVOKED]
+        );
     }
 
     /**

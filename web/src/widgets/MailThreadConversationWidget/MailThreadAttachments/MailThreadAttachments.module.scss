@@ -1,0 +1,27 @@
+@import "../../../styles/spacings";
+
+// The attachments as flat tiles on the card (nested surface: a background of their own, no border, no shadow).
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $x1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: $x1;
+  max-width: 100%;
+  padding: $x0_5 $x1;
+  border-radius: $x1_5;
+  background: var(--agents-bg-var);
+}
+
+.attachmentText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}

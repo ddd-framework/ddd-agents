@@ -1,0 +1,81 @@
+@import "../../../styles/spacings";
+
+// One mail: the mail (a button when it can be picked) and the link at the end. A hairline between mails, no border
+// around them; the picked mail is outlined.
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: $x0_5;
+  padding: $x0_5 0;
+  border-top: $x0_125 solid var(--agents-divider-gl);
+  list-style: none;
+
+  &:first-child {
+    border-top: 0;
+  }
+}
+
+.surface {
+  min-width: 0;
+  border-radius: $x1_5;
+}
+
+.row[data-picked="true"] .surface {
+  box-shadow: inset 0 0 0 $x0_25 var(--agents-fg-cta, var(--agents-fg));
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  gap: $x1;
+  width: 100%;
+  min-width: 0;
+  padding: $x0_5 $x1;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  > :first-child {
+    flex: 1 1 auto;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: $x0_25 solid var(--agents-fg-cta, var(--agents-fg));
+    outline-offset: -$x0_25;
+  }
+}
+
+.still {
+  min-width: 0;
+  padding: $x0_5 $x1;
+}
+
+.open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: $x4;
+  height: $x4;
+  margin-top: $x0_5;
+  border-radius: 50%;
+  color: var(--agents-fg-light);
+
+  &:hover {
+    background: var(--agents-bg-var);
+    color: var(--agents-fg);
+  }
+
+  &:focus-visible {
+    outline: $x0_25 solid var(--agents-fg-cta, var(--agents-fg));
+    outline-offset: -$x0_25;
+  }
+}

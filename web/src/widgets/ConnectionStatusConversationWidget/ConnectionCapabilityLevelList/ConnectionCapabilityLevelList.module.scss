@@ -1,0 +1,21 @@
+@import "../../../styles/spacings";
+
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $x0_5 $x1_5;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_5;
+  min-width: 0;
+}
+
+.item[data-level="OFF"] {
+  opacity: 0.6;
+}

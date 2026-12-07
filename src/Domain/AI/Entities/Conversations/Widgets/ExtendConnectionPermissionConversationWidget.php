@@ -9,6 +9,11 @@ namespace DDD\Domain\AI\Entities\Conversations\Widgets;
  * needs a level the connection does not have, or scopes the provider has not granted yet (incremental consent). The
  * click is handled by the frontend alone (the settings page of `connectionId`, with `capability` and `level`
  * preselected); the level takes effect only after the owner raised it there (and consented at the provider).
+ *
+ * With {@see $currentLevel} the component draws the level ladder of the capability (the level now, the level the step
+ * needs) and names the connection ({@see $connectionName}); a level above what the application offers
+ * ({@see $isAllowedByApplication} false) is stated without a button. A block without these fields (stored before)
+ * keeps the notice with the button.
  */
 class ExtendConnectionPermissionConversationWidget extends ConversationWidget
 {
@@ -32,6 +37,15 @@ class ExtendConnectionPermissionConversationWidget extends ConversationWidget
     /** @var string The level the step needs */
     public string $level = '';
 
+    /** @var string|null The level the connection allows here now (the step needs more); null = not stated */
+    public ?string $currentLevel = null;
+
+    /** @var string|null The connection's name as the owner knows it */
+    public ?string $connectionName = null;
+
+    /** @var bool|null Whether the application offers the needed level at all; false = no button, the fact alone */
+    public ?bool $isAllowedByApplication = null;
+
     public static function forConnection(int $connectionId, string $capability, string $level, string $reason): static
     {
         $extendWidget = new static();
@@ -42,6 +56,15 @@ class ExtendConnectionPermissionConversationWidget extends ConversationWidget
         return $extendWidget;
     }
 
+    /** Adds the ladder's facts: the level now, the connection's name and whether the application offers the level. */
+    public function withLevels(string $currentLevel, string $connectionName, bool $isAllowedByApplication): static
+    {
+        $this->currentLevel = $currentLevel;
+        $this->connectionName = $connectionName;
+        $this->isAllowedByApplication = $isAllowedByApplication;
+        return $this;
+    }
+
     protected function getWidgetFields(): array
     {
         return static::withoutNullWidgetFields([
@@ -49,6 +72,9 @@ class ExtendConnectionPermissionConversationWidget extends ConversationWidget
             'connectionId' => $this->connectionId,
             'capability' => $this->capability,
             'level' => $this->level,
+            'currentLevel' => $this->currentLevel,
+            'connectionName' => $this->connectionName,
+            'isAllowedByApplication' => $this->isAllowedByApplication,
         ]);
     }
 }

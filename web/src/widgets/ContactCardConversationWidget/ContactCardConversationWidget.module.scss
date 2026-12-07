@@ -1,0 +1,59 @@
+@import "../../styles/spacings";
+
+// One person: the head (initials, name, role, source and account), the values one per row, the labels, the notes, then
+// the "as of" line and the provider's page. Phone width first: everything wraps, nothing has a fixed width.
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1_5;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: $x1_5;
+  min-width: 0;
+}
+
+.identity {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: $x0_25;
+  min-width: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x0_5 $x1;
+  margin-top: $x0_5;
+  min-width: 0;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $x1;
+  padding-top: $x1;
+  border-top: 1px solid var(--agents-divider-gl);
+}
+
+.openLink {
+  margin-left: auto;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: $x0_25 solid var(--agents-fg-cta);
+    outline-offset: $x0_25;
+  }
+}

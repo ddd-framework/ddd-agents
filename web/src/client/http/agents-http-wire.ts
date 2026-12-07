@@ -269,6 +269,43 @@ export interface WireStepConfirmation {
   expiresAt?: string | null;
   answeredAt?: string | null;
   resultExcerpt?: string | null;
+  preview?: WireStepPreview | null;
+}
+
+/** `AgentStepPreview`. */
+export interface WireStepPreview {
+  kind?: string | null;
+  data?: Record<string, unknown> | unknown[] | null;
+}
+
+/** `AgentConnectionCapabilityLevel`. */
+export interface WireConnectionCapabilityLevel {
+  capability?: string | null;
+  level?: string | null;
+  ceiling?: string | null;
+}
+
+/** `AgentConnectionStatusView`. */
+export interface WireConnectionStatusView {
+  connectionId?: number | null;
+  name?: string | null;
+  provider?: string | null;
+  externalAddress?: string | null;
+  status?: string | null;
+  visibility?: string | null;
+  isDefault?: boolean | null;
+  isAgentOwned?: boolean | null;
+  mayManage?: boolean | null;
+  levels?: WireSet<WireConnectionCapabilityLevel> | null;
+  lowerLevelNote?: string | null;
+  lastErrorText?: string | null;
+  lastErrorAt?: string | null;
+  lastUsedAt?: string | null;
+}
+
+/** `AIConversationConnectionsGetResponseDto`. */
+export interface WireConversationConnectionsResponse {
+  connections?: WireSet<WireConnectionStatusView> | null;
 }
 
 /** `AIConversationStepConfirmationGetResponseDto` (the read, the run and the discard of a step answer it). */
