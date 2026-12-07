@@ -23,6 +23,10 @@ summary, the drive roots and the drive answer, a new route and a new optional mu
 - **Changed: default labels of the accounts of a drive answer.** — CHANGELOG.md; references/agent-connections.md
   ("Connection board …"); references/agent-files-and-connected-drives.md ("Where a root lies").
 - **Changed: `GoogleAgentConnectionAdapter::fetchTokenAnswerWithRefreshToken()`.** — CHANGELOG.md.
+- **Changed: Slack `not_authed` is no revoked grant.** — CHANGELOG.md; references/agent-connections.md ("Connection
+  board …").
+- **Added: `app:agent:connections:seed-fake --status=GRANT_REVOKED`.** — CHANGELOG.md; `ddd-module-agents-specialist`
+  SKILL.md (console commands); `ddd-module-agents-observability-specialist` references/console-commands.md.
 
 ## New symbols
 
@@ -33,20 +37,24 @@ summary, the drive roots and the drive answer, a new route and a new optional mu
 | `AgentConnectionsService::markGrantRevoked()`, `setMainConnectionOfAgentSpace()`, `findMainConnectionOfAgentSpace()`, `findActiveReleasesToAgentSpace()`, `findMainMarksOfConnection()`, `buildCapabilityLevels()`; `resolveConnectionForCapability()` gains `$agentSpaceId` | src/Domain/AI/Services/Connections/AgentConnectionsService.php | CHANGELOG.md; tools references/agent-connections.md |
 | `AgentConnectionOperationsService::buildGrantRevokedText()` | src/Domain/AI/Services/Connections/AgentConnectionOperationsService.php | CHANGELOG.md; tools references/agent-connections.md |
 | `GoogleAgentConnectionAdapter::REFUSED_REFRESH_ERRORS`, `fetchTokenAnswerWithRefreshToken()` (protected) | src/Domain/AI/Services/Connections/Adapters/Google/GoogleAgentConnectionAdapter.php | CHANGELOG.md; tools references/agent-connections.md |
+| `SlackAgentConnectionAdapter::REVOKED_GRANT_ERRORS` | src/Domain/AI/Services/Connections/Adapters/Slack/SlackAgentConnectionAdapter.php | CHANGELOG.md; tools references/agent-connections.md |
 | `AgentConnectionCapabilityCeiling::$isMainInAgentSpace`; `AgentConnectionCapabilityCeilings::getMainCapabilities()`, `isMainForCapability()`, `withMainCapability()`, `withMainCapabilitiesOf()`; `AgentConnectionRelease::isMainForCapability()` | src/Domain/AI/Entities/Connections/ | CHANGELOG.md; tools references/agent-connections.md |
 | `AgentConnectionMainMark`, `AgentConnectionMainMarks`, `AgentConnectionCapabilityLevel`, `AgentConnectionCapabilityLevels` | src/Domain/AI/Entities/Connections/ | CHANGELOG.md; tools references/agent-connections.md |
 | `AgentConnectionDriveRoot::SECTION_*`, `SECTIONS`, `$path`, `$section`, `$lastCheckedAt` | src/Domain/AI/Entities/Connections/AgentConnectionDriveRoot.php | CHANGELOG.md; tools references/agent-files-and-connected-drives.md |
-| `AgentConnectionDriveRootPathsService` (`describeRoots()`, `findSectionOfStoredKind()`, `markRootChecked()`, `findLastCheckedAt()`, `forgetPlaces()`, `RESOLUTION_TTL_SECONDS`, `LAST_CHECKED_TTL_SECONDS`, `MAXIMUM_PATH_DEPTH`, `PATH_SEPARATOR`, `SHARED_WITH_ME_NAME`) | src/Domain/AI/Services/Connections/AgentConnectionDriveRootPathsService.php | CHANGELOG.md; tools references/agent-files-and-connected-drives.md |
+| `AgentConnectionDriveRootPathsService` (`describeRoots()`, `findSectionOfStoredKind()`, `markRootChecked()`, `findLastCheckedAt()`, `forgetPlaces()`, `PLACE_TTL_SECONDS`, `RESOLUTION_TTL_SECONDS`, `LAST_CHECKED_TTL_SECONDS`, `MAXIMUM_PATH_DEPTH`, `PATH_SEPARATOR`, `SHARED_WITH_ME_NAME`) | src/Domain/AI/Services/Connections/AgentConnectionDriveRootPathsService.php | CHANGELOG.md; tools references/agent-files-and-connected-drives.md |
 | `AdminAgentConnectionsTrait::setAgentConnectionMainInAgentSpace()` (route `POST connections/{connectionId}/main`); `AdminAgentConnectionDrivesTrait::buildAccountLabelsFromConnectionIdentity()` (protected), `findAccountLabelsOfDriveRoots()` gains `$agentConnection`; `AdminAgentConnectionDriveRootsGetResponseDto::$mainFilesAgentSpaceIds`; `AgentConnectionSummaryDto::$capabilityLevels`, `$mainInAgentSpaces` | src/Presentation/ | CHANGELOG.md; tools references/agent-connections.md, references/agent-files-and-connected-drives.md |
-| `./admin`: `AgentConnectionStatus`, `AgentConnectionCapabilityLevelEntry`, `AgentConnectionMainMark`, `AgentConnectionCapabilityCeiling`, `AgentConnectionDriveRootSection`, `AGENT_CONNECTION_RECONNECT_STATUSES`, `needsAgentConnectionReconnect`, `agentConnectionLevelsWithCeilingsOf`, `AgentConnectionLevelWithCeiling`, `agentConnectionMainCapabilitiesIn`, `AGENT_CONNECTION_DRIVE_ROOT_SECTION_LABEL` (also in `./admin/connections-api` and `./connections/pure`); `AgentConnectionsApi.useSetAgentConnectionMainMutation` (optional) | web/src/admin/connections/ | CHANGELOG.md; ddd-module-agents-specialist references/admin-exports.md |
+| `./admin`: `AgentConnectionStatus`, `AgentConnectionCapabilityLevelEntry`, `AgentConnectionMainMark`, `AgentConnectionCapabilityCeiling`, `AgentConnectionDriveRootSection`, `AGENT_CONNECTION_RECONNECT_STATUSES`, `needsAgentConnectionReconnect`, `agentConnectionLevelsWithCeilingsOf`, `AgentConnectionLevelWithCeiling`, `agentConnectionMainCapabilitiesIn`, `AGENT_CONNECTION_DRIVE_ROOT_SECTION_LABEL` (the types and values but the label also in `./admin/connections-api` and `./connections/pure`); `AgentConnectionsApi.useSetAgentConnectionMainMutation` (optional) | web/src/admin/connections/ | CHANGELOG.md; ddd-module-agents-specialist references/admin-exports.md |
 
 Left out with a reason: `AgentConnectionDriveRootPathsService`'s protected helpers (`applyPlaceOfRoot()`,
-`findSectionOfTopItem()`, `hasDrive()`, `readItem()`, `findDriveAdapter()`, `getLastCheckedKey()`) are named through
-`describeRoots()`; `AgentConnectionDriveReleasesService::getDriveRootPathsService()` and
+`findSectionOfTopItem()`, `hasDrive()`, `readItem()`, `findDriveAdapter()`, `getLastCheckedKey()`, `getPlacesKey()`,
+`readCachedPlaces()`, `writeCachedPlaces()`) are named through `describeRoots()`; `getPlacesCache()` is named in
+references/agent-files-and-connected-drives.md; `AgentConnectionDriveReleasesService::getDriveRootPathsService()` and
 `AdminAgentConnectionDrivesTrait::getDriveRootPathsServiceOfEndpoints()` are service getters;
 `AgentConnectionsService::USABLE_LIST_STATUSES` is the list behind `findUsable()` / `findListed()`;
 `AdminAgentConnectionMainPostRequestDto` is a request DTO (coverage exception). The test doubles
-`BoardAgentConnectionsService` and `ProviderCallAgentConnectionOperationsService` live in `tests/Support/`. No config
+`BoardAgentConnectionsService`, `ProviderCallAgentConnectionOperationsService`, `ReconnectAgentConnectionsService`,
+`ReconnectAgentConnectionConnectsService`, `FixedAdapterAgentConnectionAdaptersService` and
+`GrantingGoogleAgentConnectionAdapter` live in `tests/Support/`. No config
 key, console command or server message is new; the web i18n keys are in `web/src/i18n-keys.json`.
 `web/public-api.json` now also declares the three `./admin` names of 0.24.0 the check reported as undeclared
 (`AGENT_CONNECTION_DRIVE_RULE_WITH_ACCOUNT_LABEL`, `isAgentConnectionMyDriveShareable`, `myDriveRootShareableAgentSpaceIdsOf`).
@@ -100,16 +108,26 @@ key, console command or server message is new; the web i18n keys are in `web/src
     references/agent-files-and-connected-drives.md ("Where a root lies": provider calls per answer).
   - "Where does the 'At most: Read' under a level come from?" -> ddd-module-agents-tools-specialist ->
     references/agent-connections.md ("Levels as data").
-- Findings for the code (see the release report): BLOCKING: the `./admin` entry (`web/src/entries/admin.ts`) does not
-  export the new web names the changelog and references/admin-exports.md list under `./admin` (`AgentConnectionStatus`,
-  `AgentConnectionCapabilityLevelEntry`, `AgentConnectionMainMark`, `AgentConnectionCapabilityCeiling`,
-  `AgentConnectionDriveRootSection`, `AgentConnectionMainArg`, `AGENT_CONNECTION_RECONNECT_STATUSES`,
-  `needsAgentConnectionReconnect`, `agentConnectionLevelsWithCeilingsOf`, `AgentConnectionLevelWithCeiling`,
-  `agentConnectionMainCapabilitiesIn`, `AGENT_CONNECTION_DRIVE_ROOT_SECTION_LABEL`); `./admin/connections-api` and
-  `./connections/pure` carry the types and values, `AGENT_CONNECTION_DRIVE_ROOT_SECTION_LABEL` no entry at all. Not
-  blocking: the root paths are read on every drive answer within a web request (no cache across requests, no time
-  budget); a transient failure of a parent read shows SHARED_WITH_ME; a parent read refused by the provider does not
-  mark the connection `GRANT_REVOKED` (the admin path calls the adapter directly); Slack `not_authed` (no token sent)
-  now counts as a revoked grant; `app:agent:connections:seed-fake` cannot seed `GRANT_REVOKED`; no test drives a
-  reconnect from `GRANT_REVOKED` back to `CONNECTED`; the summary's `mainInAgentSpaces` on a management view lists
-  every space with a mark (as `connectionAgentSpaceIds` of the drive answer already does).
+- Findings for the code (see the release report), still open: a parent read refused by the provider does not mark
+  the connection `GRANT_REVOKED` (the admin path calls the adapter directly); the summary's `mainInAgentSpaces` on a
+  management view lists every space with a mark (as `connectionAgentSpaceIds` of the drive answer already does).
+- Fixed after the pass:
+  - BLOCKING, fixed: `web/src/entries/admin.ts` exports `AgentConnectionStatus`, `AgentConnectionCapabilityLevelEntry`,
+    `AgentConnectionMainMark`, `AgentConnectionCapabilityCeiling`, `AgentConnectionDriveRootSection`,
+    `AgentConnectionMainArg`, `AgentConnectionLevelWithCeiling`, `AGENT_CONNECTION_RECONNECT_STATUSES`,
+    `needsAgentConnectionReconnect`, `agentConnectionLevelsWithCeilingsOf`, `agentConnectionMainCapabilitiesIn` and
+    `AGENT_CONNECTION_DRIVE_ROOT_SECTION_LABEL`; `web/public-api.json` declares them under `./admin`.
+  - Path cost: a resolved path and section are kept per connection and item in the shared cache for ten minutes
+    (`AgentConnectionDriveRootPathsService::PLACE_TTL_SECONDS`, the group of the connection locks); the last check
+    lives in the same group; a cache that refuses leaves the process memory. CHANGELOG.md and
+    references/agent-files-and-connected-drives.md ("Where a root lies") rewritten.
+  - A failed parent read (also a transient one) leaves path and section unresolved and is not kept; SHARED_WITH_ME
+    comes only from an answer (a top item without a parent that the account does not own).
+  - Slack `not_authed` (no token sent) is a provider error, not `GRANT_REVOKED`
+    (`SlackAgentConnectionAdapter::REVOKED_GRANT_ERRORS`: `invalid_auth`, `account_inactive`, `token_revoked`;
+    `token_expired`, `missing_scope` and the like stay provider errors).
+  - `app:agent:connections:seed-fake --status=GRANT_REVOKED`.
+  - Tests: `AgentConnectionGrantRevokedReconnectTest` (a reconsent and a new connect of the same account take a
+    `GRANT_REVOKED` row back to `CONNECTED`); `AdminAgentConnectionDrivesTraitTest` (the shared cache of places with its
+    TTL and last check, a failed parent read not kept, a refusing cache); `SlackAgentConnectionAdapterTest` (which Slack
+    errors revoke).
