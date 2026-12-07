@@ -503,7 +503,10 @@ and `ALL_SHARED_DRIVES`); the top folder of My Drive by its real id is never a f
 (`requireNoWholeMyDriveAmongFolderItemIds()`); details in
 [Agent.Files and connected drives](agent-files-and-connected-drives.md#drive-roots-of-a-connection)), `isConversationReadByOthers`,
 `getOwnerFacingText` (the widget reasons in the host's language). `AgentConnectionInboundService`:
-`findAccountIdByVerifiedEmail`, `accountHoldsRight`, `findAgentSpaceForInboundConversation`.
+`findAccountIdByVerifiedEmail`, `accountHoldsRight`, `findAgentSpaceForInboundConversation` (since 0.32.0 by
+default the space that owns the system connection, `AgentConnection::$agentSpaceId`, when the speaking account is a
+member of it (`isAccountMemberOfAgentSpace()`); account level for a connection the host owns or a non-member; the
+space row is read by the protected `AgentConnectionInboundService::findAgentSpaceIgnoringRights()`).
 `AdminAgentConnectionsTrait`: `throwForbiddenUnlessConnectionsAccessAllowed`, `mayManageSystemConnections`,
 `findSystemConnectionsAgentSpaceId`, `mayLinkChatUserToAccount`, the choices of the channel and link forms
 (0.32.0: `findAddressRightChoices`, `findAddressPurposeChoices`, `findAccountLinkChoices`, `mayUnlinkChatUserFromAccount`,

@@ -23,6 +23,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Conversations\AIConversationDriveScope;
 use DDD\Domain\AI\Entities\Conversations\Messages\OwnerDevice;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\Common\Entities\Accounts\Account;
@@ -346,10 +347,38 @@ class AgentConnectionInboundService
         return false;
     }
 
-    /** HOST HOOK. The space a new conversation from a chat thread works in. Default: none (account level). */
+    /**
+     * HOST HOOK. The space a new conversation from a chat thread works in. Default (since 0.32.0): the space that owns
+     * the system connection (`AgentConnection::$agentSpaceId`, one space or none) when the speaking account is a member
+     * of it ({@see AgentConnectionsService::isAccountMemberOfAgentSpace()}); else none (account level), as before for a
+     * connection the host owns. A host with another rule (a space per channel) overrides it.
+     */
     public function findAgentSpaceForInboundConversation(Account $account, AgentConnection $agentConnection, string $channelId): ?AgentSpace
     {
-        return null;
+        $owningAgentSpaceId = $agentConnection->isAgentOwned() ? $agentConnection->agentSpaceId : null;
+        if ($owningAgentSpaceId === null || $account->id === null) {
+            return null;
+        }
+        /** @var AgentConnectionsService $agentConnectionsService */
+        $agentConnectionsService = DDDService::instance()->getService(AgentConnectionsService::class);
+        if (!$agentConnectionsService->isAccountMemberOfAgentSpace((int)$account->id, (int)$owningAgentSpaceId)) {
+            return null;
+        }
+        return $this->findAgentSpaceIgnoringRights((int)$owningAgentSpaceId);
+    }
+
+    /** The space row, read without the speaking account's rights (the membership was checked) */
+    protected function findAgentSpaceIgnoringRights(int $agentSpaceId): ?AgentSpace
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            /** @var AgentSpacesService $agentSpacesService */
+            $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
+            $agentSpace = $agentSpacesService->find($agentSpaceId, false);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $agentSpace instanceof AgentSpace ? $agentSpace : null;
     }
 
     protected function findAccount(int $accountId): ?Account

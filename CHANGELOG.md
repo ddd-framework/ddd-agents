@@ -70,6 +70,13 @@
   no call while a rate limit's wait runs), escaped with `UnsafeNameCharacters`; the id when none is known. The consent
   key (the step's content hash) is unchanged: no step is asked again. New `AgentConnectionOperation::$recipientLabels`.
 
+- **Changed (connections): a chat conversation works in the space that owns the connection.**
+  `AgentConnectionInboundService::findAgentSpaceForInboundConversation()` (a host hook) now answers, by default, the
+  space that owns the system connection (`AgentConnection::$agentSpaceId`) when the speaking account is a member of it
+  (`AgentConnectionsService::isAccountMemberOfAgentSpace()`); before, every Slack conversation started at account level.
+  A connection the host owns (no space), a non-member and a host without membership keep account level. A host that
+  wants the old behaviour overrides the hook and returns null.
+
 ## 0.31.2
 
 - **Changed (Composer):** requires `mgamadeus/ddd` `^3.63.0` (for `UnsafeNameCharacters`).
