@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.27.0
 
 - **Breaking (host step): mail adapters read one attachment.** `MailAgentConnectionAdapter` has the new method
   `readMailAttachment(string $messageId, string $attachmentId, int $maximumBytes): ?AgentConnectionMailAttachmentContent`
