@@ -15,6 +15,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsOverviewMCPPackage;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionChatPostRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionChatThreadRequestDto;
@@ -130,6 +131,19 @@ class AgentConnectionChatChannelNamesTest extends UnitTestCase
         );
     }
 
+    public function testAChannelNameWithAnUnsafeCharacterIsNamedEscaped(): void
+    {
+        $operationsService = $this->buildOperationsService(AgentConnectionPermission::LEVEL_SEND_WITH_APPROVAL, "Board\u{202E}gpj.exe");
+        $overviewPackage = new ChannelNamesOverviewTestMCPPackage($this->buildConnection(), $operationsService);
+
+        $responseDto = $overviewPackage->listConnections(new AgentConnectionsListRequestDto(), $this->buildCallProvenance('listConnections', self::OWN_CONVERSATION_ID));
+
+        $escapedName = UnsafeNameCharacters::escapeUnsafeNameCharacters("Board\u{202E}gpj.exe");
+        self::assertNotSame("Board\u{202E}gpj.exe", $escapedName);
+        self::assertStringNotContainsString("\u{202E}", (string)$responseDto->connections[0]->chatChannels);
+        self::assertStringContainsString('"' . $escapedName . '" = C-BOARD', (string)$responseDto->connections[0]->chatChannels);
+    }
+
     public function testListConnectionsAtReadNamesOnlyTheReleasedChannelsForReading(): void
     {
         $operationsService = $this->buildOperationsService(AgentConnectionPermission::LEVEL_READ);
@@ -193,7 +207,7 @@ class AgentConnectionChatChannelNamesTest extends UnitTestCase
         return $chatThreadRequestDto;
     }
 
-    protected function buildOperationsService(string $chatLevel): RecordingChatAgentConnectionOperationsService
+    protected function buildOperationsService(string $chatLevel, string $boardDisplayName = 'Board'): RecordingChatAgentConnectionOperationsService
     {
         $agentConnectionsService = new InMemoryAgentConnectionsService();
         $agentConnectionsService->memberAgentSpaceIdsByAccountId[self::OWNER_ACCOUNT_ID] = [self::AGENT_SPACE_ID];
@@ -203,7 +217,7 @@ class AgentConnectionChatChannelNamesTest extends UnitTestCase
         $agentConnectionPermission->capability = AgentConnectionPermission::CAPABILITY_CHAT;
         $agentConnectionPermission->level = $chatLevel;
         $agentConnectionsService->permissions->add($agentConnectionPermission);
-        foreach (['C-SALES' => 'Sales channel', 'C-SUPPORT' => 'Support', 'C-BOARD' => 'Board'] as $channelId => $displayName) {
+        foreach (['C-SALES' => 'Sales channel', 'C-SUPPORT' => 'Support', 'C-BOARD' => $boardDisplayName] as $channelId => $displayName) {
             $channelAddress = $this->buildChannelAddress($agentConnectionsService->addresses->count() + 1, $channelId, $displayName);
             $agentConnectionsService->addresses->add($channelAddress);
         }

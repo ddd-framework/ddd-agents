@@ -405,8 +405,7 @@ class AgentConnectionConnectsService
         $agentConnectionAddress->externalAddress = $externalAddress;
         $agentConnectionAddress->displayName = $displayName;
         $agentConnectionAddress->role = $agentConnection->isAgentOwned() ? AgentConnectionAddress::ROLE_AGENT_OWN_IDENTITY : AgentConnectionAddress::ROLE_OPERATED_ON_BEHALF;
-        $agentConnectionAddress->behaviour = $behaviour;
-        $agentConnectionAddress->postingUse = $postingUse;
+        $agentConnectionAddress->setBehaviourAndPostingUse($behaviour, $postingUse);
         $agentConnectionAddress->audience = $audience;
         $agentConnectionAddress->requiredAccountRight = $requiredAccountRight;
         $agentConnectionAddress->purposeName = $purposeName;

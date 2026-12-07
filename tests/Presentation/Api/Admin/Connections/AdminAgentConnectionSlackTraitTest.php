@@ -29,6 +29,7 @@ use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionAccountLinkRemovePostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionAddressRemovePostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionGetRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionsGetRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionSlackWorkspaceGetRequestDto;
 use DDD\Tests\Agents\Support\Connections\RecordingAgentConnectionActionsService;
 use DDD\Tests\Agents\Support\Connections\SlackWorkspaceAgentConnectionsService;
@@ -344,6 +345,44 @@ class AdminAgentConnectionSlackTraitTest extends IntegrationTestCase
             'remove address' => fn () => $this->controller->removeAgentConnectionAddress($removeAddressRequest),
             'unlink account' => fn () => $this->controller->unlinkAgentConnectionAccount($removeLinkRequest),
         ];
+    }
+
+    public function testTheChannelOverviewOfTheListIsOnlyForTheSystemRight(): void
+    {
+        $this->agentConnectionsService->usableConnections = [$this->agentConnection];
+        $this->controller->holdsSystemRight = false;
+        $responseDto = $this->controller->listAgentConnections(new AdminAgentConnectionsGetRequestDto());
+        $this->assertCount(1, $responseDto->connections, 'the bot released to a space of the account is listed');
+        $this->assertSame(0, $responseDto->channelsOverviews->count(), 'a space member without the system right gets no channel overview');
+
+        $this->agentConnectionsService->usableConnections = [];
+        $this->agentConnectionsService->systemConnections = [$this->agentConnection];
+        $this->controller->holdsSystemRight = true;
+        $responseDto = $this->controller->listAgentConnections(new AdminAgentConnectionsGetRequestDto());
+        $this->assertSame(1, $responseDto->channelsOverviews->count());
+    }
+
+    public function testAPostingUseCountsOnlyWhereTheAgentMayPost(): void
+    {
+        $this->addAddress('C5', '#quiet', AgentConnectionAddress::BEHAVIOUR_READ_WHEN_ASKED, AgentConnectionAddress::USE_APPROVALS);
+        $this->addAddress('C6', '#legacy', AgentConnectionAddress::BEHAVIOUR_ANSWER_MENTIONS, AgentConnectionAddress::USE_ESCALATIONS);
+        $agentConnectionChannelsOverview = AgentConnectionChannelsOverview::ofAddresses(self::CONNECTION_ID, $this->agentConnectionsService->addresses);
+        $postingChannelIds = array_map(static fn (AgentConnectionAddress $agentConnectionAddress): string => (string)$agentConnectionAddress->externalAddress, $agentConnectionChannelsOverview->postingChannels->getElements());
+        $this->assertSame(['C1', 'C6'], array_values($postingChannelIds), 'READ_WHEN_ASKED posts nothing; a legacy ANSWER_MENTIONS row keeps its stored use');
+    }
+
+    public function testAnUnlinkTheHostRefusesIsForbidden(): void
+    {
+        $this->controller->mayUnlink = false;
+        $requestDto = new AdminAgentConnectionAccountLinkRemovePostRequestDto();
+        $requestDto->connectionId = self::CONNECTION_ID;
+        $requestDto->externalUserId = 'U1';
+        try {
+            $this->controller->unlinkAgentConnectionAccount($requestDto);
+            $this->fail('the host hook refuses');
+        } catch (ForbiddenException) {
+        }
+        $this->assertSame(1, $this->agentConnectionsService->accountLinks->count());
     }
 
     protected function workspaceRequest(bool $refresh = false): AdminAgentConnectionSlackWorkspaceGetRequestDto

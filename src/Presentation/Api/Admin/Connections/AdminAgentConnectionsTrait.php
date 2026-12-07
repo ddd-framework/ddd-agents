@@ -117,7 +117,8 @@ trait AdminAgentConnectionsTrait
             }
             $seenIds[$agentConnection->id] = true;
             $responseDto->connections[] = AgentConnectionsOverviewMCPPackage::summarize($agentConnection, $agentConnectionsService, (int)$account->id, AgentConnectionReach::acrossMemberSpaces());
-            if ($this->isSlackSystemConnection($agentConnection)) {
+            // The channel overview is system management: a space member who only sees the released bot gets none
+            if ($this->isSlackSystemConnection($agentConnection) && $this->mayManageSystemConnections($account)) {
                 $agentConnectionChannelsOverview = AgentConnectionChannelsOverview::ofAddresses((int)$agentConnection->id, $agentConnectionsService->findAddressesOfConnection($agentConnection));
                 $responseDto->channelsOverviews->add($agentConnectionChannelsOverview);
             }
@@ -529,6 +530,9 @@ trait AdminAgentConnectionsTrait
         if (!$agentConnection->isAgentOwned()) {
             throw new BadRequestException('Account links belong to a system connection.');
         }
+        if (!$this->mayUnlinkChatUserFromAccount($account, $agentConnection, $requestDto->externalUserId)) {
+            throw new ForbiddenException('The chat user may not be unlinked here.');
+        }
         if ($this->getInboundServiceOfEndpoints()->unlinkAccount($agentConnection, $requestDto->externalUserId, (int)$account->id) === null) {
             throw new NotFoundException('account_link_not_found');
         }
@@ -778,6 +782,15 @@ trait AdminAgentConnectionsTrait
     protected function mayLinkChatUserToAccount(Account $linkingAccount, int $targetAccountId): bool
     {
         return (int)$linkingAccount->id === $targetAccountId;
+    }
+
+    /**
+     * HOST HOOK: whether `$unlinkingAccount` may remove the link of `$externalUserId` on this connection. Default: yes
+     * (whoever manages the system connection may unlink anyone; `mayLinkChatUserToAccount()` is not consulted).
+     */
+    protected function mayUnlinkChatUserFromAccount(Account $unlinkingAccount, AgentConnection $agentConnection, string $externalUserId): bool
+    {
+        return true;
     }
 
     /** HOST HOOK: who may use these endpoints at all */

@@ -36,6 +36,15 @@
 - **Changed (connections): channel names reach the model and consent cards escaped**
   (`UnsafeNameCharacters::escapeUnsafeNameCharacters()` in `findChatChannelNamesById()`); a clean name is unchanged.
 - **Changed (web): `upsertAddress` and `linkAccount` refresh the list and the workspace reads too** (cache tag `SLACK`).
+- **Changed (connections): a posting use only where the agent may post.** `upsertAddress()` stores NONE for every
+  behaviour other than MAY_POST (`AgentConnectionAddress::setBehaviourAndPostingUse()`; normalised, not refused: an
+  API call that sent a posting use with another behaviour now stores NONE). A stored row of READ_WHEN_ASKED counts as
+  NONE (`getEffectivePostingUse()`, used by the approval channels and the list's overview); a row of ANSWER_MENTIONS,
+  the default of older rows, keeps its stored use.
+- **Added (connections): `AdminAgentConnectionsTrait::mayUnlinkChatUserFromAccount()`**, a host hook for
+  `accountLinks/remove` (default true; false answers 403).
+- **Fixed (connections): the list's `channelsOverviews` only for the system right.** A space member who sees the bot
+  through a release no longer receives its channel overview.
 
 ## 0.31.2
 

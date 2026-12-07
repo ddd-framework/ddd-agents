@@ -33,7 +33,7 @@ class AgentConnectionChannelsOverview extends ValueObject
         $agentConnectionChannelsOverview->agentConnectionId = $agentConnectionId;
         foreach ($agentConnectionAddresses->getElements() as $agentConnectionAddress) {
             $agentConnectionChannelsOverview->releasedChannelCount++;
-            if ($agentConnectionAddress->postingUse !== AgentConnectionAddress::USE_NONE) {
+            if ($agentConnectionAddress->getEffectivePostingUse() !== AgentConnectionAddress::USE_NONE) {
                 $agentConnectionChannelsOverview->postingChannels->add($agentConnectionAddress);
             }
         }

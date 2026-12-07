@@ -6,6 +6,8 @@ namespace DDD\Tests\Agents\Support\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAccountLinks;
+use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
+use DDD\Domain\AI\Entities\Connections\AgentConnections;
 use Throwable;
 
 /**
@@ -23,6 +25,30 @@ class SlackWorkspaceAgentConnectionsService extends InMemoryAgentConnectionsServ
     {
         parent::__construct();
         $this->accountLinks = new AgentConnectionAccountLinks();
+    }
+
+    /** @var AgentConnection[] the connections the signed-in account may use through a release (the list screen) */
+    public array $usableConnections = [];
+
+    /** @var AgentConnection[] the system connections of the stage (the list screen, with the system right) */
+    public array $systemConnections = [];
+
+    public function findOfStage(?int $ownerAccountId = null, bool $onlySystem = false, ?string $provider = null): AgentConnections
+    {
+        $agentConnections = AgentConnections::newInstance();
+        foreach ($onlySystem ? $this->systemConnections : [] as $agentConnection) {
+            $agentConnections->add($agentConnection);
+        }
+        return $agentConnections;
+    }
+
+    public function findUsableConnectionsOfAccount(int $accountId, AgentConnectionReach $agentConnectionReach): AgentConnections
+    {
+        $agentConnections = AgentConnections::newInstance();
+        foreach ($this->usableConnections as $agentConnection) {
+            $agentConnections->add($agentConnection);
+        }
+        return $agentConnections;
     }
 
     public function findAccountLinksOfConnection(AgentConnection $agentConnection): AgentConnectionAccountLinks

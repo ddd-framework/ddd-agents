@@ -379,6 +379,9 @@ class AgentConnectionApprovalRequestsService extends EntitiesService
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
         foreach ($approvalAddresses?->getElements() ?? [] as $approvalAddress) {
+            if ($approvalAddress->getEffectivePostingUse() !== AgentConnectionAddress::USE_APPROVALS) {
+                continue;
+            }
             $chatConnection = $this->getAgentConnectionsService()->findIgnoringRights((int)$approvalAddress->agentConnectionId);
             if ($chatConnection instanceof AgentConnection && $chatConnection->isAgentOwned()
                 && $chatConnection->belongsToStage(AgentConnectionsConfiguration::current()->getCurrentStage())) {

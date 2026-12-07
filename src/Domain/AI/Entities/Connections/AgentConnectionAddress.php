@@ -96,6 +96,28 @@ class AgentConnectionAddress extends Entity
     #[Length(max: 128)]
     public ?string $purposeName = null;
 
+    /** Sets both together: only a channel the agent may post in (MAY_POST) keeps a posting use, every other stores NONE */
+    public function setBehaviourAndPostingUse(string $behaviour, string $postingUse): static
+    {
+        $this->behaviour = $behaviour;
+        $this->postingUse = $behaviour === self::BEHAVIOUR_MAY_POST ? $postingUse : self::USE_NONE;
+        return $this;
+    }
+
+    /**
+     * The posting use that counts: only a channel the agent may post in carries one. A row with the explicit
+     * behaviour READ_WHEN_ASKED counts as NONE whatever it stores. ANSWER_MENTIONS was the default of rows written
+     * before the screens kept the two fields together (an API call that sent only the posting use stored it), so such
+     * a row keeps its stored use; since 0.32.0 a write normalises it to NONE.
+     */
+    public function getEffectivePostingUse(): string
+    {
+        if ($this->behaviour === self::BEHAVIOUR_READ_WHEN_ASKED) {
+            return self::USE_NONE;
+        }
+        return $this->postingUse;
+    }
+
     public function uniqueKey(): string
     {
         return static::uniqueKeyStatic(($this->agentConnectionId ?? 0) . '_' . $this->externalAddress);

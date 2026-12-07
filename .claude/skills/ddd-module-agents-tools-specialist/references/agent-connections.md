@@ -505,7 +505,7 @@ and `ALL_SHARED_DRIVES`); the top folder of My Drive by its real id is never a f
 `findAccountIdByVerifiedEmail`, `accountHoldsRight`, `findAgentSpaceForInboundConversation`.
 `AdminAgentConnectionsTrait`: `throwForbiddenUnlessConnectionsAccessAllowed`, `mayManageSystemConnections`,
 `findSystemConnectionsAgentSpaceId`, `mayLinkChatUserToAccount`, the choices of the channel and link forms
-(0.32.0: `findAddressRightChoices`, `findAddressPurposeChoices`, `findAccountLinkChoices`,
+(0.32.0: `findAddressRightChoices`, `findAddressPurposeChoices`, `findAccountLinkChoices`, `mayUnlinkChatUserFromAccount`,
 [Slack channels and people](#slack-channels-and-people-of-the-admin-screens-0320)), and the protected seams of its routes (0.21.0), each
 changing one rule without copying the action: `isProviderOffered($provider, $account)` (0.21.4: whether this mounted
 controller offers a provider, e.g. GOOGLE only for one work context; default every configured one. Asked for the list's
@@ -667,7 +667,9 @@ channel count and the released channels with a posting use other than NONE (`Age
   (`AgentConnectionLastActivities`). No entity or schema change.
 - **Cache.** A read is kept in the connections' lock and counter cache for `KEEP_SECONDS` (a day) and served without a
   provider call for `FRESH_SECONDS` (5 minutes); `refresh` asks Slack again. The bot's identity (`auth.test`) is kept
-  for `BOT_NAME_SECONDS` (`findBotIdentity()`, `findBotName()`).
+  for `BOT_NAME_SECONDS` (`findBotIdentity()`, `findBotName()`). The marks of the bot's workspace events (when it
+  joined or left a channel, see below) are kept apart for `AgentConnectionSlackWorkspaceService::CHANNEL_EVENTS_SECONDS`
+  (30 days) and laid over every read, so a refresh does not lose "invited today".
 - **Rate limits.** A 429 (its `Retry-After`) or Slack's `ratelimited` throws `AgentConnectionRateLimitedException`
   (an `AgentConnectionProviderException`; `getRetryAfterSeconds()`, default `DEFAULT_RETRY_AFTER_SECONDS`, capped at
   `MAXIMUM_RETRY_AFTER_SECONDS`). It is counted once (`recordProviderCallFailure()`), the wait is kept: until it ends
@@ -698,8 +700,20 @@ channel count and the released channels with a posting use other than NONE (`Age
   `findAccountLinkChoices()` (the accounts a chat user may be linked to; default the signed-in account alone, the rule
   of `mayLinkChatUserToAccount()` — widen both together). Choices are `AgentConnectionAddressChoice::of($value,
   $label, $description)`.
-- **Posting only with MAY_POST.** The screens send `postingUse` NONE for any other behaviour; the server keeps a
-  stored row as it is.
+- **Posting only with MAY_POST.** A channel carries a posting use (APPROVALS, REPORTS, ESCALATIONS) only when the
+  agent may post there. A write normalises, it does not refuse: `AgentConnectionAddress::setBehaviourAndPostingUse()`
+  (used by `AgentConnectionConnectsService::upsertAddress()`) stores NONE for every other behaviour, so an API call
+  that sends a posting use with READ_WHEN_ASKED or ANSWER_MENTIONS stores NONE (the screens send NONE themselves).
+  Reading, `AgentConnectionAddress::getEffectivePostingUse()` counts a stored row of the explicit behaviour
+  READ_WHEN_ASKED as NONE; a row of ANSWER_MENTIONS (the default of rows written before 0.32.0, when an API call could
+  send the posting use alone) keeps its stored use, so existing approval channels keep working. The approval requests
+  (`findApprovalChannels()`) and the channel overview of the list use it; reports and escalations have no package
+  reader yet (a host that picks them reads `getEffectivePostingUse()`).
+- **Unlinking.** `POST connections/{id}/accountLinks/remove` does not ask `mayLinkChatUserToAccount()` (whoever manages the bot may take a
+  link back); a host that limits it overrides `AdminAgentConnectionsTrait::mayUnlinkChatUserFromAccount()` (default
+  true; false answers 403).
+- **The list's overview is management.** `channelsOverviews` is filled only for an account with the system right
+  (`mayManageSystemConnections()`); a space member who sees the bot through a release gets none.
 
 The pieces by name:
 

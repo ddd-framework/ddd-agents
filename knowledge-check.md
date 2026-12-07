@@ -26,6 +26,10 @@ change.
   text").
 - **Changed (web): writes on addresses and links refresh the workspace reads** — the changelog; the cache tag in the
   api's doc comment.
+- **Changed: a posting use only where the agent may post** — the reference section ("Posting only with MAY_POST").
+- **Added: `mayUnlinkChatUserFromAccount()`** — the reference section ("Unlinking") and the hook list.
+- **Fixed: `channelsOverviews` only for the system right** — the reference section ("The list's overview is
+  management").
 
 ## New symbols
 
@@ -65,6 +69,7 @@ Pending.
   when the bot was invited.
 - `findAccountLinkChoices()` defaults to the signed-in account alone (as `mayLinkChatUserToAccount()`): a host that
   links others widens both hooks.
-- The server keeps a stored `postingUse` other than NONE on a channel that is not MAY_POST (legacy rows); only the
-  screens send NONE.
+- A stored ANSWER_MENTIONS row with a posting use other than NONE (written before 0.32.0 through the API) keeps it
+  when read, so existing approval channels keep working; new writes store NONE. Reports and escalations have no
+  package reader yet.
 - German texts of the new keys are the host's (the package ships English keys only).

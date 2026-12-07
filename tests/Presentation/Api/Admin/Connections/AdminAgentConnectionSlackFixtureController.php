@@ -32,6 +32,13 @@ class AdminAgentConnectionSlackFixtureController
     /** What the host offers as rights of a channel; null = the package default */
     public ?AgentConnectionAddressChoices $rightChoices = null;
 
+    public bool $mayUnlink = true;
+
+    protected function mayUnlinkChatUserFromAccount(Account $unlinkingAccount, AgentConnection $agentConnection, string $externalUserId): bool
+    {
+        return $this->mayUnlink;
+    }
+
     protected function throwForbiddenUnlessConnectionsAccessAllowed(): void
     {
         $this->accessHookCalls++;
