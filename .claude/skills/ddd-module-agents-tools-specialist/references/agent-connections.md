@@ -66,7 +66,11 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   through); `AgentConnectionOperationsService::RECIPIENTS_NONE_IN_EVAL_HARNESS` for a harness call through a real
   connection. Null on the admin screens. The refusals name the connection
   (`AgentConnectionOperationsService::STAGE_RECIPIENT_REFUSED`, `EVAL_RECIPIENT_REFUSED`, the harness and chat
-  refusals), so neither the list nor a refusal reads as a rule of every connection.
+  refusals), so neither the list nor a refusal reads as a rule of every connection. The line is shown in clear to
+  everyone in whose conversation the connection is usable (as the stage note before it was): the stage allow-list,
+  the internal channel ids and, in eval context, the test inboxes and numbers; `STAGE_RECIPIENT_REFUSED` carries the
+  whole stage allow-list (numbers included) into the refusal and its audit row. Keep personal addresses off a stage's
+  allow-list. The line is a description only: the guards decide each send, so a wrong line never lets a send through.
 - **Levels** (one ordered enum): OFF, READ, DRAFT, WRITE_WITH_APPROVAL, DELETE_WITH_APPROVAL, SEND_WITH_APPROVAL,
   SEND_BY_RULE; `AgentConnectionPermission::levelNeededFor()` maps an operation. A rule never covers a removal
   (`REMOVING_OPERATIONS`: a delete, and a merge, which deletes its donor).
