@@ -44,11 +44,13 @@ use DDD\Domain\AI\Services\Connections\Adapters\ContactsAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\FilesAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\MailAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\OAuthAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\AgentConnectionLockCacheService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionSecretPayload;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionHtmlTextExtractor;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMimeMessageBuilder;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Cache\Cache;
+use DDD\Infrastructure\Services\DDDService;
 use Google\Client as GoogleClient;
 use Google\Service\Calendar as GoogleCalendar;
 use Google\Service\Drive as GoogleDrive;
@@ -136,6 +138,9 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
 
     /** @var int How long a token refresh may hold the per-connection lock */
     public const int REFRESH_LOCK_SECONDS = 20;
+
+    /** @var int How long a caller that finds the refresh lock held waits before it looks again */
+    public const int REFRESH_LOCK_POLL_MILLISECONDS = 250;
 
     protected ?GoogleClient $authorizedClient = null;
 
@@ -979,51 +984,116 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
         return $expiresAtUnixTime < (new DateTime())->getTimestamp() + static::REFRESH_MARGIN_SECONDS;
     }
 
-    /** Refreshes once per connection at a time; a caller that finds the lock taken waits and reads the new token */
+    /**
+     * Refreshes once per connection at a time; a caller that finds the lock taken waits and reads the new token. A
+     * refused lock counts as held only when the cache takes a fresh lock ({@see canCacheHoldLocks()}): a cache that
+     * refuses every lock (APCu loaded but switched off for the CLI, `apc.enable_cli=0`) refreshes without the lock
+     * instead of waiting and failing. Two refreshes at once are harmless: the last stored token wins, and a refresh token
+     * the other one rotated is re-read before a refusal counts as revoked ({@see refreshAndStoreAccessTokenWhenDue()}).
+     */
     protected function refreshAccessTokenUnderLock(): AgentConnectionSecretPayload
     {
         $agentConnection = $this->requireConnection();
         $agentConnectionCredentialSetsService = $this->getCredentialSetsService();
-        $cache = Cache::instance();
+        $cache = $this->getRefreshLockCache();
         $lockKey = 'agentConnectionTokenRefresh_' . (int)$agentConnection->id;
-        $lockToken = $cache->acquireLock($lockKey, static::REFRESH_LOCK_SECONDS);
+        $lockToken = $this->acquireRefreshLock($cache, $lockKey);
+        if ($lockToken === null && !$this->canCacheHoldLocks($cache)) {
+            return $this->refreshAndStoreAccessTokenWhenDue();
+        }
         $waitedMilliseconds = 0;
         while ($lockToken === null && $waitedMilliseconds < static::REFRESH_LOCK_SECONDS * 1000) {
-            usleep(250_000);
-            $waitedMilliseconds += 250;
+            $this->waitForRefreshLock(static::REFRESH_LOCK_POLL_MILLISECONDS);
+            $waitedMilliseconds += static::REFRESH_LOCK_POLL_MILLISECONDS;
             if (!$this->isAccessTokenDue()) {
                 return $agentConnectionCredentialSetsService->readSecrets($agentConnection);
             }
-            $lockToken = $cache->acquireLock($lockKey, static::REFRESH_LOCK_SECONDS);
+            $lockToken = $this->acquireRefreshLock($cache, $lockKey);
         }
         if ($lockToken === null) {
             throw new AgentConnectionProviderException('Another call is refreshing the Google token of this connection; try again in a moment.');
         }
         try {
-            $secretPayload = $agentConnectionCredentialSetsService->readSecrets($agentConnection);
-            if (!$this->isAccessTokenDue()) {
-                return $secretPayload;
-            }
-            try {
-                $oAuthGrant = $this->refreshAccessToken($secretPayload);
-            } catch (AgentConnectionGrantRevokedException $refused) {
-                // a refresh token another process rotated meanwhile is refused too: the stored one decides
-                $storedSecretPayload = $agentConnectionCredentialSetsService->readSecrets($agentConnection);
-                if ((string)$storedSecretPayload->get('refreshToken') === (string)$secretPayload->get('refreshToken')) {
-                    throw $refused;
-                }
-                if (!$this->isAccessTokenDue()) {
-                    return $storedSecretPayload;
-                }
-                $secretPayload = $storedSecretPayload;
-                $oAuthGrant = $this->refreshAccessToken($secretPayload);
-            }
-            $secretPayload = $secretPayload->with('accessToken', $oAuthGrant->accessToken)->with('refreshToken', $oAuthGrant->refreshToken);
-            $agentConnectionCredentialSetsService->storeSecrets($agentConnection, AgentConnectionCredentials::TYPE_OAUTH, $secretPayload, $oAuthGrant->expiresAtUnixTime);
-            return $secretPayload;
+            return $this->refreshAndStoreAccessTokenWhenDue();
         } finally {
-            $cache->releaseLock($lockKey, $lockToken);
+            try {
+                $cache->releaseLock($lockKey, $lockToken);
+            } catch (Throwable) {
+                // the lock expires by itself
+            }
         }
+    }
+
+    /**
+     * Reads the stored token; refreshes and stores it when it is still due (another process may have refreshed it).
+     * A refused refresh re-reads the stored refresh token first: when another process rotated it meanwhile, the stored
+     * one is used; only a refusal of the stored refresh token itself reaches the caller as GRANT_REVOKED.
+     */
+    protected function refreshAndStoreAccessTokenWhenDue(): AgentConnectionSecretPayload
+    {
+        $agentConnection = $this->requireConnection();
+        $agentConnectionCredentialSetsService = $this->getCredentialSetsService();
+        $secretPayload = $agentConnectionCredentialSetsService->readSecrets($agentConnection);
+        if (!$this->isAccessTokenDue()) {
+            return $secretPayload;
+        }
+        try {
+            $oAuthGrant = $this->refreshAccessToken($secretPayload);
+        } catch (AgentConnectionGrantRevokedException $refused) {
+            // a refresh token another process rotated meanwhile is refused too: the stored one decides
+            $storedSecretPayload = $agentConnectionCredentialSetsService->readSecrets($agentConnection);
+            if ((string)$storedSecretPayload->get('refreshToken') === (string)$secretPayload->get('refreshToken')) {
+                throw $refused;
+            }
+            if (!$this->isAccessTokenDue()) {
+                return $storedSecretPayload;
+            }
+            $secretPayload = $storedSecretPayload;
+            $oAuthGrant = $this->refreshAccessToken($secretPayload);
+        }
+        $secretPayload = $secretPayload->with('accessToken', $oAuthGrant->accessToken)->with('refreshToken', $oAuthGrant->refreshToken);
+        $agentConnectionCredentialSetsService->storeSecrets($agentConnection, AgentConnectionCredentials::TYPE_OAUTH, $secretPayload, $oAuthGrant->expiresAtUnixTime);
+        return $secretPayload;
+    }
+
+    /** The refresh lock's token; null when it is held or the cache refuses it */
+    protected function acquireRefreshLock(Cache $cache, string $lockKey): ?string
+    {
+        try {
+            return $cache->acquireLock($lockKey, static::REFRESH_LOCK_SECONDS);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether the cache takes a lock at all (a probe lock under a fresh key, {@see AgentConnectionLockCacheService::canCacheHoldLocks()}).
+     * False when it refuses the probe or throws: the refresh then runs without the lock.
+     */
+    protected function canCacheHoldLocks(Cache $cache): bool
+    {
+        return $this->getAgentConnectionLockCacheService()->canCacheHoldLocks($cache);
+    }
+
+    /**
+     * The cache that holds the refresh lock: `AI.agentConnections.lockCacheGroup` when set, else the `redis` group
+     * when configured, else Core's default group ({@see AgentConnectionLockCacheService::getLockAndCounterCache()})
+     */
+    protected function getRefreshLockCache(): Cache
+    {
+        return $this->getAgentConnectionLockCacheService()->getLockAndCounterCache();
+    }
+
+    protected function getAgentConnectionLockCacheService(): AgentConnectionLockCacheService
+    {
+        /** @var AgentConnectionLockCacheService $agentConnectionLockCacheService */
+        $agentConnectionLockCacheService = DDDService::instance()->getService(AgentConnectionLockCacheService::class);
+        return $agentConnectionLockCacheService;
+    }
+
+    protected function waitForRefreshLock(int $milliseconds): void
+    {
+        usleep($milliseconds * 1000);
     }
 
     protected function createUnauthorizedClient(?string $redirectUri): GoogleClient

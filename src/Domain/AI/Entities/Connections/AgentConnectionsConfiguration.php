@@ -133,6 +133,18 @@ class AgentConnectionsConfiguration extends ValueObject
         return $configuredPath !== '' && str_starts_with($configuredPath, '/') && substr_count($configuredPath, '%s') === 1 ? $configuredPath : $fallbackPath;
     }
 
+    /**
+     * The cache group of the locks and counters of the connections (`lockCacheGroup`: the token refresh lock, the
+     * generation counter of the read cache): a group every web and worker process shares and that takes locks and
+     * counters (`'redis'`: Redis or Valkey). Null when not set ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionLockCacheService}
+     * then takes the `redis` group when configured, else Core's default group).
+     */
+    public function getLockCacheGroup(): ?string
+    {
+        $cacheGroup = trim((string)($this->configuration['lockCacheGroup'] ?? ''));
+        return $cacheGroup !== '' ? $cacheGroup : null;
+    }
+
     public function getSettingsPagePath(): string
     {
         return (string)($this->configuration['settingsPagePath'] ?? '/');

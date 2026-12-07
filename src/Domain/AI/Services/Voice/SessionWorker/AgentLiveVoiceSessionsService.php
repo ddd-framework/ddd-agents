@@ -907,8 +907,8 @@ class AgentLiveVoiceSessionsService extends Service
      * Claim the session for THIS worker. The lease is a Redis lock (ddd `Cache::acquireLock()`, one SET NX EX) the
      * watcher re-arms every tick with its owner token; a successor finding it held waits for it to expire (the holder
      * died and stopped refreshing) and takes over, or gives up when it is still being refreshed (the holder is alive —
-     * two workers on one sideband would double every transcript row). Without Redis the lease is skipped, never the
-     * call.
+     * two workers on one sideband would double every transcript row). Without Redis, or with a cache that refuses every
+     * lock ({@see canCacheHoldLocks()}), the lease is skipped, never the call.
      */
     protected function acquireAttachLease(string $providerSessionId): bool
     {
@@ -917,6 +917,13 @@ class AgentLiveVoiceSessionsService extends Service
             $leaseKey = $this->buildAttachLeaseKey($providerSessionId);
             $waitedSeconds = 0;
             while (($this->attachLeaseToken = $redisCache->acquireLock($leaseKey, static::ATTACH_LEASE_TTL_SECONDS)) === null) {
+                if ($waitedSeconds === 0 && !$this->canCacheHoldLocks($redisCache, $leaseKey)) {
+                    $this->appendToVoiceLog(
+                        "LIVE {$providerSessionId} attach lease unavailable (the cache takes no locks) — attaching without it"
+                    );
+
+                    return true;
+                }
                 if ($waitedSeconds >= static::ATTACH_LEASE_WAIT_SECONDS) {
                     return false;
                 }
@@ -938,6 +945,27 @@ class AgentLiveVoiceSessionsService extends Service
             );
 
             return true;
+        }
+    }
+
+    /**
+     * Whether the cache takes a lock at all: a probe lock under a fresh key beside `$lockKey`, released right away. False
+     * when it refuses the probe or throws — APCu loaded but switched off for the CLI (`apc.enable_cli=0`) refuses every
+     * lock, which would otherwise read as a lease held by another worker.
+     */
+    protected function canCacheHoldLocks(Cache $cache, string $lockKey): bool
+    {
+        $probeKey = $lockKey . '.probe.' . bin2hex(random_bytes(8));
+        try {
+            $probeToken = $cache->acquireLock($probeKey, 1);
+            if ($probeToken === null) {
+                return false;
+            }
+            $cache->releaseLock($probeKey, $probeToken);
+
+            return true;
+        } catch (Throwable) {
+            return false;
         }
     }
 

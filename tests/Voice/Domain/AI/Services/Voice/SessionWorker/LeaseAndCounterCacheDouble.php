@@ -15,6 +15,8 @@ use LogicException;
  *
  * `$lockAnswers` scripts the lease: each `acquireLock()` takes the next answer (null = held by another worker, a
  * string = the token handed out); when the script is used up, a lock is handed out once and refused while held.
+ * A probe lock (its key holds `.probe.`) never takes a scripted answer: it is recorded in `$probeLockKeys` and handed out
+ * unless `$refusesEveryLock` (APCu loaded but switched off for the CLI), which also refuses every lease.
  */
 class LeaseAndCounterCacheDouble extends Apc
 {
@@ -32,6 +34,12 @@ class LeaseAndCounterCacheDouble extends Apc
 
     /** @var array<int, array{key: string, token: string}> */
     public array $lockReleaseRequests = [];
+
+    /** @var bool Every lock is refused, the probe's as well (a cache that takes no locks at all) */
+    public bool $refusesEveryLock = false;
+
+    /** @var string[] The keys of the probe locks asked for */
+    public array $probeLockKeys = [];
 
     /** @var bool The answer of `refreshLock()` */
     public bool $refreshKeepsTheLock = true;
@@ -58,7 +66,15 @@ class LeaseAndCounterCacheDouble extends Apc
     public function acquireLock(string $key, int $ttlSeconds): ?string
     {
         $this->failWhenAsked();
+        if (str_contains($key, '.probe.')) {
+            $this->probeLockKeys[] = $key;
+
+            return $this->refusesEveryLock ? null : 'probe-token-' . count($this->probeLockKeys);
+        }
         $this->lockAcquireRequests[] = ['key' => $key, 'ttlSeconds' => $ttlSeconds];
+        if ($this->refusesEveryLock) {
+            return null;
+        }
         if ($this->lockAnswers !== []) {
             $lockAnswer = array_shift($this->lockAnswers);
             if ($lockAnswer !== null) {
@@ -85,6 +101,9 @@ class LeaseAndCounterCacheDouble extends Apc
     public function releaseLock(string $key, string $token): bool
     {
         $this->failWhenAsked();
+        if (str_contains($key, '.probe.')) {
+            return true;
+        }
         $this->lockReleaseRequests[] = ['key' => $key, 'token' => $token];
         if (($this->lockTokensByKey[$key] ?? null) !== $token) {
             return false;

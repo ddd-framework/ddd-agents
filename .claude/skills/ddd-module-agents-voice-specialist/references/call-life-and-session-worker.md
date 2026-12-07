@@ -143,7 +143,11 @@ follows the "say nothing" half. A conditional wording is therefore no option; wh
 already open is decided by the worker.
 
 The worker survives its own death: the attach message is acknowledged only when the call is over, a lease in the
-shared cache keeps two workers off one session, and a successor books from the stored baseline. The fields of the
+shared cache keeps two workers off one session, and a successor books from the stored baseline. A cache that refuses
+every lock (APCu switched off for the CLI; a probe lock under a fresh key tells it from a held lease,
+`canCacheHoldLocks()`) attaches at once without the lease instead of waiting 20 s and skipping the call. The lease
+lives in Core's `redis` cache group (not in `AI.agentConnections.lockCacheGroup`); without it nothing keeps a second
+worker off a live session, so a host that runs voice calls configures that group. The fields of the
 service are the state of the one call the process accompanies; `resetStateOfThePreviousCall()` puts them back at
 every attach. A SIGTERM that arrives during a call (a deploy, a node drain) ends it at the next watcher tick
 after one short goodbye without a reason (`buildWorkerStoppingGoodbyeInstruction()`, prompt `AI.Voice.WorkerStoppingGoodbye`),

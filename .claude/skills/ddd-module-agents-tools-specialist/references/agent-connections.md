@@ -10,12 +10,13 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 1. [Files](#files)
 2. [Rules the code keeps](#rules-the-code-keeps)
 3. [Drives of a connection](#drives-of-a-connection)
-4. [Host hooks](#host-hooks)
-5. [Share ceilings](#share-ceilings-0232)
-6. [Connection board: revoked grants, main connection, levels as data](#connection-board-revoked-grants-main-connection-levels-as-data-0250)
-7. [Committed values instead of env](#committed-values-instead-of-env-0211)
-8. [Firewall](#firewall)
-9. [Tests](#tests)
+4. [Locks and counters of the connections](#locks-and-counters-of-the-connections-0241)
+5. [Host hooks](#host-hooks)
+6. [Share ceilings](#share-ceilings-0232)
+7. [Connection board: revoked grants, main connection, levels as data](#connection-board-revoked-grants-main-connection-levels-as-data-0250)
+8. [Committed values instead of env](#committed-values-instead-of-env-0211)
+9. [Firewall](#firewall)
+10. [Tests](#tests)
 
 ## Files
 
@@ -166,6 +167,59 @@ resolvers, the listeners (`AgentConnectionDriveItemWrittenListener`, `AgentConne
 the batch copy (`STEP_COPY_BATCH`, `CopyingDriveAgentConnectionAdapter`), listed vs usable connections and the sheet
 range key: [Agent.Files and connected drives](agent-files-and-connected-drives.md).
 
+## Locks and counters of the connections (0.24.1)
+
+Two things of the connections need a cache that every web and worker process shares and that takes locks and counters:
+the token refresh lock of the Google adapter (`agentConnectionTokenRefresh_<id>`: parallel calls wait for one refresh
+and read its stored token) and the generation counter of the read cache (`AgentConnectionReadCacheService`:
+`invalidateConnection()` bumps it with `increment()`, `remember()` reads it with `getCounter()` — one key space, and
+the cached results live in the same cache). `AgentConnectionLockCacheService::getLockAndCounterCache()` picks the group:
+
+1. `AI.agentConnections.lockCacheGroup` when set (`AgentConnectionsConfiguration::getLockCacheGroup()`);
+2. else `redis` (Redis or Valkey) when Core has settings for that group (`Cache::getCacheConfig()` is not empty);
+3. else Core's default group.
+
+A cache may still refuse every lock and counter: APCu loaded but switched off for the CLI (`apc.enable_cli=0`, PHP's
+default and the usual production image) answers every `acquireLock()` with null and every `increment()` with an
+exception. The probes `canCacheHoldLocks()` (a lock under a fresh key, released at once) and `canCacheCount()` (a
+fresh counter stepped, read back, deleted) tell that apart from a lock another process holds; only a yes is
+remembered per cache instance. Then:
+
+| Cache | Token refresh | Read cache |
+|---|---|---|
+| takes locks and counters | under the lock; a held lock is waited for (250 ms steps, up to 20 s, then "Another call is refreshing the Google token …") | served by generation; an invalidation reaches the next read in every process |
+| refuses them | without the lock, at once (two parallel refreshes are harmless: the last stored token wins; a refresh token the other one rotated is re-read before a refusal counts as `GRANT_REVOKED`) | bypassed: every read asks the provider; `invalidateConnection()` never throws |
+
+Before 0.24.1 a worker without APCu failed every due refresh after 20 s, and the generation was read with `get()`
+from another key space than `increment()` wrote, so it stayed 0 and an invalidation never took effect (after a change
+of level, visibility, pause or disconnect a read could be answered from the cache for up to 120 s; a changed boundary,
+release or release ceiling already changes the key through the access fingerprint, `AgentConnectionAccess::fingerprint()`).
+Override points: `GoogleAgentConnectionAdapter::getRefreshLockCache()`, `canCacheHoldLocks()`, `waitForRefreshLock()`,
+`acquireRefreshLock()`, `refreshAndStoreAccessTokenWhenDue()`; `AgentConnectionReadCacheService::findGeneration()`,
+`getCounterCache()`, `getResultCache()`; `AgentConnectionLockCacheService::resolveLockAndCounterCacheGroup()`. The
+generation is read by `findGeneration()` (null when the cache cannot count); the protected reader of 0.24.0 is gone,
+so a subclass that overrode it is no longer called (CHANGELOG `## 0.24.1`).
+
+Limits a host should know:
+
+- **Only a shared group invalidates across processes and hosts.** Without `lockCacheGroup` and without a `redis` group
+  the default group is APCu: one host, and in a CLI worker with `apc.enable_cli=0` nothing at all. A change made in
+  such a worker (or on another web host) does not reach the results a web host cached; they age out within
+  `DEFAULT_TTL_SECONDS` (120 s). The reach itself is never stale (it is part of the key). Set a shared group when the
+  connections run on more than one process.
+- **A remembered yes is kept for the process.** When the shared cache fails later (an outage), the refresh treats the
+  refused lock as held: it waits up to 20 s and fails as before 0.24.1, it does not fall back to a lockless refresh.
+  A refusal is never remembered, so a cache that recovers is used again at once.
+- **The voice lease and the narrator lock use the `redis` group, not `lockCacheGroup`.** Both probe a fresh lock the
+  same way (their own protected `canCacheHoldLocks()`, a probe key beside the lock key, TTL 1 s, released at once):
+  the attach lease of the voice session worker attaches without the lease, and the narrator of the activity lines
+  narrates without the lock. Without the lease nothing keeps a second worker off a live session (a redelivered attach
+  message while the first worker still runs would double the sideband); a host that runs voice calls configures the
+  `redis` group. Without the narrator lock on a cache that also stores nothing, the hourly narrator caps are not
+  counted either: each dispatched narration makes its one narrator call.
+- **Probe keys never stay.** `AgentConnectionLockCacheService::PROBE_KEY_PREFIX` plus a random suffix: a lock probe
+  lives 1 s and is released at once, a counter probe lives 5 s and is deleted at once.
+
 ## Host hooks
 
 `AgentConnectionsService`: `isAccountMemberOfAgentSpace`, `findMemberAgentSpaceIds` (bulk: the member spaces of a
@@ -273,8 +327,9 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
   `AgentConnectionOperationsService::buildGrantRevokedText()`; `requireUsableConnection()` refuses such a row with the
   same text. `EXPIRED` stays for a grant without a refresh token. A transient failure (network, 5xx, Core's
   `OauthTokenRefreshFailedException`, any other token error) is a provider error as before: the error count, the
-  status stays. Before refusing, the Google adapter re-reads the stored secrets under its refresh lock: a token another
-  process rotated meanwhile is used instead (no false revoke). `AgentConnection::RECONNECT_NEEDED_STATUSES` /
+  status stays. Before refusing, the Google adapter re-reads the stored secrets (`refreshAndStoreAccessTokenWhenDue()`, under the
+  refresh lock or without it on a cache that refuses locks): a token another process rotated meanwhile is used instead
+  (no false revoke). `AgentConnection::RECONNECT_NEEDED_STATUSES` /
   `needsReconnect()` name both states; the connection lists (`findUsable()`, `findListed()`) list it like EXPIRED, the
   screens offer the reconnect (`needsAgentConnectionReconnect()`, label "Access revoked"). Rows stored as EXPIRED before
   (also a refused refresh then) read as before. Not to be confused with `STATUS_REVOKED` (disconnected here, secrets
@@ -339,7 +394,8 @@ the whole My Drive as a root: the rule (`DriveRootRulesTest`), the search over t
 Google search (`GoogleDriveWorkspaceClientTest`), owner alone by default and the host hook, the real id of My Drive's top folder
 as a folder root, settings boundary and release boundary (fail closed without the id), the whole account at a share
 chosen at connect time (`AdminAgentConnectionDrivesTraitTest`); the connection board (0.25.0): a refused refresh vs
-an expired grant vs a transient failure, Google's refusal codes, old EXPIRED rows (`AgentConnectionGrantRevokedTest`),
+an expired grant vs a transient failure, Google's refusal codes, old EXPIRED rows, a refused refresh and a transient
+failure on a cache that refuses locks, a refresh token rotated meanwhile (`AgentConnectionGrantRevokedTest`),
 the resolution order, one main connection per space and capability, its rights and refusals, the mark kept on a
 release written again, an old ceiling without the flag, the levels with their caps (`AgentConnectionMainConnectionTest`),
 the main route's rights, the place of each root and a provider that answers nothing, the default account labels

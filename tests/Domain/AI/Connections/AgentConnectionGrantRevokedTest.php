@@ -18,6 +18,9 @@ use DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionSecretPayload;
 use DDD\Infrastructure\Libs\Http\OAuth\OauthTokenRefreshFailedException;
 use DDD\Infrastructure\Libs\Http\OAuth\OauthTokenRefreshRefusedException;
+use DDD\Tests\Agents\Support\Connections\LockCache\InMemoryAgentConnectionCredentialSetsService;
+use DDD\Tests\Agents\Support\Connections\LockCache\InMemoryLockAndCounterCacheDouble;
+use DDD\Tests\Agents\Support\Connections\LockCache\TokenAnswerQueueGoogleAgentConnectionAdapter;
 use DDD\Tests\Agents\Support\Connections\ProviderCallAgentConnectionOperationsService;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use RuntimeException;
@@ -151,6 +154,92 @@ class AgentConnectionGrantRevokedTest extends UnitTestCase
         } catch (AgentConnectionExpiredException $expired) {
             self::assertStringContainsString('No refresh token', $expired->getMessage());
         }
+    }
+
+    public function testARefusedRefreshOnACacheThatRefusesLocksMarksTheGrantRevoked(): void
+    {
+        foreach ([true, false] as $cacheRefusesLocks) {
+            $this->agentConnection->status = AgentConnection::STATUS_CONNECTED;
+            $lockCache = new InMemoryLockAndCounterCacheDouble();
+            $lockCache->refusesEveryLockAndCounter = $cacheRefusesLocks;
+            $googleAdapter = $this->createRefreshingGoogleAdapter($lockCache, ['refresh-1' => ['error' => 'invalid_grant']]);
+
+            $refusedText = $this->callProviderFailingWith($this->captureRefreshFailure($googleAdapter));
+
+            self::assertSame(AgentConnection::STATUS_GRANT_REVOKED, $this->agentConnection->status, $cacheRefusesLocks ? 'without the lock' : 'under the lock');
+            self::assertSame(AgentConnectionOperationsService::buildGrantRevokedText($this->agentConnection), $refusedText);
+            self::assertSame(['refresh-1'], $googleAdapter->sentRefreshTokens, 'the stored refresh token was re-read and is the refused one');
+            self::assertSame(0, $googleAdapter->lockWaits, 'no wait for a lock nobody holds');
+            self::assertSame(0, $googleAdapter->credentialSetsService->storeCount);
+            self::assertSame([], $lockCache->lockTokensByKey, 'no lock left behind');
+        }
+    }
+
+    public function testATransientRefreshFailureOnACacheThatRefusesLocksKeepsTheStatus(): void
+    {
+        $lockCache = new InMemoryLockAndCounterCacheDouble();
+        $lockCache->refusesEveryLockAndCounter = true;
+        $googleAdapter = $this->createRefreshingGoogleAdapter($lockCache, ['refresh-1' => ['error' => 'temporarily_unavailable']]);
+        $refreshFailure = $this->captureRefreshFailure($googleAdapter);
+        self::assertNotInstanceOf(AgentConnectionGrantRevokedException::class, $refreshFailure);
+
+        try {
+            $this->operationsService->callProviderForTest($this->createOperation(), static fn() => throw $refreshFailure);
+            self::fail('a failure reaches the tool');
+        } catch (AgentConnectionRefusedException) {
+            self::fail('a transient failure refuses nothing');
+        } catch (AgentConnectionProviderException $providerFailure) {
+            self::assertStringContainsString('answered with an error', $providerFailure->getMessage());
+        }
+        self::assertSame(AgentConnection::STATUS_CONNECTED, $this->agentConnection->status);
+        self::assertSame(1, $this->agentConnection->consecutiveErrorCount);
+        self::assertSame(['refresh-1'], $googleAdapter->sentRefreshTokens, 'a failure re-reads nothing');
+    }
+
+    public function testARefreshTokenRotatedMeanwhileIsUsedWithoutTheLockInsteadOfRevokingTheGrant(): void
+    {
+        $lockCache = new InMemoryLockAndCounterCacheDouble();
+        $lockCache->refusesEveryLockAndCounter = true;
+        $googleAdapter = $this->createRefreshingGoogleAdapter($lockCache, [
+            'refresh-1' => ['error' => 'invalid_grant'],
+            'refresh-2' => ['access_token' => 'access-2', 'expires_in' => 3600],
+        ]);
+        $googleAdapter->rotateStoredRefreshTokenTo = 'refresh-2';
+
+        $secretPayload = $googleAdapter->refreshTokenUnderLockForTest();
+
+        self::assertSame('access-2', $secretPayload->get('accessToken'));
+        self::assertSame('refresh-2', $secretPayload->get('refreshToken'));
+        self::assertSame(['refresh-1', 'refresh-2'], $googleAdapter->sentRefreshTokens);
+        self::assertSame(1, $googleAdapter->credentialSetsService->storeCount);
+        self::assertSame(AgentConnection::STATUS_CONNECTED, $this->agentConnection->status);
+    }
+
+    /**
+     * A Google adapter bound to the test's connection whose stored token is due (refresh token `refresh-1`), its lock in
+     * `$lockCache`, its token endpoint answering `$tokenAnswersByRefreshToken`
+     *
+     * @param array<string, array<string, mixed>> $tokenAnswersByRefreshToken
+     */
+    protected function createRefreshingGoogleAdapter(InMemoryLockAndCounterCacheDouble $lockCache, array $tokenAnswersByRefreshToken): TokenAnswerQueueGoogleAgentConnectionAdapter
+    {
+        $credentialSetsService = new InMemoryAgentConnectionCredentialSetsService(
+            new AgentConnectionSecretPayload(['accessToken' => 'access-1', 'refreshToken' => 'refresh-1']),
+            time() - 60
+        );
+        return (new TokenAnswerQueueGoogleAgentConnectionAdapter($lockCache, $credentialSetsService, $tokenAnswersByRefreshToken))
+            ->forConnection($this->agentConnection);
+    }
+
+    /** The failure of the adapter's token refresh */
+    protected function captureRefreshFailure(TokenAnswerQueueGoogleAgentConnectionAdapter $googleAdapter): Throwable
+    {
+        try {
+            $googleAdapter->refreshTokenUnderLockForTest();
+        } catch (Throwable $refreshFailure) {
+            return $refreshFailure;
+        }
+        self::fail('the refresh fails');
     }
 
     /** Calls the provider through the gate with a failing call; returns the refusal's text */

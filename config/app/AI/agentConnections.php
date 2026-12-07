@@ -34,6 +34,12 @@ return [
     // the path of the OAuth callback route when the application mounts the connections routes under another prefix
     // (`%s` = the provider in lower case); empty = /api/admin/agent-connections/oauth/%s/callback
     'oAuthCallbackPath' => '',
+    // the cache group of the locks and counters of the connections (the token refresh lock, the generation counter of
+    // the read cache): a group every web and worker process shares and that takes locks and counters ('redis': Redis or
+    // Valkey). null = the 'redis' group when it is configured, else Core's default group. A group that refuses locks
+    // (APCu loaded but switched off for the CLI) makes the refresh run without the lock; one that cannot count makes
+    // provider reads bypass the read cache.
+    'lockCacheGroup' => null,
     // where the browser lands after a connect (relative to the public base URL)
     'settingsPagePath' => '/admin/agent/connections',
     // recipients of these e-mail domains count as the team (a standing rule may reach them without a yes); empty = none

@@ -17,7 +17,7 @@ Wire changes (additive): a new connection status value `GRANT_REVOKED`; new fiel
   provider …: its owner must connect it again …"). `EXPIRED` now means a grant without a refresh token only. A
   transient failure (network, 5xx, Core's `OauthTokenRefreshFailedException`) keeps the current behaviour: the error
   count, the status stays. The Google adapter re-reads the stored secrets before it gives up, so a refresh token
-  another process rotated meanwhile is used (no false revoke). `AgentConnection::RECONNECT_NEEDED_STATUSES` and
+  another process rotated meanwhile is used (no false revoke), with or without the refresh lock of 0.24.1. `AgentConnection::RECONNECT_NEEDED_STATUSES` and
   `needsReconnect()` name both states; the lists show the connection like an expired one, the screens offer the
   reconnect (card callout, status "Access revoked", group "Needs you"; `./admin`: `needsAgentConnectionReconnect()`,
   `AGENT_CONNECTION_RECONNECT_STATUSES`, the type `AgentConnectionStatus`). Rows stored as `EXPIRED` (also a refused
@@ -61,6 +61,40 @@ Wire changes (additive): a new connection status value `GRANT_REVOKED`; new fiel
   host's override keeps working.
 - **Changed: `GoogleAgentConnectionAdapter::fetchTokenAnswerWithRefreshToken()`** (protected) is the token request of a
   refresh, so a test or a host subclass can answer it without the Google client.
+
+## 0.24.1
+
+- **Fixed: a worker without APCu refreshed no Google token.** `GoogleAgentConnectionAdapter::refreshAccessTokenUnderLock()`
+  took its lock in Core's default cache group. Where that is APCu and the worker runs with APCu switched off for the
+  CLI (`apc.enable_cli=0`, PHP's default and the usual production image), every `acquireLock()` answers null, so the
+  worker waited 20 s and failed with "Another call is refreshing the Google token …" whenever the token was due. The
+  lock now lives in the cache of `AgentConnectionLockCacheService::getLockAndCounterCache()`: the new setting
+  `AI.agentConnections.lockCacheGroup`, else the `redis` group (Redis or Valkey) when configured, else the default
+  group. When that cache refuses a fresh probe lock (`canCacheHoldLocks()`), the refresh runs without the lock at once
+  (two parallel refreshes are harmless: the refresh token stays valid, the last stored token wins); a lock another
+  process holds is still waited for.
+- **Fixed: invalidating the read cache of a connection took no effect, and threw in a worker without APCu.**
+  `AgentConnectionReadCacheService` bumped the generation with `increment()` but read it with `get()` from another key
+  space, so it stayed 0: after a change of level, visibility, pause or disconnect a read could be answered from the
+  cache for up to 120 s (a changed boundary or release already changed the key through the access fingerprint). And
+  `increment()` on APCu switched off for the CLI threw, failing the change itself (`persistIgnoringRights()`). The
+  generation is now read with `getCounter()` from the same cache that counts (the lock and counter cache above, where
+  the results now live too); a cache that cannot count (`canCacheCount()`) bypasses the read cache, and
+  `invalidateConnection()` never throws.
+- **Fixed: the voice attach lease and the activity narrator lock on a cache that refuses every lock.** The session
+  worker waited 20 s for a lease nobody held and then skipped the call; it now attaches without the lease. The
+  activity lines narrated nothing; they now narrate without the narrator lock. Both probe a fresh lock first, so a
+  lock another process holds still counts as held. Both stay in Core's `redis` group (not in `lockCacheGroup`): without
+  a shared lock, nothing keeps a second worker off a live voice session (a redelivered attach message while the first
+  worker still runs), and the narrator's hourly caps are not counted on a cache that stores nothing.
+
+No schema change, no breaking change. The protected `AgentConnectionReadCacheService::getGeneration()` is replaced by
+`findGeneration()` (null when the cache cannot count): a subclass that overrode it is no longer called. Host step: none
+required; a host whose shared cache group is not named `redis` sets `lockCacheGroup` in
+`config/app/AI/agentConnections.php` (an application file that leaves it out keeps the fallback order). Without any
+shared group (APCu only), an invalidation reaches neither other hosts nor, from a CLI worker with APCu off, any web
+process: cached reads then age out within 120 s; a host that runs voice calls or several processes configures the
+`redis` group.
 
 ## 0.24.0
 

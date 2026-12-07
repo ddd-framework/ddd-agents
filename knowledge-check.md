@@ -1,7 +1,7 @@
 # Knowledge check 0.25.0
 
 Version: 0.25.0
-Since: v0.24.0
+Since: v0.24.1
 
 Minor, not a patch: a new value of the wire's connection `status` (`GRANT_REVOKED`), new fields on the connection
 summary, the drive roots and the drive answer, a new route and a new optional mutation hook of the web api.
@@ -53,5 +53,5 @@ key, console command or server message is new; the web i18n keys are in `web/src
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Pending: to be done by another session before the tag (diff `v0.24.0..HEAD`, the host developer's reading of the
+Pending: to be done by another session before the tag (diff `v0.24.1..HEAD`, the host developer's reading of the
 two references and the changelog, trigger questions, findings).
