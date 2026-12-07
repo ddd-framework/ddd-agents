@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.26.5
 
 - **Fixed: the evaluation's owner click reaches every widget bound to a stored step, the proposals included.** A
   `[[ownerStep:run]]` / `[[ownerStep:discard]]` entry (and the simulated owner's transcript of a judged run) read only
