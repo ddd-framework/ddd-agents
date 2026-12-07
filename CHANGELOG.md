@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: the live connections read of `ConnectionStatus` asks the application's connections service.**
+  `AgentConversationConnectionsTrait::getConversationConnections()` took `AgentConnectionsService` as a typed action
+  parameter, which Symfony resolves to the package class: an application's same-path subclass (its own share rules,
+  reach or levels) was bypassed, and a connection the host shares "only for me" showed as Off in a personal space. The
+  route now fetches the service through the container by the package's class
+  (`getAgentConnectionsServiceOfConversationRoutes()`, `DDDService::getService()`), so the subclass or alias answers.
+  The other connection routes and tools already resolved their services this way. The route's signature lost the
+  parameter: a host that calls the trait method itself passes only the request DTO and the conversations service.
+- **Fixed: Markdown list styles no longer reach into widgets.** The list rules of a reply's Markdown
+  (`.agents-markdown` ul/ol/li: markers, indent, margins) outranked a widget's own `list-style: none`, so the agenda
+  (`CalendarAgenda`), `ConnectionStatus` and the other widget lists (contacts, free slots, mail, web sources) showed
+  numbers or bullets. The widget host's wrapper carries `data-agents-widget-root`; the Markdown list rules skip that
+  subtree at their old specificity and apply again to Markdown a widget renders itself.
+- **Fixed: `i18n-keys.json` lists the plain key of widget texts that an admin screen also asks with a context.** A
+  `textKey("…")` marker that no translate call of its file reaches (the label tables of the connection widgets, the
+  trace labels) counted as no use, so 34 texts the widgets ask without a context (`Calendar`, `Read only`, `Connected`,
+  …) were listed only with the admin contexts, and a host export keyed `<text>__<context>` had no plain entry: the
+  widgets showed them in English. Such a marker now counts as asked without a context, or in the context of its new
+  optional second argument (`textKey(key, context)`); a marker a translate call of the same file reaches keeps that
+  call's context. Host step: import the changed keys of `web/src/i18n-keys.json` into the text export.
+
 ## 0.26.0
 
 - **Fixed: the calendar and contact widgets' links and labels.** `readSafeWebLink()` of the calendar widgets
