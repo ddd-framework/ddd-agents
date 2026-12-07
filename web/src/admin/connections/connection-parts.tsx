@@ -16,7 +16,7 @@ import {
   agentConnectionLevelToneClass,
 } from "./agent-connection-format";
 import { useAgentConnectionLevelHelp, useAgentConnectionsContext } from "./agent-connections-context";
-import type { AgentConnectionCapabilityLevel } from "./agent-connections-types";
+import type { AgentConnectionCapabilityLevel, AgentConnectionLevel } from "./agent-connections-types";
 import { CapabilityIcon, ProviderMark } from "./connection-logos";
 
 /** Who may let the agent use the connection: only its owner (lock) or the shared space (people, brand tint). */
@@ -50,7 +50,8 @@ export const AgentConnectionRelativeTime = ({ value, fallback }: { value: string
 
 export interface CapabilityLevelChipsProps {
   provider: string | null | undefined;
-  levels: readonly AgentConnectionCapabilityLevel[];
+  /** Each level, with its cap when known (`agentConnectionLevelsWithCeilingsOf`): a cap above the level is named in the tooltip. */
+  levels: readonly (AgentConnectionCapabilityLevel & { ceiling?: AgentConnectionLevel })[];
   /** Table rows: smaller chips. */
   compact?: boolean;
   className?: string;
@@ -70,10 +71,15 @@ export const CapabilityLevelChips = ({ provider, levels, compact = false, classN
       {levels.map((entry) => {
         const capabilityLabel = t(AGENT_CONNECTION_CAPABILITY_LABEL[entry.capability], { context: AGENT_CONNECTION_CAPABILITY_CONTEXT });
         const levelLabel = t(AGENT_CONNECTION_LEVEL_LABEL[entry.level], { context: AGENT_CONNECTION_LEVEL_CONTEXT });
+        const ceilingNote =
+          entry.ceiling !== undefined && entry.ceiling !== entry.level
+            ? ` ${t("At most: %level%", { context: "agent-connection-level-ceiling", replacements: { level: t(AGENT_CONNECTION_LEVEL_LABEL[entry.ceiling], { context: AGENT_CONNECTION_LEVEL_CONTEXT }) } })}`
+            : "";
         return (
           <li
             key={entry.capability}
-            title={`${capabilityLabel} · ${levelLabel}: ${levelHelp(entry.level)}`}
+            title={`${capabilityLabel} · ${levelLabel}: ${levelHelp(entry.level)}${ceilingNote}`}
+            data-level-ceiling={entry.ceiling}
             className={cn("inline-flex items-center gap-1.5 rounded-lg border bg-card", compact ? "h-7 px-2 text-xs" : "h-8 px-2.5 text-[13px]", entry.level === "OFF" && "opacity-60")}
             data-testid="agent-connection-capability"
           >

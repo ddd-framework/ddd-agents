@@ -1814,6 +1814,18 @@
       ]
     },
     {
+      "key": "Access revoked",
+      "defaultText": "Access revoked",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-status"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionCard.tsx",
+        "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
       "key": "Access to",
       "defaultText": "Access to",
       "placeholders": [],
@@ -2788,6 +2800,20 @@
       ]
     },
     {
+      "key": "At most: %level%",
+      "defaultText": "At most: %level%",
+      "placeholders": [
+        "level"
+      ],
+      "contexts": [
+        "agent-connection-level-ceiling"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionLevelsDrawer.tsx",
+        "src/admin/connections/connection-parts.tsx"
+      ]
+    },
+    {
       "key": "Attach again",
       "defaultText": "Attach again",
       "placeholders": [],
@@ -3643,6 +3669,17 @@
       "defaultText": "Check the folders at the provider?",
       "placeholders": [],
       "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Checked",
+      "defaultText": "Checked",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive"
+      ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
       ]
@@ -7894,6 +7931,19 @@
       ]
     },
     {
+      "key": "Main connection for %capability% here",
+      "defaultText": "Main connection for %capability% here",
+      "placeholders": [
+        "capability"
+      ],
+      "contexts": [
+        "agent-connection-main"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionLevelsDrawer.tsx"
+      ]
+    },
+    {
       "key": "May load",
       "defaultText": "May load",
       "placeholders": [],
@@ -8877,6 +8927,17 @@
       ]
     },
     {
+      "key": "No longer the main connection here",
+      "defaultText": "No longer the main connection here",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-main"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionLevelsDrawer.tsx"
+      ]
+    },
+    {
       "key": "No map available.",
       "defaultText": "No map available.",
       "placeholders": [],
@@ -9577,6 +9638,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Now the main connection here",
+      "defaultText": "Now the main connection here",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-main"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionLevelsDrawer.tsx"
       ]
     },
     {
@@ -15437,6 +15509,17 @@
       ]
     },
     {
+      "key": "The main connection could not be changed",
+      "defaultText": "The main connection could not be changed",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-main"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionLevelsDrawer.tsx"
+      ]
+    },
+    {
       "key": "The map could not be loaded.",
       "defaultText": "The map could not be loaded.",
       "placeholders": [],
@@ -15615,6 +15698,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "The provider no longer accepts this connection: its access was taken back there. %agentName% can use this account again once you reconnect it.",
+      "defaultText": "The provider no longer accepts this connection: its access was taken back there. %agentName% can use this account again once you reconnect it.",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionCard.tsx"
       ]
     },
     {

@@ -13,6 +13,11 @@ describe("buildAgentConnectionsRequests", () => {
 
   it("posts level, settings, release and disconnect of a connection with the path id kept out of the body", () => {
     expect(requests.setLevel({ connectionId: 12, capability: "MAIL", level: "DRAFT" })).toEqual({ url: "/api/admin/agent-connections/connections/12/level", method: "POST", body: { capability: "MAIL", level: "DRAFT" } });
+    expect(requests.setMain({ connectionId: 12, agentSpaceId: 13, capability: "FILES", isMain: true })).toEqual({
+      url: "/api/admin/agent-connections/connections/12/main",
+      method: "POST",
+      body: { agentSpaceId: 13, capability: "FILES", isMain: true },
+    });
     expect(requests.updateSettings({ connectionId: 12, displayName: "Team" })).toEqual({ url: "/api/admin/agent-connections/connections/12/settings", method: "POST", body: { displayName: "Team" } });
     expect(requests.release({ connectionId: 12, agentSpaceId: 3 })).toEqual({ url: "/api/admin/agent-connections/connections/12/release", method: "POST", body: { agentSpaceId: 3 } });
     expect(requests.disconnect({ connectionId: 12 })).toEqual({ url: "/api/admin/agent-connections/connections/12/disconnect", method: "POST" });
@@ -90,7 +95,7 @@ describe("agentConnectionsEndpointDefinitions", () => {
       "adminUiAgentConnectionSearchDriveItems",
       "adminUiAgentConnections",
     ]);
-    expect(Object.keys(definitions)).toHaveLength(28);
+    expect(Object.keys(definitions)).toHaveLength(29);
   });
 
   it("refreshes the roots and the connection after every write on a root, the reads carry the roots' tag", () => {

@@ -1,3 +1,4 @@
+import { wireElementsOf } from "../wire/admin-wire";
 import type { AgentConnectionCapability, AgentConnectionCapabilityLevel, AgentConnectionLevel, AgentConnectionSummary, AgentConnectionVisibility } from "./agent-connections-types";
 
 /*
@@ -34,6 +35,12 @@ export const agentConnectionStatusGroupOf = (status: string | null | undefined):
   }
 };
 
+/** The states whose owner must connect again (`AgentConnection::RECONNECT_NEEDED_STATUSES`): expired, or the grant revoked at the provider. */
+export const AGENT_CONNECTION_RECONNECT_STATUSES: readonly string[] = ["EXPIRED", "GRANT_REVOKED"];
+
+/** Whether the connection's owner must connect it again before the agent can use it (a reconnect is offered). */
+export const needsAgentConnectionReconnect = (status: string | null | undefined): boolean => AGENT_CONNECTION_RECONNECT_STATUSES.includes(status ?? "");
+
 export const isAgentConnectionStatusGroup = (value: string): value is AgentConnectionStatusGroup => AGENT_CONNECTION_STATUS_GROUPS.some((group) => group === value);
 
 export const isAgentConnectionLevel = (value: string): value is AgentConnectionLevel => AGENT_CONNECTION_LEVELS.some((level) => level === value);
@@ -54,6 +61,33 @@ export const parseAgentConnectionLevels = (levels: string | null | undefined): A
       const level = match[2] ?? "";
       return isAgentConnectionCapability(capability) && isAgentConnectionLevel(level) ? [{ capability, level }] : [];
     });
+
+/** One capability of a connection with the level usable here and its cap (`AgentConnectionCapabilityLevel`). */
+export interface AgentConnectionLevelWithCeiling extends AgentConnectionCapabilityLevel {
+  /** The cap of the level here: the application's ceilings and the share's ceiling; the level itself when not known. */
+  ceiling: AgentConnectionLevel;
+}
+
+/**
+ * The levels of a connection with their caps: from `capabilityLevels` (since 0.25.0), else from the `levels` text of
+ * an older server (each capped at its own level); an entry with a capability or level this web does not know is left out.
+ */
+export const agentConnectionLevelsWithCeilingsOf = (connection: Pick<AgentConnectionSummary, "levels" | "capabilityLevels"> | null | undefined): AgentConnectionLevelWithCeiling[] => {
+  const entries = wireElementsOf(connection?.capabilityLevels);
+  if (entries.length === 0) return parseAgentConnectionLevels(connection?.levels).map((entry) => ({ ...entry, ceiling: entry.level }));
+  return entries.flatMap((entry) => {
+    const capability = entry.capability ?? "";
+    const level = entry.level ?? "";
+    const ceiling = entry.ceiling ?? level;
+    return isAgentConnectionCapability(capability) && isAgentConnectionLevel(level) ? [{ capability, level, ceiling: isAgentConnectionLevel(ceiling) ? ceiling : level }] : [];
+  });
+};
+
+/** The capabilities for which the connection is the main connection in the agent space (`mainInAgentSpaces`). */
+export const agentConnectionMainCapabilitiesIn = (connection: Pick<AgentConnectionSummary, "mainInAgentSpaces"> | null | undefined, agentSpaceId: number): string[] =>
+  wireElementsOf(connection?.mainInAgentSpaces)
+    .filter((mark) => mark.agentSpaceId === agentSpaceId && typeof mark.capability === "string")
+    .map((mark) => mark.capability as string);
 
 export const isAgentConnectionVisibility = (value: string | null | undefined): value is AgentConnectionVisibility => value === "OWNER_ONLY" || value === "AGENT_SPACE";
 

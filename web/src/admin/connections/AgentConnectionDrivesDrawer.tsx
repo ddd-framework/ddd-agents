@@ -30,6 +30,7 @@ import {
   AGENT_CONNECTION_DRIVE_ROLE_LABEL,
   AGENT_CONNECTION_DRIVE_ROOT_GROUP_LABEL,
   AGENT_CONNECTION_DRIVE_ROOT_KIND_LABEL,
+  AGENT_CONNECTION_DRIVE_ROOT_SECTION_LABEL,
   AGENT_CONNECTION_DRIVE_ROOT_STATUS,
   AGENT_CONNECTION_DRIVE_ROOT_WAY_LABEL,
   AGENT_CONNECTION_DRIVE_SEARCH_MAX_LENGTH,
@@ -604,6 +605,11 @@ export const AgentConnectionDrivesDrawer = ({
   const isAgentOwned = connection?.ownership === "AGENT_OWNED";
   const releaseTargets = useMemo(() => (connection === null ? [] : agentConnectionDriveReleaseTargetsOf(connection, connections, viewer)), [connection, connections, viewer]);
   const isBusy = removeState.isLoading || assignState.isLoading || revokeState.isLoading || discoverState.isLoading || addState.isLoading || checkState.isLoading;
+  // where a root lies: the path when the provider named it; the section alone when only that is known
+  const sectionLabelOf = (root: AgentConnectionDriveRoot): string => {
+    const label = AGENT_CONNECTION_DRIVE_ROOT_SECTION_LABEL[root.section ?? ""];
+    return label !== undefined ? t(label, { context: AGENT_CONNECTION_DRIVE_CONTEXT }) : "";
+  };
   const usedRootCount = roots?.filter((root) => !isAgentConnectionDriveRootEnded(root)).length ?? 0;
   const agentName = texts.agentName;
 
@@ -835,9 +841,19 @@ export const AgentConnectionDrivesDrawer = ({
                                 <p className={cn("truncate text-sm font-semibold", hasEnded && "text-muted-foreground")} title={nameOf(root)}>
                                   {nameOf(root)}
                                 </p>
+                                {!hasEnded && (root.path || sectionLabelOf(root)) && (
+                                  <p className="truncate text-xs text-muted-foreground" title={root.path ?? undefined} data-testid="agent-connection-drive-root-path">
+                                    {root.path || sectionLabelOf(root)}
+                                  </p>
+                                )}
                                 <p className="truncate text-xs text-muted-foreground" title={facts.join(" · ")}>
                                   {facts.join(" · ")}
                                 </p>
+                                {!hasEnded && root.lastCheckedAt != null && (
+                                  <p className="truncate text-xs text-muted-foreground" data-testid="agent-connection-drive-root-checked">
+                                    {t("Checked", { context: "agent-connection-drive" })} <AgentConnectionRelativeTime value={root.lastCheckedAt} fallback="" />
+                                  </p>
+                                )}
                               </div>
                               {kindLabel !== undefined && <StatusBadge tone="neutral" label={t(kindLabel, { context: AGENT_CONNECTION_DRIVE_CONTEXT })} />}
                               <StatusBadge value={root.status ?? null} map={AGENT_CONNECTION_DRIVE_ROOT_STATUS} />

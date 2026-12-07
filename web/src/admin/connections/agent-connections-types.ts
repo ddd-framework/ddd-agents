@@ -27,6 +27,27 @@ export interface AgentConnectionScopeBoundary {
   value?: string;
 }
 
+/**
+ * The state of a connection (`AgentConnection::STATUS_*`). `EXPIRED` and `GRANT_REVOKED` (the provider refused to renew
+ * the grant: the access was taken back there) both ask the owner to connect again; `REVOKED` is a connection
+ * disconnected here.
+ */
+export type AgentConnectionStatus = "IN_PROGRESS" | "CONNECTED" | "EXPIRED" | "GRANT_REVOKED" | "PAUSED" | "REVOKED" | "ERROR";
+
+/** Per capability the level usable here and its effective cap (`AgentConnectionCapabilityLevel`), as the wire carries them. */
+export interface AgentConnectionCapabilityLevelEntry {
+  capability?: string;
+  level?: string;
+  /** The cap of the level here: the application's capability ceilings and the ceiling of the share that reaches the viewer. */
+  ceiling?: string;
+}
+
+/** One agent space in which a connection is the main connection of one capability (`AgentConnectionMainMark`). */
+export interface AgentConnectionMainMark {
+  agentSpaceId?: number;
+  capability?: string;
+}
+
 /** One connection as the screens see it (`AgentConnectionSummaryDto`). */
 export interface AgentConnectionSummary {
   connectionId: number;
@@ -40,13 +61,18 @@ export interface AgentConnectionSummary {
   connectedByAccountId?: number | string | null;
   /** `OWNER_ONLY` or `AGENT_SPACE`. */
   visibility?: string | null;
-  /** `IN_PROGRESS`, `CONNECTED`, `EXPIRED`, `PAUSED`, `REVOKED`, `ERROR`. */
-  status?: string | null;
+  /** `AgentConnectionStatus`; an unknown value is shown as needing attention. */
+  status?: AgentConnectionStatus | (string & {}) | null;
   /** Per capability the level the asking account may use: `"MAIL=DRAFT (draft); CALENDAR=READ (read, free/busy)"`. */
   levels?: string | null;
   /** Why a level here is lower than the connection's own and what would help; null when nothing is lower. */
   lowerLevelNote?: string | null;
+  /** The same levels as data, per capability with its cap (since 0.25.0); absent from an older server. */
+  capabilityLevels?: AdminWireSet<AgentConnectionCapabilityLevelEntry> | null;
+  /** The agent spaces and capabilities in which this connection is the main one (since 0.25.0). */
+  mainInAgentSpaces?: AdminWireSet<AgentConnectionMainMark> | null;
   scopeBoundaries?: AdminWireSet<AgentConnectionScopeBoundary> | null;
+  /** The older per-connection default (`isDefaultForItsCapabilities`), used after a space's main connection. */
   isDefault?: boolean;
   lastErrorText?: string | null;
   /** Offsetless UTC (`Y-m-d H:i:s`). */
@@ -74,12 +100,18 @@ export interface AgentConnectionPermission {
   changeHistory?: AdminWireChangeHistory | null;
 }
 
+/** One ceiling of a release (`AgentConnectionCapabilityCeiling`); `isMainInAgentSpace` since 0.25.0. */
+export interface AgentConnectionCapabilityCeiling extends AgentConnectionLevelRequest {
+  /** The connection is the main one of this capability in the release's space. */
+  isMainInAgentSpace?: boolean;
+}
+
 export interface AgentConnectionRelease {
   id?: number | string | null;
   agentConnectionId?: number | null;
   targetType?: string | null;
   agentSpaceId?: number | null;
-  capabilityCeilings?: AdminWireSet<AgentConnectionLevelRequest> | null;
+  capabilityCeilings?: AdminWireSet<AgentConnectionCapabilityCeiling> | null;
   scopeBoundaries?: AdminWireSet<AgentConnectionScopeBoundary> | null;
   grantedByAccountId?: number | null;
   revokedAt?: string | null;
@@ -162,6 +194,16 @@ export interface AgentConnectionSettingsArg extends AgentConnectionIdArg {
   scopeBoundaries?: { elements: AgentConnectionScopeBoundary[] } | null;
   isDefaultForItsCapabilities?: boolean | null;
   paused?: boolean | null;
+}
+
+/**
+ * `POST /connections/{connectionId}/main`: makes the connection the main one of a capability in a space it is shared
+ * with (`isMain` true; the former main one there is cleared), or clears that (false).
+ */
+export interface AgentConnectionMainArg extends AgentConnectionIdArg {
+  agentSpaceId: number;
+  capability: string;
+  isMain: boolean;
 }
 
 /** `POST /connections/{connectionId}/release`. */
@@ -295,6 +337,9 @@ export type AgentConnectionDriveRootRuleKind = "ALL_SHARED_DRIVES" | "WHOLE_ACCO
  */
 export type AgentConnectionDriveRootKind = "SHARED_DRIVE" | "FOLDER" | "FILE" | "UNKNOWN" | AgentConnectionDriveRootRuleKind;
 
+/** The part of the drive a root lies in (`AgentConnectionDriveRoot::SECTION_*`). */
+export type AgentConnectionDriveRootSection = "MY_DRIVE" | "SHARED_DRIVE" | "SHARED_WITH_ME";
+
 /** One root of a drive connection (`AgentConnectionDriveRoot`): a folder, shared drive or file the agent may use. */
 export interface AgentConnectionDriveRoot {
   id?: number | string | null;
@@ -319,6 +364,12 @@ export interface AgentConnectionDriveRoot {
    * releases (`AgentConnectionDriveRootRelease`), none = no space; the owner's own use is not affected.
    */
   restrictedToAgentSpaces?: boolean | null;
+  /** Where the root lies ("My Drive › Marketing › Flyer"); null when the provider did not answer, for the rules other than `MY_DRIVE` and for ended roots (since 0.25.0). */
+  path?: string | null;
+  /** The part of the drive it lies in; null for the rules `ALL_SHARED_DRIVES` and `WHOLE_ACCOUNT` or when not known (since 0.25.0). */
+  section?: AgentConnectionDriveRootSection | (string & {}) | null;
+  /** Offsetless UTC (`Y-m-d H:i:s`): when the provider last confirmed the root; null = not known (since 0.25.0). */
+  lastCheckedAt?: string | null;
   changeHistory?: AdminWireChangeHistory | null;
 }
 
@@ -394,6 +445,8 @@ export interface AgentConnectionDriveRootsResponse {
   connectionAgentSpaceIds?: number[] | null;
   /** The agent spaces that use the connection only for the roots released to them (FILES alone, nothing else). */
   driveRootsOnlyAgentSpaceIds?: number[] | null;
+  /** The agent spaces in which this connection is the main connection for files (since 0.25.0). */
+  mainFilesAgentSpaceIds?: number[] | null;
   /** `AgentInspectLabels`, an object set; read through `wireElementsOf`. */
   agentSpaceLabels?: AdminWireSet<AgentConnectionDriveLabel> | null;
   /** `AgentInspectLabels`, an object set; read through `wireElementsOf`. */

@@ -1,6 +1,6 @@
 import { m } from "@mgamadeus/ddd-admin-ui/i18n";
 import { defineStatusMap } from "@mgamadeus/ddd-admin-ui/logic";
-import { CircleAlert, CircleCheck, CircleMinus, CirclePause, Clock, Loader } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleMinus, CirclePause, Clock, Loader, ShieldOff } from "lucide-react";
 import type { AgentConnectionCapability, AgentConnectionLevel } from "./agent-connections-types";
 import type { AgentConnectionStatusGroup } from "./agent-connection-values";
 
@@ -83,6 +83,7 @@ export const AGENT_CONNECTION_STATUS = defineStatusMap<string>(
     IN_PROGRESS: { label: m("Connecting", { context: "agent-connection-status" }), tone: "warning", icon: Loader },
     CONNECTED: { label: m("Connected", { context: "agent-connection-status" }), tone: "success", icon: CircleCheck },
     EXPIRED: { label: m("Expired", { context: "agent-connection-status" }), tone: "warning", icon: Clock },
+    GRANT_REVOKED: { label: m("Access revoked", { context: "agent-connection-status" }), tone: "danger", icon: ShieldOff },
     PAUSED: { label: m("Paused", { context: "agent-connection-status" }), tone: "neutral", icon: CirclePause },
     REVOKED: { label: m("Disconnected", { context: "agent-connection-status" }), tone: "neutral", icon: CircleMinus },
     ERROR: { label: m("Error", { context: "agent-connection-status" }), tone: "danger", icon: CircleAlert },

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  AGENT_CONNECTION_STATUS,
   agentConnectionLevelRank,
+  agentConnectionLevelsWithCeilingsOf,
+  agentConnectionMainCapabilitiesIn,
   agentConnectionNameOf,
   agentConnectionPortOf,
   agentConnectionProviderName,
@@ -12,6 +15,7 @@ import {
   filterAgentConnections,
   hasAgentConnectionDriveAccess,
   isAgentConnectionConsentRequiredMessage,
+  needsAgentConnectionReconnect,
   parseAgentConnectionLevels,
 } from "./agent-connection-format";
 import type { AgentConnectionSummary } from "./agent-connections-types";
@@ -123,5 +127,46 @@ describe("small readers", () => {
     expect(hasAgentConnectionDriveAccess(connection({ connectionId: 1, levels: "MAIL=READ" }))).toBe(false);
     expect(hasAgentConnectionDriveAccess(connection({ connectionId: 1, levels: "FILES=READ", status: "REVOKED" }))).toBe(false);
     expect(hasAgentConnectionDriveAccess(null)).toBe(false);
+  });
+});
+
+describe("connection board data (0.25.0)", () => {
+  it("asks for a reconnect on an expired and on a revoked grant, never on a disconnect", () => {
+    expect(needsAgentConnectionReconnect("EXPIRED")).toBe(true);
+    expect(needsAgentConnectionReconnect("GRANT_REVOKED")).toBe(true);
+    expect(needsAgentConnectionReconnect("REVOKED")).toBe(false);
+    expect(needsAgentConnectionReconnect("CONNECTED")).toBe(false);
+    expect(needsAgentConnectionReconnect(null)).toBe(false);
+  });
+
+  it("puts a revoked grant among the connections that need the viewer and labels it apart from expired", () => {
+    expect(agentConnectionStatusGroupOf("GRANT_REVOKED")).toBe("attention");
+    expect(agentConnectionStatusGroupOf("EXPIRED")).toBe("attention");
+    expect(AGENT_CONNECTION_STATUS.GRANT_REVOKED?.label).toBe("Access revoked");
+    expect(AGENT_CONNECTION_STATUS.GRANT_REVOKED?.label).not.toBe(AGENT_CONNECTION_STATUS.EXPIRED?.label);
+  });
+
+  it("reads the levels as data with their caps, and falls back to the text of an older server", () => {
+    const withData = connection({
+      connectionId: 1,
+      levels: "MAIL=DRAFT (draft)",
+      capabilityLevels: { elements: [{ capability: "MAIL", level: "DRAFT", ceiling: "SEND_WITH_APPROVAL" }, { capability: "NOPE", level: "READ", ceiling: "READ" }] },
+    });
+    expect(agentConnectionLevelsWithCeilingsOf(withData)).toEqual([{ capability: "MAIL", level: "DRAFT", ceiling: "SEND_WITH_APPROVAL" }]);
+    expect(agentConnectionLevelsWithCeilingsOf(connection({ connectionId: 2, levels: "MAIL=READ (read); FILES=DRAFT (draft)" }))).toEqual([
+      { capability: "MAIL", level: "READ", ceiling: "READ" },
+      { capability: "FILES", level: "DRAFT", ceiling: "DRAFT" },
+    ]);
+    expect(agentConnectionLevelsWithCeilingsOf(null)).toEqual([]);
+  });
+
+  it("names the capabilities a connection is the main one for in a space", () => {
+    const marked = connection({
+      connectionId: 3,
+      mainInAgentSpaces: { elements: [{ agentSpaceId: 13, capability: "FILES" }, { agentSpaceId: 14, capability: "MAIL" }, { agentSpaceId: 13, capability: "MAIL" }] },
+    });
+    expect(agentConnectionMainCapabilitiesIn(marked, 13)).toEqual(["FILES", "MAIL"]);
+    expect(agentConnectionMainCapabilitiesIn(marked, 99)).toEqual([]);
+    expect(agentConnectionMainCapabilitiesIn(connection({ connectionId: 4 }), 13)).toEqual([]);
   });
 });

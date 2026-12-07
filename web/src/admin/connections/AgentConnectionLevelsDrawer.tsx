@@ -1,9 +1,9 @@
 import { FormActions, FormDrawer, FormErrors } from "@mgamadeus/ddd-admin-ui/form";
 import { useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { type FormSubmitError, notify, toFormSubmitError } from "@mgamadeus/ddd-admin-ui/logic";
-import { Button, cn, SegmentedControl, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@mgamadeus/ddd-admin-ui/primitives";
+import { Button, cn, Label, SegmentedControl, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch } from "@mgamadeus/ddd-admin-ui/primitives";
 import { Check, ShieldAlert, Sparkles } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   AGENT_CONNECTION_CAPABILITY_CONTEXT,
   AGENT_CONNECTION_CAPABILITY_LABEL,
@@ -11,7 +11,9 @@ import {
   AGENT_CONNECTION_LEVEL_LABEL,
   AGENT_CONNECTION_LEVELS,
   agentConnectionLevelRank,
+  agentConnectionLevelsWithCeilingsOf,
   agentConnectionLevelToneClass,
+  agentConnectionMainCapabilitiesIn,
   agentConnectionNameOf,
   agentConnectionVisibilityOf,
   isAgentConnectionConsentRequiredMessage,
@@ -20,10 +22,14 @@ import {
 } from "./agent-connection-format";
 import { AgentConnectionShareCapabilitiesField } from "./AgentConnectionShareCapabilitiesField";
 import { useAgentConnectionLevelHelp, useAgentConnectionsContext, useAgentConnectionVisibilityOptions } from "./agent-connections-context";
-import type { AgentConnectionCapability, AgentConnectionLevel, AgentConnectionSummary, AgentConnectionVisibility } from "./agent-connections-types";
+import type { AgentConnectionCapability, AgentConnectionLevel, AgentConnectionMainArg, AgentConnectionSummary, AgentConnectionVisibility } from "./agent-connections-types";
 import { CapabilityIcon, ProviderMark } from "./connection-logos";
 import { useAgentConnect } from "./use-agent-connect";
 import { wireElementsOf } from "../wire/admin-wire";
+
+/** Stands in for the main-connection mutation of an api object without it (the switch is then not shown). */
+const NO_SET_MAIN_MUTATION = (): readonly [(arg: AgentConnectionMainArg) => { unwrap: () => Promise<unknown> }, { isLoading: boolean }] =>
+  [() => ({ unwrap: () => Promise.resolve(undefined) }), { isLoading: false }] as const;
 
 /** The server refused a level whose scopes the provider has not granted. */
 const isConsentRequired = (error: unknown): boolean => isAgentConnectionConsentRequiredMessage(toFormSubmitError(error, "").message);
@@ -57,6 +63,10 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
   const levelHelp = useAgentConnectionLevelHelp();
   const [saveSettings, settingsState] = api.useUpdateAgentConnectionSettingsMutation();
   const [saveLevel, levelState] = api.useSetAgentConnectionLevelMutation();
+  // the main-connection switch needs the route (an api object a host builds itself may lack it) and the screen's space
+  const useSetMain = api.useSetAgentConnectionMainMutation ?? NO_SET_MAIN_MUTATION;
+  const [saveMain, mainState] = useSetMain();
+  const switchIdPrefix = useId();
   const [submitError, setSubmitError] = useState<FormSubmitError | null>(null);
   const connect = useAgentConnect();
   const connectionId = connection?.connectionId;
@@ -134,7 +144,25 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
     const level = levels[entry.capability];
     return level !== undefined && needsConsent(entry.capability, level) ? [{ capability: entry.capability, level }] : [];
   });
-  const isPending = settingsState.isLoading || levelState.isLoading || connect.isPending;
+  const isPending = settingsState.isLoading || levelState.isLoading || mainState.isLoading || connect.isPending;
+  // the cap of each level here (the application's ceilings and the share's), and where the connection is the main one
+  const ceilingOf = useMemo(() => new Map(agentConnectionLevelsWithCeilingsOf(connection).map((entry) => [entry.capability, entry.ceiling])), [connection]);
+  const mainCapabilities = useMemo(() => (sharedAgentSpaceId === null ? [] : agentConnectionMainCapabilitiesIn(connection, sharedAgentSpaceId)), [connection, sharedAgentSpaceId]);
+  const canChooseMain = api.useSetAgentConnectionMainMutation !== undefined && sharedAgentSpaceId !== null && initialVisibility === "AGENT_SPACE";
+
+  /** Makes the connection the main one of a capability in the screen's space, or clears that; saved at once. */
+  const toggleMain = async (capability: AgentConnectionCapability, isMain: boolean) => {
+    if (connectionId === undefined || sharedAgentSpaceId === null || !writesAllowed) return;
+    setSubmitError(null);
+    try {
+      await saveMain({ connectionId, agentSpaceId: sharedAgentSpaceId, capability, isMain }).unwrap();
+      notify.success(isMain ? t("Now the main connection here", { context: "agent-connection-main" }) : t("No longer the main connection here", { context: "agent-connection-main" }));
+    } catch (error) {
+      const failure = toFormSubmitError(error, t("The main connection could not be changed", { context: "agent-connection-main" }));
+      setSubmitError(failure);
+      notify.submitError(failure);
+    }
+  };
   const levelLabel = (level: AgentConnectionLevel) => t(AGENT_CONNECTION_LEVEL_LABEL[level], { context: AGENT_CONNECTION_LEVEL_CONTEXT });
 
   /**
@@ -281,6 +309,25 @@ export const AgentConnectionLevelsDrawer = ({ connection, preset = null, onClose
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">{levelHelp(level)}</p>
+                  {ceilingOf.get(entry.capability) !== undefined && ceilingOf.get(entry.capability) !== savedLevel && agentConnectionLevelRank(ceilingOf.get(entry.capability) ?? "OFF") < agentConnectionLevelRank(savedLevel) && (
+                    <p className="text-xs text-muted-foreground" data-testid="connection-level-ceiling">
+                      {t("At most: %level%", { context: "agent-connection-level-ceiling", replacements: { level: levelLabel(ceilingOf.get(entry.capability) ?? "OFF") } })}
+                    </p>
+                  )}
+                  {canChooseMain && savedLevel !== "OFF" && (
+                    <div className="flex items-center gap-2 pt-1">
+                      <Switch
+                        id={`${switchIdPrefix}-main-${entry.capability}`}
+                        checked={mainCapabilities.includes(entry.capability)}
+                        onCheckedChange={(isChecked) => void toggleMain(entry.capability, isChecked)}
+                        disabled={!writesAllowed || isPending}
+                        data-testid="connection-main-switch"
+                      />
+                      <Label htmlFor={`${switchIdPrefix}-main-${entry.capability}`} className="text-xs font-normal">
+                        {t("Main connection for %capability% here", { context: "agent-connection-main", replacements: { capability: capabilityLabel } })}
+                      </Label>
+                    </div>
+                  )}
                   {level !== savedLevel && (
                     <p className="text-xs text-muted-foreground" data-testid="connection-level-current">
                       {t("Current: %level%", { context: "agent-connection-level", replacements: { level: levelLabel(savedLevel) } })}

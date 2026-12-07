@@ -42,6 +42,13 @@ export const AGENT_CONNECTION_DRIVE_ROOT_KIND_LABEL: Readonly<Record<string, str
   FILE: m("File", { context: "agent-connection-drive" }),
 };
 
+/** The part of the drive a root lies in (`AgentConnectionDriveRoot::SECTION_*`, `section` of a root). */
+export const AGENT_CONNECTION_DRIVE_ROOT_SECTION_LABEL: Readonly<Record<string, string>> = {
+  MY_DRIVE: m("My Drive", { context: "agent-connection-drive" }),
+  SHARED_DRIVE: m("Shared drive", { context: "agent-connection-drive" }),
+  SHARED_WITH_ME: m("Shared with me", { context: "agent-connection-drive" }),
+};
+
 /** The kind a drive item would have as a root: a shared drive's own item carries its drive id, a folder opens, anything else is a file. */
 export const agentConnectionDriveItemKindOf = (item: Pick<AgentConnectionDriveItem, "itemId" | "kind" | "driveId">): AgentConnectionDriveRootKind =>
   item.driveId != null && item.driveId !== "" && item.driveId === item.itemId ? "SHARED_DRIVE" : item.kind === "FOLDER" ? "FOLDER" : "FILE";

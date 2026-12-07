@@ -10,6 +10,7 @@ import {
   AGENT_CONNECTION_STATUS_GROUP_LABEL,
   AGENT_CONNECTION_STATUS_GROUPS,
   type AgentConnectionsScope,
+  agentConnectionLevelsWithCeilingsOf,
   agentConnectionNameOf,
   agentConnectionProviderName,
   agentConnectionsOfScope,
@@ -377,7 +378,7 @@ const PanelContent = ({
     {
       id: "levels",
       header: t("Levels", { context: "agent-connection" }),
-      cell: (connection) => <CapabilityLevelChips provider={connection.provider} levels={parseAgentConnectionLevels(connection.levels)} compact />,
+      cell: (connection) => <CapabilityLevelChips provider={connection.provider} levels={agentConnectionLevelsWithCeilingsOf(connection)} compact />,
       className: "min-w-80",
     },
     { id: "visibility", header: t("Visible to", { context: "agent-connection" }), cell: (connection) => <AgentConnectionVisibilityBadge visibility={connection.visibility} /> },

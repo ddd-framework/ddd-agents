@@ -2,7 +2,7 @@ import { useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { StatusCallout, StatusCalloutAction } from "@mgamadeus/ddd-admin-ui/page";
 import { Button, Card, CardContent, cn } from "@mgamadeus/ddd-admin-ui/primitives";
 import { FolderTree, RefreshCw } from "lucide-react";
-import { agentConnectionNameOf, agentConnectionProviderName, parseAgentConnectionLevels } from "./agent-connection-format";
+import { agentConnectionLevelsWithCeilingsOf, agentConnectionNameOf, agentConnectionProviderName } from "./agent-connection-format";
 import { useAgentConnectionsContext } from "./agent-connections-context";
 import type { AgentConnectionSummary } from "./agent-connections-types";
 import { ProviderMark } from "./connection-logos";
@@ -50,7 +50,7 @@ export const useAgentConnectionSubline = (connection: AgentConnectionSummary): s
 export const AgentConnectionCard = ({ connection, canManage, handlers, nameEditRequest, onNameEditRequestHandled, rowKey }: AgentConnectionCardProps) => {
   const { t } = useTranslate();
   const { writesAllowed, texts } = useAgentConnectionsContext();
-  const levels = parseAgentConnectionLevels(connection.levels);
+  const levels = agentConnectionLevelsWithCeilingsOf(connection);
   const subline = useAgentConnectionSubline(connection);
   const isRevoked = connection.status === "REVOKED";
   const name = agentConnectionNameOf(connection);
@@ -60,6 +60,7 @@ export const AgentConnectionCard = ({ connection, canManage, handlers, nameEditR
       className={cn(
         "h-full gap-0 py-0 transition-shadow hover:shadow-md",
         connection.status === "EXPIRED" && "border-l-4 border-l-warning",
+        connection.status === "GRANT_REVOKED" && "border-l-4 border-l-destructive",
         connection.status === "ERROR" && "border-l-4 border-l-destructive",
         isRevoked && "opacity-70",
       )}
@@ -91,6 +92,22 @@ export const AgentConnectionCard = ({ connection, canManage, handlers, nameEditR
             tone="warning"
             title={t("Access expired")}
             description={t("%agentName% can use this account again once you reconnect it.", { replacements: { agentName: texts.agentName } })}
+            actions={
+              handlers.onReconnect && canManage ? (
+                <StatusCalloutAction onClick={handlers.onReconnect} disabled={!writesAllowed}>
+                  <RefreshCw aria-hidden />
+                  {t("Reconnect")}
+                </StatusCalloutAction>
+              ) : undefined
+            }
+          />
+        )}
+        {connection.status === "GRANT_REVOKED" && (
+          <StatusCallout
+            size="compact"
+            tone="destructive"
+            title={t("Access revoked", { context: "agent-connection-status" })}
+            description={t("The provider no longer accepts this connection: its access was taken back there. %agentName% can use this account again once you reconnect it.", { replacements: { agentName: texts.agentName } })}
             actions={
               handlers.onReconnect && canManage ? (
                 <StatusCalloutAction onClick={handlers.onReconnect} disabled={!writesAllowed}>

@@ -30,6 +30,7 @@ import type {
   AgentConnectionIdArg,
   AgentConnectionImapArg,
   AgentConnectionLevelArg,
+  AgentConnectionMainArg,
   AgentConnectionOAuthStartArg,
   AgentConnectionOAuthStartResponse,
   AgentConnectionReleaseArg,
@@ -57,6 +58,11 @@ export interface AgentConnectionsApi {
   useSetAgentConnectionLevelMutation: ApiMutationHook<AgentConnectionLevelArg, AgentConnectionDetailResponse>;
   /** `POST /connections/{connectionId}/settings`: name, visibility, boundaries, default flag, pause. */
   useUpdateAgentConnectionSettingsMutation: ApiMutationHook<AgentConnectionSettingsArg, AgentConnectionDetailResponse>;
+  /**
+   * `POST /connections/{connectionId}/main`: the main connection of a capability in a space it is shared with (since
+   * 0.25.0). Optional for an api object a host builds itself: without it the screens offer no main-connection switch.
+   */
+  useSetAgentConnectionMainMutation?: ApiMutationHook<AgentConnectionMainArg, AgentConnectionDetailResponse>;
   /** `POST /connections/{connectionId}/release`: to an agent space, with ceilings and boundaries. */
   useReleaseAgentConnectionMutation: ApiMutationHook<AgentConnectionReleaseArg, AgentConnectionDetailResponse>;
   /** `POST /connections/{connectionId}/disconnect`. */
@@ -129,6 +135,7 @@ export const agentConnectionsEndpointDefinitions = (apiPrefix: string) => {
     adminUiAgentConnection: { kind: "query", request: requests.detail, providesTags: [DETAIL] },
     adminUiAgentConnectionSetLevel: { kind: "mutation", request: requests.setLevel, invalidatesTags: [LIST, DETAIL] },
     adminUiAgentConnectionUpdateSettings: { kind: "mutation", request: requests.updateSettings, invalidatesTags: [LIST, DETAIL] },
+    adminUiAgentConnectionSetMain: { kind: "mutation", request: requests.setMain, invalidatesTags: [LIST, DETAIL, DRIVES] },
     adminUiAgentConnectionRelease: { kind: "mutation", request: requests.release, invalidatesTags: [LIST, DETAIL] },
     adminUiAgentConnectionDisconnect: { kind: "mutation", request: requests.disconnect, invalidatesTags: [LIST, DETAIL, DRIVES] },
     adminUiAgentConnectionStartOAuth: { kind: "mutation", request: requests.startOAuth, invalidatesTags: [LIST] },
@@ -166,6 +173,7 @@ export const createAgentConnectionsApi = ({ baseApi, apiPrefix }: CreateAgentCon
     useAgentConnectionQuery: hookOf("adminUiAgentConnection") as AgentConnectionsApi["useAgentConnectionQuery"],
     useSetAgentConnectionLevelMutation: hookOf("adminUiAgentConnectionSetLevel") as AgentConnectionsApi["useSetAgentConnectionLevelMutation"],
     useUpdateAgentConnectionSettingsMutation: hookOf("adminUiAgentConnectionUpdateSettings") as AgentConnectionsApi["useUpdateAgentConnectionSettingsMutation"],
+    useSetAgentConnectionMainMutation: hookOf("adminUiAgentConnectionSetMain") as AgentConnectionsApi["useSetAgentConnectionMainMutation"],
     useReleaseAgentConnectionMutation: hookOf("adminUiAgentConnectionRelease") as AgentConnectionsApi["useReleaseAgentConnectionMutation"],
     useDisconnectAgentConnectionMutation: hookOf("adminUiAgentConnectionDisconnect") as AgentConnectionsApi["useDisconnectAgentConnectionMutation"],
     useStartAgentConnectionOAuthMutation: hookOf("adminUiAgentConnectionStartOAuth") as AgentConnectionsApi["useStartAgentConnectionOAuthMutation"],
@@ -200,6 +208,7 @@ export interface StaticAgentConnectionsData {
   detail?: (arg: AgentConnectionIdArg) => AgentConnectionDetailResponse | StaticQueryFailure | undefined;
   setLevel?: (arg: AgentConnectionLevelArg) => Answer<AgentConnectionDetailResponse>;
   updateSettings?: (arg: AgentConnectionSettingsArg) => Answer<AgentConnectionDetailResponse>;
+  setMain?: (arg: AgentConnectionMainArg) => Answer<AgentConnectionDetailResponse>;
   release?: (arg: AgentConnectionReleaseArg) => Answer<AgentConnectionDetailResponse>;
   disconnect?: (arg: AgentConnectionIdArg) => Answer<AgentConnectionDetailResponse>;
   startOAuth?: (arg: AgentConnectionOAuthStartArg) => Answer<AgentConnectionOAuthStartResponse>;
@@ -234,6 +243,7 @@ export const createStaticAgentConnectionsApi = (data: StaticAgentConnectionsData
   useAgentConnectionQuery: staticQueryHook((arg) => data.detail?.(arg)),
   useSetAgentConnectionLevelMutation: staticMutationHook((arg) => data.setLevel?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
   useUpdateAgentConnectionSettingsMutation: staticMutationHook((arg) => data.updateSettings?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
+  useSetAgentConnectionMainMutation: staticMutationHook((arg) => data.setMain?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
   useReleaseAgentConnectionMutation: staticMutationHook((arg) => data.release?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
   useDisconnectAgentConnectionMutation: staticMutationHook((arg) => data.disconnect?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
   useStartAgentConnectionOAuthMutation: staticMutationHook((arg) => data.startOAuth?.(arg) ?? { connectionId: arg.connectionId ?? 0, authorizationUrl: "", redirectUri: "" }),
