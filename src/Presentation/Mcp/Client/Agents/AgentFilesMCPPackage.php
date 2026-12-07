@@ -72,6 +72,8 @@ use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFilesMcpResponseDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFilesShowRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveImagesViewRequestDto;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFindRequest;
+use DDD\Domain\AI\Entities\Drives\AgentFileSourceSettings;
+use DDD\Domain\AI\Entities\Drives\AgentPictureFileKinds;
 use DDD\Domain\AI\Services\Drives\AgentDriveFindService;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFilesFindRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFindMcpResponseDto;
@@ -167,6 +169,8 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $agentDriveFilesMcpResponseDto->files = $agentDriveListing->agentDriveFiles ?? new AgentDriveFiles();
         $agentDriveFilesMcpResponseDto->nextCursor = $agentDriveListing->nextCursor;
         $agentDriveFilesMcpResponseDto->totalCount = $agentDriveListing->totalCount;
+        // a folder of a photo app holds edit files beside (or instead of) the photos: say how many pictures there are
+        $agentDriveFilesMcpResponseDto->note = AgentPictureFileKinds::buildPictureCountLine($agentDriveFilesMcpResponseDto->files);
         $agentDriveFilesMcpResponseDto->addGuidanceLine($this->buildComputeHint($agentDriveFilesMcpResponseDto->files, $agentDriveStoresService));
         return $agentDriveFilesMcpResponseDto;
     }
@@ -180,8 +184,16 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     {
         $sandboxFiles = new AgentDriveFiles();
         $connectionReferencesByExtension = [];
+        $connectionPictureReferences = [];
         foreach ($agentDriveFiles->getElements() as $agentDriveFile) {
             if (!$agentDriveFile->isFolder && $agentDriveStoresService->isConnectionItemReference($agentDriveFile->reference)) {
+                if (AgentPictureFileKinds::isSidecarFileName($agentDriveFile->name)) {
+                    continue;
+                }
+                if (AgentPictureFileKinds::isPictureFile($agentDriveFile->name, $agentDriveFile->contentType)) {
+                    $connectionPictureReferences[] = $agentDriveFile->reference;
+                    continue;
+                }
                 $extension = strtolower((string)pathinfo($agentDriveFile->name, PATHINFO_EXTENSION));
                 if ($extension !== '') {
                     $connectionReferencesByExtension[$extension][] = $agentDriveFile->reference;
@@ -200,7 +212,40 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
                 $hints[] = static::buildBatchReadHint($connectionReferences, (string)$extension, $this->readDocumentSettings()->maxDocumentsPerRead);
             }
         }
+        if ($connectionPictureReferences !== []) {
+            $hints[] = static::buildConnectedPicturesHint($connectionPictureReferences, AgentFileSourceSettings::fromConfigNode(Config::get(AgentFileSourceSettings::CONFIG_KEY))->maxViewedImagesPerCall);
+        }
         return $hints !== [] ? implode(' ', $hints) : null;
+    }
+
+    /**
+     * Pictures of a connected drive: looked at with viewImages by their references (a few per call); for slides, a
+     * deck or the sandbox, which do not reach a connected drive, copied into the own drive first with copyFiles, then
+     * used by the copies' paths.
+     *
+     * @param string[] $connectionPictureReferences
+     */
+    public static function buildConnectedPicturesHint(array $connectionPictureReferences, int $maxViewedImagesPerCall): string
+    {
+        $maxViewedImagesPerCall = max(1, $maxViewedImagesPerCall);
+        return sprintf(
+            'These %d picture(s) of a connected drive: look at them with viewImages {"files": %s} (up to %d per call). For slides, a deck or the sandbox, which do not reach a connected drive, copy the chosen ones into the own drive first: %s, then use the copies\' paths.',
+            count($connectionPictureReferences),
+            (string)json_encode(array_slice($connectionPictureReferences, 0, $maxViewedImagesPerCall), JSON_UNESCAPED_SLASHES),
+            $maxViewedImagesPerCall,
+            static::buildCopyIntoOwnDriveExample(array_slice($connectionPictureReferences, 0, 5))
+        );
+    }
+
+    /**
+     * The copyFiles call that brings files of a connected drive (`external/<id>`) into the own drive, where the
+     * sandbox and the deck tools reach them: `copyFiles {"paths": [...], "to": "inbox/<task>"}`.
+     *
+     * @param string[] $connectionReferences
+     */
+    public static function buildCopyIntoOwnDriveExample(array $connectionReferences): string
+    {
+        return sprintf('copyFiles {"paths": %s, "to": "inbox/<task>"}', (string)json_encode(array_values($connectionReferences), JSON_UNESCAPED_SLASHES));
     }
 
     /**
@@ -815,11 +860,30 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         $notShownLines = [];
         /** @var ToolResultImage[] $shownPictures */
         $shownPictures = [];
+        $agentDriveMounts = null;
         foreach ($fileArguments as $fileArgument) {
             try {
-                $fileReference = $this->resolvePictureReference($fileArgument, $agentDriveStoresService, $fileSourcesService, $callProvenance);
-                $toolResultImage = $agentFilePicturesService->renderPictureForModel($fileReference, $maxEdgePixels);
-                $fileFacts = $fileSourcesService->requireFileFacts($fileReference);
+                $fileReference = $fileSourcesService->findFileReference(trim($fileArgument));
+                $agentDrivePath = null;
+                $agentDriveFile = null;
+                if ($fileReference === null) {
+                    // a drive path or a resolver's reference: the drive store names its file's reference
+                    $agentDriveMounts ??= $agentDriveStoresService->findMountsOfCall($callProvenance);
+                    $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $fileArgument, $callProvenance);
+                    $agentDriveFile = $this->findDriveFileOfPicturePath($agentDrivePath, $agentDriveStoresService, $callProvenance);
+                    $fileReference = $fileSourcesService->findFileReference($agentDriveFile->reference);
+                }
+                if ($fileReference !== null) {
+                    $toolResultImage = $agentFilePicturesService->renderPictureForModel($fileReference, $maxEdgePixels);
+                    $fileFacts = $fileSourcesService->requireFileFacts($fileReference);
+                } else {
+                    // a file of a drive store that is no file source (a connected drive's `external/<id>`): read
+                    // through the store's content reader, the reader readDocument uses, with the same checks
+                    $fileContent = $agentFilePicturesService->readDriveFilePictureContent($callProvenance, $agentDrivePath, $agentDriveFile);
+                    $toolResultImage = $agentFilePicturesService->renderDriveFilePictureForModel($fileContent, $maxEdgePixels);
+                    $fileFacts = $fileContent->fileFacts;
+                    $fileReference = $fileFacts->fileReference;
+                }
             } catch (BadRequestException|NotFoundException|ForbiddenException $refusal) {
                 // the fact in the result; the refusal's reason goes beside it — it may carry advice ("Check the path
                 // with listFiles"), which the screening of the result reads as an instruction aimed at an AI
@@ -873,34 +937,18 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     }
 
     /**
-     * The file reference a viewImages argument names: a reference of any registered file source (`images/901`, also
-     * `drive/812`: read through the source under the caller's rights, whichever space holds the file), or a drive
-     * path, which the drive store turns into its file's reference.
+     * The drive file a viewImages path or resolver reference names (a picture of a file source is named by its
+     * reference instead; a drive file whose reference is one is shown through its source).
      *
-     * @throws BadRequestException
      * @throws NotFoundException
      */
-    protected function resolvePictureReference(
-        string $fileArgument,
-        AgentDriveStoresService $agentDriveStoresService,
-        FileSourcesService $fileSourcesService,
-        AgentToolCallProvenance $callProvenance
-    ): FileReference {
-        $fileReference = $fileSourcesService->findFileReference(trim($fileArgument));
-        if ($fileReference !== null) {
-            return $fileReference;
-        }
-        $agentDriveMounts = $agentDriveStoresService->findMountsOfCall($callProvenance);
-        $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveMounts, $fileArgument, $callProvenance);
+    protected function findDriveFileOfPicturePath(AgentDrivePath $agentDrivePath, AgentDriveStoresService $agentDriveStoresService, AgentToolCallProvenance $callProvenance): AgentDriveFile
+    {
         $agentDriveFile = $agentDriveStoresService->requireDriveStoreOfPath($agentDrivePath)->findDriveFiles($callProvenance, [$agentDrivePath])->first();
         if ($agentDriveFile === null || $agentDriveFile->isFolder) {
             throw new NotFoundException('no such file. Check the path with listFiles, or name the picture by its reference.');
         }
-        $fileReference = $fileSourcesService->findFileReference($agentDriveFile->reference);
-        if ($fileReference === null) {
-            throw new BadRequestException('the drive of this file hands no pictures to the agent.');
-        }
-        return $fileReference;
+        return $agentDriveFile;
     }
 
     /**
@@ -1090,6 +1138,10 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
             }
             $moreCount = max(0, (int)($agentDriveListing->totalCount ?? count($entries)) - count($entries));
             $agentDriveFindAnswer->lines[] = sprintf('Inside %s/: %s%s', $folderHit->path, $entries !== [] ? implode(' · ', $entries) : '(empty)', $moreCount > 0 ? sprintf(' · +%d more (listFiles)', $moreCount) : '');
+            $folderPictureCountLine = AgentPictureFileKinds::buildPictureCountLine($agentDriveListing->agentDriveFiles ?? new AgentDriveFiles());
+            if ($folderPictureCountLine !== null) {
+                $agentDriveFindAnswer->notes[] = sprintf('%s/: %s', $folderHit->path, $folderPictureCountLine);
+            }
             $folderSandboxHint = $this->buildComputeHint($agentDriveListing->agentDriveFiles ?? new AgentDriveFiles(), $agentDriveStoresService, $folderHit->path);
             if ($folderSandboxHint !== null) {
                 $folderSandboxHints[] = $folderSandboxHint;
@@ -1109,6 +1161,10 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         }
         $fileHitSet = new AgentDriveFiles();
         $fileHitSet->add(...$fileHits);
+        $hitsPictureCountLine = AgentPictureFileKinds::buildPictureCountLine($fileHitSet);
+        if ($hitsPictureCountLine !== null) {
+            $agentDriveFindAnswer->notes[] = 'Among the hits: ' . lcfirst($hitsPictureCountLine);
+        }
         $sandboxHint = $this->buildComputeHint($fileHitSet, $agentDriveStoresService);
         if ($sandboxHint !== null) {
             $agentDriveFindAnswer->guidanceLines[] = $sandboxHint;

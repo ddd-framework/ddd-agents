@@ -22,6 +22,9 @@ whenToolsNotOffered:
   never guessed around. Several drives may be connected: name the one you mean as `connection`.
 - **Find and read** with the base tools of Agent.Files: `findFiles`, `listFiles`, `readDocument` (hits inside the
   roots only). A Google Doc, Sheet or Slides file is read structured with Agent.Connections.Documents.
+- **Pictures:** `viewImages` with their references (`external/<id>`). For slides, a deck or the sandbox, which do not
+  reach a connected drive, copy the chosen pictures into the own drive first: `copyFiles {"paths": ["external/<id>"],
+  "to": "inbox/<task>"}`, then use the copies' paths.
 - A file into a connected drive: `createFile` directly with the folder of the hit (`parentFolderId` = its path,
   `drivespaces/Sales`, or reference); no `listConnections` before, no second skill load. The call itself asks the
   owner for the yes and names account, connection, drive and target path: no `askOwner` before it.

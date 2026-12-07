@@ -178,6 +178,11 @@ process cache, shared cache with its TTL, object store under `sources/<store>/<s
 reaches the object store; after the TTL it is rendered again from the source, under the rights of the running
 account. The tiers and the store are configured in `AI.toolCallImageStore` (context skill).
 
+A drive path whose file is no file source (a connected drive's `external/<id>`) takes the other way (0.30.0): the
+store's content reader, measured facts, the pixel cap before the decode, the flow rule, no tiers
+(`AgentFilePicturesService::readDriveFilePictureContent()`, `AgentFilePicturesService::renderDriveFilePictureForModel()`;
+references/agent-files-and-connected-drives.md).
+
 A host tool that showed pictures of its own store through an own `ToolCallImageStore` can drop tool and store: make the
 store a `FileSource`, name its find tool in `findTools`, and bind `agent.files`.
 
@@ -217,7 +222,8 @@ points the model to it.
 
 ```
 AgentFilesMCPPackage::viewImages()                          at most maxPerCall files; SMALL 512 · MEDIUM 1024 · LARGE 2048 px
-  ├─ resolvePictureReference("media/16846") → FileSourcesService::findFileReference() → FileReference(media, 16846)
+  ├─ FileSourcesService::findFileReference("media/16846") → FileReference(media, 16846)
+  │    (a drive path: the store's file and its reference; a file that is no source → readDriveFilePictureContent())
   ├─ AgentFilePicturesService::renderPictureForModel(ref, 1024)
   │    ├─ FileSourcesService::requireFileFacts(ref)          the source's read rights (404 = not readable)
   │    ├─ FileFlowPolicyService::decideFileFlow(facts, FileFlowTarget::forModel())   403 with the rule's sentence

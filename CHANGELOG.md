@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: `viewImages` shows pictures of a connected drive.** A file of a drive store that is no file source (a
+  connected drive's `external/<id>`) was refused with "the drive of this file hands no pictures to the agent". It is
+  now read through the store's content reader, the reader of `readDocument`, with its checks (for a connected drive:
+  the connection usable, the root released, FILES at READ or higher), within `maxViewedImageSourceBytes`; type, size,
+  sha256 and pixel size are measured from the bytes, a picture over `maxViewedImageSourcePixels` is refused before
+  the decode, the flow rule decides with the target MODEL (audience PERSONAL by default, hook
+  `findAudienceOfDriveFile()`), the picture is rendered like every picture of the store (HEIC as JPEG, no metadata)
+  and never kept in the tiers; a later model call shows it again only inside a tool call, read again through the
+  store. New: `AgentFilePicturesService::readDriveFilePictureContent()`, `renderDriveFilePictureForModel()`,
+  `buildNoPictureText()`.
+- **Fixed: the route of a connected drive's pictures into slides or the sandbox is named.** A list or search with
+  pictures of a connected drive names `viewImages` with their references and `copyFiles {"paths": […], "to":
+  "inbox/<task>"}` into the own drive before a deck or a script uses them
+  (`AgentFilesMCPPackage::buildConnectedPicturesHint()`, `buildCopyIntoOwnDriveExample()`); the skills Agent.Files and
+  Agent.Connections.Files say the same.
+- **Fixed: a call that names none of the tool's arguments is refused.** `listFiles {"parameters": {"path": …}}` listed
+  the root of the own drive. The executor now refuses, for every tool, a call whose top-level arguments name no
+  argument of the tool but others, with the arguments the tool takes
+  (`MCPToolExecutorService::refuseCallWithOnlyUnknownArguments()`, `findArgumentNamesOfToolMethod()`,
+  `CLIENT_META_ARGUMENT_PREFIX`). A known argument beside unknown ones, no arguments, a tool without arguments and
+  `_…` meta names run as before.
+- **Fixed: no ContinueInPersonalSpace or settings button for an unrelated connected drive.** A `findFiles` over every
+  place wrote the owner's button for a restricted connected drive even when another connected drive served the
+  search. While another connected drive is searchable in the call, the restricted one is still named but gets no
+  button (`AgentConnectionOperation::$withholdsOwnerButtons`, `AgentDriveSkippedConnectionDrive::$isLeftOutBesideSearchedDrives`).
+- **Changed: edit files of photo apps are named as such.** A list or search with `.xmp`, `.aae` and other sidecar
+  files says how many pictures it holds ("Only 3 picture(s) here; 12 further file(s) .xmp are edit files of photo
+  apps, not photos.", `AgentPictureFileKinds`), and `viewImages` refuses such a file as "an edit file of a photo app".
+
 ## 0.29.0
 
 - **Added: the chat-window parts in `@mgamadeus/ddd-agents/chat`.** Four parts every host with an agent window built

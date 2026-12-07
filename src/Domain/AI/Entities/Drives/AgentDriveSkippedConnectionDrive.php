@@ -31,10 +31,17 @@ class AgentDriveSkippedConnectionDrive extends ValueObject
      */
     public bool $isOwnerButtonWithheldInParallelCall = false;
 
+    /**
+     * @var bool Another connected drive was searched in the same call: this drive is most likely not the one the
+     *     request needs, so the owner gets no button for it (no ContinueInPersonalSpace, no ExtendConnectionPermission);
+     *     the line still names it, and the platform note says to bring it up only when the asked files lie there
+     */
+    public bool $isLeftOutBesideSearchedDrives = false;
+
     /** The result line's tail when the owner's button was withheld in a parallel call */
     public const string BUTTON_WITHHELD_IN_PARALLEL_CALL_HINT = 'ask again on its own to get the button';
 
-    public static function of(int $agentConnectionId, string $connectionLabel, string $reason, string $refusalText, bool $isOwnerButtonWithheldInParallelCall = false): static
+    public static function of(int $agentConnectionId, string $connectionLabel, string $reason, string $refusalText, bool $isOwnerButtonWithheldInParallelCall = false, bool $isLeftOutBesideSearchedDrives = false): static
     {
         $agentDriveSkippedConnectionDrive = new static();
         $agentDriveSkippedConnectionDrive->agentConnectionId = $agentConnectionId;
@@ -42,6 +49,7 @@ class AgentDriveSkippedConnectionDrive extends ValueObject
         $agentDriveSkippedConnectionDrive->reason = $reason;
         $agentDriveSkippedConnectionDrive->refusalText = $refusalText;
         $agentDriveSkippedConnectionDrive->isOwnerButtonWithheldInParallelCall = $isOwnerButtonWithheldInParallelCall;
+        $agentDriveSkippedConnectionDrive->isLeftOutBesideSearchedDrives = $isLeftOutBesideSearchedDrives;
         return $agentDriveSkippedConnectionDrive;
     }
 
@@ -65,6 +73,13 @@ class AgentDriveSkippedConnectionDrive extends ValueObject
      */
     public function buildGuidanceLine(): string
     {
+        if ($this->isLeftOutBesideSearchedDrives) {
+            return sprintf(
+                'Connected drive "%s" not searched (%s); other connected drives were searched, so no button is shown for it. Bring it up only when what the owner asked for lies in that drive.',
+                $this->connectionLabel,
+                rtrim($this->reason, '.')
+            );
+        }
         $guidanceLine = sprintf('Connected drive "%s" not searched: %s', $this->connectionLabel, $this->refusalText);
         if ($this->isOwnerButtonWithheldInParallelCall) {
             $guidanceLine .= ' No button is shown: this search ran beside other tool calls. Call findFiles again on its own (no other tool in the same response) and the owner gets the button.';

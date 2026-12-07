@@ -1,9 +1,9 @@
 ---
 name: ddd-module-agents-tools-specialist
-description: "Writes ddd-agents MCP tools. Covers MCPPackage, MCPBundle, MCPController mount, binding, DTOs and generated schema, MCPToolExecutorService, results, failure texts, images, AgentToolCallProvenance, time limits, parallel calls, loop-control fields, askOwner, tool attributes (MCPToolEffect, MCPToolParallelSafe, MCPToolRequiresOwnerConfirmation, MCPToolWorksOnSubject, MCPToolRunsAsBackgroundJob), worked records, web research (AI.webSearch), Agent.Files tools (findFiles, readDocuments, copyFiles) and drive store ports, connected drives (renameFile, moveItem, external/ID refs, bare ids, drive roots, named mounts, item-written listener), mail attachments (mail/ID), tools over capabilityLevelCeilings, tool overlays. Use when adding or changing an MCP tool, a tool times out or must outlast the turn, a result or schema is too large, a write must name its records, wiring a file store or connected drive, renaming or moving a drive file, saving a mail attachment, wiring Agent.UI or System tools, testing a tool."
+description: "Writes ddd-agents MCP tools. Covers MCPPackage, MCPBundle, MCPController mount, binding, DTOs, generated schema, MCPToolExecutorService, results, failure texts, images, AgentToolCallProvenance, time limits, parallel calls, loop-control fields, askOwner, tool attributes (MCPToolEffect, MCPToolParallelSafe, MCPToolRequiresOwnerConfirmation, MCPToolWorksOnSubject, MCPToolRunsAsBackgroundJob), worked records, web research (AI.webSearch), Agent.Files tools (findFiles, readDocuments, viewImages, copyFiles) and drive store ports, connected drives (renameFile, moveItem, external/ID refs, bare ids, roots, named mounts, pictures, item-written listener), unknown-argument refusal, mail attachments (mail/ID), capabilityLevelCeilings tools, tool overlays. Use when adding or changing an MCP tool, a tool times out, a result or schema is too large, a write must name its records, wiring a file store or connected drive, renaming or moving a drive file, saving a mail attachment, wiring Agent.UI or System tools, testing a tool."
 metadata:
   author: mgamadeus
-  version: "0.2.0"
+  version: "0.2.1"
   module: mgamadeus/ddd-agents
 ---
 
@@ -184,7 +184,11 @@ read through the connection gate, the running call from `AgentToolCallScopeServi
 is installed. Config `config/app/AI/fileSources.php` (`AI.fileSources`): `findTools` (source name => the tool that
 finds its files, named when the model tries to list a source), `viewImages` (`maxPerCall` ≤ 4, `maxSourceBytes`,
 `maxSourcePixels`). A host tool that showed pictures of its own store through an own `ToolCallImageStore` drops it and
-names the reference instead. Details (the find/view split, `findTools`, picture ids and tiers):
+names the reference instead. A picture of a connected drive (`external/<id>`, no file source) is read through the
+store's content reader below, measured, capped, asked to the flow rule and never kept in the tiers; a deck or the
+sandbox gets it by `copyFiles` into the own drive. A call whose arguments name none of the tool's (a wrapped
+`{"parameters": …}`) is refused at dispatch with the arguments the tool takes ([schema and DTOs](references/schema-and-dtos.md)).
+Details (the find/view split, `findTools`, picture ids and tiers):
 [references/file-sources-in-the-drive-tools.md](references/file-sources-in-the-drive-tools.md).
 
 Documents: a store that also implements `DDD\Domain\AI\Services\Drives\AgentDriveFileContentReader` hands the bytes of

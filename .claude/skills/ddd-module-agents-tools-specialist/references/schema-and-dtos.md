@@ -61,6 +61,16 @@ request DTO it fills normally. The placeholder rule below runs for request DTOs 
   default) such a value counts as not passed: the default stays, a `Choice` validation never sees `""`, a stored
   value is not overwritten. `false` and `0` are values. `MCPEmptyStringIsValue` makes `""` a value on one property.
   An eval-harness call keeps its arguments as they are.
+- **A call that names none of the tool's arguments is refused** (0.30.0, every tool, both paths): when the top-level
+  arguments name no argument the tool takes but at least one other (a wrapped object `{"parameters": {"path": …}}`, a
+  misspelt name), the executor answers `Tool '<name>' was NOT executed: it has no argument …` with the arguments it
+  takes, before the space fills its own and before any gate (`MCPToolExecutorService::refuseCallWithOnlyUnknownArguments()`).
+  The known names come from the method (`MCPToolExecutorService::findArgumentNamesOfToolMethod()`: a builtin parameter
+  by name, a request DTO or a framework object by its public properties, the application's name of the space argument;
+  server-provided inputs and services add none). A call with a known argument beside unknown ones, a call without
+  arguments, a tool without arguments and client meta names (`MCPToolExecutorService::CLIENT_META_ARGUMENT_PREFIX`,
+  `_` prefix) run as before, so a recorded call with an extra key keeps its outcome. Before, such a call ran on the
+  defaults: `listFiles` listed the root of the own drive.
 - In the agent loop, before the gates and the hydration, the arguments the conversation's space fills are added
   (call-context-and-agent-space-defaults.md).
 - A list tool that declares `MCPExposedFilterProperties` is refused when its `filters` or `orderBy` names another

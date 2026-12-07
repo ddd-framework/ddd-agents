@@ -4,12 +4,19 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Drives;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Drives\AgentDriveFile;
+use DDD\Domain\AI\Entities\Drives\AgentDrivePath;
 use DDD\Domain\AI\Entities\Drives\AgentFileSourceSettings;
+use DDD\Domain\AI\Entities\Drives\AgentPictureFileKinds;
 use DDD\Domain\AI\Entities\MCPPackages\ToolCallImageReference;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultImage;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallImageStoreService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallScopeService;
+use DDD\Domain\Common\Entities\Files\Sources\FileAudience;
 use DDD\Domain\Common\Entities\Files\Sources\FileContent;
 use DDD\Domain\Common\Entities\Files\Sources\FileFacts;
+use DDD\Domain\Common\Entities\Files\Sources\FileFamily;
 use DDD\Domain\Common\Entities\Files\Sources\FileFlowDecision;
 use DDD\Domain\Common\Entities\Files\Sources\FileFlowTarget;
 use DDD\Domain\Common\Entities\Files\Sources\FileReference;
@@ -21,6 +28,8 @@ use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
+use DDD\Infrastructure\Untrusted\RasterImageDecoder;
+use Throwable;
 
 /**
  * Pictures of files for the model: the generic tool picture store `files`. A picture of any file source
@@ -33,6 +42,14 @@ use DDD\Infrastructure\Services\Service;
  * the sha256 of the source bytes) pins the picture: a file whose bytes changed since is no longer this picture. A
  * picture the flow rule forbids to keep durably (a person's own file) lives in the caches only, never in the object
  * store.
+ *
+ * A file of a drive store that is no file source (a connected drive's `external/<id>`, read through an
+ * {@see AgentDriveReferenceResolver}) is read through the store's {@see AgentDriveFileContentReader}, the reader of
+ * `readDocument`, under the call's rights (for a connected drive: the connection's reach and its FILES level, READ or
+ * higher), within `maxViewedImageSourceBytes`; its facts are measured from the bytes, the pixel cap is checked before
+ * the decode, the flow rule is asked with the target MODEL ({@see readDriveFilePictureContent()}). Such a picture is
+ * never kept in the tiers: a later model call shows it again only inside a tool call, read again through the store
+ * ({@see resolvePicture()}); otherwise it leaves the context and is looked at again with `viewImages`.
  */
 class AgentFilePicturesService extends Service
 {
@@ -57,11 +74,7 @@ class AgentFilePicturesService extends Service
         $fileFacts = $this->getFileSourcesService()->requireFileFacts($fileReference);
         $fileFlowDecision = $this->requireFlowToModel($fileFacts);
         if (!$fileFacts->isImage()) {
-            throw new BadRequestException(sprintf(
-                '%s is no picture (%s). Read a document with readDocument.',
-                $fileReference->toString(),
-                $fileFacts->contentType ?? strtolower($fileFacts->family)
-            ));
+            throw new BadRequestException(static::buildNoPictureText($fileReference->toString(), $fileFacts->contentType ?? strtolower($fileFacts->family), $fileFacts->name));
         }
         $settings = $this->getSettings();
         $this->requireSourcePixelsWithinCap($fileFacts, $settings);
@@ -106,7 +119,8 @@ class AgentFilePicturesService extends Service
         $maxEdgePixels = (int)$pictureIdMatches[2];
         $fingerprint = $pictureIdMatches[3] ?? null;
         if ($fileReference === null) {
-            return null;
+            // a file of a drive store that is no file source: read again through its store, only inside a tool call
+            return $this->resolveDriveFilePicture($pictureIdMatches[1], $maxEdgePixels, $fingerprint);
         }
         try {
             // rights and the flow rule first: the tiers are keyed by the bytes and know no caller
@@ -129,6 +143,144 @@ class AgentFilePicturesService extends Service
         } catch (NotFoundException|ForbiddenException|BadRequestException) {
             return null;
         }
+    }
+
+    /**
+     * The bytes and measured facts of a picture of a drive store that is no file source (a connected drive's
+     * `external/<id>`): a file whose store names another type than a picture is refused before a byte is read; the
+     * bytes come from the store's content reader (the one `readDocument` uses: rights, reach, level, scan) within
+     * `maxViewedImageSourceBytes`; type, size, sha256 and pixel size are measured from the bytes; a picture over
+     * `maxViewedImageSourcePixels` is refused before it is decoded; the flow rule decides with the target MODEL.
+     *
+     * @throws NotFoundException When the file is no file for the caller, or a folder
+     * @throws ForbiddenException When the store hands out no contents, the caller may not read it, or the flow rule keeps it from the model
+     * @throws BadRequestException When it is no raster picture, or over the limits
+     */
+    public function readDriveFilePictureContent(AgentToolCallProvenance $callProvenance, AgentDrivePath $agentDrivePath, AgentDriveFile $agentDriveFile): FileContent
+    {
+        $referenceText = $agentDriveFile->reference !== '' ? $agentDriveFile->reference : $agentDrivePath->getWorkspacePath();
+        if ($agentDriveFile->isFolder) {
+            throw new NotFoundException(sprintf('%s is a folder: list its pictures with listFiles.', $referenceText));
+        }
+        if ($agentDriveFile->contentType !== null && $agentDriveFile->contentType !== '' && !str_starts_with(strtolower($agentDriveFile->contentType), 'image/')) {
+            throw new BadRequestException(static::buildNoPictureText($referenceText, $agentDriveFile->contentType, $agentDriveFile->name));
+        }
+        $agentDriveStore = $this->getAgentDriveStoresService()->requireDriveStoreOfPath($agentDrivePath);
+        if (!$agentDriveStore instanceof AgentDriveFileContentReader) {
+            throw new ForbiddenException(sprintf('The drive of %s hands no file contents to the agent: its pictures cannot be looked at here.', $referenceText));
+        }
+        $settings = $this->getSettings();
+        $agentDriveFileContent = $agentDriveStore->readDriveFileContent($callProvenance, $agentDrivePath, $settings->maxViewedImageSourceBytes);
+        $bytes = $agentDriveFileContent->getBytes();
+        $fileFacts = $this->buildMeasuredFactsOfDriveFile($referenceText, $agentDrivePath, $agentDriveFile, $bytes);
+        if (!$fileFacts->isImage()) {
+            throw new BadRequestException(static::buildNoPictureText($referenceText, $fileFacts->contentType, $agentDriveFile->name));
+        }
+        $this->requireSourcePixelsWithinCap($fileFacts, $settings);
+        $this->requireFlowToModel($fileFacts);
+        return FileContent::fromFactsAndContent($fileFacts, $bytes);
+    }
+
+    /**
+     * The picture for the model of bytes {@see readDriveFilePictureContent()} read: rendered like every picture of the
+     * store (pinned decoder, first frame, upright, without metadata, a HEIC picture as JPEG), never kept in the tiers.
+     *
+     * @throws BadRequestException When the bytes are no raster picture the model can be shown
+     */
+    public function renderDriveFilePictureForModel(FileContent $fileContent, int $maxEdgePixels): ToolResultImage
+    {
+        $settings = $this->getSettings();
+        $fileImagePreview = $this->getFileSourcesService()->renderImagePreviewOfContent($fileContent, $maxEdgePixels, $settings->maxViewedImageSourcePixels);
+        $toolResultImage = ToolResultImage::fromMcpImageContentPart([
+            'type' => 'image',
+            'data' => base64_encode($fileImagePreview->getContent()),
+            'mimeType' => $fileImagePreview->contentType,
+            'sourceStore' => self::STORE_NAME,
+            'sourceImageId' => $this->buildPictureId($fileContent->fileFacts->fileReference, $maxEdgePixels, $this->buildFingerprint($fileContent)),
+        ]);
+        if ($toolResultImage === null) {
+            throw new BadRequestException(sprintf('%s could not be prepared as a picture for the model.', $fileContent->fileFacts->fileReference->toString()));
+        }
+        return $toolResultImage;
+    }
+
+    /**
+     * The picture of a drive-store file behind a persisted id, read again through its store with every check of the
+     * first read; only inside a tool call (its rights and reach come from the running call), null outside one, for a
+     * file that is gone, no longer readable or holds other bytes.
+     */
+    protected function resolveDriveFilePicture(string $referenceText, int $maxEdgePixels, ?string $fingerprint): ?ToolResultImage
+    {
+        /** @var AgentToolCallScopeService $agentToolCallScopeService */
+        $agentToolCallScopeService = DDDService::instance()->getService(AgentToolCallScopeService::class);
+        $callProvenance = $agentToolCallScopeService->findRunningToolCallProvenance();
+        if ($callProvenance === null) {
+            return null;
+        }
+        try {
+            $agentDriveStoresService = $this->getAgentDriveStoresService();
+            $agentDrivePath = $agentDriveStoresService->resolveDrivePath($agentDriveStoresService->findMountsOfCall($callProvenance), $referenceText, $callProvenance);
+            $agentDriveFile = $agentDriveStoresService->requireDriveStoreOfPath($agentDrivePath)->findDriveFiles($callProvenance, [$agentDrivePath])->first();
+            if (!$agentDriveFile instanceof AgentDriveFile || $agentDriveFile->reference !== $referenceText) {
+                return null;
+            }
+            $fileContent = $this->readDriveFilePictureContent($callProvenance, $agentDrivePath, $agentDriveFile);
+            if ($fingerprint !== null && $this->buildFingerprint($fileContent) !== $fingerprint) {
+                return null;
+            }
+            return $this->renderDriveFilePictureForModel($fileContent, $maxEdgePixels);
+        } catch (NotFoundException|ForbiddenException|BadRequestException) {
+            return null;
+        }
+    }
+
+    /**
+     * The facts of a drive-store file, measured from its bytes (type by magic bytes, size, sha256, pixel size of a
+     * picture); the name is the store's, the place the mount's title, the content untrusted.
+     */
+    protected function buildMeasuredFactsOfDriveFile(string $referenceText, AgentDrivePath $agentDrivePath, AgentDriveFile $agentDriveFile, string $bytes): FileFacts
+    {
+        $fileFacts = new FileFacts();
+        $fileFacts->fileReference = FileReference::tryFromString($referenceText) ?? new FileReference('drive-file', substr(hash('sha256', $referenceText), 0, 32));
+        $fileFacts->name = $agentDriveFile->name !== '' ? $agentDriveFile->name : basename($agentDrivePath->getWorkspacePath());
+        $measuredContentType = RasterImageDecoder::describeContentType($bytes);
+        $fileFacts->contentType = in_array($measuredContentType, ['unknown', 'empty'], true) ? 'application/octet-stream' : $measuredContentType;
+        $fileFacts->sizeBytes = strlen($bytes);
+        $fileFacts->sha256 = hash('sha256', $bytes);
+        if (RasterImageDecoder::isAllowed($bytes)) {
+            try {
+                $rasterImageInfo = RasterImageDecoder::probe($bytes);
+                $fileFacts->contentType = $rasterImageInfo->mimeType;
+                $fileFacts->width = $rasterImageInfo->width;
+                $fileFacts->height = $rasterImageInfo->height;
+            } catch (Throwable) {
+                // the decoder refuses it: no picture size; the render refuses it again
+            }
+        }
+        $fileFacts->family = FileFamily::fromContentType($fileFacts->contentType, $fileFacts->name);
+        $fileFacts->audience = $this->findAudienceOfDriveFile($agentDrivePath, $agentDriveFile);
+        $fileFacts->isContentUntrusted = true;
+        $fileFacts->containerLabel = $agentDrivePath->agentDriveMount?->title;
+        return $fileFacts;
+    }
+
+    /**
+     * Who sees a drive-store file where it lies, for the flow rule: PERSONAL by default (a connected drive is a
+     * person's own data unless the host knows better), so Core's rule lets it reach the model without a durable copy.
+     * A host with its own answer overrides this method at the same path.
+     */
+    protected function findAudienceOfDriveFile(AgentDrivePath $agentDrivePath, AgentDriveFile $agentDriveFile): string
+    {
+        return FileAudience::PERSONAL;
+    }
+
+    /** "is no picture": names the type, and says so plainly for an edit file of a photo app (`.xmp`, `.aae`) */
+    public static function buildNoPictureText(string $referenceText, ?string $contentType, string $fileName): string
+    {
+        if (AgentPictureFileKinds::isSidecarFileName($fileName)) {
+            return sprintf('%s is an edit file of a photo app (%s), no picture.', $referenceText, strtolower((string)pathinfo($fileName, PATHINFO_EXTENSION)));
+        }
+        return sprintf('%s is no picture (%s). Read a document with readDocument.', $referenceText, $contentType ?? 'unknown type');
     }
 
     /** The id of a file's picture in the store: `<source>/<id>:<edge>:<fingerprint of the source bytes>` */
@@ -196,6 +348,13 @@ class AgentFilePicturesService extends Service
         /** @var FileFlowPolicyService $fileFlowPolicyService */
         $fileFlowPolicyService = DDDService::instance()->getService(FileFlowPolicyService::class);
         return $fileFlowPolicyService;
+    }
+
+    protected function getAgentDriveStoresService(): AgentDriveStoresService
+    {
+        /** @var AgentDriveStoresService $agentDriveStoresService */
+        $agentDriveStoresService = DDDService::instance()->getService(AgentDriveStoresService::class);
+        return $agentDriveStoresService;
     }
 
     protected function getAgentToolCallImageStoreService(): AgentToolCallImageStoreService

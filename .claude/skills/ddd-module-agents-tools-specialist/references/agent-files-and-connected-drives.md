@@ -40,7 +40,31 @@ tools passes its skill check. One `AttachedFiles` block carries at most `AI.file
 files (default 12, capped at `AgentFileSourceSettings::MAX_ATTACHED_FILES_CEILING` = 50; 0.21.1): the start and message routes
 refuse a message with more (400, `AttachedFilesConversationWidget::requireAttachedFilesWithinLimit()`), and the
 composer takes no more (`attachedFilesMax` of the web environment, `getAttachedFilesMax()` of `@mgamadeus/ddd-agents/widgets`; set both to the same number). The base tools never read a connected drive's file
-with the sandbox: the sandbox does not reach a connected drive.
+with the sandbox: the sandbox does not reach a connected drive. Its pictures are looked at with `viewImages` (below),
+and a deck or a script gets them through `copyFiles` into the own drive: the hint of a list with pictures of a
+connected drive names both (`AgentFilesMCPPackage::buildConnectedPicturesHint()`, the copy call from
+`AgentFilesMCPPackage::buildCopyIntoOwnDriveExample()`), and the sandbox refuses an `external/<id>` path with the same
+route (ddd-agent-sandbox). An import on demand (the sandbox fetching the file itself) does not exist.
+
+**Pictures of a connected drive (0.30.0).** A file of a drive store that is no file source (a connected drive's
+`external/<id>`) has no `FileReference` the `files` picture store resolves. `viewImages` then reads it through the
+store's `AgentDriveFileContentReader`, the reader of `readDocument`, under the same checks (for ddd-clouddrive: the
+connection usable, the root released, FILES at READ or higher; the scan): `AgentFilePicturesService::readDriveFilePictureContent()`
+refuses a type that names no picture before a byte is read, reads within `maxViewedImageSourceBytes`, measures type,
+size, sha256 and pixel size from the bytes, refuses more than `maxViewedImageSourcePixels` before the decode and asks
+the flow rule with the target MODEL (audience PERSONAL by default: a protected hook `findAudienceOfDriveFile()`; Core's
+rule lets it through, not durable). `AgentFilePicturesService::renderDriveFilePictureForModel()` renders it like every
+picture of the store (pinned decoder, HEIC as JPEG, no metadata) and writes nothing to the tiers. Its picture id is
+`external/<id>:<edge>:<fp>` in the store `files`; a later model call shows it again only inside a tool call (read
+again through the store with every check), otherwise it leaves the context and is looked at again with `viewImages`.
+An edit file of a photo app is refused as such (`AgentFilePicturesService::buildNoPictureText()`).
+
+**Pictures and edit files (0.30.0).** `AgentPictureFileKinds` tells pictures from the edit (sidecar) files photo apps
+keep beside them (`AgentPictureFileKinds::SIDECAR_FILE_EXTENSIONS`: `.xmp`, `.aae`, …; `AgentPictureFileKinds::PICTURE_FILE_EXTENSIONS`
+counts a file without a type). A list that holds edit files gets a fact line in its note
+(`AgentPictureFileKinds::buildPictureCountLine()`: "Only 3 picture(s) here; 12 further file(s) .xmp are edit files of
+photo apps, not photos." or "No pictures here: …"): `listFiles` as its note, `findFiles` per expanded folder hit and
+for its file hits. Edit files get no batch-read hint, pictures of a connected drive the picture hint instead.
 
 ## The ports a store implements
 
@@ -186,6 +210,13 @@ references/agent-connections.md, "Outward steps"). The hint is shown for the con
 the same call on its own would write the button: not where it is already shown for this owner message, nor in a chat
 thread, a delegation child, on the phone line or in an evaluation harness call
 (`AgentConnectionOperationsService::wouldWriteWidgetOncePerOwnerMessage()`).
+
+An unrelated drive gets no button (0.30.0): when another connected drive is searchable in the same call (its FILES
+level here is not OFF), the request is served by that drive, so no skipped drive gets a button either
+(`AgentConnectionOperation::$withholdsOwnerButtons`, which `appendOwnerWidgetOnce()` honours). The drive is still
+named with its reason (`AgentDriveSkippedConnectionDrive::$isLeftOutBesideSearchedDrives`); the platform note says no
+button is shown and to bring the drive up only when the asked files lie there. Only when no connected drive can be
+searched is the refused one the drive the request needs, and its owner gets the button as above.
 
 Words and filters: `query` may be empty when `in` or a filter is given; kinds without words list every such file of the
 place (the finder of the ddd-clouddrive package sends the kinds to the service). `*.json` in the query is an extension

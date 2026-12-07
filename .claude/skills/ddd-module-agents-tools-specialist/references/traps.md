@@ -136,6 +136,11 @@ forgets, the loop keeps:
   folder is refused (fail closed). A guard of "the whole drive" that compares only aliases misses it.
 - Share checks live in `releaseToAgentSpace()`, never only in a route: the settings route, the release route and a
   share chosen at connect time all pass through it (`WHOLE_ACCOUNT` refused, `MY_DRIVE` asked through the hook).
+- A picture of a connected drive is no file source: `viewImages` reads it through the store's content reader and never
+  keeps it in the tiers. A sandbox or deck never reaches it; the route is `copyFiles` into the own drive, not a
+  reference passed to the shell.
+- A store that hands out a connected drive's files but no content reader (`AgentDriveFileContentReader`) shows no
+  picture of it: `viewImages` refuses with "hands no file contents".
 
 Details: [Agent.Files and connected drives](agent-files-and-connected-drives.md).
 

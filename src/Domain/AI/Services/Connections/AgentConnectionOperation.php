@@ -68,6 +68,12 @@ class AgentConnectionOperation
      *     harness, not yet shown for this owner message)
      */
     public bool $isOwnerButtonWithheldInParallelCall = false;
+    /**
+     * @var bool The gate writes no owner button for this operation (no settings button, no continue-in-personal-space
+     *     button) and only refuses: set by a drive search for a connection it leaves out while another connected drive
+     *     serves the same search ({@see AgentConnectionOperationsService::findSkippedConnectionDrivesOfCall()})
+     */
+    public bool $withholdsOwnerButtons = false;
 
     public static function create(AgentConnection $agentConnection, string $capability, string $operation, string $toolName, ?int $actingAccountId, ?AgentToolCallProvenance $callProvenance): static
     {

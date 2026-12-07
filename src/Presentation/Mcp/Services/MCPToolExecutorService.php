@@ -955,6 +955,14 @@ class MCPToolExecutorService extends Service
             // resolution included) releases only what THIS call bound
             $this->firstUseMandateBinding = null;
 
+            // THE ARGUMENT SHAPE, on the caller's own arguments (before the space fills its argument): a call that
+            // names none of the tool's arguments but others (`{"parameters": {"path": …}}`) would run with every
+            // argument empty — refused with the shape the tool expects, never run on its defaults
+            $unknownArgumentsRefusal = $this->refuseCallWithOnlyUnknownArguments($toolName, $method, $arguments);
+            if ($unknownArgumentsRefusal !== null) {
+                return $unknownArgumentsRefusal;
+            }
+
             // THE ARGUMENTS THE CONVERSATION'S SPACE FILLS — BEFORE the gates and the DTO hydration, so both see
             // the filled arguments.
             // a parameter the application hides by overlay is never taken from the caller: the space argument then
@@ -3094,6 +3102,83 @@ class MCPToolExecutorService extends Service
             unset($arguments[$argumentName]);
         }
         return $arguments;
+    }
+
+    /** @var string The prefix of argument names a client adds for itself (`_meta`, `_trace`): never refused */
+    public const string CLIENT_META_ARGUMENT_PREFIX = '_';
+
+    /**
+     * The refusal of a call whose top-level arguments name none of the tool's arguments but at least one other (a
+     * wrapped object such as `{"parameters": {…}}`, a misspelt name); null when the call names a known argument, names
+     * none at all, or the tool takes no arguments. The refusal names the unknown names and the arguments the tool takes.
+     * A call that names known arguments beside unknown ones runs as before (the unknown ones are ignored), so recorded
+     * calls with extra keys keep their outcome. Client meta names (`_…`) are never counted.
+     *
+     * @param array<array-key, mixed> $arguments the caller's arguments, before the conversation's space fills its own
+     */
+    protected function refuseCallWithOnlyUnknownArguments(string $toolName, ReflectionMethod $reflectionMethod, array $arguments): ?MCPToolResponse
+    {
+        if ($arguments === []) {
+            return null;
+        }
+        $knownArgumentNames = $this->findArgumentNamesOfToolMethod($reflectionMethod);
+        if ($knownArgumentNames === []) {
+            return null;
+        }
+        $unknownArgumentNames = [];
+        foreach (array_keys($arguments) as $argumentName) {
+            $argumentName = (string)$argumentName;
+            if (in_array($argumentName, $knownArgumentNames, true)) {
+                return null;
+            }
+            if (!str_starts_with($argumentName, static::CLIENT_META_ARGUMENT_PREFIX)) {
+                $unknownArgumentNames[] = '`' . $argumentName . '`';
+            }
+        }
+        if ($unknownArgumentNames === []) {
+            return null;
+        }
+        return MCPToolResponse::error(sprintf(
+            "Tool '%s' was NOT executed: it has no argument %s. Pass its arguments at the top level, not wrapped in another object: {\"%s\": …}. Its arguments: %s.",
+            $toolName,
+            implode(', ', $unknownArgumentNames),
+            $knownArgumentNames[0],
+            implode(', ', $knownArgumentNames)
+        ));
+    }
+
+    /**
+     * The argument names a tool method takes from the caller, in the order of its parameters: a builtin parameter by
+     * its name, a request DTO or a framework object by its public properties, the application's name of the space
+     * argument; server-provided inputs and services take none.
+     *
+     * @return string[]
+     */
+    public function findArgumentNamesOfToolMethod(ReflectionMethod $reflectionMethod): array
+    {
+        $argumentNames = [];
+        foreach ($reflectionMethod->getParameters() as $reflectionParameter) {
+            $parameterType = $reflectionParameter->getType();
+            if (!$parameterType instanceof ReflectionNamedType || $parameterType->isBuiltin()) {
+                $argumentNames[] = $reflectionParameter->getName();
+                continue;
+            }
+            $parameterClassName = $parameterType->getName();
+            if (is_a($parameterClassName, MCPServerProvidedInput::class, true)
+                || (!is_a($parameterClassName, RequestDto::class, true) && !is_a($parameterClassName, DefaultObject::class, true))
+            ) {
+                continue;
+            }
+            foreach ((new ReflectionClass($parameterClassName))->getProperties(\ReflectionProperty::IS_PUBLIC) as $reflectionProperty) {
+                if (!$reflectionProperty->isStatic()) {
+                    $argumentNames[] = $reflectionProperty->getName();
+                }
+            }
+        }
+        if (in_array(AgentSpaceToolArgument::DTO_PROPERTY_NAME, $argumentNames, true)) {
+            $argumentNames[] = AgentSpaceToolArgument::current()->name;
+        }
+        return array_values(array_unique($argumentNames));
     }
 
     /**

@@ -16,6 +16,7 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\ExtendConnectionPermissionConve
 use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedConnectionDrive;
 use DDD\Domain\AI\Entities\Drives\AgentDriveSkippedConnectionDrives;
 use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionsService;
+use DDD\Tests\Agents\Support\Connections\PerConnectionReleasesAgentConnectionsService;
 use DDD\Tests\Agents\Support\Connections\SkippedDrivesAgentConnectionOperationsService;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
@@ -23,7 +24,8 @@ use DDD\Tests\Agents\Support\UnitTestCase;
  * A drive search names every connected drive the gate refuses in its conversation, with the reason: the audience gate
  * (a connection "only for me" in a conversation others read: its owner gets the button to continue in the personal
  * space) or the level gate (FILES OFF in this space: its owner gets the button to the settings). Anyone else gets the
- * reason only; a drive the call may read is never named.
+ * reason only; a drive the call may read is never named. While another connected drive is searched in the same call, a
+ * restricted drive is still named but nobody gets a button for it.
  */
 class AgentConnectionSkippedDrivesTest extends UnitTestCase
 {
@@ -161,6 +163,35 @@ class AgentConnectionSkippedDrivesTest extends UnitTestCase
         self::assertTrue($expiredOperationsService->findSkippedConnectionDrivesOfCall($this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID))->isEmpty());
     }
 
+    public function testAnUnrelatedRestrictedDriveGetsNoButtonWhileAnotherConnectedDriveIsSearched(): void
+    {
+        $agentConnectionsService = new PerConnectionReleasesAgentConnectionsService();
+        $operationsService = $this->buildOperationsService(filesCeilingOfSpaceRelease: AgentConnectionPermission::LEVEL_READ, agentConnectionsService: $agentConnectionsService);
+        // the team drive is released to the space and searched; Anna's own drive is "only for me"
+        $agentConnectionsService->releasedConnectionIds = [78];
+        $teamConnection = AgentConnection::newInstance();
+        $teamConnection->id = 78;
+        $teamConnection->provider = 'GOOGLE';
+        $teamConnection->ownership = AgentConnection::OWNERSHIP_ACCOUNT_GRANTED;
+        $teamConnection->accountId = self::OWNER_ACCOUNT_ID;
+        $teamConnection->displayName = 'Team (Google)';
+        $teamConnection->status = AgentConnection::STATUS_CONNECTED;
+        $operationsService->candidateConnections->add($teamConnection);
+
+        $skippedConnectionDrives = $operationsService->findSkippedConnectionDrivesOfCall($this->buildCallProvenance(self::OWNER_ACCOUNT_ID, self::SHARED_CONVERSATION_ID));
+
+        self::assertCount(1, $skippedConnectionDrives->getElements(), 'the restricted drive is still named');
+        self::assertSame([], $operationsService->appendedWidgets, 'no ContinueInPersonalSpace button for a drive the search did not need');
+        $skippedConnectionDrive = $skippedConnectionDrives->first();
+        self::assertTrue($skippedConnectionDrive->isLeftOutBesideSearchedDrives);
+        self::assertSame('Not searched here: the connected drive "Anna (Google)" (its connection is "only for me" and others read this conversation).', $skippedConnectionDrive->buildResultLine());
+        self::assertSame(
+            'Connected drive "Anna (Google)" not searched (its connection is "only for me" and others read this conversation); other connected drives were searched, so no button is shown for it. Bring it up only when what the owner asked for lies in that drive.',
+            $skippedConnectionDrive->buildGuidanceLine()
+        );
+        self::assertStringNotContainsString('already shown below', $skippedConnectionDrive->refusalText);
+    }
+
     public function testTheSetBuildsOneResultAndOneGuidanceLinePerDrive(): void
     {
         $skippedConnectionDrives = new AgentDriveSkippedConnectionDrives();
@@ -176,9 +207,9 @@ class AgentConnectionSkippedDrivesTest extends UnitTestCase
         self::assertSame('Connected drive "Team (Microsoft)" not searched: This conversation is in a shared space.', $skippedConnectionDrives->buildGuidanceLines()[1]);
     }
 
-    protected function buildOperationsService(?string $filesCeilingOfSpaceRelease, string $filesLevel = AgentConnectionPermission::LEVEL_READ): SkippedDrivesAgentConnectionOperationsService
+    protected function buildOperationsService(?string $filesCeilingOfSpaceRelease, string $filesLevel = AgentConnectionPermission::LEVEL_READ, ?InMemoryAgentConnectionsService $agentConnectionsService = null): SkippedDrivesAgentConnectionOperationsService
     {
-        $agentConnectionsService = new InMemoryAgentConnectionsService();
+        $agentConnectionsService ??= new InMemoryAgentConnectionsService();
         $agentConnectionsService->memberAgentSpaceIdsByAccountId[self::OWNER_ACCOUNT_ID] = [self::AGENT_SPACE_ID];
         $agentConnectionsService->memberAgentSpaceIdsByAccountId[self::MEMBER_ACCOUNT_ID] = [self::AGENT_SPACE_ID];
         $agentConnectionsService->conversationIdsReadByOthers = [self::SHARED_CONVERSATION_ID];

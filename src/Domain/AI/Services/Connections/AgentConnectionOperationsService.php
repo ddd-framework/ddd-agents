@@ -529,6 +529,9 @@ class AgentConnectionOperationsService
      */
     protected function appendOwnerWidgetOnce(AgentConnectionOperation $agentConnectionOperation, ConversationWidget $conversationWidget, array $matchingFields = []): bool
     {
+        if ($agentConnectionOperation->withholdsOwnerButtons) {
+            return false;
+        }
         $callProvenance = $agentConnectionOperation->callProvenance;
         if ($callProvenance !== null && $callProvenance->isInParallelToolCallChild) {
             // the hint "ask again on its own" only where the same call on its own shows the button
@@ -846,7 +849,10 @@ class AgentConnectionOperationsService
      * connection without access here is refused by the audience gate (its owner sees `ContinueInPersonalSpace`, a
      * shared chat thread no button); otherwise the level gate refuses (its owner sees `ExtendConnectionPermission`).
      * Anyone but the connection's owner gets the reason only. A parallel call (a fork-join child) writes no button: the
-     * drive is named with the reason and "ask again on its own to get the button". Nothing of a drive is read. In an evaluation case's
+     * drive is named with the reason and "ask again on its own to get the button". When another connected drive is
+     * searchable in the same call, no skipped drive gets a button either ({@see AgentConnectionOperation::$withholdsOwnerButtons}):
+     * the request is served by that drive, and a button for an unrelated connection would only confuse the owner; the
+     * line names the drive and the note says to bring it up only when the asked files lie there. Nothing of a drive is read. In an evaluation case's
      * workspace only FAKE connections count (no other drive is mounted there).
      */
     public function findSkippedConnectionDrivesOfCall(AgentToolCallProvenance $callProvenance): AgentDriveSkippedConnectionDrives
@@ -858,13 +864,21 @@ class AgentConnectionOperationsService
         }
         $agentConnectionsService = $this->getAgentConnectionsService();
         $agentConnectionReach = AgentConnectionReach::ofCall($callProvenance);
+        $refusedDriveConnections = [];
+        $isAnotherDriveSearched = false;
         foreach ($this->findDriveConnectionCandidatesOfCall($actingAccountId, $agentConnectionReach)->getElements() as $agentConnection) {
             if ($agentConnection->status !== AgentConnection::STATUS_CONNECTED
                 || ($callProvenance->workspaceKey !== null && $agentConnection->provider !== AgentConnection::PROVIDER_FAKE)
-                || !$agentConnectionsService->offersCapability($agentConnection, AgentConnectionPermission::CAPABILITY_FILES)
-                || $agentConnectionsService->getEffectiveLevel($agentConnection, AgentConnectionPermission::CAPABILITY_FILES, $actingAccountId, $agentConnectionReach) !== AgentConnectionPermission::LEVEL_OFF) {
+                || !$agentConnectionsService->offersCapability($agentConnection, AgentConnectionPermission::CAPABILITY_FILES)) {
                 continue;
             }
+            if ($agentConnectionsService->getEffectiveLevel($agentConnection, AgentConnectionPermission::CAPABILITY_FILES, $actingAccountId, $agentConnectionReach) !== AgentConnectionPermission::LEVEL_OFF) {
+                $isAnotherDriveSearched = true;
+                continue;
+            }
+            $refusedDriveConnections[] = $agentConnection;
+        }
+        foreach ($refusedDriveConnections as $agentConnection) {
             $agentConnectionOperation = AgentConnectionOperation::create(
                 $agentConnection,
                 AgentConnectionPermission::CAPABILITY_FILES,
@@ -873,6 +887,9 @@ class AgentConnectionOperationsService
                 $actingAccountId,
                 $callProvenance
             );
+            // another connected drive serves this search: the request most likely needs that one, so the gate
+            // refuses this drive without a button for its owner
+            $agentConnectionOperation->withholdsOwnerButtons = $isAnotherDriveSearched;
             $isRefusedByAudience = $agentConnectionReach->aIConversationId !== null
                 && $agentConnectionsService->isConversationSharedWithOthers($agentConnectionReach->aIConversationId, $agentConnection)
                 && $agentConnectionsService->getAccessOfAccount($agentConnection, $actingAccountId, $agentConnectionReach) === null;
@@ -889,7 +906,8 @@ class AgentConnectionOperationsService
                             : 'its connection is not released to this conversation\'s space and others read this conversation')
                         : 'FILES is OFF for this connection here',
                     $refused->getMessage(),
-                    $agentConnectionOperation->isOwnerButtonWithheldInParallelCall
+                    $agentConnectionOperation->isOwnerButtonWithheldInParallelCall,
+                    $isAnotherDriveSearched
                 );
                 $skippedConnectionDrives->add($skippedConnectionDrive);
             }
