@@ -135,8 +135,8 @@ class AgentConnectionOwnerOrderTest extends TestCase
 
     public function testAddressesTheOwnerWroteAreCoveredByTheRuleAndOthersAreNot(): void
     {
-        $agentConnectionOperation = $this->buildSend(['marius@example.org'], self::BODY, 'Sende die Übersicht an Marius@Example.org.');
-        self::assertSame(['marius@example.org'], $this->getOperationsService()->findAddressesNamedByOwner($agentConnectionOperation));
+        $agentConnectionOperation = $this->buildSend(['anna@example.org'], self::BODY, 'Sende die Übersicht an Anna@Example.org.');
+        self::assertSame(['anna@example.org'], $this->getOperationsService()->findAddressesNamedByOwner($agentConnectionOperation));
 
         $agentConnectionOperation = $this->buildSend(['anna@example.org'], self::BODY, 'senden');
         self::assertSame([], $this->getOperationsService()->findAddressesNamedByOwner($agentConnectionOperation), 'an address only the agent wrote is not the owner\'s');

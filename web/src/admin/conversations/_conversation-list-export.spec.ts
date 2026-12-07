@@ -16,7 +16,7 @@ import {
 } from "./conversation-list-export";
 
 const WORDS: AgentConversationExportWords = {
-  accountLabelById: new Map([[1, { id: 1, label: "Marius" }]]),
+  accountLabelById: new Map([[1, { id: 1, label: "Anna" }]]),
   agentSpaceLabelById: new Map([[13, { id: 13, label: "Admin team space" }]]),
   describeOrigin: (conversation) => (conversation.isSubAgentConversation ? "Sub-agent" : "Chat"),
   describeRunState: (runState) => runState.toLowerCase(),
@@ -102,7 +102,7 @@ describe("the text of the export", () => {
       firstOwnerText: "How many campaigns run? Answer in one sentence.",
       lastAnswerText: "=SUM(A1:A9) is what a sheet would run",
       space: "Admin team space",
-      account: "Marius",
+      account: "Anna",
       purpose: "Support.Ticket",
       origin: "Chat",
       runState: "idle",
@@ -120,7 +120,7 @@ describe("the text of the export", () => {
     const lines = buildAgentConversationExportCsv(HEADER, [row]).slice(CSV_BYTE_ORDER_MARK.length).split("\r\n");
     expect(lines[0]).toBe(AGENT_CONVERSATION_EXPORT_COLUMNS.join(","));
     expect(lines[1]).toBe(
-      '31064,"Cycle paths, ""Saxony"" and Thuringia",How many campaigns run? Answer in one sentence.,\'=SUM(A1:A9) is what a sheet would run,Admin team space,Marius,Support.Ticket,Chat,idle,5,696501,5289,391787,0,0.158891,"OPENAI.GPT6_LUNA, OPENAI.GPT6_SOL",2,2026-11-28T21:07:49Z,2026-11-28T21:18:08Z',
+      '31064,"Cycle paths, ""Saxony"" and Thuringia",How many campaigns run? Answer in one sentence.,\'=SUM(A1:A9) is what a sheet would run,Admin team space,Anna,Support.Ticket,Chat,idle,5,696501,5289,391787,0,0.158891,"OPENAI.GPT6_LUNA, OPENAI.GPT6_SOL",2,2026-11-28T21:07:49Z,2026-11-28T21:18:08Z',
     );
     expect(lines[2]).toBe("");
   });
