@@ -95,7 +95,9 @@ class SlackAgentConnectionAdapterTest extends UnitTestCase
     {
         $token = str_repeat('cd', 16);
         $inbounds = SlackAgentConnectionAdapter::parsePayload(['type' => 'block_actions', 'user' => ['id' => 'U1'], 'actions' => [['value' => "approval:$token:APPROVE"]]]);
-        self::assertCount(0, $inbounds);
+        self::assertCount(1, $inbounds);
+        self::assertSame(AgentConnectionInbound::KIND_IGNORED, $inbounds[0]->kind);
+        self::assertSame(AgentConnectionInbound::IGNORED_PAYLOAD_TYPE_NOT_HANDLED, $inbounds[0]->ignoredReason);
     }
 
     public function testAnApprovalButtonCarriesTokenAndOption(): void

@@ -57,6 +57,13 @@
   ("Inbound: the transport and its worker") name the transport `agent_connections_inbound`, its routing and a consumer;
   the messenger template and `examples/workers.yaml` carry them as a commented block.
 
+- **Added (connections): dropped inbound events are logged.** Every event no worker gets (IGNORED by the adapter with
+  its reason, `AgentConnectionInbound::$ignoredReason`; no system connection for its workspace, a foreign team) is one
+  debug line of the application logger, and printed by `app:agent:connections:slack-socket-mode -v`: reason, event type
+  (`AgentConnectionInbound::$providerEventType`), workspace id; never message text or user content
+  (`AgentConnectionDroppedInbound`). A Slack payload of a type the adapter does not handle, or a button that is no
+  approval, is now parsed as one IGNORED event instead of none.
+
 ## 0.31.2
 
 - **Changed (Composer):** requires `mgamadeus/ddd` `^3.63.0` (for `UnsafeNameCharacters`).

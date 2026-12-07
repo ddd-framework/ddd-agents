@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections;
 
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDroppedInbound;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDroppedInbounds;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionInbound;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionInbounds;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
@@ -14,14 +16,22 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Services\Connections\Adapters\Slack\SlackAgentConnectionAdapter;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\DDDService;
+use Throwable;
 
 /**
  * The fast part of inbound: verify a delivery with the provider's adapter, answer a handshake, and hand every event
  * to a worker ({@see AgentConnectionInboundMessage}). Used by the Events API route and by the Socket Mode loop, so
  * both ways behave the same. Nothing here calls a model or waits for one.
+ *
+ * An event no worker gets (IGNORED by the adapter, no system connection for its workspace) is logged as one line at
+ * debug level ({@see logDroppedInbound()}: reason, event type, workspace id; never text or user content) and kept for
+ * the caller of the last dispatch ({@see getDroppedInboundsOfLastDispatch()}; the Socket Mode command prints them with
+ * `-v`).
  */
 class AgentConnectionInboundDispatchService
 {
+    protected ?AgentConnectionDroppedInbounds $droppedInboundsOfLastDispatch = null;
+
     /**
      * @param array<string, string> $headers lower-case header names
      * @return string|null the handshake challenge to echo, else null
@@ -61,20 +71,45 @@ class AgentConnectionInboundDispatchService
 
     public function dispatchInbounds(string $provider, AgentConnectionInbounds $inbounds): ?string
     {
+        $this->droppedInboundsOfLastDispatch = new AgentConnectionDroppedInbounds();
         foreach ($inbounds as $inbound) {
             if ($inbound->kind === AgentConnectionInbound::KIND_HANDSHAKE) {
                 return $inbound->handshakeChallenge;
             }
             if ($inbound->kind === AgentConnectionInbound::KIND_IGNORED) {
+                $this->recordDroppedInbound(AgentConnectionDroppedInbound::ofInbound($provider, AgentConnectionDroppedInbound::REASON_IGNORED, $inbound));
                 continue;
             }
             $agentConnection = $this->findSystemConnectionOfInbound($provider, $inbound);
             if (!$agentConnection instanceof AgentConnection) {
+                $this->recordDroppedInbound(AgentConnectionDroppedInbound::ofInbound($provider, AgentConnectionDroppedInbound::REASON_NO_SYSTEM_CONNECTION, $inbound));
                 continue;
             }
             (new AgentConnectionInboundMessage((int)$agentConnection->id, (string)json_encode($inbound->toObject(false))))->dispatch();
         }
         return null;
+    }
+
+    /** The events of the last {@see dispatchInbounds()} that no worker got; empty before the first */
+    public function getDroppedInboundsOfLastDispatch(): AgentConnectionDroppedInbounds
+    {
+        return $this->droppedInboundsOfLastDispatch ?? new AgentConnectionDroppedInbounds();
+    }
+
+    protected function recordDroppedInbound(AgentConnectionDroppedInbound $agentConnectionDroppedInbound): void
+    {
+        $this->droppedInboundsOfLastDispatch?->add($agentConnectionDroppedInbound);
+        $this->logDroppedInbound($agentConnectionDroppedInbound);
+    }
+
+    /** One debug line per dropped event: reason, event type, workspace id; never text or user content */
+    protected function logDroppedInbound(AgentConnectionDroppedInbound $agentConnectionDroppedInbound): void
+    {
+        try {
+            DDDService::instance()->getLogger()->debug($agentConnectionDroppedInbound->describe());
+        } catch (Throwable) {
+            // a log that cannot be written never stops the dispatch
+        }
     }
 
     /** The system connection of the provider whose external account (the Slack team) the event belongs to */

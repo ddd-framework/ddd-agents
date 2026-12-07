@@ -37,7 +37,27 @@ class AgentConnectionInbound extends ValueObject
     /** @var string `channel_unarchive`, `group_unarchive` */
     public const string WORKSPACE_CHANGE_CHANNEL_UNARCHIVED = 'CHANNEL_UNARCHIVED';
 
+    /** @var string IGNORED: a bot's message (the agent's own among them) */
+    public const string IGNORED_BOT_MESSAGE = 'BOT_MESSAGE';
+    /** @var string IGNORED: a message of a subtype (an edit, a join note, a deletion); `providerEventType` names it */
+    public const string IGNORED_SUBTYPE = 'SUBTYPE';
+    /** @var string IGNORED: an event without a user id */
+    public const string IGNORED_NO_USER = 'NO_USER';
+    /** @var string IGNORED: a workspace change without a channel id */
+    public const string IGNORED_NO_CHANNEL = 'NO_CHANNEL';
+    /** @var string IGNORED: an event type the core does not handle (a message outside a thread, not to the bot) */
+    public const string IGNORED_EVENT_TYPE_NOT_HANDLED = 'EVENT_TYPE_NOT_HANDLED';
+    /** @var string IGNORED: a payload type the adapter does not handle, or a button that is no approval */
+    public const string IGNORED_PAYLOAD_TYPE_NOT_HANDLED = 'PAYLOAD_TYPE_NOT_HANDLED';
+
     public string $kind = self::KIND_IGNORED;
+    /**
+     * @var string The provider's name of the event (`app_mention`, `message`, `message:message_changed`,
+     * `block_actions`): for the log of dropped events, never content
+     */
+    public string $providerEventType = '';
+    /** @var string|null KIND_IGNORED: why (IGNORED_*); null for an event the core handles */
+    public ?string $ignoredReason = null;
     /** @var string The provider's id of the delivery, for the dedup */
     public string $providerEventId = '';
     /** @var string|null The provider's id of the account the event belongs to (Slack team id, the mailbox) */

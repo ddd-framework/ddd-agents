@@ -755,6 +755,22 @@ mention, direct message and approval button is lost without an error: the event 
 but no worker ever handles it. `app:agent:check-installation` reports each missing piece as an ERROR (check
 `connectionsInbound`, `AgentConnectionsInboundInstallationCheckService`) while an adapter with inbound is enabled.
 
+**Dropped events are logged.** An event no worker gets is one line, never message text or user content:
+`AgentConnectionDroppedInbound::describe()` gives "Dropped SLACK event message:message_changed: IGNORED (SUBTYPE),
+workspace T123" (event type and workspace id kept to safe characters, cut at
+`AgentConnectionDroppedInbound::MAXIMUM_NAME_LENGTH`). The reasons: `AgentConnectionDroppedInbound::REASON_IGNORED`
+with the adapter's reason (`AgentConnectionInbound::$ignoredReason`: `AgentConnectionInbound::IGNORED_BOT_MESSAGE`,
+`AgentConnectionInbound::IGNORED_SUBTYPE`, `AgentConnectionInbound::IGNORED_NO_USER`,
+`AgentConnectionInbound::IGNORED_NO_CHANNEL`, `AgentConnectionInbound::IGNORED_EVENT_TYPE_NOT_HANDLED`,
+`AgentConnectionInbound::IGNORED_PAYLOAD_TYPE_NOT_HANDLED`), `AgentConnectionDroppedInbound::REASON_NO_SYSTEM_CONNECTION`
+(no system connection of the provider for the event's workspace: none connected, or a foreign team) and, in Socket
+Mode, `AgentConnectionDroppedInbound::REASON_ENVELOPE_TYPE_NOT_HANDLED` (the socket's own envelopes,
+`SlackSocketModeRunner::QUIET_ENVELOPE_TYPES`, are never logged). The event type is
+`AgentConnectionInbound::$providerEventType` (`message:<subtype>` for a subtype). The Events API path writes the line at
+debug level to the application logger (`AgentConnectionInboundDispatchService::logDroppedInbound()`, protected); the
+Socket Mode command prints it with `-v` (`AgentConnectionInboundDispatchService::getDroppedInboundsOfLastDispatch()`,
+`AgentConnectionDroppedInbounds`).
+
 ## Firewall
 
 The OAuth callback `GET …/oauth/{provider}/callback` and the Slack events route are public in the application's

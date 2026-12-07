@@ -368,6 +368,7 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             return $inbounds;
         }
         if ($payloadType === 'block_actions') {
+            $approvalActionCount = 0;
             foreach ($payload['actions'] ?? [] as $action) {
                 $actionValue = (string)($action['value'] ?? '');
                 if (!preg_match('/^approval:([0-9a-f]{32}):([A-Z_]{1,20})$/', $actionValue, $matches)) {
@@ -388,23 +389,33 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
                 $inbound->externalUserId = $payload['user']['id'] ?? null;
                 $inbound->approvalToken = $matches[1];
                 $inbound->optionKey = $matches[2];
+                $inbound->providerEventType = $payloadType;
                 $inbounds->add($inbound);
+                $approvalActionCount++;
+            }
+            if ($approvalActionCount === 0) {
+                $ignoredInbound = static::buildIgnoredInbound($payloadType, AgentConnectionInbound::IGNORED_PAYLOAD_TYPE_NOT_HANDLED, is_string($payload['team']['id'] ?? null) ? $payload['team']['id'] : null);
+                $inbounds->add($ignoredInbound);
             }
             return $inbounds;
         }
         if ($payloadType !== 'event_callback') {
+            $ignoredInbound = static::buildIgnoredInbound($payloadType !== '' ? $payloadType : 'unknown', AgentConnectionInbound::IGNORED_PAYLOAD_TYPE_NOT_HANDLED, is_string($payload['team_id'] ?? null) ? $payload['team_id'] : null);
+            $inbounds->add($ignoredInbound);
             return $inbounds;
         }
         $event = $payload['event'] ?? [];
         $eventType = (string)($event['type'] ?? '');
         $inbound = new AgentConnectionInbound();
         $inbound->providerEventId = (string)($payload['event_id'] ?? '');
+        $inbound->providerEventType = $eventType;
         $inbound->externalAccountId = $payload['team_id'] ?? null;
         // `channel` is an id, or an object with the id for channel_created, channel_rename and group_rename
         $inbound->channelId = static::readChannelIdOfEvent($event);
         $workspaceChange = static::WORKSPACE_CHANGE_EVENTS[$eventType] ?? null;
         if ($workspaceChange !== null) {
             $inbound->kind = $inbound->channelId !== null ? AgentConnectionInbound::KIND_WORKSPACE_CHANGE : AgentConnectionInbound::KIND_IGNORED;
+            $inbound->ignoredReason = $inbound->channelId !== null ? null : AgentConnectionInbound::IGNORED_NO_CHANNEL;
             $inbound->workspaceChange = $workspaceChange;
             $inbound->externalUserId = is_string($event['user'] ?? null) ? $event['user'] : null;
             $inbound->occurredAt = is_numeric($payload['event_time'] ?? null) ? (int)$payload['event_time'] : null;
@@ -418,6 +429,14 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
         $inbound->text = is_string($event['text'] ?? null) ? $event['text'] : '';
         if (isset($event['bot_id']) || (isset($event['subtype']) && $event['subtype'] !== 'thread_broadcast') || $inbound->externalUserId === null) {
             $inbound->kind = AgentConnectionInbound::KIND_IGNORED;
+            if (isset($event['bot_id'])) {
+                $inbound->ignoredReason = AgentConnectionInbound::IGNORED_BOT_MESSAGE;
+            } elseif (isset($event['subtype']) && $event['subtype'] !== 'thread_broadcast') {
+                $inbound->ignoredReason = AgentConnectionInbound::IGNORED_SUBTYPE;
+                $inbound->providerEventType = $eventType . ':' . (is_string($event['subtype']) ? $event['subtype'] : 'unknown');
+            } else {
+                $inbound->ignoredReason = AgentConnectionInbound::IGNORED_NO_USER;
+            }
             $inbounds->add($inbound);
             return $inbounds;
         }
@@ -430,11 +449,23 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             $inbound->kind = AgentConnectionInbound::KIND_MESSAGE;
         } else {
             $inbound->kind = AgentConnectionInbound::KIND_IGNORED;
+            $inbound->ignoredReason = AgentConnectionInbound::IGNORED_EVENT_TYPE_NOT_HANDLED;
         }
         // the mention of the bot itself is no content
         $inbound->text = trim((string)preg_replace('/<@[A-Z0-9]+>/', '', $inbound->text));
         $inbounds->add($inbound);
         return $inbounds;
+    }
+
+    /** An IGNORED event that carries only its type, its reason and the workspace: what the log of dropped events shows */
+    protected static function buildIgnoredInbound(string $providerEventType, string $ignoredReason, ?string $externalAccountId): AgentConnectionInbound
+    {
+        $inbound = new AgentConnectionInbound();
+        $inbound->kind = AgentConnectionInbound::KIND_IGNORED;
+        $inbound->providerEventType = $providerEventType;
+        $inbound->ignoredReason = $ignoredReason;
+        $inbound->externalAccountId = $externalAccountId;
+        return $inbound;
     }
 
     /** @return array<int, array<string, mixed>> Block Kit: the text and one actions block with the buttons */

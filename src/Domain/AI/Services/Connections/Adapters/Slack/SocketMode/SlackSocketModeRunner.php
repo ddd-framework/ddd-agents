@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections\Adapters\Slack\SocketMode;
 
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDroppedInbound;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Services\Connections\Adapters\Slack\SlackAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionInboundDispatchService;
@@ -29,6 +30,9 @@ class SlackSocketModeRunner
     public const int RECONNECT_AFTER_FAILURE_SECONDS = 30;
 
     public const int RECONNECT_AFTER_CLOSE_SECONDS = 2;
+
+    /** @var string[] Envelope types of the socket itself (no event): never logged as dropped */
+    public const array QUIET_ENVELOPE_TYPES = ['hello', 'disconnect'];
 
     protected LoopInterface $loop;
 
@@ -114,15 +118,33 @@ class SlackSocketModeRunner
             return;
         }
         if (!in_array($envelope['type'] ?? '', ['events_api', 'interactive'], true) || !is_array($envelope['payload'] ?? null)) {
+            if (!in_array($envelope['type'] ?? '', static::QUIET_ENVELOPE_TYPES, true)) {
+                $droppedInbound = new AgentConnectionDroppedInbound();
+                $droppedInbound->provider = AgentConnection::PROVIDER_SLACK;
+                $droppedInbound->reason = AgentConnectionDroppedInbound::REASON_ENVELOPE_TYPE_NOT_HANDLED;
+                $droppedInbound->eventType = is_string($envelope['type'] ?? null) ? $envelope['type'] : '';
+                $this->writeDroppedInbound($droppedInbound);
+            }
             return;
         }
         try {
             /** @var AgentConnectionInboundDispatchService $agentConnectionInboundDispatchService */
             $agentConnectionInboundDispatchService = DDDService::instance()->getService(AgentConnectionInboundDispatchService::class);
             $agentConnectionInboundDispatchService->acceptSocketModePayload(AgentConnection::PROVIDER_SLACK, $envelope['payload']);
+            foreach ($agentConnectionInboundDispatchService->getDroppedInboundsOfLastDispatch()->getElements() as $droppedInbound) {
+                $this->writeDroppedInbound($droppedInbound);
+            }
         } catch (Throwable $dispatchFailure) {
             // one envelope never stops the loop; the failure is shown and the next envelope is handled
             $this->output->writeln('<error>Dispatch failed: ' . $dispatchFailure->getMessage() . '</error>');
+        }
+    }
+
+    /** With `-v`: one line per event no worker gets (reason, event type, workspace; never text or user content) */
+    protected function writeDroppedInbound(AgentConnectionDroppedInbound $agentConnectionDroppedInbound): void
+    {
+        if ($this->output->isVerbose()) {
+            $this->output->writeln($agentConnectionDroppedInbound->describe());
         }
     }
 }
