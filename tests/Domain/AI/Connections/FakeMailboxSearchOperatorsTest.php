@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Tests\Agents\Domain\AI\Connections;
+
+use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\Google\GoogleAgentConnectionAdapter;
+use DDD\Tests\Agents\Support\UnitTestCase;
+
+/**
+ * The fake mailbox reads the Gmail operators the Mail skill teaches (`from:`, `to:`, `subject:`, `is:unread`,
+ * `has:attachment`, `newer_than:` …) like a real mailbox; an unknown operator is dropped and never empties the result.
+ */
+class FakeMailboxSearchOperatorsTest extends UnitTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $now = time();
+        FakeAgentConnectionAdapter::seed(['mails' => [
+            ['messageId' => 'm1', 'from' => 'Lena Berg <lena@example.org>', 'to' => ['anna@example.org'], 'subject' => 'Offer for the wedding cake',
+                'bodyText' => 'Here is the offer for the wedding cake.', 'labels' => ['INBOX', 'UNREAD'], 'sentAt' => date(DATE_ATOM, $now - 86400),
+                'attachments' => [['fileName' => 'offer.pdf']]],
+            ['messageId' => 'm2', 'from' => 'ben@example.com', 'to' => ['anna@example.org'], 'cc' => ['lena@example.org'], 'subject' => 'Delivery on Friday',
+                'bodyText' => 'The delivery comes on Friday.', 'labels' => ['INBOX'], 'sentAt' => date(DATE_ATOM, $now - 20 * 86400)],
+            ['messageId' => 'm3', 'from' => 'anna@example.org', 'to' => ['ben@example.com'], 'subject' => 'Re: Delivery on Friday',
+                'bodyText' => 'Thank you.', 'labels' => ['SENT'], 'sentAt' => '2026-11-02T10:00:00+01:00'],
+            ['messageId' => 'm4', 'from' => 'Newsletter <news@example.net>', 'subject' => 'Weekly digest', 'bodyText' => 'News of the week.',
+                'isUnread' => true, 'sentAt' => date(DATE_ATOM, $now - 3600)],
+        ]]);
+    }
+
+    protected function tearDown(): void
+    {
+        FakeAgentConnectionAdapter::reset();
+        parent::tearDown();
+    }
+
+    /** @return string[] the ids the search finds, newest first in fixture order */
+    protected function searchMessageIds(string $query): array
+    {
+        $messageIds = [];
+        foreach ((new FakeAgentConnectionAdapter())->searchMail($query, 50)->getElements() as $mailMessage) {
+            $messageIds[] = $mailMessage->messageId;
+        }
+        return $messageIds;
+    }
+
+    public function testTheHeaderOperatorsMatchTheirHeaderOnly(): void
+    {
+        self::assertSame(['m1'], $this->searchMessageIds('from:lena@example.org'));
+        self::assertSame(['m1'], $this->searchMessageIds('from:"Lena Berg"'), 'the display name counts');
+        self::assertSame(['m2', 'm1'], $this->searchMessageIds('to:anna@example.org'));
+        self::assertSame(['m2'], $this->searchMessageIds('cc:lena'));
+        self::assertSame(['m3', 'm2'], $this->searchMessageIds('subject:delivery'));
+        self::assertSame(['m1'], $this->searchMessageIds('subject:(wedding cake)'));
+        self::assertSame(['m1'], $this->searchMessageIds('filename:pdf'));
+    }
+
+    public function testTheStateFolderAndAttachmentOperators(): void
+    {
+        self::assertSame(['m4', 'm1'], $this->searchMessageIds('is:unread'));
+        self::assertSame(['m3', 'm2'], $this->searchMessageIds('is:read'));
+        self::assertSame(['m1'], $this->searchMessageIds('has:attachment'));
+        self::assertSame(['m4', 'm2', 'm1'], $this->searchMessageIds('in:inbox'), 'a mail without labels counts as in the inbox, a sent one does not');
+        self::assertSame(['m3'], $this->searchMessageIds('in:sent'));
+        self::assertSame(['m4', 'm3', 'm2', 'm1'], $this->searchMessageIds('in:anywhere'));
+    }
+
+    public function testTheDateOperators(): void
+    {
+        self::assertSame(['m4', 'm1'], $this->searchMessageIds('newer_than:7d'));
+        self::assertSame(['m4'], $this->searchMessageIds('newer_than:2h'));
+        self::assertSame(['m3', 'm2'], $this->searchMessageIds('older_than:7d'));
+        self::assertSame(['m3'], $this->searchMessageIds('after:2026/11/01 before:2026/11/03'));
+        self::assertSame([], $this->searchMessageIds('after:2026-11-01 before:2026-11-02'), 'before: excludes its own day');
+    }
+
+    public function testWordsPhrasesNegationAndOr(): void
+    {
+        self::assertSame(['m1'], $this->searchMessageIds('wedding cake'), 'every word must occur');
+        self::assertSame(['m1'], $this->searchMessageIds('"wedding cake"'));
+        self::assertSame([], $this->searchMessageIds('"cake wedding"'), 'a phrase keeps its order');
+        self::assertSame(['m2'], $this->searchMessageIds('delivery -from:anna'));
+        self::assertSame(['m2', 'm1'], $this->searchMessageIds('from:lena OR from:ben is:read OR has:attachment'));
+        self::assertSame(['m2', 'm1'], $this->searchMessageIds('{from:lena from:ben}'));
+        self::assertSame(['m4', 'm3'], $this->searchMessageIds('-{from:lena from:ben}'), 'none of them');
+        self::assertSame(['m4', 'm1'], $this->searchMessageIds('is:unread newer_than:7d'), 'the combination the tool\'s example uses');
+    }
+
+    public function testAnUnknownOperatorOrAnUnreadableValueNeverEmptiesTheResult(): void
+    {
+        self::assertSame(['m4', 'm1'], $this->searchMessageIds('category:primary is:unread'));
+        self::assertSame(['m4', 'm1'], $this->searchMessageIds('is:unread after:yesterday size:1M AND'));
+        self::assertSame(['m4', 'm3', 'm2', 'm1'], $this->searchMessageIds(''));
+    }
+
+    public function testAThreadReadCutsEachBodyToTheRealAdaptersLimit(): void
+    {
+        FakeAgentConnectionAdapter::seed(['mails' => [
+            ['messageId' => 'long', 'subject' => 'Long', 'bodyText' => str_repeat('a', GoogleAgentConnectionAdapter::MAXIMUM_BODY_CHARACTERS + 10)],
+        ]]);
+        $bodyText = (string)(new FakeAgentConnectionAdapter())->readMailThread('long')->first()?->bodyText;
+        self::assertStringEndsWith(' […]', $bodyText);
+        self::assertSame(GoogleAgentConnectionAdapter::MAXIMUM_BODY_CHARACTERS + 4, mb_strlen($bodyText));
+    }
+}

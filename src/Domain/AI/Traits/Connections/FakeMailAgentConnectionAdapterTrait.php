@@ -10,6 +10,9 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessage;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Libs\RecordedRuns\RecordedRunClockAndIdSources;
+use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeMailSearchQuery;
+use DDD\Domain\AI\Services\Connections\Adapters\Google\GoogleAgentConnectionAdapter;
 
 /**
  * The mail side of the fake adapter: reads the fixture's mails, records drafts and sends. The using class provides
@@ -18,17 +21,23 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
  * Fixture keys of a mail: the properties of {@see AgentConnectionMailMessage} (`messageId`, `threadId`, `from`,
  * `fromName`, `to`, `cc`, `subject`, `snippet`, `bodyText`, `sentAt`, `labels`, `isUnread`, `webLink`,
  * `senderAuthenticated` …) and `attachments`: a list of `{attachmentId?, fileName, mimeType?, sizeBytes?}`. Without
- * `fromName` the display name comes from `from`; without `isUnread` the label UNREAD decides.
+ * `fromName` the display name comes from `from`; without `isUnread` the label UNREAD decides. A search reads the Gmail
+ * operators of the Mail skill ({@see FakeMailSearchQuery}); a thread read hands each body cut to the real adapters'
+ * limit ({@see GoogleAgentConnectionAdapter::MAXIMUM_BODY_CHARACTERS}).
  */
 trait FakeMailAgentConnectionAdapterTrait
 {
+    /**
+     * The fixture's mails that match the Gmail query, newest first in fixture order: the operators the Mail skill
+     * teaches are evaluated ({@see FakeMailSearchQuery}), an unknown operator is dropped.
+     */
     public function searchMail(string $query, int $maximumResults): AgentConnectionMailMessages
     {
         $mailMessages = new AgentConnectionMailMessages();
+        $mailSearchQuery = new FakeMailSearchQuery($query, RecordedRunClockAndIdSources::readNow());
         foreach (array_reverse(static::world()['mails'] ?? []) as $mail) {
-            $haystack = mb_strtolower(implode(' ', [$mail['from'] ?? '', $mail['subject'] ?? '', $mail['bodyText'] ?? '']));
-            if ($query === '' || str_contains($haystack, mb_strtolower($query))) {
-                $mailMessage = $this->toMailMessage($mail);
+            $mailMessage = $this->toMailMessage($mail);
+            if ($mailSearchQuery->matches($mailMessage)) {
                 $mailMessage->bodyText = null;
                 $mailMessages->add($mailMessage);
             }
@@ -92,6 +101,9 @@ trait FakeMailAgentConnectionAdapterTrait
                 isset($listedAttachment['mimeType']) ? (string)$listedAttachment['mimeType'] : null,
                 isset($listedAttachment['sizeBytes']) ? (int)$listedAttachment['sizeBytes'] : null
             ));
+        }
+        if ($mailMessage->bodyText !== null) {
+            $mailMessage->bodyText = static::shorten($mailMessage->bodyText, GoogleAgentConnectionAdapter::MAXIMUM_BODY_CHARACTERS);
         }
         $mailMessage->threadId ??= $mailMessage->messageId;
         $mailMessage->snippet = $mailMessage->snippet !== '' ? $mailMessage->snippet : static::shorten((string)($mail['bodyText'] ?? ''), 140);
