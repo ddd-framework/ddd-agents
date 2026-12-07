@@ -59,8 +59,12 @@ The route: `AgentConversationModelChangeTrait` brings `AgentSelectableModelsTrai
 `throwForbiddenUnlessConversationModelChangeAllowed()` refuses by default (403); the host overrides it for the accounts
 that may pick. Then 404 for a conversation the caller does not see (`findVisibleToCustomer()`), 400 for a model off the
 picker list, and the pick is stored in `aiModelNameOverride` (`AIConversationsService::persistAiModelNameOverride()`;
-the same name writes nothing). A host with a route of its own at the same path keeps its controller method, which
-wins over the trait's.
+the same name writes nothing). The list is the controller's `findSelectableAgentModels()`, so a host that narrows it
+narrows the change too. A model call already running finishes on its model; the next turn, and a run that resumes
+after a park, read the stored pick. A host with a route of its own at the same path keeps its controller method, which
+wins over the trait's: a method of the same name declared in the controller replaces the trait's, one of another name
+is registered first. A same-named method inherited from a parent controller does not win: the trait's replaces it
+(PHP), so declare it in the controller itself.
 
 ## Context fill — `useLatestContextFill`, `AgentContextFillRing`, `AgentContextDialog`
 
