@@ -17,6 +17,7 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\MailDraftPreviewConversationWid
 use DDD\Domain\AI\Entities\Conversations\Widgets\MailMessagesConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\MailThreadConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlocks;
+use DDD\Domain\AI\Entities\MCPPackages\ToolResultUntrustedSegments;
 use DDD\Domain\AI\Exceptions\Conversations\OwnerConsentMissingException;
 use DDD\Domain\AI\Services\Connections\Adapters\Google\GoogleAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperation;
@@ -31,6 +32,7 @@ use DDD\Tests\Agents\Support\Connections\MailWidgetsTestOperationsService;
 use DDD\Tests\Agents\Support\Connections\MailWidgetTestMessages;
 use DDD\Tests\Agents\Support\Connections\ScriptedMailAgentConnectionAdapter;
 use DDD\Tests\Agents\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetTestRows;
+use DDD\Tests\Agents\Presentation\Services\Probes\ResultRenderingToolExecutor;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -130,6 +132,29 @@ class AgentConnectionMailWidgetsTest extends UnitTestCase
         self::assertSame('Wedding cake on 14 June', $mailThreadWidget->subject);
         self::assertSame(['m1', 'm2'], array_column($mailThreadWidget->messages, 'messageId'));
         self::assertSame(AgentConnectionsMailMCPPackage::MAIL_THREAD_SHOWN, $responseDto->note);
+    }
+
+    public function testTheModelReadsTheThreadsTextBesideTheWidgetUnderTheUntrustedReadingRule(): void
+    {
+        $mailPackage = $this->buildPackage();
+        $threadRequestDto = new AgentConnectionMailThreadRequestDto();
+        $threadRequestDto->threadId = 'thread-1';
+        $responseDto = $mailPackage->readMailThread($threadRequestDto, $this->buildCallProvenance('readMailThread'));
+        self::assertCount(1, $mailPackage->testOperationsService->writtenWidgets, 'the owner sees the thread');
+
+        $resultRenderingToolExecutor = new ResultRenderingToolExecutor();
+        $toolResult = $resultRenderingToolExecutor->callBuildToolResultOfResponse(
+            'readMailThread',
+            $resultRenderingToolExecutor->callRenderToolResultForModel($responseDto, 'readMailThread', false),
+            [AgentConnectionsMailMCPPackage::class]
+        );
+
+        self::assertFalse($toolResult->isError);
+        self::assertStringContainsString('thank you for the offer.', $toolResult->content, 'the body text reaches the model, not only the widget');
+        self::assertTrue($toolResult->returnedUntrustedContent, 'a mail is third-party content');
+        self::assertStringContainsString(ToolResultUntrustedSegments::UNMARKED_READING_RULE, (string)$toolResult->platformNoteForModel);
+        self::assertStringContainsString('read it out', $toolResult->content, 'the result\'s note allows quoting on request');
+        self::assertStringNotContainsString('Do not paste the mails:', $toolResult->content);
     }
 
     public function testASendHandsItsMailAsTheStepsProposal(): void

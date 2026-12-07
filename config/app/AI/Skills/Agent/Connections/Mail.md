@@ -25,7 +25,9 @@ whenToolsNotOffered:
   `has:attachment`; IMAP: plain words). It returns headers and snippets; `readMailThread` returns the bodies.
 - **What the owner sees:** `searchMail` shows the owner the mails it found as a list and `readMailThread` the thread
   with its texts and attachments; the result says so. Then answer in a few lines what matters: never list the mails
-  again and never paste a body. The owner may pick a mail of the list (`User picked the mail thread <threadId> on the
+  again and never paste a body unasked. The result of `readMailThread` holds each mail's text (`bodyText`): when the
+  owner asks what a mail says, to read it out (also on a call) or to quote it, quote or summarise that text as the
+  sender's words. The owner may pick a mail of the list (`User picked the mail thread <threadId> on the
   MailMessages widget.`): call `readMailThread` with that thread through the same mailbox.
 - **Unknown recipient or address:** this skill has no contact lookup. When the owner names a person without an
   address ("write to Anna", "what is Anna's address"), load the skill Agent.Connections.Contacts and find the person
