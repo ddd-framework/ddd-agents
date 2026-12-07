@@ -36,6 +36,12 @@ class AgentConnectionSummaryDto extends ValueObject
     /** @var string|null why a level is lower here than in the connection settings and what helps (e.g. a connection only for its owner in a conversation others read); null = every level as set */
     public ?string $lowerLevelNote = null;
     /**
+     * @var string|null who a send through THIS connection may reach here (mail, invitations, shares, messages, posts):
+     *     "any address", or "only a@example.com, b@example.com" with a clause per channel that has its own rule
+     *     ("posts: only C123"); the same check the send runs. Filled by `listConnections`; null on the screens
+     */
+    public ?string $recipients = null;
+    /**
      * @var AgentConnectionCapabilityLevels|null the same levels as data, per capability `{capability, level, ceiling}`:
      * the level usable here and its effective cap (the application's capability ceilings and the ceiling of the share
      * that reaches the account). Since 0.25.0

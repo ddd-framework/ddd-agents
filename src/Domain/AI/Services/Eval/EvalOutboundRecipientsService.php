@@ -328,6 +328,35 @@ class EvalOutboundRecipientsService extends Service
         return array_values(array_filter($listedEmailAddresses, static fn (string $listedEmailAddress): bool => $listedEmailAddress !== ''));
     }
 
+    /**
+     * The test inboxes in the form the model reads them (`listConnections` › `recipients`): every allow-listed address
+     * and `any address at <domain>` per test domain — the same lists {@see isAllowListedTestEmailAddress()} checks.
+     *
+     * @return string[]
+     */
+    public function findAllowedTestEmailTargets(): array
+    {
+        $allowedTestEmailTargets = [];
+        foreach ($this->findAllowedEmailAddresses() as $allowedEmailAddress) {
+            $allowedTestEmailTargets[] = mb_strtolower(trim($allowedEmailAddress));
+        }
+        foreach ($this->findAllowedEmailDomains() as $allowedEmailDomain) {
+            $allowedTestEmailTargets[] = 'any address at ' . mb_strtolower(trim($allowedEmailDomain));
+        }
+        return array_values(array_unique($allowedTestEmailTargets));
+    }
+
+    /**
+     * The test numbers {@see isAllowListedTestPhoneNumber()} accepts: the configured ones and the application's
+     * additional ones.
+     *
+     * @return string[]
+     */
+    public function findAllowedTestPhoneNumbers(): array
+    {
+        return $this->findAllowedPhoneNumbers();
+    }
+
     /** Whether the number is a test number: the shared test line or an allow-listed one (compared normalized). */
     public function isAllowListedTestPhoneNumber(string $phoneNumber): bool
     {

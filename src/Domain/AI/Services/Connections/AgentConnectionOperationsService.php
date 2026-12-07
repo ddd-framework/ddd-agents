@@ -110,6 +110,21 @@ class AgentConnectionOperationsService
      */
     public const string EVAL_CHECK_CONVERSATION_UNREADABLE = 'Tool \'%1$s\': NOT DONE — nothing was sent or changed. The conversation #%2$d this step belongs to cannot be read, so it cannot be checked whether the step belongs to a test run.';
 
+    /** @var string The `recipients` line of a connection that reaches any address here ({@see describeRecipientsOfConnection()}) */
+    public const string RECIPIENTS_ANY_ADDRESS = 'any address';
+
+    /** @var string The `recipients` line of a real connection in an evaluation harness call */
+    public const string RECIPIENTS_NONE_IN_EVAL_HARNESS = 'none (an evaluation run never sends through a real connection)';
+
+    /**
+     * @var string The stage guard's refusal (`%1$s` the connection, `%2$s` its allowed recipients, `%3$s` the refused
+     *      one): it names the connection, so it never reads as a rule of every connection
+     */
+    public const string STAGE_RECIPIENT_REFUSED = 'Outside production "%1$s" reaches %2$s; %3$s is not one of them. Nothing was sent. This rule is the connection\'s own (its `recipients` in listConnections); a FAKE connection takes any address.';
+
+    /** @var string The eval outbound guard's refusal of a real connection (`%1$s` the connection, `%2$s` the guard's notice) */
+    public const string EVAL_RECIPIENT_REFUSED = '"%1$s" is a real connection: %2$s. A FAKE connection takes any address.';
+
     public const string MAIL_PREVIEW_NOT_AGREED = 'NOT DONE — nothing was sent. The owner already saw this exact mail as a preview, and their last message was not read as an order to send it. Do NOT ask again, do NOT show the mail again and do NOT call askOwner: answer what the owner wrote. Call this tool again with the SAME arguments only when the owner says to send it.';
 
     /**
@@ -1018,16 +1033,119 @@ class AgentConnectionOperationsService
         return $adapter instanceof DriveAgentConnectionAdapter ? $adapter : null;
     }
 
+    /**
+     * Who a send through `$agentConnection` may reach in this call, as the `recipients` line of `listConnections`
+     * (one per connection): {@see RECIPIENTS_ANY_ADDRESS}, or `only …` / `none …` with a clause per channel that has its
+     * own rule (`posts: …` for chat, `text messages: …` for messaging, `shares: …` in an eval run). Built from the same
+     * checks as the send path ({@see requireStageGuard()}, {@see requireEvalOutboundGuard()}): the FAKE provider and
+     * production outside eval context reach any address; outside production a real connection reaches only the stage's
+     * allow-list (`nonProductionAllowedRecipientsEnvironmentVariable`) and its internal chat channels; in eval context
+     * only the test inboxes and test numbers of `AI.evalOutboundRecipients` (both lists apply together); an evaluation
+     * harness call reaches nobody through a real connection.
+     *
+     * @param string[] $capabilities the capabilities of the connection (`AgentConnectionPermission::CAPABILITY_*`)
+     */
+    public function describeRecipientsOfConnection(AgentConnection $agentConnection, array $capabilities, ?AgentToolCallProvenance $callProvenance, ?int $actingAccountId): string
+    {
+        if ($agentConnection->provider === AgentConnection::PROVIDER_FAKE) {
+            return static::RECIPIENTS_ANY_ADDRESS;
+        }
+        if ($callProvenance?->isEvalHarnessCall) {
+            return static::RECIPIENTS_NONE_IN_EVAL_HARNESS;
+        }
+        $isStageGuarded = $this->isStageRecipientGuardApplied($agentConnection);
+        $evalOutboundRecipientsService = $this->getEvalOutboundRecipientsService();
+        $isEvalGuarded = $evalOutboundRecipientsService->isEvalContext($actingAccountId, null, $this->isEvalRunConversationOfCall($callProvenance));
+        if (!$isStageGuarded && !$isEvalGuarded) {
+            return static::RECIPIENTS_ANY_ADDRESS;
+        }
+        // the stage list holds addresses and numbers alike; a mail never matches a number and a message never an address
+        $stageAllowedRecipients = $isStageGuarded ? $this->getAgentConnectionsConfiguration()->getNonProductionAllowedRecipients() : null;
+        $stageAllowedAddresses = $stageAllowedRecipients === null ? null : array_values(array_filter($stageAllowedRecipients, [static::class, 'isEmailAddressTarget']));
+        $stageAllowedPhoneNumbers = $stageAllowedRecipients === null ? null : array_values(array_diff($stageAllowedRecipients, $stageAllowedAddresses));
+        $ruleParts = [];
+        $addressCapabilities = [AgentConnectionPermission::CAPABILITY_MAIL, AgentConnectionPermission::CAPABILITY_CALENDAR, AgentConnectionPermission::CAPABILITY_FILES, AgentConnectionPermission::CAPABILITY_CONTACTS];
+        if ($capabilities === [] || array_intersect($capabilities, $addressCapabilities) !== []) {
+            if (!$isEvalGuarded) {
+                $allowedAddresses = $stageAllowedAddresses ?? [];
+            } elseif ($stageAllowedAddresses === null) {
+                $allowedAddresses = $evalOutboundRecipientsService->findAllowedTestEmailTargets();
+            } else {
+                $allowedAddresses = [];
+                foreach ($stageAllowedAddresses as $stageAllowedAddress) {
+                    if ($evalOutboundRecipientsService->isAllowListedTestEmailAddress($stageAllowedAddress)) {
+                        $allowedAddresses[] = $stageAllowedAddress;
+                    }
+                }
+            }
+            $ruleParts[] = static::describeAllowedTargets($allowedAddresses);
+            if ($isEvalGuarded && in_array(AgentConnectionPermission::CAPABILITY_FILES, $capabilities, true)) {
+                $ruleParts[] = 'shares: none';
+            }
+        }
+        if (in_array(AgentConnectionPermission::CAPABILITY_MESSAGING, $capabilities, true)) {
+            if (!$isEvalGuarded) {
+                $allowedPhoneNumbers = $stageAllowedPhoneNumbers ?? [];
+            } else {
+                $allowedPhoneNumbers = [];
+                foreach ($stageAllowedPhoneNumbers ?? $evalOutboundRecipientsService->findAllowedTestPhoneNumbers() as $candidatePhoneNumber) {
+                    if ($evalOutboundRecipientsService->isAllowListedTestPhoneNumber($candidatePhoneNumber)) {
+                        $allowedPhoneNumbers[] = $candidatePhoneNumber;
+                    }
+                }
+            }
+            $ruleParts[] = 'text messages: ' . static::describeAllowedTargets($allowedPhoneNumbers);
+        }
+        if (in_array(AgentConnectionPermission::CAPABILITY_CHAT, $capabilities, true)) {
+            $ruleParts[] = 'posts: ' . static::describeAllowedTargets($isEvalGuarded ? [] : $this->findInternalChannelIds($agentConnection));
+        }
+        return implode('; ', $ruleParts);
+    }
+
+    /**
+     * `only a, b` or `none` — the targets of one rule of {@see describeRecipientsOfConnection()}
+     *
+     * @param string[] $allowedTargets
+     */
+    protected static function describeAllowedTargets(array $allowedTargets): string
+    {
+        return $allowedTargets === [] ? 'none' : 'only ' . implode(', ', array_values(array_unique($allowedTargets)));
+    }
+
+    /** Whether an allow-list entry is a mail address (else a number or a handle) */
+    protected static function isEmailAddressTarget(string $allowedRecipient): bool
+    {
+        return str_contains($allowedRecipient, '@');
+    }
+
+    /** Whether the stage allow-list applies to a send through the connection: outside production, never to the FAKE provider */
+    protected function isStageRecipientGuardApplied(AgentConnection $agentConnection): bool
+    {
+        return $agentConnection->provider !== AgentConnection::PROVIDER_FAKE && !$this->getAgentConnectionsConfiguration()->isProductionStage();
+    }
+
+    /** Whether the call belongs to a conversation of an eval run tree (the eval outbound guard's own question) */
+    protected function isEvalRunConversationOfCall(?AgentToolCallProvenance $callProvenance): bool
+    {
+        $conversation = $callProvenance?->conversation;
+        return $conversation !== null && $this->getEvalOutboundRecipientsService()->isConversationOfAnEvalRunTree($conversation);
+    }
+
+    /** The configuration of the connections — the override point of the tests */
+    protected function getAgentConnectionsConfiguration(): AgentConnectionsConfiguration
+    {
+        return AgentConnectionsConfiguration::current();
+    }
+
     /** Outside production an outward step reaches only allow-listed recipients; fails closed. Eval runs send only through FAKE. */
     protected function requireStageGuard(AgentConnectionOperation $agentConnectionOperation): void
     {
         $agentConnection = $agentConnectionOperation->agentConnection;
         if ($agentConnectionOperation->callProvenance?->isEvalHarnessCall && $agentConnection->provider !== AgentConnection::PROVIDER_FAKE) {
-            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, 'Evaluation runs never send through a real connection.');
+            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, 'Evaluation runs never send through a real connection; "' . $agentConnection->getLabel() . '" is one. A FAKE connection takes any address. Nothing was sent.');
         }
         $this->requireEvalOutboundGuard($agentConnectionOperation);
-        $agentConnectionsConfiguration = AgentConnectionsConfiguration::current();
-        if ($agentConnectionsConfiguration->isProductionStage() || $agentConnection->provider === AgentConnection::PROVIDER_FAKE) {
+        if (!$this->isStageRecipientGuardApplied($agentConnection)) {
             return;
         }
         if ($agentConnectionOperation->capability === AgentConnectionPermission::CAPABILITY_FILES || $agentConnectionOperation->capability === AgentConnectionPermission::CAPABILITY_CONTACTS) {
@@ -1040,18 +1158,18 @@ class AgentConnectionOperationsService
             // outside production a post reaches only channels configured on the connection as internal
             foreach ($agentConnectionOperation->recipients as $channelId) {
                 if (!in_array($channelId, $this->findInternalChannelIds($agentConnection), true)) {
-                    $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, "Outside production a post reaches only the connection's internal channels; $channelId is not one. Nothing was posted.");
+                    $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, "Outside production a post through \"{$agentConnection->getLabel()}\" reaches only its internal channels; $channelId is not one. Nothing was posted.");
                 }
             }
             return;
         }
-        $allowedRecipients = $agentConnectionsConfiguration->getNonProductionAllowedRecipients();
+        $allowedRecipients = $this->getAgentConnectionsConfiguration()->getNonProductionAllowedRecipients();
         foreach ($agentConnectionOperation->recipients as $recipient) {
             if (!in_array(mb_strtolower($recipient), $allowedRecipients, true)) {
                 $this->refuse(
                     $agentConnectionOperation,
                     AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD,
-                    'Outside production this step may reach only the test addresses of the allow-list; ' . static::describeTarget($recipient) . ' is not on it. Nothing was sent.'
+                    sprintf(static::STAGE_RECIPIENT_REFUSED, $agentConnection->getLabel(), static::describeAllowedTargets($allowedRecipients), static::describeTarget($recipient))
                 );
             }
         }
@@ -1220,8 +1338,7 @@ class AgentConnectionOperationsService
             return;
         }
         $evalOutboundRecipientsService = $this->getEvalOutboundRecipientsService();
-        $conversation = $agentConnectionOperation->callProvenance?->conversation;
-        $isEvalRunConversation = $conversation !== null && $evalOutboundRecipientsService->isConversationOfAnEvalRunTree($conversation);
+        $isEvalRunConversation = $this->isEvalRunConversationOfCall($agentConnectionOperation->callProvenance);
         $actingAccountId = $agentConnectionOperation->actingAccountId;
         $evalOutboundRecipientChecks = [];
         $capability = $agentConnectionOperation->capability;
@@ -1242,7 +1359,8 @@ class AgentConnectionOperationsService
         }
         foreach ($evalOutboundRecipientChecks as $evalOutboundRecipientCheck) {
             if ($evalOutboundRecipientCheck->isBlocked()) {
-                $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $evalOutboundRecipientCheck->buildBlockedNotice());
+                // named per connection: the guard holds for this real connection, a FAKE one takes any address
+                $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, sprintf(static::EVAL_RECIPIENT_REFUSED, $agentConnectionOperation->agentConnection->getLabel(), $evalOutboundRecipientCheck->buildBlockedNotice()));
             }
         }
     }

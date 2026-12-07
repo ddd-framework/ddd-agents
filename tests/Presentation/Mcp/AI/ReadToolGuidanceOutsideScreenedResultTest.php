@@ -57,8 +57,8 @@ class ReadToolGuidanceOutsideScreenedResultTest extends UnitTestCase
         $responseDto = new AgentConnectionsListMcpResponseDto();
         $summaryDto = new AgentConnectionSummaryDto();
         $summaryDto->lowerLevelNote = 'FILES is WRITE in the connection settings but READ here: this application allows FILES at most READ; no setting of the connection raises it.';
+        $summaryDto->recipients = 'only a@example.invalid';
         $responseDto->connections[] = $summaryDto;
-        $responseDto->stageRecipientNote = 'Stage dev: only a@example.invalid receive what is sent. Drafts are never limited.';
 
         self::assertSame(
             AgentConnectionsListMcpResponseDto::LOWER_LEVEL_NOTE_GUIDANCE_LINE . "\n" . AgentConnectionsListMcpResponseDto::STAGE_RECIPIENTS_GUIDANCE_LINE,

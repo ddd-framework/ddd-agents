@@ -141,7 +141,9 @@ below; without the hooks every account is a real recipient and every such send i
 **The package's own send points** go through the guard as well. Every stage of an AgentConnections step on a real
 provider (`AgentConnectionOperationsService::requireEvalOutboundGuard()`): mail and calendar invitations reach only
 allow-listed test inboxes, messages only allow-listed test numbers, every other target (a chat post) is refused; the
-step is audited as refused by the guard and nothing is sent. In eval context an agent's thread reply into a real chat
+step is audited as refused by the guard and nothing is sent. The refusal names the connection
+(`AgentConnectionOperationsService::EVAL_RECIPIENT_REFUSED`: "<name> is a real connection: …"), and `listConnections`
+shows the same rule per connection (`recipients`), so the model never reads it as a rule of a FAKE connection. In eval context an agent's thread reply into a real chat
 (`AgentConnectionThreadRepliesService`) and the post of an approval request into a chat channel
 (`AgentConnectionApprovalRequestsService`) are skipped (the request stays in the admin list). The FAKE provider reaches
 nobody and is never asked. Outside eval context nothing changes.

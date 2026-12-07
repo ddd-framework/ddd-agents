@@ -54,7 +54,19 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   The note states facts only ("What helps: …"): `listConnections` is an untrusted read and its whole result is
   screened, so "tell the owner exactly this" sits in the platform note
   (`AgentConnectionsListMcpResponseDto::LOWER_LEVEL_NOTE_GUIDANCE_LINE`, beside `STAGE_RECIPIENTS_GUIDANCE_LINE` for
-  drafts to refused recipients outside production).
+  drafts to refused recipients when a connection's `recipients` is not "any address").
+- **Whom a send reaches, per connection** (`listConnections`): `AgentConnectionSummaryDto::$recipients`, built by
+  `AgentConnectionOperationsService::describeRecipientsOfConnection()` from the send path's own checks
+  (`requireStageGuard()`, `requireEvalOutboundGuard()`, `EvalOutboundRecipientsService::findAllowedTestEmailTargets()`
+  and `EvalOutboundRecipientsService::findAllowedTestPhoneNumbers()`):
+  `AgentConnectionOperationsService::RECIPIENTS_ANY_ADDRESS` ("any address") for a FAKE connection and for
+  production outside eval context; outside production a real connection "only" the stage allow-list (addresses; numbers
+  under `text messages: …`) and `posts: only <internal channels>`; in eval context only the test inboxes ("any address
+  at <domain>" per test domain) and test numbers, `shares: none`, `posts: none` (both lists together: what both let
+  through); `AgentConnectionOperationsService::RECIPIENTS_NONE_IN_EVAL_HARNESS` for a harness call through a real
+  connection. Null on the admin screens. The refusals name the connection
+  (`AgentConnectionOperationsService::STAGE_RECIPIENT_REFUSED`, `EVAL_RECIPIENT_REFUSED`, the harness and chat
+  refusals), so neither the list nor a refusal reads as a rule of every connection.
 - **Levels** (one ordered enum): OFF, READ, DRAFT, WRITE_WITH_APPROVAL, DELETE_WITH_APPROVAL, SEND_WITH_APPROVAL,
   SEND_BY_RULE; `AgentConnectionPermission::levelNeededFor()` maps an operation. A rule never covers a removal
   (`REMOVING_OPERATIONS`: a delete, and a merge, which deletes its donor).

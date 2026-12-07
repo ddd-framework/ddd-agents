@@ -33,8 +33,9 @@ description: >-
   button; say so in one short line and wait: once reconnected the owner's click says so and you repeat the step.
 - **Offer only what the level allows.** Never offer a choice (send, invite, post, change) the connection's level does
   not allow. Say up front that the step needs more rights and call it anyway: the refusal does nothing and says why
-  (only the connection's owner also gets a button). Outside production `listConnections` names the only recipients that receive
-  anything (`stageRecipientNote`); say so before offering to send to anyone else.
+  (only the connection's owner also gets a button). `listConnections` names per connection whom a send through it
+  reaches here (`recipients`): "any address", or "only …" — that line holds for that connection alone. Before offering
+  to send through a connection to someone its line leaves out, say so.
 - **OFF here:** a capability `listConnections` shows at OFF in this conversation (often with a `lowerLevelNote`) is
   no reason to skip the owner's request: call the tool of the step anyway (`searchMail` for a mail question): it
   reads nothing and says why. Say in one line why it is off here (the `lowerLevelNote`, in the owner's words). Point

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
-use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
@@ -39,7 +38,8 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
      * Every connection usable in this conversation: its name (use it as `connection` in the other tools), provider,
      * external identity, mode (the account's own or a system connection of the agent), visibility, status and per
      * capability the level (OFF, READ, DRAFT, WRITE_WITH_APPROVAL, DELETE_WITH_APPROVAL, SEND_WITH_APPROVAL, SEND_BY_RULE) usable HERE;
-     * `lowerLevelNote` says why a level is lower here than the connection allows and what helps. Ask this first when the owner names a mailbox,
+     * `lowerLevelNote` says why a level is lower here than the connection allows and what helps; `recipients` says whom
+     * a send through that connection may reach here ("any address", or "only …"). Ask this first when the owner names a mailbox,
      * calendar or drive, or when a tool says several connections exist. Connecting is done by a person in the
      * connection settings, never by a tool.
      *
@@ -52,18 +52,19 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
     public function listConnections(AgentConnectionsListRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionsListMcpResponseDto
     {
         $agentConnectionsService = $this->getAgentConnectionsService();
+        $agentConnectionOperationsService = $this->getOperationsService();
         $accountId = $this->findActingAccountId($callProvenance);
         $responseDto = new AgentConnectionsListMcpResponseDto();
         foreach ($this->findUsableConnections($callProvenance)->getElements() as $agentConnection) {
             // the levels as data are for screens: the model reads the text `levels`
-            $responseDto->connections[] = static::summarize($agentConnection, $agentConnectionsService, $accountId, AgentConnectionReach::ofCall($callProvenance), false);
-        }
-        $agentConnectionsConfiguration = AgentConnectionsConfiguration::current();
-        if (!$agentConnectionsConfiguration->isProductionStage()) {
-            $allowedRecipients = $agentConnectionsConfiguration->getNonProductionAllowedRecipients();
-            $responseDto->stageRecipientNote = 'Stage ' . $agentConnectionsConfiguration->getCurrentStage() . ': only '
-                . ($allowedRecipients === [] ? 'nobody' : implode(', ', $allowedRecipients))
-                . ' receive what is sent through a real connection; any other recipient is refused there even with the level. A FAKE connection (provider FAKE) takes any address. Drafts are never limited.';
+            $summaryDto = static::summarize($agentConnection, $agentConnectionsService, $accountId, AgentConnectionReach::ofCall($callProvenance), false);
+            // per connection, from the send path's own checks: a FAKE connection and a real one never share one line
+            $capabilities = [];
+            foreach ($agentConnectionsService->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+                $capabilities[] = (string)$agentConnectionPermission->capability;
+            }
+            $summaryDto->recipients = $agentConnectionOperationsService->describeRecipientsOfConnection($agentConnection, $capabilities, $callProvenance, $accountId);
+            $responseDto->connections[] = $summaryDto;
         }
         return $responseDto;
     }
