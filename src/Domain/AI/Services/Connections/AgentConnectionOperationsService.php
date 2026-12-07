@@ -29,6 +29,7 @@ use DDD\Infrastructure\Libs\Config;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddress;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddresses;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionProviderCall;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionContact;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
@@ -102,6 +103,12 @@ class AgentConnectionOperationsService
      *      (`%1$s` the tool, `%2$s` the connection); the model goes on as with any eval tool block
      */
     public const string EVAL_EXTERNAL_WRITE_REFUSED = 'Tool \'%1$s\': NOT DONE — nothing was sent or changed. "%2$s" is a real connected account, and this test run does not allow writes to it (allowExternalWrites); ' . RunSettings::EVAL_TOOL_REFUSAL_SENTENCE . '.';
+
+    /**
+     * @var string The refusal of a step whose conversation (`%2$d`) the eval check cannot read: whether it belongs to an
+     *      eval run is unknown, so nothing is written (`%1$s` the tool)
+     */
+    public const string EVAL_CHECK_CONVERSATION_UNREADABLE = 'Tool \'%1$s\': NOT DONE — nothing was sent or changed. The conversation #%2$d this step belongs to cannot be read, so it cannot be checked whether the step belongs to a test run.';
 
     public const string MAIL_PREVIEW_NOT_AGREED = 'NOT DONE — nothing was sent. The owner already saw this exact mail as a preview, and their last message was not read as an order to send it. Do NOT ask again, do NOT show the mail again and do NOT call askOwner: answer what the owner wrote. Call this tool again with the SAME arguments only when the owner says to send it.';
 
@@ -219,6 +226,10 @@ class AgentConnectionOperationsService
      */
     protected function openApprovalRequestAndWait(AgentConnectionOperation $agentConnectionOperation, string $target): never
     {
+        // an eval run never leaves a request behind for a write its case does not allow: refused before any row is
+        // stored (a transient run's request would name no conversation, and a later approval would find no eval run)
+        $this->requireEvalExternalWriteAllowed($agentConnectionOperation);
+        $this->markStepArgumentsWithEvalRun($agentConnectionOperation);
         $agentConnectionApprovalRequest = $this->getApprovalRequestsService()->openRequest($agentConnectionOperation);
         $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_AWAITING_APPROVAL, $target, null, (int)$agentConnectionApprovalRequest->id);
         $this->showProposalAwaitingApproval($agentConnectionOperation, (int)$agentConnectionApprovalRequest->id);
@@ -353,8 +364,9 @@ class AgentConnectionOperationsService
      */
     public function executeStep(AgentConnectionOperation $agentConnectionOperation): AgentConnectionSendResult
     {
-        // the eval block sits at the outward call: every path (owner's yes, a rule, an approved request, a stored step) ends here
-        $this->requireEvalExternalWriteAllowed($agentConnectionOperation);
+        // the eval block sits at the outward call: every path (owner's yes, a rule, an approved request, a stored step) ends
+        // here; executeStep() runs inside callProvider(), which audits the refusal once
+        $this->throwUnlessEvalExternalWriteAllowed($agentConnectionOperation);
         // drive and native-document writes (stepKind) run in their own service: roots, revision lock, range compare
         if (AgentConnectionDriveStepsService::isDriveStep($agentConnectionOperation)) {
             return $this->getDriveStepsService()->executeStep($agentConnectionOperation);
@@ -1047,31 +1059,69 @@ class AgentConnectionOperationsService
 
     /**
      * The eval block of a write to a real account, at the outward call ({@see executeStep()}, a draft in
-     * {@see runRead()}): in an eval run a step through a real provider is refused — audited as refused by the guard,
-     * the adapter never called — unless the case names its tool in `allowExternalWrites`
-     * ({@see RunSettings::allowsEvalExternalWriteOfTool()} of the run's root). Everything before it runs as in any run:
-     * the step is shown, stored and confirmed, a rule covers it, a person approves it. A FAKE connection
-     * ({@see isFakeConnection()}) is never refused here. Outside an eval run nothing changes.
+     * {@see runRead()}) and before an approval request is opened ({@see openApprovalRequestAndWait()}): in an eval run
+     * a step through a real provider is refused — audited once as refused by the guard, the adapter never called, no
+     * request stored — unless the case names its tool in `allowExternalWrites`
+     * ({@see RunSettings::allowsEvalExternalWriteOfTool()} of the run's root). Everything else runs as in any run: the
+     * step is shown, stored and confirmed, a rule covers it. A FAKE connection ({@see isFakeConnection()}) is never
+     * refused here. Outside an eval run nothing changes, except that a step naming a conversation that cannot be read
+     * is refused ({@see findEvalRunSettingsOfOperation()}).
      *
      * @throws AgentConnectionRefusedException
      */
     public function requireEvalExternalWriteAllowed(AgentConnectionOperation $agentConnectionOperation): void
     {
+        try {
+            $this->throwUnlessEvalExternalWriteAllowed($agentConnectionOperation);
+        } catch (AgentConnectionRefusedException $refusal) {
+            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $refusal->getMessage());
+        }
+    }
+
+    /**
+     * {@see requireEvalExternalWriteAllowed()} without the audit row, for a caller that audits the refusal itself
+     * ({@see executeStep()} inside {@see callProvider()}). A stored step carrying the eval marker
+     * ({@see AgentConnectionStepArguments::$evalRunAllowsExternalWrite} false) is refused without its conversation.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    protected function throwUnlessEvalExternalWriteAllowed(AgentConnectionOperation $agentConnectionOperation): void
+    {
         if ($this->isFakeConnection($agentConnectionOperation->agentConnection)) {
             return;
         }
+        $evalWriteRefusal = sprintf(static::EVAL_EXTERNAL_WRITE_REFUSED, $agentConnectionOperation->toolName, $agentConnectionOperation->agentConnection->getLabel());
+        $evalRunMarker = $agentConnectionOperation->stepArguments->evalRunAllowsExternalWrite;
+        if ($evalRunMarker === false) {
+            throw new AgentConnectionRefusedException($evalWriteRefusal);
+        }
         $evalRunSettings = $this->findEvalRunSettingsOfOperation($agentConnectionOperation);
-        if ($evalRunSettings === null && !EvalRunOutboundScope::isAnyScopeOpen()) {
+        if ($evalRunSettings === null && ($evalRunMarker === true || !EvalRunOutboundScope::isAnyScopeOpen())) {
             return;
         }
         if ($evalRunSettings !== null && $evalRunSettings->allowsEvalExternalWriteOfTool($agentConnectionOperation->toolName)) {
             return;
         }
-        $this->refuse(
-            $agentConnectionOperation,
-            AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD,
-            sprintf(static::EVAL_EXTERNAL_WRITE_REFUSED, $agentConnectionOperation->toolName, $agentConnectionOperation->agentConnection->getLabel())
-        );
+        throw new AgentConnectionRefusedException($evalWriteRefusal);
+    }
+
+    /**
+     * Stamps the eval decision into the step's stored arguments when the step belongs to an eval run (its conversation
+     * carries the eval marker, or an eval scope is open in this process): true when the write is allowed (a FAKE
+     * connection, or a case that names the tool), else false. The approval request stores and hashes it, so its
+     * execution is refused without reading the conversation ({@see throwUnlessEvalExternalWriteAllowed()}). Outside an
+     * eval run the arguments stay unchanged.
+     *
+     * @throws AgentConnectionRefusedException when a conversation the step names cannot be read
+     */
+    protected function markStepArgumentsWithEvalRun(AgentConnectionOperation $agentConnectionOperation): void
+    {
+        $evalRunSettings = $this->findEvalRunSettingsOfOperation($agentConnectionOperation);
+        if ($evalRunSettings === null && !EvalRunOutboundScope::isAnyScopeOpen()) {
+            return;
+        }
+        $agentConnectionOperation->stepArguments->evalRunAllowsExternalWrite = $this->isFakeConnection($agentConnectionOperation->agentConnection)
+            || ($evalRunSettings?->allowsEvalExternalWriteOfTool($agentConnectionOperation->toolName) ?? false);
     }
 
     /**
@@ -1095,8 +1145,10 @@ class AgentConnectionOperationsService
      * The run settings of the eval run the step belongs to — its root's, else the conversation's own when that carries
      * the eval marker — or null when the step belongs to no eval run. The conversation is the call's (a live one, or
      * by id for a stored step) or, for an approved request, the one it was asked in
-     * ({@see AgentConnectionOperation::$originConversationId}). Read past the caller's rights; a root that cannot be read
-     * leaves the conversation's own marker.
+     * ({@see AgentConnectionOperation::$originConversationId}). Read past the caller's rights. A conversation or root the
+     * step names by id that cannot be read refuses the step (fail closed): whether it belongs to an eval run is unknown.
+     *
+     * @throws AgentConnectionRefusedException when a conversation the step names cannot be read (not audited here)
      */
     protected function findEvalRunSettingsOfOperation(AgentConnectionOperation $agentConnectionOperation): ?RunSettings
     {
@@ -1106,19 +1158,34 @@ class AgentConnectionOperationsService
         $conversationId = $conversation?->id ?? $callProvenance?->conversationId ?? $agentConnectionOperation->originConversationId;
         $rootConversationId = $callProvenance?->rootConversationId ?? $conversation?->rootConversationId ?? null;
         if ($conversation === null && $conversationId !== null && ($rootConversationId === null || $rootConversationId === $conversationId)) {
-            $conversation = $this->findConversationIgnoringRights((int)$conversationId);
-            $rootConversationId ??= $conversation?->rootConversationId ?? null;
+            $conversation = $this->findReadableConversationOfOperation($agentConnectionOperation, (int)$conversationId);
+            $rootConversationId ??= $conversation->rootConversationId ?? null;
         }
         $ownRunSettings = $conversation !== null && isset($conversation->runSettings) ? $conversation->runSettings : null;
         if ($rootConversationId === null || ($conversation !== null && (int)($conversation->id ?? 0) === (int)$rootConversationId)) {
             return $ownRunSettings?->evalRun === true ? $ownRunSettings : null;
         }
-        $rootConversation = $this->findConversationIgnoringRights((int)$rootConversationId);
+        $rootConversation = $this->findReadableConversationOfOperation($agentConnectionOperation, (int)$rootConversationId);
         $rootRunSettings = $rootConversation !== null && isset($rootConversation->runSettings) ? $rootConversation->runSettings : null;
         if ($rootRunSettings?->evalRun === true) {
             return $rootRunSettings;
         }
         return $ownRunSettings?->evalRun === true ? $ownRunSettings : null;
+    }
+
+    /**
+     * A conversation the step names by id, past the caller's rights; refused when it cannot be read
+     * ({@see EVAL_CHECK_CONVERSATION_UNREADABLE})
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    protected function findReadableConversationOfOperation(AgentConnectionOperation $agentConnectionOperation, int $conversationId): AIConversation
+    {
+        $conversation = $this->findConversationIgnoringRights($conversationId);
+        if ($conversation === null) {
+            throw new AgentConnectionRefusedException(sprintf(static::EVAL_CHECK_CONVERSATION_UNREADABLE, $agentConnectionOperation->toolName, $conversationId));
+        }
+        return $conversation;
     }
 
     /** A conversation by id, past the caller's rights; null when it cannot be read */

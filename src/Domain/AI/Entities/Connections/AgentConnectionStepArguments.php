@@ -100,6 +100,17 @@ class AgentConnectionStepArguments extends ValueObject
      */
     public ?string $copyPartsJson = null;
 
+    /**
+     * @var bool|null The eval marker of a stored step: null = not opened in an eval run (a null value is left out of the
+     * stored form, so the content hash of every other step stays as it was); true = opened in an eval run whose case
+     * allows the tool (`allowExternalWrites`) or on a FAKE connection; false = opened in an eval run that does not
+     * allow it, refused at the outward call even when the conversation it was opened in cannot be read (a transient
+     * run). Set by the gate when it opens an approval request
+     * ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService::markStepArgumentsWithEvalRun()});
+     * hashed and stored with the request, so an approval cannot drop it
+     */
+    public ?bool $evalRunAllowsExternalWrite = null;
+
     /** A drive or native-document step (the item is set by the writer) */
     public static function forDriveStep(
         string $stepKind,

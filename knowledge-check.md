@@ -29,10 +29,14 @@ No route, config key, table or column (the run settings are stored as JSON).
 - `AgentConnectionOperationsService::requireEvalExternalWriteAllowed()`, `EVAL_EXTERNAL_WRITE_REFUSED` —
   references/eval-safety.md, references/agent-connections.md
 - `AgentConnectionOperation::$originConversationId` — references/eval-safety.md
+- `AgentConnectionStepArguments::$evalRunAllowsExternalWrite`, `AgentConnectionOperationsService::EVAL_CHECK_CONVERSATION_UNREADABLE`
+  (with the protected `throwUnlessEvalExternalWriteAllowed()`, `markStepArgumentsWithEvalRun()`,
+  `findReadableConversationOfOperation()`) — references/eval-safety.md
 - `RunSettings::$evalAllowedExternalWriteToolNames`, `allowsEvalExternalWriteOfTool()` — references/eval-safety.md
 - `AgentEvalRunOptions::$allowedExternalWriteToolNames` — references/eval-safety.md
 - Test support `EvalWriteGateAgentConnectionOperationsService`, `OwnerClickAgentConnectionOwnerConsentsService`,
-  `ProviderMapAgentConnectionAdaptersService`, `RecordingRealProviderAgentConnectionAdapter` (tests only)
+  `ProviderMapAgentConnectionAdaptersService`, `RecordingRealProviderAgentConnectionAdapter`,
+  `RecordingAgentConnectionApprovalRequestsService` (tests only)
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
@@ -97,3 +101,26 @@ No route, config key, table or column (the run settings are stored as JSON).
   list, simulated errors only for a name-blocked tool, a host connection tool must write through the gate);
   agent-connections.md (the same host rule); the changelog entry (`draftMail` by its own name, the two checks of
   existing cases and host tools).
+
+## Blocking finding fixed after the pass
+
+The building session fixed the blocking finding and both hardening findings above (tests in
+`AgentConnectionEvalExternalWriteBlockTest`):
+
+- **No approval request for a blocked eval write.** `openApprovalRequestAndWait()` calls
+  `requireEvalExternalWriteAllowed()` first: in an eval run or eval scope, on a real connection, with the tool not in
+  `allowExternalWrites`, the step is refused with `EVAL_EXTERNAL_WRITE_REFUSED` and one audit row before
+  `openRequest()` stores anything. The transient `scheduledRun` replay now stores no request and calls no provider.
+  The attended path is unchanged (its stored step lives in a findable eval conversation).
+- **Eval marker on the request.** A request opened in an eval run (a FAKE connection, or an allowed tool) carries
+  `AgentConnectionStepArguments::$evalRunAllowsExternalWrite` in its existing `stepArgumentsJson` (hashed with the
+  content; omitted when null, so every other step keeps its stored form and hash; set by the protected
+  `markStepArgumentsWithEvalRun()`). The outward call refuses a step marked `false` without reading a conversation.
+- **Unreadable conversation refuses.** `findEvalRunSettingsOfOperation()` reads ids through the new protected
+  `findReadableConversationOfOperation()`: a conversation or root id that cannot be read refuses the step with
+  `EVAL_CHECK_CONVERSATION_UNREADABLE` instead of passing.
+- **One audit row per refusal.** `executeStep()` calls the new protected `throwUnlessEvalExternalWriteAllowed()`
+  (no audit); `callProvider()` writes the one row. `requireEvalExternalWriteAllowed()` keeps auditing for its other
+  callers (draft, approval request).
+- Docs: eval-safety.md ("Writes to connected accounts": the unattended row, the marker row, the unreadable rule, one
+  audit row); the changelog entry. New test support: `RecordingAgentConnectionApprovalRequestsService` (tests only).

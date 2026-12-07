@@ -29,6 +29,17 @@
   `blockedTools` (it was blocked by name before); and a host connection tool (with `#[AgentConnectionToolOperation]`)
   that calls an adapter's write method directly instead of `runOutwardStep()` is no longer blocked by name — route it
   through the gate or list it in `blockedTools`.
+- **Fixed: an unattended eval run leaves no approval request a person could approve onto a real account.** A
+  `scheduledRun` case runs on a transient conversation (no id), so a real-connection write opened an approval request
+  without a conversation; a person's later approval found no eval run and wrote the real account. Now
+  `openApprovalRequestAndWait()` runs the eval check first: in an eval run (or eval scope), on a real connection, with
+  the tool not allowed, the step is refused before any request row is stored (one audit row). A request opened in an
+  eval run carries the eval marker in its stored arguments (`AgentConnectionStepArguments::$evalRunAllowsExternalWrite`,
+  hashed with the content; left out when null, so the stored form and hash of every other step are unchanged), and the
+  outward call refuses a request marked `false` without reading its conversation. A step whose conversation or root id
+  cannot be read is refused (`EVAL_CHECK_CONVERSATION_UNREADABLE`) instead of passing the eval check. A refusal at the
+  outward call writes one audit row (it wrote two). No column; outside evals an approval of a run with a readable
+  conversation is unchanged. Host step: none.
 
 ## 0.26.3
 

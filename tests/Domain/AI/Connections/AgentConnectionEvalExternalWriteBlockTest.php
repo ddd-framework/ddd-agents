@@ -8,11 +8,14 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionContact;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionApprovalRequest;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionProviderCall;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionApprovalPendingException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Exceptions\Conversations\OwnerConsentMissingException;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
@@ -27,7 +30,10 @@ use DDD\Tests\Agents\Support\UnitTestCase;
  * The eval block of a write to a real account sits at the outward call: in an eval run without `allowExternalWrites`
  * a FAKE connection runs the whole step (shown, confirmed, written); a real connection's step is shown and stored, and
  * on the owner's yes — or under a rule that covers it, or as a saved draft — it is refused right before the provider is
- * called, which then saw no write. A case that allows the tool writes; outside an eval run nothing changes.
+ * called, which then saw no write. An unattended eval run opens no approval request for such a step (a transient run's
+ * request would name no conversation); a request opened in an eval run carries the eval marker, and a step whose
+ * conversation cannot be read is refused. Each refusal writes one audit row. A case that allows the tool writes;
+ * outside an eval run nothing changes.
  */
 class AgentConnectionEvalExternalWriteBlockTest extends UnitTestCase
 {
@@ -174,6 +180,96 @@ class AgentConnectionEvalExternalWriteBlockTest extends UnitTestCase
         self::assertFalse($nonEvalRunSettings->allowsEvalExternalWriteOfTool('createContact'), 'the list is read in eval runs only');
     }
 
+    public function testATransientUnattendedEvalRunOnARealConnectionStoresNoApprovalRequest(): void
+    {
+        $callProvenance = static::buildTransientScheduledRunProvenance(static::buildEvalRunSettings());
+        self::assertTrue($this->operationsService->isCallUnattended($callProvenance), 'a replayed firing is unattended');
+
+        $refusal = $this->runRefused(static::buildContactCreate(static::buildConnection('GOOGLE'), $callProvenance));
+
+        self::assertStringContainsString('allowExternalWrites', $refusal->getMessage());
+        self::assertSame([], $this->operationsService->approvalRequestsService->storedRequests, 'no request a person could approve later');
+        self::assertSame(0, count($this->realProviderAdapter->writeCalls));
+        self::assertCount(1, $this->operationsService->recordingActionsService->recordedActions, 'one audit row');
+        self::assertSame(AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $this->operationsService->recordingActionsService->lastRecordedAction()?->outcome);
+    }
+
+    public function testAnApprovedRequestCarryingTheEvalMarkerIsRefusedWithoutItsConversation(): void
+    {
+        $approvedOperation = static::buildContactCreate(static::buildConnection('GOOGLE'), null);
+        $approvedOperation->stepArguments->evalRunAllowsExternalWrite = false;
+        $approvedOperation = static::rebuildAsApprovedRequest($approvedOperation, null);
+
+        $refusal = $this->runRefused($approvedOperation);
+
+        self::assertStringContainsString('allowExternalWrites', $refusal->getMessage());
+        self::assertSame(0, count($this->realProviderAdapter->writeCalls));
+        self::assertCount(1, $this->operationsService->recordingActionsService->recordedActions, 'one audit row');
+    }
+
+    public function testAnApprovedRequestWhoseOriginConversationCannotBeReadIsRefused(): void
+    {
+        $approvedOperation = static::rebuildAsApprovedRequest(static::buildContactCreate(static::buildConnection('GOOGLE'), null), 9999);
+
+        $refusal = $this->runRefused($approvedOperation);
+
+        self::assertStringContainsString('#9999', $refusal->getMessage());
+        self::assertStringContainsString('cannot be read', $refusal->getMessage());
+        self::assertSame(0, count($this->realProviderAdapter->writeCalls));
+        self::assertCount(1, $this->operationsService->recordingActionsService->recordedActions, 'one audit row');
+    }
+
+    public function testARefusalAtTheOutwardCallWritesOneAuditRow(): void
+    {
+        $this->operationsService->fixtureLevel = AgentConnectionPermission::LEVEL_SEND_BY_RULE;
+        $this->operationsService->isCoveredByRule = true;
+
+        $this->runRefused(static::buildContactCreate(static::buildConnection('GOOGLE'), static::buildCallProvenance(static::buildEvalRunSettings())));
+
+        self::assertCount(1, $this->operationsService->recordingActionsService->recordedActions);
+        self::assertSame(AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $this->operationsService->recordingActionsService->lastRecordedAction()?->outcome);
+    }
+
+    public function testAFakeConnectionInATransientEvalRunOpensTheRequestAndWritesAfterApproval(): void
+    {
+        $callProvenance = static::buildTransientScheduledRunProvenance(static::buildEvalRunSettings());
+        try {
+            $this->operationsService->runOutwardStep(static::buildContactCreate(static::buildConnection(AgentConnection::PROVIDER_FAKE), $callProvenance));
+            self::fail('an unattended step waits for a person');
+        } catch (AgentConnectionApprovalPendingException) {
+        }
+        $storedRequest = $this->operationsService->approvalRequestsService->storedRequests[0] ?? null;
+        self::assertNotNull($storedRequest);
+        self::assertNull($storedRequest->aiConversationId);
+        self::assertTrue(AgentConnectionStepArguments::fromStoredJson($storedRequest->stepArgumentsJson)->evalRunAllowsExternalWrite, 'the request carries the eval marker');
+
+        $approvedOperation = static::buildApprovedOperationOfRequest($storedRequest, static::buildConnection(AgentConnection::PROVIDER_FAKE));
+        self::assertSame($storedRequest->contentHash, $approvedOperation->getContentHash(), 'the marker is part of the approved content');
+        $this->operationsService->runOutwardStep($approvedOperation);
+
+        self::assertCount(1, FakeAgentConnectionAdapter::$recordedSteps->getElements(), 'the FAKE account was written');
+    }
+
+    public function testAnUnattendedScheduleRunOutsideEvalsOpensTheRequestAndWritesAfterApproval(): void
+    {
+        $callProvenance = static::buildCallProvenance(RunSettings::newInstance());
+        $callProvenance->scheduleId = 31;
+        try {
+            $this->operationsService->runOutwardStep(static::buildContactCreate(static::buildConnection('GOOGLE'), $callProvenance));
+            self::fail('an unattended step waits for a person');
+        } catch (AgentConnectionApprovalPendingException) {
+        }
+        $storedRequest = $this->operationsService->approvalRequestsService->storedRequests[0] ?? null;
+        self::assertNotNull($storedRequest);
+        self::assertSame(self::CONVERSATION_ID, $storedRequest->aiConversationId);
+        self::assertStringNotContainsString('evalRunAllowsExternalWrite', (string)$storedRequest->stepArgumentsJson, 'a step outside evals keeps its stored form and hash');
+
+        $this->operationsService->readableConversation = $callProvenance->conversation;
+        $this->operationsService->runOutwardStep(static::buildApprovedOperationOfRequest($storedRequest, static::buildConnection('GOOGLE')));
+
+        self::assertSame(['CONTACTS:CREATE'], $this->realProviderAdapter->writeCalls->getArrayCopy());
+    }
+
     protected function assertStepShownAndHeld(AgentConnectionOperation $agentConnectionOperation): void
     {
         try {
@@ -212,6 +308,37 @@ class AgentConnectionEvalExternalWriteBlockTest extends UnitTestCase
         $callProvenance->conversationId = self::CONVERSATION_ID;
         $callProvenance->rootConversationId = self::CONVERSATION_ID;
         return $callProvenance;
+    }
+
+    /** A `scheduledRun` eval case: the firing replayed on a conversation that is never stored (no id, schedule -1) */
+    protected static function buildTransientScheduledRunProvenance(RunSettings $runSettings): AgentToolCallProvenance
+    {
+        $conversation = new AIConversation();
+        $conversation->runSettings = $runSettings;
+        $conversation->scheduleId = AIConversation::EVAL_SCHEDULED_RUN_SCHEDULE_ID;
+        $callProvenance = new AgentToolCallProvenance();
+        $callProvenance->conversation = $conversation;
+        $callProvenance->scheduleId = AIConversation::EVAL_SCHEDULED_RUN_SCHEDULE_ID;
+        return $callProvenance;
+    }
+
+    /** The step as a person's approval runs it: its arguments through the stored form, no call, the origin conversation */
+    protected static function rebuildAsApprovedRequest(AgentConnectionOperation $agentConnectionOperation, ?int $originConversationId): AgentConnectionOperation
+    {
+        $agentConnectionOperation->stepArguments = AgentConnectionStepArguments::fromStoredJson($agentConnectionOperation->stepArguments->toStoredJson());
+        $agentConnectionOperation->approvedRequestId = 55;
+        $agentConnectionOperation->originConversationId = $originConversationId;
+        return $agentConnectionOperation;
+    }
+
+    /** What AgentConnectionApprovalRequestsService::executeApproved() builds from a stored request */
+    protected static function buildApprovedOperationOfRequest(AgentConnectionApprovalRequest $agentConnectionApprovalRequest, AgentConnection $agentConnection): AgentConnectionOperation
+    {
+        $agentConnectionOperation = AgentConnectionOperation::create($agentConnection, (string)$agentConnectionApprovalRequest->capability, (string)$agentConnectionApprovalRequest->operation, (string)$agentConnectionApprovalRequest->toolName, $agentConnectionApprovalRequest->accountId, null);
+        $agentConnectionOperation->stepArguments = AgentConnectionStepArguments::fromStoredJson($agentConnectionApprovalRequest->stepArgumentsJson);
+        $agentConnectionOperation->approvedRequestId = (int)$agentConnectionApprovalRequest->id;
+        $agentConnectionOperation->originConversationId = $agentConnectionApprovalRequest->aiConversationId;
+        return $agentConnectionOperation;
     }
 
     protected static function buildConnection(string $provider): AgentConnection

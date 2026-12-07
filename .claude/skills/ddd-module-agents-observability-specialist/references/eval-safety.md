@@ -64,20 +64,25 @@ name. The case's `allowExternalWrites` rides on the run settings as `evalAllowed
 No real connected account is written in an eval run unless the case allows the tool. The block sits at the outward
 call: `AgentConnectionOperationsService::requireEvalExternalWriteAllowed()`, first in `executeStep()` — the one place a
 send, create, update, delete, merge, post or drive step reaches an adapter — and in `runRead()` before a draft is saved
-(a draft is a write to the mailbox). Everything before it runs as in any run, so a write flow is testable up to the
-end:
+(a draft is a write to the mailbox) — and before an unattended step opens an approval request. Everything else runs as
+in any run, so an attended write flow is testable up to the end:
 
 | Path | In an eval run without `allowExternalWrites` for the tool |
 |---|---|
 | attended step (`runOutwardStep()` → owner consent) | the step is stored and shown (the widget, the Run button); on the owner's yes the step reaches `executeStep()` and is refused there |
 | the stored step run by the owner's click (`AgentStepConfirmationsService`) | runs the tool again with the click as consent; refused in `executeStep()` (the root is read by the call's conversation id) |
 | a step a rule covers (`SEND_BY_RULE`) or an approved order of a schedule covers | no question; refused in `executeStep()` |
-| an unattended step | the approval request is opened (its chat post is skipped in eval context); a person's approval runs it through `executeStep()` with the request's conversation (`AgentConnectionOperation::$originConversationId`) and is refused there |
+| an unattended step (a schedule run, a transient `scheduledRun` case) | refused before the approval request is opened (`openApprovalRequestAndWait()` checks first): no request row, nothing a person could approve later |
+| an approval request opened in an eval run (a FAKE connection, or a tool the case allows) | carries the eval marker in its stored arguments (`AgentConnectionStepArguments::$evalRunAllowsExternalWrite`, hashed with the content); a person's approval runs it through `executeStep()`, which refuses a request marked `false` without reading its conversation, and reads the request's conversation (`AgentConnectionOperation::$originConversationId`) otherwise |
 | `draftMail` | refused in `runRead()` before the provider is called |
 
 The refusal (`AgentConnectionOperationsService::EVAL_EXTERNAL_WRITE_REFUSED`) names the tool and the connection, says
-nothing was sent or changed and ends with `RunSettings::EVAL_TOOL_REFUSAL_SENTENCE`; the step is audited as refused by
-the guard and the adapter is never called.
+nothing was sent or changed and ends with `RunSettings::EVAL_TOOL_REFUSAL_SENTENCE`; the step is audited once as
+refused by the guard and the adapter is never called.
+
+- **A conversation that cannot be read refuses the step** (every run, not only evals): when the check must read the
+  step's conversation or root by id (a stored step, an approved request) and the row cannot be read,
+  `EVAL_CHECK_CONVERSATION_UNREADABLE` refuses it — whether it belongs to an eval run is unknown.
 
 - **A FAKE connection is exempt**: the provider type `AgentConnection::PROVIDER_FAKE` AND the resolved adapter is a
   `FakeAgentConnectionAdapter` (never a name or label). Production never resolves the FAKE adapter
