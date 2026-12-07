@@ -2,8 +2,8 @@
 
 .list {
   display: flex;
-  flex-wrap: wrap;
-  gap: $x0_5 $x1_5;
+  flex-direction: column;
+  gap: $x0_25;
   margin: 0;
   padding: 0;
   list-style: none;

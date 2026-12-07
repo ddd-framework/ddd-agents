@@ -1,6 +1,7 @@
 ---
 name: MailThread
 emitter: tool
+canvas: mailThread
 summary: One mail thread to read in the chat, as read at one moment — the subject, the mails oldest first with the newest open, their plain-text bodies and attachment names.
 description: Written by the mail tool's readMailThread (never by the model) after a successful read, once per call and thread, never in a run without the owner. A snapshot: the block carries the thread and the widget reads no mailbox. The head shows the subject, how many mails the thread has and the connection (chip); the mails follow oldest first (at most 15, the newest kept; older ones left out are counted), each folded to one line (sender, start of the body, date) except the newest, which is open with its recipients, its body as plain text and its attachments by name and size. The owner opens and folds any mail. A "Sender not verified" mark when the receiving server did not authenticate the sender; a line when a body was cut. The footer says when the mailbox was read and links to the thread on the provider's page when the block carries an https link. A long thread (more than 3 mails with the left-out ones, or a body over about 1 500 characters) opens in the canvas mailThread: on a wide chat a card with the subject, the count and the senders opens the thread beside the chat (it opens by itself when the message arrives live); on a narrow one the thread shows inline with "Open in canvas". No reply button: the agent proposes a reply in its own words.
 ---

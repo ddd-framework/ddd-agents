@@ -12,7 +12,7 @@ export interface ConnectionCapabilityLevelListProps {
   testId: string;
 }
 
-/** The level per capability of one connection: the capability's mark and name, then its level ("Mail · Drafts"). */
+/** The level per capability of one connection, one line each: the capability's mark and name, then its level ("Mail: Drafts"). */
 export const ConnectionCapabilityLevelList = (props: ConnectionCapabilityLevelListProps) => {
   const { provider, levels, testId } = props;
   const texts = useAgentsTexts();
@@ -27,7 +27,7 @@ export const ConnectionCapabilityLevelList = (props: ConnectionCapabilityLevelLi
             translate={false}
           >
             {escapePlainTextForText(
-              `${texts.translate(CONNECTION_CAPABILITY_NAME[capabilityLevel.capability] ?? capabilityLevel.capability)} · ${
+              `${texts.translate(CONNECTION_CAPABILITY_NAME[capabilityLevel.capability] ?? capabilityLevel.capability)}: ${
                 isConnectionLevel(capabilityLevel.level) ? texts.translate(CONNECTION_LEVEL_NAME[capabilityLevel.level]) : capabilityLevel.level
               }`,
             )}

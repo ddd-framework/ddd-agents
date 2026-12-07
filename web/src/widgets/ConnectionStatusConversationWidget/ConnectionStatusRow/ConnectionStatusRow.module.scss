@@ -1,19 +1,68 @@
 @import "../../../styles/spacings";
 
-// One connection: a flat nested tile; everything wraps at phone width.
+// A blocked connection: no panel of its own; the account row is the head, the status chip on its right.
 .row {
   display: flex;
   flex-direction: column;
   gap: $x1;
   min-width: 0;
-  padding: $x1 $x1_5;
-  border-radius: $x1_5;
-  background: var(--agents-bg-var);
   list-style: none;
   overflow-wrap: anywhere;
 }
 
 .head {
+  display: flex;
+  align-items: center;
+  gap: $x1;
+  min-width: 0;
+
+  > :last-child {
+    flex: none;
+    margin-left: auto;
+  }
+}
+
+.providerMark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: $x3;
+  height: $x3;
+}
+
+.markGraphic {
+  width: $x2_5;
+  height: $x2_5;
+}
+
+// The name over the address; both shorten with an ellipsis instead of pushing the chip out.
+.account {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $x1;
+}
+
+// An overview row: the name and the chips, then the address line and one line per capability.
+.overviewRow {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  min-width: 0;
+  padding: $x1 0;
+  border-top: 1px solid var(--agents-divider-gl);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.overviewHead {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -26,16 +75,4 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: $x0_5;
-}
-
-.note {
-  padding: $x1;
-  border-left: $x0_5 solid var(--agents-divider-gl);
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: $x1;
 }

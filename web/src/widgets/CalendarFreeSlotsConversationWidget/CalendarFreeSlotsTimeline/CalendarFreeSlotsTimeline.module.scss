@@ -73,8 +73,18 @@ $bar-height: $x2_5;
   position: absolute;
   top: 0;
   transform: translateX(-50%);
-  // an absolute box at the right edge has no width left: without this the last hour breaks into two lines
-  white-space: nowrap;
+  // An absolute box at the right edge has no width left, so its shrink-to-fit width is the narrowest the label can
+  // break to ("18" became "1" over "8"). The box takes the label's own width, and no text rule of the label (the
+  // default `overflow-wrap: anywhere`, a host's text component) may break it.
+  width: max-content;
+  min-width: max-content;
+
+  &,
+  & * {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: keep-all;
+  }
 
   &:first-child {
     transform: none;

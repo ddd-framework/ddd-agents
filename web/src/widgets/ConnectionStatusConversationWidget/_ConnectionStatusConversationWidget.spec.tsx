@@ -11,8 +11,9 @@ import { ConnectionStatusConversationWidget } from "./ConnectionStatusConversati
 import { parseConnectionStatusPayload } from "./shared/connection-status-payload";
 
 /**
- * The widget reads the named connections live, offers "Connect again" and "Settings" to their owner, and after a
- * reconnect it started reads again and, once connected, tells the agent (blocked-step form only).
+ * The widget reads the named connections live, offers "Reconnect" and "Settings" to their owner as the status allows,
+ * and after a reconnect it started reads again and, once connected, tells the agent (blocked-step form only). The
+ * overview lists the connections with one Settings in its head.
  */
 describe("ConnectionStatus widget", () => {
   let environmentBefore: AgentsEnvironment;
@@ -108,6 +109,37 @@ describe("ConnectionStatus widget", () => {
     expect(reconnectTargets).toEqual([{ connectionId: 12, provider: "GOOGLE", status: "EXPIRED" }]);
     expect(injectedSignals).toEqual(["User reconnected the connection 12 on the ConnectionStatus widget."]);
     expect(screen.queryByTestId("connection-status-widget-connection-12-reconnect")).toBeNull();
+    expect(screen.queryByTestId("connection-status-widget-connection-12-settings")).toBeNull();
+    expect(screen.queryByTestId("connection-status-widget-connection-12-state")).toBeNull();
+    expect(screen.getByTestId("connection-status-widget-connection-12-reconnected").textContent).toMatch(/^Reconnected at \d{1,2}:\d{2}(\s?[AP]M)?\. The assistant continues\.$/);
+  });
+
+  it("heads a blocked connection with its name over the address and the status chip, then why", async () => {
+    setAgentsEnvironment({ reconnectConnection: () => true, openConnectionSettings: () => {}, agentDisplayName: "Ada" });
+    renderStatus(buildClient([expiredMailbox]), { connectionIds: [12], reason: "EXPIRED", capability: "MAIL" });
+    await screen.findByTestId("connection-status-widget-connection-12-reconnect");
+    expect(screen.queryByTestId("connection-status-widget-title")).toBeNull();
+    expect(screen.getByTestId("connection-status-widget-connection-12-name").textContent).toBe("Anna (Google)");
+    expect(screen.getByTestId("connection-status-widget-connection-12-address").textContent).toBe("anna@example.com");
+    expect(screen.getByTestId("connection-status-widget-connection-12-status").textContent).toBe("Expired");
+    expect(screen.getByTestId("connection-status-widget-connection-12-state").textContent).toContain("Until you reconnect, Ada cannot read or write");
+    const buttonTestIds = Array.from(screen.getByTestId("connection-status-widget-connection-12").querySelectorAll("button")).map((button) =>
+      button.getAttribute("data-testid"),
+    );
+    expect(buttonTestIds).toEqual(["connection-status-widget-connection-12-reconnect", "connection-status-widget-connection-12-settings"]);
+  });
+
+  it.each([
+    ["PAUSED", false, true],
+    ["ERROR", false, true],
+    ["GRANT_REVOKED", true, false],
+    ["REVOKED", true, false],
+  ])("offers for %s the reconnect %s and the settings %s", async (connectionStatus, offersReconnect, offersSettings) => {
+    setAgentsEnvironment({ reconnectConnection: () => true, openConnectionSettings: () => {} });
+    renderStatus(buildClient([{ ...expiredMailbox, status: connectionStatus }]), { connectionIds: [12], reason: connectionStatus, capability: "MAIL" });
+    await screen.findByTestId("connection-status-widget-connection-12-state");
+    expect(screen.queryByTestId("connection-status-widget-connection-12-reconnect") !== null).toBe(offersReconnect);
+    expect(screen.queryByTestId("connection-status-widget-connection-12-settings") !== null).toBe(offersSettings);
   });
 
   it("shows the overview with levels and no buttons for a connection the viewer does not manage", async () => {
@@ -117,13 +149,43 @@ describe("ConnectionStatus widget", () => {
     expect(screen.getByTestId("connection-status-widget-title")).toBeTruthy();
     expect(screen.queryByTestId("connection-status-widget-connection-12-reconnect")).toBeNull();
     expect(screen.queryByTestId("connection-status-widget-connection-12-settings")).toBeNull();
+    expect(screen.queryByTestId("connection-status-widget-settings")).toBeNull();
+  });
+
+  it("lists the overview rows with chips, visibility and a line per capability, one Settings and the footnote", async () => {
+    const openedSettings: number[] = [];
+    setAgentsEnvironment({ reconnectConnection: () => true, openConnectionSettings: (connectionId) => void openedSettings.push(connectionId) });
+    const sharedCalendar: ConversationConnectionStatus = {
+      ...expiredMailbox,
+      connectionId: 15,
+      name: "Team (Google)",
+      externalAddress: "team@example.com",
+      status: "CONNECTED",
+      visibility: "AGENT_SPACE",
+      isDefault: false,
+      mayManage: false,
+      levels: [{ capability: "CALENDAR", level: "READ", ceiling: "WRITE_WITH_APPROVAL" }],
+      lowerLevelNote: "CALENDAR is WRITE_WITH_APPROVAL in the connection settings but READ here.",
+    };
+    renderStatus(buildClient([{ ...expiredMailbox, status: "CONNECTED" }, sharedCalendar]), { connectionIds: [12, 15] });
+    await screen.findByTestId("connection-status-widget-connection-12-levels-MAIL");
+    expect(screen.getByTestId("connection-status-widget-connection-12-default")).toBeTruthy();
+    expect(screen.queryByTestId("connection-status-widget-connection-15-default")).toBeNull();
+    expect(screen.getByTestId("connection-status-widget-connection-12-visibility").textContent).toBe("anna@example.com · only for you");
+    expect(screen.getByTestId("connection-status-widget-connection-15-visibility").textContent).toBe("team@example.com · for the whole space");
+    expect(screen.getByTestId("connection-status-widget-connection-12-levels-MAIL").textContent).toBe("Mail: Drafts");
+    expect(screen.queryByTestId("connection-status-widget-connection-12-settings")).toBeNull();
+    expect(screen.getByTestId("connection-status-widget-footnote-15").textContent).toBe("Team (Google) is read-only in this conversation.");
+    expect(screen.queryByTestId("connection-status-widget-footnote-12")).toBeNull();
+    fireEvent.click(screen.getByTestId("connection-status-widget-settings"));
+    expect(openedSettings).toEqual([12]);
   });
 
   it("names a grant revoked at the provider and offers the reconnect", async () => {
     setAgentsEnvironment({ reconnectConnection: () => true, openConnectionSettings: () => {} });
     renderStatus(buildClient([{ ...expiredMailbox, status: "GRANT_REVOKED" }]), { connectionIds: [12], reason: "GRANT_REVOKED", capability: "MAIL" });
     await screen.findByTestId("connection-status-widget-connection-12-reconnect");
-    expect(screen.getByTestId("connection-status-widget-connection-12-state").textContent).toContain("The provider revoked the access");
+    expect(screen.getByTestId("connection-status-widget-connection-12-state").textContent).toContain("Google ended access, for example after a password change.");
     expect(screen.getByTestId("connection-status-widget-connection-12").getAttribute("data-status")).toBe("GRANT_REVOKED");
     expect(parseConnectionStatusPayload(JSON.stringify({ connectionIds: [12], reason: "GRANT_REVOKED" }))?.reason).toBe("GRANT_REVOKED");
   });

@@ -109,7 +109,7 @@ describe("the connection widgets in the preview", () => {
       />,
     );
     const stateLine = await screen.findByTestId("connection-status-widget-connection-12-state");
-    expect(stateLine.textContent).toContain("The provider revoked the access");
+    expect(stateLine.textContent).toContain("Google ended access");
   });
 
   it("keeps a hook the app set", () => {

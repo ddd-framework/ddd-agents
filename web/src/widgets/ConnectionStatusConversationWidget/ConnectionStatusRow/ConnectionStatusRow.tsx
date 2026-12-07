@@ -1,99 +1,126 @@
 import { useAgentsTexts } from "../../../provider/AgentsProvider";
-import { Button, Text } from "../../../provider/components";
-import { escapePlainTextForText } from "../../../provider/environment";
+import { Button, Icon, Text } from "../../../provider/components";
+import { escapePlainTextForText, getAgentDisplayName } from "../../../provider/environment";
 import type { ConversationConnectionStatus } from "../../../contract/conversation";
 import { WidgetStatusChip } from "../../_shared/modern";
-import { ConnectionChip } from "../../_shared/connections/ConnectionChip";
-import { connectionStatusLookOf } from "../../_shared/connections/connection-values";
+import { PROVIDER_MARKS } from "../../_shared/connections/connection-marks";
+import { connectionProviderName, connectionStatusLookOf } from "../../_shared/connections/connection-values";
 import { ConnectionCapabilityLevelList } from "../ConnectionCapabilityLevelList/ConnectionCapabilityLevelList";
+import {
+  CONNECTION_RECONNECTED_LINE,
+  CONNECTION_STATUS_EXPLANATIONS,
+  connectionStatusActionsOf,
+  connectionVisibilityLineOf,
+  withUpperCaseFirstLetter,
+} from "../shared/connection-status-lines";
 import styles from "./ConnectionStatusRow.module.scss";
 
 export interface ConnectionStatusRowProps {
   connection: ConversationConnectionStatus;
-  /** The overview shows the levels per capability, the default and who sees the connection; a blocked step does not. */
+  /** The overview row (name, chips, address and visibility, a line per capability) instead of a blocked connection. */
   isOverview: boolean;
-  /** The reconnect button is offered (the app can reconnect, the viewer manages the connection, it is not connected). */
+  /** The app can reconnect and the viewer manages the connection (the status decides whether the button shows). */
   canReconnect: boolean;
-  /** The settings button is offered (the app can open a connection's settings, the viewer manages it). */
+  /** The app can open a connection's settings and the viewer manages it (the status decides whether the button shows). */
   canOpenSettings: boolean;
   isReconnecting: boolean;
-  /** When the connection was seen connected again after a reconnect this widget started (formatted), else null. */
+  /** The clock time the connection was seen connected again after a reconnect this widget started, else null. */
   reconnectedAt: string | null;
   onReconnect: () => void;
   onOpenSettings: () => void;
   testId: string;
 }
 
-/** What the state means for the owner, one line per status. */
-const STATE_LINES: Readonly<Record<string, string>> = {
-  EXPIRED: "The access to this account has ended. Connect it again so the agent can continue.",
-  GRANT_REVOKED: "The provider revoked the access to this account. Connect it again so the agent can continue.",
-  PAUSED: "This connection is paused: nothing is read or written until it is resumed.",
-  ERROR: "The provider keeps failing for this connection.",
-  REVOKED: "This connection was disconnected. Connecting it again starts a new connection.",
-  IN_PROGRESS: "This connection is still being set up.",
-};
-
-/** One connection's live state: the account, the status, what it means, and Reconnect / Settings for its owner. */
+/**
+ * One connection's live state. A blocked connection: the head (provider mark, name over the address, the status chip
+ * on the right), one line why and what the agent cannot do until it changes, then the buttons its status allows
+ * (`connectionStatusActionsOf`); once reconnected here only "Reconnected at HH:MM". An overview row: the name, the
+ * Default chip and the status chip, "address · who sees it", then one line per capability with its level.
+ */
 export const ConnectionStatusRow = (props: ConnectionStatusRowProps) => {
   const { connection, isOverview, canReconnect, canOpenSettings, isReconnecting, reconnectedAt, onReconnect, onOpenSettings, testId } = props;
   const texts = useAgentsTexts();
   const statusLook = connectionStatusLookOf(connection.status);
-  const stateLine = STATE_LINES[connection.status] ?? null;
+  const ProviderMark = PROVIDER_MARKS[connection.provider];
+  const address = connection.externalAddress !== null && connection.externalAddress.trim() !== "" ? connection.externalAddress.trim() : null;
+  const statusChip = (
+    <span data-testid={`${testId}-status`}>
+      <WidgetStatusChip tone={statusLook.tone} compact translate={false}>
+        {escapePlainTextForText(texts.translate(statusLook.label))}
+      </WidgetStatusChip>
+    </span>
+  );
+
+  if (isOverview) {
+    const visibilityText = texts.translate(connectionVisibilityLineOf(connection));
+    const addressLine = address !== null ? `${address} · ${visibilityText}` : withUpperCaseFirstLetter(visibilityText);
+    return (
+      <li className={styles.overviewRow} data-status={connection.status} data-testid={testId}>
+        <div className={styles.overviewHead}>
+          <Text role="body" weight="medium" translate={false} testId={`${testId}-name`}>
+            {escapePlainTextForText(connection.name)}
+          </Text>
+          <span className={styles.chips}>
+            {connection.isDefault ? (
+              <span data-testid={`${testId}-default`}>
+                <WidgetStatusChip tone="info" compact>
+                  Default
+                </WidgetStatusChip>
+              </span>
+            ) : null}
+            {statusChip}
+          </span>
+        </div>
+        <Text role="caption" color="var(--agents-fg-light)" translate={false} testId={`${testId}-visibility`}>
+          {escapePlainTextForText(addressLine)}
+        </Text>
+        <ConnectionCapabilityLevelList provider={connection.provider} levels={connection.levels} testId={`${testId}-levels`} />
+      </li>
+    );
+  }
+
+  const agentName = getAgentDisplayName();
+  const explanation = CONNECTION_STATUS_EXPLANATIONS[connection.status] ?? null;
+  const statusActions = connectionStatusActionsOf(connection.status);
+  const showsReconnect = reconnectedAt === null && canReconnect && statusActions.offersReconnect;
+  const showsSettings = reconnectedAt === null && canOpenSettings && statusActions.offersSettings;
   return (
     <li className={styles.row} data-status={connection.status} data-testid={testId}>
       <div className={styles.head}>
-        <ConnectionChip name={connection.name} provider={connection.provider} address={connection.externalAddress} testId={`${testId}-chip`} />
-        <span className={styles.chips}>
-          {isOverview && connection.isDefault ? (
-            <WidgetStatusChip tone="info" compact>
-              Default
-            </WidgetStatusChip>
-          ) : null}
-          <span data-testid={`${testId}-status`}>
-            <WidgetStatusChip tone={statusLook.tone} compact translate={false}>
-              {escapePlainTextForText(texts.translate(statusLook.label))}
-            </WidgetStatusChip>
-          </span>
+        <span className={styles.providerMark} aria-hidden>
+          {ProviderMark ? <ProviderMark className={styles.markGraphic} /> : <Icon name="link" size="small" />}
         </span>
+        <span className={styles.account} data-testid={`${testId}-chip`}>
+          <Text role="body" weight="medium" translate={false} ellipsis testId={`${testId}-name`}>
+            {escapePlainTextForText(connection.name)}
+          </Text>
+          {address !== null && address !== connection.name.trim() ? (
+            <Text role="caption" color="var(--agents-fg-light)" translate={false} ellipsis testId={`${testId}-address`}>
+              {escapePlainTextForText(address)}
+            </Text>
+          ) : null}
+        </span>
+        {statusChip}
       </div>
       {reconnectedAt !== null ? (
-        <Text role="help" replacements={{ reconnectedAt }} testId={`${testId}-reconnected`}>
-          {"Connected again at %reconnectedAt%. The agent continues."}
+        <Text role="help" translate={false} testId={`${testId}-reconnected`}>
+          {escapePlainTextForText(texts.translate(CONNECTION_RECONNECTED_LINE, { reconnectedAt, agentName: withUpperCaseFirstLetter(agentName) }))}
         </Text>
-      ) : stateLine !== null ? (
-        <Text role="help" color="var(--agents-fg-light)" testId={`${testId}-state`}>
-          {stateLine}
+      ) : explanation !== null ? (
+        <Text role="help" color="var(--agents-fg-light)" translate={false} testId={`${testId}-state`}>
+          {escapePlainTextForText(
+            withUpperCaseFirstLetter(texts.translate(explanation, { agentName, provider: connectionProviderName(connection.provider) || texts.translate("The provider") })),
+          )}
         </Text>
       ) : null}
-      {connection.status === "ERROR" && connection.lastErrorText !== null && connection.lastErrorText.trim() !== "" ? (
+      {reconnectedAt === null && connection.status === "ERROR" && connection.lastErrorText !== null && connection.lastErrorText.trim() !== "" ? (
         <Text role="caption" color="var(--agents-fg-light)" translate={false} testId={`${testId}-last-error`}>
           {escapePlainTextForText(connection.lastErrorText)}
         </Text>
       ) : null}
-      {isOverview ? (
-        <>
-          <ConnectionCapabilityLevelList provider={connection.provider} levels={connection.levels} testId={`${testId}-levels`} />
-          <Text role="caption" color="var(--agents-fg-light)" testId={`${testId}-visibility`}>
-            {connection.visibility === "AGENT_SPACE" ? "Shared in this space" : "Only for its owner"}
-          </Text>
-          {connection.lowerLevelNote !== null && connection.lowerLevelNote.trim() !== "" ? (
-            <div className={styles.note} data-testid={`${testId}-lower-level-note`}>
-              <Text role="caption" translate={false}>
-                {escapePlainTextForText(connection.lowerLevelNote)}
-              </Text>
-            </div>
-          ) : null}
-        </>
-      ) : null}
-      {canReconnect || canOpenSettings ? (
+      {showsReconnect || showsSettings ? (
         <div className={styles.actions}>
-          {canOpenSettings ? (
-            <Button size="small" variant="default" icon="settings" onClick={onOpenSettings} testId={`${testId}-settings`}>
-              Settings
-            </Button>
-          ) : null}
-          {canReconnect ? (
+          {showsReconnect ? (
             <Button
               size="small"
               variant="primary"
@@ -103,7 +130,12 @@ export const ConnectionStatusRow = (props: ConnectionStatusRowProps) => {
               isLoading={isReconnecting}
               testId={`${testId}-reconnect`}
             >
-              {connection.status === "PAUSED" ? "Resume" : "Connect again"}
+              Reconnect
+            </Button>
+          ) : null}
+          {showsSettings ? (
+            <Button size="small" variant="default" icon="settings" onClick={onOpenSettings} testId={`${testId}-settings`}>
+              Settings
             </Button>
           ) : null}
         </div>

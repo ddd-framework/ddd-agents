@@ -1313,6 +1313,17 @@
       ]
     },
     {
+      "key": "%name% has lower levels in this conversation than in its settings.",
+      "defaultText": "%name% has lower levels in this conversation than in its settings.",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
+      ]
+    },
+    {
       "key": "%name% is busy",
       "defaultText": "%name% is busy",
       "placeholders": [
@@ -1321,6 +1332,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsTimeline/CalendarFreeSlotsTimeline.tsx"
+      ]
+    },
+    {
+      "key": "%name% is read-only in this conversation.",
+      "defaultText": "%name% is read-only in this conversation.",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ]
     },
     {
@@ -1416,6 +1438,18 @@
       "contexts": [],
       "usedIn": [
         "src/chat/ConversationMessage/ConversationMessageWidgets/ConversationMessageHeader/ConversationMessageHeader.tsx"
+      ]
+    },
+    {
+      "key": "%provider% ended access, for example after a password change. Until you reconnect, %agentName% cannot read or write anything through it.",
+      "defaultText": "%provider% ended access, for example after a password change. Until you reconnect, %agentName% cannot read or write anything through it.",
+      "placeholders": [
+        "agentName",
+        "provider"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ]
     },
     {
@@ -4507,7 +4541,6 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx",
         "src/widgets/_shared/connections/SnapshotReconnectNotice.tsx"
       ]
     },
@@ -4524,17 +4557,6 @@
         "src/admin/connections/AgentConnectionCard.tsx",
         "src/admin/connections/agent-connection-format.ts",
         "src/widgets/_shared/connections/connection-values.ts"
-      ]
-    },
-    {
-      "key": "Connected again at %reconnectedAt%. The agent continues.",
-      "defaultText": "Connected again at %reconnectedAt%. The agent continues.",
-      "placeholders": [
-        "reconnectedAt"
-      ],
-      "contexts": [],
-      "usedIn": [
-        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx"
       ]
     },
     {
@@ -10857,15 +10879,6 @@
       ]
     },
     {
-      "key": "Only for its owner",
-      "defaultText": "Only for its owner",
-      "placeholders": [],
-      "contexts": [],
-      "usedIn": [
-        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx"
-      ]
-    },
-    {
       "key": "Only for the owner",
       "defaultText": "Only for the owner",
       "placeholders": [],
@@ -12776,7 +12789,20 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionCard.tsx",
-        "src/admin/connections/connection-parts.tsx"
+        "src/admin/connections/connection-parts.tsx",
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx"
+      ]
+    },
+    {
+      "key": "Reconnected at %reconnectedAt%. %agentName% continues.",
+      "defaultText": "Reconnected at %reconnectedAt%. %agentName% continues.",
+      "placeholders": [
+        "agentName",
+        "reconnectedAt"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ]
     },
     {
@@ -13308,12 +13334,10 @@
       "defaultText": "Resume",
       "placeholders": [],
       "contexts": [
-        "",
         "agent-schedule"
       ],
       "usedIn": [
-        "src/admin/schedules/AgentSchedulesPanel.tsx",
-        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx"
+        "src/admin/schedules/AgentSchedulesPanel.tsx"
       ]
     },
     {
@@ -14412,6 +14436,7 @@
       ],
       "usedIn": [
         "src/admin/control-panel/AgentControlPanelScreen.tsx",
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx",
         "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx"
       ]
     },
@@ -14479,15 +14504,6 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
-      ]
-    },
-    {
-      "key": "Shared in this space",
-      "defaultText": "Shared in this space",
-      "placeholders": [],
-      "contexts": [],
-      "usedIn": [
-        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx"
       ]
     },
     {
@@ -16215,6 +16231,17 @@
       ]
     },
     {
+      "key": "The access to this account has expired. Until you reconnect, %agentName% cannot read or write anything through it.",
+      "defaultText": "The access to this account has expired. Until you reconnect, %agentName% cannot read or write anything through it.",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
+      ]
+    },
+    {
       "key": "The agent",
       "defaultText": "The agent",
       "placeholders": [],
@@ -17261,6 +17288,15 @@
       ]
     },
     {
+      "key": "The provider",
+      "defaultText": "The provider",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx"
+      ]
+    },
+    {
       "key": "The provider does not let you share this item.",
       "defaultText": "The provider does not let you share this item.",
       "placeholders": [],
@@ -17278,6 +17314,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "The provider keeps failing for this connection. Until it works again, %agentName% cannot read or write anything through it.",
+      "defaultText": "The provider keeps failing for this connection. Until it works again, %agentName% cannot read or write anything through it.",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ]
     },
     {
@@ -18425,6 +18472,39 @@
       ]
     },
     {
+      "key": "This connection is paused. Until it is resumed in the settings, %agentName% cannot read or write anything through it.",
+      "defaultText": "This connection is paused. Until it is resumed in the settings, %agentName% cannot read or write anything through it.",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
+      ]
+    },
+    {
+      "key": "This connection is still being set up. Until it is finished, %agentName% cannot use it.",
+      "defaultText": "This connection is still being set up. Until it is finished, %agentName% cannot use it.",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
+      ]
+    },
+    {
+      "key": "This connection was disconnected. Until you connect it again, %agentName% cannot read or write anything through it.",
+      "defaultText": "This connection was disconnected. Until you connect it again, %agentName% cannot read or write anything through it.",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
+      ]
+    },
+    {
       "key": "This conversation",
       "defaultText": "This conversation",
       "placeholders": [],
@@ -18688,26 +18768,6 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx",
         "src/widgets/_shared/step-proposal/StepProposalShell.tsx"
-      ]
-    },
-    {
-      "key": "This step cannot use the account for %capability% right now",
-      "defaultText": "This step cannot use the account for %capability% right now",
-      "placeholders": [
-        "capability"
-      ],
-      "contexts": [],
-      "usedIn": [
-        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx"
-      ]
-    },
-    {
-      "key": "This step cannot use the account right now",
-      "defaultText": "This step cannot use the account right now",
-      "placeholders": [],
-      "contexts": [],
-      "usedIn": [
-        "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx"
       ]
     },
     {
@@ -22188,6 +22248,15 @@
       ]
     },
     {
+      "key": "for the whole space",
+      "defaultText": "for the whole space",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
+      ]
+    },
+    {
       "key": "forced: %tool%",
       "defaultText": "forced: %tool%",
       "placeholders": [
@@ -22783,6 +22852,24 @@
       ],
       "usedIn": [
         "src/admin/conversations/ConversationActions.tsx"
+      ]
+    },
+    {
+      "key": "only for its owner",
+      "defaultText": "only for its owner",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
+      ]
+    },
+    {
+      "key": "only for you",
+      "defaultText": "only for you",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ]
     },
     {

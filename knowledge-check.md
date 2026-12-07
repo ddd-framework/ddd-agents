@@ -19,6 +19,11 @@ service parameter), `textKey()` takes an optional second argument.
 - **Fixed: the agent loads the contacts skill for a person's address.** — `ddd-module-agents-tools-specialist`
   references/agent-connections.md ("Routing between the sub-skills"); `ddd-module-agents-skills-and-purposes-specialist`
   references/writing-good-agent-skills.md (shared words between sub-skills, no sibling's tool in a body)
+- **Changed: the `ConnectionStatus` layout.** — `web/src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.md`
+  (Description: blocked step and overview); `ddd-module-agents-widgets-specialist`
+  references/widget-classes-and-wire-names.md (the `ConnectionStatus` row); CHANGELOG.md host step
+- **Fixed: the hour axis of `CalendarFreeSlots` no longer breaks a label.** — CSS only, no knowledge change
+- **Docs: `MailThread` and `CalendarAgenda` name their canvas.** — the two widget docs' frontmatter
 
 ## New symbols
 
@@ -74,3 +79,13 @@ references/interaction-contracts.md. The test fixtures (`ApplicationShareRulesAg
     phone (contacts)"); within the rule "the root's line names intents, never a sub-skill".
   - The route's PHP signature lost a parameter: a host that calls or overrides the trait method itself must adapt;
     named in the changelog, not a wire change.
+
+## Changed after the pass
+
+Three widget fixes landed after the knowledge pass above, not read by it: the `ConnectionStatus` layout (blocked
+connection as its own head with the buttons its status allows, the overview with one Settings and a footnote; new i18n
+keys, removed title keys), the non-wrapping hour labels of `CalendarFreeSlots`, and the `canvas` field in the docs of
+`MailThread` and `CalendarAgenda`. Their knowledge: the widget doc of `ConnectionStatus`, the `ConnectionStatus` row of
+references/widget-classes-and-wire-names.md and the CHANGELOG entries. No new class, route or wire field; the
+overview's footnote is derived from the existing `lowerLevelNote` and the levels here (the wire carries no
+"read-only in this conversation" flag).

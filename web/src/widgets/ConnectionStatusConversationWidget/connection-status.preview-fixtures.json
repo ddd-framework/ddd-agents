@@ -3,7 +3,7 @@
   "fixtures": [
     {
       "name": "without-conversation-client",
-      "description": "An expired mailbox blocked a send, outside a chat whose client reads connections (the preview has none): the head and the line that the state cannot be read here.",
+      "description": "An expired mailbox blocked a send, outside a chat whose client reads connections (the preview has none): the line that the state cannot be read here.",
       "payload": { "connectionIds": [12], "reason": "EXPIRED", "capability": "MAIL" },
       "locale": "de",
       "expectedState": "data",
@@ -11,7 +11,7 @@
     },
     {
       "name": "overview-without-conversation-client",
-      "description": "The overview of three connections (showConnections), outside a chat whose client reads connections.",
+      "description": "The overview of three connections (showConnections), outside a chat whose client reads connections: the head \"Your connections\" and the line that the state cannot be read here.",
       "payload": { "connectionIds": [12, 15, 19] },
       "locale": "en",
       "expectedState": "data",
@@ -19,7 +19,7 @@
     },
     {
       "name": "expired",
-      "description": "An expired mailbox blocked a send: the status, the provider's reason and the reconnect (the preview logs the reconnect).",
+      "description": "An expired mailbox blocked a send: the head (mark, name over the address, the Expired chip), why and what the agent cannot do, then Reconnect and Settings (the preview logs both).",
       "payload": {
         "connectionIds": [12],
         "reason": "EXPIRED",
@@ -70,7 +70,7 @@
     },
     {
       "name": "grant-revoked",
-      "description": "The provider revoked the grant (GRANT_REVOKED, \"bei Google entzogen\"): its own label and state line, and the reconnect.",
+      "description": "The provider revoked the grant (GRANT_REVOKED, \"bei Google entzogen\"): the Access revoked chip, the provider's reason, and Reconnect only.",
       "payload": {
         "connectionIds": [12],
         "reason": "GRANT_REVOKED",
@@ -121,7 +121,7 @@
     },
     {
       "name": "overview",
-      "description": "The overview of three connections (showConnections): levels with their cap per capability, the error line and the lower-level note.",
+      "description": "The overview of three connections (showConnections): \"Your connections\" with one Settings, per connection the name, the Default chip, the status chip, address and who sees it, one line per capability, then the footnote of the connection that is read-only in this conversation.",
       "payload": {
         "connectionIds": [12, 15, 19]
       },
@@ -139,17 +139,17 @@
           "levels": [
             {
               "capability": "MAIL",
-              "level": "SEND_WITH_APPROVAL",
+              "level": "READ",
               "ceiling": "SEND_WITH_APPROVAL"
             },
             {
               "capability": "CALENDAR",
-              "level": "WRITE_WITH_APPROVAL",
+              "level": "READ",
               "ceiling": "WRITE_WITH_APPROVAL"
             },
             {
               "capability": "CONTACTS",
-              "level": "WRITE_WITH_APPROVAL",
+              "level": "READ",
               "ceiling": "WRITE_WITH_APPROVAL"
             },
             {
@@ -219,7 +219,7 @@
     },
     {
       "name": "paused",
-      "description": "The owner paused the account: \"Resume\" for its owner.",
+      "description": "The owner paused the account: the Paused chip, the line, and Settings only (it is resumed there).",
       "payload": {
         "connectionIds": [
           12
@@ -272,7 +272,7 @@
     },
     {
       "name": "error",
-      "description": "The provider answered an error: its last error and when.",
+      "description": "The provider answered an error: the line, its last error, and Settings only.",
       "payload": {
         "connectionIds": [
           12
@@ -325,7 +325,7 @@
     },
     {
       "name": "disconnected",
-      "description": "The connection was disconnected: settings only, no reconnect.",
+      "description": "The connection was disconnected: the Disconnected chip, the line, and Reconnect only.",
       "payload": {
         "connectionIds": [
           12

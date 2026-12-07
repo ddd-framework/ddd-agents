@@ -11,6 +11,7 @@
 .head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: $x1;
   min-width: 0;
 }
@@ -21,4 +22,10 @@
   gap: $x1;
   margin: 0;
   padding: 0;
+}
+
+.footnotes {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_25;
 }

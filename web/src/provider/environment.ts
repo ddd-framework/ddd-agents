@@ -32,7 +32,7 @@ export interface AgentsConnectionReconnectTarget {
   connectionId: number;
   /** The connection's provider (GOOGLE, MICROSOFT, IMAP, SLACK, …): which consent flow to start. */
   provider: string;
-  /** The connection's status before the reconnect: EXPIRED, PAUSED, ERROR or REVOKED (a revoked one is a new connect). */
+  /** The connection's status before the reconnect: EXPIRED, GRANT_REVOKED, REVOKED or IN_PROGRESS (a revoked one is a new connect). */
   status: string;
 }
 

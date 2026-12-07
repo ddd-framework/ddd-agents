@@ -14,11 +14,9 @@ import { useIsEmailWidgetRender } from "../../renderer/ConversationWidgetRenderC
 import type { PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
 import { useReportWidgetRenderStatus } from "../../renderer/render-report/widget-render-report";
 import { WidgetSurface, WidgetSurfaceSkeleton } from "../_shared/modern";
-import { CapabilityMark } from "../_shared/connections/CapabilityMark";
 import { ConnectionWidgetMessage } from "../_shared/connections/ConnectionWidgetMessage";
-import { formatSnapshotMoment } from "../_shared/connections/SnapshotAsOf";
-import { CONNECTION_CAPABILITY_NAME } from "../_shared/connections/connection-values";
 import { ConnectionStatusRow } from "./ConnectionStatusRow/ConnectionStatusRow";
+import { connectionFootnoteOf, formatConnectionClockTime } from "./shared/connection-status-lines";
 import { buildConnectionReconnectedSentence, type ConnectionStatusPayload, parseConnectionStatusPayload } from "./shared/connection-status-payload";
 import { useConversationConnections } from "./shared/use-conversation-connections";
 import styles from "./ConnectionStatusConversationWidget.module.scss";
@@ -29,9 +27,14 @@ const TEST_ID = "connection-status-widget";
  * `ConnectionStatus` (written by a tool, never by the model): the live state of agent connections, the one connection
  * widget that reads its data itself (`getConversationConnections`). Written by the connection gate where a connection
  * blocks a step (expired, paused, failing, disconnected) and by `showConnections` as the overview. Its owner gets
- * "Connect again" (the app's `reconnectConnection`) and "Settings" (`openConnectionSettings`); once a reconnect started
+ * "Reconnect" (the app's `reconnectConnection`) and "Settings" (`openConnectionSettings`); once a reconnect started
  * here is seen connected, the widget posts the stored sentence as the owner's widget click and the agent continues the
  * step.
+ *
+ * A blocked step shows each named connection as its own head (mark, name over address, status chip), one line why and
+ * what the agent cannot do, and the buttons its status allows; the overview ("Your connections" with one Settings)
+ * shows a row per connection with its chips, address and visibility and its level per capability, then a footnote for a
+ * connection whose levels are lower in this conversation.
  */
 export const ConnectionStatusConversationWidget = (props: PayloadConversationWidgetProps) => {
   const { payload, interactive = false } = props;
@@ -68,7 +71,7 @@ const ConnectionStatusBody = ({ status, interactive }: ConnectionStatusBodyProps
     (readConnections: ConversationConnectionStatus[] | null, connectionId: number) => {
       const reconnected = readConnections?.find((connection) => connection.connectionId === connectionId);
       if (!reconnected || reconnected.status !== "CONNECTED") return false;
-      const reconnectedAt = formatSnapshotMoment(Date.now(), dateLocale || locale || undefined, timeZone || undefined);
+      const reconnectedAt = formatConnectionClockTime(Date.now(), dateLocale || locale || undefined, timeZone || undefined);
       setReconnectedAtById((earlier) => ({ ...earlier, [connectionId]: reconnectedAt }));
       setAwaitedConnectionId(null);
       if (!isOverview && !announcedConnectionIdsRef.current.has(connectionId)) {
@@ -108,28 +111,30 @@ const ConnectionStatusBody = ({ status, interactive }: ConnectionStatusBodyProps
   if (isLoading && connections === null) {
     return <WidgetSurfaceSkeleton rowCount={Math.min(3, status.connectionIds.length)} testId={`${TEST_ID}-loading`} />;
   }
-  const capabilityName = status.capability !== null ? texts.translate(CONNECTION_CAPABILITY_NAME[status.capability] ?? status.capability) : null;
+  // the overview's one Settings opens the settings of the first connection the viewer manages
+  const settingsConnectionId =
+    isOverview && canAct && canOpenConnectionSettings() ? (connections?.find((connection) => connection.mayManage)?.connectionId ?? null) : null;
+  const footnotes = isOverview
+    ? (connections ?? []).flatMap((connection) => {
+        const footnoteKey = connectionFootnoteOf(connection);
+        return footnoteKey === null ? [] : [{ connectionId: connection.connectionId, text: texts.translate(footnoteKey, { name: connection.name }) }];
+      })
+    : [];
   return (
     <WidgetSurface testId={TEST_ID}>
       <div className={styles.root} data-reason={status.reason ?? "OVERVIEW"}>
-        <div className={styles.head}>
-          {status.capability !== null ? (
-            <CapabilityMark provider={connections?.[0]?.provider} capability={status.capability} testId={`${TEST_ID}-capability`} />
-          ) : null}
-          {isOverview ? (
+        {isOverview ? (
+          <div className={styles.head}>
             <Text role="body" weight="medium" testId={`${TEST_ID}-title`}>
               Your connections
             </Text>
-          ) : capabilityName !== null ? (
-            <Text role="body" weight="medium" translate={false} testId={`${TEST_ID}-title`}>
-              {escapePlainTextForText(texts.translate("This step cannot use the account for %capability% right now", { capability: capabilityName }))}
-            </Text>
-          ) : (
-            <Text role="body" weight="medium" testId={`${TEST_ID}-title`}>
-              This step cannot use the account right now
-            </Text>
-          )}
-        </div>
+            {settingsConnectionId !== null ? (
+              <Button size="small" variant="default" icon="settings" onClick={() => openConnectionSettings(settingsConnectionId)} testId={`${TEST_ID}-settings`}>
+                Settings
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
         {isUnavailable ? (
           <ConnectionWidgetMessage kind="info" testId={`${TEST_ID}-unavailable`}>
             <Text role="help">The state of the connection cannot be read here. Open the connection settings to check it.</Text>
@@ -157,8 +162,8 @@ const ConnectionStatusBody = ({ status, interactive }: ConnectionStatusBodyProps
                 key={connection.connectionId}
                 connection={connection}
                 isOverview={isOverview}
-                canReconnect={canAct && connection.mayManage && connection.status !== "CONNECTED" && canReconnectConnection()}
-                canOpenSettings={canAct && connection.mayManage && canOpenConnectionSettings()}
+                canReconnect={!isOverview && canAct && connection.mayManage && canReconnectConnection()}
+                canOpenSettings={!isOverview && canAct && connection.mayManage && canOpenConnectionSettings()}
                 isReconnecting={reconnectingConnectionId === connection.connectionId}
                 reconnectedAt={reconnectedAtById[connection.connectionId] ?? null}
                 onReconnect={() => void startReconnect(connection)}
@@ -168,6 +173,15 @@ const ConnectionStatusBody = ({ status, interactive }: ConnectionStatusBodyProps
             ))}
           </ul>
         )}
+        {footnotes.length > 0 ? (
+          <div className={styles.footnotes} data-testid={`${TEST_ID}-footnote`}>
+            {footnotes.map((footnote) => (
+              <Text key={footnote.connectionId} role="caption" color="var(--agents-fg-light)" translate={false} testId={`${TEST_ID}-footnote-${footnote.connectionId}`}>
+                {escapePlainTextForText(footnote.text)}
+              </Text>
+            ))}
+          </div>
+        ) : null}
       </div>
     </WidgetSurface>
   );

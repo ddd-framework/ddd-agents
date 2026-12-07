@@ -29,6 +29,23 @@
   skill) but says to load `Agent.Connections.Contacts` for an unknown recipient, and its description says it is not
   for looking up an address; `Agent.Connections.Overview` lists Contacts first among its sub-skills. Host step: a host
   with its own copy of one of these three files takes over the changed texts.
+- **Changed: the `ConnectionStatus` layout.** A blocked connection is its own head: the provider mark, the
+  connection's name over its address, and the status chip on the right; the title line above it ("This step cannot use
+  the account …") and the panel around the row are gone. One line under the head says why and what the agent cannot
+  do until the state changes, naming the agent by the host's `agentDisplayName`. The buttons follow the status: the
+  primary "Reconnect" (was "Connect again") before "Settings"; PAUSED and ERROR show only Settings (a paused
+  connection no longer offers "Resume" through `reconnectConnection`); GRANT_REVOKED and REVOKED only Reconnect; after
+  a reconnect started here only "Reconnected at HH:MM. … continues." The overview has the head "Your connections" with
+  one Settings (the settings of the first connection the viewer manages) and no buttons per row; a row shows the name,
+  the Default chip, the status chip, "address · only for you / for the whole space" and one line per capability with
+  its level ("Mail: Drafts"); a footnote names a connection that is read-only (or lower) in this conversation instead
+  of showing the English `lowerLevelNote`. Host step: import the changed keys of `web/src/i18n-keys.json`; a host that
+  tests on the old texts or on `connection-status-widget-title` in a blocked step adapts.
+- **Fixed: the hour axis of `CalendarFreeSlots` no longer breaks a label.** At chat width the last hour ("18") wrapped
+  into "1" over "8": an absolutely placed label at the right edge had no width left. The labels take their own width
+  (`max-content`) and never wrap, whatever the host's text component sets.
+- **Docs: `MailThread` and `CalendarAgenda` name their canvas.** Their widget docs carry `canvas: mailThread` and
+  `canvas: calendarAgenda` like the other canvas widgets.
 
 ## 0.26.0
 
