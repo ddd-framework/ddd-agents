@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Domain\AI\Connections;
 
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeMailSearchQuery;
 use DDD\Domain\AI\Services\Connections\Adapters\Google\GoogleAgentConnectionAdapter;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
@@ -94,6 +95,39 @@ class FakeMailboxSearchOperatorsTest extends UnitTestCase
         self::assertSame(['m4', 'm1'], $this->searchMessageIds('category:primary is:unread'));
         self::assertSame(['m4', 'm1'], $this->searchMessageIds('is:unread after:yesterday size:1M AND'));
         self::assertSame(['m4', 'm3', 'm2', 'm1'], $this->searchMessageIds(''));
+    }
+
+    public function testAnOverflowingRelativeSpanIsClampedNeverThrown(): void
+    {
+        self::assertSame(['m4', 'm3', 'm2', 'm1'], $this->searchMessageIds('newer_than:99999999999999999999d'), 'every mail is newer');
+        self::assertSame([], $this->searchMessageIds('older_than:999999999999y'), 'no mail is older');
+        self::assertSame(['m4', 'm3', 'm2', 'm1'], $this->searchMessageIds('newer_than:9223372036854775807h'));
+    }
+
+    public function testAnOperatorWithoutAValueIsDroppedNotReadAsAWord(): void
+    {
+        self::assertSame(['m4', 'm3', 'm2', 'm1'], $this->searchMessageIds('is:'));
+        self::assertSame(['m4', 'm3', 'm2', 'm1'], $this->searchMessageIds('has: label: -is:'));
+        self::assertSame(['m4', 'm1'], $this->searchMessageIds('label: is:unread'));
+    }
+
+    public function testADateThatIsNoCalendarDayIsDroppedNotRolledOver(): void
+    {
+        self::assertSame(['m4', 'm3', 'm2', 'm1'], $this->searchMessageIds('after:2026/13/45'));
+        self::assertSame(['m4', 'm3', 'm2', 'm1'], $this->searchMessageIds('before:2026-02-30'));
+        self::assertSame(['m3'], $this->searchMessageIds('after:2026/11/01 before:2026/11/03 after:2026/02/31'));
+    }
+
+    public function testALongQueryIsCutAndADeepBraceNestingNeverRecursesFurther(): void
+    {
+        self::assertSame(
+            ['m4', 'm3', 'm2', 'm1'],
+            $this->searchMessageIds(str_repeat(' ', FakeMailSearchQuery::MAX_QUERY_LENGTH) . 'from:nobody'),
+            'what follows the cut is not read'
+        );
+        self::assertSame(['m4', 'm3', 'm2', 'm1'], $this->searchMessageIds(str_repeat('{', 1000000)), 'a million braces parse');
+        self::assertSame(['m3', 'm2'], $this->searchMessageIds('{{subject:delivery}}'), 'a brace inside a brace is still read');
+        self::assertSame(['m1'], $this->searchMessageIds(str_repeat('{', 50) . 'wedding' . str_repeat('}', 50)), 'braces below the depth cap are plain words');
     }
 
     public function testAThreadReadCutsEachBodyToTheRealAdaptersLimit(): void

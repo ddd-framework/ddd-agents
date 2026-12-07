@@ -211,7 +211,7 @@ click (`isScriptedFollowUpDueNow()`, `isOwnerStepWaitingForClick()`: a shown ste
 conversation sends it at once and fails as in the deterministic run); until then the driver answers the agent's turns.
 A scripted typed message is sent in its turn as before. A scripted click left when the run ends (no step was ever shown
 for it) is recorded as a click that clicked nothing and fails the case through the deterministic gates. A case without
-scripted clicks keeps the driver's own clicks (`[[ownerStep:run]]` / `[[ownerStep:discard]]`), sent only while a step
+scripted clicks keeps the driver's own clicks (`[[ownerStep:run]]` / `[[ownerStep:discard]]`, in any case), sent only while a step
 waits for its click (`resolveOwnerStepClickOfDriverReply()`); a driver's click on no waiting step or on no button is
 reported (`DRIVER_OWNER_STEP_CLICK_REFUSED`) and is no gate failure. A case that must fail when the agent never shows
 its step therefore scripts the click or gates the step's tool (`requiredTools`, `tool` with `status`).

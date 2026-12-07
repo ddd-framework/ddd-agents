@@ -124,7 +124,7 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
     public const string TRANSCRIPT_OWNER_STEP_OPEN_LEFT_TO_SCRIPT = '[STEP WAITING FOR A CLICK: %s — %s. This step is clicked by the test script, not by you: do not click it, do not confirm or refuse it in your message, and do not ask about it; go on with your goal otherwise.]';
 
     /** @var string The short form of a click inside a driver's answer, which a case whose script clicks its steps never sends */
-    public const string OWNER_STEP_CLICK_IN_TEXT_PATTERN = '/\[\[ownerStep:[A-Za-z]*\]\]/';
+    public const string OWNER_STEP_CLICK_IN_TEXT_PATTERN = '/\[\[ownerStep:[A-Za-z]*\]\]/i';
 
     /**
      * @var string The progress line of a click the simulated owner wrote that the run does not send; `%s` = the marker,
@@ -479,7 +479,7 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
 
     /**
      * The click of a driver's answer, checked before it is sent: a known button (`[[ownerStep:run]]`,
-     * `[[ownerStep:discard]]`) while a step waits for its click is sent as that click alone, also when the driver wrote
+     * `[[ownerStep:discard]]`, any case: `[[ownerStep:Run]]` too) while a step waits for its click is sent as that click alone, also when the driver wrote
      * words around it. A marker that names no button, or a click while no step waits (the driver clicked a step the
      * agent never showed), is not sent as a click: the progress names the marker and why
      * ({@see DRIVER_OWNER_STEP_CLICK_REFUSED}), and the answer without the marker goes on as the owner's message (empty:
@@ -497,7 +497,7 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
             return $driverReply;
         }
         $clickMarker = $markerMatch[0];
-        $ownerStepAction = substr($clickMarker, strlen('[[ownerStep:'), -2);
+        $ownerStepAction = strtolower(substr($clickMarker, strlen('[[ownerStep:'), -2));
         $isKnownButton = in_array($ownerStepAction, AgentEvalFollowUp::OWNER_STEP_ACTIONS, true);
         if ($isKnownButton && $this->isOwnerStepWaitingForClick($conversation)) {
             return AgentEvalFollowUp::forOwnerStepAction($ownerStepAction)->toFollowUpPrompt();

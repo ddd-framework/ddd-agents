@@ -147,7 +147,7 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
     thread no button); otherwise the level gate (`requireLevel()`) refuses and shows its owner
     `ExtendConnectionPermission`. Anyone but the connection's owner gets the refusal text only. The Overview and Mail skills and
     `AgentConnectionsListMcpResponseDto::LOWER_LEVEL_NOTE_GUIDANCE_LINE` tell the model to call the tool anyway, never
-    to skip the request (0.26.2).
+    to skip the request, and to point to a button only when the refusal says one is shown (0.26.2).
   - A host that hid such tools with a tool overlay requiring a right nobody holds drops that overlay: it put every
     tool into the restricted block of every conversation, as if an administrator could grant it.
 - **Scopes (Google).** The connect asks for the read scopes of the chosen capabilities plus identity. A level whose
@@ -250,8 +250,9 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   (`FakeMailSearchQuery`: from:, to:, cc:, subject:, filename:, is:unread / is:read / is:starred / is:important,
   has:attachment, in:inbox (a fixture mail without labels counts as in the inbox) / in:sent / in:anywhere, label:,
   after: / before:, newer_than: / older_than: from the run's clock, quoted phrases, plain words, "-" negation, OR and
-  {…}); an unknown operator or an unreadable value is dropped and never empties
-  the result, a date filter keeps a mail without `sentAt`. Its thread read cuts each body to
+  {…}); an unknown operator, an operator without a value (`is:`) or an unreadable value (also a date that is no
+  calendar day) is dropped and never empties the result, an overflowing `newer_than:` / `older_than:` is clamped, the
+  query is read up to `MAX_QUERY_LENGTH` characters and braces `MAX_BRACE_DEPTH` levels deep, a date filter keeps a mail without `sentAt`. Its thread read cuts each body to
   `GoogleAgentConnectionAdapter::MAXIMUM_BODY_CHARACTERS` like the real adapters (0.26.2).
 - **Outward steps** carry `AgentConnectionStepArguments` (one typed payload per kind); an approval stores
   `toStoredJson()` and runs exactly that. The per-recipient limit counts `AgentConnectionActionTargets` by exact

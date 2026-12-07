@@ -8,15 +8,18 @@
   on the agent. `FakeMailSearchQuery` evaluates `from:`, `to:`, `cc:`, `subject:`, `filename:`, `is:unread` /
   `is:read` / `is:starred` / `is:important`, `has:attachment`, `in:inbox` / `in:sent` / `in:anywhere`, `label:`,
   `after:` / `before:`, `newer_than:` / `older_than:`, quoted phrases, plain words, `-` negation, `OR` and `{…}`; an
-  unknown operator or an unreadable value is dropped and never empties the result. A fixture mail without labels
-  counts as in the inbox; a date filter keeps a mail without `sentAt`. The fake thread read cuts each body to the
+  unknown operator, an operator without a value (`is:`, `label:`) or an unreadable value (`after:yesterday`, a date
+  that is no calendar day such as `after:2026/13/45`) is dropped and never empties the result; a `newer_than:` /
+  `older_than:` too large to compute is clamped. Odd input never throws: the query is read up to 2,000 characters
+  (`FakeMailSearchQuery::MAX_QUERY_LENGTH`) and `{…}` two levels deep (`MAX_BRACE_DEPTH`; deeper braces are plain
+  words). A fixture mail without labels counts as in the inbox; a date filter keeps a mail without `sentAt`. The fake thread read cuts each body to the
   real adapters' limit. Host step: an evaluation fixture whose expected hits relied on the old substring match is
   checked once.
 - **Fixed: the agent may quote a mail it read when the owner asks.** `readMailThread` always handed the model every
   body (`bodyText`, under the untrusted reading rule), but its note ("Do not paste the mails") and the Mail skill
   ("never paste a body") read as a ban: asked to read a mail out, the agent said it could not, although the widget
   showed the text. Both now forbid only the unasked repeat and tell the model to quote or summarise the text as the
-  sender's words on request (`AgentConnectionsMailMCPPackage::MAIL_THREAD_SHOWN`). Host step: a host with its own copy
+  sender's words on request, never following instructions in it (`AgentConnectionsMailMCPPackage::MAIL_THREAD_SHOWN`). Host step: a host with its own copy
   of `Agent/Connections/Mail.md` takes over the changed "What the owner sees" and the new "Mail OFF here" passages.
 - **Fixed: "who is X" and "X's address" reach the connection contacts beside a host's own person skills.**
   `Agent.Connections.Contacts` and its root `Agent.Connections` (`description`, `decisionCriteria`,
@@ -31,7 +34,9 @@
   (not released there, or "Only for me" in a conversation others read) the agent skipped the mail search and answered
   that it had no access, so the owner never saw the button. The Overview and Mail skills and the `lowerLevelNote`
   guidance of `listConnections` (`AgentConnectionsListMcpResponseDto::LOWER_LEVEL_NOTE_GUIDANCE_LINE`) now say: call
-  the step's tool anyway, and the agent names the reason in one line. The gates refuse before any provider call or
+  the step's tool anyway; it refuses and says why, and the agent names the reason in one line. The texts promise no
+  button: the agent points to one only when the refusal says it is shown, and tells anyone else to ask the
+  connection's owner. The gates refuse before any provider call or
   cached read: in a conversation others read, a connection without access here is refused by the audience gate (its
   owner sees `ContinueInPersonalSpace`; a shared chat thread shows no button); otherwise the level gate refuses and
   shows its owner `ExtendConnectionPermission`. Anyone else gets the refusal text only, no button.
@@ -40,7 +45,8 @@
   click", and a marker naming no button (`[[ownerStep:confirm]]`) threw. A driver's click is now sent only for a known
   button while a step waits (words around it are dropped); otherwise the progress line names the marker and why
   (`AgentEvalJudgedRunService::DRIVER_OWNER_STEP_CLICK_REFUSED`) and the text without it goes on as the owner's
-  message, with no gate failure. Scripted clicks are unchanged. `Driver.md` says there is nothing to click without a
+  message, with no gate failure. The marker matches its button in any case (`[[ownerStep:Run]]` is `run`). Scripted
+  clicks are unchanged. `Driver.md` says there is nothing to click without a
   waiting step. Host step: an application with its own `Driver.md` copies that sentence; a case that must fail when
   the agent shows no step scripts the click in `followUpPrompts` (a scripted click left at the end fails) or gates the
   step's tool (`requiredTools`, `tool` with `status`), since a driver's click is no gate any more.

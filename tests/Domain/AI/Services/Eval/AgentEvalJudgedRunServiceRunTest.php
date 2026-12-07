@@ -201,6 +201,16 @@ class AgentEvalJudgedRunServiceRunTest extends IntegrationTestCase
         self::assertSame(['run', 'discard'], $agentEvalJudgedRunService->ownerStepClickActions, 'a click with words around it is the click alone');
     }
 
+    public function testADriversClickMarkerMatchesTheButtonInAnyCase(): void
+    {
+        $agentEvalJudgedRunService = $this->buildService(['[[ownerStep:Run]]', 'Drop it [[OWNERSTEP:DISCARD]]', '[DONE]']);
+        $agentEvalJudgedRunService->scriptedStepWaitingAnswers = [true, true];
+
+        $agentEvalJudgedRunService->runSim($this->buildScope(), $this->buildSimCase(['maxTurns' => 4]), $this->buildOptions());
+
+        self::assertSame(['run', 'discard'], $agentEvalJudgedRunService->ownerStepClickActions, 'Run and DISCARD are the buttons run and discard');
+    }
+
     public function testADriversClickOnAStepThatWasNeverShownOrOnNoButtonIsReportedAndNotSent(): void
     {
         $agentEvalJudgedRunService = $this->buildService(['[[ownerStep:run]]', 'Book it [[ownerStep:confirm]]', '[DONE]']);
