@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.26.4
 
 - **Changed: connection write flows are testable in evaluations; real accounts are blocked at the outward call.**
   The eval tool block refused every connection write tool (`sendMail`, `createContact`, `createCalendarEvent`, the
