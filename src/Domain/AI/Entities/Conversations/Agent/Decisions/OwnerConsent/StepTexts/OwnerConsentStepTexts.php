@@ -39,6 +39,16 @@ class OwnerConsentStepTexts
 
     public const string COPY_FILES_SEVERAL_TARGETS_CONSEQUENCE_LINE_MESSAGE = 'afterwards the people named for each place can open and download the files copied there';
 
+    /**
+     * A write into a mounted drive space whose people outside the staff see it (a write tool of a drive store, e.g. a
+     * new folder; `AgentDriveMount::buildWriteConsentConsequenceLine()`): `%audience%` is who sees the space
+     * (`AgentDriveMount::$audienceDescription`)
+     */
+    public const string DRIVE_WRITE_AUDIENCE_CONSEQUENCE_LINE_MESSAGE = 'people of that space (%audience%) see the change';
+
+    /** The same for a space that does not describe who sees it */
+    public const string DRIVE_WRITE_CONSEQUENCE_LINE_MESSAGE = 'people of that space (outside the staff) see the change';
+
     /** A new status of an issue group (`SystemIssuesMCPPackage::setIssueGroupStatus`) */
     public const string ISSUE_GROUP_STATUS_TARGET_LINE_MESSAGE = 'set issue group #%issueGroupId% in %environment% to %status%';
 

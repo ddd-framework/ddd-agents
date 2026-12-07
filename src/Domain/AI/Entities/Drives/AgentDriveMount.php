@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Drives;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentLine;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\StepTexts\OwnerConsentStepTexts;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
  * One file space a conversation's agent reaches through a drive store: the agent space's own drive (paths without a
  * prefix) or a further space below `drivespaces/<mountName>/`. The mode decides what a write tool does: READ_ONLY
- * refuses, READ_WRITE writes, WRITE_WITH_CONSENT asks the owner first, naming the space and who sees it.
+ * refuses, READ_WRITE writes, WRITE_WITH_CONSENT asks the owner first, naming the space and who sees it. A READ_WRITE
+ * mount of an outward-visible space is written with consent unless the application decided otherwise
+ * ({@see $isOutwardWriteConsentRequired}, set by `AgentDriveStoresService` from the setting
+ * `AI.drives.outwardWritesNeedConsent` and its hook `isOutwardWriteConsentRequired()`).
  */
 class AgentDriveMount extends ValueObject
 {
@@ -39,8 +44,19 @@ class AgentDriveMount extends ValueObject
     /** @var bool True for the agent space's own drive: its paths carry no `drivespaces/` prefix */
     public bool $isOwnDrive = false;
 
-    /** @var bool True when people outside the staff see the space's files; a write then always needs consent */
+    /**
+     * @var bool True when people outside the staff see the space's files; a READ_WRITE write then needs consent unless
+     *     {@see $isOutwardWriteConsentRequired} is false
+     */
     public bool $isOutwardVisible = false;
+
+    /**
+     * @var bool|null Whether a write into this READ_WRITE mount of an outward-visible space asks the owner first:
+     *     decided by `AgentDriveStoresService::isOutwardWriteConsentRequired()` for every mount of a call (the setting
+     *     `AI.drives.outwardWritesNeedConsent`, default true); null = not decided, which asks (the behaviour before
+     *     the setting). An explicit WRITE_WITH_CONSENT mode and READ_ONLY are never changed by it.
+     */
+    public ?bool $isOutwardWriteConsentRequired = null;
 
     /** @var string|null Who sees the space, for the consent question and the state line (e.g. "partner users of World 31") */
     public ?string $audienceDescription = null;
@@ -59,13 +75,29 @@ class AgentDriveMount extends ValueObject
         return $this->isOwnDrive ? '' : self::MOUNTED_SPACES_FOLDER . '/' . $this->mountName . '/';
     }
 
-    /** The mode a write tool applies: an outward-visible space is never written without consent */
+    /**
+     * The mode a write tool applies: a READ_WRITE mount of an outward-visible space is written with consent, unless the
+     * application decided that its outward writes need none ({@see $isOutwardWriteConsentRequired} false)
+     */
     public function getEffectiveWriteMode(): string
     {
-        if ($this->mode === self::MODE_READ_WRITE && $this->isOutwardVisible) {
+        if ($this->mode === self::MODE_READ_WRITE && $this->isOutwardVisible && $this->isOutwardWriteConsentRequired !== false) {
             return self::MODE_WRITE_WITH_CONSENT;
         }
         return in_array($this->mode, self::MODES, true) ? $this->mode : self::MODE_READ_ONLY;
+    }
+
+    /**
+     * The consequence line of a write into this space for the owner's consent step, as a text key
+     * ({@see OwnerConsentStepTexts::DRIVE_WRITE_AUDIENCE_CONSEQUENCE_LINE_MESSAGE}): the English line reads
+     * `people of that space (<audience>) see the change`, the owner's screen translates the template.
+     */
+    public function buildWriteConsentConsequenceLine(): OwnerConsentLine
+    {
+        if ($this->audienceDescription !== null && trim($this->audienceDescription) !== '') {
+            return OwnerConsentLine::of(OwnerConsentStepTexts::DRIVE_WRITE_AUDIENCE_CONSEQUENCE_LINE_MESSAGE, ['audience' => $this->audienceDescription]);
+        }
+        return OwnerConsentLine::of(OwnerConsentStepTexts::DRIVE_WRITE_CONSEQUENCE_LINE_MESSAGE);
     }
 
     /** One line for the model's state note, e.g. `mount drivespaces/library · internal · rw · 2,310 files` */

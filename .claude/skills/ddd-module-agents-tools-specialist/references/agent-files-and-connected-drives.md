@@ -3,6 +3,7 @@
 **Reader:** host developer and package maintainer
 
 Contents: [the two tool packages](#the-two-tool-packages) · [the ports a store implements](#the-ports-a-store-implements) ·
+[writes into an outward-visible space](#writes-into-an-outward-visible-space-0272) ·
 [references and bare provider ids](#references-and-bare-provider-ids) · [findFiles](#findfiles) ·
 [reading documents](#reading-documents-readdocument-readdocuments-viewdocumentpages) · [copyFiles](#copyfiles) ·
 [writes on a connected drive](#writes-on-a-connected-drive-renamefile-moveitem-trashdriveitem-createfile) ·
@@ -79,12 +80,40 @@ asked. For a space a record has but that was never opened, or one beyond what a 
   visibility, its own write locks). On top, in an evaluation case's workspace (`workspaceKey` set) the package keeps
   it read-only unless the case's `writableMounts` name its mount name or space key
   (`AgentToolCallProvenance::isMountWritableInEvalWorkspace()`, `applyEvalWorkspaceModeToNamedMount()`), and the write
-  tools apply `AgentDriveMount::getEffectiveWriteMode()` as for any mount (outward-visible = consent).
+  tools apply `AgentDriveMount::getEffectiveWriteMode()` as for any mount (outward-visible = consent, unless the
+  application decided otherwise: [next section](#writes-into-an-outward-visible-space-0272)).
 - **Compatibility:** the method is a separate port, not part of `AgentDriveStore`, so a store of an older package
   keeps loading. The registry asks a store that HAS the method (`method_exists`), declared through the interface or
   not: a store that must also run beside an older ddd-agents implements the method without naming the interface.
 - A subclass that overrides `resolveDrivePath()` adds the optional third parameter
   `?AgentToolCallProvenance $callProvenance = null`.
+
+## Writes into an outward-visible space (0.27.2)
+
+A mount whose space people outside the staff see (`AgentDriveMount::$isOutwardVisible`; ddd-clouddrive sets it for a
+shared space) and whose store mode is `READ_WRITE` is written with the owner's consent by default:
+`getEffectiveWriteMode()` answers `WRITE_WITH_CONSENT`, the state line reads `… · <audience> · write with consent`, and
+every write tool of a store (copyFiles here, the folder and file tools of a drive module) asks the owner first.
+
+| Setting / hook | Effect |
+|---|---|
+| `AI.drives.outwardWritesNeedConsent` (`config/app/AI/drives.php`, default `true`; read per key as a setting, `AgentDriveStoresService::OUTWARD_WRITES_NEED_CONSENT_SETTING`) | `false`: such a mount stays `READ_WRITE`; its writes run without a card. `isOutwardVisible` and the audience stay, so the state line reads `mount drivespaces/<name> · <audience> · rw` and the agent still knows (and says) who sees the change |
+| `AgentDriveStoresService::isOutwardWriteConsentRequired(AgentDriveMount, AgentToolCallProvenance): bool` (protected; default: the setting) | the application's decision per mount or space, in a same-path subclass of the service (e.g. no consent for the spaces of one kind, consent for all others) |
+
+`AgentDriveStoresService::findMountsOfCall()` and `findNamedMountOfCall()` ask the hook for every `READ_WRITE` mount
+with `isOutwardVisible` (`applyOutwardWriteConsentDecision()`) and store the answer on the mount
+(`AgentDriveMount::$isOutwardWriteConsentRequired`); `getEffectiveWriteMode()` reads it. Not decided (null, a mount a
+store built and used without the registry) asks, as before. Unaffected: an explicit `WRITE_WITH_CONSENT` mode of a
+mount, `READ_ONLY` mounts, and connected (external) drives — they are mounted read-only and their writes go through
+the connection's levels and gate (`AgentDriveTransferTarget`, `Agent.Connections.Files`).
+
+The consequence line of such a write for the owner's step is a text key:
+`AgentDriveMount::buildWriteConsentConsequenceLine()` gives `OwnerConsentStepTexts::DRIVE_WRITE_AUDIENCE_CONSEQUENCE_LINE_MESSAGE`
+(`people of that space (%audience%) see the change`) or, without an audience,
+`OwnerConsentStepTexts::DRIVE_WRITE_CONSEQUENCE_LINE_MESSAGE`; the
+English line is the one drive stores wrote before, so a step stored before the change still runs on its click. A
+store's write tool passes it to `OwnerConsentRequest::forAction()` instead of a free English line (decisions-and-guards
+skill › owner-consent.md, "The lines of a step as text keys").
 
 ## References and bare provider ids
 

@@ -275,11 +275,24 @@ and fills in the values. A free line has no key: the screen shows the English li
 
 Every template is a message constant (`const string …MESSAGE… = '…'`) of a class a text export scans. The package's
 own steps (the write after an untrusted read, `copyFiles` — with several targets one step over all of them,
-`COPY_FILES_SEVERAL_TARGETS_LINE_MESSAGE` —, `setIssueGroupStatus`) use the templates of
+`COPY_FILES_SEVERAL_TARGETS_LINE_MESSAGE` —, `setIssueGroupStatus`) and the consequence line of a write into an
+outward-visible drive space (`AgentDriveMount::buildWriteConsentConsequenceLine()`:
+`DRIVE_WRITE_AUDIENCE_CONSEQUENCE_LINE_MESSAGE` `people of that space (%audience%) see the change`, or
+`DRIVE_WRITE_CONSEQUENCE_LINE_MESSAGE`, for the write tools of a drive store) use the templates of
 `OwnerConsentStepTexts`, listed in the package's `i18n/server-messages.json` (its only scan directory is
 `…/OwnerConsent/StepTexts`), so `ddd-server-messages collect` of the framework hands them to an application's text
 export. An application keeps the templates of its own tools in a class its own export scans and translates both sets
 (host duty: `ddd-module-agents-specialist` › host-duties, section 11).
+
+## Writes into an outward-visible drive space
+
+A drive mount that people outside the staff see asks the owner before every write by default (mode
+`WRITE_WITH_CONSENT`, one card per step). An application whose agent writes there on its own turns that off with the
+setting `AI.drives.outwardWritesNeedConsent: false` (`config/app/AI/drives.php`) or decides per mount with
+`AgentDriveStoresService::isOutwardWriteConsentRequired()`; the mount keeps saying who sees the space. Explicit
+`WRITE_WITH_CONSENT` mounts and connected drives are unaffected (`ddd-module-agents-tools-specialist` ›
+agent-files-and-connected-drives.md, "Writes into an outward-visible space"). Each write of such a mount is still its
+own step: several steps of one turn are not bundled into one card.
 
 ## The use record
 

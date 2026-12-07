@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+- **Added: writes into a space partners see can run without a card per step.** A `READ_WRITE` drive mount of an
+  outward-visible space (`AgentDriveMount::$isOutwardVisible`, e.g. a shared space of ddd-clouddrive) was always
+  written with the owner's consent. The new setting `AI.drives.outwardWritesNeedConsent` (`config/app/AI/drives.php`,
+  read per key as a setting; default `true` = unchanged) switches that off: such a mount stays `READ_WRITE`. The mount
+  still says who sees the space (state line `mount drivespaces/<name> · <audience> · rw`), so the agent knows and tells
+  the owner. The protected hook `AgentDriveStoresService::isOutwardWriteConsentRequired(AgentDriveMount,
+  AgentToolCallProvenance)` decides per mount or space (default: the setting); the registry stores the answer on the
+  mount (`AgentDriveMount::$isOutwardWriteConsentRequired`, null = not decided = consent as before), and every write
+  tool that reads `getEffectiveWriteMode()` follows it — `copyFiles` here and the drive tools of a store module.
+  Unaffected: an explicit `WRITE_WITH_CONSENT` mode, read-only mounts, connected drives (their levels and gate).
+  **Host step (optional):** an application whose agent should write into partner-visible spaces without a card sets
+  `'outwardWritesNeedConsent' => false` in its `config/app/AI/drives.php`, or overrides the hook in a same-path
+  subclass of `AgentDriveStoresService`. No agent skill file changed: a host with its own copy of a package skill takes
+  over no lines.
+- **Added: the consequence line of a drive write as a text key.** `AgentDriveMount::buildWriteConsentConsequenceLine()`
+  gives the line `people of that space (<audience>) see the change` as an `OwnerConsentLine` over the new templates
+  `OwnerConsentStepTexts::DRIVE_WRITE_AUDIENCE_CONSEQUENCE_LINE_MESSAGE` / `DRIVE_WRITE_CONSEQUENCE_LINE_MESSAGE`,
+  listed in `i18n/server-messages.json`; the English line is unchanged, so steps stored before still run. A drive
+  module's write tools pass it instead of their fixed English line (ddd-clouddrive adopts it in its next release); the
+  owner's screen then shows it in the owner's language. **Host step:** an application's text export picks up the two
+  new server messages (`ddd-server-messages collect`); translate them.
+
 ## 0.27.1
 
 - **Fixed: a mail attachment keeps a real name.** A part Gmail calls `attachment` (no name of its own) was copied

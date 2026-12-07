@@ -72,6 +72,22 @@
             ]
         },
         {
+            "key": "people of that space (%audience%) see the change",
+            "text": "people of that space (%audience%) see the change",
+            "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): consequence line of a write into a drive space people outside the staff see (e.g. a new folder in a space shared with partners); %audience% names who sees that space. %placeholders% stay.",
+            "origins": [
+                "OwnerConsentStepTexts"
+            ]
+        },
+        {
+            "key": "people of that space (outside the staff) see the change",
+            "text": "people of that space (outside the staff) see the change",
+            "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): consequence line of a write into a drive space that people outside the staff see, when the space does not describe who they are.",
+            "origins": [
+                "OwnerConsentStepTexts"
+            ]
+        },
+        {
             "key": "run %toolName% with %arguments%",
             "text": "run %toolName% with %arguments%",
             "hint": "AI agent chat, step card the owner confirms with a Run button (consent to one write of the agent): target line of a write the agent wants to run after it read text written by third parties (e-mails, web pages): the tool's technical name and its arguments as JSON, both stay as they are.",

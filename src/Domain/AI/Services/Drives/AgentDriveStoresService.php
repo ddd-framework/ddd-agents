@@ -17,6 +17,7 @@ use DDD\Domain\Common\Entities\Files\Sources\FileReference;
 use DDD\Domain\Common\Services\Files\FileSourcesService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
+use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
@@ -34,6 +35,12 @@ class AgentDriveStoresService extends Service
 {
     /** @var string An absolute workspace path (`/workspace/reports/Plan.md`) is read without this root */
     public const string WORKSPACE_ROOT_FOLDER = 'workspace';
+
+    /**
+     * @var string The setting whether a write into a READ_WRITE mount of an outward-visible space asks the owner first
+     *     (`config/app/AI/drives.php`; default true)
+     */
+    public const string OUTWARD_WRITES_NEED_CONSENT_SETTING = 'AI.drives.outwardWritesNeedConsent';
 
     /** @var iterable<AgentDriveStore> */
     protected iterable $agentDriveStores = [];
@@ -180,6 +187,7 @@ class AgentDriveStoresService extends Service
                 $storeMounts = $agentDriveStore->findMountsOfCall($callProvenance);
                 array_push($omissionNotes, ...$storeMounts->omissionNotes);
                 foreach ($storeMounts->getElements() as $agentDriveMount) {
+                    $this->applyOutwardWriteConsentDecision($agentDriveMount, $callProvenance);
                     if ($agentDriveMount->isOwnDrive) {
                         $ownDriveMounts[] = $agentDriveMount;
                     } else {
@@ -231,10 +239,46 @@ class AgentDriveStoresService extends Service
                 $agentDriveMount->storeName = $agentDriveStore->getStoreName();
             }
             $this->applyEvalWorkspaceModeToNamedMount($agentDriveMount, $callProvenance);
+            $this->applyOutwardWriteConsentDecision($agentDriveMount, $callProvenance);
             $agentDriveMounts->add($agentDriveMount);
             return $agentDriveMount;
         }
         return null;
+    }
+
+    /**
+     * Decides for a READ_WRITE mount of an outward-visible space whether its writes ask the owner first
+     * ({@see AgentDriveMount::$isOutwardWriteConsentRequired}); every other mount stays as the store built it (READ_ONLY,
+     * an explicit WRITE_WITH_CONSENT, an internal space).
+     */
+    protected function applyOutwardWriteConsentDecision(AgentDriveMount $agentDriveMount, AgentToolCallProvenance $callProvenance): void
+    {
+        if ($agentDriveMount->mode !== AgentDriveMount::MODE_READ_WRITE || !$agentDriveMount->isOutwardVisible) {
+            return;
+        }
+        $agentDriveMount->isOutwardWriteConsentRequired = $this->isOutwardWriteConsentRequired($agentDriveMount, $callProvenance);
+    }
+
+    /**
+     * Whether a write into this READ_WRITE mount of an outward-visible space (people outside the staff see it) asks the
+     * owner first. Default: the setting `AI.drives.outwardWritesNeedConsent` (true). An application decides per mount
+     * or space by overriding this method (a same-path subclass of the service): e.g. no consent for the spaces of
+     * one kind, consent for all others. Asked only for READ_WRITE mounts with `isOutwardVisible`; the state line keeps
+     * naming who sees the space either way.
+     */
+    protected function isOutwardWriteConsentRequired(AgentDriveMount $agentDriveMount, AgentToolCallProvenance $callProvenance): bool
+    {
+        return $this->isOutwardWriteConsentRequiredBySetting();
+    }
+
+    /** The setting `AI.drives.outwardWritesNeedConsent`: the application's config, else the package default (true) */
+    protected function isOutwardWriteConsentRequiredBySetting(): bool
+    {
+        // Config::getSetting() exists since Core 3.60.0 (per-key package default); the package still allows 3.59
+        $settingValue = method_exists(Config::class, 'getSetting')
+            ? Config::getSetting(self::OUTWARD_WRITES_NEED_CONSENT_SETTING)
+            : Config::get(self::OUTWARD_WRITES_NEED_CONSENT_SETTING);
+        return $settingValue === null ? true : filter_var($settingValue, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true;
     }
 
     /**

@@ -125,6 +125,7 @@ src/Presentation/Mcp/Client/Agents/AgentWebSearchMCPPackage.php	tools
 src/Domain/AI/**/Drives/**	tools
 src/Domain/AI/**/Documents/**	tools
 config/app/AI/documents.php	tools
+config/app/AI/drives.php	tools
 config/app/AI/fileSources.php	tools
 config/app/AI/ownerConsent.php	decisions-and-guards
 config/app/AI/decisionContext.php	decisions-and-guards
