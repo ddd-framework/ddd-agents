@@ -18,8 +18,8 @@ use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveFileSaveRequestDto;
 use DDD\Tests\Agents\Domain\AI\Services\Drives\Fixtures\InMemoryAgentDriveStore;
 use DDD\Tests\Agents\Domain\AI\Services\Drives\Fixtures\MountDecidingAgentDriveStoresService;
+use DDD\Tests\Agents\Support\TemporaryApplicationConfigDirectory;
 use DDD\Tests\Agents\Support\UnitTestCase;
-use ReflectionProperty;
 
 /**
  * The setting `AI.drives.outwardWritesNeedConsent` and the hook `AgentDriveStoresService::isOutwardWriteConsentRequired()`:
@@ -31,8 +31,8 @@ class AgentDriveOutwardWriteConsentTest extends UnitTestCase
 {
     protected InMemoryAgentDriveStore $inMemoryAgentDriveStore;
 
-    /** @var array<string, mixed> The config values before the test */
-    protected array $configTreeBefore = [];
+    /** The application config of a test that sets `AI.drives.outwardWritesNeedConsent`; removed after it */
+    protected ?TemporaryApplicationConfigDirectory $temporaryApplicationConfigDirectory = null;
 
     protected function setUp(): void
     {
@@ -40,8 +40,6 @@ class AgentDriveOutwardWriteConsentTest extends UnitTestCase
         if (Config::getEnv('LAZYLOAD_DEFAULT_REPO_TYPE') === null) {
             LazyLoadRepo::setDafaultRepoType(LazyLoadRepo::DB);
         }
-        $configTree = new ReflectionProperty(Config::class, 'configTree');
-        $this->configTreeBefore = $configTree->isInitialized() ? $configTree->getValue() : [];
         $this->inMemoryAgentDriveStore = new InMemoryAgentDriveStore();
         $this->inMemoryAgentDriveStore->libraryMode = AgentDriveMount::MODE_READ_WRITE;
         $this->inMemoryAgentDriveStore->libraryIsOutwardVisible = true;
@@ -50,7 +48,8 @@ class AgentDriveOutwardWriteConsentTest extends UnitTestCase
 
     protected function tearDown(): void
     {
-        (new ReflectionProperty(Config::class, 'configTree'))->setValue(null, $this->configTreeBefore);
+        $this->temporaryApplicationConfigDirectory?->remove();
+        $this->temporaryApplicationConfigDirectory = null;
         parent::tearDown();
     }
 
@@ -176,12 +175,19 @@ class AgentDriveOutwardWriteConsentTest extends UnitTestCase
         (new AgentFilesMCPPackage())->copyFiles($saveRequestDto, $agentDriveStoresService, new AgentFileTransfersService(), $ownerConsentsService, AgentToolCallProvenance::forEvalHarness(null));
     }
 
-    /** The application's own value of the setting, where the config reads it first */
+    /**
+     * The application's own value of the setting, as an application sets it: `config/app/AI/drives.php` in an
+     * application config root, read by `Config::getSetting()` (Core 3.60+, the application tier) and `Config::get()`
+     */
     protected function setOutwardWritesNeedConsent(bool $outwardWritesNeedConsent): void
     {
-        $configTree = new ReflectionProperty(Config::class, 'configTree');
-        $configValues = $configTree->isInitialized() ? $configTree->getValue() : [];
-        $configValues['AI']['drives']['outwardWritesNeedConsent'] = $outwardWritesNeedConsent;
-        $configTree->setValue(null, $configValues);
+        $this->temporaryApplicationConfigDirectory?->remove();
+        $this->temporaryApplicationConfigDirectory = TemporaryApplicationConfigDirectory::create([
+            'AI/drives' => ['outwardWritesNeedConsent' => $outwardWritesNeedConsent],
+        ]);
+        $settingValue = method_exists(Config::class, 'getSetting')
+            ? Config::getSetting(AgentDriveStoresService::OUTWARD_WRITES_NEED_CONSENT_SETTING)
+            : Config::get(AgentDriveStoresService::OUTWARD_WRITES_NEED_CONSENT_SETTING);
+        self::assertSame($outwardWritesNeedConsent, $settingValue, 'the application config is read');
     }
 }

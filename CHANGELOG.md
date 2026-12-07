@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Tests: `AgentDriveOutwardWriteConsentTest` passes on Core 3.60+.** It wrote `AI.drives.outwardWritesNeedConsent`
+  into `Config::$configTree`, which `Config::getSetting()` of Core 3.60+ never reads (it reads the application and
+  package tiers), so the cases with the setting false failed on Core 3.62. The test now writes `AI/drives.php` into a
+  temporary application config root (`tests/Support/TemporaryApplicationConfigDirectory.php`) and puts the config back
+  after; it passes on Core 3.59 and 3.62. Test-only: no code, setting or skill changes. Host step: none.
+
 ## 0.27.2
 
 - **Added: writes into a space partners see can run without a card per step.** A `READ_WRITE` drive mount of an
