@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.26.1
 
 - **Fixed: the live connections read of `ConnectionStatus` asks the application's connections service.**
   `AgentConversationConnectionsTrait::getConversationConnections()` took `AgentConnectionsService` as a typed action
