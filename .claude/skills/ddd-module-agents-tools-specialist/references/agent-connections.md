@@ -190,13 +190,34 @@ remembered per cache instance. Then:
 | refuses them | without the lock, at once (two parallel refreshes are harmless: the refresh token stays valid, the last stored token wins) | bypassed: every read asks the provider; `invalidateConnection()` never throws |
 
 Before 0.24.1 a worker without APCu failed every due refresh after 20 s, and the generation was read with `get()`
-from another key space than `increment()` wrote, so it stayed 0 and an invalidation never took effect (a changed
-level, boundary or release could be answered from a cached read for up to 120 s). Override points:
-`GoogleAgentConnectionAdapter::getRefreshLockCache()`, `canCacheHoldLocks()`, `waitForRefreshLock()`;
-`AgentConnectionReadCacheService::getCounterCache()`, `getResultCache()`.
+from another key space than `increment()` wrote, so it stayed 0 and an invalidation never took effect (after a change
+of level, visibility, pause or disconnect a read could be answered from the cache for up to 120 s; a changed boundary,
+release or release ceiling already changes the key through the access fingerprint, `AgentConnectionAccess::fingerprint()`).
+Override points: `GoogleAgentConnectionAdapter::getRefreshLockCache()`, `canCacheHoldLocks()`, `waitForRefreshLock()`,
+`acquireRefreshLock()`, `refreshAndStoreAccessTokenWhenDue()`; `AgentConnectionReadCacheService::findGeneration()`,
+`getCounterCache()`, `getResultCache()`; `AgentConnectionLockCacheService::resolveLockAndCounterCacheGroup()`. The
+generation is read by `findGeneration()` (null when the cache cannot count); the protected reader of 0.24.0 is gone,
+so a subclass that overrode it is no longer called (CHANGELOG `## 0.24.1`).
 
-The same probe guards the other locks of the package that waited on a refused lock: the attach lease of the voice
-session worker attaches without the lease, and the narrator lock of the activity lines narrates without it.
+Limits a host should know:
+
+- **Only a shared group invalidates across processes and hosts.** Without `lockCacheGroup` and without a `redis` group
+  the default group is APCu: one host, and in a CLI worker with `apc.enable_cli=0` nothing at all. A change made in
+  such a worker (or on another web host) does not reach the results a web host cached; they age out within
+  `DEFAULT_TTL_SECONDS` (120 s). The reach itself is never stale (it is part of the key). Set a shared group when the
+  connections run on more than one process.
+- **A remembered yes is kept for the process.** When the shared cache fails later (an outage), the refresh treats the
+  refused lock as held: it waits up to 20 s and fails as before 0.24.1, it does not fall back to a lockless refresh.
+  A refusal is never remembered, so a cache that recovers is used again at once.
+- **The voice lease and the narrator lock use the `redis` group, not `lockCacheGroup`.** Both probe a fresh lock the
+  same way (their own protected `canCacheHoldLocks()`, a probe key beside the lock key, TTL 1 s, released at once):
+  the attach lease of the voice session worker attaches without the lease, and the narrator of the activity lines
+  narrates without the lock. Without the lease nothing keeps a second worker off a live session (a redelivered attach
+  message while the first worker still runs would double the sideband); a host that runs voice calls configures the
+  `redis` group. Without the narrator lock on a cache that also stores nothing, the hourly narrator caps are not
+  counted either: each dispatched narration makes its one narrator call.
+- **Probe keys never stay.** `AgentConnectionLockCacheService::PROBE_KEY_PREFIX` plus a random suffix: a lock probe
+  lives 1 s and is released at once, a counter probe lives 5 s and is deleted at once.
 
 ## Host hooks
 

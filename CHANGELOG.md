@@ -13,19 +13,26 @@
   process holds is still waited for.
 - **Fixed: invalidating the read cache of a connection took no effect, and threw in a worker without APCu.**
   `AgentConnectionReadCacheService` bumped the generation with `increment()` but read it with `get()` from another key
-  space, so it stayed 0: after a change of level, boundaries, release, visibility, pause or disconnect a read could be
-  answered from the cache for up to 120 s. And `increment()` on APCu switched off for the CLI threw, failing the
-  change itself (`persistIgnoringRights()`). The generation is now read with `getCounter()` from the same cache that
-  counts (the lock and counter cache above, where the results now live too); a cache that cannot count
-  (`canCacheCount()`) bypasses the read cache, and `invalidateConnection()` never throws.
+  space, so it stayed 0: after a change of level, visibility, pause or disconnect a read could be answered from the
+  cache for up to 120 s (a changed boundary or release already changed the key through the access fingerprint). And
+  `increment()` on APCu switched off for the CLI threw, failing the change itself (`persistIgnoringRights()`). The
+  generation is now read with `getCounter()` from the same cache that counts (the lock and counter cache above, where
+  the results now live too); a cache that cannot count (`canCacheCount()`) bypasses the read cache, and
+  `invalidateConnection()` never throws.
 - **Fixed: the voice attach lease and the activity narrator lock on a cache that refuses every lock.** The session
   worker waited 20 s for a lease nobody held and then skipped the call; it now attaches without the lease. The
   activity lines narrated nothing; they now narrate without the narrator lock. Both probe a fresh lock first, so a
-  lock another process holds still counts as held.
+  lock another process holds still counts as held. Both stay in Core's `redis` group (not in `lockCacheGroup`): without
+  a shared lock, nothing keeps a second worker off a live voice session (a redelivered attach message while the first
+  worker still runs), and the narrator's hourly caps are not counted on a cache that stores nothing.
 
-No schema change, no breaking change. Host step: none required; a host whose shared cache group is not named `redis`
-sets `lockCacheGroup` in `config/app/AI/agentConnections.php` (an application file that leaves it out keeps the
-fallback order).
+No schema change, no breaking change. The protected `AgentConnectionReadCacheService::getGeneration()` is replaced by
+`findGeneration()` (null when the cache cannot count): a subclass that overrode it is no longer called. Host step: none
+required; a host whose shared cache group is not named `redis` sets `lockCacheGroup` in
+`config/app/AI/agentConnections.php` (an application file that leaves it out keeps the fallback order). Without any
+shared group (APCu only), an invalidation reaches neither other hosts nor, from a CLI worker with APCu off, any web
+process: cached reads then age out within 120 s; a host that runs voice calls or several processes configures the
+`redis` group.
 
 ## 0.24.0
 

@@ -540,7 +540,6 @@ class AgentActivityLinesService extends Service
         return 'agentActivity:line:' . self::LINE_CACHE_VERSION . ":{$element->toolCallMessageId}:{$element->state}:{$languageCode}";
     }
 
-    /** The shared (Redis) cache; null when none is configured, in which case every request narrates afresh. */
     /**
      * Whether the cache takes a lock at all: a probe lock under a fresh key beside `$lockKey`, released right away. False
      * when it refuses the probe or throws (APCu loaded but switched off for the CLI refuses every lock).
@@ -560,6 +559,10 @@ class AgentActivityLinesService extends Service
         }
     }
 
+    /**
+     * The shared cache: Core's `redis` group (without settings for it, Core answers its default group, which may hold
+     * nothing across processes); null when it cannot be built, in which case every request narrates afresh.
+     */
     protected function cache(): ?Cache
     {
         try {
