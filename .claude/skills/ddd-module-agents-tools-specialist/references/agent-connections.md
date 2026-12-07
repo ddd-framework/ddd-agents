@@ -206,6 +206,12 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   note carries `SHARED_EMAIL_NOTE` (ask which one, never guess a recipient). The Contacts skill says the same; the
   `ContactsList` widget's rows keep `sameEmailAs` as a grouping hint only. Nothing is merged unless the owner asks for
   that merge (0.26.3).
+  `updateContact` reads the contact first (`readOne()`, an audited READ under the tool's name) for the before values
+  and binds the step to an etag: the one the model passed from `getContact`, or, when it passed none, the etag of that
+  read (`resolveEtagOfContactUpdate()`), so the step's content hash and the provider's `If-Match` carry the state the
+  owner approves and a change made after it still refuses the step. A passed etag that is not the current one is
+  refused before a step is stored (`AgentConnectionsContactsMCPPackage::CONTACT_CHANGED_SINCE_READ`), a contact whose
+  read carries no etag and no passed one names `getContact` (`AgentConnectionsContactsMCPPackage::CONTACT_ETAG_MISSING`) (0.26.5).
   Each contact write hands a `ContactChangeProposal` to the gate
   (`$stepProposalWidget`); a merge's gains and losses come from `AgentConnectionContactMergesService::findMergeGains()`
   and `findMergeLosses()`, a label change names at most 25 people per direction (one read per person, the rest counted).

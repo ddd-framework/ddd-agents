@@ -557,6 +557,66 @@ class ContactsTest extends UnitTestCase
         self::assertSame($updateProposal->changes, $boundWidget->changes);
     }
 
+    public function testAnUpdateWithoutAnEtagIsBoundToTheReadOfThisCall(): void
+    {
+        $contactsPackage = new RecordingContactsMCPPackage();
+        $callProvenance = new AgentToolCallProvenance(conversationId: 50);
+        $updateRequest = new AgentConnectionContactUpdateRequestDto();
+        $updateRequest->contactId = 'people/c1';
+        $updateRequest->jobTitle = 'Owner';
+
+        $contactsPackage->updateContact($updateRequest, $callProvenance);
+
+        $updateOperation = $contactsPackage->recordingOperationsService->lastOutwardOperation();
+        self::assertSame('e1', $updateOperation?->stepArguments->contact?->etag, 'the step (its hash and the If-Match) carries the etag of the read the owner sees as before');
+        self::assertSame('UPDATE', $updateOperation->stepProposalWidget?->changeKind, 'a step with its proposal is stored');
+
+        // a change in the address book after that read still refuses the step when it runs
+        FakeAgentConnectionAdapter::seed($this->buildWorld('e9', 'e2'));
+        try {
+            (new FakeAgentConnectionAdapter())->updateContact($updateOperation->stepArguments->contact, ['organizations']);
+            self::fail('a contact changed after the read must refuse the approved step');
+        } catch (AgentConnectionRefusedException $changedMeanwhile) {
+            self::assertStringContainsString('changed since it was read', $changedMeanwhile->getMessage());
+        }
+    }
+
+    public function testAnUpdateWithAStaleEtagIsRefusedBeforeAStepIsStored(): void
+    {
+        $contactsPackage = new RecordingContactsMCPPackage();
+        $updateRequest = new AgentConnectionContactUpdateRequestDto();
+        $updateRequest->contactId = 'people/c1';
+        $updateRequest->etag = 'e0';
+        $updateRequest->jobTitle = 'Owner';
+
+        try {
+            $contactsPackage->updateContact($updateRequest, new AgentToolCallProvenance(conversationId: 50));
+            self::fail('a stale etag must be refused');
+        } catch (AgentConnectionRefusedException $staleEtag) {
+            self::assertSame(RecordingContactsMCPPackage::CONTACT_CHANGED_SINCE_READ, $staleEtag->getMessage());
+        }
+        self::assertNull($contactsPackage->recordingOperationsService->lastOutwardOperation(), 'no step');
+    }
+
+    public function testAnUpdateOfAContactWhoseReadCarriesNoEtagNamesGetContact(): void
+    {
+        $world = $this->buildWorld('', 'e2');
+        $world['contacts'][0]['etag'] = null;
+        FakeAgentConnectionAdapter::seed($world);
+        $contactsPackage = new RecordingContactsMCPPackage();
+        $updateRequest = new AgentConnectionContactUpdateRequestDto();
+        $updateRequest->contactId = 'people/c1';
+        $updateRequest->jobTitle = 'Owner';
+
+        try {
+            $contactsPackage->updateContact($updateRequest, new AgentToolCallProvenance(conversationId: 50));
+            self::fail('no etag anywhere must be refused');
+        } catch (AgentConnectionRefusedException $etagMissing) {
+            self::assertSame(RecordingContactsMCPPackage::CONTACT_ETAG_MISSING, $etagMissing->getMessage());
+            self::assertStringContainsString('call getContact first', $etagMissing->getMessage());
+        }
+    }
+
     public function testTheMergeLossesFollowTheRulesOfThePlan(): void
     {
         $fakeAdapter = new FakeAgentConnectionAdapter();

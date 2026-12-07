@@ -76,6 +76,12 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
     public const string SHARED_EMAIL_NOTE = 'Hits that share an e-mail but not the name (sameEmailAs without samePersonAs, e.g. two people on one info@ address) are DIFFERENT people: ask the owner which one is meant; never guess a recipient.';
 
     /** @var string Appended to a read whose person the owner sees ({@see ContactCardConversationWidget}) */
+    /** @var string An update whose contact carries no etag (neither passed nor in the current read) */
+    public const string CONTACT_ETAG_MISSING = 'The contact\'s etag could not be read: call getContact first and pass its etag to updateContact. No step was stored.';
+
+    /** @var string An update whose passed etag is not the contact's current one */
+    public const string CONTACT_CHANGED_SINCE_READ = 'The contact changed since it was read: read it again (getContact), show the new difference and ask again. No blind retry. No step was stored.';
+
     public const string CONTACT_CARD_SHOWN = 'The owner sees this person as a widget (ContactCard): write one short line, do not repeat its fields.';
 
     /**
@@ -263,9 +269,10 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
     }
 
     /**
-     * CHANGES fields of a person of My Contacts, bound to the etag of your getContact read: show the owner before and
-     * after and get a yes. A refusal "changed since it was read" means: getContact again, show the new difference, ask
-     * again — never retry blindly. Pass only the changed fields; a list field is the complete new list.
+     * CHANGES fields of a person of My Contacts, bound to the etag of your getContact read (omitted: the contact is
+     * read now and the change is bound to that read): show the owner before and after and get a yes. A refusal "changed
+     * since it was read" means: getContact again, show the new difference, ask again — never retry blindly. Pass only
+     * the changed fields; a list field is the complete new list.
      *
      * @example {"contactId": "people/c123", "etag": "%EgUBAi43PRoEAQIFByIM", "phoneNumbers": ["+49 30 1234567"]}
      */
@@ -281,7 +288,7 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
             throw new AgentConnectionRefusedException('Only a person of My Contacts this connection may show can be changed.');
         }
         $changedContact = clone $currentContact;
-        $changedContact->etag = $requestDto->etag;
+        $changedContact->etag = $this->resolveEtagOfContactUpdate($requestDto->etag, $currentContact);
         $fieldNames = [];
         if ($requestDto->name !== null) {
             $changedContact->name = $requestDto->name;
@@ -458,6 +465,28 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
             new AgentConnectionContactsReadCall($this->getContactsAdapter($agentConnection), $this->buildContactsScope($agentConnection, $callProvenance), $readKind, $argument, $maximumResults)
         );
         return $contacts instanceof AgentConnectionContacts ? $contacts : AgentConnectionContacts::newInstance();
+    }
+
+    /**
+     * The etag an update is bound to: the one the model passed from its getContact read, or — when it passed none — the
+     * etag of the read this call just made through the gate under the same rights (`readOne()`), so the stored step, its
+     * content hash and the provider's If-Match all carry the state the owner sees as "before" and a change made
+     * meanwhile still refuses the step. A passed etag that differs from the current read is refused now, before a step
+     * is stored that could only fail; a contact whose read carries no etag needs the model's own.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    protected function resolveEtagOfContactUpdate(?string $requestedEtag, AgentConnectionContact $currentContact): string
+    {
+        $requestedEtag = $requestedEtag !== null ? trim($requestedEtag) : '';
+        $currentEtag = $currentContact->etag !== null ? trim($currentContact->etag) : '';
+        if ($requestedEtag === '' && $currentEtag === '') {
+            throw new AgentConnectionRefusedException(static::CONTACT_ETAG_MISSING);
+        }
+        if ($requestedEtag !== '' && $currentEtag !== '' && $requestedEtag !== $currentEtag) {
+            throw new AgentConnectionRefusedException(static::CONTACT_CHANGED_SINCE_READ);
+        }
+        return $requestedEtag !== '' ? $requestedEtag : $currentEtag;
     }
 
     protected function readOne(AgentConnection $agentConnection, AgentToolCallProvenance $callProvenance, string $contactId, string $toolName): ?AgentConnectionContact

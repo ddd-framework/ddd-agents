@@ -51,8 +51,9 @@ whenToolsNotOffered:
   `getContact` show their people as a widget (the result's note says so). Write one short line; never list the rows or
   fields again.
 <!-- ifToolOffered: createContact, updateContact, changeContactGroupMembers -->
-- **Read before write:** `getContact` returns the labels, the `etag` and linked records. `updateContact` needs that
-  etag; "changed since it was read" means: read again, show the new difference, ask again. Never retry blindly.
+- **Read before write:** `getContact` returns the labels, the `etag` and linked records. Pass that etag to
+  `updateContact` (without it the tool reads the contact itself and binds the change to that read); "changed since it
+  was read" means: read again, show the new difference, ask again. Never retry blindly.
 - **Writes** (each shows the owner the exact change — before/after or the fields — and needs a yes; the owner can
   run or discard it right there): `createContact` (or a copy from Other contacts
   via `copyFromContactId`), `updateContact`, `changeContactGroupMembers` (one yes per batch, only released labels)<!-- ifToolOffered: mergeContacts, deleteContact -->,

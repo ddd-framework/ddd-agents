@@ -15,9 +15,9 @@ class AgentConnectionContactUpdateRequestDto extends RequestDto
     /** @var string The contactId (My Contacts) */
     #[Parameter(in: Parameter::BODY, required: true)]
     public string $contactId = '';
-    /** @var string The etag of your getContact read; a stale one is refused (read again) */
-    #[Parameter(in: Parameter::BODY, required: true)]
-    public string $etag = '';
+    /** @var string|null The etag of your getContact read (a stale one is refused: read again); omitted = the contact is read now and the change is bound to that read */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?string $etag = null;
     /** @var ?string New full name (only when changed) */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $name = null;
