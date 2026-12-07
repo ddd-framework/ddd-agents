@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.28.1
 
 - **Fixed: evaluation runs written before the `evalRun` column counted as real runs.** Since 0.12.0 the eval
   exclusion (`DBAIConversations::buildNotAnEvalRunPredicate()`) read only the column `evalRun`, which was added as
