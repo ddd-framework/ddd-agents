@@ -172,7 +172,12 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
     before any provider call or cached read. In a conversation others read, a connection without access here is
     refused by the audience gate (`requireAudienceFits()`: its owner sees `ContinueInPersonalSpace`, a shared chat
     thread no button); otherwise the level gate (`requireLevel()`) refuses and shows its owner
-    `ExtendConnectionPermission`. Anyone but the connection's owner gets the refusal text only. The Overview and Mail skills and
+    `ExtendConnectionPermission`. Anyone but the connection's owner gets the refusal text only. A tool that checks a
+    boundary of the release before its read or step (the channel of `readChatThread` / `postChatMessage`, the calendar
+    of the calendar tools, the contacts scope, the drive reach of the drive tools) runs these gates first where the
+    acting account has no access here (`AgentConnectionsBaseMCPPackage::requireConnectionGatesBeforeBoundary()`,
+    `AgentConnectionOperationsService::requireConnectionUsableHere()`, 0.30.1), so a shared space answers with the
+    audience refusal and its button, never "not released". The Overview and Mail skills and
     `AgentConnectionsListMcpResponseDto::LOWER_LEVEL_NOTE_GUIDANCE_LINE` tell the model to call the tool anyway, never
     to skip the request, and to point to a button only when the refusal says one is shown (0.26.2).
   - A host that hid such tools with a tool overlay requiring a right nobody holds drops that overlay: it put every
@@ -343,7 +348,8 @@ range key: [Agent.Files and connected drives](agent-files-and-connected-drives.m
 
 ## Mail attachments as files (0.27.0)
 
-An attachment of a connected mailbox is the file `mail/<connectionId>-<messageId>-<part>` of the package's file source
+An attachment of a connected mailbox is the file `mail/<connectionId>-<messageId>-<part>` (a message id of any form
+round-trips, escaped as `_XX`; an attachment without a reference says why in `fileReferenceUnavailableReason`) of the package's file source
 `mail` (`AgentConnectionMailAttachmentFileSourceService`, reference `AgentConnectionMailAttachmentReference`). The mail
 tools print it per attachment (`fileReference`); `copyFiles` saves it into a drive folder, `readDocument(s)` reads it,
 `viewImages` shows a picture. Each read passes the gate as a mail read (level READ or higher, usable, audience,

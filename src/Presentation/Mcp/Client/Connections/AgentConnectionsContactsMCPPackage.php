@@ -449,6 +449,8 @@ class AgentConnectionsContactsMCPPackage extends AgentConnectionsBaseMCPPackage
     {
         $agentConnectionAccess = $this->getAgentConnectionsService()->getAccessOfAccount($agentConnection, $this->findActingAccountId($callProvenance), AgentConnectionReach::ofCall($callProvenance), static::CAPABILITY);
         if ($agentConnectionAccess === null) {
+            // the space and level gates first: a shared space refuses with its reason and the owner's button
+            $this->requireConnectionGatesBeforeBoundary($agentConnection, $callProvenance);
             throw new AgentConnectionRefusedException("The connection \"{$agentConnection->getLabel()}\" is not usable here.");
         }
         return AgentConnectionContactsScope::fromBoundaryValues(

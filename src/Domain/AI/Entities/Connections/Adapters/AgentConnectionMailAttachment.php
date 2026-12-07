@@ -27,9 +27,22 @@ class AgentConnectionMailAttachment extends ValueObject
     /**
      * @var string|null The file reference of the attachment (`mail/<id>`, {@see \DDD\Domain\AI\Entities\Connections\AgentConnectionMailAttachmentReference}):
      *     set by the mail tools for the model, which passes it to copyFiles, readDocument(s) or viewImages; null when the
-     *     attachment cannot be addressed (a part id or message id of another form)
+     *     attachment cannot be addressed ({@see $fileReferenceUnavailableReason} then says why)
      */
     public ?string $fileReference = null;
+
+    /**
+     * @var string|null Set by the mail tools when the attachment gets no file reference: why (its part id has a form a
+     *     reference cannot carry, or its message id is longer than 64 bytes or the reference longer than 128 characters);
+     *     null otherwise
+     */
+    public ?string $fileReferenceUnavailableReason = null;
+
+    /** @var string The reason of an attachment whose ids (the part id, an empty message id) have a form a reference cannot carry */
+    public const string FILE_REFERENCE_UNAVAILABLE_FORM = 'its ids in the mail have a form a file reference cannot carry';
+
+    /** @var string The reason of an attachment whose reference would be too long */
+    public const string FILE_REFERENCE_UNAVAILABLE_TOO_LONG = 'the ids of its mail are too long for a file reference';
 
     public static function of(string $attachmentId, string $fileName, ?string $mimeType, ?int $sizeBytes): static
     {

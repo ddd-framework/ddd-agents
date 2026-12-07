@@ -153,6 +153,23 @@ class AgentConnectionOperationsService
     }
 
     /**
+     * The gates of a step that come before anything a release limits: the connection is usable, the audience rule
+     * ({@see requireAudienceFits()}: in a conversation others read, its owner sees `ContinueInPersonalSpace`) and the
+     * level the step needs ({@see requireLevel()}: its owner sees `ExtendConnectionPermission`). A tool that checks a
+     * boundary of the release (a channel, a calendar, the contacts scope) before its read or step asks this first where
+     * the acting account has no access here, so the refusal names the reason and never "not released"; the read or
+     * step itself runs the same gates again.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function requireConnectionUsableHere(AgentConnectionOperation $agentConnectionOperation, string $neededLevel): void
+    {
+        $this->requireUsableConnection($agentConnectionOperation);
+        $this->requireAudienceFits($agentConnectionOperation);
+        $this->requireLevel($agentConnectionOperation, $neededLevel);
+    }
+
+    /**
      * Runs an outward step after the checks, the limits and the approval. The step is described by
      * `$agentConnectionOperation->stepArguments` and executed by {@see executeStep()}, so an approved request runs
      * exactly what was approved.

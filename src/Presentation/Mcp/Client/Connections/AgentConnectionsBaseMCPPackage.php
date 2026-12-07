@@ -6,6 +6,7 @@ namespace DDD\Presentation\Mcp\Client\Connections;
 
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnections;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
@@ -154,6 +155,12 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
     /** The level a tool's #[AgentConnectionToolOperation] declares, or null for a tool without a declaration. */
     protected function findDeclaredNeededLevel(string $toolName): ?string
     {
+        return $this->findToolOperationDeclaration($toolName)?->getNeededLevel();
+    }
+
+    /** The #[AgentConnectionToolOperation] of a tool of this package, or null for a tool without a declaration */
+    protected function findToolOperationDeclaration(string $toolName): ?AgentConnectionToolOperation
+    {
         if ($toolName === '' || !method_exists($this, $toolName)) {
             return null;
         }
@@ -161,7 +168,31 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
         if (!array_key_exists($declarationKey, self::$toolOperationDeclarations)) {
             self::$toolOperationDeclarations[$declarationKey] = AgentConnectionToolOperation::findOnToolMethod(new ReflectionMethod($this, $toolName));
         }
-        return self::$toolOperationDeclarations[$declarationKey]?->getNeededLevel();
+        return self::$toolOperationDeclarations[$declarationKey];
+    }
+
+    /**
+     * The space check before a boundary of the release: where the acting account has no access to the connection in
+     * this call's reach, a channel, calendar or contacts boundary would refuse with "not released" although the reason
+     * is the space (a conversation others read: the owner gets `ContinueInPersonalSpace`) or the level (the owner gets
+     * `ExtendConnectionPermission`). This runs those gates first, with the operation the calling tool declares
+     * (`#[AgentConnectionToolOperation]`, READ without one); it returns only when they pass.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    protected function requireConnectionGatesBeforeBoundary(AgentConnection $agentConnection, AgentToolCallProvenance $callProvenance, string $capability = ''): void
+    {
+        $toolName = (string)($callProvenance->toolName ?? '');
+        $operation = $this->findToolOperationDeclaration($toolName)?->operation ?? AgentConnectionAction::OPERATION_READ;
+        $agentConnectionOperation = AgentConnectionOperation::create(
+            $agentConnection,
+            $capability !== '' ? $capability : static::CAPABILITY,
+            $operation,
+            $toolName,
+            $this->findActingAccountId($callProvenance),
+            $callProvenance
+        );
+        $this->getOperationsService()->requireConnectionUsableHere($agentConnectionOperation, AgentConnectionPermission::levelNeededFor($operation, false));
     }
 
     protected function createOperation(AgentConnection $agentConnection, string $operation, string $toolName, AgentToolCallProvenance $callProvenance, string $capability = ''): AgentConnectionOperation
@@ -217,7 +248,8 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
      */
     /**
      * The allowed values of one boundary kind (LABEL, CALENDAR, CHANNEL, FOLDER) for the acting account's reach:
-     * null = no limit, [] = nothing allowed (fail closed).
+     * null = no limit, [] = nothing allowed (fail closed). Without access here the connection gates run first
+     * ({@see requireConnectionGatesBeforeBoundary()}), so a shared space refuses with its own reason.
      *
      * @return string[]|null
      */
@@ -225,6 +257,8 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
     {
         $agentConnectionAccess = $this->getAgentConnectionsService()->getAccessOfAccount($agentConnection, $this->findActingAccountId($callProvenance), AgentConnectionReach::ofCall($callProvenance));
         if ($agentConnectionAccess === null) {
+            // no access here: the space and level gates refuse first, with their reason and button
+            $this->requireConnectionGatesBeforeBoundary($agentConnection, $callProvenance);
             return [];
         }
         return $agentConnectionAccess->getAllowedBoundaryValues($agentConnection, $boundaryKind);
