@@ -81,6 +81,12 @@ class AgentStepConfirmationsService extends EntitiesService
     /** @var string The outcome line of a step that joined a list after the owner read it: it never runs with that click */
     public const string JOINED_AFTER_REVIEW_TEXT = 'It joined the list after the owner read it, so it was NOT carried out; call the tool again for it if it is still needed.';
 
+    /**
+     * @var string The outcome of an OPEN step of a list that a newer step for the same tool and target replaced (`%d` =
+     *     the newer step's id): it never runs and leaves the list ({@see findStepsOfBundle()})
+     */
+    public const string REPLACED_IN_BUNDLE_TEXT = 'NOT carried out: replaced in its list by step #%d, a newer step for the same target.';
+
     /** @var string 409 of a click whose list differs from the one the owner read */
     public const string BUNDLE_CHANGED_TEXT = 'The list of steps changed since it was shown; review it again before running it.';
 
@@ -102,7 +108,11 @@ class AgentStepConfirmationsService extends EntitiesService
      * A request with a `bundleKey` joins the open head of the same key asked in the same turn (the owner message that
      * started it) while that bundle holds fewer than {@see MAXIMUM_STEPS_PER_BUNDLE} steps: the new row is a member
      * ({@see AgentStepConfirmation::$bundleStepConfirmationId}) and expires with the head. Otherwise the new row heads a
-     * new bundle. A call without a turn (no owner message) is not bundled.
+     * new bundle. A call without a turn (no owner message) is not bundled. Inside the list the same rule holds: an OPEN
+     * step of the list for the same tool and target is replaced by the new one ({@see replaceOpenStepsOfTheSameTargetInBundle()}).
+     *
+     * The returned step is the one the caller shows: a member, or a head (also a member that took over the list of the
+     * head it replaced).
      *
      * @return AgentStepConfirmation|null null when the call carries no tool call, package or stored conversation
      */
@@ -135,7 +145,83 @@ class AgentStepConfirmationsService extends EntitiesService
         $agentStepConfirmation->expiresAt = (new DateTime())->modify('+' . max(1, OwnerConsentSettings::current()->stepConfirmationOpenHours) . ' hours');
         $this->applyBundle($agentStepConfirmation, $callProvenance, $request);
         $this->persist($agentStepConfirmation);
+        $this->replaceOpenStepsOfTheSameTargetInBundle($agentStepConfirmation);
         return $agentStepConfirmation;
+    }
+
+    /**
+     * A new member of a list replaces every OPEN step of the same list for the same tool and target (the target key
+     * compared by the database under the column's collation, as {@see supersedeOpenOfTarget()} compares it): the older
+     * step is SUPERSEDED with {@see REPLACED_IN_BUNDLE_TEXT} and leaves the list, so the list's hash changes and a click
+     * with the hash read before answers 409. A replaced head hands its list to the new step
+     * ({@see takeOverListOfReplacedHead()}).
+     */
+    protected function replaceOpenStepsOfTheSameTargetInBundle(AgentStepConfirmation $newStepConfirmation): void
+    {
+        if (!$newStepConfirmation->isBundleMember() || !isset($newStepConfirmation->id)) {
+            return;
+        }
+        $headId = (int)$newStepConfirmation->bundleStepConfirmationId;
+        $replacedHead = null;
+        $openStepsOfTarget = $this->findOpenStepsOfTarget(
+            (int)$newStepConfirmation->aiConversationId,
+            (string)$newStepConfirmation->toolName,
+            (string)$newStepConfirmation->targetKey
+        );
+        foreach ($openStepsOfTarget->getElements() as $openStepConfirmation) {
+            if ((int)$openStepConfirmation->id === (int)$newStepConfirmation->id || ($openStepConfirmation->bundleKey ?? null) === null
+                || $openStepConfirmation->getBundleHeadStepConfirmationId() !== $headId
+            ) {
+                continue;
+            }
+            if ($openStepConfirmation->isBundleHead()) {
+                $replacedHead = $openStepConfirmation;
+                continue;
+            }
+            $this->markReplacedInBundle($openStepConfirmation, $newStepConfirmation);
+        }
+        if ($replacedHead !== null) {
+            $this->takeOverListOfReplacedHead($replacedHead, $newStepConfirmation);
+        }
+    }
+
+    /** The OPEN step leaves its list for a newer one; false when it was answered meanwhile (it stays as it is) */
+    protected function markReplacedInBundle(AgentStepConfirmation $replacedStepConfirmation, AgentStepConfirmation $newStepConfirmation): bool
+    {
+        if (!$this->claimOpen($replacedStepConfirmation, AgentStepConfirmation::STATUS_SUPERSEDED, null)) {
+            return false;
+        }
+        $this->markOutcome($replacedStepConfirmation, AgentStepConfirmation::STATUS_SUPERSEDED, sprintf(static::REPLACED_IN_BUNDLE_TEXT, (int)$newStepConfirmation->id));
+        return true;
+    }
+
+    /**
+     * The head itself was replaced: the new step becomes the head of the list (its card is written by the caller), keeps
+     * the list's expiry, and every OPEN member of the old head moves to it. The old head's card lists only the old head,
+     * SUPERSEDED; a click on it answers 409. When the owner answered the old list meanwhile the new step stays a member
+     * of it, and the click supersedes it as joined after review.
+     */
+    protected function takeOverListOfReplacedHead(AgentStepConfirmation $replacedHead, AgentStepConfirmation $newStepConfirmation): void
+    {
+        if (!$this->markReplacedInBundle($replacedHead, $newStepConfirmation)) {
+            return;
+        }
+        $newStepConfirmation->bundleStepConfirmationId = null;
+        $newStepConfirmation->expiresAt = $replacedHead->expiresAt ?? $newStepConfirmation->expiresAt;
+        $newStepConfirmation->updatePartialIgnoringRights('bundleStepConfirmationId', 'expiresAt');
+        foreach ($this->findOpenStepsOfConversation((int)$newStepConfirmation->aiConversationId)->getElements() as $openStepConfirmation) {
+            if (($openStepConfirmation->bundleStepConfirmationId ?? null) === (int)$replacedHead->id) {
+                $openStepConfirmation->bundleStepConfirmationId = (int)$newStepConfirmation->id;
+                $openStepConfirmation->updatePartialIgnoringRights('bundleStepConfirmationId');
+            }
+        }
+    }
+
+    /** Whether the step left its list for a newer step of the same target ({@see REPLACED_IN_BUNDLE_TEXT}) */
+    public static function isReplacedInBundle(AgentStepConfirmation $agentStepConfirmation): bool
+    {
+        return ($agentStepConfirmation->status ?? null) === AgentStepConfirmation::STATUS_SUPERSEDED
+            && str_starts_with((string)($agentStepConfirmation->resultExcerpt ?? ''), strstr(static::REPLACED_IN_BUNDLE_TEXT, '%d', true));
     }
 
     /**
@@ -216,7 +302,8 @@ class AgentStepConfirmationsService extends EntitiesService
 
     /**
      * The steps of the bundle a step belongs to, in order, the head first: the head and every row that joined it,
-     * whatever their state. A step without a bundle is a list of itself.
+     * whatever their state, except a step a newer one of the same target replaced ({@see isReplacedInBundle()}). A
+     * step without a bundle is a list of itself (also a replaced step, whose list is gone).
      */
     public function findStepsOfBundle(AgentStepConfirmation $agentStepConfirmation): AgentStepConfirmations
     {
@@ -231,17 +318,26 @@ class AgentStepConfirmationsService extends EntitiesService
             $repository = AgentStepConfirmations::getRepoClassInstance();
             $alias = $repository::getBaseModelAlias();
             $queryBuilder = $repository::createQueryBuilder(true);
+            // no lower id bound: a member that moved to the step that replaced its head has a lower id than its head
             $queryBuilder->andWhere("$alias.aiConversationId = :aiConversationId")->setParameter('aiConversationId', (int)$agentStepConfirmation->aiConversationId)
-                ->andWhere("$alias.id >= :headId")->setParameter('headId', $headId)
                 ->orderBy("$alias.id", 'ASC');
             $candidateSteps = $repository->find($queryBuilder, false);
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
+        $memberSteps = [];
         foreach ($candidateSteps?->getElements() ?? [] as $candidateStep) {
-            if ((int)$candidateStep->id === $headId || ($candidateStep->bundleStepConfirmationId ?? null) === $headId) {
-                $bundleSteps->add($candidateStep);
+            if (static::isReplacedInBundle($candidateStep)) {
+                continue;
             }
+            if ((int)$candidateStep->id === $headId) {
+                $bundleSteps->add($candidateStep);
+            } elseif (($candidateStep->bundleStepConfirmationId ?? null) === $headId) {
+                $memberSteps[] = $candidateStep;
+            }
+        }
+        foreach ($memberSteps as $memberStep) {
+            $bundleSteps->add($memberStep);
         }
         if ($bundleSteps->count() === 0) {
             $bundleSteps->add($agentStepConfirmation);
@@ -326,6 +422,10 @@ class AgentStepConfirmationsService extends EntitiesService
         $agentStepConfirmation = $this->requireStepOfOwner($aiConversationId, $stepConfirmationId, $clickingAccountId);
         if ($agentStepConfirmation->isBundleMember()) {
             throw new BadRequestException('This step belongs to the list of step #' . $agentStepConfirmation->bundleStepConfirmationId . '; it runs only with that list.');
+        }
+        if (static::isReplacedInBundle($agentStepConfirmation)) {
+            // the owner read a list whose step was replaced since: the list changed
+            throw new ConflictException(static::BUNDLE_CHANGED_TEXT);
         }
         if ($agentStepConfirmation->contentHash !== $contentHash) {
             throw new BadRequestException('This step changed meanwhile; only the step shown in the chat can run.');
@@ -525,6 +625,9 @@ class AgentStepConfirmationsService extends EntitiesService
         $agentStepConfirmation = $this->requireStepOfOwner($aiConversationId, $stepConfirmationId, $clickingAccountId);
         if ($agentStepConfirmation->isBundleMember()) {
             throw new BadRequestException('This step belongs to the list of step #' . $agentStepConfirmation->bundleStepConfirmationId . '; it is discarded only with that list.');
+        }
+        if (static::isReplacedInBundle($agentStepConfirmation)) {
+            throw new ConflictException(static::BUNDLE_CHANGED_TEXT);
         }
         if (!$this->claimOpen($agentStepConfirmation, AgentStepConfirmation::STATUS_DISCARDED, $clickingAccountId)) {
             throw new ForbiddenException('This step was answered meanwhile.');
@@ -804,16 +907,14 @@ class AgentStepConfirmationsService extends EntitiesService
     /**
      * The open steps of the same tool for the same target become SUPERSEDED (a newer version of that step); steps of
      * the same tool for other targets (two tickets closed in one conversation) stay open, and so does a step of a bundle
-     * (its card may list other steps; the owner's click decides the list as a whole).
+     * (its card may list other steps; inside the list {@see replaceOpenStepsOfTheSameTargetInBundle()} applies the rule).
+     * The target key is compared by the database ({@see findOpenStepsOfTarget()}).
      */
     protected function supersedeOpenOfTarget(int $aiConversationId, string $toolName, string $targetKey): void
     {
-        $storedTargetKey = mb_substr($targetKey, 0, 255);
         $supersededIds = [];
-        foreach ($this->findOpenStepsOfConversation($aiConversationId)->getElements() as $openStepConfirmation) {
-            if (($openStepConfirmation->toolName ?? null) === $toolName && ($openStepConfirmation->targetKey ?? null) === $storedTargetKey
-                && ($openStepConfirmation->bundleKey ?? null) === null
-            ) {
+        foreach ($this->findOpenStepsOfTarget($aiConversationId, $toolName, $targetKey)->getElements() as $openStepConfirmation) {
+            if (($openStepConfirmation->bundleKey ?? null) === null) {
                 $supersededIds[] = (int)$openStepConfirmation->id;
             }
         }
@@ -829,6 +930,30 @@ class AgentStepConfirmationsService extends EntitiesService
             'openStatus' => AgentStepConfirmation::STATUS_OPEN,
         ]);
         $updateQuery->execute();
+    }
+
+    /**
+     * The OPEN steps of a conversation for one tool and target, read without rights. The target key (cut to the
+     * column's 255 characters) is compared in SQL, so two keys the column's collation treats as equal (case, accents
+     * under a case- and accent-insensitive collation) are the same target, as before bundling.
+     */
+    protected function findOpenStepsOfTarget(int $aiConversationId, string $toolName, string $targetKey): AgentStepConfirmations
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentStepConfirmations::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.aiConversationId = :aiConversationId")->setParameter('aiConversationId', $aiConversationId)
+                ->andWhere("$alias.toolName = :toolName")->setParameter('toolName', $toolName)
+                ->andWhere("$alias.targetKey = :targetKey")->setParameter('targetKey', mb_substr($targetKey, 0, 255))
+                ->andWhere("$alias.status = :openStatus")->setParameter('openStatus', AgentStepConfirmation::STATUS_OPEN)
+                ->orderBy("$alias.id", 'ASC');
+            $openStepConfirmations = $repository->find($queryBuilder, false);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $openStepConfirmations instanceof AgentStepConfirmations ? $openStepConfirmations : AgentStepConfirmations::newInstance();
     }
 
     public function findIgnoringRights(int $stepConfirmationId): ?AgentStepConfirmation

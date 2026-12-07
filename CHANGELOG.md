@@ -9,6 +9,15 @@
   unless the host had run `app:agent:backfill-conversation-environment`. The predicate now leaves a row out when
   either the column or the JSON mark says eval run, on MariaDB and PostgreSQL; the index still enters through the
   column. Nothing to do for a host; the backfill stays useful (it makes the column alone decide).
+- **Fixed: two steps for the same target on one card both ran.** Since 0.28.0 a step of a bundle was never
+  superseded, so two calls of one turn for the same file (two moves with a different destination) sat on one card with
+  the same target line, and the click ran both in order. Inside a list a newer step for the same tool and target now
+  replaces the OPEN one: SUPERSEDED with `AgentStepConfirmationsService::REPLACED_IN_BUNDLE_TEXT`, out of the list
+  (`isReplacedInBundle()`), so the card and `bundleHash` show only the newer step and a click with the hash read before
+  answers 409. A replaced head hands the list to the new step (new card, same expiry, open members move); its old card
+  answers 409. The target key is compared by the database again (under the column's collation), for unbundled steps
+  too: 0.28.0 compared it in PHP, so two keys differing only in case or accents no longer superseded each other.
+  `findStepsOfBundle()` reads the list without a lower id bound (a moved member has a lower id than its new head).
 - **Tests.** The database fixtures of the control panel, purposed-runs and decision-statistics tests set the `evalRun`
   column as a repository write does (they set only the JSON mark, so seven tests failed on both engines); a new test
   keeps a legacy row with only the JSON mark out.

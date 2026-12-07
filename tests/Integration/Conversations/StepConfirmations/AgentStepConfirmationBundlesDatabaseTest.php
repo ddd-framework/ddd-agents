@@ -11,6 +11,7 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmations;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations\DBAgentStepConfirmation;
 use DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations\DBAgentStepConfirmationModel;
@@ -28,7 +29,9 @@ use DDD\Tests\Agents\Support\DatabaseTestCase;
  * card (at most the cap; a new turn or a full bundle starts a new one), the owner reads the list and its hash, the
  * click runs every step with its own outcome after one all-or-nothing claim (409 for a changed list and for a client
  * without the hash), a discard refuses the list, the reaper expires it as a whole, and a row without the bundle key
- * (written before bundling) reads and runs as a single step. The bundle has no column of its own.
+ * (written before bundling) reads and runs as a single step. Inside a list a newer step for the same tool and target
+ * replaces the open one (also the head, which hands the list over); outside a list the supersede rule is unchanged.
+ * The bundle has no column of its own.
  */
 class AgentStepConfirmationBundlesDatabaseTest extends DatabaseTestCase
 {
@@ -278,12 +281,98 @@ class AgentStepConfirmationBundlesDatabaseTest extends DatabaseTestCase
         self::assertSame(AgentStepConfirmation::STATUS_EXECUTED, $ranStep->status);
     }
 
-    protected function openStep(string $folderName, int $sourceMessageId, string $toolName = 'createDriveFolder'): AgentStepConfirmation
+    public function testANewerStepForTheSameTargetReplacesTheOpenMemberOfTheList(): void
     {
+        $head = $this->openStep('Urkunden', 900);
+        $firstMove = $this->openStep('Verträge', 900, 'createDriveFolder', ['moveTo' => '/Archiv']);
+        $readBundleHash = $this->bundleHashOf($head);
+
+        $secondMove = $this->openStep('Verträge', 900, 'createDriveFolder', ['moveTo' => '/Ablage']);
+
+        self::assertTrue($secondMove->isBundleMember());
+        self::assertSame([(int)$head->id, (int)$secondMove->id], $this->getStepIds($this->stepConfirmationsService->findStepsOfBundle($head)), 'one member for the target: the newer one');
+        $replacedMove = $this->stepConfirmationsService->findIgnoringRights((int)$firstMove->id);
+        self::assertSame(AgentStepConfirmation::STATUS_SUPERSEDED, $replacedMove?->status);
+        self::assertSame(sprintf(AgentStepConfirmationsService::REPLACED_IN_BUNDLE_TEXT, (int)$secondMove->id), $replacedMove->resultExcerpt);
+        self::assertSame(AgentStepConfirmation::STATUS_OPEN, $this->stepConfirmationsService->findIgnoringRights((int)$head->id)?->status, 'another target of the list stays');
+
+        try {
+            $this->stepConfirmationsService->execute(self::CONVERSATION_ID, (int)$head->id, (string)$head->contentHash, self::OWNER_ACCOUNT_ID, false, $readBundleHash);
+            self::fail('the list the owner read before the replacement must not run');
+        } catch (ConflictException $listChanged) {
+            self::assertSame(AgentStepConfirmationsService::BUNDLE_CHANGED_TEXT, $listChanged->getMessage());
+        }
+        self::assertSame([], $this->stepConfirmationsService->runStepIds);
+
+        $this->stepConfirmationsService->execute(self::CONVERSATION_ID, (int)$head->id, (string)$head->contentHash, self::OWNER_ACCOUNT_ID, false, $this->bundleHashOf($head));
+        self::assertSame([(int)$head->id, (int)$secondMove->id], $this->stepConfirmationsService->runStepIds, 'only the newer move runs');
+    }
+
+    public function testANewerStepForTheHeadsTargetTakesOverTheList(): void
+    {
+        $firstHead = $this->openStep('Urkunden', 900, 'createDriveFolder', ['moveTo' => '/Archiv']);
+        $member = $this->openStep('Verträge', 900);
+        $readBundleHash = $this->bundleHashOf($firstHead);
+
+        $newHead = $this->openStep('Urkunden', 900, 'createDriveFolder', ['moveTo' => '/Ablage']);
+
+        self::assertTrue($newHead->isBundleHead(), 'the newer step heads the list (and gets the card)');
+        self::assertEquals($firstHead->expiresAt, $newHead->expiresAt, 'the list keeps its expiry');
+        self::assertSame([(int)$newHead->id, (int)$member->id], $this->getStepIds($this->stepConfirmationsService->findStepsOfBundle($newHead)), 'head first, the member moved over');
+        self::assertSame((int)$newHead->id, $this->stepConfirmationsService->findIgnoringRights((int)$member->id)?->bundleStepConfirmationId);
+        $replacedHead = $this->stepConfirmationsService->findIgnoringRights((int)$firstHead->id);
+        self::assertSame(AgentStepConfirmation::STATUS_SUPERSEDED, $replacedHead?->status);
+        self::assertSame([(int)$firstHead->id], $this->getStepIds($this->stepConfirmationsService->findStepsOfBundle($replacedHead)), 'the old card lists only itself');
+
+        try {
+            $this->stepConfirmationsService->execute(self::CONVERSATION_ID, (int)$firstHead->id, (string)$firstHead->contentHash, self::OWNER_ACCOUNT_ID, false, $readBundleHash);
+            self::fail('the old card must not run');
+        } catch (ConflictException $listChanged) {
+            self::assertSame(AgentStepConfirmationsService::BUNDLE_CHANGED_TEXT, $listChanged->getMessage());
+        }
+        self::assertSame([], $this->stepConfirmationsService->runStepIds);
+
+        $this->stepConfirmationsService->execute(self::CONVERSATION_ID, (int)$newHead->id, (string)$newHead->contentHash, self::OWNER_ACCOUNT_ID, false, $this->bundleHashOf($newHead));
+        self::assertSame([(int)$newHead->id, (int)$member->id], $this->stepConfirmationsService->runStepIds);
+    }
+
+    public function testOutsideAListTheNewerStepSupersedesTheOpenStepOfTheSameTargetAsBefore(): void
+    {
+        $listMember = $this->openStep('Privat', 900, 'createDriveFolder', [], self::BUNDLE_KEY);
+        $firstUnbundled = $this->openStep('Privat', 901, 'createDriveFolder', ['moveTo' => '/Archiv'], null);
+        $otherTarget = $this->openStep('Archiv', 901, 'createDriveFolder', [], null);
+
+        $secondUnbundled = $this->openStep('Privat', 901, 'createDriveFolder', ['moveTo' => '/Ablage'], null);
+
+        $supersededStep = $this->stepConfirmationsService->findIgnoringRights((int)$firstUnbundled->id);
+        self::assertSame(AgentStepConfirmation::STATUS_SUPERSEDED, $supersededStep?->status);
+        self::assertNull($supersededStep->resultExcerpt ?? null, 'the plain supersede, no list text');
+        self::assertFalse(AgentStepConfirmationsService::isReplacedInBundle($supersededStep));
+        self::assertSame(AgentStepConfirmation::STATUS_OPEN, $this->stepConfirmationsService->findIgnoringRights((int)$secondUnbundled->id)?->status);
+        self::assertSame(AgentStepConfirmation::STATUS_OPEN, $this->stepConfirmationsService->findIgnoringRights((int)$otherTarget->id)?->status, 'another target stays');
+        self::assertSame(AgentStepConfirmation::STATUS_OPEN, $this->stepConfirmationsService->findIgnoringRights((int)$listMember->id)?->status, 'a step of a list is never superseded from outside it');
+    }
+
+    /** @return int[] */
+    protected function getStepIds(AgentStepConfirmations $agentStepConfirmations): array
+    {
+        return array_map(static fn(AgentStepConfirmation $agentStepConfirmation): int => (int)$agentStepConfirmation->id, $agentStepConfirmations->getElements());
+    }
+
+    /** @param array<string, string> $furtherArguments arguments beside the name: a different step for the same target */
+    protected function openStep(
+        string $folderName,
+        int $sourceMessageId,
+        string $toolName = 'createDriveFolder',
+        array $furtherArguments = [],
+        ?string $bundleKey = self::BUNDLE_KEY
+    ): AgentStepConfirmation {
+        $callProvenance = $this->provenanceOf($toolName, $folderName, $sourceMessageId);
+        $callProvenance->toolArguments = ['name' => $folderName] + $furtherArguments;
         $agentStepConfirmation = $this->stepConfirmationsService->openForStep(
-            $this->provenanceOf($toolName, $folderName, $sourceMessageId),
+            $callProvenance,
             $this->conversation,
-            $this->requestOf($folderName, self::BUNDLE_KEY, $toolName)
+            $this->requestOf($folderName, $bundleKey, $toolName)
         );
         self::assertNotNull($agentStepConfirmation);
         return $this->stepConfirmationsService->findIgnoringRights((int)$agentStepConfirmation->id) ?? $agentStepConfirmation;

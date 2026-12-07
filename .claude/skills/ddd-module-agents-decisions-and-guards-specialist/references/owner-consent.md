@@ -231,7 +231,8 @@ reaches the decision path (no mandate or order decided it) is stored as asked �
 YET … waits for the owner's click" and must not ask for a yes in its text or call the tool again. The same step still
 open is reused; a newer step replaces an open step of the same tool only when it means the same target
 (`AgentStepConfirmation::$targetKey`, the request's `targetKey`; `AgentStepConfirmationsService::supersedeOpenOfTarget()`
-marks the older one SUPERSEDED) — open steps on different records stand side by side. A tool asks
+marks the older one SUPERSEDED; the database compares the key under the column's collation) — open steps on different
+records stand side by side. A tool asks
 `OwnerConsentReservation::isAwaitingOwnerClick()` and then adds no question of its own to its answer: the button is the
 question (no "Shall I …?" in any language). Such a call is marked on the trace (`AgentToolCallProvenance::$isWriteAwaitingOwnerClick`
 → `ToolCall::$wasHeldForOwnerClick` → `AgentTraceStep::$isAwaitingOwnerClick`, without `wasHeldForOwnerConsent`), so the
@@ -276,7 +277,8 @@ With the click (above), ten `createDriveFolder` calls of one turn would write te
 | Run: the click on the head sends `bundleHash`. 409 `BUNDLE_CHANGED_TEXT` when it differs from the list as stored now (a step joined since the owner read it); 409 `BUNDLE_HASH_MISSING_TEXT` when a list of several steps is clicked without it — fail-closed for a client that shows one step only (a list of one runs without it, as before); 400 for a click on a member | `execute()`, `requireBundleHashOfClick()` |
 | One conditional UPDATE moves every step OPEN → RUNNING inside a transaction, rolled back unless every step moved (no partial claim); then each step runs through `runStoredStep()` — own call, own record changes and worked records, own outcome on its row; a failing step does not stop the others (a failure in our code goes to the issues log); one signal lists every outcome (`SIGNAL_BUNDLE_EXECUTED`). A step that joined between the owner's read and the claim never runs with the click: SUPERSEDED with `JOINED_AFTER_REVIEW_TEXT`, named in the signal | `claimAllOpenSteps()`, `executeBundle()`, `supersedeStepsJoinedAfterReview()` |
 | Discard of the head discards every open step of the list, one signal (`SIGNAL_BUNDLE_DISCARDED`) | `discard()` |
-| A step of a bundle is never SUPERSEDED by a newer call for the same target (the card may list other steps); unbundled steps keep the rule above | `supersedeOpenOfTarget()` |
+| Inside a list the same-target rule holds: a new member replaces every OPEN step of its list for the same tool and target (key compared by the database, as for unbundled steps). The older step is SUPERSEDED with `REPLACED_IN_BUNDLE_TEXT` and leaves the list (`isReplacedInBundle()`), so the card and `bundleHash` show only the newer step and a click with the hash read before answers 409 `BUNDLE_CHANGED_TEXT`. When the replaced step is the head, the new step heads the list (its own card, the list's expiry, the open members move to it); the old card lists only the old head and its click or discard answers 409. Two moves of one file in one turn therefore run only the newer one | `replaceOpenStepsOfTheSameTargetInBundle()`, `takeOverListOfReplacedHead()`, `findStepsOfBundle()` |
+| A step of a list is never SUPERSEDED from outside it (an unbundled call or another list for the same target); unbundled steps keep the rule above | `supersedeOpenOfTarget()` |
 | The evaluation runner's click (`[[ownerStep:run]]`) sends the list's hash as the button does | `AgentEvalRunnerService::clickShownOwnerStep()` |
 
 The bundle has no column of its own: the repository keeps `bundleStepConfirmationId`, `bundleKey` and
@@ -295,7 +297,8 @@ Symbols: on the row `AgentStepConfirmation::$bundleStepConfirmationId`, `AgentSt
 `AgentStepConfirmationsService::buildBundleOutcomeLine()` (one line per step in the signal, its result cut at
 `AgentStepConfirmationsService::BUNDLE_SIGNAL_RESULT_CHARS`), the texts `AgentStepConfirmationsService::SIGNAL_BUNDLE_EXECUTED`,
 `AgentStepConfirmationsService::SIGNAL_BUNDLE_DISCARDED`, `AgentStepConfirmationsService::JOINED_AFTER_REVIEW_TEXT`,
-`AgentStepConfirmationsService::BUNDLE_CHANGED_TEXT`, `AgentStepConfirmationsService::BUNDLE_HASH_MISSING_TEXT`; on the
+`AgentStepConfirmationsService::BUNDLE_CHANGED_TEXT`, `AgentStepConfirmationsService::BUNDLE_HASH_MISSING_TEXT`,
+`AgentStepConfirmationsService::REPLACED_IN_BUNDLE_TEXT`, `AgentStepConfirmationsService::isReplacedInBundle()`; on the
 verdict `OwnerConsentVerdict::$bundleHeadStepConfirmationId`, `OwnerConsentVerdict::$bundleStepCount`,
 `OwnerConsentVerdict::$isBundleHead`.
 
