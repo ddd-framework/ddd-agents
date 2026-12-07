@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: the fake mailbox reads the Gmail operators of the Mail skill.** `searchMail` of the FAKE adapter matched
+  the whole query as one piece of text, so `is:unread`, `from:`, `newer_than:7d` and the other operators the Mail
+  skill tells the model to use found nothing in an evaluation mailbox, and mail cases failed on the test double, not
+  on the agent. `FakeMailSearchQuery` evaluates `from:`, `to:`, `cc:`, `subject:`, `filename:`, `is:unread` /
+  `is:read` / `is:starred` / `is:important`, `has:attachment`, `in:inbox` / `in:sent` / `in:anywhere`, `label:`,
+  `after:` / `before:`, `newer_than:` / `older_than:`, quoted phrases, plain words, `-` negation, `OR` and `{…}`; an
+  unknown operator or an unreadable value is dropped and never empties the result. A fixture mail without labels
+  counts as in the inbox; a date filter keeps a mail without `sentAt`. The fake thread read cuts each body to the
+  real adapters' limit. Host step: an evaluation fixture whose expected hits relied on the old substring match is
+  checked once.
+- **Fixed: the agent may quote a mail it read when the owner asks.** `readMailThread` always handed the model every
+  body (`bodyText`, under the untrusted reading rule), but its note ("Do not paste the mails") and the Mail skill
+  ("never paste a body") read as a ban: asked to read a mail out, the agent said it could not, although the widget
+  showed the text. Both now forbid only the unasked repeat and tell the model to quote or summarise the text as the
+  sender's words on request (`AgentConnectionsMailMCPPackage::MAIL_THREAD_SHOWN`). Host step: a host with its own copy
+  of `Agent/Connections/Mail.md` takes over the changed "What the owner sees" and the new "Mail OFF here" passages.
+- **Fixed: "who is X" and "X's address" reach the connection contacts beside a host's own person skills.**
+  `Agent.Connections.Contacts` and its root `Agent.Connections` (`description`, `decisionCriteria`,
+  `shortDescription` of Contacts and its `whenToolsNotOffered` variants) name the address book of the connected Google
+  or Microsoft account: who a person the owner writes or meets with is, and that person's e-mail address (not a postal
+  address) or phone. The Contacts body answers "who is X" with name, organization, e-mail address and phone and leaves
+  a record of the application to the application's own skill. Host step: a host with skills over its own people
+  (partners, teams, accounts) ends their description with a not-for tail that names `Agent.Connections.Contacts`
+  (skills-and-purposes skill, writing-good-agent-skills, "Host person skills beside the connection contacts"); a host
+  with its own copy of Contacts or Overview takes over the routing texts.
+- **Fixed: a capability OFF in this conversation still offers the owner the switch.** With MAIL at OFF in the space
+  (not released there, or "Only for me" in a conversation others read) the agent skipped the mail search and answered
+  that it had no access, so the owner never saw the button. The Overview and Mail skills and the `lowerLevelNote`
+  guidance of `listConnections` (`AgentConnectionsListMcpResponseDto::LOWER_LEVEL_NOTE_GUIDANCE_LINE`) now say: call
+  the step's tool anyway; the level gate refuses without reading and shows `ExtendConnectionPermission`, and the agent
+  names the reason in one line.
+- **Fixed: a simulated owner's click on a step never shown is reported, not sent.** The judged run sent every
+  `[[ownerStep:…]]` the driver wrote: a click while no step waited failed the case as "the agent showed no step to
+  click", and a marker naming no button (`[[ownerStep:confirm]]`) threw. A driver's click is now sent only for a known
+  button while a step waits (words around it are dropped); otherwise the progress line names the marker and why
+  (`AgentEvalJudgedRunService::DRIVER_OWNER_STEP_CLICK_REFUSED`) and the text without it goes on as the owner's
+  message, with no gate failure. Scripted clicks are unchanged. `Driver.md` says there is nothing to click without a
+  waiting step. Host step: an application with its own `Driver.md` copies that sentence.
+
 ## 0.26.1
 
 - **Fixed: the live connections read of `ConnectionStatus` asks the application's connections service.**

@@ -128,7 +128,23 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   - **Routing between the sub-skills** of `Agent.Connections.Overview` (listed Contacts first): Contacts is the skill
     for a person ("who is X", the e-mail address or phone of X, a recipient known only by name); Mail names no contact
     tool and loads Contacts for an unknown recipient. A host with its own copy of Mail or Contacts takes over these
-    texts (0.26.1).
+    texts (0.26.1). Contacts and the root's `description` and `decisionCriteria` name the address book of the
+    connected Google or Microsoft account: who a person the owner writes or meets with is, and that person's e-mail
+    address ("address" = e-mail address, not a postal one) or phone (0.26.2).
+  - **Routing against the host's own person skills.** A host with skills over its own people (partners, teams,
+    accounts, customers) shares the words "who is X" and "address of X" with Contacts, and the catalog decides by
+    description alone. The host disambiguates in ITS skill, never in the package's: its `description` (the end, where
+    the decision model keeps a "not for" tail) names what its people are ("a partner of this application by name or
+    number, its postal address") and says what is not for it ("a person the owner corresponds with, their e-mail
+    address or phone: that is Agent.Connections.Contacts"); its body sends a person it does not find there to
+    Contacts when connections are offered. Recipe: skill `ddd-module-agents-skills-and-purposes-specialist`, reference
+    writing-good-agent-skills, "Host person skills beside the connection contacts".
+  - **A capability OFF here.** A connection whose capability `listConnections` shows at OFF in this conversation (not
+    released to the space, "Only for me" in a conversation others read; `lowerLevelNote` says why) still resolves for
+    its owner: the tool of the step runs into the level gate, which refuses without reading and shows the owner
+    `ExtendConnectionPermission` (`AgentConnectionOperationsService::requireLevel()`). The Overview and Mail skills and
+    `AgentConnectionsListMcpResponseDto::LOWER_LEVEL_NOTE_GUIDANCE_LINE` tell the model to call the tool anyway, never
+    to skip the request (0.26.2).
   - A host that hid such tools with a tool overlay requiring a right nobody holds drops that overlay: it put every
     tool into the restricted block of every conversation, as if an administrator could grant it.
 - **Scopes (Google).** The connect asks for the read scopes of the chosen capabilities plus identity. A level whose
@@ -157,7 +173,10 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   confirms that instead of the two lines; unattended, the proposal is written bound to the approval request.
   `appendWidgetOncePerOwnerMessage()` is the public once-per-message writer for a call that has no operation yet.
   The mail tools: `searchMail` writes `MailMessages` and `readMailThread` writes `MailThread` (snapshots, once per call
-  and connection, attended only; the result says so with `MAIL_MESSAGES_SHOWN` / `MAIL_THREAD_SHOWN`); the owner's pick
+  and connection, attended only; the result says so with `MAIL_MESSAGES_SHOWN` / `MAIL_THREAD_SHOWN`). The model's
+  result of `readMailThread` still carries every body (`bodyText`, under the untrusted reading rule of its platform
+  note): `MAIL_THREAD_SHOWN` forbids only the unasked repeat and lets the model quote or summarise a mail when the
+  owner asks (read it out, what does it say); the owner's pick
   of a thread on `MailMessages` is a `MailMessagesPick` and the agent then reads that thread. `sendMail` hands
   `MailDraftPreviewConversationWidget::forOperation()` as the step's proposal, with `inReplyToSubject` from one
   audited, best-effort read of the thread (a refused or failing read leaves it empty and never blocks the send);
@@ -224,7 +243,13 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   from the UNREAD label, the parts with a filename and `buildMailThreadWebLink()` (a saved draft:
   `buildMailDraftWebLink()`); IMAP from `\Seen` and `BODYSTRUCTURE` (`ImapClient::fetchFlagsAndBodyStructure()`,
   parsed by `ImapFetchResponseParser`: quoted strings, literals, at most 24 levels and 50 attachments), no link; the
-  fake adapter from its fixture keys.
+  fake adapter from its fixture keys. The fake mailbox's `searchMail` reads the Gmail operators the Mail skill teaches
+  (`FakeMailSearchQuery`: from:, to:, cc:, subject:, filename:, is:unread / is:read / is:starred / is:important,
+  has:attachment, in:inbox (a fixture mail without labels counts as in the inbox) / in:sent / in:anywhere, label:,
+  after: / before:, newer_than: / older_than: from the run's clock, quoted phrases, plain words, "-" negation, OR and
+  {…}); an unknown operator or an unreadable value is dropped and never empties
+  the result, a date filter keeps a mail without `sentAt`. Its thread read cuts each body to
+  `GoogleAgentConnectionAdapter::MAXIMUM_BODY_CHARACTERS` like the real adapters (0.26.2).
 - **Outward steps** carry `AgentConnectionStepArguments` (one typed payload per kind); an approval stores
   `toStoredJson()` and runs exactly that. The per-recipient limit counts `AgentConnectionActionTargets` by exact
   target. Tools that may write a widget (the gated ones) are not `MCPToolParallelSafe`; a widget is written once per

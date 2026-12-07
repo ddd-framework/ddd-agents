@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: the description decides reachability · cutting skills · the hierarchy rules for authors · the body ·
+Contents: the description decides reachability · host person skills beside the connection contacts · cutting skills · the hierarchy rules for authors · the body ·
 structure over prose · size · checking that a skill is reached
 
 ## The description decides reachability
@@ -22,6 +22,26 @@ A capability wired into a skill whose description does not name that intent exis
   Without it the first sentence of the description is used there, so make that sentence a complete statement of when
   to load. The criteria of a root skill the package ships are one line of at most 200 characters too
   (`RootSkillDecisionCriteriaLengthTest`).
+
+## Host person skills beside the connection contacts
+
+A host with skills over its own people (partners, teams, accounts, customers) shares words with the package skill
+`Agent.Connections.Contacts`: "who is Anna", "Anna's address". The package skill covers the address book of the
+owner's connected Google or Microsoft account (a person the owner writes or meets with; the e-mail address or phone).
+The catalog routes by description alone, so the host draws the line in its own skill (never in a copy of the package
+file):
+
+- The `description` names what its people are and what "address" means there: "a partner of this application, by
+  name or partner number: its postal address, contract, contact person".
+- It ends with the not-for tail: "Not for a person the owner corresponds with, or their e-mail address or phone: that
+  is Agent.Connections.Contacts." The decision model keeps the end of a long description.
+- The body routes a miss: "A name that is no partner here: when the connections are offered, look the person up with
+  the skill Agent.Connections.Contacts; never guess."
+- A host without connections, or one that keeps connections off for an audience, needs no tail; a tail that names a
+  skill the audience is not offered sends the model to a refusal.
+
+Check the line with the routing evaluation (`app:agent:eval-selection`) on both kinds of question, the application's
+person and a correspondent.
 
 ## Cutting skills
 
