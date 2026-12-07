@@ -144,6 +144,18 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
         return $sendResult;
     }
 
+    /**
+     * The name of one channel (`conversations.info`; scope `channels:read` or `groups:read`), null when Slack names
+     * none. A 429 throws {@see AgentConnectionRateLimitedException}, a missing scope
+     * {@see AgentConnectionMissingScopeException}.
+     */
+    public function findChannelName(string $channelId): ?string
+    {
+        $answer = $this->callApi('conversations.info', ['channel' => $channelId], 'GET');
+        $channelName = $answer['channel']['name'] ?? null;
+        return is_string($channelName) && $channelName !== '' ? static::shorten($channelName, 120) : null;
+    }
+
     public function findVerifiedEmailOfUser(string $externalUserId): ?string
     {
         $answer = $this->callApi('users.info', ['user' => $externalUserId], 'GET');

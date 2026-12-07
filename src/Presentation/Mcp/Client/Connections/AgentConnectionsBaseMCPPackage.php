@@ -20,6 +20,7 @@ use DDD\Domain\AI\Services\Connections\AgentConnectionAdaptersService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperation;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionSlackWorkspaceService;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConnectionPickerConversationWidget;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionChoiceRequiredException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
@@ -309,6 +310,34 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
             $namesById[(string)$channelId] = $displayNamesByAddress[(string)$channelId] ?? '';
         }
         return $namesById;
+    }
+
+    /**
+     * How a person reads a channel on a card: `#<name>`, escaped with {@see UnsafeNameCharacters}. The name is the
+     * released address's display name, else (Slack) the workspace's
+     * ({@see AgentConnectionSlackWorkspaceService::findChannelName()}: cached, no wait under a rate limit); the id when
+     * no name is known.
+     */
+    protected function findChannelLabel(AgentConnection $agentConnection, string $channelId): string
+    {
+        $displayName = $this->findChatChannelNamesById($agentConnection, [$channelId])[$channelId] ?? '';
+        if ($displayName === '' && $agentConnection->provider === AgentConnection::PROVIDER_SLACK) {
+            $displayName = UnsafeNameCharacters::escapeUnsafeNameCharacters(trim((string)$this->findWorkspaceChannelName($agentConnection, $channelId)));
+        }
+        $displayName = ltrim($displayName, '#');
+        return $displayName !== '' ? '#' . $displayName : $channelId;
+    }
+
+    /** The workspace's name of a channel (Slack), unescaped; null when none is known */
+    protected function findWorkspaceChannelName(AgentConnection $agentConnection, string $channelId): ?string
+    {
+        try {
+            /** @var AgentConnectionSlackWorkspaceService $agentConnectionSlackWorkspaceService */
+            $agentConnectionSlackWorkspaceService = DDDService::instance()->getService(AgentConnectionSlackWorkspaceService::class);
+            return $agentConnectionSlackWorkspaceService->findChannelName($agentConnection, $channelId);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**

@@ -76,6 +76,41 @@ class AgentConnectionChatChannelNamesTest extends UnitTestCase
         self::assertStringContainsString('C-SALES', (string)$responseDto->note);
     }
 
+    public function testThePostCardNamesTheChannelAndKeepsTheIdAsTarget(): void
+    {
+        $operationsService = $this->buildOperationsService(AgentConnectionPermission::LEVEL_SEND_WITH_APPROVAL);
+        $chatPackage = new ChannelNamesChatTestMCPPackage($this->buildConnection(), $operationsService);
+        $chatPostRequestDto = new AgentConnectionChatPostRequestDto();
+        $chatPostRequestDto->channelId = 'C-SALES';
+        $chatPostRequestDto->text = 'Report';
+
+        $chatPackage->postChatMessage($chatPostRequestDto, $this->buildCallProvenance('postChatMessage', self::OWN_CONVERSATION_ID));
+
+        $postOperation = $operationsService->postedOperations[0];
+        self::assertSame('Post into #Sales channel', $postOperation->approvalSummary);
+        self::assertSame(['#Sales channel'], $postOperation->recipientLabels);
+        self::assertSame(['C-SALES'], $postOperation->recipients);
+    }
+
+    public function testThePostCardTakesTheWorkspaceNameEscapedElseTheId(): void
+    {
+        $operationsService = $this->buildOperationsService(AgentConnectionPermission::LEVEL_SEND_WITH_APPROVAL, '');
+        $connection = $this->buildConnection();
+        $connection->provider = AgentConnection::PROVIDER_SLACK;
+        $chatPackage = new ChannelNamesChatTestMCPPackage($connection, $operationsService);
+        $chatPostRequestDto = new AgentConnectionChatPostRequestDto();
+        $chatPostRequestDto->channelId = 'C-BOARD';
+        $chatPostRequestDto->text = 'Report';
+
+        $chatPackage->workspaceChannelName = "board\u{202E}gpj";
+        $chatPackage->postChatMessage($chatPostRequestDto, $this->buildCallProvenance('postChatMessage', self::OWN_CONVERSATION_ID));
+        self::assertSame('Post into #' . UnsafeNameCharacters::escapeUnsafeNameCharacters("board\u{202E}gpj"), $operationsService->postedOperations[0]->approvalSummary);
+
+        $chatPackage->workspaceChannelName = null;
+        $chatPackage->postChatMessage($chatPostRequestDto, $this->buildCallProvenance('postChatMessage', self::OWN_CONVERSATION_ID));
+        self::assertSame('Post into C-BOARD', $operationsService->postedOperations[1]->approvalSummary);
+    }
+
     public function testANameOfAnUnreleasedChannelNeverReachesItAndTheRefusalListsTheReleasedChannels(): void
     {
         $operationsService = $this->buildOperationsService(AgentConnectionPermission::LEVEL_SEND_WITH_APPROVAL);

@@ -225,7 +225,7 @@ class AgentConnectionOperationsService
             $agentConnectionOperation->consentStepLine ?? $agentConnectionOperation->approvalSummary,
             // what follows from the step: a send reaches its recipients (the content itself is the target the owner saw)
             $agentConnectionOperation->recipients !== []
-                ? 'It reaches ' . implode(', ', $agentConnectionOperation->recipients) . '.'
+                ? 'It reaches ' . implode(', ', $agentConnectionOperation->recipientLabels !== [] ? $agentConnectionOperation->recipientLabels : $agentConnectionOperation->recipients) . '.'
                 : ($agentConnectionOperation->consentConsequenceLine ?? $agentConnectionOperation->approvalContent),
             $agentConnectionOperation->getContentHash()
         );

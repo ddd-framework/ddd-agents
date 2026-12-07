@@ -23,6 +23,9 @@ class RecordingChatAgentConnectionOperationsService extends SkippedDrivesAgentCo
     /** @var string[] the channel ids of the posts, in order */
     public array $postedChannelIds = [];
 
+    /** @var AgentConnectionOperation[] the outward steps, in order (their card texts) */
+    public array $postedOperations = [];
+
     public function runRead(AgentConnectionOperation $agentConnectionOperation, object $providerCall, string $target = ''): mixed
     {
         $this->requireConnectionUsableHere($agentConnectionOperation, AgentConnectionPermission::LEVEL_READ);
@@ -36,6 +39,7 @@ class RecordingChatAgentConnectionOperationsService extends SkippedDrivesAgentCo
     {
         $this->requireConnectionUsableHere($agentConnectionOperation, AgentConnectionPermission::LEVEL_SEND_WITH_APPROVAL);
         $this->postedChannelIds = [...$this->postedChannelIds, ...$agentConnectionOperation->recipients];
+        $this->postedOperations[] = $agentConnectionOperation;
         $sendResult = AgentConnectionSendResult::newInstance();
         $sendResult->channelId = $agentConnectionOperation->recipients[0] ?? null;
         return $sendResult;

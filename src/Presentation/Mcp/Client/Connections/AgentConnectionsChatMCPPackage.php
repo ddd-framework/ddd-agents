@@ -88,7 +88,10 @@ class AgentConnectionsChatMCPPackage extends AgentConnectionsBaseMCPPackage
         $chatPost->text = $requestDto->text;
         $agentConnectionOperation = $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_SEND, 'postChatMessage', $callProvenance);
         $agentConnectionOperation->recipients = [$channelId];
-        $agentConnectionOperation->approvalSummary = 'Post into ' . $channelId;
+        // the card and the consent line name the channel as a person reads it (#support); the id stays the target
+        $channelLabel = $this->findChannelLabel($agentConnection, $channelId);
+        $agentConnectionOperation->recipientLabels = [$channelLabel];
+        $agentConnectionOperation->approvalSummary = 'Post into ' . $channelLabel;
         $agentConnectionOperation->approvalContent = $chatPost->describeForApproval();
         $agentConnectionOperation->stepArguments->chatPost = $chatPost;
         $responseDto = $this->newResponse($agentConnection);

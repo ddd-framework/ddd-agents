@@ -32,6 +32,11 @@ class AgentConnectionOperation
     public ?int $agentSpaceId = null;
     /** @var string[] lower-case addresses or user ids the step reaches */
     public array $recipients = [];
+    /**
+     * @var string[] What a person reads for each recipient in the consent line ("It reaches #support."), escaped; empty
+     * = the recipients themselves. Never checked, never hashed: the rules and the stage guard read `$recipients`
+     */
+    public array $recipientLabels = [];
     public string $approvalSummary = '';
     public string $approvalContent = '';
     /** @var string|null The owner-consent step in the owner's terms; null = the approval summary is the step ({@see AgentConnectionOperationsService::applyFileConsentLines()}) */

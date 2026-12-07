@@ -184,6 +184,52 @@ class AgentConnectionSlackWorkspaceService extends Service
     }
 
     /** The bot's membership in the cached channel read; a channel the read does not hold drops the read (it was invisible) */
+    /**
+     * The name of one channel for a card or a consent line, as Slack has it (not escaped; the caller escapes it): from
+     * the cached channel read (any age), else from its own cache, else `conversations.info` once, kept for
+     * {@see KEEP_SECONDS}. Never waits and never fails: null while Slack's wait of a 429 runs, without the scope, on any
+     * error (a miss is kept for {@see FRESH_SECONDS}), or for a connection that is not readable. Not counted against the
+     * connection: a name is no work of the agent.
+     */
+    public function findChannelName(AgentConnection $agentConnection, string $channelId): ?string
+    {
+        $cachedEntry = $this->readCache($this->getWorkspaceCacheKey($agentConnection, static::READ_CHANNELS));
+        $cachedChannels = is_array($cachedEntry) && ($cachedEntry['rows'] ?? null) instanceof AgentConnectionSlackChannels ? $cachedEntry['rows'] : null;
+        $cachedChannel = $cachedChannels?->findByChannelId($channelId);
+        if ($cachedChannel !== null && $cachedChannel->name !== '' && $cachedChannel->name !== $channelId) {
+            return $cachedChannel->name;
+        }
+        $channelNameCacheKey = $this->getChannelNameCacheKey($agentConnection, $channelId);
+        $cachedChannelName = $this->readCache($channelNameCacheKey);
+        if (is_string($cachedChannelName)) {
+            return $cachedChannelName !== '' ? $cachedChannelName : null;
+        }
+        if (!in_array($agentConnection->status, static::READABLE_STATUSES, true)) {
+            return null;
+        }
+        $now = time();
+        $retryUntil = $this->readCache($this->getRetryUntilKey($agentConnection));
+        if (is_int($retryUntil) && $retryUntil > $now) {
+            return null;
+        }
+        try {
+            $channelName = $this->findSlackAdapter($agentConnection)?->findChannelName($channelId);
+        } catch (AgentConnectionRateLimitedException $rateLimited) {
+            $this->writeCache($this->getRetryUntilKey($agentConnection), $now + $rateLimited->getRetryAfterSeconds(), $rateLimited->getRetryAfterSeconds());
+            return null;
+        } catch (Throwable) {
+            $this->writeCache($channelNameCacheKey, '', static::FRESH_SECONDS);
+            return null;
+        }
+        $this->writeCache($channelNameCacheKey, (string)$channelName, $channelName !== null ? static::KEEP_SECONDS : static::FRESH_SECONDS);
+        return $channelName;
+    }
+
+    protected function getChannelNameCacheKey(AgentConnection $agentConnection, string $channelId): string
+    {
+        return 'agentConnectionSlackChannelName_' . (int)$agentConnection->id . '_' . preg_replace('/[^A-Za-z0-9]/', '', $channelId);
+    }
+
     protected function setBotMembershipInCachedChannels(AgentConnection $agentConnection, string $channelId, bool $botIsMember): void
     {
         $cacheKey = $this->getWorkspaceCacheKey($agentConnection, static::READ_CHANNELS);

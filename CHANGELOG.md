@@ -64,6 +64,12 @@
   (`AgentConnectionDroppedInbound`). A Slack payload of a type the adapter does not handle, or a button that is no
   approval, is now parsed as one IGNORED event instead of none.
 
+- **Changed (connections): the `postChatMessage` card names the channel** ("Post into #support", "It reaches
+  #support.") instead of its id: the released address's display name, else the Slack workspace's
+  (`AgentConnectionSlackWorkspaceService::findChannelName()`: the cached channel read or `conversations.info`, cached,
+  no call while a rate limit's wait runs), escaped with `UnsafeNameCharacters`; the id when none is known. The consent
+  key (the step's content hash) is unchanged: no step is asked again. New `AgentConnectionOperation::$recipientLabels`.
+
 ## 0.31.2
 
 - **Changed (Composer):** requires `mgamadeus/ddd` `^3.63.0` (for `UnsafeNameCharacters`).

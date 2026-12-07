@@ -695,6 +695,15 @@ channel count and the released channels with a posting use other than NONE (`Age
 - **Names are foreign text.** Channel and user names are Slack's: the screens show them as plain text; where a
   channel's `displayName` reaches the model or a consent card (`findChatChannelNamesById()`) it is escaped with
   Core's `UnsafeNameCharacters::escapeUnsafeNameCharacters()`.
+- **The post card names the channel.** `postChatMessage` shows "Post into #support" and "It reaches #support."
+  instead of the id: `AgentConnectionsBaseMCPPackage::findChannelLabel()` takes the released address's display name,
+  else (Slack) `AgentConnectionSlackWorkspaceService::findChannelName()` (the cached channel read, else
+  `SlackAgentConnectionAdapter::findChannelName()` — `conversations.info` once, kept for a day; nothing while a 429's
+  wait runs; a miss kept 5 minutes; never counted), escaped with `UnsafeNameCharacters`; the id when no name is known.
+  The name goes into `AgentConnectionOperation::$recipientLabels` (the consent line) and the approval summary; the
+  target, the rules and the stage guard keep the id (`recipients`). The owner's consent is keyed by the step's content
+  hash (the step arguments), not by the rendered lines, so a step stored before the update is not asked again; an
+  approval request opened before keeps its old summary with the id.
 - **Host hooks** (protected in `AdminAgentConnectionsTrait`, empty by default — the package names no right or purpose):
   `findAddressRightChoices()` (the account rights a channel may require; none: the form offers "every linked admin"),
   `findAddressPurposeChoices()` (the purposes a new conversation of a channel starts as; none: the admin's own chat),
