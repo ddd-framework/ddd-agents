@@ -23,6 +23,9 @@ implements `readMailAttachment()`.
   references/tool-attributes.md (`contentKind`)
 - **Changed: guidance of the mail and agenda reads moved into the platform note.** — references/injection-defence.md,
   references/agent-connections.md
+- **Fixed: only provider answers pause a connection.** — tools references/agent-connections.md ("Provider errors and
+  the auto-pause": the counting table, the callers, the refusal of an auto-paused connection, no push or mail notice;
+  the grant section points to it)
 
 ## New symbols
 
@@ -46,6 +49,12 @@ implements `readMailAttachment()`.
   `MCPToolReturnsUntrustedContent::CONTENT_KIND_CORRESPONDENCE`, `MCPToolReturnsUntrustedContent::CONTENT_KINDS`,
   `MCPToolReturnsUntrustedContent::findContentKindOfToolName()`
 - `ArgusAgentToolResultInjectionDecision::$contentKind`, `ArgusAgentToolResultInjectionDecision::buildCorrespondenceQuestions()`
+
+- `AgentConnectionProviderAnsweredException`; `AgentConnectionsService::recordProviderCallFailure()`,
+  `AgentConnectionsService::isProviderAnsweredFailure()`, `AgentConnectionsService::isPausedAfterProviderErrors()`,
+  `AgentConnectionsService::getPauseAfterConsecutiveErrors()`, `AgentConnectionsService::PAUSE_AFTER_CONSECUTIVE_ERRORS_LIMIT`,
+  `AgentConnectionsService::DEFAULT_PAUSE_AFTER_CONSECUTIVE_ERRORS`; `AgentConnectionOperationsService::buildPausedAfterProviderErrorsText()`
+  — agent-connections.md ("Provider errors and the auto-pause")
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 

@@ -421,6 +421,11 @@ class AgentConnectionOperationsService
             $statusShown = $this->showConnectionStatus($agentConnectionOperation, ConnectionStatusConversationWidget::REASON_EXPIRED);
             $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, "The connection \"{$agentConnection->getLabel()}\" has expired: its owner must connect it again in the connection settings." . ($statusShown ? ' ' . static::CONNECTION_STATUS_SHOWN : ''));
         }
+        if ($this->getAgentConnectionsService()->isPausedAfterProviderErrors($agentConnection)) {
+            // paused by the provider's errors, not by a person: the owner sees the last error and resumes in Settings
+            $statusShown = $this->showConnectionStatus($agentConnectionOperation, ConnectionStatusConversationWidget::REASON_ERROR);
+            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, static::buildPausedAfterProviderErrorsText($agentConnection) . ($statusShown ? ' ' . static::CONNECTION_STATUS_SHOWN : ''));
+        }
         if ($agentConnection->status !== AgentConnection::STATUS_CONNECTED) {
             $statusShown = $this->showConnectionStatus($agentConnectionOperation, (string)$agentConnection->status);
             $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, "The connection \"{$agentConnection->getLabel()}\" is {$agentConnection->status} and cannot be used now." . ($statusShown ? ' ' . static::CONNECTION_STATUS_SHOWN : ''));
@@ -1650,13 +1655,29 @@ class AgentConnectionOperationsService
             $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $target, $refused->getMessage(), $approvalRequestId);
             throw $refused;
         } catch (Throwable $providerFailure) {
-            $agentConnectionsService->recordProviderError($agentConnectionOperation->agentConnection, $providerFailure->getMessage());
+            // only what the provider answered counts toward the pause; a failure of our own is logged, not counted
+            $isProviderAnswer = $agentConnectionsService->recordProviderCallFailure($agentConnectionOperation->agentConnection, $providerFailure, (string)$agentConnectionOperation->toolName);
             $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_FAILED, $target, $providerFailure->getMessage(), $approvalRequestId);
-            throw new AgentConnectionProviderException("The provider of \"{$agentConnectionOperation->agentConnection->getLabel()}\" answered with an error: " . mb_substr($providerFailure->getMessage(), 0, 300), previous: $providerFailure);
+            $failureText = $isProviderAnswer
+                ? "The provider of \"{$agentConnectionOperation->agentConnection->getLabel()}\" answered with an error: "
+                : "The call to the provider of \"{$agentConnectionOperation->agentConnection->getLabel()}\" failed before an answer: ";
+            throw new AgentConnectionProviderException($failureText . mb_substr($providerFailure->getMessage(), 0, 300), previous: $providerFailure);
         }
         $agentConnectionsService->recordProviderSuccess($agentConnectionOperation->agentConnection);
         $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_DONE, $target, null, $approvalRequestId);
         return $result;
+    }
+
+    /**
+     * The refusal a tool gets while a connection stays paused after repeated errors of its provider
+     * ({@see AgentConnectionsService::isPausedAfterProviderErrors()}): nothing runs until its owner resumes it
+     */
+    public static function buildPausedAfterProviderErrorsText(AgentConnection $agentConnection): string
+    {
+        $lastErrorText = trim((string)$agentConnection->lastErrorText);
+        return "The connection \"{$agentConnection->getLabel()}\" was paused after repeated errors of its provider"
+            . ($lastErrorText !== '' ? ' (last: ' . mb_substr($lastErrorText, 0, 200) . ')' : '')
+            . ': it stays paused until its owner resumes it in the connection settings. Nothing was read or changed.';
     }
 
     /**

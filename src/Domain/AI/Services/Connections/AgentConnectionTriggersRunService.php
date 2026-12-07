@@ -56,7 +56,7 @@ class AgentConnectionTriggersRunService
                 $outcomes[] = 'trigger ' . $agentConnectionTrigger->id . ': ' . $this->pollTrigger($agentConnection, $agentConnectionTrigger);
             } catch (Throwable $pollFailure) {
                 // one trigger never blocks the others
-                $agentConnectionsService->recordProviderError($agentConnection, 'trigger poll: ' . $pollFailure->getMessage());
+                $agentConnectionsService->recordProviderCallFailure($agentConnection, $pollFailure, 'trigger poll');
                 $outcomes[] = 'trigger ' . $agentConnectionTrigger->id . ': failed: ' . mb_substr($pollFailure->getMessage(), 0, 200);
             }
         }

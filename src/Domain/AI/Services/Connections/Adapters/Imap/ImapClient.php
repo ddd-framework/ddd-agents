@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections\Adapters\Imap;
 
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderAnsweredException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
@@ -60,7 +61,7 @@ class ImapClient
     {
         [$status, , $statusLine] = $this->command('SELECT ' . static::quote($mailbox));
         if ($status !== 'OK') {
-            throw new AgentConnectionProviderException('IMAP SELECT failed: ' . $statusLine);
+            throw new AgentConnectionProviderAnsweredException('IMAP SELECT failed: ' . $statusLine);
         }
     }
 
@@ -193,12 +194,12 @@ class ImapClient
         fwrite($this->stream, "$tag APPEND " . static::quote($mailbox) . " $flags {" . strlen($mimeText) . "}\r\n");
         $continuation = $this->readLine();
         if (!str_starts_with($continuation, '+')) {
-            throw new AgentConnectionProviderException('IMAP APPEND refused: ' . $continuation);
+            throw new AgentConnectionProviderAnsweredException('IMAP APPEND refused: ' . $continuation);
         }
         fwrite($this->stream, $mimeText . "\r\n");
         [$status, , $statusLine] = $this->readUntilTag($tag);
         if ($status !== 'OK') {
-            throw new AgentConnectionProviderException('IMAP APPEND failed: ' . $statusLine);
+            throw new AgentConnectionProviderAnsweredException('IMAP APPEND failed: ' . $statusLine);
         }
     }
 

@@ -34,6 +34,20 @@
   count as an injection; text addressed to an AI, assistant or agent still does. An ordinary invoice mail was
   removed 3 of 3 times before. Threshold and chunking unchanged. Host step: a host tool that returns mail may declare
   `contentKind: MCPToolReturnsUntrustedContent::CONTENT_KIND_CORRESPONDENCE`.
+- **Fixed: only provider answers pause a connection.** An internal failure (the token refresh lock held by another
+  call, a cache without locks, our own exception, a connect timeout before an answer) no longer counts toward
+  `consecutiveErrorCount` and the auto-pause; it goes to the issues log. What counts: an error the provider answered
+  (`AgentConnectionProviderAnsweredException`: IMAP `NO`/`BAD`, SMTP error codes, Slack `ok: false`, a token
+  endpoint's `error`), an HTTP error response (Guzzle `BadResponseException`, Google API errors, rate limits as
+  before), an exception with the provider's status, Core's `OauthTokenRefreshException` with a status
+  (`AgentConnectionsService::isProviderAnsweredFailure()`, by type, never by message). All callers use the new
+  `AgentConnectionsService::recordProviderCallFailure()`; `recordProviderError()` still counts unconditionally. A
+  connection paused by its provider's errors (`isPausedAfterProviderErrors()`) is refused with its own text
+  (`AgentConnectionOperationsService::buildPausedAfterProviderErrorsText()`: paused after repeated provider errors, the
+  last error, resume in the connection settings) and the ConnectionStatus widget with reason `ERROR`. The stored
+  `lastErrorText` of a tool call now starts with the tool's name. Host step: an application adapter that throws
+  `AgentConnectionProviderException` for an error its provider answered switches to
+  `AgentConnectionProviderAnsweredException` (or attaches the provider's status), or such errors no longer pause.
 - **Changed: guidance of the mail and agenda reads moved into the platform note.** `AgentConnectionResultMcpResponseDto`
   implements `MCPToolResponsePlatformNoteProvider` (`addPlatformNoteLine()`): `MAIL_MESSAGES_SHOWN`, `MAIL_THREAD_SHOWN`,
   the new `MAIL_ATTACHMENT_REFERENCES_NOTE` and `AGENDA_SHOWN` are no longer in the result's `note`, so the injection

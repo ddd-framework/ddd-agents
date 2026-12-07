@@ -89,7 +89,7 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
                 $chatAdapter->postChatMessage($chatPost);
             } catch (Throwable $postFailure) {
                 // recorded on the connection; the answer stays owed and is posted after the next settled turn
-                $agentConnectionsService->recordProviderError($agentConnection, 'thread reply: ' . $postFailure->getMessage());
+                $agentConnectionsService->recordProviderCallFailure($agentConnection, $postFailure, 'thread reply');
                 $this->markAnswerOwedAgain($agentConnectionThread);
                 break;
             }

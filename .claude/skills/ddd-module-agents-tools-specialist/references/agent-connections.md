@@ -12,6 +12,7 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 3. [Drives of a connection](#drives-of-a-connection)
 4. [Mail attachments as files](#mail-attachments-as-files-0270)
 5. [Locks and counters of the connections](#locks-and-counters-of-the-connections-0241)
+   and [provider errors and the auto-pause](#provider-errors-and-the-auto-pause-0270)
 6. [Host hooks](#host-hooks)
 7. [Share ceilings](#share-ceilings-0232)
 8. [Connection board: revoked grants, main connection, levels as data](#connection-board-revoked-grants-main-connection-levels-as-data-0250)
@@ -361,6 +362,36 @@ The guidance lines of the mail reads ("the owner sees this thread", the attachme
 reads go into the platform note (`AgentConnectionResultMcpResponseDto::addPlatformNoteLine()`), never into the result
 the injection screen reads; `note` keeps what happened.
 
+## Provider errors and the auto-pause (0.27.0)
+
+A connection pauses itself after `limits.pauseAfterConsecutiveErrors`
+(`AgentConnectionsService::PAUSE_AFTER_CONSECUTIVE_ERRORS_LIMIT`; default
+`AgentConnectionsService::DEFAULT_PAUSE_AFTER_CONSECUTIVE_ERRORS`, 5; `AgentConnectionsService::getPauseAfterConsecutiveErrors()`) failures in a row that its PROVIDER answered; a success
+resets the count. Only provider answers count (`AgentConnectionsService::isProviderAnsweredFailure()`, decided by type
+along the exception chain, never by the message):
+
+| Counts (and pauses at the limit) | Does not count (issues log, WARNING; counter, status and row untouched) |
+|---|---|
+| `AgentConnectionProviderAnsweredException`: an IMAP `NO`/`BAD` (SELECT, APPEND), an SMTP error code, a Slack `ok: false` (also `not_authed`), a token endpoint's `error` | the Google token refresh lock held by another call, a cache without locks (Core's `CacheCapabilityUnavailableException`) |
+| an HTTP error response: Guzzle's `BadResponseException` (Slack, 4xx/5xx/429), Google's `Google\Service\Exception` (Gmail, Calendar, Contacts, incl. rate limits) | our own exceptions (a bug, a guard, a cap), anything without one of the types on the left |
+| an exception carrying the provider's status (`getProviderStatus()`: the drive client's 5xx) | a connect timeout or socket error before an answer (Guzzle `ConnectException`, an IMAP or SMTP connect that failed, a closed connection) |
+| Core's `OauthTokenRefreshException` with an HTTP status (the token endpoint answered 5xx, 408, 429) | the same without a status (no answer arrived) |
+
+Every caller with a throwable uses `AgentConnectionsService::recordProviderCallFailure($agentConnection, $failure,
+$context)` (returns whether it counted): the gate's `callProvider()`, the approval post, the thread reply and the
+trigger poll. `recordProviderError()` still counts unconditionally, for a host that already decided. The tool's error
+text says which case it was ("answered with an error" or "failed before an answer"). A host adapter throws
+`AgentConnectionProviderAnsweredException` for an error its provider answered, or widens
+`isProviderAnsweredFailure()`.
+
+**When a paused connection is used:** a connection paused by its provider's errors (PAUSED with the counter at the
+limit, `AgentConnectionsService::isPausedAfterProviderErrors()`; a pause or resume by a person resets the counter) is
+refused with `AgentConnectionOperationsService::buildPausedAfterProviderErrorsText()` (paused after repeated errors of
+its provider, the last error, resume in the connection settings) and the ConnectionStatus widget with reason `ERROR`
+(last error, Settings button). A connection a person paused keeps reason `PAUSED` and its refusal. There is no push or
+mail notice for connection states; the owner learns it when the connection is next used, and on the connection
+screens.
+
 ## Locks and counters of the connections (0.24.1)
 
 Two things of the connections need a cache that every web and worker process shares and that takes locks and counters:
@@ -521,9 +552,9 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
   (`AgentConnectionsService::markGrantRevoked()`: a conditional DQL update from CONNECTED, PAUSED or EXPIRED; a
   disconnected row stays REVOKED), audits `grant revoked` and refuses with
   `AgentConnectionOperationsService::buildGrantRevokedText()`; `requireUsableConnection()` refuses such a row with the
-  same text. `EXPIRED` stays for a grant without a refresh token. A transient failure (network, 5xx, Core's
-  `OauthTokenRefreshFailedException`, any other token error) is a provider error as before: the error count, the
-  status stays. Before refusing, the Google adapter re-reads the stored secrets (`refreshAndStoreAccessTokenWhenDue()`, under the
+  same text. `EXPIRED` stays for a grant without a refresh token. A transient failure (5xx, 429, Core's
+  `OauthTokenRefreshFailedException`, any other token error) keeps the status; whether it counts is decided by
+  [provider errors and the auto-pause](#provider-errors-and-the-auto-pause-0270). Before refusing, the Google adapter re-reads the stored secrets (`refreshAndStoreAccessTokenWhenDue()`, under the
   refresh lock or without it on a cache that refuses locks): a token another process rotated meanwhile is used instead
   (no false revoke). `AgentConnection::RECONNECT_NEEDED_STATUSES` /
   `needsReconnect()` name both states; the connection lists (`findUsableConnectionsOfAccount()`, `findListedConnectionsOfAccount()`) list it like EXPIRED, the

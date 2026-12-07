@@ -16,6 +16,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionExpiredException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionGrantRevokedException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderAnsweredException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
@@ -229,7 +230,7 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
             if (in_array($tokenAnswer['error'], static::REFUSED_REFRESH_ERRORS, true)) {
                 throw new AgentConnectionGrantRevokedException('Google refused the refresh (' . $tokenAnswer['error'] . '): connect again.');
             }
-            throw new AgentConnectionProviderException('Google token refresh failed: ' . (string)$tokenAnswer['error']);
+            throw new AgentConnectionProviderAnsweredException('Google token refresh failed: ' . (string)$tokenAnswer['error']);
         }
         $oAuthGrant = $this->grantFromTokenAnswer($tokenAnswer);
         $oAuthGrant->refreshToken ??= $refreshToken;

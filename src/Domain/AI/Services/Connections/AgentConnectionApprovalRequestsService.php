@@ -104,7 +104,7 @@ class AgentConnectionApprovalRequestsService extends EntitiesService
                     $this->persist($agentConnectionApprovalRequest);
                 }
             } catch (Throwable $postFailure) {
-                $agentConnectionsService->recordProviderError($chatConnection, 'approval post: ' . $postFailure->getMessage());
+                $agentConnectionsService->recordProviderCallFailure($chatConnection, $postFailure, 'approval post');
             }
         }
     }

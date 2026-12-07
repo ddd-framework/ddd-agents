@@ -30,6 +30,8 @@ use DDD\Domain\AI\Entities\Connections\AgentConnections;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionConsentRequiredException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionChoiceRequiredException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderAnsweredException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\OAuthAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters;
@@ -37,6 +39,11 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Infrastructure\Libs\Http\OAuth\OauthTokenRefreshException;
+use DDD\Infrastructure\Services\IssuesLogService;
+use GuzzleHttp\Exception\BadResponseException;
+use Psr\Log\LogLevel;
+use Throwable;
 use DDD\Domain\AI\Listeners\Connections\AgentConnectionDriveRootsChangedListener;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Contracts\Service\Attribute\Required;
@@ -1522,9 +1529,91 @@ class AgentConnectionsService extends EntitiesService
         }
     }
 
+    /** @var string The provider error limit's key in `AI.agentConnections.limits` */
+    public const string PAUSE_AFTER_CONSECUTIVE_ERRORS_LIMIT = 'pauseAfterConsecutiveErrors';
+
+    /** @var int The provider error limit when the config names none */
+    public const int DEFAULT_PAUSE_AFTER_CONSECUTIVE_ERRORS = 5;
+
+    /**
+     * Records a failed call to the provider: a failure the provider answered ({@see isProviderAnsweredFailure()})
+     * counts and pauses the connection at the limit ({@see recordProviderError()}); any other failure (a lock held by
+     * another call, a cache without locks, our own exception, a timeout before an answer) leaves the counter and the
+     * status alone and goes to the issues log. Returns whether the failure was counted.
+     */
+    public function recordProviderCallFailure(AgentConnection $agentConnection, Throwable $callFailure, string $context = ''): bool
+    {
+        $errorText = ($context !== '' ? $context . ': ' : '') . $callFailure->getMessage();
+        if ($this->isProviderAnsweredFailure($callFailure)) {
+            $this->recordProviderError($agentConnection, $errorText);
+            return true;
+        }
+        $this->logInternalProviderCallFailure($agentConnection, $callFailure, $context);
+        return false;
+    }
+
+    /**
+     * Whether the provider answered the failed call (the only failures that count against a connection): an
+     * {@see AgentConnectionProviderAnsweredException}, an exception carrying the provider's status, a token refresh the
+     * token endpoint answered ({@see OauthTokenRefreshException} with a status), a Google API error response or an HTTP
+     * error response (4xx, 5xx, rate limits) anywhere in the chain. Decided by type, never by the
+     * message. An application with an adapter of its own throws {@see AgentConnectionProviderAnsweredException} or
+     * widens this method.
+     */
+    public function isProviderAnsweredFailure(Throwable $callFailure): bool
+    {
+        for ($current = $callFailure; $current !== null; $current = $current->getPrevious()) {
+            if ($current instanceof AgentConnectionProviderAnsweredException || $current instanceof BadResponseException
+                || $current instanceof \Google\Service\Exception) {
+                return true;
+            }
+            if (($current instanceof AgentConnectionProviderException || $current instanceof AgentConnectionRefusedException) && $current->getProviderStatus() !== null) {
+                return true;
+            }
+            if ($current instanceof OauthTokenRefreshException && $current->getHttpStatusCode() !== null) {
+                return true;   // the token endpoint answered (5xx, 408, 429); null = no answer arrived
+            }
+        }
+        return false;
+    }
+
+    /** A failure of our own around a provider call: logged, never counted against the connection */
+    protected function logInternalProviderCallFailure(AgentConnection $agentConnection, Throwable $callFailure, string $context): void
+    {
+        try {
+            /** @var IssuesLogService $issuesLogService */
+            $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
+            $issuesLogService->logThrowable($callFailure, LogLevel::WARNING, [
+                'agentConnectionId' => (int)$agentConnection->id,
+                'context' => $context,
+                'consequence' => 'not counted against the connection (no answer of its provider)',
+            ]);
+        } catch (Throwable) {
+            error_log('AgentConnectionsService: connection ' . (int)$agentConnection->id . ' ' . $context . ': ' . $callFailure->getMessage());
+        }
+    }
+
+    /** The number of provider errors in a row that pauses a connection */
+    public function getPauseAfterConsecutiveErrors(): int
+    {
+        return AgentConnectionsConfiguration::current()->getLimit(static::PAUSE_AFTER_CONSECUTIVE_ERRORS_LIMIT, static::DEFAULT_PAUSE_AFTER_CONSECUTIVE_ERRORS);
+    }
+
+    /**
+     * Whether a PAUSED connection was paused by its provider's errors (the counter stands at the limit), not by a
+     * person (a pause or resume by a person resets the counter)
+     */
+    public function isPausedAfterProviderErrors(AgentConnection $agentConnection): bool
+    {
+        return $agentConnection->status === AgentConnection::STATUS_PAUSED
+            && $agentConnection->consecutiveErrorCount >= $this->getPauseAfterConsecutiveErrors();
+    }
+
     /**
      * Counts a provider error atomically (no full-row write: a running turn never turns a revoked or paused
-     * connection back on, and parallel errors are all counted); pauses a CONNECTED connection at the limit.
+     * connection back on, and parallel errors are all counted); pauses a CONNECTED connection at the limit. Counts
+     * unconditionally: a caller holding a throwable uses {@see recordProviderCallFailure()}, which counts only what
+     * the provider answered.
      */
     public function recordProviderError(AgentConnection $agentConnection, string $errorText): void
     {
@@ -1536,7 +1625,7 @@ class AgentConnectionsService extends EntitiesService
         $pausedRows = $this->executeConnectionUpdate(
             'SET agentConnection.status = :pausedStatus WHERE agentConnection.id = :agentConnectionId AND agentConnection.status = :connectedStatus AND agentConnection.consecutiveErrorCount >= :pauseLimit',
             ['pausedStatus' => AgentConnection::STATUS_PAUSED, 'connectedStatus' => AgentConnection::STATUS_CONNECTED, 'agentConnectionId' => (int)$agentConnection->id,
-                'pauseLimit' => AgentConnectionsConfiguration::current()->getLimit('pauseAfterConsecutiveErrors', 5)]
+                'pauseLimit' => $this->getPauseAfterConsecutiveErrors()]
         );
         $agentConnection->consecutiveErrorCount++;
         $agentConnection->lastErrorText = mb_substr($errorText, 0, 500);

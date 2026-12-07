@@ -77,16 +77,21 @@ class AgentConnectionGrantRevokedTest extends UnitTestCase
 
     public function testATransientFailureOfTheRefreshKeepsTheStatus(): void
     {
-        foreach ([new OauthTokenRefreshFailedException('failed (503)', 503), new AgentConnectionProviderException('Google token refresh failed: timeout'), new RuntimeException('network')] as $failure) {
+        $failures = [
+            [new OauthTokenRefreshFailedException('failed (503)', 503), 'answered with an error'],
+            [new AgentConnectionProviderException('Google token refresh failed: timeout'), 'failed before an answer'],
+            [new RuntimeException('network'), 'failed before an answer'],
+        ];
+        foreach ($failures as [$failure, $expectedText]) {
             try {
                 $this->operationsService->callProviderForTest($this->createOperation(), static fn() => throw $failure);
                 self::fail('a failure reaches the tool');
             } catch (AgentConnectionProviderException $providerFailure) {
-                self::assertStringContainsString('answered with an error', $providerFailure->getMessage());
+                self::assertStringContainsString($expectedText, $providerFailure->getMessage());
             }
             self::assertSame(AgentConnection::STATUS_CONNECTED, $this->agentConnection->status, get_class($failure));
         }
-        self::assertSame(3, $this->agentConnection->consecutiveErrorCount);
+        self::assertSame(1, $this->agentConnection->consecutiveErrorCount, 'only the answered refresh failure counts');
         self::assertFalse($this->agentConnection->needsReconnect());
     }
 

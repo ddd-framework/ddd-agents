@@ -42,7 +42,7 @@ class ConnectionStatusConversationWidget extends ConversationWidget
     /** @var string A person paused the connection: nothing is read or written until it is resumed */
     public const string REASON_PAUSED = 'PAUSED';
 
-    /** @var string The provider failed repeatedly: the last error is shown */
+    /** @var string The provider failed repeatedly (also a connection paused by its provider's errors): the last error is shown */
     public const string REASON_ERROR = 'ERROR';
 
     /** @var string The connection was disconnected: a reconnect is a new connect */
