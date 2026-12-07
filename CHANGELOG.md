@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.27.2
 
 - **Added: writes into a space partners see can run without a card per step.** A `READ_WRITE` drive mount of an
   outward-visible space (`AgentDriveMount::$isOutwardVisible`, e.g. a shared space of ddd-clouddrive) was always
@@ -12,6 +12,8 @@
   mount (`AgentDriveMount::$isOutwardWriteConsentRequired`, null = not decided = consent as before), and every write
   tool that reads `getEffectiveWriteMode()` follows it — `copyFiles` here and the drive tools of a store module.
   Unaffected: an explicit `WRITE_WITH_CONSENT` mode, read-only mounts, connected drives (their levels and gate).
+  For ddd-clouddrive's shared spaces the setting takes effect from ddd-clouddrive 0.15.5 on: up to 0.15.4 its store
+  hands them out as an explicit `WRITE_WITH_CONSENT` mount, which the setting leaves as it is.
   **Host step (optional):** an application whose agent should write into partner-visible spaces without a card sets
   `'outwardWritesNeedConsent' => false` in its `config/app/AI/drives.php`, or overrides the hook in a same-path
   subclass of `AgentDriveStoresService`. No agent skill file changed: a host with its own copy of a package skill takes
