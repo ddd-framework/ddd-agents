@@ -7,7 +7,13 @@
 
 .fill {
   --agents-context-fill: var(--agents-context-signals, var(--agents-fg-lightest));
-  background: var(--agents-context-fill);
+
+  // Every fill carries its family, so this rule outranks a single-class reset that clears the background: the bar's
+  // parts are buttons (`.barPart` › `plain-button`, `background: none`), and at one class the later reset won, which
+  // left the first segment of every family uncoloured. The steps below sit at the same rank, after it.
+  &[data-family] {
+    background: var(--agents-context-fill);
+  }
 
   &[data-family="system"] {
     --agents-context-fill: var(--agents-context-system, var(--agents-warning-500));
@@ -65,12 +71,39 @@
 
 .threshold {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: px(4) px(8);
+  flex-direction: column;
+  gap: px(6);
   padding: px(8) px(12);
   border-radius: px(12);
   background: var(--agents-bg-var);
+  font-size: px(12);
+}
+
+.thresholdHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(4) px(8);
+  font-size: px(13);
+  font-weight: 600;
+}
+
+.thresholdMeter {
+  width: 100%;
+  height: px(6);
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--agents-bg-surface);
+}
+
+.thresholdFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--agents-success-500);
+}
+
+.thresholdFillDue {
+  background: var(--agents-warning-500);
 }
 
 .mark {

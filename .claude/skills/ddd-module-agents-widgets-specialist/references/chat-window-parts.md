@@ -103,8 +103,12 @@ An admin SPA keeps the admin dialog (the admin UI's Tailwind styles):
   `conversationId`, `messageId` (null closes it), `onClose` (Escape, the scrim and the close button), `api`,
   `client`, `defaultView`, `showCompactionThreshold` (default true), `canSeeAgentDebugParts`, `traceViewPolicy`,
   `className`. Without the gate it does not open. The sent payload tab shows only when the reads offer it.
-- `AgentChatContextPanel` (`./chat`): the body alone — the compaction threshold line (`showCompactionThreshold`), the
-  bar by tokens, a legend chip per part (the wire messages grouped by role, `×n`), the summary with "As sent" /
+- `AgentChatContextPanel` (`./chat`): the body alone — the compaction threshold card (`showCompactionThreshold`: its
+  size, a state chip "Under the threshold" / "Compaction due", a fill bar of the context against it (`role="meter"`,
+  capped at 100 %), the context now with its share of the threshold, the compaction nodes and the source, as the
+  admin `CompactionThresholdBanner` shows them), the bar by tokens, a legend chip per part (the wire messages grouped
+  by role, `×n`, the tokens and the part's share of the whole context in the owner's locale, e.g. `≈ 9.4K · 35%`;
+  `<0.1%` for a share that rounds to zero; the bar's parts carry the same in their name), the summary with "As sent" /
   "Reconstructed", the texts of a part on a click and "View whole context" (plain text, 25 at a time); or the sent
   payload as indented JSON (`view`: `AgentChatContextView`, `composition` or `payload`). Props: `conversationId`,
   `messageId`, `api`, `client`, `view`, `showCompactionThreshold`, `canSeeAgentDebugParts`, `traceViewPolicy`,
@@ -118,7 +122,9 @@ An admin SPA keeps the admin dialog (the admin UI's Tailwind styles):
   admin entry's `AgentInspectContextApi` is an `AgentContextReads` too: pass it as `api` for the sent payload.
 - Colours: one hue per segment family, three steps within it, from `--agents-context-<family>` (`system`, `skills`,
   `tool-schemas`, `compaction`, `fetched-reads`, `user`, `assistant`, `tool-calls`, `tool-results`, `signals`) with
-  the chat's roles as fallbacks (`--agents-warning-500`, `--agents-info-500`, `--agents-neutral-500`, …).
+  the chat's roles as fallbacks (`--agents-warning-500`, `--agents-info-500`, `--agents-neutral-500`, …). The fill
+  rule keys on `[data-family]`, so it outranks the button reset of the bar's parts (a host overriding the bar's look
+  keeps that rank in mind).
 - Names: the segment names and role groups are the admin's text keys (contexts `agent-context-segment`,
   `agent-context`); the counted ones are ICU plural messages, which the chat fills itself after the host's translate
   (`formatAgentContextPluralText`), so a translation keeps the `{count, plural, …}` form.

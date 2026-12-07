@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed (web): the first segment of each family in the chat's context bar had no colour.** In
+  `AgentChatContextPanel` / `AgentChatContextDialog` the button reset of the bar's parts (`background: none`) came
+  after the family colour at the same rank, so every part at the first step of its family drew uncoloured and large
+  parts of the bar looked empty. The colour rule now keys on `[data-family]` and outranks the reset; every part,
+  legend swatch and segment head takes its family colour. A spec resolves the compiled stylesheet's cascade.
+- **Changed (web): the chat's threshold card matches the admin banner.** Beside the threshold it shows a state chip
+  ("Under the threshold" / "Compaction due"), a fill bar of the context against the threshold (`role="meter"`, capped
+  at 100 %), the context now with its share of the threshold, the compaction nodes and where the threshold comes
+  from. The fill, its share text and the source texts are shared with `CompactionThresholdBanner`
+  (`src/context-composition/compaction-threshold.ts`); the text key "%tokens% in use (%percent% %)" is gone, the
+  others are the admin banner's keys.
+- **Changed (web): the chat's legend chips show each part's share of the whole context** after its tokens
+  (`≈ 9.4K · 35%`, in the owner's locale through `Intl.NumberFormat`; `<0.1%` for a share that rounds to zero), as
+  the admin legend writes it (`formatProportionShare`, now in `src/context-composition/`); the bar's parts carry the
+  share in their name and tooltip.
+
 ## 0.31.0
 
 - **Added: the chat channels usable here, as name and id.** No tool showed the model the channels released for a

@@ -1560,7 +1560,8 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/admin/context/CompactionThresholdBanner.tsx"
+        "src/admin/context/CompactionThresholdBanner.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -1633,18 +1634,6 @@
       "contexts": [],
       "usedIn": [
         "src/admin/control-panel/BudgetsTab.tsx"
-      ]
-    },
-    {
-      "key": "%tokens% in use (%percent% %)",
-      "defaultText": "%tokens% in use (%percent% %)",
-      "placeholders": [
-        "percent",
-        "tokens"
-      ],
-      "contexts": [],
-      "usedIn": [
-        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -4543,7 +4532,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin/context/CompactionThresholdBanner.tsx",
-        "src/admin/conversations/ContextPanel.tsx"
+        "src/admin/conversations/ContextPanel.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -4958,7 +4948,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/context/CompactionThresholdBanner.tsx"
+        "src/admin/context/CompactionThresholdBanner.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -4967,7 +4958,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/context/CompactionThresholdBanner.tsx"
+        "src/admin/context/CompactionThresholdBanner.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -15526,7 +15518,7 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/admin/context/CompactionThresholdBanner.tsx"
+        "src/context-composition/compaction-threshold.ts"
       ]
     },
     {
@@ -15535,7 +15527,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/context/CompactionThresholdBanner.tsx"
+        "src/context-composition/compaction-threshold.ts"
       ]
     },
     {
@@ -15547,7 +15539,7 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/admin/context/CompactionThresholdBanner.tsx"
+        "src/context-composition/compaction-threshold.ts"
       ]
     },
     {
@@ -15558,7 +15550,7 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/admin/context/CompactionThresholdBanner.tsx"
+        "src/context-composition/compaction-threshold.ts"
       ]
     },
     {
@@ -20061,7 +20053,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/context/CompactionThresholdBanner.tsx"
+        "src/admin/context/CompactionThresholdBanner.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {

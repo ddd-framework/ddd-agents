@@ -3,19 +3,18 @@ import { Badge } from "@mgamadeus/ddd-admin-ui/primitives";
 import { cn } from "@mgamadeus/ddd-admin-ui/primitives";
 import { TokenFigure } from "../blocks/TokenFigure";
 import type { AgentCompactionThreshold } from "../../context-composition/agent-inspect-context-types";
+import {
+  compactionThresholdFillPercentOf,
+  describeCompactionThresholdSource,
+  formatCompactionThresholdFillShare,
+} from "../../context-composition/compaction-threshold";
+
+export { compactionThresholdFillPercentOf } from "../../context-composition/compaction-threshold";
 
 export interface CompactionThresholdBannerProps {
   threshold: AgentCompactionThreshold;
   className?: string;
 }
-
-/** The context's fill of the threshold in whole percent, or `null` when one of the two is unknown. */
-export const compactionThresholdFillPercentOf = (threshold: AgentCompactionThreshold): number | null => {
-  const limit = threshold.thresholdTokens ?? 0;
-  const current = threshold.latestContextInputTokens;
-  if (limit <= 0 || current === null || current === undefined) return null;
-  return Math.round((current / limit) * 100);
-};
 
 /**
  * The compaction threshold in effect for the conversation: its size, whether compaction is due, where the threshold
@@ -27,26 +26,9 @@ export const CompactionThresholdBanner = ({ threshold, className }: CompactionTh
   const limit = threshold.thresholdTokens ?? 0;
   const current = threshold.latestContextInputTokens ?? null;
   const fillPercent = compactionThresholdFillPercentOf(threshold);
-  const fillShareText = fillPercent === null ? "" : new Intl.NumberFormat(getUiLocale(), { style: "percent", maximumFractionDigits: 0 }).format(fillPercent / 100);
+  const fillShareText = fillPercent === null ? "" : formatCompactionThresholdFillShare(fillPercent, getUiLocale());
   const isDue = threshold.isDue === true;
-  const sourceText = (() => {
-    switch (threshold.source) {
-      case "conversationOverride":
-        return t("Source: override on this conversation (trigger at %tokens% tokens).", {
-          replacements: { tokens: formatUiNumber(threshold.conversationTriggerTokens ?? limit) },
-        });
-      case "purposeContextBudget":
-        return t("Source: context budget of the purpose %purpose% (%tokens% tokens, within the model's window).", {
-          replacements: { purpose: threshold.purposeName ?? "?", tokens: formatUiNumber(threshold.purposeContextBudgetTokens ?? limit) },
-        });
-      case "modelEffective":
-        return t("Source: effective context of the model %model% (without a model the default would be %tokens% tokens).", {
-          replacements: { model: threshold.modelName ?? "?", tokens: formatUiNumber(threshold.defaultFallbackTokens ?? 0) },
-        });
-      default:
-        return t("Source: default (no model override on this conversation).");
-    }
-  })();
+  const sourceText = describeCompactionThresholdSource(threshold, t, formatUiNumber);
   return (
     <div data-slot="compaction-threshold" className={cn("rounded-xl border bg-card px-3 py-2.5", className)}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

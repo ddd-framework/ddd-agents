@@ -10,6 +10,7 @@ import type { AgentContextReads } from "../../context-composition/agent-context-
 import { sampleContextCompositionResponse } from "../../context-composition/context-composition.spec-helper";
 import { formatAgentContextPluralText } from "../../context-composition/context-segment-label-texts";
 import type { ConversationContextComposition } from "../../contract/conversation-trace";
+import { getAgentsEnvironment, setAgentsEnvironment } from "../../provider/environment";
 import { AgentChatContextDialog, AgentChatContextPanel } from "./AgentChatContextDialog";
 import { agentContextCompositionResponseOfClient } from "./agent-chat-context-reads";
 import { installMarkingTexts } from "./chat-parts.spec-helper";
@@ -92,6 +93,78 @@ describe("AgentChatContextPanel", () => {
     expect(screen.getByTestId("agent-chat-context-summary").textContent).toContain("[t] 15 segments");
     expect(screen.getByTestId("agent-chat-context-summary").textContent).toContain("[t] Reconstructed");
     expect(screen.getByTestId("agent-chat-context-threshold").textContent).toContain("[t] Compaction at 100K tokens");
+  });
+
+  it("shows the threshold card with its state, a fill bar of the context against it, the nodes and the source", async () => {
+    const client = clientOf(async () => clientComposition());
+    render(<AgentChatContextPanel client={client} conversationId={7} messageId={40} canSeeAgentDebugParts showCompactionThreshold />);
+    await act(async () => undefined);
+    const card = screen.getByTestId("agent-chat-context-threshold");
+    expect(card.getAttribute("data-due")).toBe("false");
+    expect(screen.getByTestId("agent-chat-context-threshold-state").textContent).toBe("[t] Under the threshold");
+    const meter = screen.getByRole("meter");
+    expect(meter.getAttribute("aria-label")).toBe("[t] Context fill of the compaction threshold");
+    expect(meter.getAttribute("aria-valuenow")).toBe("57");
+    expect(meter.getAttribute("aria-valuetext")).toBe("57%");
+    expect((meter.firstElementChild as HTMLElement).style.width).toBe("57%");
+    expect(card.textContent).toContain("[t] Context now: [t] 57,302 tokens ([t] 57% of the threshold)");
+    expect(card.textContent).toContain("[t] Compaction nodes: 1");
+    expect(card.textContent).toContain("[t] Source: default (no model override on this conversation).");
+  });
+
+  it("marks compaction as due and caps the fill bar at the threshold", async () => {
+    const api = createStaticAgentInspectContextApi({
+      contextComposition: () => ({
+        ...sampleContextCompositionResponse(),
+        compactionThreshold: { thresholdTokens: 100_000, latestContextInputTokens: 120_000, isDue: true, source: "modelEffective", modelName: "M1", defaultFallbackTokens: 100_000 },
+      }),
+    });
+    render(<AgentChatContextPanel api={api} conversationId={7} messageId={40} canSeeAgentDebugParts showCompactionThreshold />);
+    expect(screen.getByTestId("agent-chat-context-threshold").getAttribute("data-due")).toBe("true");
+    expect(screen.getByTestId("agent-chat-context-threshold-state").textContent).toBe("[t] Compaction due");
+    const meter = screen.getByRole("meter");
+    expect(meter.getAttribute("aria-valuenow")).toBe("100");
+    expect((meter.firstElementChild as HTMLElement).style.width).toBe("100%");
+    expect(screen.getByTestId("agent-chat-context-threshold").textContent).toContain("([t] 120% of the threshold)");
+    expect(screen.getByTestId("agent-chat-context-threshold").textContent).toContain("[t] Source: effective context of the model M1");
+  });
+
+  it("draws no fill bar when the context's size is unknown", () => {
+    const api = createStaticAgentInspectContextApi({
+      contextComposition: () => ({ ...sampleContextCompositionResponse(), compactionThreshold: { thresholdTokens: 100_000, latestContextInputTokens: null } }),
+    });
+    render(<AgentChatContextPanel api={api} conversationId={7} messageId={40} canSeeAgentDebugParts showCompactionThreshold />);
+    expect(screen.queryByRole("meter")).toBeNull();
+    expect(screen.getByTestId("agent-chat-context-threshold-state").textContent).toBe("[t] Under the threshold");
+  });
+
+  it("writes each part's share of the whole context beside its tokens, in the owner's locale", async () => {
+    const client = clientOf(async () => clientComposition());
+    const { unmount } = render(<AgentChatContextPanel client={client} conversationId={7} messageId={40} canSeeAgentDebugParts />);
+    await act(async () => undefined);
+    const chipOf = (name: string) =>
+      [...screen.getByTestId("agent-chat-context-legend").querySelectorAll("button")].find((chip) => chip.textContent?.includes(name))!;
+    // 11,361 of 28,975 tokens
+    expect(chipOf("System prompt").textContent).toContain("≈ 11.4K · 39%");
+    expect(chipOf("System prompt").querySelector("[data-context-share]")?.getAttribute("data-context-share")).toBe("39%");
+    // 15 tokens: a share that rounds to zero is not written as zero
+    expect(chipOf("Time rule").textContent).toContain("· <0.1%");
+    // the bar's parts carry the share in their name
+    expect(screen.getByRole("button", { name: /System prompt: ≈ 11.4K · 39%$/ })).toBeTruthy();
+    unmount();
+
+    const environmentBefore = getAgentsEnvironment();
+    setAgentsEnvironment({ ...environmentBefore, useOwnerSettings: () => ({ locale: "de-DE" }) });
+    try {
+      render(<AgentChatContextPanel client={client} conversationId={7} messageId={40} canSeeAgentDebugParts />);
+      await act(async () => undefined);
+      // German writes the share with a comma and a (no-break) space before the sign
+      const germanShareOf = (name: string) => chipOf(name).querySelector("[data-context-share]")?.getAttribute("data-context-share")?.replace(/\s/g, " ");
+      expect(germanShareOf("System prompt")).toBe("39 %");
+      expect(germanShareOf("Tool results")).toBe("5,5 %");
+    } finally {
+      setAgentsEnvironment(environmentBefore);
+    }
   });
 
   it("opens the texts of a part on a click and the whole context in reading order", async () => {

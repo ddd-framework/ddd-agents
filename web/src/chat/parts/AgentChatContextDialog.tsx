@@ -18,9 +18,16 @@ import {
   translateAgentContextSegmentLabel,
 } from "../../context-composition/context-segment-label-texts";
 import { agentContextSegmentVariantsOf } from "../../context-composition/context-segment-labels";
+import {
+  compactionThresholdFillPercentOf,
+  describeCompactionThresholdSource,
+  formatCompactionThresholdFillShare,
+} from "../../context-composition/compaction-threshold";
+import { formatProportionShare } from "../../context-composition/proportion-share-format";
 import { formatSentPayloadText } from "../../context-composition/sent-payload-text";
 import type { ConversationTraceViewPolicy } from "../../contract/conversation-trace";
 import { classNames } from "../../provider/class-names";
+import { useAgentsOwnerSettings } from "../../provider/AgentsProvider";
 import { Icon } from "../../provider/components";
 import { translateText } from "../../provider/environment";
 import { useTraceFormat } from "../trace/trace-format";
@@ -71,19 +78,46 @@ interface FillProps {
 /** The colour of a family at its step, as data attributes the stylesheet reads. */
 const fillAttributesOf = ({ family, positionInFamily }: FillProps) => ({ "data-family": family, "data-step": String(positionInFamily % 3) });
 
+/**
+ * The compaction threshold as the admin banner shows it: its size and state, a fill bar of the context against it,
+ * the context now with its share, the compaction nodes and where the threshold comes from.
+ */
 const CompactionThresholdLine = ({ threshold }: { threshold: AgentCompactionThreshold }) => {
   const format = useTraceFormat();
+  const { locale } = useAgentsOwnerSettings();
   if (typeof threshold.thresholdTokens !== "number" || threshold.thresholdTokens <= 0) return null;
   const used = typeof threshold.latestContextInputTokens === "number" ? threshold.latestContextInputTokens : null;
+  const fillPercent = compactionThresholdFillPercentOf(threshold);
+  const fillShareText = fillPercent === null ? "" : formatCompactionThresholdFillShare(fillPercent, locale ?? undefined);
+  const isDue = threshold.isDue === true;
   return (
-    <div className={styles.threshold} data-testid="agent-chat-context-threshold">
-      <span>{translateText("Compaction at %tokens% tokens", { tokens: format.count(threshold.thresholdTokens) })}</span>
-      {used !== null ? (
-        <span className={styles.quiet}>
-          {translateText("%tokens% in use (%percent% %)", { tokens: format.count(used), percent: Math.round((used / threshold.thresholdTokens) * 100) })}
+    <div className={styles.threshold} data-testid="agent-chat-context-threshold" data-due={isDue ? "true" : "false"}>
+      <div className={styles.thresholdHead}>
+        <span>{translateText("Compaction at %tokens% tokens", { tokens: format.count(threshold.thresholdTokens) })}</span>
+        <span className={classNames(styles.mark, isDue ? styles.markWarning : styles.markSuccess)} data-testid="agent-chat-context-threshold-state">
+          {isDue ? translateText("Compaction due") : translateText("Under the threshold")}
         </span>
+      </div>
+      {fillPercent !== null ? (
+        <div
+          className={styles.thresholdMeter}
+          role="meter"
+          aria-label={translateText("Context fill of the compaction threshold")}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.min(100, Math.max(0, fillPercent))}
+          aria-valuetext={fillShareText}
+        >
+          <div className={classNames(styles.thresholdFill, isDue && styles.thresholdFillDue)} style={{ width: `${Math.min(100, Math.max(0, fillPercent))}%` }} />
+        </div>
       ) : null}
-      {threshold.isDue === true ? <span className={classNames(styles.mark, styles.markWarning)}>{translateText("Compaction due")}</span> : null}
+      <span className={styles.quiet}>
+        {translateText("Context now")}: {used === null ? "–" : translateText("%tokens% tokens", { tokens: format.number(used) })}
+        {fillPercent !== null ? ` (${translateText("%share% of the threshold", { share: fillShareText })})` : null}
+        {" · "}
+        {translateText("Compaction nodes")}: {format.number(threshold.compactionNodeCount ?? 0)}
+      </span>
+      <span className={styles.quiet}>{describeCompactionThresholdSource(threshold, agentChatContextTranslate, format.number)}</span>
     </div>
   );
 };
@@ -155,6 +189,7 @@ interface CompositionViewProps {
 const CompositionView = ({ reads, arg, showCompactionThreshold }: CompositionViewProps) => {
   const query = reads.useContextCompositionQuery(arg);
   const tokenText = useTokenText();
+  const { locale } = useAgentsOwnerSettings();
   const [openTexts, setOpenTexts] = useState<OpenTexts | null>(null);
   const composition = useMemo(() => agentContextCompositionOf(query.data), [query.data]);
   const entries = useMemo(() => buildAgentContextCompositionEntries(composition), [composition]);
@@ -180,6 +215,9 @@ const CompositionView = ({ reads, arg, showCompactionThreshold }: CompositionVie
   const isUnavailable = composition === null || composition.isUnavailable === true || summary.segmentCount === 0;
   const entryLabelOf = (entry: AgentContextCompositionEntry): string => translateAgentContextEntryLabel(entry, agentChatContextTranslate);
   const totalTokens = Math.max(summary.totalTokens, 1);
+  // the part's share of the whole context, as the admin legend writes it (`35%`, German `35 %`, `<0.1%`)
+  const shareTextOf = (entry: AgentContextCompositionEntry): string => formatProportionShare(entry.tokenCount / totalTokens, locale ?? undefined);
+  const entryFigureOf = (entry: AgentContextCompositionEntry): string => `${tokenText(entry.tokenCount, entry.isEstimate)} · ${shareTextOf(entry)}`;
   const openEntry = openTexts?.kind === "entry" ? entries.find((entry) => entry.key === openTexts.key) : undefined;
   const toggleEntry = (key: string) => setOpenTexts((current) => (current?.kind === "entry" && current.key === key ? null : { kind: "entry", key }));
   return (
@@ -199,8 +237,8 @@ const CompositionView = ({ reads, arg, showCompactionThreshold }: CompositionVie
                 className={classNames(styles.barPart, styles.fill)}
                 {...fillAttributesOf(entry)}
                 style={{ flexGrow: entry.tokenCount / totalTokens, flexBasis: 0 }}
-                title={`${entryLabelOf(entry)}: ${tokenText(entry.tokenCount, entry.isEstimate)}`}
-                aria-label={`${entryLabelOf(entry)}: ${tokenText(entry.tokenCount, entry.isEstimate)}`}
+                title={`${entryLabelOf(entry)}: ${entryFigureOf(entry)}`}
+                aria-label={`${entryLabelOf(entry)}: ${entryFigureOf(entry)}`}
                 onClick={() => toggleEntry(entry.key)}
               />
             ))}
@@ -218,7 +256,9 @@ const CompositionView = ({ reads, arg, showCompactionThreshold }: CompositionVie
                   <span aria-hidden className={classNames(styles.swatch, styles.fill)} {...fillAttributesOf(entry)} />
                   <span className={styles.chipLabel}>{entryLabelOf(entry)}</span>
                   {entry.segmentCount > 1 ? <span className={styles.figure}>×{entry.segmentCount}</span> : null}
-                  <span className={styles.figure}>{tokenText(entry.tokenCount, entry.isEstimate)}</span>
+                  <span className={styles.figure} data-context-share={shareTextOf(entry)}>
+                    {entryFigureOf(entry)}
+                  </span>
                 </button>
               </li>
             ))}
