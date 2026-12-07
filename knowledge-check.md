@@ -127,6 +127,7 @@ texts: `CONTACTS_LIST_SHOWN`, the `ContactsList` widget's `WHEN_TO_USE`, the ski
     (src/Domain/AI/Traits/Connections/FakeMailAgentConnectionAdapterTrait.php:99-103), so each mail the fake adapter
     sends moves every undated mail one hour earlier within the same run; without a pinned clock they also move with
     the wall-clock hour. Counting back from the undated fixture mails only would keep them stable.
+- Re-check of the blocking fix (a17ab55f): holds
 
 ## Fixed after the knowledge pass (the blocking finding and the small ones)
 
