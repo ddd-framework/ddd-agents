@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.26.2
 
 - **Fixed: the fake mailbox reads the Gmail operators of the Mail skill.** `searchMail` of the FAKE adapter matched
   the whole query as one piece of text, so `is:unread`, `from:`, `newer_than:7d` and the other operators the Mail
