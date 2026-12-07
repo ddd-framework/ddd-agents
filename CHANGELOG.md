@@ -22,6 +22,13 @@
   widgets showed them in English. Such a marker now counts as asked without a context, or in the context of its new
   optional second argument (`textKey(key, context)`); a marker a translate call of the same file reaches keeps that
   call's context. Host step: import the changed keys of `web/src/i18n-keys.json` into the text export.
+- **Fixed: the agent loads the contacts skill for a person's address.** In an evaluation of contact questions ("what
+  is Anna's address") the agent loaded the mail skill in half of the runs. `Agent.Connections.Contacts` now routes by
+  the owner's questions (`decisionCriteria` and `description`: "who is X", the e-mail address or phone of a person, a
+  recipient known only by name); `Agent.Connections.Mail` no longer names `findContacts` (a tool of the contacts
+  skill) but says to load `Agent.Connections.Contacts` for an unknown recipient, and its description says it is not
+  for looking up an address; `Agent.Connections.Overview` lists Contacts first among its sub-skills. Host step: a host
+  with its own copy of one of these three files takes over the changed texts.
 
 ## 0.26.0
 

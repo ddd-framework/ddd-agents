@@ -125,6 +125,10 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
     has no tool and is not offered). A host with its own copy of one of these files adds the key from the package file.
     Syntax: skill `ddd-module-agents-skills-and-purposes-specialist`, reference skill-file-format, "Passages gated on
     an offered tool" and "Routing texts when tools are not offered".
+  - **Routing between the sub-skills** of `Agent.Connections.Overview` (listed Contacts first): Contacts is the skill
+    for a person ("who is X", the e-mail address or phone of X, a recipient known only by name); Mail names no contact
+    tool and loads Contacts for an unknown recipient. A host with its own copy of Mail or Contacts takes over these
+    texts (0.26.1).
   - A host that hid such tools with a tool overlay requiring a right nobody holds drops that overlay: it put every
     tool into the restricted block of every conversation, as if an administrator could grant it.
 - **Scopes (Google).** The connect asks for the read scopes of the chosen capabilities plus identity. A level whose
