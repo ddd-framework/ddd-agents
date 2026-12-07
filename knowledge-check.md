@@ -3,12 +3,12 @@
 Version: 0.32.0
 Since: v0.31.2
 
-A minor release, three commits (`feat(connections): Slack workspace channels and people for the admin screens`,
-`feat(connections): channel, people and log screens of the Slack bot`, and the documentation commit): the admin
-screens of the agent's Slack bot read its workspace (channels with the bot's membership, people with their links),
-take a release back, unlink a chat user, offer the host's rights, purposes and accounts in the forms, follow the
-bot's workspace events, and the `./admin` web entry shows them in place of the connection list. No entity or schema
-change.
+A minor release. The admin screens of the agent's Slack bot read its workspace (channels with the bot's membership,
+people with their links), take a release back, unlink a chat user, offer the host's rights, purposes and accounts in
+the forms, follow the bot's workspace events, and the `./admin` web entry shows them in place of the connection list.
+After a host's live Slack test: the inbound transport is documented and checked by `app:agent:check-installation`,
+dropped inbound events are logged, the post card names the channel, and a chat conversation works in the space that
+owns the connection. No entity or schema change.
 
 ## Changelog entries
 
@@ -30,6 +30,17 @@ change.
 - **Added: `mayUnlinkChatUserFromAccount()`** — the reference section ("Unlinking") and the hook list.
 - **Fixed: `channelsOverviews` only for the system right** — the reference section ("The list's overview is
   management").
+- **Added: check `connectionsInbound`** — the connections reference › "Inbound: the transport and its worker";
+  `transports-and-workers.md`; `installation.md` step 10.
+- **Docs: the inbound transport is part of the installation** — README › "Connections that receive events", the
+  messenger template and `examples/workers.yaml` (commented blocks, checked by
+  `ConnectionsInboundTransportInTheHostTemplatesTest`).
+- **Added: dropped inbound events are logged** — the connections reference › "Inbound: the transport and its worker"
+  ("Dropped events are logged").
+- **Changed: the `postChatMessage` card names the channel** — the reference section of 0.32.0 ("The post card names
+  the channel").
+- **Changed: a chat conversation works in the space that owns the connection** — the reference › "Host hooks"
+  (`findAgentSpaceForInboundConversation`).
 
 ## New symbols
 
@@ -40,13 +51,21 @@ change.
   `AgentConnectionChannelsOverview(s)`, `AgentConnectionLastActivity` / `AgentConnectionLastActivities`, the
   workspace-change members of `AgentConnectionInbound`, the last-activity reads of the threads and action targets
   services, `removeAddress()`, `unlinkAccount()` — the reference section and its table "The pieces by name".
+- PHP, after the live test: `AgentConnectionAddress::setBehaviourAndPostingUse()` / `getEffectivePostingUse()`,
+  `AdminAgentConnectionsTrait::mayUnlinkChatUserFromAccount()`, `AgentConnectionsInboundInstallationCheckService`,
+  `AgentConnectionDroppedInbound(s)`, the `IGNORED_*` constants, `$providerEventType` and `$ignoredReason` of
+  `AgentConnectionInbound`, `AgentConnectionInboundDispatchService::getDroppedInboundsOfLastDispatch()`,
+  `SlackSocketModeRunner::QUIET_ENVELOPE_TYPES`, `AgentConnectionSlackWorkspaceService::findChannelName()`,
+  `SlackAgentConnectionAdapter::findChannelName()`, `AgentConnectionOperation::$recipientLabels` — the connections
+  reference (sections of 0.32.0, "Inbound: the transport and its worker", "Host hooks").
 - Web: the components, wire types, values, texts and rules of the Slack screens — `admin-views.md`, table of the
   section; request and response DTOs and `*Props` are left out by `knowledge-check.json`.
 
 Removed symbols: none.
 
-`ddd-knowledge-check release --since v0.31.2 --dir .`: 95 new symbols (26 members of classes the tag had), 81 named,
-14 left out with a reason, 0 not named; consistency 6137 symbols and 243 links, 0 findings.
+`ddd-knowledge-check release --since v0.31.2 --dir .`: 112 new symbols (40 members of classes the tag had), 98 named,
+14 left out with a reason, 0 not named; consistency 6182 symbols and 243 links, 0 findings (the release mode refuses
+only because `composer.json` still reads 0.31.2 until the bump).
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
@@ -54,9 +73,12 @@ Pending.
 
 ## Runs
 
-- phpunit: 9805 tests, 59386 assertions, 364 skipped, no failure (`AdminAgentConnectionSlackTraitTest` 11 tests,
-  `AgentConnectionSlackWorkspaceEventsTest` 5 tests, `SlackAgentConnectionAdapterTest` 14 tests).
-- web: typecheck clean; vitest 312 files, 2761 tests; `pnpm build` with the package check; `public-api.json` adds 52
+- phpunit: 9835 tests, 59459 assertions, 364 skipped, no failure (`AdminAgentConnectionSlackTraitTest` 14 tests,
+  `AgentConnectionSlackWorkspaceEventsTest` 5, `SlackAgentConnectionAdapterTest` 14, `AgentConnectionAddressPostingUseTest` 3,
+  `AgentConnectionsInboundInstallationCheckTest` 5, `ConnectionsInboundTransportInTheHostTemplatesTest` 2,
+  `AgentConnectionDroppedInboundsTest` 4, `SlackSocketModeDroppedEventsTest` 2, `AgentConnectionSlackChannelNameTest` 4,
+  `AgentConnectionInboundSpaceTest` 4, `AgentConnectionChatChannelNamesTest` 14).
+- web (unchanged since the web commit): typecheck clean; vitest 312 files, 2761 tests; `pnpm build` with the package check; `public-api.json` adds 52
   names to `./admin` and removes none; `i18n-keys.json` fresh (2505 keys, 113 new, none removed).
 
 ## Open points
@@ -73,3 +95,13 @@ Pending.
   when read, so existing approval channels keep working; new writes store NONE. Reports and escalations have no
   package reader yet.
 - German texts of the new keys are the host's (the package ships English keys only).
+- `connectionsInbound` sees the workers only through the framework's worker list; a host whose workers live only in
+  supervisor files gets no consumer finding (the transport and routing findings still apply).
+- The dropped-event log of the Events API path is at debug level: a host sees it only with a debug-level handler for
+  the application logger.
+- A `postChatMessage` card shown before the update and clicked after it is shown anew (its lines hash now carries the
+  channel name).
+- The inbound space default needs the host's `isAccountMemberOfAgentSpace()` (package default: no member): a host
+  without it keeps account level.
+- Not run against a real Slack workspace: `conversations.info` and the dropped-event lines are covered by scripted
+  answers only.

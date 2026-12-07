@@ -45,31 +45,28 @@
   `accountLinks/remove` (default true; false answers 403).
 - **Fixed (connections): the list's `channelsOverviews` only for the system right.** A space member who sees the bot
   through a release no longer receives its channel overview.
-
 - **Added (installation): check `connectionsInbound` of `app:agent:check-installation`**
   (`AgentConnectionsInboundInstallationCheckService`). While an adapter that receives events is enabled (Slack), a
   missing transport `agent_connections_inbound`, a missing routing of `AgentConnectionInboundMessage` to it, or a worker
   list without its consumer is a BLOCKING finding (the command exits 1). Before, the check said "no finding" while every
   Slack mention was lost.
-
 - **Docs (connections): the inbound transport is part of the installation.** README ("Connections that receive
   events"), the agent skill's `installation.md` and `transports-and-workers.md`, and the connections reference
   ("Inbound: the transport and its worker") name the transport `agent_connections_inbound`, its routing and a consumer;
   the messenger template and `examples/workers.yaml` carry them as a commented block.
-
 - **Added (connections): dropped inbound events are logged.** Every event no worker gets (IGNORED by the adapter with
   its reason, `AgentConnectionInbound::$ignoredReason`; no system connection for its workspace, a foreign team) is one
   debug line of the application logger, and printed by `app:agent:connections:slack-socket-mode -v`: reason, event type
   (`AgentConnectionInbound::$providerEventType`), workspace id; never message text or user content
   (`AgentConnectionDroppedInbound`). A Slack payload of a type the adapter does not handle, or a button that is no
   approval, is now parsed as one IGNORED event instead of none.
-
 - **Changed (connections): the `postChatMessage` card names the channel** ("Post into #support", "It reaches
   #support.") instead of its id: the released address's display name, else the Slack workspace's
   (`AgentConnectionSlackWorkspaceService::findChannelName()`: the cached channel read or `conversations.info`, cached,
-  no call while a rate limit's wait runs), escaped with `UnsafeNameCharacters`; the id when none is known. The consent
-  key (the step's content hash) is unchanged: no step is asked again. New `AgentConnectionOperation::$recipientLabels`.
-
+  no call while a rate limit's wait runs), escaped with `UnsafeNameCharacters`; the id when none is known. The step's
+  content hash is unchanged, but its consent lines hash covers the shown lines: a post card shown before the update and
+  clicked after it does not run on that click but is shown anew with the name (as for a record that changed in the
+  meantime). New `AgentConnectionOperation::$recipientLabels`.
 - **Changed (connections): a chat conversation works in the space that owns the connection.**
   `AgentConnectionInboundService::findAgentSpaceForInboundConversation()` (a host hook) now answers, by default, the
   space that owns the system connection (`AgentConnection::$agentSpaceId`) when the speaking account is a member of it
