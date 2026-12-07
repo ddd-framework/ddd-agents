@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.27.3
 
 - **Tests: `AgentDriveOutwardWriteConsentTest` passes on Core 3.60+.** It wrote `AI.drives.outwardWritesNeedConsent`
   into `Config::$configTree`, which `Config::getSetting()` of Core 3.60+ never reads (it reads the application and
