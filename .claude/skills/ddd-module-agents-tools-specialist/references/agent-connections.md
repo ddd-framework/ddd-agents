@@ -341,10 +341,13 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
   `capability`, `isMain`; same rights as sharing with that space: `requireManageableConnection()`, then
   `findShareableAgentSpaceIdsOfAccount()` and `mayShareToAgentSpace()`, else 400) needs an active release to the space
   with the capability above OFF; setting it clears the mark on the other connections' releases to that space
-  (`findActiveReleasesToAgentSpace()`); unchanged is a no-op; the change is an audited settings change. A release
+  (`findActiveReleasesToAgentSpace()`), also on a connection another account owns (the main connection is the space's
+  choice); unchanged is a no-op; the change is an audited settings change. With both hooks at their defaults no account
+  may share and so none may set a main connection: the route needs the host's overrides that sharing needs. A release
   written again for the space (`releaseToAgentSpace()`, a roots-only release) keeps the mark of every capability it
   still releases (`AgentConnectionCapabilityCeilings::withMainCapabilitiesOf()`); `normalized()` and the fingerprint
-  of the read cache leave it out (it changes no access). Resolution without a named connection
+  of the read cache leave it out (it changes no access). Ending the share of the whole connection with the space
+  revokes that release and drops the mark; a roots-only release written then does not carry it. Resolution without a named connection
   (`resolveConnectionForCapability(…, $agentSpaceId)`, the tools pass the conversation's space): the only connection
   offering the capability, then the space's main one (`findMainConnectionOfAgentSpace()`), then the older
   per-connection `isDefaultForItsCapabilities`, else the refusal "Several … name one". An owner's unshared connection

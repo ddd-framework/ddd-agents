@@ -408,12 +408,14 @@ never stored in a column (`#[DatabaseColumn(ignoreProperty: true)]` on `AgentCon
 - `path`: the names from the drive's top down to the root ("My Drive › Marketing › Flyer", "Sales drive › Offers",
   "Shared with me › Plans"), read through the item's parent chain at the provider (`PATH_SEPARATOR`, at most
   `MAXIMUM_PATH_DEPTH` levels, an empty name as `…`); each item read is remembered per connection for
-  `RESOLUTION_TTL_SECONDS` (five minutes). Only for an ACTIVE item root of a usable connection; the rule `MY_DRIVE` is
-  "My Drive", the other rules and ended roots have none. A provider error leaves it null and is logged; it never fails
-  the answer.
+  `RESOLUTION_TTL_SECONDS` (five minutes) in the service's memory, so only within one process: a web request reads the
+  chain again (one provider call per active item root and per parent level, sequential, on every drive answer; a parent
+  shared by several roots is read once), a long-running worker reuses it. Only for an ACTIVE item root of a usable
+  connection; the rule `MY_DRIVE` is "My Drive", the other rules and ended roots have none. A provider error leaves it
+  null and is logged; it never fails the answer.
 - `section` (`AgentConnectionDriveRoot::SECTION_*`): MY_DRIVE (the chain ends at the account's top folder), SHARED_DRIVE
   (the item lies in a shared drive), SHARED_WITH_ME (the chain ends at a folder whose parent the account may not read,
-  or at a top item it does not own); the rule MY_DRIVE is MY_DRIVE, `ALL_SHARED_DRIVES` / `WHOLE_ACCOUNT` none. Without
+  or at a top item it does not own; any failure to read a parent counts, a transient one too, for that answer); the rule MY_DRIVE is MY_DRIVE, `ALL_SHARED_DRIVES` / `WHOLE_ACCOUNT` none. Without
   an answer of the provider: a stored kind SHARED_DRIVE is SHARED_DRIVE, anything else null
   (`findSectionOfStoredKind()`).
 - `lastCheckedAt`: when the provider last confirmed the root: the check of the roots (`markLostRoots()`), the kind

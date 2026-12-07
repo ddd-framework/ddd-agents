@@ -215,7 +215,8 @@ read the package set's query options and apply filters and order themselves.
 
 ## Connections and the reconnect deep link
 
-A screen that finds a connection expired links "Reconnect" to the connections page with
+A screen that finds a connection whose owner must connect again (EXPIRED, or GRANT_REVOKED since 0.25.0:
+`needsAgentConnectionReconnect()`) links "Reconnect" to the connections page with
 `?connection=<id>&reconnect=1`: `buildAgentConnectionReconnectSearch({connectionId})` builds the query string,
 `readAgentConnectionReconnectRequest(searchParams)` reads it back (`null` unless `reconnect=1` names a valid id;
 parameter names `AGENT_CONNECTION_RECONNECT_LINK_PARAMETERS`). The host passes the request to `AgentConnectionsPanel`

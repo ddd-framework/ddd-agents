@@ -53,5 +53,63 @@ key, console command or server message is new; the web i18n keys are in `web/src
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Pending: to be done by another session before the tag (diff `v0.24.1..HEAD`, the host developer's reading of the
-two references and the changelog, trigger questions, findings).
+- Checked: `git diff v0.24.1..HEAD` (commits `a48c65e0`, `aaf006b4`, `1b58a760` and the merge `12710914` of 0.24.1)
+  against the code around it. Rights of `POST connections/{id}/main`: `requireManageableConnection()`, then
+  `findShareableAgentSpaceIdsOfAccount()` AND `mayShareToAgentSpace()` (the same pair as a share), then an active
+  release to the space with the capability above OFF; the former main connection is cleared only on releases to that
+  space and only for that capability (`withMainCapability($capability, false)`); a request's ceilings cannot carry the
+  flag (`normalized()` on the share path, a roots-only release builds its own). `GRANT_REVOKED`: set only from Google
+  `invalid_grant` / `unauthorized_client`, Slack's refused-token answers and Core's `OauthTokenRefreshRefusedException`
+  (Core 3.26.0, below the `^3.59.0` floor); a missing refresh token stays `EXPIRED`, a transient failure changes no
+  status; `markExpired()` cannot turn a `GRANT_REVOKED` row back into `EXPIRED`; a refused refresh re-reads the stored
+  refresh token (`findOfConnection()` reads the row, no entity registry) and retries with a rotated one; a reconsent
+  (any status but `REVOKED`) or a new connect of the same account (`findOfStage()`, every status but `REVOKED`) sets
+  `CONNECTED` again. Every `STATUS_EXPIRED` site of the connections handles both states. Old rows: no column, a stored
+  ceiling without the flag reads false (tested). The merge keeps 0.24.1's `refreshAccessTokenUnderLock()` with
+  `canCacheHoldLocks()` and the lock cache, and both paths (lock refused, lock held) reach the new refusal handling
+  (tests on a cache that refuses locks). `vendor/bin/phpunit` green (9466 tests, 335 skipped); web typecheck and
+  vitest green (280 files, 2534 tests); `src/i18n-keys.json` fresh (2165 keys); `ddd-knowledge-check release --since
+  v0.24.1` reports only the version of `composer.json` (0.24.1 until the release).
+- Read as the host developer: the changelog named the wire changes and the host step for `GRANT_REVOKED`. Missing
+  were: that with the default share hooks nobody can set a main connection (the route needs the overrides sharing
+  needs), that setting it clears another account's main connection in that space, that ending the share of the whole
+  connection drops the mark, the real cost of the root paths (remembered in memory, so per web request: one provider
+  call per active item root and per parent level on every drive answer) and that a failed parent read (also a
+  transient one) shows the root as SHARED_WITH_ME. Added to CHANGELOG.md and both references; the reconnect deep link
+  of references/admin-views.md now names `GRANT_REVOKED` and `needsAgentConnectionReconnect()`.
+- Skills new or updated, their `description` triggers: no description changed (the tools skill's is near its limit);
+  the routing rows of the tools skill now name `GRANT_REVOKED` / "Access revoked" / `AgentConnectionGrantRevokedException`,
+  the main connection route and `capabilityLevels` (AgentConnections row) and the root `path` / `section` /
+  `lastCheckedAt` (Agent.Files row).
+- References and READMEs updated in this pass: CHANGELOG.md (`## Unreleased`: main-connection rights and limits, the
+  cost and the section of a root path); tools references/agent-connections.md ("Connection board …": default hooks,
+  clearing across owners, unshare drops the mark); tools references/agent-files-and-connected-drives.md ("Where a root
+  lies": memory per process, provider calls, failed parent read); ddd-module-agents-specialist
+  references/admin-views.md (reconnect deep link); tools SKILL.md (two routing rows). No README names the connection
+  board.
+- Stale knowledge removed: "remembered per connection for five minutes" read as a cache across requests; it is the
+  service's memory (one process), corrected in the changelog and the reference. "A screen that finds a connection
+  expired" for the reconnect link now includes `GRANT_REVOKED`.
+- Trigger questions (1–2 per feature, a fresh session picks the right skill):
+  - "Our connection shows 'Access revoked' instead of 'Expired' — what changed and what must our screen do?" ->
+    ddd-module-agents-tools-specialist -> references/agent-connections.md ("Connection board …");
+    ddd-module-agents-specialist -> references/admin-exports.md (`needsAgentConnectionReconnect`).
+  - "Two mailboxes are shared with a space; how do we make one the agent's default there?" ->
+    ddd-module-agents-tools-specialist -> references/agent-connections.md (`POST connections/{id}/main`).
+  - "The drive drawer is slow since the update — why?" -> ddd-module-agents-tools-specialist ->
+    references/agent-files-and-connected-drives.md ("Where a root lies": provider calls per answer).
+  - "Where does the 'At most: Read' under a level come from?" -> ddd-module-agents-tools-specialist ->
+    references/agent-connections.md ("Levels as data").
+- Findings for the code (see the release report): BLOCKING: the `./admin` entry (`web/src/entries/admin.ts`) does not
+  export the new web names the changelog and references/admin-exports.md list under `./admin` (`AgentConnectionStatus`,
+  `AgentConnectionCapabilityLevelEntry`, `AgentConnectionMainMark`, `AgentConnectionCapabilityCeiling`,
+  `AgentConnectionDriveRootSection`, `AgentConnectionMainArg`, `AGENT_CONNECTION_RECONNECT_STATUSES`,
+  `needsAgentConnectionReconnect`, `agentConnectionLevelsWithCeilingsOf`, `AgentConnectionLevelWithCeiling`,
+  `agentConnectionMainCapabilitiesIn`, `AGENT_CONNECTION_DRIVE_ROOT_SECTION_LABEL`); `./admin/connections-api` and
+  `./connections/pure` carry the types and values, `AGENT_CONNECTION_DRIVE_ROOT_SECTION_LABEL` no entry at all. Not
+  blocking: the root paths are read on every drive answer within a web request (no cache across requests, no time
+  budget); a transient failure of a parent read shows SHARED_WITH_ME; a parent read refused by the provider does not
+  mark the connection `GRANT_REVOKED` (the admin path calls the adapter directly); Slack `not_authed` (no token sent)
+  now counts as a revoked grant; `app:agent:connections:seed-fake` cannot seed `GRANT_REVOKED`; no test drives a
+  reconnect from `GRANT_REVOKED` back to `CONNECTED`; the summary's `mainInAgentSpaces` on a management view lists
+  every space with a mark (as `connectionAgentSpaceIds` of the drive answer already does).

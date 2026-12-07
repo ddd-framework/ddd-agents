@@ -30,8 +30,11 @@ Wire changes (additive): a new connection status value `GRANT_REVOKED`; new fiel
   `AgentConnectionsService::setMainConnectionOfAgentSpace()`) makes a shared connection the one the agent uses in that
   space when no connection is named, or clears that. Who may: as for sharing the connection with that space (the
   manager of the connection, then `findShareableAgentSpaceIdsOfAccount()` and `mayShareToAgentSpace()`); the
-  connection must be shared with the space for the capability (400 otherwise). One per space and capability: setting
-  it clears the former one. Stored as a flag on the release's ceiling (`AgentConnectionCapabilityCeiling::$isMainInAgentSpace`,
+  connection must be shared with the space for the capability (400 otherwise). With both hooks at their defaults no
+  account may share, so none may set a main connection either: a host that shares connections already overrides
+  them. One per space and capability: setting it clears the former one, also on a connection another account owns
+  (the main connection is the space's choice). Ending the share of the whole connection with the space drops the mark
+  (a roots-only release written then does not carry it): set it again after a new share. Stored as a flag on the release's ceiling (`AgentConnectionCapabilityCeiling::$isMainInAgentSpace`,
   JSON; no table, no schema change; a stored ceiling without it reads false), kept when the share is written again
   (`AgentConnectionCapabilityCeilings::withMainCapabilitiesOf()`), left out of `normalized()` and of the read cache's
   fingerprint. Resolution without a named connection (`resolveConnectionForCapability()`, new optional last parameter
@@ -51,9 +54,12 @@ Wire changes (additive): a new connection status value `GRANT_REVOKED`; new fiel
   `section` (`AgentConnectionDriveRoot::SECTION_*`: MY_DRIVE, SHARED_DRIVE, SHARED_WITH_ME; none for the rules
   `ALL_SHARED_DRIVES` and `WHOLE_ACCOUNT`) and `lastCheckedAt` (when the provider last confirmed the root: the check of
   the roots, the kind resolution, the path read), from `AgentConnectionDriveRootPathsService` (new service; the parent
-  chain read at the provider and remembered per connection for five minutes; the last check kept in the application's
-  cache for 30 days). Not stored in columns; a provider error leaves the path null and never fails the answer; null =
-  not known. The drawer shows the path (or the section) and the last check. No file count per root: it would need a
+  chain read at the provider; the last check kept in the application's cache for 30 days). The items read are
+  remembered in the service's memory for five minutes, so only within one process: a web request reads the chain
+  again, one provider call per active item root and per parent level, on every drive answer (the GET and each drive
+  write; a parent shared by several roots is read once). Not stored in columns; a provider error leaves the path null
+  and never fails the answer; null = not known. A parent the provider does not answer (also a transient failure) ends
+  the chain as SHARED_WITH_ME for that answer. The drawer shows the path (or the section) and the last check. No file count per root: it would need a
   walk of the whole folder tree at the provider on every answer.
 - **Changed: default labels of the accounts of a drive answer.** `AdminAgentConnectionDrivesTrait::findAccountLabelsOfDriveRoots()`
   gains the optional parameter `?AgentConnection $agentConnection` and by default labels the owner of a person's
