@@ -163,6 +163,7 @@ answerable widget start from [the widget class template](templates/WidgetTypeCon
 |---|---|
 | Add a widget type; choose its constants; where the class goes; override a package widget; the package's own widgets | [widget classes and wire names](references/widget-classes-and-wire-names.md) |
 | The model never writes my widget; `findWidgets` does not find it | [widget classes and wire names](references/widget-classes-and-wire-names.md) |
+| A step shown as a typed proposal (`StepProposalConversationWidget`, `StepProposalShell`) or with a typed preview (`AgentStepPreview`, `registerStepPreviewBody()`); the connection widgets (`MailMessages`, `MailThread`, `CalendarAgenda`, `CalendarFreeSlots`, `ContactsList`, `ContactCard`, the proposals, `ConnectionPicker`, `ConnectionStatus` with `reconnectConnection`) | [widget classes and wire names](references/widget-classes-and-wire-names.md) › "The package's own widgets" |
 | What a block looks like; field order; `emittedBy`; a block renders nothing; an old `…Directive` row | [block syntax](references/block-syntax.md) |
 | A turn with only a widget counts as empty | [block syntax](references/block-syntax.md) |
 | A tool shows a widget; the platform writes one at turn open; the phone line or a sub-agent | [writing and reading widgets](references/writing-and-reading-widgets.md) |

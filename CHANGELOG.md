@@ -177,7 +177,9 @@
   `cancelCalendarEvent` (DELETE, outward) always needs a yes. `CalendarAgentConnectionAdapter` gains
   `getCalendarEvent()`, `updateCalendarEvent()` (refused when the event's etag changed since it was read; Google:
   `events.patch` with `sendUpdates`) and `cancelCalendarEvent()` (Google: `events.delete` with `sendUpdates`; an event
-  already gone counts as cancelled). `AgentConnectionCalendarEvent` gains `webLink`, `conferenceLink`, `etag`,
+  already gone counts as cancelled). The cancel names the event by id and checks no etag: a step held for the owner's
+  click reads the event again when clicked and is asked anew when it changed (the step's target key carries the
+  etag), but an approval request approved later cancels the event as it is then. `AgentConnectionCalendarEvent` gains `webLink`, `conferenceLink`, `etag`,
   `timeZone`, `recurringEventId`, `isRecurring`, `attendeeDetails` (`AgentConnectionCalendarAttendees` of
   `AgentConnectionCalendarAttendee`: address, name, responseStatus, isOrganizer, isOptional, isSelf) and
   `notifyAttendees`; a step's recipients are `getNotifiedAddresses()` (never the connected account itself).
@@ -262,6 +264,13 @@
      `listAgenda` and `listCalendarEvents`) and its surface snapshot, if it pins one. A host that renders
      `OwnerStepConfirmation` itself registers its own preview kinds with `registerStepPreviewBody()` /
      `registerStepPreviewHeader()` / `registerStepPreviewRunAction()`.
+  6. **A calendar adapter of the host's own** (a class implementing `CalendarAgentConnectionAdapter`) implements the
+     three new methods `getCalendarEvent()`, `updateCalendarEvent()` (refused with `AgentConnectionRefusedException`
+     when the event's etag moved) and `cancelCalendarEvent()`; until then it does not compile. The package's Google
+     and fake adapters have them; a same-path subclass of those needs nothing.
+  7. **A conversation client binding of the host's own** (not `createAgentsHttpConversationClient`) adds the optional
+     port `getConversationConnections` (`web/README.md` › "Live connection state"); without it `ConnectionStatus`
+     shows that the state cannot be read here and the stored lists are never dimmed.
 
 ## 0.25.0
 

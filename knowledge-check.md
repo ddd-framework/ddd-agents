@@ -129,5 +129,60 @@ Left out with a reason: the request and response DTOs of the new route and tools
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Pending: to be done by another session before the tag (diff `v0.25.0..HEAD`, the host developer's reading of the
-widgets and connections references and the changelog, trigger questions, findings).
+- Version 0.26.0, since v0.25.0 (commits `2c6c4233`, `b387bfa0`, `6b74d27c`). Read: `git diff v0.25.0..HEAD` with focus
+  on the outward calendar writes, the step binding of the proposals, the untrusted texts, the preview inside
+  `targetText`, the public-repository rule and the host steps; then the changelog, the tools reference
+  agent-connections.md, the widgets reference widget-classes-and-wire-names.md and `web/README.md` as the host
+  developer reads them.
+- Checks run: `vendor/bin/phpunit` green (9592 tests, 342 skipped); web `pnpm typecheck` green, vitest green (299 files,
+  2671 tests), `node scripts/i18n-keys.mjs --check` fresh (2351 keys); the integration test of the preview storage
+  (`AgentStepConfirmationPreviewDatabaseTest`) green on MariaDB and PostgreSQL; `ddd-knowledge-check release --since
+  v0.25.0` reports only the version of `composer.json` (0.25.0 until the release). The 7 failing integration tests of
+  the control panel statistics, the purposed runs and the decision statistics (eval conversations counted) fail the
+  same way on a v0.25.0 checkout against the same vendor, on both engines: not caused by this release.
+- Verified against the code: `updateCalendarEvent` and `cancelCalendarEvent` go through `runOutwardStep()`; a cancel is
+  a removal (`AgentConnectionPermission::REMOVING_OPERATIONS`), never covered by a rule or an order, so it always waits
+  for a yes. A proposal is bound to the stored step (`buildStepWidget()` → `bindToStep()` with the stored hash);
+  `execute()` takes the arguments from the stored row and checks the hash over tool and arguments, so a client cannot
+  run another step than the one stored. The step's target key is the operation's content hash, which carries the
+  event's etag: a click on an event changed since is asked anew. The update patches under `If-Match`. Mail, thread,
+  agenda and contact reads are marked `MCPToolReturnsUntrustedContent`; the new widgets render foreign text through
+  `escapePlainTextForText` / `ModelText`, links only after a scheme check. No query or filter reads `targetText`
+  (all readers go through the entity; status writes are partial or DQL and leave the column). No application names,
+  internal ids, people or local paths in the diff (fixtures use `example.*` domains).
+- Read as the host developer: missing were that a host's own `CalendarAgentConnectionAdapter` must implement the three
+  new methods (breaking for an implementer), that a cancel checks no etag (an approved request cancels the event as it
+  is then), the client port `getConversationConnections` and the environment hooks `reconnectConnection` /
+  `openConnectionSettings` in `web/README.md`, the step `preview` of the step-confirmation port, the English plurals
+  (`defaultTextOther`, `readEnglishDefaultText`) in the texts section, and the two package canvas kinds. Added.
+- Skills new or updated, their `description` triggers: no description changed (the widgets and tools skills are at
+  their limit); the widgets skill got a routing row (proposals, step previews, the connection widgets,
+  `ConnectionStatus` with `reconnectConnection`) to "The package's own widgets".
+- References and READMEs updated in this pass: CHANGELOG.md (`## Unreleased`: the cancel without etag; host steps 6, a
+  calendar adapter of the host's own, and 7, a client binding of the host's own); tools references/agent-connections.md
+  ("Calendar tools and widgets": the cancel and the etag, the adapter methods); widgets SKILL.md (routing row);
+  `web/README.md` (port table row and "Live connection state", the step `preview` and the bound proposals, the
+  English plurals, `reconnectConnection` / `openConnectionSettings`, the canvas kinds `mailThread` / `calendarAgenda`).
+- Stale knowledge removed: none found.
+- Trigger questions (1–2 per feature, a fresh session picks the right skill):
+  - "How do I show my own tool's step as a typed proposal instead of the two lines?" -> ddd-module-agents-widgets-specialist
+    -> references/widget-classes-and-wire-names.md (`StepProposalConversationWidget`, `StepProposalShell`).
+  - "Can the agent move or cancel a meeting, and who confirms it?" -> ddd-module-agents-tools-specialist ->
+    references/agent-connections.md ("Calendar tools and widgets").
+  - "Our own calendar adapter no longer compiles after the update." -> ddd-module-agents-tools-specialist ->
+    references/agent-connections.md (the three adapter methods); CHANGELOG.md host step 6.
+  - "The ConnectionStatus widget shows no Reconnect button." -> ddd-module-agents-widgets-specialist ->
+    references/widget-classes-and-wire-names.md; `web/README.md` (`reconnectConnection`, `getConversationConnections`).
+  - "Where is the drive change preview stored, and do we need a migration?" -> ddd-module-agents-specialist ->
+    references/tables-and-persisted-names.md (inside `targetText`, no column).
+- Findings for the code (see the release report), none blocking:
+  - `cancelCalendarEvent()` of the Google adapter deletes without `If-Match`/etag check
+    (`GoogleCalendarAgentConnectionAdapterTrait.php` `cancelCalendarEvent()`): an approved request cancels a changed event.
+  - `updateCalendarEvent` and `cancelCalendarEvent` read a foreign event and put its title, place and description into
+    the consent lines and refusals the model reads, without `MCPToolReturnsUntrustedContent`.
+  - The calendar and contact links use a raw `<a href>` (`CalendarAgendaEventRow.tsx`, `CalendarAgendaWeeks.tsx`,
+    `ContactCardConversationWidget.tsx`), not `AgentsLink`: `onNavigate` is skipped; `readSafeWebLink()` lets `http:`
+    pass where mail, contacts and drive accept https only.
+  - `ContactCardDetails.tsx` passes the label names to `WidgetStatusChip` without `escapePlainTextForText`.
+  - `DBAgentStepConfirmation::mapToRepository()`: a write with `preview` set and `targetText` not loaded writes the
+    column with the preview alone (the stored target-line key is lost); no package path does this today.

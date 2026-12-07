@@ -62,6 +62,7 @@ const client = createAgentsHttpConversationClient({
 | `renameConversation`, `deleteConversation` | `PATCH /{id}/title`, `DELETE /{id}` |
 | `stopBackgroundJob` | `POST /{id}/backgroundJobs/{backgroundJobId}/stop` (`AgentConversationBackgroundJobsTrait`, which the application mounts beside the reads and writes) |
 | `getStepConfirmation`, `executeStepConfirmation`, `discardStepConfirmation` | `GET /{id}/stepConfirmations/{stepConfirmationId}`, `POST …/execute` (`{ contentHash }`), `POST …/discard` (`AgentConversationStepConfirmationsTrait`, which the application mounts when `AI.ownerConsent.stepConfirmation.byButtonInChat` is on) |
+| `getConversationConnections` | `GET /{id}/connections?connectionIds=…` (`AgentConversationConnectionsTrait`, which the application mounts for the `ConnectionStatus` widget and the stored connection lists) |
 | `getSelectableModels` | `GET /selectable-models`, only with `hasSelectableModelsRoute: true` |
 
 Further options: `fetch` (default: the global one), `extraRequestParameters` (query parameters per operation),
@@ -95,7 +96,23 @@ the step as stored. No chat message is sent: the server signals the conversation
 shows the step without buttons. `withPollingChangeSubscription` passes them through (an action reads at once) and
 `createInMemoryAgentsConversationClient` serves them from `RecordedConversation.stepConfirmations`. Wire shapes and
 mapper for a binding of its own: `WireStepConfirmationResponse`, `WireStepConfirmation`, `WireOwnerConsentLine`,
-`mapWireStepConfirmation`.
+`mapWireStepConfirmation`. A step may carry `preview` (`ConversationStepPreview`: `kind` and `data`; wire
+`WireStepPreview`, mapper `mapWireStepPreview`): `OwnerStepConfirmation` draws the body registered for the kind
+(`registerStepPreviewBody()` / `findStepPreviewBody()`, the head with `registerStepPreviewHeader()`, the Run button's
+name with `registerStepPreviewRunAction()`, all from `./widgets`; the package draws `DRIVE_ITEM_CHANGE`), an unknown
+kind shows the two lines. A tool's typed proposal (`CalendarEventProposal`, `ContactChangeProposal`, `MailDraftPreview`)
+is bound to the same stored step and runs and discards through the same three port functions (`StepProposalShell`
+frames a host's own proposal).
+
+**Live connection state.** The optional port function `getConversationConnections(conversationId, connectionIds)`
+answers `ConversationConnectionStatus[]` (status, levels per capability `ConversationConnectionCapabilityLevel`, the
+default flag, the last error, `mayManage`) for the connections the viewer reaches in the conversation's space; one it
+does not reach is left out. `ConnectionStatus` reads it, and the stored connection lists (mail, calendar, contacts) read
+it once to dim a list whose connection expired (`useSnapshotConnection`). Without it `ConnectionStatus` says the state
+cannot be read here and the lists show as stored. `withPollingChangeSubscription` passes it through,
+`createInMemoryAgentsConversationClient` serves `RecordedConversation.connections`. Wire shapes and mapper:
+`WireConversationConnectionsResponse`, `WireConnectionStatusView`, `WireConnectionCapabilityLevel`,
+`mapWireConversationConnections`.
 
 **Client context.** `clientContext(operation)` tells the agent what the owner sees: it is read on every start, posted
 message and injected signal and sent as the body field `clientContext` — the route path, the route parameters (a flat
@@ -217,7 +234,10 @@ source files). `contexts` names every context the key is asked in (a plural cate
 gives a word); a key asked only without a context has `contexts: []`, and a key asked with a context in one place and
 without one in another lists that use as the empty context `""` (first), so an export that keys a text with a context as
 `<text>__<context>` keeps the plain `<text>` too. A counted text of the trace blocks has one key per form, each asked with its category
-(`%count% step` with `one`, `%count% steps` with `other`), so the English default reads right as it is. Set `texts` app-wide (`setAgentsEnvironment`) or per subtree (`<AgentsProvider environment={{ texts }}>`).
+(`%count% step` with `one`, `%count% steps` with `other`), so the English default reads right as it is. A key written as its
+singular and asked in both `one` and `other` (`%count% contact`) lists its English plural as `defaultTextOther`; the
+package default shows it for `other`, and `readEnglishDefaultText(key, context)` (root and `/provider`) gives it to a
+host's `translate` that falls back to the key. Set `texts` app-wide (`setAgentsEnvironment`) or per subtree (`<AgentsProvider environment={{ texts }}>`).
 
 ```ts
 setAgentsEnvironment({
@@ -237,6 +257,12 @@ their keys with their contexts.
   and the links opened by code (a video's watch page, an `openUrl` action, a gallery image without a lightbox). Return
   `true` when the host navigated (an in-app route), `false` for the default new tab. `AgentsLink` and
   `useAgentsLinkNavigation()` give a host's own widget the same behaviour.
+- `AgentsEnvironment.reconnectConnection(target)` (an `AgentsConnectionReconnectTarget`: `connectionId`, `provider`,
+  `status`) starts the app's consent flow (or the resume of a paused connection) for the "Reconnect" of
+  `ConnectionStatus` and of a dimmed connection list; resolve `true` once the flow completed, return nothing when it
+  leaves the page. `AgentsEnvironment.openConnectionSettings(connectionId)` opens the app's settings of one connection.
+  Without them the widgets show the state without those buttons (`canReconnectConnection()`,
+  `canOpenConnectionSettings()`).
 - `AgentsEnvironment.onOpenEntity(target)` opens the entity of an `openEntity` action on a host route; return `false` to
   open the `entityDetail` canvas as before.
 - `AgentsEnvironment.markdownImageHosts` lists the hosts an image in model Markdown may load from (`cdn.example.com`,
@@ -329,7 +355,9 @@ behaviour, body, openedByWidgets?, featureFlag? })`, outside React and before th
 nothing for it. `openedByWidgets` names the widgets in a message the canvas opens from; after a reload its pointer
 restores only while the anchor message still carries one of them. An id of the package's own canvases is refused; for
 any other id the app's `furtherCanvasBehaviours` entry wins over the kind's behaviour, so a host can tune a kind (its
-width, its lifetime). `unregisterCanvasKind(canvasId)` takes a kind off again.
+width, its lifetime). `unregisterCanvasKind(canvasId)` takes a kind off again. The package's own kinds include
+`mailThread` (a long `MailThread`) and `calendarAgenda` (a `CalendarAgenda` of more than 12 events, in week columns); a
+host that maps canvas ids exhaustively adds them.
 
 ## Widgets of a further package inside a `ComposedView`
 

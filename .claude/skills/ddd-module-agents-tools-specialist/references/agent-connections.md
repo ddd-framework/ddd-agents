@@ -178,7 +178,11 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   the conversation's time zone (else the primary calendar's), a quarter-hour grid, spread over the days, at most 12.
   `updateCalendarEvent` and `cancelCalendarEvent` read the event first (`getCalendarEvent()`, an audited READ) for the
   before values and the etag; the update writes only the step's `AgentConnectionStepArguments::$fieldNames` and is refused when the etag changed
-  meanwhile (also when an approved request runs later). The event carries `attendeeDetails`
+  meanwhile (also when an approved request runs later). The cancel names the event by id and checks no etag: a step held
+  for the owner's click reads the event again on the click and is asked anew when it changed (the step's target key,
+  `AgentConnectionOperation::getContentHash()`, carries the etag), an approved request cancels the event as it is
+  then. A host's own `CalendarAgentConnectionAdapter` implements `getCalendarEvent()`, `updateCalendarEvent()` and
+  `cancelCalendarEvent()` (0.26.0). The event carries `attendeeDetails`
   (`AgentConnectionCalendarAttendees` of `AgentConnectionCalendarAttendee`, `isSelf` marks the connected account) and
   `notifyAttendees`; the step's recipients are `getNotifiedAddresses()` (the account itself never), so a change
   without telling the attendees needs WRITE_WITH_APPROVAL, one that tells them SEND_WITH_APPROVAL; a cancel is a
