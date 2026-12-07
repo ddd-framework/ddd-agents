@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Drives;
 
+use DDD\Domain\AI\Services\Connections\AgentConnectionMailAttachmentFileSourceService;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFiles;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
@@ -124,13 +125,21 @@ class AgentDriveStoresService extends Service
         return false;
     }
 
-    /** True when the application registered a file source besides the drive's own (`drive/<id>` is a drive store's) */
+    /**
+     * True when the application registered a file source besides the drive's own (`drive/<id>` is a drive store's);
+     * the package's mail attachments (`mail/<id>`) count only while a mailbox can be connected
+     * ({@see AgentConnectionMailAttachmentFileSourceService::isAvailable()})
+     */
     public function hasFileSources(): bool
     {
         foreach ($this->getFileSourcesService()->getSourceNames() as $sourceName) {
-            if ($sourceName . '/' !== AgentDrivePath::REFERENCE_PREFIX) {
-                return true;
+            if ($sourceName . '/' === AgentDrivePath::REFERENCE_PREFIX) {
+                continue;
             }
+            if ($sourceName === AgentConnectionMailAttachmentFileSourceService::SOURCE_NAME && !AgentConnectionMailAttachmentFileSourceService::isAvailable()) {
+                continue;
+            }
+            return true;
         }
         return false;
     }

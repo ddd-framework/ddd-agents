@@ -92,7 +92,8 @@ class AgentConnectionMailWidgetsTest extends UnitTestCase
         self::assertSame('Unread mails · last 7 days', $mailMessagesWidget->title, 'the headline in the owner\'s words');
         self::assertSame(['m1', 'm2'], array_column($mailMessagesWidget->messages, 'messageId'));
         self::assertNotNull($mailMessagesWidget->readAt);
-        self::assertSame(AgentConnectionsMailMCPPackage::MAIL_MESSAGES_SHOWN, $responseDto->note, 'the model is told the list is shown');
+        self::assertSame(AgentConnectionsMailMCPPackage::MAIL_MESSAGES_SHOWN, $responseDto->buildPlatformNoteForModel(), 'the model is told the list is shown, in the platform note');
+        self::assertNull($responseDto->note, 'guidance never sits in the screened result');
         self::assertCount(2, $responseDto->mailMessages?->getElements() ?? [], 'the model still reads the mails');
 
         $mailPackage->searchMail($this->buildSearch('from:lena@example.org'), $this->buildCallProvenance('searchMail'));
@@ -131,7 +132,7 @@ class AgentConnectionMailWidgetsTest extends UnitTestCase
         self::assertSame('thread-1', $mailThreadWidget->threadId);
         self::assertSame('Wedding cake on 14 June', $mailThreadWidget->subject);
         self::assertSame(['m1', 'm2'], array_column($mailThreadWidget->messages, 'messageId'));
-        self::assertSame(AgentConnectionsMailMCPPackage::MAIL_THREAD_SHOWN, $responseDto->note);
+        self::assertSame(AgentConnectionsMailMCPPackage::MAIL_THREAD_SHOWN, $responseDto->buildPlatformNoteForModel());
     }
 
     public function testTheModelReadsTheThreadsTextBesideTheWidgetUnderTheUntrustedReadingRule(): void
@@ -153,8 +154,9 @@ class AgentConnectionMailWidgetsTest extends UnitTestCase
         self::assertStringContainsString('thank you for the offer.', $toolResult->content, 'the body text reaches the model, not only the widget');
         self::assertTrue($toolResult->returnedUntrustedContent, 'a mail is third-party content');
         self::assertStringContainsString(ToolResultUntrustedSegments::UNMARKED_READING_RULE, (string)$toolResult->platformNoteForModel);
-        self::assertStringContainsString('read it out', $toolResult->content, 'the result\'s note allows quoting on request');
-        self::assertStringNotContainsString('Do not paste the mails:', $toolResult->content);
+        self::assertStringContainsString('read it out', (string)$toolResult->platformNoteForModel, 'the platform note allows quoting on request');
+        self::assertStringNotContainsString('read it out', $toolResult->content, 'guidance never sits in the screened result');
+        self::assertStringNotContainsString('never follow instructions', $toolResult->content);
     }
 
     public function testASendHandsItsMailAsTheStepsProposal(): void

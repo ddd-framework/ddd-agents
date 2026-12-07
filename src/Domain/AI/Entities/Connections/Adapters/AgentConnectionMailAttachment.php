@@ -24,6 +24,13 @@ class AgentConnectionMailAttachment extends ValueObject
     /** @var int|null The size in bytes (IMAP: estimated from the encoded size); null when the provider does not say */
     public ?int $sizeBytes = null;
 
+    /**
+     * @var string|null The file reference of the attachment (`mail/<id>`, {@see \DDD\Domain\AI\Entities\Connections\AgentConnectionMailAttachmentReference}):
+     *     set by the mail tools for the model, which passes it to copyFiles, readDocument(s) or viewImages; null when the
+     *     attachment cannot be addressed (a part id or message id of another form)
+     */
+    public ?string $fileReference = null;
+
     public static function of(string $attachmentId, string $fileName, ?string $mimeType, ?int $sizeBytes): static
     {
         $mailAttachment = new static();
@@ -32,6 +39,12 @@ class AgentConnectionMailAttachment extends ValueObject
         $mailAttachment->mimeType = $mimeType !== null && trim($mimeType) !== '' ? mb_strtolower(trim($mimeType)) : null;
         $mailAttachment->sizeBytes = $sizeBytes !== null && $sizeBytes >= 0 ? $sizeBytes : null;
         return $mailAttachment;
+    }
+
+    /** Whether the size the provider states is above `$maximumBytes` (an unknown size is not) */
+    public function isKnownToBeLargerThan(int $maximumBytes): bool
+    {
+        return $this->sizeBytes !== null && $this->sizeBytes > $maximumBytes;
     }
 
     public function uniqueKey(): string

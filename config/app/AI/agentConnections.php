@@ -89,6 +89,9 @@ return [
             'enabled' => false,
         ],
     ],
+    // the most bytes of one mail attachment the agent reads (copyFiles, readDocument, viewImages on `mail/<id>`); a larger
+    // one is refused before its bytes are fetched, never cut
+    'mailAttachmentMaxBytes' => 26_214_400,
     // the defaults of a new connection ; each connection may lower them
     'limits' => [
         'sendsPerHour' => 20,

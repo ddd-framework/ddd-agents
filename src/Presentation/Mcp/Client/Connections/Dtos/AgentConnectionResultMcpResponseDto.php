@@ -15,10 +15,17 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionFileContent;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionFiles;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolResponsePlatformNoteProvider;
 use DDD\Presentation\Base\Dtos\RestResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Parameter;
 
-class AgentConnectionResultMcpResponseDto extends RestResponseDto
+/**
+ * The result of a connection tool. `note` states what happened (part of the result); guidance for the model (what the
+ * owner sees, how to use a field) goes into the platform note ({@see addPlatformNoteLine()}), which the injection
+ * screening never reads: our own instructions to the model inside a screened result read as "an instruction aimed at
+ * an AI" and got whole mail results removed.
+ */
+class AgentConnectionResultMcpResponseDto extends RestResponseDto implements MCPToolResponsePlatformNoteProvider
 {
     /** @var string The connection used (its name) */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
@@ -63,4 +70,20 @@ class AgentConnectionResultMcpResponseDto extends RestResponseDto
     /** @var string|null What happened, for the model */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?string $note = null;
+
+    /** @var string[] Guidance for the model, kept out of the result ({@see buildPlatformNoteForModel()}) */
+    protected array $platformNoteLines = [];
+
+    /** Adds one line of guidance for the model to the platform note (not to the result) */
+    public function addPlatformNoteLine(string $platformNoteLine): void
+    {
+        if (trim($platformNoteLine) !== '' && !in_array($platformNoteLine, $this->platformNoteLines, true)) {
+            $this->platformNoteLines[] = $platformNoteLine;
+        }
+    }
+
+    public function buildPlatformNoteForModel(): ?string
+    {
+        return $this->platformNoteLines !== [] ? implode("\n", $this->platformNoteLines) : null;
+    }
 }

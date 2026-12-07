@@ -221,7 +221,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPTool]
     #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_SEARCH)]
     #[MCPToolEffect(MCPToolEffect::READ)]
-    #[MCPToolReturnsUntrustedContent('event texts are written by others')]
+    #[MCPToolReturnsUntrustedContent('event texts are written by others', contentKind: MCPToolReturnsUntrustedContent::CONTENT_KIND_CORRESPONDENCE)]
     #[MCPToolSummary('Events of a calendar between two times.')]
     public function listCalendarEvents(AgentConnectionCalendarRangeRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {
@@ -241,7 +241,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
         $shownCalendar = $this->findCalendar($calendars, $requestDto->calendarId) ?? $this->buildUnnamedCalendar($requestDto->calendarId);
         $shownCalendars->add($shownCalendar);
         if ($this->showAgenda($agentConnection, $callProvenance, $requestDto->fromTime, $requestDto->toTime, $calendars, $shownCalendars, $responseDto->calendarEvents, false, [], $requestDto->title)) {
-            $responseDto->note = static::AGENDA_SHOWN;
+            $responseDto->addPlatformNoteLine(static::AGENDA_SHOWN);
         }
         return $responseDto;
     }
@@ -256,7 +256,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPTool]
     #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_SEARCH)]
     #[MCPToolEffect(MCPToolEffect::READ)]
-    #[MCPToolReturnsUntrustedContent('event texts are written by others')]
+    #[MCPToolReturnsUntrustedContent('event texts are written by others', contentKind: MCPToolReturnsUntrustedContent::CONTENT_KIND_CORRESPONDENCE)]
     #[MCPToolSummary('The events of several calendars between two times, merged by start.')]
     public function listAgenda(AgentConnectionCalendarAgendaRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {
@@ -307,7 +307,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
             $responseDto->note = trim((string)$responseDto->note . ' ' . sprintf('Left out (not released here or busy times only): %s.', implode(', ', array_map(static fn(array $omittedCalendar): string => '"' . $omittedCalendar[0]->name . '"', $omittedCalendars))));
         }
         if ($this->showAgenda($agentConnection, $callProvenance, $requestDto->fromTime, $requestDto->toTime, $calendars, $agendaCalendars, $agendaEvents, $hasMore, $omittedCalendars, $requestDto->title)) {
-            $responseDto->note = trim(static::AGENDA_SHOWN . ' ' . (string)$responseDto->note);
+            $responseDto->addPlatformNoteLine(static::AGENDA_SHOWN);
         }
         return $responseDto;
     }
@@ -363,7 +363,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPTool]
     #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_UPDATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, isOutwardAction: true)]
-    #[MCPToolReturnsUntrustedContent('the event is read first; its texts are written by others')]
+    #[MCPToolReturnsUntrustedContent('the event is read first; its texts are written by others', contentKind: MCPToolReturnsUntrustedContent::CONTENT_KIND_CORRESPONDENCE)]
     #[MCPToolSummary('Change a calendar event (time, title, place, attendees); attendees are told; needs the owner\'s yes.')]
     public function updateCalendarEvent(AgentConnectionCalendarEventUpdateRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {
@@ -406,7 +406,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPTool]
     #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_DELETE)]
     #[MCPToolEffect(MCPToolEffect::DELETE, isOutwardAction: true)]
-    #[MCPToolReturnsUntrustedContent('the event is read first; its texts are written by others')]
+    #[MCPToolReturnsUntrustedContent('the event is read first; its texts are written by others', contentKind: MCPToolReturnsUntrustedContent::CONTENT_KIND_CORRESPONDENCE)]
     #[MCPToolSummary('Cancel a calendar event; attendees get the cancellation; always needs the owner\'s yes.')]
     public function cancelCalendarEvent(AgentConnectionCalendarEventCancelRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {

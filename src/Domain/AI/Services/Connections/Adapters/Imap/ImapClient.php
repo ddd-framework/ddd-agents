@@ -10,7 +10,7 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /**
  * A minimal IMAP4rev1 client over implicit TLS (port 993): LOGIN, SELECT, UID SEARCH, UID FETCH (headers, flags and
- * body structure, the body), APPEND, LOGOUT. Only
+ * body structure, the body, one body part), APPEND, LOGOUT. Only
  * what the mail capability needs; literals are sent synchronously. Every string sent to the server is quoted, so a
  * search text cannot inject a command. The host is checked by {@see MailServerEndpointGuard} (public addresses only,
  * port 993) and the connect goes to the checked address. A fetched message is capped at {@see MAXIMUM_MESSAGE_BYTES}.
@@ -22,6 +22,9 @@ class ImapClient
     protected $stream;
 
     protected int $tagCounter = 0;
+
+    /** @var string[] The literals of the last command's answer, as received (bytes, not split into lines) */
+    protected array $lastLiterals = [];
 
     public const int TIMEOUT_SECONDS = 20;
 
@@ -132,6 +135,58 @@ class ImapClient
         return MimeTextExtractor::extractPlainText(implode("\r\n", $messageLines));
     }
 
+    /**
+     * The MIME headers of one body part (`BODY.PEEK[<part>.MIME]`): lower-case header => value. Sets no flag.
+     *
+     * @return array<string, string>
+     */
+    public function fetchBodyPartMimeHeaders(int $uid, string $partNumber): array
+    {
+        static::requirePartNumber($partNumber);
+        $this->command("UID FETCH $uid (BODY.PEEK[$partNumber.MIME])");
+        $headers = [];
+        $currentName = null;
+        foreach (preg_split('/\r\n/', $this->lastLiterals[0] ?? '') ?: [] as $line) {
+            if ($line === '') {
+                continue;
+            }
+            if (($line[0] === ' ' || $line[0] === "\t") && $currentName !== null) {
+                $headers[$currentName] .= ' ' . trim($line);
+                continue;
+            }
+            $colonPosition = strpos($line, ':');
+            if ($colonPosition !== false) {
+                $currentName = mb_strtolower(substr($line, 0, $colonPosition));
+                $headers[$currentName] = trim(substr($line, $colonPosition + 1));
+            }
+        }
+        return $headers;
+    }
+
+    /**
+     * The content of one body part as the server stores it (still in its transfer encoding), `BODY.PEEK[<part>]`; sets
+     * no flag. An answer over `$maximumEncodedBytes` is refused while it arrives, never cut. Empty when the server
+     * sends no literal (the part does not exist).
+     *
+     * @throws AgentConnectionProviderException over the cap
+     */
+    public function fetchBodyPart(int $uid, string $partNumber, int $maximumEncodedBytes): string
+    {
+        static::requirePartNumber($partNumber);
+        $tag = $this->nextTag();
+        fwrite($this->stream, "$tag UID FETCH $uid (BODY.PEEK[$partNumber])\r\n");
+        $this->readUntilTag($tag, max(1, $maximumEncodedBytes) + 4096);
+        return $this->lastLiterals[0] ?? '';
+    }
+
+    /** A body part number of IMAP (`2`, `1.2`): digits and dots only, so it can never carry a command */
+    protected static function requirePartNumber(string $partNumber): void
+    {
+        if (preg_match('/^[0-9]{1,4}(\.[0-9]{1,4}){0,7}$/', $partNumber) !== 1) {
+            throw new AgentConnectionRefusedException('An IMAP body part is named by its part number (such as 2 or 1.2).');
+        }
+    }
+
     public function append(string $mailbox, string $mimeText, string $flags): void
     {
         $tag = $this->nextTag();
@@ -163,16 +218,21 @@ class ImapClient
         return $this->readUntilTag($tag);
     }
 
-    /** @return array{0: string, 1: string[], 2: string} */
-    protected function readUntilTag(string $tag): array
+    /**
+     * @param int|null $maximumResponseBytes the most bytes of the answer; null = {@see MAXIMUM_RESPONSE_BYTES}
+     * @return array{0: string, 1: string[], 2: string}
+     */
+    protected function readUntilTag(string $tag, ?int $maximumResponseBytes = null): array
     {
+        $maximumResponseBytes ??= static::MAXIMUM_RESPONSE_BYTES;
         $lines = [];
+        $this->lastLiterals = [];
         $readBytes = 0;
         while (true) {
             $line = $this->readLine();
             $readBytes += strlen($line);
-            if ($readBytes > static::MAXIMUM_RESPONSE_BYTES) {
-                throw new AgentConnectionProviderException('The IMAP answer is larger than ' . static::MAXIMUM_RESPONSE_BYTES . ' bytes.');
+            if ($readBytes > $maximumResponseBytes) {
+                throw new AgentConnectionProviderException('The IMAP answer is larger than ' . $maximumResponseBytes . ' bytes.');
             }
             if (str_starts_with($line, $tag . ' ')) {
                 $status = strtoupper((string)(explode(' ', $line)[1] ?? ''));
@@ -180,8 +240,8 @@ class ImapClient
             }
             // a literal {n}: read exactly n bytes, then continue
             if (preg_match('/\{(\d+)\}$/', $line, $matches)) {
-                if ((int)$matches[1] > static::MAXIMUM_RESPONSE_BYTES) {
-                    throw new AgentConnectionProviderException('An IMAP literal is larger than ' . static::MAXIMUM_RESPONSE_BYTES . ' bytes.');
+                if ((int)$matches[1] > $maximumResponseBytes - $readBytes) {
+                    throw new AgentConnectionProviderException('An IMAP literal is larger than ' . $maximumResponseBytes . ' bytes.');
                 }
                 $readBytes += (int)$matches[1];
                 $lines[] = $line;
@@ -193,6 +253,7 @@ class ImapClient
                     }
                     $literal .= $chunk;
                 }
+                $this->lastLiterals[] = $literal;
                 foreach (preg_split('/\r\n/', $literal) ?: [] as $literalLine) {
                     $lines[] = $literalLine;
                 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Services;
 
+use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallScopeService;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultRecording;
 
 use DDD\Domain\Base\Repo\Argus\Utils\ArgusApiOperations;
@@ -1102,6 +1103,9 @@ class MCPToolExecutorService extends Service
             // The injected services are DI-shared: a `throwErrors` the tool sets must not outlive this call
             // ({@see MCPToolCallServiceThrowErrorsSnapshot}). The rendering below stays inside, as the tool left it.
             $injectedServicesThrowErrorsSnapshot = MCPToolCallServiceThrowErrorsSnapshot::takeFromToolMethodArguments($params);
+            // the running call for code the tool reaches through a port without call context (a file source)
+            $agentToolCallScopeService = $serverProvidedInput instanceof AgentToolCallProvenance ? $this->getAgentToolCallScopeService() : null;
+            $outerToolCallProvenance = $agentToolCallScopeService?->enterToolCall($serverProvidedInput);
             try {
                 // The tool body runs with NO registry value set: its DB loads, Argus calls and persists see UTC as today.
                 $result = $method->invokeArgs($package, $params);
@@ -1133,6 +1137,7 @@ class MCPToolExecutorService extends Service
                     fn (): MCPToolResponse => $this->renderToolResultForModel($result, $toolName, $explicitStructured)
                 );
             } finally {
+                $agentToolCallScopeService?->leaveToolCall($outerToolCallProvenance);
                 $injectedServicesThrowErrorsSnapshot->restore();
             }
         } catch (Throwable $bodyFailure) {
@@ -3201,5 +3206,12 @@ class MCPToolExecutorService extends Service
         }
 
         return $params;
+    }
+
+    protected function getAgentToolCallScopeService(): AgentToolCallScopeService
+    {
+        /** @var AgentToolCallScopeService $agentToolCallScopeService */
+        $agentToolCallScopeService = DDDService::instance()->getService(AgentToolCallScopeService::class);
+        return $agentToolCallScopeService;
     }
 }

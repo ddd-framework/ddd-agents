@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: the find/view split · how an argument becomes a source file · `AI.fileSources` · `viewImages` and the picture tiers · a worked flow (find → view → copy → show) with refusals and consent.
+Contents: the find/view split · how an argument becomes a source file · mail attachments (`mail/<id>`) · `AI.fileSources` · `viewImages` and the picture tiers · a worked flow (find → view → copy → show) with refusals and consent.
 
 Since ddd-agents 0.7.0 (needs mgamadeus/ddd ≥ 3.48.0). How a file source of the application (Core port `FileSource`,
 skill `ddd-files-specialist`) reaches the agent, and what a host configures.
@@ -41,6 +41,62 @@ INTO a source.
 of a `WRITE_WITH_CONSENT` mount counts as the consent the flow rule may ask for.
 
 `agent.files` is offered as soon as a drive store OR a file source is installed (`AgentDriveStoresService::hasFileSources()`).
+
+## Mail attachments: the package's own source `mail` (0.27.0)
+
+`AgentConnectionMailAttachmentFileSourceService` makes every attachment of a connected mailbox a file of the source
+`mail`. The mail tools find them: `readMailThread` (and `searchMail` where the provider lists attachments) print
+`fileReference` per attachment (`AgentConnectionMailAttachment::$fileReference`) and a platform note
+(`AgentConnectionsMailMCPPackage::MAIL_ATTACHMENT_REFERENCES_NOTE`); `copyFiles`, `readDocument(s)` and `viewImages`
+take the reference with no code of their own.
+
+- **Reference:** `mail/<connectionId>-<messageId>-<part>` (`AgentConnectionMailAttachmentReference`), e.g.
+  `mail/34-1a2507381b23a44f-1`, `mail/7-4211-2_1` (the IMAP part `2.1`, `.` written as `_`). The provider's own
+  attachment id (Gmail's runs past 128 characters) is never in it: the adapter looks the part up again in the mail.
+  Checked before any lookup (`ID_PATTERN`): connection `[1-9][0-9]{0,17}`, message `[A-Za-z0-9]{1,64}`, part
+  of one to four digits, up to eight levels joined by `_`; an attachment whose ids have another form gets no reference.
+- **Gate:** every read is a mail read of `AgentConnectionOperationsService::runRead()` (operation READ, audited under
+  the calling tool): the connection must be one the call's account reaches (else not found), usable, fit the
+  conversation's audience and allow MAIL at READ or higher (those refusals name their reason, 400); the mail must carry
+  a label the reach may read (fail closed). The adapter method is `MailAgentConnectionAdapter::readMailAttachment()`
+  (`GoogleMailAgentConnectionAdapterTrait::readMailAttachment()`: `users.messages.attachments.get`;
+  `ImapSmtpAgentConnectionAdapter::readMailAttachment()`: the part's MIME headers by
+  `ImapClient::fetchBodyPartMimeHeaders()`, then `BODY.PEEK[<part>]` by `ImapClient::fetchBodyPart()` under the encoded
+  cap, decoded from its transfer encoding; `FakeMailAgentConnectionAdapterTrait::readMailAttachment()`: fixture keys
+  `content` / `contentBase64`).
+- **Call context:** a `FileSource` gets no call provenance, so the source reads the running agent tool call from
+  `AgentToolCallScopeService` (`findRunningToolCallProvenance()`, entered by the executor around every tool body).
+  Outside a tool call (the admin file route, a console command) no mail attachment exists.
+- **Facts from the bytes:** type by magic bytes (`RasterImageDecoder::describeContentType()`, pixel size by `probe()`),
+  size, sha256; the sender's name cut to a plain file name; `isContentUntrusted` true. The bytes read for the facts
+  are kept for the rest of the call (`AgentToolCallScopeService::rememberForToolCall()`, at most
+  `MAX_REMEMBERED_CONTENTS`), so a copy reads each attachment once. A facts call reads at most
+  `MAX_FILES_PER_FACTS_CALL`.
+- **Cap:** `AI.agentConnections.mailAttachmentMaxBytes` (default `AgentConnectionsConfiguration::DEFAULT_MAIL_ATTACHMENT_MAX_BYTES`,
+  25 MiB, `AgentConnectionsConfiguration::getMailAttachmentMaxBytes()`), lowered by the caller's cap; checked with the
+  provider's stated size before the bytes are fetched (`AgentConnectionMailAttachment::isKnownToBeLargerThan()`) and
+  with the bytes after; never cut.
+- **Audience:** a connection only its owner uses (no release to a space) gives PERSONAL files, a space-shared one
+  INTERNAL (`findAudienceOfConnection()`, a same-path override point): a copy never reaches more people than can
+  read the mail.
+- **Copy under the flow rule:** Core's default rule (since 3.55.0) allows every copy, so "save the invoice to my
+  drive" works as is. A host whose `FileFlowPolicyService` adopts the audience rule
+  (`decideFileFlowWithinItsAudience()`) refuses every store copy of a PERSONAL file, the own drive included. To let an
+  owner save the attachments of an "only for me" mailbox into their OWN drive, that host adds one branch:
+
+  ```php
+  public function decideFileFlow(FileFacts $fileFacts, FileFlowTarget $fileFlowTarget): FileFlowDecision
+  {
+      if ($fileFlowTarget->isStore() && $fileFlowTarget->isOwnContainer && $fileFacts->audience === FileAudience::PERSONAL) {
+          return FileFlowDecision::allow();   // the owner's own file into the owner's own drive
+      }
+      return $this->decideFileFlowWithinItsAudience($fileFacts, $fileFlowTarget);
+  }
+  ```
+
+  ddd-clouddrive sets `isOwnContainer` for a copy into the caller's own drive.
+- **Offer:** `agent.files` counts `mail` as a file source only while a mailbox can be connected
+  (`AgentConnectionMailAttachmentFileSourceService::isAvailable()`); a host without connections keeps its offer as before.
 
 ## Configuration: `config/app/AI/fileSources.php` (`AI.fileSources`, `AgentFileSourceSettings`)
 

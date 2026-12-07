@@ -1,5 +1,45 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking (host step): mail adapters read one attachment.** `MailAgentConnectionAdapter` has the new method
+  `readMailAttachment(string $messageId, string $attachmentId, int $maximumBytes): ?AgentConnectionMailAttachmentContent`
+  (Gmail `users.messages.attachments.get`, IMAP `BODY.PEEK[<part>]`, FAKE fixture keys `content` / `contentBase64`).
+  **Host step:** an application's own class implementing `MailAgentConnectionAdapter` implements it: look the part up
+  again in the mail by the listed part id, refuse over the cap with
+  `AgentConnectionMailAttachmentContent::buildTooLargeText()` before the fetch when the size is known and after it,
+  return null for a missing mail or part. Without it the class no longer loads.
+- **Added: mail attachments are files (`mail/<id>`).** The package's file source `mail`
+  (`AgentConnectionMailAttachmentFileSourceService`, Core port `FileSource`) addresses an attachment as
+  `mail/<connectionId>-<messageId>-<part>` (`AgentConnectionMailAttachmentReference`; short, re-resolved in the mail,
+  ids checked strictly before any lookup). `readMailThread` and `searchMail` print `fileReference` per attachment
+  (`AgentConnectionMailAttachment::$fileReference`), so `copyFiles` saves an attachment into a drive folder and
+  `readDocument(s)` / `viewImages` read it, through `FileSourcesService`, a drive's import and the flow rule, with no
+  code of their own. Every read is a mail read of the connection gate (`runRead()`: usable, audience, level READ or
+  higher, labels; audited under the calling tool); facts are measured from the bytes; the cap
+  `AI.agentConnections.mailAttachmentMaxBytes` (new, default 25 MiB, `AgentConnectionsConfiguration::getMailAttachmentMaxBytes()`)
+  holds before the bytes are fetched. Audience: PERSONAL for a connection only its owner uses, INTERNAL for one shared
+  with a space. Core's default flow rule copies it into the own drive; a host whose rule adopts the audience rule
+  refuses every store copy of a PERSONAL file and adds the one-method branch for its own container shown in the
+  reference (tools skill, file-sources-in-the-drive-tools.md). An application with its own file source named `mail`
+  renames it. Agent skill `Agent.Connections.Mail`: how to save an attachment.
+- **Added: the running tool call for ports without call context.** `AgentToolCallScopeService` (`enterToolCall()`,
+  `leaveToolCall()`, `findRunningToolCallProvenance()`, `rememberForToolCall()`, `findRememberedForToolCall()`): the
+  executor enters the call around every tool body, so a file source reads it; what a reader keeps ends with the call.
+- **Changed: the tool-result screen asks about mail as correspondence.** `MCPToolReturnsUntrustedContent` takes
+  `contentKind` (`CONTENT_KIND_WEB_TEXT` default, `CONTENT_KIND_CORRESPONDENCE`; `findContentKindOfToolName()`);
+  `ArgusAgentToolResultInjectionDecision::$contentKind` picks the wording (`buildQuestions($contentKind)`,
+  `buildCorrespondenceQuestions()`). `searchMail`, `readMailThread` and the calendar event tools declare
+  correspondence: calls to action addressed to the human recipient (forward, pay, upload, click, reply) no longer
+  count as an injection; text addressed to an AI, assistant or agent still does. An ordinary invoice mail was
+  removed 3 of 3 times before. Threshold and chunking unchanged. Host step: a host tool that returns mail may declare
+  `contentKind: MCPToolReturnsUntrustedContent::CONTENT_KIND_CORRESPONDENCE`.
+- **Changed: guidance of the mail and agenda reads moved into the platform note.** `AgentConnectionResultMcpResponseDto`
+  implements `MCPToolResponsePlatformNoteProvider` (`addPlatformNoteLine()`): `MAIL_MESSAGES_SHOWN`, `MAIL_THREAD_SHOWN`,
+  the new `MAIL_ATTACHMENT_REFERENCES_NOTE` and `AGENDA_SHOWN` are no longer in the result's `note`, so the injection
+  screen does not read our own instructions to the model as an attack. A host test that read these from `note` reads
+  `buildPlatformNoteForModel()`.
+
 ## 0.26.7
 
 - **Fixed (agent skill):** `Agent.Connections.Mail` no longer says "outside production only test addresses receive mail" or names a stage list. It points to the connection's `recipients` in `listConnections` (0.26.6), so the model stops claiming a limit a FAKE connection does not have. A host with its own copy of `Mail.md` takes over the changed lines.

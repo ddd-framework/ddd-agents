@@ -1,6 +1,6 @@
 ---
 name: ddd-module-agents-tools-specialist
-description: "Writes ddd-agents MCP tools. Covers MCPPackage, MCPBundle, MCPController mount, binding, DTOs and generated schema, MCPToolExecutorService, results, failure texts, images, AgentToolCallProvenance, time limits, parallel calls, loop-control fields, askOwner, tool attributes (MCPToolEffect, MCPToolParallelSafe, MCPToolRequiresOwnerConfirmation, MCPToolWorksOnSubject, MCPToolRunsAsBackgroundJob), worked records, web research (AI.webSearch), Agent.Files tools (findFiles, readDocuments, copyFiles) and drive store ports, connected drives (renameFile, moveItem, external/ID refs, bare ids, drive roots, named mounts, AgentConnectionDriveItemWrittenListener), tools over capabilityLevelCeilings, tool overlays. Use when adding or changing an MCP tool, a tool times out or must outlast the turn, a result or schema is too large, a tool is not found, a write must name its records, web search, wiring a file store or connected drive, renaming or moving a connected drive file, wiring Agent.UI or System tools, testing a tool."
+description: "Writes ddd-agents MCP tools. Covers MCPPackage, MCPBundle, MCPController mount, binding, DTOs and generated schema, MCPToolExecutorService, results, failure texts, images, AgentToolCallProvenance, time limits, parallel calls, loop-control fields, askOwner, tool attributes (MCPToolEffect, MCPToolParallelSafe, MCPToolRequiresOwnerConfirmation, MCPToolWorksOnSubject, MCPToolRunsAsBackgroundJob), worked records, web research (AI.webSearch), Agent.Files tools (findFiles, readDocuments, copyFiles) and drive store ports, connected drives (renameFile, moveItem, external/ID refs, bare ids, drive roots, named mounts, item-written listener), mail attachments (mail/ID), tools over capabilityLevelCeilings, tool overlays. Use when adding or changing an MCP tool, a tool times out or must outlast the turn, a result or schema is too large, a write must name its records, wiring a file store or connected drive, renaming or moving a drive file, saving a mail attachment, wiring Agent.UI or System tools, testing a tool."
 metadata:
   author: mgamadeus
   version: "0.2.0"
@@ -177,7 +177,10 @@ source copies across stores: the drive store of the target hands the reference t
 before it reads a byte. `viewImages` shows up to four pictures (references or drive paths) to the model:
 `AgentFilePicturesService` asks the flow rule (target MODEL), renders through `FileSourcesService::renderImagePreview()`
 and keeps the picture in the tool picture store under the store `files` (id `<source>/<id>:<edge>:<fingerprint>`;
-durable only when the rule allows a durable copy). `agent.files` is available as soon as a drive store OR a file source
+durable only when the rule allows a durable copy). The package's own source `mail` makes every attachment of a
+connected mailbox such a file (`mail/<connectionId>-<messageId>-<part>`, printed by the mail tools as `fileReference`;
+read through the connection gate, the running call from `AgentToolCallScopeService`;
+[file sources](references/file-sources-in-the-drive-tools.md)). `agent.files` is available as soon as a drive store OR a file source
 is installed. Config `config/app/AI/fileSources.php` (`AI.fileSources`): `findTools` (source name => the tool that
 finds its files, named when the model tries to list a source), `viewImages` (`maxPerCall` ≤ 4, `maxSourceBytes`,
 `maxSourcePixels`). A host tool that showed pictures of its own store through an own `ToolCallImageStore` drops it and

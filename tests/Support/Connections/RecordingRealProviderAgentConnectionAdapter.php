@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionContact;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionContactGroups;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionContacts;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionContactsScope;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailAttachmentContent;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
@@ -97,6 +98,11 @@ class RecordingRealProviderAgentConnectionAdapter extends AgentConnectionAdapter
     public function readMailThread(string $threadId): AgentConnectionMailMessages
     {
         return new AgentConnectionMailMessages();
+    }
+
+    public function readMailAttachment(string $messageId, string $attachmentId, int $maximumBytes): ?AgentConnectionMailAttachmentContent
+    {
+        return null;
     }
 
     public function createMailDraft(AgentConnectionMailDraft $mailDraft): AgentConnectionSendResult

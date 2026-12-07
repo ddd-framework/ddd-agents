@@ -15,3 +15,5 @@ var/eval-seed-account-leases/<prefix><accountId>.lock	a lock file pattern in the
 prompt_tokens_details.cached_tokens	OpenRouter usage field of a Chat Completions answer (wire name, read by ddd-ai)
 cache_write_tokens	OpenRouter usage field of a Chat Completions answer (wire name, read by ddd-ai)
 FILE_INTAKE_IGNORED_NAMES	a constant of the admin UI npm package (its file intake), named where the chat's paste reader copies its rules
+mail/34-1a2507381b23a44f-1	an example reference of a mail attachment (file source mail), no path
+mail/7-4211-2_1	an example reference of a mail attachment of an IMAP part 2.1 (file source mail), no path

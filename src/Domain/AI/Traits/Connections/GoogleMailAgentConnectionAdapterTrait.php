@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Traits\Connections;
 
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailAttachment;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailAttachmentContent;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessage;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionHtmlTextExtractor;
 use DDD\Domain\AI\Services\Connections\Adapters\Mime\AgentConnectionMimeMessageBuilder;
 use Google\Service\Gmail as GoogleGmail;
@@ -47,6 +49,67 @@ trait GoogleMailAgentConnectionAdapterTrait
             $mailMessages->add($addedElement);
         }
         return $mailMessages;
+    }
+
+    /**
+     * One attachment through `users.messages.get` (format `full`, to find the part by its part id) and
+     * `users.messages.attachments.get` (the bytes of a part Gmail keeps apart; a small part carries its data inline).
+     * The Gmail attachment id is taken from the part, never from the caller. The cap is checked with the part's size
+     * before the bytes are fetched and with the decoded bytes after.
+     */
+    public function readMailAttachment(string $messageId, string $attachmentId, int $maximumBytes): ?AgentConnectionMailAttachmentContent
+    {
+        if (preg_match('/^[A-Za-z0-9]{1,64}$/', $messageId) !== 1 || preg_match('/^[0-9]{1,4}(\.[0-9]{1,4}){0,7}$/', $attachmentId) !== 1) {
+            throw new AgentConnectionRefusedException('A Gmail attachment is named by the mail\'s id and the part id its listing gives.');
+        }
+        $gmail = new GoogleGmail($this->getAuthorizedClient());
+        $gmailMessage = $gmail->users_messages->get('me', $messageId, ['format' => 'full']);
+        $messagePart = static::findMessagePartById($gmailMessage->getPayload(), $attachmentId);
+        if ($messagePart === null || trim((string)$messagePart->getFilename()) === '') {
+            return null;
+        }
+        $mailAttachment = AgentConnectionMailAttachment::of(
+            $attachmentId,
+            trim((string)$messagePart->getFilename()),
+            (string)$messagePart->getMimeType(),
+            $messagePart->getBody()?->getSize() !== null ? (int)$messagePart->getBody()->getSize() : null
+        );
+        if ($mailAttachment->isKnownToBeLargerThan($maximumBytes)) {
+            throw new AgentConnectionRefusedException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
+        }
+        $gmailAttachmentId = (string)$messagePart->getBody()?->getAttachmentId();
+        $encodedData = $gmailAttachmentId !== ''
+            ? (string)$gmail->users_messages_attachments->get('me', $messageId, $gmailAttachmentId)->getData()
+            : (string)$messagePart->getBody()?->getData();
+        $content = static::base64UrlDecode($encodedData);
+        if (strlen($content) > $maximumBytes) {
+            throw new AgentConnectionRefusedException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
+        }
+        $subject = '';
+        foreach ($gmailMessage->getPayload()?->getHeaders() ?? [] as $header) {
+            if (mb_strtolower((string)$header->getName()) === 'subject') {
+                $subject = (string)$header->getValue();
+            }
+        }
+        return AgentConnectionMailAttachmentContent::fromAttachmentAndContent($mailAttachment, $messageId, $content, $gmailMessage->getLabelIds() ?? [], $subject);
+    }
+
+    /** The part with the part id `$partId` below `$messagePart`; depth-limited like the listing */
+    protected static function findMessagePartById(?GoogleGmail\MessagePart $messagePart, string $partId, int $depth = 0): ?GoogleGmail\MessagePart
+    {
+        if ($messagePart === null || $depth > static::MAXIMUM_MIME_DEPTH) {
+            return null;
+        }
+        if ((string)$messagePart->getPartId() === $partId) {
+            return $messagePart;
+        }
+        foreach ($messagePart->getParts() ?? [] as $childPart) {
+            $foundPart = static::findMessagePartById($childPart, $partId, $depth + 1);
+            if ($foundPart !== null) {
+                return $foundPart;
+            }
+        }
+        return null;
     }
 
     public function createMailDraft(AgentConnectionMailDraft $mailDraft): AgentConnectionSendResult

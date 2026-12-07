@@ -10,13 +10,14 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 1. [Files](#files)
 2. [Rules the code keeps](#rules-the-code-keeps)
 3. [Drives of a connection](#drives-of-a-connection)
-4. [Locks and counters of the connections](#locks-and-counters-of-the-connections-0241)
-5. [Host hooks](#host-hooks)
-6. [Share ceilings](#share-ceilings-0232)
-7. [Connection board: revoked grants, main connection, levels as data](#connection-board-revoked-grants-main-connection-levels-as-data-0250)
-8. [Committed values instead of env](#committed-values-instead-of-env-0211)
-9. [Firewall](#firewall)
-10. [Tests](#tests)
+4. [Mail attachments as files](#mail-attachments-as-files-0270)
+5. [Locks and counters of the connections](#locks-and-counters-of-the-connections-0241)
+6. [Host hooks](#host-hooks)
+7. [Share ceilings](#share-ceilings-0232)
+8. [Connection board: revoked grants, main connection, levels as data](#connection-board-revoked-grants-main-connection-levels-as-data-0250)
+9. [Committed values instead of env](#committed-values-instead-of-env-0211)
+10. [Firewall](#firewall)
+11. [Tests](#tests)
 
 ## Files
 
@@ -338,6 +339,27 @@ connection packages add the writes (`Agent.Connections.Files`: `createFile`, `re
 resolvers, the listeners (`AgentConnectionDriveItemWrittenListener`, `AgentConnectionDriveRootsChangedListener`),
 the batch copy (`STEP_COPY_BATCH`, `CopyingDriveAgentConnectionAdapter`), listed vs usable connections and the sheet
 range key: [Agent.Files and connected drives](agent-files-and-connected-drives.md).
+
+## Mail attachments as files (0.27.0)
+
+An attachment of a connected mailbox is the file `mail/<connectionId>-<messageId>-<part>` of the package's file source
+`mail` (`AgentConnectionMailAttachmentFileSourceService`, reference `AgentConnectionMailAttachmentReference`). The mail
+tools print it per attachment (`fileReference`); `copyFiles` saves it into a drive folder, `readDocument(s)` reads it,
+`viewImages` shows a picture. Each read passes the gate as a mail read (level READ or higher, usable, audience,
+labels), the cap `mailAttachmentMaxBytes` (default 25 MiB) holds before the bytes are fetched, and the facts are
+measured from the bytes. Audience: PERSONAL for a connection only its owner uses, INTERNAL for one shared with a space.
+Details, the call scope and the flow-rule override for hosts on the audience rule:
+[file sources in the drive tools](file-sources-in-the-drive-tools.md#mail-attachments-the-packages-own-source-mail-0270).
+
+**Host step:** an application's own mail adapter (a class implementing `MailAgentConnectionAdapter`) implements
+`readMailAttachment(string $messageId, string $attachmentId, int $maximumBytes): ?AgentConnectionMailAttachmentContent`:
+look the part up again in the mail by the listed part id, refuse over the cap with
+`AgentConnectionMailAttachmentContent::buildTooLargeText()` (before the fetch when the size is known, and after),
+return null for a missing mail or part. An application with a file source of its own named `mail` renames it.
+
+The guidance lines of the mail reads ("the owner sees this thread", the attachment references) and of the agenda
+reads go into the platform note (`AgentConnectionResultMcpResponseDto::addPlatformNoteLine()`), never into the result
+the injection screen reads; `note` keeps what happened.
 
 ## Locks and counters of the connections (0.24.1)
 

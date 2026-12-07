@@ -150,6 +150,19 @@ class AgentConnectionsConfiguration extends ValueObject
         return (string)($this->configuration['settingsPagePath'] ?? '/');
     }
 
+    /** @var int The default of `mailAttachmentMaxBytes`: 25 MiB, the largest attachment a common mailbox accepts */
+    public const int DEFAULT_MAIL_ATTACHMENT_MAX_BYTES = 26_214_400;
+
+    /**
+     * The most bytes of one mail attachment the agent reads (`mailAttachmentMaxBytes`): a larger one is refused before
+     * its bytes are fetched, never cut. A caller's own cap (a drive's import, a picture view) can only lower it.
+     */
+    public function getMailAttachmentMaxBytes(): int
+    {
+        $configuredMaxBytes = $this->configuration['mailAttachmentMaxBytes'] ?? null;
+        return is_int($configuredMaxBytes) && $configuredMaxBytes > 0 ? $configuredMaxBytes : self::DEFAULT_MAIL_ATTACHMENT_MAX_BYTES;
+    }
+
     public function getLimit(string $limitName, int $fallback): int
     {
         return (int)($this->configuration['limits'][$limitName] ?? $fallback);

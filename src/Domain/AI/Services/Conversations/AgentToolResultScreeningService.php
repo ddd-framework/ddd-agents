@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
 use DDD\Presentation\Mcp\Agents\AgentConsoleStream;
 use DDD\Domain\AI\Entities\Conversations\Usage\AIConversationBilling;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
@@ -255,12 +256,15 @@ class AgentToolResultScreeningService extends Service
         $startedAt = hrtime(true);
         $chunks = ArgusAgentToolResultInjectionDecision::splitIntoChunks($textToScreen);
         $screeningOutcome->chunkCount = count($chunks);
+        // the question's wording follows what the tool returns (correspondence: calls to action for the human reader are ordinary)
+        $contentKind = MCPToolReturnsUntrustedContent::findContentKindOfToolName($toolName);
         try {
             $decisionBatch = ArgusAgentDecisions::newInstance();
             $chunkDecisions = [];
             foreach ($chunks as $chunkIndex => $chunkText) {
                 $chunkDecision = ArgusAgentToolResultInjectionDecision::newInstance();
                 $chunkDecision->toolName = $toolName;
+                $chunkDecision->contentKind = $contentKind;
                 $chunkDecision->content = $chunkText;
                 $chunkDecision->billingEntity = $billingEntity;
                 $chunkDecision->budgetAccount = $budgetAccount;

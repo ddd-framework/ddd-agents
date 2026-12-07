@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Connections\Adapters\Imap;
 
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionImapCredentials;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailAttachment;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailAttachmentContent;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessage;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\MailAgentConnectionAdapter;
@@ -76,6 +79,56 @@ class ImapSmtpAgentConnectionAdapter extends AgentConnectionAdapter implements M
             $addedElement = $this->toMailMessage((int)$threadId, $imapClient->fetchHeaders((int)$threadId), $imapClient->fetchPlainBody((int)$threadId), $imapClient->fetchFlagsAndBodyStructure((int)$threadId));
             $mailMessages->add($addedElement);
             return $mailMessages;
+        } finally {
+            $imapClient->logout();
+        }
+    }
+
+    /**
+     * One attachment of the message with the UID `$messageId` in INBOX: the part is looked up in its BODYSTRUCTURE
+     * (its number, name and estimated size), its transfer encoding read from the part's MIME headers, then
+     * `BODY.PEEK[<part>]` read with a cap on the encoded bytes and decoded (base64, quoted-printable, else as stored).
+     * IMAP has no labels: the content carries none.
+     */
+    public function readMailAttachment(string $messageId, string $attachmentId, int $maximumBytes): ?AgentConnectionMailAttachmentContent
+    {
+        if (preg_match('/^[1-9][0-9]{0,17}$/', $messageId) !== 1 || preg_match('/^[0-9]{1,4}(\.[0-9]{1,4}){0,7}$/', $attachmentId) !== 1) {
+            throw new AgentConnectionRefusedException('An IMAP attachment is named by the message UID and its part number.');
+        }
+        $uid = (int)$messageId;
+        $imapClient = $this->openImap();
+        try {
+            $imapClient->select('INBOX');
+            $flagsAndStructure = $imapClient->fetchFlagsAndBodyStructure($uid);
+            $mailAttachment = ImapFetchResponseParser::readAttachments($flagsAndStructure)->getByUniqueKey(AgentConnectionMailAttachment::uniqueKeyStatic($attachmentId));
+            if (!$mailAttachment instanceof AgentConnectionMailAttachment) {
+                return null;
+            }
+            if ($mailAttachment->isKnownToBeLargerThan($maximumBytes)) {
+                throw new AgentConnectionRefusedException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
+            }
+            $transferEncoding = mb_strtolower(trim($imapClient->fetchBodyPartMimeHeaders($uid, $attachmentId)['content-transfer-encoding'] ?? ''));
+            // base64 carries 3 bytes in 4 characters, plus line breaks
+            $maximumEncodedBytes = $transferEncoding === 'base64' || $transferEncoding === 'quoted-printable' ? intdiv($maximumBytes * 3, 2) + 4096 : $maximumBytes;
+            try {
+                $encodedContent = $imapClient->fetchBodyPart($uid, $attachmentId, $maximumEncodedBytes);
+            } catch (AgentConnectionProviderException $providerFailure) {
+                // the client's cap on the answer: refused while it arrived, nothing cut
+                if (str_contains($providerFailure->getMessage(), 'is larger than')) {
+                    throw new AgentConnectionRefusedException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
+                }
+                throw $providerFailure;
+            }
+            $content = match ($transferEncoding) {
+                'base64' => (string)base64_decode((string)preg_replace('/\s+/', '', $encodedContent)),
+                'quoted-printable' => quoted_printable_decode($encodedContent),
+                default => $encodedContent,
+            };
+            if (strlen($content) > $maximumBytes) {
+                throw new AgentConnectionRefusedException(AgentConnectionMailAttachmentContent::buildTooLargeText($mailAttachment->fileName, $maximumBytes));
+            }
+            $subject = static::decodeHeader($imapClient->fetchHeaders($uid)['subject'] ?? '');
+            return AgentConnectionMailAttachmentContent::fromAttachmentAndContent($mailAttachment, $messageId, $content, [], $subject);
         } finally {
             $imapClient->logout();
         }

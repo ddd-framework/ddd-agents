@@ -96,7 +96,7 @@ class CalendarToolsTest extends UnitTestCase
 
         self::assertSame(['ev-2', 'ev-1', 'ev-3'], $this->findEventIds($responseDto->calendarEvents?->getElements() ?? []));
         self::assertSame(['primary', 'team@group.calendar.google.com'], $this->findCalendarIds($responseDto->calendars?->getElements() ?? []), 'a free/busy-only calendar has no events to list');
-        self::assertStringStartsWith(CalendarToolsTestMCPPackage::AGENDA_SHOWN, (string)$responseDto->note);
+        self::assertSame(CalendarToolsTestMCPPackage::AGENDA_SHOWN, $responseDto->buildPlatformNoteForModel(), 'guidance in the platform note, not the screened result');
 
         $agendaWidgets = $this->operationsService->findAppendedWidgetsOfType(CalendarAgendaConversationWidget::class);
         self::assertCount(1, $agendaWidgets);
@@ -182,7 +182,7 @@ class CalendarToolsTest extends UnitTestCase
 
         $responseDto = $this->calendarPackage->listCalendarEvents($rangeRequestDto, $this->buildProvenance());
 
-        self::assertSame(CalendarToolsTestMCPPackage::AGENDA_SHOWN, $responseDto->note);
+        self::assertSame(CalendarToolsTestMCPPackage::AGENDA_SHOWN, $responseDto->buildPlatformNoteForModel());
         $agendaFields = $this->readWidgetFields($this->operationsService->findAppendedWidgetsOfType(CalendarAgendaConversationWidget::class)[0]);
         self::assertSame(['Team'], array_column($agendaFields['calendars'], 'name'));
         self::assertSame(['ev-2'], array_column($agendaFields['events'], 'eventId'));
