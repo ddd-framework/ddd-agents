@@ -63,8 +63,20 @@ class AgentConnection extends Entity
 
     public const string STATUS_CONNECTED = 'CONNECTED';
 
-    /** @var string The provider refused the refresh: the account must connect again */
+    /**
+     * @var string The grant ran out without a usable refresh (no refresh token stored): the account must connect again.
+     * Before 0.25.0 also a refused refresh; such rows read as before.
+     */
     public const string STATUS_EXPIRED = 'EXPIRED';
+
+    /**
+     * @var string The provider refused the refresh of the grant (OAuth `invalid_grant`, a token Slack calls revoked):
+     * the access was taken back at the provider (revoked there, password changed, consent removed). Distinct from
+     * {@see STATUS_EXPIRED} and from {@see STATUS_REVOKED} (a disconnect here: credentials deleted, the row ended): the
+     * credentials stay, the row is listed, and the account connects again (a reconsent or a new connect continues the
+     * row). A transient failure of the refresh (network, 5xx) never sets it. Since 0.25.0.
+     */
+    public const string STATUS_GRANT_REVOKED = 'GRANT_REVOKED';
 
     /** @var string Paused by its owner, or by itself after repeated provider errors */
     public const string STATUS_PAUSED = 'PAUSED';
@@ -76,8 +88,11 @@ class AgentConnection extends Entity
 
     public const array STATUSES = [
         self::STATUS_IN_PROGRESS, self::STATUS_CONNECTED, self::STATUS_EXPIRED, self::STATUS_PAUSED,
-        self::STATUS_REVOKED, self::STATUS_ERROR,
+        self::STATUS_REVOKED, self::STATUS_ERROR, self::STATUS_GRANT_REVOKED,
     ];
+
+    /** @var string[] the statuses whose account must connect again before anything is read or sent (reconnect offered) */
+    public const array RECONNECT_NEEDED_STATUSES = [self::STATUS_EXPIRED, self::STATUS_GRANT_REVOKED];
 
     /** @var string mode 1 or mode 2 */
     #[Length(max: 20)]
@@ -194,6 +209,12 @@ class AgentConnection extends Entity
     public function isUsable(): bool
     {
         return $this->status === self::STATUS_CONNECTED;
+    }
+
+    /** Whether the account must connect again: the grant expired or the provider refused its refresh */
+    public function needsReconnect(): bool
+    {
+        return in_array($this->status, self::RECONNECT_NEEDED_STATUSES, true);
     }
 
     /** The label the agent and the screens show: the given name, else the external identity */

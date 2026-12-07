@@ -82,7 +82,13 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
     /** @throws AgentConnectionRefusedException */
     protected function resolveConnection(AgentToolCallProvenance $callProvenance, ?string $connectionReference, string $capability = ''): AgentConnection
     {
-        return $this->getAgentConnectionsService()->resolveConnectionForCapability($this->findUsableConnections($callProvenance), $capability !== '' ? $capability : static::CAPABILITY, $connectionReference);
+        // without a reference: the main connection of the conversation's space first, then the per-connection default
+        return $this->getAgentConnectionsService()->resolveConnectionForCapability(
+            $this->findUsableConnections($callProvenance),
+            $capability !== '' ? $capability : static::CAPABILITY,
+            $connectionReference,
+            AgentConnectionReach::ofCall($callProvenance)->agentSpaceId
+        );
     }
 
     protected function createOperation(AgentConnection $agentConnection, string $operation, string $toolName, AgentToolCallProvenance $callProvenance, string $capability = ''): AgentConnectionOperation

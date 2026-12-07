@@ -261,6 +261,10 @@ class AgentConnectionDriveReleasesService
                 $lostCount++;
                 continue;
             }
+            if ($driveItem !== null) {
+                // the provider confirmed the root: its last check for the screens
+                $this->getDriveRootPathsService()->markRootChecked($agentConnectionDriveRoot);
+            }
             if ($driveItem !== null && $this->takeProviderName($agentConnectionDriveRoot, $driveItem)) {
                 $this->persistRoot($agentConnectionDriveRoot, 'itemName');
                 $renamedItemIds[] = (string)$agentConnectionDriveRoot->itemId;
@@ -300,6 +304,9 @@ class AgentConnectionDriveReleasesService
                 $driveAdapter ??= $this->requireDriveAdapter($agentConnection);
                 $driveItem = $driveAdapter->getDriveItem((string)$agentConnectionDriveRoot->itemId);
                 $agentConnectionDriveRoot->rootKind = AgentConnectionDriveRoot::kindOfDriveItem($driveItem);
+                if (!$driveItem->isTrashed) {
+                    $this->getDriveRootPathsService()->markRootChecked($agentConnectionDriveRoot);
+                }
                 if ($this->takeProviderName($agentConnectionDriveRoot, $driveItem)) {
                     $renamedItemIds[] = (string)$agentConnectionDriveRoot->itemId;
                 }
@@ -875,5 +882,12 @@ class AgentConnectionDriveReleasesService
         /** @var AgentConnectionActionsService $agentConnectionActionsService */
         $agentConnectionActionsService = DDDService::instance()->getService(AgentConnectionActionsService::class);
         return $agentConnectionActionsService;
+    }
+
+    protected function getDriveRootPathsService(): AgentConnectionDriveRootPathsService
+    {
+        /** @var AgentConnectionDriveRootPathsService $agentConnectionDriveRootPathsService */
+        $agentConnectionDriveRootPathsService = DDDService::instance()->getService(AgentConnectionDriveRootPathsService::class);
+        return $agentConnectionDriveRootPathsService;
     }
 }

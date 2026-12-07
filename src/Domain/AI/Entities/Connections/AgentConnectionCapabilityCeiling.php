@@ -16,6 +16,15 @@ class AgentConnectionCapabilityCeiling extends ValueObject
     #[Choice(choices: AgentConnectionPermission::LEVELS)]
     public string $level = AgentConnectionPermission::LEVEL_READ;
 
+    /**
+     * @var bool Whether the connection is the MAIN connection of this capability in the release's agent space: the one
+     * the agent uses there when the person names none. One per space and capability, set only through
+     * {@see \DDD\Domain\AI\Services\Connections\AgentConnectionsService::setMainConnectionOfAgentSpace()} (a request's
+     * ceilings never carry it: {@see AgentConnectionCapabilityCeilings::normalized()} drops it). Stored in the release's
+     * JSON column; a release stored before 0.25.0 reads false. Since 0.25.0.
+     */
+    public bool $isMainInAgentSpace = false;
+
     public static function of(string $capability, string $level): static
     {
         $capabilityCeiling = static::newInstance();

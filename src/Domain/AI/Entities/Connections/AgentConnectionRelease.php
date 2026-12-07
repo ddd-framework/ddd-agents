@@ -70,6 +70,12 @@ class AgentConnectionRelease extends Entity
 
     public ?int $revokedByAccountId = null;
 
+    /** Whether the connection is the main one of `$capability` in this release's agent space ({@see AgentConnectionCapabilityCeiling::$isMainInAgentSpace}) */
+    public function isMainForCapability(string $capability): bool
+    {
+        return ($this->capabilityCeilings ?? null)?->isMainForCapability($capability) ?? false;
+    }
+
     /** The ceiling of one capability; OFF when it is not released */
     public function getCeilingOfCapability(string $capability): string
     {

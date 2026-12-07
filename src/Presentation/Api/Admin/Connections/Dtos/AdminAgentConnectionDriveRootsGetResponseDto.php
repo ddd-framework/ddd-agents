@@ -16,7 +16,10 @@ class AdminAgentConnectionDriveRootsGetResponseDto extends RestResponseDto
 {
     /**
      * @var AgentConnectionDriveRoots The roots with the way each came, its kind and its status: ACTIVE, UNASSIGNED and,
-     * unless `includeRevoked` is false, the ended ones (REVOKED by a person, LOST at the provider) with who and when
+     * unless `includeRevoked` is false, the ended ones (REVOKED by a person, LOST at the provider) with who and when;
+     * since 0.25.0 each with `path` ("My Drive › Marketing › Flyer", null when the provider did not answer), `section`
+     * (MY_DRIVE, SHARED_DRIVE, SHARED_WITH_ME; null for the rules ALL_SHARED_DRIVES and WHOLE_ACCOUNT) and
+     * `lastCheckedAt` (when the provider last confirmed it; null when not known)
      */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public AgentConnectionDriveRoots $driveRoots;
@@ -40,6 +43,13 @@ class AdminAgentConnectionDriveRootsGetResponseDto extends RestResponseDto
      */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public array $connectionAgentSpaceIds = [];
+
+    /**
+     * @var int[] The agent spaces in which this connection is the MAIN connection for files (the one the agent uses there
+     * when the person names none); set with `POST connections/{id}/main`. Since 0.25.0
+     */
+    #[Parameter(in: Parameter::RESPONSE, required: true)]
+    public array $mainFilesAgentSpaceIds = [];
 
     /**
      * @var int[] The agent spaces that use this connection only for the roots released to them (FILES alone, no mail,

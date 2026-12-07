@@ -14,7 +14,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
-use DDD\Domain\AI\Exceptions\Connections\AgentConnectionExpiredException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionGrantRevokedException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
@@ -306,7 +306,7 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
         if (!is_array($answer) || !($answer['ok'] ?? false)) {
             $error = (string)($answer['error'] ?? 'no answer');
             if (in_array($error, ['invalid_auth', 'account_inactive', 'token_revoked', 'not_authed'], true)) {
-                throw new AgentConnectionExpiredException("Slack refused the token ($error).");
+                throw new AgentConnectionGrantRevokedException("Slack refused the token ($error).");
             }
             throw new AgentConnectionProviderException("Slack $method answered $error.");
         }

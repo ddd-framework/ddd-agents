@@ -7,7 +7,8 @@ namespace DDD\Domain\AI\Exceptions\Connections;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 
 /**
- * The provider refused the refresh of the grant (revoked, password changed): the connection is EXPIRED and its account must connect again.
+ * The grant cannot be refreshed: the connection is EXPIRED and its account must connect again (no refresh token).
+ * A refusal of the refresh by the provider is the subclass {@see AgentConnectionGrantRevokedException} (since 0.25.0).
  */
 class AgentConnectionExpiredException extends BadRequestException
 {

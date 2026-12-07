@@ -47,6 +47,7 @@ use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionGetRequestDt
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionGetResponseDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionImapPostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionLevelPostRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionMainPostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionOAuthCallbackGetRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionOAuthStartPostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionOAuthStartPostResponseDto;
@@ -208,6 +209,21 @@ trait AdminAgentConnectionsTrait
         $agentConnection = $this->requireManageableConnection($account, $requestDto->connectionId);
         // the service refuses a root that stays with the owner and a FOLDER boundary of the whole My Drive
         $this->getAgentConnectionsServiceOfEndpoints()->releaseToAgentSpace($agentConnection, $requestDto->agentSpaceId, $this->buildReleaseCeilings($requestDto, $agentConnection, $account), (int)$account->id, $requestDto->scopeBoundaries);
+        return $this->buildDetail($agentConnection, $account);
+    }
+
+    /**
+     * Makes the connection the main connection of one capability in one agent space it is shared with (`isMain` true),
+     * or clears that (false): the connection the agent uses there when the person names none. One per space and
+     * capability: setting it clears the former one. Who may: the same as for sharing the connection with that space.
+     */
+    #[Post('/connections/{connectionId}/main', requirements: ['connectionId' => '\d+'])]
+    #[Summary('AgentConnection Set Main In Agent Space')]
+    public function setAgentConnectionMainInAgentSpace(AdminAgentConnectionMainPostRequestDto $requestDto): AdminAgentConnectionGetResponseDto
+    {
+        $account = $this->requireConnectionsAccount();
+        $agentConnection = $this->requireManageableConnection($account, $requestDto->connectionId);
+        $this->getAgentConnectionsServiceOfEndpoints()->setMainConnectionOfAgentSpace($agentConnection, $requestDto->agentSpaceId, $requestDto->capability, $requestDto->isMain, (int)$account->id);
         return $this->buildDetail($agentConnection, $account);
     }
 

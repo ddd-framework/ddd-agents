@@ -13,7 +13,11 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootRuleResolution;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRootRuleResolutions;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoots;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
+use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabel;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectLabels;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
+use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
+use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootPathsService;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters;
 use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
@@ -488,6 +492,8 @@ trait AdminAgentConnectionDrivesTrait
         if ($resolveUnknownKinds) {
             $driveReleasesService->resolveUnknownRootKinds($agentConnection, $responseDto->driveRoots, $storeResolvedKinds);
         }
+        // where each root lies (path, section) and when the provider last confirmed it; a provider error leaves the path empty
+        $this->getDriveRootPathsServiceOfEndpoints()->describeRoots($agentConnection, $responseDto->driveRoots);
         $responseDto->driveRootReleases = AgentConnectionDriveRootReleases::newInstance();
         $namedAgentSpaceIds = [];
         $namedAccountIds = [];
@@ -514,6 +520,8 @@ trait AdminAgentConnectionDrivesTrait
                 $responseDto->connectionAgentSpaceIds[] = $agentConnectionRelease->agentSpaceId;
             }
         }
+        $responseDto->mainFilesAgentSpaceIds = $agentConnectionsService->findMainMarksOfConnection($agentConnection, AgentConnectionReach::acrossMemberSpaces())
+            ->getAgentSpaceIdsOfCapability(AgentConnectionPermission::CAPABILITY_FILES);
         $responseDto->connectionAgentSpaceIds = array_values(array_unique($responseDto->connectionAgentSpaceIds));
         $responseDto->driveRootsOnlyAgentSpaceIds = array_values(array_unique($responseDto->driveRootsOnlyAgentSpaceIds));
         if ($account !== null) {
@@ -528,7 +536,7 @@ trait AdminAgentConnectionDrivesTrait
             )));
             $namedAccountIds = array_values(array_unique(array_filter($namedAccountIds, static fn(?int $accountId): bool => $accountId !== null)));
             $responseDto->agentSpaceLabels = $namedAgentSpaceIds !== [] ? $this->findAgentSpaceLabelsOfDriveRoots($account, $namedAgentSpaceIds) : new AgentInspectLabels();
-            $responseDto->accountLabels = $namedAccountIds !== [] ? $this->findAccountLabelsOfDriveRoots($account, $namedAccountIds) : new AgentInspectLabels();
+            $responseDto->accountLabels = $namedAccountIds !== [] ? $this->findAccountLabelsOfDriveRoots($account, $namedAccountIds, $agentConnection) : new AgentInspectLabels();
         } else {
             $responseDto->agentSpaceLabels = new AgentInspectLabels();
             $responseDto->accountLabels = new AgentInspectLabels();
@@ -583,15 +591,49 @@ trait AdminAgentConnectionDrivesTrait
     }
 
     /**
-     * HOST HOOK: the application's labels of the accounts that added, released or revoked a root. Default: none; a
-     * screen then names an account by its id.
+     * HOST HOOK: the application's labels of the accounts that added, released or revoked a root. Default (since
+     * 0.25.0): the owner of a person's connection is named from the connection's own stored account identity
+     * ({@see buildAccountLabelsFromConnectionIdentity()}: the stored e-mail address of the connected account); any other
+     * account has no label, and a screen names it by its id. A host with its own names overrides this.
      *
      * @param int[] $accountIds
      * @return AgentInspectLabels
      */
-    protected function findAccountLabelsOfDriveRoots(Account $account, array $accountIds): AgentInspectLabels
+    protected function findAccountLabelsOfDriveRoots(Account $account, array $accountIds, ?AgentConnection $agentConnection = null): AgentInspectLabels
     {
-        return new AgentInspectLabels();
+        return $agentConnection !== null ? $this->buildAccountLabelsFromConnectionIdentity($agentConnection, $accountIds) : new AgentInspectLabels();
+    }
+
+    /**
+     * The label of the connection's owner among `$accountIds`, from the external identity the connection stored at its
+     * connect ({@see AgentConnection::$externalAddress}: the e-mail address, or the provider's name of the account when it
+     * gave none). The connection's own name ({@see AgentConnection::$displayName}) names the connection, not the person,
+     * and is not used. A system connection's identity is the agent's, never a person's: no label. Any other account
+     * needs the host's override of {@see findAccountLabelsOfDriveRoots()}.
+     *
+     * @param int[] $accountIds
+     */
+    protected function buildAccountLabelsFromConnectionIdentity(AgentConnection $agentConnection, array $accountIds): AgentInspectLabels
+    {
+        $agentInspectLabels = new AgentInspectLabels();
+        $ownerAccountId = $agentConnection->accountId;
+        if ($agentConnection->isAgentOwned() || $ownerAccountId === null || !in_array((int)$ownerAccountId, array_map('intval', $accountIds), true)) {
+            return $agentInspectLabels;
+        }
+        $externalAddress = trim((string)($agentConnection->externalAddress ?? ''));
+        if ($externalAddress === '') {
+            return $agentInspectLabels;
+        }
+        $agentInspectLabel = AgentInspectLabel::of((int)$ownerAccountId, $externalAddress);
+        $agentInspectLabels->add($agentInspectLabel);
+        return $agentInspectLabels;
+    }
+
+    protected function getDriveRootPathsServiceOfEndpoints(): AgentConnectionDriveRootPathsService
+    {
+        /** @var AgentConnectionDriveRootPathsService $agentConnectionDriveRootPathsService */
+        $agentConnectionDriveRootPathsService = DDDService::instance()->getService(AgentConnectionDriveRootPathsService::class);
+        return $agentConnectionDriveRootPathsService;
     }
 
     /** @throws NotFoundException */

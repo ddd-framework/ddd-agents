@@ -25,7 +25,8 @@ interface OAuthAgentConnectionAdapter
     /**
      * A fresh access token from the refresh token.
      *
-     * @throws \DDD\Domain\AI\Exceptions\Connections\AgentConnectionExpiredException the provider refused (revoked)
+     * @throws \DDD\Domain\AI\Exceptions\Connections\AgentConnectionGrantRevokedException the provider refused the refresh (revoked)
+     * @throws \DDD\Domain\AI\Exceptions\Connections\AgentConnectionExpiredException no refresh token to refresh with
      * @throws \DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException a transient failure
      */
     public function refreshAccessToken(AgentConnectionSecretPayload $secretPayload): AgentConnectionOAuthGrant;

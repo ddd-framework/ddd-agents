@@ -130,6 +130,41 @@ class AgentConnectionDriveRoot extends Entity
      */
     public ?bool $restrictedToAgentSpaces = false;
 
+    /** @var string the root is in the account's own drive (Google "My Drive") */
+    public const string SECTION_MY_DRIVE = 'MY_DRIVE';
+    /** @var string the root is a shared drive or lies in one */
+    public const string SECTION_SHARED_DRIVE = 'SHARED_DRIVE';
+    /** @var string the root is a folder someone else shared with the account (outside any shared drive), or lies in one */
+    public const string SECTION_SHARED_WITH_ME = 'SHARED_WITH_ME';
+    public const array SECTIONS = [self::SECTION_MY_DRIVE, self::SECTION_SHARED_DRIVE, self::SECTION_SHARED_WITH_ME];
+
+    /**
+     * @var string|null Where the root lies, for a person: "My Drive › Marketing › Flyer", read at the provider through
+     * the parent chain of its item (remembered per connection,
+     * {@see \DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootPathsService}); "My Drive" for the rule
+     * MY_DRIVE. Null when the provider did not answer, for the rules ALL_SHARED_DRIVES and WHOLE_ACCOUNT and for an
+     * ended root. Filled on the drive answers only, never stored. Since 0.25.0
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?string $path = null;
+
+    /**
+     * @var string|null The part of the drive the root lies in: MY_DRIVE, SHARED_DRIVE or SHARED_WITH_ME
+     * ({@see SECTIONS}); the rule MY_DRIVE is MY_DRIVE, the rules ALL_SHARED_DRIVES and WHOLE_ACCOUNT null; null when the
+     * provider did not answer and the stored kind does not tell. Filled on the drive answers only, never stored.
+     * Since 0.25.0
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?string $section = null;
+
+    /**
+     * @var DateTime|null When the provider last confirmed the root (the check of the roots, or a read of its path);
+     * null = not known. Kept in the application's cache, not in a column (it may be forgotten, then null again).
+     * Filled on the drive answers only. Since 0.25.0
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?DateTime $lastCheckedAt = null;
+
     /** The kind of a root from the provider's facts of its item (a shared drive's root item carries its own drive id) */
     public static function kindOfDriveItem(AgentConnectionDriveItem $driveItem): string
     {

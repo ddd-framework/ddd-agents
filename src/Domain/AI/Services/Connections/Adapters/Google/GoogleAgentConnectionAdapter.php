@@ -30,6 +30,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionCredentials;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionExpiredException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionGrantRevokedException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
@@ -65,12 +66,16 @@ use Throwable;
  *
  * Client id and secret are environment variables (`AI.agentConnections.adapters.GOOGLE.*EnvironmentVariable`); the
  * consent asks offline access, so the refresh token outlives the session, and the access token is refreshed before it
- * expires. A refused refresh (`invalid_grant`) marks the connection EXPIRED.
+ * expires. A refused refresh (`invalid_grant`, `unauthorized_client`) marks the connection GRANT_REVOKED; a missing refresh
+ * token EXPIRED; a transient failure of the refresh changes no status.
  */
 #[Exclude]
 class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAuthAgentConnectionAdapter, MailAgentConnectionAdapter, CalendarAgentConnectionAdapter, ContactsAgentConnectionAdapter, FilesAgentConnectionAdapter, DriveAgentConnectionAdapter, CopyingDriveAgentConnectionAdapter, MyDriveSearchingDriveAgentConnectionAdapter, GoogleDocumentsAgentConnectionAdapter
 {
     use GoogleDriveAgentConnectionAdapterTrait;
+
+    /** @var string[] the OAuth errors of a refresh that mean "refused": the grant is gone, the account connects again */
+    public const array REFUSED_REFRESH_ERRORS = ['invalid_grant', 'unauthorized_client'];
 
     public const string PROVIDER = AgentConnection::PROVIDER_GOOGLE;
 
@@ -225,21 +230,31 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
         if ($refreshToken === null || $refreshToken === '') {
             throw new AgentConnectionExpiredException('No refresh token: connect again.');
         }
-        $googleClient = $this->createUnauthorizedClient(null);
         try {
-            $tokenAnswer = $googleClient->fetchAccessTokenWithRefreshToken($refreshToken);
+            $tokenAnswer = $this->fetchTokenAnswerWithRefreshToken($refreshToken);
         } catch (Throwable $refreshFailure) {
             throw new AgentConnectionProviderException('Google token refresh failed: ' . $refreshFailure->getMessage(), previous: $refreshFailure);
         }
         if (isset($tokenAnswer['error'])) {
-            if (in_array($tokenAnswer['error'], ['invalid_grant', 'unauthorized_client'], true)) {
-                throw new AgentConnectionExpiredException('Google refused the refresh (' . $tokenAnswer['error'] . '): connect again.');
+            if (in_array($tokenAnswer['error'], static::REFUSED_REFRESH_ERRORS, true)) {
+                throw new AgentConnectionGrantRevokedException('Google refused the refresh (' . $tokenAnswer['error'] . '): connect again.');
             }
             throw new AgentConnectionProviderException('Google token refresh failed: ' . (string)$tokenAnswer['error']);
         }
         $oAuthGrant = $this->grantFromTokenAnswer($tokenAnswer);
         $oAuthGrant->refreshToken ??= $refreshToken;
         return $oAuthGrant;
+    }
+
+    /**
+     * The token endpoint's answer to a refresh: the new token, or `error` (`invalid_grant` when Google refuses the
+     * grant). Throws on a failure of the request itself.
+     *
+     * @return array<string, mixed>
+     */
+    protected function fetchTokenAnswerWithRefreshToken(string $refreshToken): array
+    {
+        return (array)$this->createUnauthorizedClient(null)->fetchAccessTokenWithRefreshToken($refreshToken);
     }
 
     public function revokeGrant(AgentConnectionSecretPayload $secretPayload): void
@@ -989,7 +1004,20 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
             if (!$this->isAccessTokenDue()) {
                 return $secretPayload;
             }
-            $oAuthGrant = $this->refreshAccessToken($secretPayload);
+            try {
+                $oAuthGrant = $this->refreshAccessToken($secretPayload);
+            } catch (AgentConnectionGrantRevokedException $refused) {
+                // a refresh token another process rotated meanwhile is refused too: the stored one decides
+                $storedSecretPayload = $agentConnectionCredentialSetsService->readSecrets($agentConnection);
+                if ((string)$storedSecretPayload->get('refreshToken') === (string)$secretPayload->get('refreshToken')) {
+                    throw $refused;
+                }
+                if (!$this->isAccessTokenDue()) {
+                    return $storedSecretPayload;
+                }
+                $secretPayload = $storedSecretPayload;
+                $oAuthGrant = $this->refreshAccessToken($secretPayload);
+            }
             $secretPayload = $secretPayload->with('accessToken', $oAuthGrant->accessToken)->with('refreshToken', $oAuthGrant->refreshToken);
             $agentConnectionCredentialSetsService->storeSecrets($agentConnection, AgentConnectionCredentials::TYPE_OAUTH, $secretPayload, $oAuthGrant->expiresAtUnixTime);
             return $secretPayload;

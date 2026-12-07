@@ -38,7 +38,7 @@ class AgentConnectionCapabilityCeilings extends ObjectSet
         return AgentConnectionPermission::LEVEL_OFF;
     }
 
-    /** Only known capabilities and levels, OFF left out */
+    /** Only known capabilities and levels, OFF left out; the main marks are dropped (only their own route sets them) */
     public function normalized(): static
     {
         $levelsByCapability = [];
@@ -46,6 +46,51 @@ class AgentConnectionCapabilityCeilings extends ObjectSet
             $levelsByCapability[$capabilityCeiling->capability] = $capabilityCeiling->level;
         }
         return static::fromLevelsByCapability($levelsByCapability);
+    }
+
+    /** @return string[] the capabilities whose connection is the main one of the release's space ({@see AgentConnectionCapabilityCeiling::$isMainInAgentSpace}) */
+    public function getMainCapabilities(): array
+    {
+        $mainCapabilities = [];
+        foreach ($this->getElements() as $capabilityCeiling) {
+            if ($capabilityCeiling->isMainInAgentSpace && $capabilityCeiling->level !== AgentConnectionPermission::LEVEL_OFF) {
+                $mainCapabilities[] = $capabilityCeiling->capability;
+            }
+        }
+        return $mainCapabilities;
+    }
+
+    public function isMainForCapability(string $capability): bool
+    {
+        return in_array($capability, $this->getMainCapabilities(), true);
+    }
+
+    /**
+     * These ceilings with the main mark of `$capability` set or cleared; a capability not released here is never
+     * marked (nothing changes). A new set: the stored one is not touched.
+     */
+    public function withMainCapability(string $capability, bool $isMain): static
+    {
+        $markedCeilings = new static();
+        foreach ($this->getElements() as $capabilityCeiling) {
+            $markedCeiling = AgentConnectionCapabilityCeiling::of((string)$capabilityCeiling->capability, (string)$capabilityCeiling->level);
+            $markedCeiling->isMainInAgentSpace = $capabilityCeiling->capability === $capability ? $isMain : $capabilityCeiling->isMainInAgentSpace;
+            $markedCeilings->add($markedCeiling);
+        }
+        return $markedCeilings;
+    }
+
+    /**
+     * These ceilings with the main marks of `$previousCeilings` kept for every capability still released here: a release
+     * written again for the same space (a new share, a changed level) keeps its space's main connection.
+     */
+    public function withMainCapabilitiesOf(?AgentConnectionCapabilityCeilings $previousCeilings): static
+    {
+        $markedCeilings = $this;
+        foreach ($previousCeilings?->getMainCapabilities() ?? [] as $mainCapability) {
+            $markedCeilings = $markedCeilings->withMainCapability($mainCapability, true);
+        }
+        return $markedCeilings;
     }
 
     public function fingerprintText(): string

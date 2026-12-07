@@ -6,7 +6,12 @@ namespace DDD\Domain\AI\Services\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThreads;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeiling;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityLevel;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityLevels;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMainMark;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMainMarks;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionReleaseModel;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissions;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddresses;
@@ -66,13 +71,22 @@ class AgentConnectionsService extends EntitiesService
     }
 
     /**
+     * @var string[] the statuses {@see findUsableConnectionsOfAccount()} answers: the connected ones and those whose state
+     * a tool explains (expired, grant revoked at the provider, paused); a tool refuses each that is not CONNECTED with
+     * its reason
+     */
+    public const array USABLE_LIST_STATUSES = [
+        AgentConnection::STATUS_CONNECTED, AgentConnection::STATUS_EXPIRED, AgentConnection::STATUS_GRANT_REVOKED, AgentConnection::STATUS_PAUSED,
+    ];
+
+    /**
      * Every connection `$accountId` reaches ({@see AgentConnectionReach}: in a conversation only the releases to its
      * space; the management view every member space), of any provider and mode, connected in this stage and with its
      * adapter switched on. Read without rights (the filter is this method's own).
      */
     public function findUsableConnectionsOfAccount(int $accountId, AgentConnectionReach $agentConnectionReach): AgentConnections
     {
-        return $this->findConnectionsOfAccountInStatuses($accountId, $agentConnectionReach, [AgentConnection::STATUS_CONNECTED, AgentConnection::STATUS_EXPIRED, AgentConnection::STATUS_PAUSED]);
+        return $this->findConnectionsOfAccountInStatuses($accountId, $agentConnectionReach, static::USABLE_LIST_STATUSES);
     }
 
     /**
@@ -86,7 +100,7 @@ class AgentConnectionsService extends EntitiesService
         return $this->findConnectionsOfAccountInStatuses(
             $accountId,
             $agentConnectionReach,
-            [AgentConnection::STATUS_CONNECTED, AgentConnection::STATUS_EXPIRED, AgentConnection::STATUS_PAUSED, AgentConnection::STATUS_ERROR]
+            [...static::USABLE_LIST_STATUSES, AgentConnection::STATUS_ERROR]
         );
     }
 
@@ -383,6 +397,14 @@ class AgentConnectionsService extends EntitiesService
             // nothing named is nothing shared: a release never opens capabilities the owner did not pick
             throw new AgentConnectionRefusedException('capabilityCeilings: name at least one capability the space gets, with a level above OFF the application allows.');
         }
+        // the space's main connection stays this one for every capability still released there
+        $previousCeilings = null;
+        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $previousRelease) {
+            if ((int)$previousRelease->agentSpaceId === $agentSpaceId) {
+                $previousCeilings = $previousRelease->capabilityCeilings ?? null;
+            }
+        }
+        $cappedCeilings = $cappedCeilings->withMainCapabilitiesOf($previousCeilings);
         $this->revokeReleases($agentConnection, $changedByAccountId, $agentSpaceId);
         $agentConnectionRelease = $this->createRelease($agentConnection, $agentSpaceId, $cappedCeilings, $changedByAccountId);
         if ($normalizedReleaseScopeBoundaries !== null) {
@@ -470,6 +492,7 @@ class AgentConnectionsService extends EntitiesService
             && $driveRootsOnlyRelease->scopeBoundaries?->fingerprintText() === $scopeBoundaries->fingerprintText()) {
             return $driveRootsOnlyRelease;
         }
+        $capabilityCeilings = $capabilityCeilings->withMainCapabilitiesOf($driveRootsOnlyRelease->capabilityCeilings ?? null);
         $this->invalidateReadCache($agentConnection);
         $agentConnectionRelease = $driveRootsOnlyRelease ?? AgentConnectionRelease::newInstance();
         $agentConnectionRelease->agentConnectionId = (int)$agentConnection->id;
@@ -1004,12 +1027,14 @@ class AgentConnectionsService extends EntitiesService
     }
 
     /**
-     * The connection a tool call names: an id, its display name (case-insensitive) or its external address; without
-     * a reference the default of the capability, else the only one that offers it.
+     * The connection a tool call names: an id, its display name (case-insensitive) or its external address. Without a
+     * reference: the only one that offers the capability; else the main connection of the capability in the call's
+     * agent space `$agentSpaceId` ({@see findMainConnectionOfAgentSpace()}, since 0.25.0); else the connection marked
+     * `isDefaultForItsCapabilities` (the older per-connection default, still honoured).
      *
      * @throws AgentConnectionRefusedException none, unknown, or several and none named
      */
-    public function resolveConnectionForCapability(AgentConnections $usableConnections, string $capability, ?string $connectionReference): AgentConnection
+    public function resolveConnectionForCapability(AgentConnections $usableConnections, string $capability, ?string $connectionReference, ?int $agentSpaceId = null): AgentConnection
     {
         $offeringConnections = [];
         foreach ($usableConnections->getElements() as $agentConnection) {
@@ -1048,12 +1073,151 @@ class AgentConnectionsService extends EntitiesService
         if (count($offeringConnections) === 1) {
             return $offeringConnections[0];
         }
+        if ($agentSpaceId !== null) {
+            $mainConnection = $this->findMainConnectionOfAgentSpace($agentSpaceId, $capability, ...$offeringConnections);
+            if ($mainConnection !== null) {
+                return $mainConnection;
+            }
+        }
         foreach ($offeringConnections as $agentConnection) {
             if ($agentConnection->isDefaultForItsCapabilities) {
                 return $agentConnection;
             }
         }
         throw new AgentConnectionRefusedException("Several $capability connections are available; name one with `connection`: " . static::describeConnectionChoices(...$offeringConnections) . '.');
+    }
+
+    /**
+     * Of `$candidateConnections`, the main connection of `$capability` in the agent space: the one whose active release
+     * to that space carries the main mark ({@see AgentConnectionCapabilityCeiling::$isMainInAgentSpace}). Null when none
+     * of them is marked (the first candidate wins should two be marked).
+     */
+    public function findMainConnectionOfAgentSpace(int $agentSpaceId, string $capability, AgentConnection ...$candidateConnections): ?AgentConnection
+    {
+        foreach ($candidateConnections as $candidateConnection) {
+            foreach ($this->findActiveReleasesOfConnection($candidateConnection)->getElements() as $agentConnectionRelease) {
+                if ((int)$agentConnectionRelease->agentSpaceId === $agentSpaceId && $agentConnectionRelease->isMainForCapability($capability)) {
+                    return $candidateConnection;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Makes the connection the main connection of `$capability` in the agent space (`$isMain` true), or clears that mark
+     * (false). The mark stands on the connection's active release to the space, in its JSON ceilings (no table of its
+     * own): the connection must be released to the space with that capability above OFF (a share of the whole
+     * connection or a release for drive roots only). Setting it clears the mark of every other connection released to
+     * the space for that capability: one main per space and capability. Audited on the connection.
+     *
+     * Rights: the same as managing the connection's shares. The caller (the route) requires a manageable connection;
+     * here the account must be allowed to share it with that space ({@see findShareableAgentSpaceIdsOfAccount()},
+     * {@see mayShareToAgentSpace()}).
+     *
+     * @throws AgentConnectionRefusedException not shareable with that space by this account, not released there, or the
+     *     capability not released there
+     */
+    public function setMainConnectionOfAgentSpace(AgentConnection $agentConnection, int $agentSpaceId, string $capability, bool $isMain, int $changedByAccountId): void
+    {
+        $capability = strtoupper(trim($capability));
+        if (!in_array($capability, AgentConnectionPermission::CAPABILITIES, true)) {
+            throw new AgentConnectionRefusedException('capability: one of ' . implode(', ', AgentConnectionPermission::CAPABILITIES) . '.');
+        }
+        if (!in_array($agentSpaceId, $this->findShareableAgentSpaceIdsOfAccount($agentConnection, $changedByAccountId), true)
+            || !$this->mayShareToAgentSpace($agentConnection, $changedByAccountId, $agentSpaceId)) {
+            throw new AgentConnectionRefusedException('This account cannot change what this connection is in that space.');
+        }
+        $spaceRelease = null;
+        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            if ((int)$agentConnectionRelease->agentSpaceId === $agentSpaceId) {
+                $spaceRelease = $agentConnectionRelease;
+            }
+        }
+        $releasedLevel = $spaceRelease?->getCeilingOfCapability($capability) ?? AgentConnectionPermission::LEVEL_OFF;
+        if ($isMain && ($spaceRelease === null || $releasedLevel === AgentConnectionPermission::LEVEL_OFF)) {
+            throw new AgentConnectionRefusedException("The connection \"{$agentConnection->getLabel()}\" is not shared with that space for $capability: share it first, then make it the main connection there.");
+        }
+        if ($spaceRelease === null || $spaceRelease->isMainForCapability($capability) === $isMain) {
+            return;
+        }
+        // no read cache to drop: the main mark is no part of what a reader may see (the ceilings' fingerprint leaves it out)
+        if ($isMain) {
+            foreach ($this->findActiveReleasesToAgentSpace($agentSpaceId)->getElements() as $otherRelease) {
+                if ((int)$otherRelease->agentConnectionId === (int)$agentConnection->id || !$otherRelease->isMainForCapability($capability)) {
+                    continue;
+                }
+                $otherRelease->capabilityCeilings = $otherRelease->capabilityCeilings->withMainCapability($capability, false);
+                $this->persistRelease($otherRelease);
+            }
+        }
+        $spaceRelease->capabilityCeilings = ($spaceRelease->capabilityCeilings ?? AgentConnectionCapabilityCeilings::fromLevelsByCapability([]))->withMainCapability($capability, $isMain);
+        $this->persistRelease($spaceRelease);
+        $this->recordSettingChange($agentConnection, AgentConnectionAction::OPERATION_SETTINGS, $changedByAccountId, sprintf(
+            '%s main connection for %s in space %d',
+            $isMain ? 'made the' : 'no longer the',
+            $capability,
+            $agentSpaceId
+        ));
+    }
+
+    /** The active releases of every connection to one agent space (without rights) */
+    public function findActiveReleasesToAgentSpace(int $agentSpaceId): AgentConnectionReleases
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentConnectionReleases::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.agentSpaceId = :agentSpaceId")->setParameter('agentSpaceId', $agentSpaceId)
+                ->andWhere("$alias.revokedAt IS NULL");
+            return $repository->find($queryBuilder, false) ?? AgentConnectionReleases::newInstance();
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+    }
+
+    /**
+     * The agent spaces and capabilities in which the connection is the main connection, of the spaces `$agentConnectionReach`
+     * admits (a conversation: its own space; a management view: every space)
+     */
+    public function findMainMarksOfConnection(AgentConnection $agentConnection, AgentConnectionReach $agentConnectionReach): AgentConnectionMainMarks
+    {
+        $agentConnectionMainMarks = AgentConnectionMainMarks::newInstance();
+        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            if ($agentConnectionRelease->agentSpaceId === null || !$agentConnectionReach->admitsReleaseTo((int)$agentConnectionRelease->agentSpaceId)) {
+                continue;
+            }
+            foreach (($agentConnectionRelease->capabilityCeilings ?? null)?->getMainCapabilities() ?? [] as $mainCapability) {
+                $agentConnectionMainMark = AgentConnectionMainMark::of((int)$agentConnectionRelease->agentSpaceId, $mainCapability);
+                $agentConnectionMainMarks->add($agentConnectionMainMark);
+            }
+        }
+        return $agentConnectionMainMarks;
+    }
+
+    /**
+     * Per capability of the connection the level `$accountId` may use here and its cap ({@see AgentConnectionCapabilityLevel}):
+     * the level is {@see getEffectiveLevel()}, the cap the application's limit ({@see findHighestAllowedLevel()}) lowered
+     * to the ceiling of the share that reaches the account (none for its owner)
+     */
+    public function buildCapabilityLevels(AgentConnection $agentConnection, int $accountId, AgentConnectionReach $agentConnectionReach): AgentConnectionCapabilityLevels
+    {
+        $agentConnectionCapabilityLevels = AgentConnectionCapabilityLevels::newInstance();
+        foreach ($this->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+            $capability = (string)$agentConnectionPermission->capability;
+            $agentConnectionAccess = $this->getAccessOfAccount($agentConnection, $accountId, $agentConnectionReach, $capability);
+            $ceiling = $agentConnectionAccess === null
+                ? AgentConnectionPermission::LEVEL_OFF
+                : AgentConnectionPermission::lowerLevel($this->findHighestAllowedLevel($agentConnection, $capability), $agentConnectionAccess->getCeiling($capability));
+            $agentConnectionCapabilityLevel = AgentConnectionCapabilityLevel::of(
+                $capability,
+                $this->getEffectiveLevel($agentConnection, $capability, $accountId, $agentConnectionReach),
+                $ceiling
+            );
+            $agentConnectionCapabilityLevels->add($agentConnectionCapabilityLevel);
+        }
+        return $agentConnectionCapabilityLevels;
     }
 
     public static function describeConnectionChoices(AgentConnection ...$agentConnections): string
@@ -1282,7 +1446,10 @@ class AgentConnectionsService extends EntitiesService
         $agentConnection->lastUsedAt = $now;
     }
 
-    /** A refused grant: CONNECTED or PAUSED becomes EXPIRED (a revoked connection stays revoked) */
+    /**
+     * A grant that cannot be refreshed (no refresh token): CONNECTED or PAUSED becomes EXPIRED (a revoked connection stays
+     * revoked). A refusal by the provider is {@see markGrantRevoked()}.
+     */
     public function markExpired(AgentConnection $agentConnection, string $reason): void
     {
         $this->invalidateReadCache($agentConnection);
@@ -1295,6 +1462,29 @@ class AgentConnectionsService extends EntitiesService
         );
         if ($expiredRows > 0) {
             $agentConnection->status = AgentConnection::STATUS_EXPIRED;
+        }
+        $agentConnection->lastErrorText = mb_substr($reason, 0, 500);
+        $agentConnection->lastErrorAt = $now;
+    }
+
+    /**
+     * The provider refused the refresh of the grant: CONNECTED, PAUSED or EXPIRED becomes GRANT_REVOKED (a disconnected
+     * connection stays disconnected). The credentials stay; the account connects again. Since 0.25.0; before, the
+     * refusal marked the connection EXPIRED ({@see markExpired()}).
+     */
+    public function markGrantRevoked(AgentConnection $agentConnection, string $reason): void
+    {
+        $this->invalidateReadCache($agentConnection);
+        $now = new DateTime();
+        $revokedRows = $this->executeConnectionUpdate(
+            'SET agentConnection.status = :grantRevokedStatus, agentConnection.lastErrorText = :lastErrorText, agentConnection.lastErrorAt = :now'
+            . ' WHERE agentConnection.id = :agentConnectionId AND agentConnection.status IN (:liveStatuses)',
+            ['grantRevokedStatus' => AgentConnection::STATUS_GRANT_REVOKED, 'lastErrorText' => mb_substr($reason, 0, 500), 'now' => $now,
+                'agentConnectionId' => (int)$agentConnection->id,
+                'liveStatuses' => [AgentConnection::STATUS_CONNECTED, AgentConnection::STATUS_PAUSED, AgentConnection::STATUS_EXPIRED]]
+        );
+        if ($revokedRows > 0) {
+            $agentConnection->status = AgentConnection::STATUS_GRANT_REVOKED;
         }
         $agentConnection->lastErrorText = mb_substr($reason, 0, 500);
         $agentConnection->lastErrorAt = $now;

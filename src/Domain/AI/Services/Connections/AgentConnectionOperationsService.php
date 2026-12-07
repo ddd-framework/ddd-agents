@@ -34,6 +34,8 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConse
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionApprovalPendingException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionExpiredException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionGrantRevokedException;
+use DDD\Infrastructure\Libs\Http\OAuth\OauthTokenRefreshRefusedException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter;
@@ -335,6 +337,9 @@ class AgentConnectionOperationsService
         $agentConnectionsConfiguration = AgentConnectionsConfiguration::current();
         if (!$agentConnection->belongsToStage($agentConnectionsConfiguration->getCurrentStage())) {
             $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, "The connection \"{$agentConnection->getLabel()}\" was created in another stage and is inert here.");
+        }
+        if ($agentConnection->status === AgentConnection::STATUS_GRANT_REVOKED) {
+            $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, static::buildGrantRevokedText($agentConnection));
         }
         if ($agentConnection->status === AgentConnection::STATUS_EXPIRED) {
             $this->refuse($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, "The connection \"{$agentConnection->getLabel()}\" has expired: its owner must connect it again in the connection settings.");
@@ -1129,6 +1134,11 @@ class AgentConnectionOperationsService
         $agentConnectionsService = $this->getAgentConnectionsService();
         try {
             $result = $providerCall();
+        } catch (AgentConnectionGrantRevokedException|OauthTokenRefreshRefusedException $refused) {
+            // the provider refused the refresh: the access was taken back there (a transient failure lands below)
+            $agentConnectionsService->markGrantRevoked($agentConnectionOperation->agentConnection, $refused->getMessage());
+            $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_FAILED, $target, 'grant revoked', $approvalRequestId);
+            throw new AgentConnectionRefusedException(static::buildGrantRevokedText($agentConnectionOperation->agentConnection));
         } catch (AgentConnectionExpiredException $expired) {
             $agentConnectionsService->markExpired($agentConnectionOperation->agentConnection, $expired->getMessage());
             $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_FAILED, $target, 'expired', $approvalRequestId);
@@ -1144,6 +1154,15 @@ class AgentConnectionOperationsService
         $agentConnectionsService->recordProviderSuccess($agentConnectionOperation->agentConnection);
         $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_DONE, $target, null, $approvalRequestId);
         return $result;
+    }
+
+    /**
+     * The refusal a tool gets while the provider refuses the connection's grant (GRANT_REVOKED): the access was taken
+     * back at the provider, and only the owner's new connect helps
+     */
+    public static function buildGrantRevokedText(AgentConnection $agentConnection): string
+    {
+        return "The access of the connection \"{$agentConnection->getLabel()}\" was revoked at the provider (it refused to renew the grant): its owner must connect it again in the connection settings. Nothing was read or changed.";
     }
 
     /** @throws AgentConnectionRefusedException always */

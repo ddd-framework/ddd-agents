@@ -17,6 +17,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveReleasesService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootPathsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootReleasesService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootRulesService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootsService;
@@ -36,6 +37,10 @@ use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootRel
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootRevokePostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootsGetRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootsGetResponseDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionGetResponseDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionMainPostRequestDto;
+use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsOverviewMCPPackage;
+use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionReleasePostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionSettingsPostRequestDto;
 use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
@@ -64,6 +69,8 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
     protected InMemoryAgentConnectionDriveReleasesService $driveReleasesService;
 
     protected AdminAgentConnectionDrivesFixtureController $controller;
+
+    protected AgentConnectionDriveRootPathsService $driveRootPathsService;
 
     protected AgentConnection $agentConnection;
 
@@ -112,8 +119,98 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
                 return new FakeAgentConnectionAdapter();
             }
         });
+        // the paths read the fake drive too
+        $this->driveRootPathsService = new class extends AgentConnectionDriveRootPathsService {
+            protected function findDriveAdapter(AgentConnection $agentConnection): ?DriveAgentConnectionAdapter
+            {
+                return new FakeAgentConnectionAdapter();
+            }
+        };
+        $this->replaceService(AgentConnectionDriveRootPathsService::class, $this->driveRootPathsService);
         $this->controller = new AdminAgentConnectionDrivesFixtureController();
         $this->signInAs(self::OWNER_ACCOUNT_ID);
+    }
+
+    public function testTheAnswerNamesWhereEachRootLiesAndWhenTheProviderConfirmedIt(): void
+    {
+        $this->addRoot('root-a');
+        $this->addRoot('drive-1-folder');
+        $this->addRoot('drive-1');
+        $this->addRoot('shared-1');
+        $this->addRoot('root-b');
+        $this->controller->removeAgentConnectionDriveRoot($this->rootItemRequest('root-b'));
+
+        $rootsByItemId = $this->rootsByItemId($this->controller->listAgentConnectionDriveRoots($this->rootsRequest()));
+        self::assertSame('My Drive › Marketing plans', $rootsByItemId['root-a']->path);
+        self::assertSame(AgentConnectionDriveRoot::SECTION_MY_DRIVE, $rootsByItemId['root-a']->section);
+        self::assertSame('Marketing drive › Campaigns', $rootsByItemId['drive-1-folder']->path);
+        self::assertSame(AgentConnectionDriveRoot::SECTION_SHARED_DRIVE, $rootsByItemId['drive-1-folder']->section);
+        self::assertSame('Marketing drive', $rootsByItemId['drive-1']->path);
+        self::assertSame(AgentConnectionDriveRoot::SECTION_SHARED_DRIVE, $rootsByItemId['drive-1']->section);
+        self::assertSame('Shared with me › Shared in', $rootsByItemId['shared-1']->path, 'its parent is not the account\'s to read');
+        self::assertSame(AgentConnectionDriveRoot::SECTION_SHARED_WITH_ME, $rootsByItemId['shared-1']->section);
+        self::assertNotNull($rootsByItemId['root-a']->lastCheckedAt, 'read at the provider: checked now');
+        self::assertNull($rootsByItemId['root-b']->path, 'an ended root is not looked up');
+
+        // the provider answers nothing: no path, no failure, the section by the stored kind
+        FakeAgentConnectionAdapter::seed(['drive' => ['items' => []]]);
+        $this->driveRootPathsService->forgetPlaces($this->agentConnection);
+        $rootsByItemId = $this->rootsByItemId($this->controller->listAgentConnectionDriveRoots($this->rootsRequest()));
+        self::assertNull($rootsByItemId['root-a']->path);
+        self::assertNull($rootsByItemId['root-a']->section);
+        self::assertNull($rootsByItemId['drive-1']->path);
+        self::assertSame(AgentConnectionDriveRoot::SECTION_SHARED_DRIVE, $rootsByItemId['drive-1']->section);
+    }
+
+    public function testTheMainRouteTakesTheRightsOfSharingAndTheAnswersNameTheMainConnection(): void
+    {
+        // the detail answer without the rows of the database (channels, audit): the summary is what this route changes
+        $this->controller = new class extends AdminAgentConnectionDrivesFixtureController {
+            protected function buildDetail(AgentConnection $agentConnection, Account $account): AdminAgentConnectionGetResponseDto
+            {
+                $responseDto = new AdminAgentConnectionGetResponseDto();
+                $responseDto->connection = AgentConnectionsOverviewMCPPackage::summarize($agentConnection, $this->getAgentConnectionsServiceOfEndpoints(), (int)$account->id, AgentConnectionReach::acrossMemberSpaces());
+                return $responseDto;
+            }
+        };
+        $this->signInAs(self::OWNER_ACCOUNT_ID);
+        $mainRequest = $this->mainRequest(self::SPACE_A, true);
+        $this->signInAs(self::STRANGER_ACCOUNT_ID);
+        $this->assertThrows(NotFoundException::class, fn() => $this->controller->setAgentConnectionMainInAgentSpace($mainRequest), 'a stranger does not learn that the connection exists');
+        $this->signInAs(self::MEMBER_ACCOUNT_ID);
+        $this->assertThrows(ForbiddenException::class, fn() => $this->controller->setAgentConnectionMainInAgentSpace($mainRequest), 'a member of the space reads but changes nothing');
+        $this->signInAs(self::OWNER_ACCOUNT_ID);
+        $this->controller->holdsOwnConnectionsRight = false;
+        $this->assertThrows(ForbiddenException::class, fn() => $this->controller->setAgentConnectionMainInAgentSpace($mainRequest), 'the right to manage own connections is needed');
+        $this->controller->holdsOwnConnectionsRight = true;
+        $this->assertThrows(AgentConnectionRefusedException::class, fn() => $this->controller->setAgentConnectionMainInAgentSpace($this->mainRequest(self::SPACE_B, true)), 'not shared with that space');
+        self::assertSame([], $this->controller->listAgentConnectionDriveRoots($this->rootsRequest())->mainFilesAgentSpaceIds);
+
+        $detail = $this->controller->setAgentConnectionMainInAgentSpace($mainRequest);
+        self::assertSame([self::SPACE_A], $detail->connection->mainInAgentSpaces->getAgentSpaceIdsOfCapability(AgentConnectionPermission::CAPABILITY_FILES));
+        self::assertSame([self::SPACE_A], $this->controller->listAgentConnectionDriveRoots($this->rootsRequest())->mainFilesAgentSpaceIds);
+
+        $this->controller->setAgentConnectionMainInAgentSpace($this->mainRequest(self::SPACE_A, false));
+        self::assertSame([], $this->controller->listAgentConnectionDriveRoots($this->rootsRequest())->mainFilesAgentSpaceIds);
+    }
+
+    public function testByDefaultTheAccountsOfTheRootsAreLabelledFromTheConnectionsOwnIdentity(): void
+    {
+        $this->agentConnection->externalAddress = 'owner@example.com';
+        $controller = new class extends AdminAgentConnectionDrivesFixtureController {
+            public function buildLabelsForTest(AgentConnection $agentConnection, array $accountIds): array
+            {
+                $labels = [];
+                foreach ($this->buildAccountLabelsFromConnectionIdentity($agentConnection, $accountIds)->getElements() as $agentInspectLabel) {
+                    $labels[] = [$agentInspectLabel->id, $agentInspectLabel->label, $agentInspectLabel->description];
+                }
+                return $labels;
+            }
+        };
+        self::assertSame([[self::OWNER_ACCOUNT_ID, 'owner@example.com', null]], $controller->buildLabelsForTest($this->agentConnection, [self::OWNER_ACCOUNT_ID, self::MEMBER_ACCOUNT_ID]), 'only the owner is known from the connection, never by the connection\'s own name');
+        self::assertSame([], $controller->buildLabelsForTest($this->agentConnection, [self::MEMBER_ACCOUNT_ID]));
+        $this->agentConnection->ownership = AgentConnection::OWNERSHIP_AGENT_OWNED;
+        self::assertSame([], $controller->buildLabelsForTest($this->agentConnection, [self::OWNER_ACCOUNT_ID]), 'a system connection names no person');
     }
 
     public function testTheListCarriesKindsEndedRootsReleasesSpacesAndLabelsAndLeavesTheEndedOutOnRequest(): void
@@ -660,6 +757,16 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
     {
         $responseDto = $this->controller->addAgentConnectionDriveRoot($this->rootPostRequest($itemId, AgentConnectionDriveRoot::WAY_PERSON_ROOT));
         return $this->rootsByItemId($responseDto)[$itemId]->id;
+    }
+
+    protected function mainRequest(int $agentSpaceId, bool $isMain): AdminAgentConnectionMainPostRequestDto
+    {
+        $requestDto = new AdminAgentConnectionMainPostRequestDto();
+        $requestDto->connectionId = self::CONNECTION_ID;
+        $requestDto->agentSpaceId = $agentSpaceId;
+        $requestDto->capability = AgentConnectionPermission::CAPABILITY_FILES;
+        $requestDto->isMain = $isMain;
+        return $requestDto;
     }
 
     protected function rootsRequest(): AdminAgentConnectionDriveRootsGetRequestDto

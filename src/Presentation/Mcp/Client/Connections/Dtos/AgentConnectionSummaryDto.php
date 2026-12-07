@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections\Dtos;
 
+use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityLevels;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionMainMarks;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundaries;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -24,13 +26,30 @@ class AgentConnectionSummaryDto extends ValueObject
     public ?int $connectedByAccountId = null;
     /** @var string OWNER_ONLY or AGENT_SPACE */
     public string $visibility = '';
+    /**
+     * @var string IN_PROGRESS, CONNECTED, EXPIRED, GRANT_REVOKED (the provider refused the grant's refresh: connect again,
+     * since 0.25.0), PAUSED, REVOKED (disconnected) or ERROR
+     */
     public string $status = '';
     /** @var string per capability the level the asking account may use and its label: "MAIL=DRAFT (draft); CALENDAR=READ (read, free/busy)" */
     public string $levels = '';
     /** @var string|null why a level is lower here than in the connection settings and what helps (e.g. a connection only for its owner in a conversation others read); null = every level as set */
     public ?string $lowerLevelNote = null;
+    /**
+     * @var AgentConnectionCapabilityLevels|null the same levels as data, per capability `{capability, level, ceiling}`:
+     * the level usable here and its effective cap (the application's capability ceilings and the ceiling of the share
+     * that reaches the account). Since 0.25.0
+     */
+    public ?AgentConnectionCapabilityLevels $capabilityLevels = null;
+    /**
+     * @var AgentConnectionMainMarks|null the agent spaces and capabilities in which this connection is the MAIN connection
+     * (the one the agent uses when the person names none): in a conversation those of its space, on a screen every
+     * space. Empty = main nowhere. Since 0.25.0
+     */
+    public ?AgentConnectionMainMarks $mainInAgentSpaces = null;
     /** @var AgentConnectionScopeBoundaries|null the connection's own boundaries; empty = the whole granted account */
     public ?AgentConnectionScopeBoundaries $scopeBoundaries = null;
+    /** @var bool the older per-connection default (`isDefaultForItsCapabilities`): used after the space's main connection */
     public bool $isDefault = false;
     public ?string $lastErrorText = null;
     /** @var DateTime|null when the agent last read or wrote through the connection */

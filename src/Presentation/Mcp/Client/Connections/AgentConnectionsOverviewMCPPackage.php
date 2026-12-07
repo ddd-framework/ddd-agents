@@ -52,7 +52,8 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
         $accountId = $this->findActingAccountId($callProvenance);
         $responseDto = new AgentConnectionsListMcpResponseDto();
         foreach ($this->findUsableConnections($callProvenance)->getElements() as $agentConnection) {
-            $responseDto->connections[] = static::summarize($agentConnection, $agentConnectionsService, $accountId, AgentConnectionReach::ofCall($callProvenance));
+            // the levels as data are for screens: the model reads the text `levels`
+            $responseDto->connections[] = static::summarize($agentConnection, $agentConnectionsService, $accountId, AgentConnectionReach::ofCall($callProvenance), false);
         }
         $agentConnectionsConfiguration = AgentConnectionsConfiguration::current();
         if (!$agentConnectionsConfiguration->isProductionStage()) {
@@ -64,7 +65,8 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
         return $responseDto;
     }
 
-    public static function summarize(AgentConnection $agentConnection, AgentConnectionsService $agentConnectionsService, int $accountId, AgentConnectionReach $agentConnectionReach): AgentConnectionSummaryDto
+    /** @param bool $withCapabilityLevels whether to fill `capabilityLevels` (the screens; the model's list reads `levels`) */
+    public static function summarize(AgentConnection $agentConnection, AgentConnectionsService $agentConnectionsService, int $accountId, AgentConnectionReach $agentConnectionReach, bool $withCapabilityLevels = true): AgentConnectionSummaryDto
     {
         $summaryDto = new AgentConnectionSummaryDto();
         $summaryDto->connectionId = (int)$agentConnection->id;
@@ -90,6 +92,8 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
             }
         }
         $summaryDto->lowerLevelNote = $lowerLevelNotes !== [] ? implode(' ', array_values(array_unique($lowerLevelNotes))) : null;
+        $summaryDto->capabilityLevels = $withCapabilityLevels ? $agentConnectionsService->buildCapabilityLevels($agentConnection, $accountId, $agentConnectionReach) : null;
+        $summaryDto->mainInAgentSpaces = $agentConnectionsService->findMainMarksOfConnection($agentConnection, $agentConnectionReach);
         $summaryDto->scopeBoundaries = $agentConnection->scopeBoundaries ?? null;
         $summaryDto->isDefault = $agentConnection->isDefaultForItsCapabilities;
         $summaryDto->lastErrorText = $agentConnection->lastErrorText;
