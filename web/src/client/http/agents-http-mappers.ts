@@ -146,6 +146,7 @@ export const mapWireConversation = (wireConversation: WireConversation): AgentsC
     progressSteps: readWireSetElements(wireConversation.customerProgressSteps).map(mapWireProgressStep),
   };
   if (wireConversation.lastMessageId !== undefined) conversation.lastMessageId = readNumberOrNull(wireConversation.lastMessageId);
+  if (wireConversation.aiModelNameOverride !== undefined) conversation.modelName = readStringOrNull(wireConversation.aiModelNameOverride);
   if (wireConversation.aiPromptExtensionId !== undefined) {
     conversation.promptExtensionId = readNumberOrNull(wireConversation.aiPromptExtensionId);
   }
@@ -399,7 +400,28 @@ export const mapWireSelectableModel = (wireModel: WireSelectableModel): Selectab
   strengthLevel: readNumberOrNull(wireModel.strengthLevel),
   speedLevel: readNumberOrNull(wireModel.speedLevel),
   creditsMultiplier: readNumberOrNull(wireModel.creditsMultiplier),
+  ...readSelectableModelExtensions(wireModel),
 });
+
+/** The optional fields of a picker entry an application adds (the default flag, the list prices): only those the wire carries. */
+const readSelectableModelExtensions = (wireModel: WireSelectableModel): Partial<SelectableModel> => {
+  const extensions: Partial<SelectableModel> = {};
+  if (wireModel.isAgentDefault !== undefined && wireModel.isAgentDefault !== null) extensions.isAgentDefault = wireModel.isAgentDefault === true;
+  const numberFieldNames = [
+    "inputCostPer1MUsd",
+    "outputCostPer1MUsd",
+    "cachedInputCostPer1MUsd",
+    "cacheWriteCostPer1MUsd",
+    "longContextThresholdTokens",
+    "longContextInputCostPer1MUsd",
+    "longContextOutputCostPer1MUsd",
+    "costRelativeToAgentDefault",
+  ] as const;
+  for (const fieldName of numberFieldNames) {
+    if (wireModel[fieldName] !== undefined) extensions[fieldName] = readNumberOrNull(wireModel[fieldName]);
+  }
+  return extensions;
+};
 
 /** The stable codes of the server's refusals the chat tells apart. */
 const ERROR_KIND_BY_CODE: Readonly<Record<string, AgentsClientErrorKind>> = {

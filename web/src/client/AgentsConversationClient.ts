@@ -25,6 +25,7 @@ import type {
   ConversationSubject,
   PurposeStartRequest,
   SelectableModel,
+  ConversationModelChange,
   StartedConversation,
   StartedPurposeConversation,
 } from "../contract/conversation";
@@ -161,6 +162,13 @@ export interface AgentsConversationClient {
 
   /** The models the owner may pick. Optional: without it the chat shows no model picker. */
   getSelectableModels?: () => Promise<SelectableModel[]>;
+
+  /**
+   * Sets the model the next turns of an existing conversation run on (`POST …/{id}/model` of
+   * `AgentConversationModelChangeTrait`); `modelName` is a name from `getSelectableModels`. Optional: without it the
+   * model picker changes only the model of a new conversation.
+   */
+  changeConversationModel?: (conversationId: number, modelName: string) => Promise<ConversationModelChange>;
 
   /**
    * The text the server stores for a message with attachments — the package shows the optimistic owner message with

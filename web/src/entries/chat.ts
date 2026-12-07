@@ -127,3 +127,38 @@ export {
   resolveAgentChatActivityTiming,
 } from "../chat/controller/chat-activity-timing";
 export { formatElapsedClock, isStepStillRunning, type ActivityTickerLine } from "../chat/controller/activity-ticker";
+// The chat-window parts a host binds around the chat instead of its own copies: the model picker, the context fill of
+// the composer, the side pane with its tabs, the panel at the start of the window, the attach button with drop and
+// paste, and the debug gate they share (`canSeeAgentDebugParts`, default: the trace view policy allows DEBUG). The
+// compact trace view menu (`TraceViewModeMenu`) comes with the trace blocks above; the context breakdown dialog is in
+// `./admin` (`AgentContextDialog`, `AgentContextPanels`).
+export { AgentModelPicker, type AgentModelPickerProps } from "../chat/parts/AgentModelPicker";
+export { canSeeAgentDebugPartsOfPolicy, resolveCanSeeAgentDebugParts } from "../chat/parts/agent-debug-parts";
+export { contextFillOfComposition, useLatestContextFill, type LatestContextFill } from "../chat/parts/use-latest-context-fill";
+export { AgentContextFillRing, type AgentContextFillRingProps } from "../chat/parts/AgentContextFillRing";
+export {
+  AgentSidePaneBody,
+  AgentSidePaneTabs,
+  agentSidePaneCountsOf,
+  agentSidePaneTabsOf,
+  useAgentSidePaneContent,
+  type AgentSidePaneBodyProps,
+  type AgentSidePaneContent,
+  type AgentSidePaneTab,
+  type AgentSidePaneTabsProps,
+} from "../chat/parts/AgentSidePane";
+export {
+  AgentWindowSidePanel,
+  type AgentWindowSidePanelProps,
+  type AgentWindowSidePanelSearch,
+} from "../chat/parts/AgentWindowSidePanel";
+export {
+  ComposerAttachButton,
+  ComposerDropHint,
+  dropCarriesFolder,
+  useComposerFileDrop,
+  useComposerFilePaste,
+  type ComposerAttachButtonProps,
+  type ComposerAttachMenuItem,
+  type ComposerDropHintProps,
+} from "../chat/parts/ComposerAttachmentControls";

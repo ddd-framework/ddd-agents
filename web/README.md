@@ -64,6 +64,7 @@ const client = createAgentsHttpConversationClient({
 | `getStepConfirmation`, `executeStepConfirmation`, `discardStepConfirmation` | `GET /{id}/stepConfirmations/{stepConfirmationId}`, `POST …/execute` (`{ contentHash }`), `POST …/discard` (`AgentConversationStepConfirmationsTrait`, which the application mounts when `AI.ownerConsent.stepConfirmation.byButtonInChat` is on) |
 | `getConversationConnections` | `GET /{id}/connections?connectionIds=…` (`AgentConversationConnectionsTrait`, which the application mounts for the `ConnectionStatus` widget and the stored connection lists) |
 | `getSelectableModels` | `GET /selectable-models`, only with `hasSelectableModelsRoute: true` |
+| `changeConversationModel` | `POST /{id}/model` (`AgentConversationModelChangeTrait`), only with `hasModelChangeRoute: true` |
 
 Further options: `fetch` (default: the global one), `extraRequestParameters` (query parameters per operation),
 `polling` (the intervals of the live updates, or `false` for a host with its own push transport), `clientContext`
@@ -696,6 +697,30 @@ export const agentVoiceAdminApi = createAgentVoiceAdminApi({ baseApi: adminApi, 
 - The screens need `AdminUiProvider` above them and Tailwind scanning
   `node_modules/@mgamadeus/ddd-agents/dist/voice-admin.js`. They use neither the package stylesheet nor
   `AgentVoiceCallProvider`.
+
+## Chat-window parts (`/chat`)
+
+The parts around the chat a host binds instead of its own copies; each takes typed props, its texts are package text
+keys and its icons a prop. Debug parts (the context ring, the context tab) follow `canSeeAgentDebugParts`, by default
+`canSeeAgentDebugPartsOfPolicy(conversation.traceViewPolicy)` (the DEBUG level allowed).
+
+| Part | Exports | Data |
+|---|---|---|
+| Model picker | `AgentModelPicker` | `getSelectableModels`, `changeConversationModel` (`hasModelChangeRoute`); full `displayName`s; list prices and the factor against the default from the application's entry fields |
+| Context fill | `useLatestContextFill`, `AgentContextFillRing`; `AgentContextDialog`, `AgentContextPanels` in `/admin` | `getMessageContextComposition` (DEBUG read) |
+| Side pane | `useAgentSidePaneContent`, `agentSidePaneTabsOf`, `agentSidePaneCountsOf`, `AgentSidePaneTabs`, `AgentSidePaneBody` | the conversation's trace loader; `renderContext` for the breakdown |
+| Window panel | `AgentWindowSidePanel` | the host's search and results |
+| Compact trace view menu | `TraceViewModeMenu` | `traceViewModesOfPolicy(policy)` |
+| Attach button, drop, paste | `ComposerAttachButton` (`items`, `onClick`), `ComposerDropHint`, `useComposerFileDrop`, `useComposerFilePaste`, `dropCarriesFolder` | the host's upload |
+
+```tsx
+<ComposerAttachButton onFiles={upload} items={[{ id: "drive", label: t("Choose from files"), onSelect: openDrivePicker }]} />
+<AgentModelPicker conversationId={id} newConversationModelName={pick} onNewConversationModelChange={setPick} />
+<AgentContextFillRing conversationId={id} messageId={newestAnswerId} traceViewPolicy={policy} onOpenContext={openContext} />
+```
+
+The binding of each part, its props and the server route: skill `ddd-module-agents-widgets-specialist`, reference
+`chat-window-parts.md`.
 
 ## The agent's admin views (`/admin`)
 

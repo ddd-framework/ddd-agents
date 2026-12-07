@@ -48,6 +48,7 @@ Who sees which view mode (the server's `AgentTraceViewPolicy`, decided by the ho
 | Export | Kind | What |
 |---|---|---|
 | `TraceViewModeSwitch` | component | the Short / Normal / Verbose switch; `allowedViewModes` (one mode or none: no switch), `isVerboseAllowed` deprecated, only the fallback without `allowedViewModes` |
+| `TraceViewModeMenu` | component | the same choice as a round icon button with a menu, for a narrow bar; `viewModes`, `icon` (widgets skill, chat-window-parts.md) |
 | `resolveAllowedTraceViewModes()` | function | the modes on offer: the policy's when the read carries one, else Short and Normal (and Verbose with `isVerboseAllowed`) |
 | `traceViewModesOfPolicy()` | function | the modes a policy allows, Short first: every mode up to its `maxDetailLevel` |
 | `defaultTraceViewModeOfPolicy()` | function | the mode a reader starts in when they chose none: the policy's `defaultDetailLevel` |

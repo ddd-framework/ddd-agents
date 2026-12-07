@@ -24,6 +24,7 @@ import {
   type PostedMessage,
   readConversationRunStatusOfRunState,
   type SelectableModel,
+  type ConversationModelChange,
   type StartedConversation,
 } from "../../contract/conversation";
 import { composeAttachmentMessageText } from "../compose-attachment-message-text";
@@ -49,6 +50,11 @@ export interface InMemoryAgentsConversationClientData {
   scriptedAssistantAnswers?: string[];
   /** What `getSelectableModels` answers; the client has no `getSelectableModels` when omitted. */
   selectableModels?: SelectableModel[];
+  /**
+   * The client offers `changeConversationModel` (needs `selectableModels`): a name off the list is refused, a pick is
+   * stored as the conversation's `modelName`. Default false.
+   */
+  changesConversationModel?: boolean;
   /** The page size of `getChangedMessages` when the request names none. Default 50. */
   defaultPageSize?: number;
   /** What `getMessageSentPayload` answers, by message id; the client has no `getMessageSentPayload` when omitted. */
@@ -117,6 +123,8 @@ export class InMemoryAgentsConversationClient implements AgentsConversationClien
 
   /** Present only when the data names selectable models (the port function is optional). */
   readonly getSelectableModels?: () => Promise<SelectableModel[]>;
+  /** Present only when the data asks for it (`changesConversationModel`). */
+  readonly changeConversationModel?: (conversationId: number, modelName: string) => Promise<ConversationModelChange>;
   /** Present only when the data names sent payloads (the port function is optional). */
   readonly getMessageSentPayload?: (conversationId: number, messageId: number) => Promise<ConversationMessageSentPayload>;
   /** Present unless the data asks for a client without push (`withoutChangeSubscription`). */
@@ -137,6 +145,7 @@ export class InMemoryAgentsConversationClient implements AgentsConversationClien
     this.selectableModels = data.selectableModels ? copyOf(data.selectableModels) : undefined;
     if (this.selectableModels) {
       this.getSelectableModels = this.readSelectableModels;
+      if (data.changesConversationModel) this.changeConversationModel = this.writeConversationModel;
     }
     this.sentPayloadsByMessageId = data.sentPayloadsByMessageId ? copyOf(data.sentPayloadsByMessageId) : undefined;
     if (this.sentPayloadsByMessageId) {
@@ -562,6 +571,16 @@ export class InMemoryAgentsConversationClient implements AgentsConversationClien
   protected readSelectableModels = async (): Promise<SelectableModel[]> => {
     this.countRequest("getSelectableModels");
     return copyOf(this.selectableModels ?? []);
+  };
+
+  protected writeConversationModel = async (conversationId: number, modelName: string): Promise<ConversationModelChange> => {
+    this.countRequest("changeConversationModel");
+    const recorded = this.readRecord(conversationId);
+    if (!(this.selectableModels ?? []).some((model) => model.name === modelName)) {
+      throw new Error(`The model ${modelName} is not on the picker list.`);
+    }
+    recorded.conversation.modelName = modelName;
+    return { conversationId, modelName };
   };
 
   protected readMessageSentPayload = async (

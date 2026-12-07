@@ -101,6 +101,13 @@ export {
   isKnownAgentContextSegmentType,
 } from "../admin/context/context-segment-labels";
 export { ContextCompositionPanel, type ContextCompositionPanelProps } from "../admin/context/ContextCompositionPanel";
+export {
+  AgentContextDialog,
+  AgentContextPanels,
+  type AgentContextDialogProps,
+  type AgentContextPanelsProps,
+  type AgentContextView,
+} from "../admin/context/AgentContextDialog";
 export { CONTEXT_SEGMENT_LIST_WINDOW_SIZE, ContextSegmentList, type ContextSegmentListProps } from "../admin/context/ContextSegmentList";
 export {
   formatSentPayloadText,

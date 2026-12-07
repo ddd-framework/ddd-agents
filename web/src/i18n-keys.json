@@ -1227,6 +1227,18 @@
       ]
     },
     {
+      "key": "%input% / %output% per 1M tokens",
+      "defaultText": "%input% / %output% per 1M tokens",
+      "placeholders": [
+        "input",
+        "output"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentModelPicker.tsx"
+      ]
+    },
+    {
       "key": "%input% in · %output% out",
       "defaultText": "%input% in · %output% out",
       "placeholders": [
@@ -3102,6 +3114,15 @@
       ]
     },
     {
+      "key": "Attach files",
+      "defaultText": "Attach files",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/ComposerAttachmentControls.tsx"
+      ]
+    },
+    {
       "key": "Attach “%name%” again?",
       "defaultText": "Attach “%name%” again?",
       "placeholders": [
@@ -3161,6 +3182,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Background",
+      "defaultText": "Background",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentSidePane.tsx"
       ]
     },
     {
@@ -3611,6 +3641,17 @@
       ]
     },
     {
+      "key": "Cache %price%",
+      "defaultText": "Cache %price%",
+      "placeholders": [
+        "price"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentModelPicker.tsx"
+      ]
+    },
+    {
       "key": "Cache hits",
       "defaultText": "Cache hits",
       "placeholders": [],
@@ -4044,6 +4085,15 @@
       ]
     },
     {
+      "key": "Changes",
+      "defaultText": "Changes",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentSidePane.tsx"
+      ]
+    },
+    {
       "key": "Changes are switched off here.",
       "defaultText": "Changes are switched off here.",
       "placeholders": [],
@@ -4456,9 +4506,11 @@
       "defaultText": "Composition",
       "placeholders": [],
       "contexts": [
+        "agent-model-context",
         "agent-request-view"
       ],
       "usedIn": [
+        "src/admin/context/AgentContextDialog.tsx",
         "src/admin/conversations/ModelContextDialog.tsx"
       ]
     },
@@ -4754,13 +4806,15 @@
       "defaultText": "Context",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-conversation-fact",
         "agent-conversation-tab",
         "agent-inspect-action"
       ],
       "usedIn": [
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
-        "src/admin/conversations/ConversationTurns.tsx"
+        "src/admin/conversations/ConversationTurns.tsx",
+        "src/chat/parts/AgentSidePane.tsx"
       ]
     },
     {
@@ -5745,10 +5799,12 @@
       "placeholders": [],
       "contexts": [
         "",
-        "agent-setting-value"
+        "agent-setting-value",
+        "model"
       ],
       "usedIn": [
         "src/admin/control-panel/SettingsTab.tsx",
+        "src/chat/parts/AgentModelPicker.tsx",
         "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerOptionRow/ConnectionPickerOptionRow.tsx"
       ]
     },
@@ -5913,6 +5969,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/chat/trace/TraceViewModeMenu.tsx",
         "src/chat/trace/TraceViewModeSwitch.tsx"
       ]
     },
@@ -6203,6 +6260,26 @@
         "src/admin/connections/AgentConnectionCard.tsx",
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx",
         "src/admin/connections/connection-parts.tsx"
+      ]
+    },
+    {
+      "key": "Drop files here",
+      "defaultText": "Drop files here",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/ComposerAttachmentControls.tsx"
+      ]
+    },
+    {
+      "key": "Drop files to give them to %agentName%",
+      "defaultText": "Drop files to give them to %agentName%",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/ComposerAttachmentControls.tsx"
       ]
     },
     {
@@ -8285,6 +8362,17 @@
       ]
     },
     {
+      "key": "Last updated in turn %number%",
+      "defaultText": "Last updated in turn %number%",
+      "placeholders": [
+        "number"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentSidePane.tsx"
+      ]
+    },
+    {
       "key": "Last used",
       "defaultText": "Last used",
       "placeholders": [],
@@ -9124,6 +9212,15 @@
       ]
     },
     {
+      "key": "Model for the next answers",
+      "defaultText": "Model for the next answers",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentModelPicker.tsx"
+      ]
+    },
+    {
       "key": "Model name",
       "defaultText": "Model name",
       "placeholders": [],
@@ -9134,6 +9231,26 @@
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "Model of the new conversation",
+      "defaultText": "Model of the new conversation",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentModelPicker.tsx"
+      ]
+    },
+    {
+      "key": "Model: %model%",
+      "defaultText": "Model: %model%",
+      "placeholders": [
+        "model"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentModelPicker.tsx"
       ]
     },
     {
@@ -10000,6 +10117,15 @@
       ]
     },
     {
+      "key": "No model call in this conversation so far.",
+      "defaultText": "No model call in this conversation so far.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentSidePane.tsx"
+      ]
+    },
+    {
       "key": "No move",
       "defaultText": "No move",
       "placeholders": [],
@@ -10493,6 +10619,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/chat/trace/TraceViewModeMenu.tsx",
         "src/chat/trace/TraceViewModeSwitch.tsx"
       ]
     },
@@ -14376,8 +14503,12 @@
       "key": "Sent payload",
       "defaultText": "Sent payload",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-model-context"
+      ],
       "usedIn": [
+        "src/admin/context/AgentContextDialog.tsx",
         "src/admin/context/SentPayloadPanel.tsx",
         "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/RequestsPanel.tsx",
@@ -14591,6 +14722,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/chat/trace/TraceViewModeMenu.tsx",
         "src/chat/trace/TraceViewModeSwitch.tsx"
       ]
     },
@@ -17222,6 +17354,15 @@
       ]
     },
     {
+      "key": "The model could not be changed.",
+      "defaultText": "The model could not be changed.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentModelPicker.tsx"
+      ]
+    },
+    {
       "key": "The name could not be saved",
       "defaultText": "The name could not be saved",
       "placeholders": [],
@@ -17487,6 +17628,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/context/SentPayloadPanel.tsx"
+      ]
+    },
+    {
+      "key": "The request of the model call behind message #%id%.",
+      "defaultText": "The request of the model call behind message #%id%.",
+      "placeholders": [
+        "id"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/context/AgentContextDialog.tsx"
       ]
     },
     {
@@ -19279,6 +19431,15 @@
       ]
     },
     {
+      "key": "Tool calls that change or delete data, with each changed field before and after.",
+      "defaultText": "Tool calls that change or delete data, with each changed field before and after.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentSidePane.tsx"
+      ]
+    },
+    {
       "key": "Tool definitions",
       "defaultText": "Tool definitions",
       "placeholders": [],
@@ -19616,6 +19777,7 @@
       "usedIn": [
         "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
+        "src/chat/parts/AgentSidePane.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
@@ -19877,6 +20039,15 @@
       ]
     },
     {
+      "key": "Upload from device",
+      "defaultText": "Upload from device",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/ComposerAttachmentControls.tsx"
+      ]
+    },
+    {
       "key": "Uploading (%uploadProgressPercent%)...",
       "defaultText": "Uploading (%uploadProgressPercent%)...",
       "placeholders": [
@@ -20016,6 +20187,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/chat/trace/TraceViewModeMenu.tsx",
         "src/chat/trace/TraceViewModeSwitch.tsx"
       ]
     },
@@ -20507,6 +20679,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/admin/context/AgentContextDialog.tsx",
         "src/admin/conversations/ModelContextDialog.tsx"
       ]
     },
@@ -20570,6 +20743,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/admin/context/AgentContextDialog.tsx",
         "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/RequestsPanel.tsx",
         "src/chat/trace/TurnMetaLine.tsx"
@@ -20950,6 +21124,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/chat/parts/AgentSidePane.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
@@ -21517,6 +21692,19 @@
       ]
     },
     {
+      "key": "above %tokens% tokens: %input% / %output%",
+      "defaultText": "above %tokens% tokens: %input% / %output%",
+      "placeholders": [
+        "input",
+        "output",
+        "tokens"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentModelPicker.tsx"
+      ]
+    },
+    {
       "key": "added",
       "defaultText": "added",
       "placeholders": [],
@@ -21783,6 +21971,17 @@
       "usedIn": [
         "src/admin/conversations/BackgroundJobsPanel.tsx",
         "src/admin/conversations/WorkedRecordsPanel.tsx"
+      ]
+    },
+    {
+      "key": "cache write %price%",
+      "defaultText": "cache write %price%",
+      "placeholders": [
+        "price"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentModelPicker.tsx"
       ]
     },
     {
@@ -22849,6 +23048,15 @@
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx",
         "src/admin/skills/SkillPurposesPanel.tsx"
+      ]
+    },
+    {
+      "key": "of the context is in use at the newest model call.",
+      "defaultText": "of the context is in use at the newest model call.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentSidePane.tsx"
       ]
     },
     {
@@ -24600,6 +24808,18 @@
       "contexts": [],
       "usedIn": [
         "src/admin/context/SentPayloadPanel.tsx"
+      ]
+    },
+    {
+      "key": "≈ %factor%× %model%",
+      "defaultText": "≈ %factor%× %model%",
+      "placeholders": [
+        "factor",
+        "model"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentModelPicker.tsx"
       ]
     },
     {

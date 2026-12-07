@@ -183,6 +183,7 @@ closes it).
 | Adopt worked records (which records a run changed): the table's additive DDL, what happens without it, the tool declarations, who reads every account's work on a record | [host-duties.md](references/host-duties.md), `ddd-module-agents-tools-specialist` › worked-records.md |
 | Which console commands the package ships and which need a cron line | section "Console commands the package ships" below |
 | Adapt a package command by its override points; register the cron list | [host-duties.md](references/host-duties.md), `templates/crons.sh` |
+| Let an owner change the model of a running conversation: `AgentConversationModelChangeTrait` (`POST …/{id}/model`, access hook `throwForbiddenUnlessConversationModelChangeAllowed()` refuses by default) and the web picker | `ddd-module-agents-widgets-specialist` › chat-window-parts.md |
 | Model "what the agent works for": spaces, account level, starting a conversation for a space, tools that name a space | [agent-space.md](references/agent-space.md) |
 | Mount the admin screens: control panel, runtime settings, inspect and drive, quality, schedules, skill catalog and its load sources, connections; the `./admin` web entry; an admin route answers 403; a runtime setting has no effect; the reconnect deep link | [admin-views.md](references/admin-views.md) |
 | Look up one export of `@mgamadeus/ddd-agents/admin` (screen, component, hook, API factory, helper, constant, wire type) by admin area | [admin-exports.md](references/admin-exports.md) |

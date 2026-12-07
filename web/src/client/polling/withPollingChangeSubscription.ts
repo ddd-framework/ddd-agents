@@ -24,6 +24,7 @@ import type {
   ConversationSubject,
   PostedMessage,
   SelectableModel,
+  ConversationModelChange,
   PurposeStartRequest,
   StartedConversation,
   StartedPurposeConversation,
@@ -53,6 +54,7 @@ export type AgentsConversationClientWithChangeSubscription = AgentsConversationC
  */
 class PollingAgentsConversationClient implements AgentsConversationClientWithChangeSubscription {
   readonly getSelectableModels?: () => Promise<SelectableModel[]>;
+  readonly changeConversationModel?: (conversationId: number, modelName: string) => Promise<ConversationModelChange>;
   readonly composeSentMessageText?: (text: string, attachments: ConversationAttachmentReference[] | undefined) => string;
   readonly getMessageSentPayload?: (conversationId: number, messageId: number) => Promise<ConversationMessageSentPayload>;
   readonly getConversationRunState?: (conversationId: number) => Promise<ConversationRunStateRead>;
@@ -77,6 +79,7 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
   ) {
     // The optional functions exist exactly when the binding has them (the chat reads their presence).
     this.getSelectableModels = binding.getSelectableModels?.bind(binding);
+    this.changeConversationModel = binding.changeConversationModel?.bind(binding);
     this.composeSentMessageText = binding.composeSentMessageText?.bind(binding);
     this.getMessageSentPayload = binding.getMessageSentPayload?.bind(binding);
     this.getConversationRunState = binding.getConversationRunState?.bind(binding);

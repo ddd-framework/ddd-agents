@@ -28,6 +28,7 @@ import {
   type ConversationSubject,
   type PurposeStartRequest,
   type SelectableModel,
+  type ConversationModelChange,
   type StartedConversation,
   type StartedPurposeConversation,
 } from "../../contract/conversation";
@@ -98,6 +99,7 @@ import type {
   WireErrorBody,
   WirePurposeStartResponse,
   WireSelectableModelsResponse,
+  WireConversationModelChangeResponse,
 } from "./agents-http-wire";
 
 /** What every request of the binding carries from the host: headers, credentials, mode, cache. */
@@ -127,6 +129,11 @@ export interface AgentsHttpConversationClientOptions extends AgentsConversationC
    * `getSelectableModels` and the chat shows the model picker. Default false.
    */
   hasSelectableModelsRoute?: boolean;
+  /**
+   * The controller uses `AgentConversationModelChangeTrait` (`POST …/{id}/model`): the client offers
+   * `changeConversationModel` and the model picker changes the model of an existing conversation. Default false.
+   */
+  hasModelChangeRoute?: boolean;
   /**
    * The live updates: the polling default over the run-state read (`withPollingChangeSubscription`), which also reads
    * at once after a post, a signal or a retry the server accepted. The intervals of
@@ -183,12 +190,14 @@ const quoteFilterValue = (value: number | string): string => `'${String(value).r
 /** The module's conversation routes over fetch: one request per port function, the wire mapped onto the contract. */
 class AgentsHttpConversationClient implements AgentsConversationClient {
   readonly getSelectableModels?: () => Promise<SelectableModel[]>;
+  readonly changeConversationModel?: (conversationId: number, modelName: string) => Promise<ConversationModelChange>;
 
   /** The client id this client created for its account read (no `uiClient` bound): once, kept while it lives. */
   protected ownAccountReadClientId: string | undefined;
 
   constructor(protected readonly options: AgentsHttpConversationClientOptions) {
     if (options.hasSelectableModelsRoute) this.getSelectableModels = this.readSelectableModels;
+    if (options.hasModelChangeRoute) this.changeConversationModel = this.writeConversationModel;
   }
 
   // ── Reads ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -636,6 +645,16 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       path: "/selectable-models",
     });
     return readWireSetElements(response.models).map(mapWireSelectableModel);
+  };
+
+  protected writeConversationModel = async (conversationId: number, modelName: string): Promise<ConversationModelChange> => {
+    const response = await this.request<WireConversationModelChangeResponse>({
+      operation: "changeConversationModel",
+      method: "POST",
+      path: `/${conversationId}/model`,
+      body: { aiModelName: modelName },
+    });
+    return { conversationId: response.aiConversationId ?? conversationId, modelName: response.aiModelName ?? modelName };
   };
 
   protected async readMessagesPage(

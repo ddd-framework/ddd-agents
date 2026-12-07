@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+- **Added: the chat-window parts in `@mgamadeus/ddd-agents/chat`.** Four parts every host with an agent window built
+  itself: the model picker (`AgentModelPicker`), the context fill of the composer (`useLatestContextFill`,
+  `AgentContextFillRing`; the breakdown dialog `AgentContextDialog` and its body `AgentContextPanels` in `./admin`:
+  compaction threshold, stacked bar, segment chips, "View whole context", sent payload), the side pane
+  (`useAgentSidePaneContent`, `agentSidePaneTabsOf`, `agentSidePaneCountsOf`, `AgentSidePaneTabs`, `AgentSidePaneBody`:
+  background, work plan, changes, context) with the window panel (`AgentWindowSidePanel`) and the compact trace view
+  menu (`TraceViewModeMenu`), and the composer's attach button with drop and paste (`ComposerAttachButton`,
+  `ComposerDropHint`, `useComposerFileDrop`, `useComposerFilePaste`, `dropCarriesFolder`). Gates and host points:
+  the debug parts follow `canSeeAgentDebugParts` (default `canSeeAgentDebugPartsOfPolicy(traceViewPolicy)`: the DEBUG
+  level allowed; `resolveCanSeeAgentDebugParts()`); the picker shows nothing without a list or with an empty one,
+  `isPickAllowed` locks it; the attach button takes host menu entries (`items`: `ComposerAttachMenuItem` beside the
+  package's "Upload from device") and an `onClick` override; every icon is a prop; the texts are new keys in
+  `src/i18n-keys.json`. Existing exports are unchanged.
+- **Added: the model change of a shown conversation.** `AgentConversationModelChangeTrait` (`POST …/{id}/model`,
+  `AIConversationModelChangePostRequestDto` / `…ResponseDto`; it brings `AgentSelectableModelsTrait`): its access hook
+  `throwForbiddenUnlessConversationModelChangeAllowed()` refuses by default, a model off the picker list answers 400,
+  the pick is stored in `aiModelNameOverride`. The web client offers `changeConversationModel` with
+  `hasModelChangeRoute: true` (`ConversationModelChange`, `WireConversationModelChangeResponse`); a conversation read
+  carries `modelName`; `SelectableModel` takes the application fields `isAgentDefault`, the list prices
+  (`inputCostPer1MUsd`, `outputCostPer1MUsd`, `cachedInputCostPer1MUsd`, `cacheWriteCostPer1MUsd`, the long-context
+  tier) and `costRelativeToAgentDefault`; the in-memory client takes `changesConversationModel`.
+- **Host step (optional):** bind the parts in place of the host's own copies (skill `ddd-module-agents-widgets-specialist`,
+  references/chat-window-parts.md). For the model change of a shown conversation mount
+  `AgentConversationModelChangeTrait`, override `throwForbiddenUnlessConversationModelChangeAllowed()` for the accounts
+  that may pick, and create the HTTP client with `hasModelChangeRoute: true`; a host that already declares
+  `POST /{id}/model` in its controller keeps its method (it wins over the trait's). The prices of the picker come from
+  the host's same-path subclass of the picker entry. The host's text export imports the new keys.
+
 ## 0.28.1
 
 - **Fixed: evaluation runs written before the `evalRun` column counted as real runs.** Since 0.12.0 the eval

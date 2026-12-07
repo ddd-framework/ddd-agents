@@ -120,6 +120,11 @@ export interface AgentsConversation {
    * Normal / Verbose switch offers only those. Absent when the read does not carry it (a binding or an older server).
    */
   traceViewPolicy?: ConversationTraceViewPolicy | null;
+  /**
+   * generic — the model the conversation runs on when it was picked (`aiModelNameOverride`); null = the agent's default.
+   * Absent when the read does not carry it.
+   */
+  modelName?: string | null;
   /** app extension — the prompt extension of the host application's older AI-Extensions chat */
   promptExtensionId?: number | null;
   /** app extension — the category of that prompt extension (its colour and product name in the conversation list) */
@@ -657,6 +662,32 @@ export interface SelectableModel {
   speedLevel: number | null;
   /** app extension — the host application's credit multiplier of the model */
   creditsMultiplier?: number | null;
+  /** app extension — whether a conversation without a model pick runs on this model (the agent's default) */
+  isAgentDefault?: boolean | null;
+  /** app extension — list price in USD per 1M input tokens (an admin picker); null when the catalog names none */
+  inputCostPer1MUsd?: number | null;
+  /** app extension — list price in USD per 1M output tokens */
+  outputCostPer1MUsd?: number | null;
+  /** app extension — list price in USD per 1M input tokens read from the prompt cache */
+  cachedInputCostPer1MUsd?: number | null;
+  /** app extension — list price in USD per 1M input tokens written to the prompt cache */
+  cacheWriteCostPer1MUsd?: number | null;
+  /** app extension — prompt size in tokens above which the long-context prices apply */
+  longContextThresholdTokens?: number | null;
+  /** app extension — list price in USD per 1M input tokens above the long-context threshold */
+  longContextInputCostPer1MUsd?: number | null;
+  /** app extension — list price in USD per 1M output tokens above the long-context threshold */
+  longContextOutputCostPer1MUsd?: number | null;
+  /** app extension — the blended list price as a multiple of the default model's (1 for the default) */
+  costRelativeToAgentDefault?: number | null;
+}
+
+/** generic — the model the next turns of a conversation run on, after a change (`POST …/{id}/model`). */
+export interface ConversationModelChange {
+  /** generic */
+  conversationId: number;
+  /** generic — the model name now stored on the conversation */
+  modelName: string;
 }
 
 // ── Live updates ─────────────────────────────────────────────────────────────────────────────────────────────────

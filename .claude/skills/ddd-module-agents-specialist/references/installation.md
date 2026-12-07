@@ -70,7 +70,9 @@ host provides the rest and registers the cron lines of the scheduled commands: [
    ([agent-space.md](agent-space.md), section "Read rights").
 9. **The chat controller.** A host controller extends `DDD\Presentation\Base\Controller\HttpController` and uses `DDD\Presentation\Api\Agents\Conversations\Controller\AgentConversationReadsTrait`,
    `AgentConversationWritesTrait`, `AgentConversationStartTrait` and `AgentConversationBackgroundJobsTrait` (the owner's
-   stop of one background job; without it the job lines of the chat show no Stop), optionally `AgentSelectableModelsTrait`. It
+   stop of one background job; without it the job lines of the chat show no Stop), optionally `AgentSelectableModelsTrait`
+   and `AgentConversationModelChangeTrait` (the model change of a shown conversation; its access hook refuses until the
+   host overrides it: widgets skill, chat-window-parts.md). It
    declares the start route itself, opens a usage envelope around it and passes the agent space, or null for a start
    at account level. Template: the minimal template of the skill and `ReferenceConversationsController`. Hooks and
    their defaults: [override-points.md](override-points.md).

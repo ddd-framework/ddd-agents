@@ -48,6 +48,8 @@ export interface WireConversation {
   customerProgressSteps?: WireSet<WireCustomerProgressStep> | null;
   lastMessageId?: number | null;
   aiPromptExtensionId?: number | null;
+  /** The model the conversation runs on when it was picked; null = the agent's default. */
+  aiModelNameOverride?: string | null;
   messages?: WireSet<WireConversationMessage> | null;
 }
 
@@ -139,6 +141,21 @@ export interface WireSelectableModel {
   strengthLevel?: number | null;
   speedLevel?: number | null;
   creditsMultiplier?: number | null;
+  isAgentDefault?: boolean | null;
+  inputCostPer1MUsd?: number | null;
+  outputCostPer1MUsd?: number | null;
+  cachedInputCostPer1MUsd?: number | null;
+  cacheWriteCostPer1MUsd?: number | null;
+  longContextThresholdTokens?: number | null;
+  longContextInputCostPer1MUsd?: number | null;
+  longContextOutputCostPer1MUsd?: number | null;
+  costRelativeToAgentDefault?: number | null;
+}
+
+/** `AIConversationModelChangePostResponseDto`. */
+export interface WireConversationModelChangeResponse {
+  aiConversationId?: number | null;
+  aiModelName?: string | null;
 }
 
 /** `AIConversationGetResponseDto` (get, postMessage, injectSignal, retry, title). */

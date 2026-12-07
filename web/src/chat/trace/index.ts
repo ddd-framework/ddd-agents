@@ -190,6 +190,7 @@ export {
   type UseConversationTurnTraceOptions,
 } from "./use-conversation-trace";
 export { TraceViewModeSwitch, type TraceViewModeSwitchProps } from "./TraceViewModeSwitch";
+export { TraceViewModeMenu, type TraceViewModeMenuProps } from "./TraceViewModeMenu";
 export {
   clampTraceViewMode,
   defaultTraceViewModeOfPolicy,
