@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.23.2
 
 - **Added: the level of a share is a host hook.** A share of the whole connection to a space (`setVisibility()`
   AGENT_SPACE through `POST …/settings`, and the share chosen at connect time) capped every shared capability at READ.
