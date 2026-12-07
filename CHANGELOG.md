@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Changed (Composer):** requires `mgamadeus/ddd` `^3.63.0` (for `UnsafeNameCharacters`).
+
 - **Fixed (connected drives): names with control, text-direction or invisible characters on the owner's card.** A
   drive item, folder, drive or connection named `Invoice<U+202E>fdp.exe` showed raw (reading `Invoiceexe.pdf`) on the
   consent card, the approval request, the drive change preview and in refusals. Every such name is now written through
