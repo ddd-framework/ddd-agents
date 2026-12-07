@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- **Changed: connection write flows are testable in evaluations; real accounts are blocked at the outward call.**
+  The eval tool block refused every connection write tool (`sendMail`, `createContact`, `createCalendarEvent`, the
+  drive and document writes …) by its name before the tool ran, so a case without `allowExternalWrites` never reached
+  the owner's confirmation step, on a FAKE connection as on a real one. A connection tool (every tool with
+  `#[AgentConnectionToolOperation]`) is no longer blocked by name for the external-write list
+  (`AgentEvalCase::resolveBlockedToolNames()`, second argument); the connection gate refuses the write itself:
+  `AgentConnectionOperationsService::requireEvalExternalWriteAllowed()`, first in `executeStep()` (the one place a
+  step reaches an adapter: after the owner's yes, a stored step's click, a rule-covered `SEND_BY_RULE` step, a step an
+  approved order covers, a person's approval of an eval run's request) and in `runRead()` before a draft is saved. In
+  an eval run a step through a REAL provider is refused there (`EVAL_EXTERNAL_WRITE_REFUSED`, audited as refused by
+  the guard, the adapter never called) unless the case names the tool in `allowExternalWrites`; the flow before it —
+  the step stored, the widget shown — runs as in any run. A FAKE connection (provider `FAKE` and the
+  `FakeAgentConnectionAdapter`; production never resolves it) writes. The case's `allowExternalWrites` rides on the run
+  settings (`RunSettings::$evalAllowedExternalWriteToolNames`, `allowsEvalExternalWriteOfTool()`, the new optional
+  argument of `setEvalToolBlock()` and `AgentEvalArms::buildEvalRunSettings()`,
+  `AgentEvalRunOptions::$allowedExternalWriteToolNames`); an approved request carries its conversation
+  (`AgentConnectionOperation::$originConversationId`). Stricter than before: an eval run that never applied a case
+  block (an eval schedule, a selection or recall run) and a draft on a real mailbox are now refused too. Unchanged:
+  a connection tool named in the case's own `blockedTools` stays blocked by name; the read-only switch blocks every
+  write by name; a harness call, the outbound recipient guard and the non-production stage allow-list still refuse
+  a real-connection send to an outside recipient before the owner's step. Outside eval runs nothing changes. Host
+  step: none; write cases run on FAKE connections, a case that must write a real account names the tool in
+  `allowExternalWrites`.
+
 ## 0.26.3
 
 - **Fixed: a host's "not for" tail reaches the connection contacts.** The catalog lists only the root

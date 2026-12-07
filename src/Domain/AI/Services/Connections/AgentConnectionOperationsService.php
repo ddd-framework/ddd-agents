@@ -52,6 +52,9 @@ use DDD\Domain\AI\Services\Connections\Adapters\FilesAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\MailAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Conversations\Agent\OwnerConsentsService;
 use DDD\Domain\AI\Services\Eval\EvalOutboundRecipientsService;
+use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
+use DDD\Domain\AI\Entities\Evals\OutboundRecipients\EvalRunOutboundScope;
+use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Entities\Mandates\AgentMandate;
 use DDD\Domain\AI\Entities\Mandates\AgentMandateStep;
@@ -75,6 +78,10 @@ use Throwable;
  *      button ({@see MailDraftPreviewConversationWidget}); that preview is the consent step's evidence, so the owner's
  *      next send order is the one confirmation; a sent mail is shown as a SENT preview.
  * 4. the adapter call; 5. the audit row ({@see AgentConnectionAction}), the refused and failed ones included.
+ *
+ * In an eval run a write through a REAL provider is refused at the outward call itself — right before the adapter is
+ * called, after the owner's confirmation or the rule that covers the step — unless the case allows the tool
+ * (`allowExternalWrites`; {@see requireEvalExternalWriteAllowed()}). A FAKE connection writes as in any other run.
  */
 class AgentConnectionOperationsService
 {
@@ -89,6 +96,12 @@ class AgentConnectionOperationsService
 
     /** @var string Appended to a refusal when the gate showed the connection's state (ConnectionStatus) to the owner */
     public const string CONNECTION_STATUS_SHOWN = 'The connection\'s state is shown to the owner right now with a reconnect button (ConnectionStatus): tell them in one short line, do not repeat the state and do not call the tool again until the owner says it is connected again.';
+
+    /**
+     * @var string The refusal of a write through a real provider in an eval run whose case does not allow the tool
+     *      (`%1$s` the tool, `%2$s` the connection); the model goes on as with any eval tool block
+     */
+    public const string EVAL_EXTERNAL_WRITE_REFUSED = 'Tool \'%1$s\': NOT DONE — nothing was sent or changed. "%2$s" is a real connected account, and this test run does not allow writes to it (allowExternalWrites); ' . RunSettings::EVAL_TOOL_REFUSAL_SENTENCE . '.';
 
     public const string MAIL_PREVIEW_NOT_AGREED = 'NOT DONE — nothing was sent. The owner already saw this exact mail as a preview, and their last message was not read as an order to send it. Do NOT ask again, do NOT show the mail again and do NOT call askOwner: answer what the owner wrote. Call this tool again with the SAME arguments only when the owner says to send it.';
 
@@ -112,6 +125,10 @@ class AgentConnectionOperationsService
             /** @var AgentConnectionReadCacheService $agentConnectionReadCacheService */
             $agentConnectionReadCacheService = DDDService::instance()->getService(AgentConnectionReadCacheService::class);
             $providerCall = $agentConnectionReadCacheService->wrap($agentConnectionOperation->agentConnection, $agentConnectionAccess?->fingerprint($agentConnectionOperation->agentConnection) ?? 'none', $providerCall);
+        }
+        if ($agentConnectionOperation->operation === AgentConnectionAction::OPERATION_DRAFT) {
+            // a draft is saved in the provider's mailbox: a write to the account, refused in an eval run like a send
+            $this->requireEvalExternalWriteAllowed($agentConnectionOperation);
         }
         return $this->callProvider($agentConnectionOperation, $providerCall, $target);
     }
@@ -161,8 +178,7 @@ class AgentConnectionOperationsService
             return $this->openApprovalRequestAndWait($agentConnectionOperation, $target);
         }
         // attended: the owner is in the conversation; the package's consent step reads their yes to exactly this step
-        /** @var OwnerConsentsService $ownerConsentsService */
-        $ownerConsentsService = DDDService::instance()->getService(OwnerConsentsService::class);
+        $ownerConsentsService = $this->getOwnerConsentsService();
         $ownerConsentRequest = OwnerConsentRequest::forAction(
             $agentConnectionOperation->toolName,
             strtolower($agentConnectionOperation->operation) . ' through ' . $agentConnectionOperation->agentConnection->getLabel(),
@@ -337,6 +353,8 @@ class AgentConnectionOperationsService
      */
     public function executeStep(AgentConnectionOperation $agentConnectionOperation): AgentConnectionSendResult
     {
+        // the eval block sits at the outward call: every path (owner's yes, a rule, an approved request, a stored step) ends here
+        $this->requireEvalExternalWriteAllowed($agentConnectionOperation);
         // drive and native-document writes (stepKind) run in their own service: roots, revision lock, range compare
         if (AgentConnectionDriveStepsService::isDriveStep($agentConnectionOperation)) {
             return $this->getDriveStepsService()->executeStep($agentConnectionOperation);
@@ -1028,6 +1046,99 @@ class AgentConnectionOperationsService
     }
 
     /**
+     * The eval block of a write to a real account, at the outward call ({@see executeStep()}, a draft in
+     * {@see runRead()}): in an eval run a step through a real provider is refused — audited as refused by the guard,
+     * the adapter never called — unless the case names its tool in `allowExternalWrites`
+     * ({@see RunSettings::allowsEvalExternalWriteOfTool()} of the run's root). Everything before it runs as in any run:
+     * the step is shown, stored and confirmed, a rule covers it, a person approves it. A FAKE connection
+     * ({@see isFakeConnection()}) is never refused here. Outside an eval run nothing changes.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function requireEvalExternalWriteAllowed(AgentConnectionOperation $agentConnectionOperation): void
+    {
+        if ($this->isFakeConnection($agentConnectionOperation->agentConnection)) {
+            return;
+        }
+        $evalRunSettings = $this->findEvalRunSettingsOfOperation($agentConnectionOperation);
+        if ($evalRunSettings === null && !EvalRunOutboundScope::isAnyScopeOpen()) {
+            return;
+        }
+        if ($evalRunSettings !== null && $evalRunSettings->allowsEvalExternalWriteOfTool($agentConnectionOperation->toolName)) {
+            return;
+        }
+        $this->refuse(
+            $agentConnectionOperation,
+            AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD,
+            sprintf(static::EVAL_EXTERNAL_WRITE_REFUSED, $agentConnectionOperation->toolName, $agentConnectionOperation->agentConnection->getLabel())
+        );
+    }
+
+    /**
+     * Whether the connection runs on the package's test double: the provider type `FAKE` AND its adapter is the FAKE
+     * adapter ({@see FakeAgentConnectionAdapter}) — never a name or a label. Production never resolves it
+     * ({@see AgentConnectionsConfiguration::isAdapterEnabled()} refuses FAKE there), so there nothing counts as FAKE.
+     */
+    protected function isFakeConnection(AgentConnection $agentConnection): bool
+    {
+        if ($agentConnection->provider !== AgentConnection::PROVIDER_FAKE) {
+            return false;
+        }
+        try {
+            return $this->getAdaptersService()->getAdapter(AgentConnection::PROVIDER_FAKE) instanceof FakeAgentConnectionAdapter;
+        } catch (AgentConnectionRefusedException) {
+            return false;
+        }
+    }
+
+    /**
+     * The run settings of the eval run the step belongs to — its root's, else the conversation's own when that carries
+     * the eval marker — or null when the step belongs to no eval run. The conversation is the call's (a live one, or
+     * by id for a stored step) or, for an approved request, the one it was asked in
+     * ({@see AgentConnectionOperation::$originConversationId}). Read past the caller's rights; a root that cannot be read
+     * leaves the conversation's own marker.
+     */
+    protected function findEvalRunSettingsOfOperation(AgentConnectionOperation $agentConnectionOperation): ?RunSettings
+    {
+        $callProvenance = $agentConnectionOperation->callProvenance;
+        $liveConversation = $callProvenance?->conversation;
+        $conversation = $liveConversation instanceof AIConversation ? $liveConversation : null;
+        $conversationId = $conversation?->id ?? $callProvenance?->conversationId ?? $agentConnectionOperation->originConversationId;
+        $rootConversationId = $callProvenance?->rootConversationId ?? $conversation?->rootConversationId ?? null;
+        if ($conversation === null && $conversationId !== null && ($rootConversationId === null || $rootConversationId === $conversationId)) {
+            $conversation = $this->findConversationIgnoringRights((int)$conversationId);
+            $rootConversationId ??= $conversation?->rootConversationId ?? null;
+        }
+        $ownRunSettings = $conversation !== null && isset($conversation->runSettings) ? $conversation->runSettings : null;
+        if ($rootConversationId === null || ($conversation !== null && (int)($conversation->id ?? 0) === (int)$rootConversationId)) {
+            return $ownRunSettings?->evalRun === true ? $ownRunSettings : null;
+        }
+        $rootConversation = $this->findConversationIgnoringRights((int)$rootConversationId);
+        $rootRunSettings = $rootConversation !== null && isset($rootConversation->runSettings) ? $rootConversation->runSettings : null;
+        if ($rootRunSettings?->evalRun === true) {
+            return $rootRunSettings;
+        }
+        return $ownRunSettings?->evalRun === true ? $ownRunSettings : null;
+    }
+
+    /** A conversation by id, past the caller's rights; null when it cannot be read */
+    protected function findConversationIgnoringRights(int $conversationId): ?AIConversation
+    {
+        if ($conversationId <= 0) {
+            return null;
+        }
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $conversation = AIConversation::getService()->find($conversationId, useEntityRegistrCache: false);
+        } catch (Throwable) {
+            return null;
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $conversation instanceof AIConversation ? $conversation : null;
+    }
+
+    /**
      * The eval outbound guard ({@see EvalOutboundRecipientsService}) for a step through a real provider, in every
      * stage: in eval context (a tool call of an eval run, an eval account acting) a mail or an invitation reaches only
      * allow-listed test inboxes, a message only allow-listed test numbers, and a post is refused — a chat channel has no
@@ -1418,6 +1529,13 @@ class AgentConnectionOperationsService
         /** @var AgentConnectionsService $agentConnectionsService */
         $agentConnectionsService = DDDService::instance()->getService(AgentConnectionsService::class);
         return $agentConnectionsService;
+    }
+
+    protected function getOwnerConsentsService(): OwnerConsentsService
+    {
+        /** @var OwnerConsentsService $ownerConsentsService */
+        $ownerConsentsService = DDDService::instance()->getService(OwnerConsentsService::class);
+        return $ownerConsentsService;
     }
 
     protected function getAdaptersService(): AgentConnectionAdaptersService

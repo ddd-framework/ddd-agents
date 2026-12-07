@@ -2,7 +2,7 @@
 
 **Reader:** host developer and package maintainer
 
-Contents: the layers · the eval marker · the eval tool block · the outbound recipient guard · the host's part of the guard · what else the marker switches · what no layer covers · for the package maintainer · full class names
+Contents: the layers · the eval marker · the eval tool block · writes to connected accounts · the outbound recipient guard · the host's part of the guard · what else the marker switches · what no layer covers · for the package maintainer · full class names
 
 An evaluation drives the real agent with real tools against a test agent space. What keeps it from writing to a
 customer's profile, mailing a real person or calling a real phone is a set of layers, each switched by the eval
@@ -14,6 +14,7 @@ marker on the conversation. The runner that sets them is the host's ([building-e
 |---|---|---|
 | the eval marker | nothing by itself; it switches every layer below | `RunSettings::$evalRun` |
 | the eval tool block | a named tool, or every tool that is not a declared read | `RunSettings::setEvalToolBlock()`, read by `MCPToolExecutorService` |
+| the connection write block | a write to a REAL connected account (mail, calendar, contacts, files, chat, drafts), at the outward call | `AgentConnectionOperationsService::requireEvalExternalWriteAllowed()`, reading `RunSettings::$evalAllowedExternalWriteToolNames` |
 | the outbound recipient guard | a mail, SMS, call, push, in-app ring, in-app message, chat post or webhook to anyone but a test sink | `EvalOutboundRecipientsService` at the host's send points and at the package's own (connection stages, thread replies, approval posts, the voice ring) |
 | the report-mail skip | the owner report mail of an eval run | `AIConversationOwnerReportDeliveryService` |
 
@@ -49,6 +50,50 @@ case's block on the run settings:
 Block every tool that writes to a third party (a public profile, a listing, a social post, a payment) in every case
 by default; a case whose purpose is that write opts in per tool and restores what it changed. Which tools those are
 is the host's list.
+
+The runner builds the block from the case (`AgentEvalRunnerService::applyToolBlockOfCase()`): its `blockedTools`, then
+every tool of `AgentEvalRunHooksService::getExternalWriteToolNames()` the case does not name in `allowExternalWrites`
+(`AgentEvalCase::resolveBlockedToolNames()`) — **except the connection tools** (every tool with
+`#[AgentConnectionToolOperation]`): their write is refused at the outward call instead (next section), so their
+owner-confirmation flow can be evaluated. A connection tool the case names in its own `blockedTools` stays blocked by
+name. The case's `allowExternalWrites` rides on the run settings as `evalAllowedExternalWriteToolNames`
+(`setEvalToolBlock()`'s fourth argument, `AgentEvalArms::buildEvalRunSettings()`, `AgentEvalRunOptions::$allowedExternalWriteToolNames`).
+
+## Writes to connected accounts
+
+No real connected account is written in an eval run unless the case allows the tool. The block sits at the outward
+call: `AgentConnectionOperationsService::requireEvalExternalWriteAllowed()`, first in `executeStep()` — the one place a
+send, create, update, delete, merge, post or drive step reaches an adapter — and in `runRead()` before a draft is saved
+(a draft is a write to the mailbox). Everything before it runs as in any run, so a write flow is testable up to the
+end:
+
+| Path | In an eval run without `allowExternalWrites` for the tool |
+|---|---|
+| attended step (`runOutwardStep()` → owner consent) | the step is stored and shown (the widget, the Run button); on the owner's yes the step reaches `executeStep()` and is refused there |
+| the stored step run by the owner's click (`AgentStepConfirmationsService`) | runs the tool again with the click as consent; refused in `executeStep()` (the root is read by the call's conversation id) |
+| a step a rule covers (`SEND_BY_RULE`) or an approved order of a schedule covers | no question; refused in `executeStep()` |
+| an unattended step | the approval request is opened (its chat post is skipped in eval context); a person's approval runs it through `executeStep()` with the request's conversation (`AgentConnectionOperation::$originConversationId`) and is refused there |
+| `draftMail` | refused in `runRead()` before the provider is called |
+
+The refusal (`AgentConnectionOperationsService::EVAL_EXTERNAL_WRITE_REFUSED`) names the tool and the connection, says
+nothing was sent or changed and ends with `RunSettings::EVAL_TOOL_REFUSAL_SENTENCE`; the step is audited as refused by
+the guard and the adapter is never called.
+
+- **A FAKE connection is exempt**: the provider type `AgentConnection::PROVIDER_FAKE` AND the resolved adapter is a
+  `FakeAgentConnectionAdapter` (never a name or label). Production never resolves the FAKE adapter
+  (`AgentConnectionsConfiguration::isAdapterEnabled()`), so nothing counts as FAKE there. Evaluation accounts that
+  also hold real connections run their write cases on FAKE connections.
+- **Eval run** = the root's run settings carry `evalRun` (read from the call's live conversation, else by id past the
+  rights), or the conversation's own marker, or a tool call of an eval run is executing in this process
+  (`EvalRunOutboundScope`; then without an allowed list of the root, the write is refused).
+- **Allowed**: the case names the tool in `allowExternalWrites` (`RunSettings::allowsEvalExternalWriteOfTool()`); the
+  outbound recipient guard and the stage guard still check the recipients.
+- **Unchanged early refusals**: a harness call through a real connection, the outbound recipient guard (a send to a
+  recipient outside the test sinks) and the non-production stage allow-list refuse before the owner's step, as before.
+  A real-connection send to an outside address therefore never reaches the step; write such cases with test sinks or
+  FAKE connections.
+- Writes outside the tool calls (the drive release a person makes, replies to inbound chat, approval posts) are not
+  tool steps; the approval post and thread replies are skipped in eval context.
 
 ## The outbound recipient guard
 
@@ -125,7 +170,8 @@ does not make.
 ## What no layer covers
 
 - A tool that is not blocked writes as it always does: an eval space connected to a real third-party profile is
-  changed by an unblocked write tool.
+  changed by an unblocked write tool. Connected accounts (AgentConnections) are the exception: their writes are
+  refused at the outward call ([Writes to connected accounts](#writes-to-connected-accounts)).
 - A host sender that does not call the guard sends.
 - Rows the run created stay; deleting a throwaway space and its rows is the host's job.
 
@@ -154,4 +200,9 @@ The classes this reference names, with their namespace (for the `use` lines of a
 `DDD\Domain\AI\Services\Eval\EvalOutboundRecipientsService` ·
 `DDD\Domain\AI\Entities\Evals\OutboundRecipients\EvalRunOutboundScope` ·
 `DDD\Domain\AI\Entities\MCPPackages\MCPToolEffectCatalog` · `DDD\Presentation\Mcp\Services\MCPToolExecutorService` ·
-`DDD\Domain\AI\Entities\Conversations\Messages\RunSettings`
+`DDD\Domain\AI\Entities\Conversations\Messages\RunSettings` ·
+`DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService` ·
+`DDD\Domain\AI\Services\Connections\AgentConnectionOperation` ·
+`DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation` ·
+`DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter` ·
+`DDD\Domain\AI\Services\Eval\AgentEvalRunnerService` · `DDD\Domain\AI\Entities\Evals\AgentEvalCase`

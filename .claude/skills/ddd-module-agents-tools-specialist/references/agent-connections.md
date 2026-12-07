@@ -36,9 +36,14 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 
 - **One gate.** Every provider call goes through `runRead()` / `runOutwardStep()`: usable connection, audience rule
   (a connection private to its owner never in a conversation others read), level, stage guard (outside production
-  only allow-listed recipients and internal channels; eval runs only through FAKE), limits, then the owner's consent
-  (attended) or an approval request (unattended). Provider calls are invokable objects
+  only allow-listed recipients and internal channels; an evaluation harness call only through FAKE), limits, then the
+  owner's consent (attended) or an approval request (unattended). Provider calls are invokable objects
   (`AgentConnectionProviderCall`), never closures; reads may be served from the connection-keyed read cache.
+- **Eval runs write real accounts only when allowed.** In an eval run a write through a real provider (a draft
+  included) is refused at the outward call, after the owner's step, by `requireEvalExternalWriteAllowed()` in
+  `executeStep()` and before a draft in `runRead()`, unless the case allows the tool (`allowExternalWrites`); a FAKE
+  connection (provider `FAKE` and `FakeAgentConnectionAdapter`) writes. Observability skill, eval-safety.md
+  ("Writes to connected accounts").
 - **A level lower here than set** (`listConnections`): `AgentConnectionSummaryDto::$lowerLevelNote`
   (`AgentConnectionsService::explainLowerLevel()`) names the reason and what helps — a connection only for its owner
   in a conversation others read (continue in the personal space, or the space-wide visibility), no release to this

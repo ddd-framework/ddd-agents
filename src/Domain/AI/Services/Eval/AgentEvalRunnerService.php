@@ -7,6 +7,8 @@ namespace DDD\Domain\AI\Services\Eval;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationTurnEndFollowUpsService;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Connections\AgentConnections;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolAttributeCatalog;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentApplicationWording;
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
@@ -567,14 +569,24 @@ class AgentEvalRunnerService extends Service
      * switch of the options. The block is recorded on the options, so every conversation the run builds carries it
      * ({@see buildEvalRunSettings()}) and a worker that resumes one enforces it without this process's guards.
      *
+     * A connection tool (`#[AgentConnectionToolOperation]`) is not blocked by its name for the external-write list: its
+     * step runs up to the owner's confirmation, and the connection gate refuses the write right before a REAL
+     * provider is called unless the case names the tool in `allowExternalWrites`
+     * ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService::requireEvalExternalWriteAllowed()});
+     * a FAKE connection writes. The case's own `blockedTools` still block a connection tool by name.
+     *
      * @param AgentEvalCase $agentEvalCase
      * @param AgentEvalRunOptions $agentEvalRunOptions
      * @return void
      */
     public function applyToolBlockOfCase(AgentEvalCase $agentEvalCase, AgentEvalRunOptions $agentEvalRunOptions): void
     {
-        $agentEvalRunOptions->blockedToolNames = $agentEvalCase->resolveBlockedToolNames($this->getAgentEvalRunHooksService()->getExternalWriteToolNames());
+        $agentEvalRunOptions->blockedToolNames = $agentEvalCase->resolveBlockedToolNames(
+            $this->getAgentEvalRunHooksService()->getExternalWriteToolNames(),
+            MCPToolAttributeCatalog::getToolNamesDeclaringAttribute(AgentConnectionToolOperation::class)
+        );
         $agentEvalRunOptions->blockedToolSimulatedErrors = $agentEvalCase->getBlockedToolSimulatedErrors();
+        $agentEvalRunOptions->allowedExternalWriteToolNames = $agentEvalCase->getAllowedExternalWriteToolNames();
         MCPToolExecutorService::$blockedToolNames = $agentEvalRunOptions->blockedToolNames;
         MCPToolExecutorService::$blockedToolSimulatedErrors = $agentEvalRunOptions->blockedToolSimulatedErrors;
         MCPToolExecutorService::$everyWriteToolBlocked = $agentEvalRunOptions->everyWriteToolBlocked;
@@ -593,6 +605,7 @@ class AgentEvalRunnerService extends Service
     {
         $agentEvalRunOptions->blockedToolNames = [];
         $agentEvalRunOptions->blockedToolSimulatedErrors = [];
+        $agentEvalRunOptions->allowedExternalWriteToolNames = [];
         MCPToolExecutorService::$blockedToolNames = [];
         MCPToolExecutorService::$blockedToolSimulatedErrors = [];
     }
@@ -1766,7 +1779,8 @@ class AgentEvalRunnerService extends Service
         return $agentEvalRunOptions->getAgentEvalArms()->buildEvalRunSettings(
             $agentEvalRunOptions->blockedToolNames,
             $agentEvalRunOptions->blockedToolSimulatedErrors,
-            $agentEvalRunOptions->everyWriteToolBlocked
+            $agentEvalRunOptions->everyWriteToolBlocked,
+            $agentEvalRunOptions->allowedExternalWriteToolNames
         );
     }
 

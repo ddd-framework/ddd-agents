@@ -134,9 +134,11 @@ class AgentEvalArms extends ValueObject
      * @param string[] $blockedToolNames the tools the case blocks ([] = none)
      * @param array<string, string> $blockedToolSimulatedErrors the error text a blocked tool answers, by tool name
      * @param bool $everyWriteToolBlocked true = every tool that is not a declared read is blocked
+     * @param string[] $allowedExternalWriteToolNames the case's `allowExternalWrites`: the tools whose write may reach a
+     *        real connected account ([] = none; {@see RunSettings::$evalAllowedExternalWriteToolNames})
      * @return RunSettings a new run settings object
      */
-    public function buildEvalRunSettings(array $blockedToolNames, array $blockedToolSimulatedErrors, bool $everyWriteToolBlocked): RunSettings
+    public function buildEvalRunSettings(array $blockedToolNames, array $blockedToolSimulatedErrors, bool $everyWriteToolBlocked, array $allowedExternalWriteToolNames = []): RunSettings
     {
         $runSettings = RunSettings::newInstance();
         $runSettings->evalRun = true;
@@ -163,7 +165,7 @@ class AgentEvalArms extends ValueObject
         $runSettings->requestedRebuildEpochOnSituationChange = $this->rebuildEpochOnSituationChange;
         $runSettings->requestedStateChangeDelivery = $this->stateChangeDelivery;
         $runSettings->storeRequestSnapshot = $this->storeRequestSnapshot ? true : null;
-        $runSettings->setEvalToolBlock($blockedToolNames, $blockedToolSimulatedErrors, $everyWriteToolBlocked);
+        $runSettings->setEvalToolBlock($blockedToolNames, $blockedToolSimulatedErrors, $everyWriteToolBlocked, $allowedExternalWriteToolNames);
         return $runSettings;
     }
 

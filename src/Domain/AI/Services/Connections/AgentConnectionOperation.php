@@ -43,6 +43,11 @@ class AgentConnectionOperation
     public AgentConnectionStepArguments $stepArguments;
     /** @var int|null Set when an approved request is executed: its hash must match */
     public ?int $approvedRequestId = null;
+    /**
+     * @var int|null The conversation a step without a call belongs to: an approved request's, set when it is executed
+     *     (the eval block at the outward call reads that conversation's run)
+     */
+    public ?int $originConversationId = null;
 
     /** @var int|null The permission row of an approved order that covers this step (set by the gate, written to the audit) */
     public ?int $coveringMandateId = null;
@@ -113,6 +118,6 @@ class AgentConnectionOperation
 
     public function getConversationId(): ?int
     {
-        return $this->callProvenance?->conversationId ?? $this->callProvenance?->rootConversationId;
+        return $this->callProvenance?->conversationId ?? $this->callProvenance?->rootConversationId ?? $this->originConversationId;
     }
 }

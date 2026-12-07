@@ -579,14 +579,21 @@ class AgentEvalCase extends ValueObject
 
     /**
      * The tool names the executor refuses during the agent's run of this case: the case's `blockedTools`, then every
-     * external-write tool the case does not name in `allowExternalWrites`. Order kept, duplicates dropped.
+     * external-write tool the case does not name in `allowExternalWrites` — except the tools whose write is refused at
+     * its outward call instead (`$toolNamesRefusedAtOutwardCall`: the connection tools, whose gate refuses a write to a
+     * real provider right before the provider call and lets a FAKE connection write). Order kept, duplicates dropped.
      *
      * @param string[] $externalWriteToolNames the tools whose completed call writes to a real external profile
+     * @param string[] $toolNamesRefusedAtOutwardCall the tools left to the block at their outward call
      * @return string[]
      */
-    public function resolveBlockedToolNames(array $externalWriteToolNames): array
+    public function resolveBlockedToolNames(array $externalWriteToolNames, array $toolNamesRefusedAtOutwardCall = []): array
     {
-        $blockedExternalWriteToolNames = array_diff(array_map('strval', $externalWriteToolNames), $this->getAllowedExternalWriteToolNames());
+        $blockedExternalWriteToolNames = array_diff(
+            array_map('strval', $externalWriteToolNames),
+            $this->getAllowedExternalWriteToolNames(),
+            array_map('strval', $toolNamesRefusedAtOutwardCall)
+        );
         return array_values(array_unique(array_merge($this->getBlockedToolNames(), $blockedExternalWriteToolNames)));
     }
 

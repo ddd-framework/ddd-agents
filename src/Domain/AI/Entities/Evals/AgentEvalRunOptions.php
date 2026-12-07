@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Entities\Evals;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\OwnerDevice;
+use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\AI\Interfaces\AIConversationProgressReporterInterface;
 
 /**
@@ -79,6 +80,12 @@ class AgentEvalRunOptions implements AIConversationProgressReporterInterface
 
     /** @var string[] The error text a blocked tool answers, by tool name (set with the block) */
     public array $blockedToolSimulatedErrors = [];
+
+    /**
+     * @var string[] The case's `allowExternalWrites` (set with the block): the tools whose write may reach a real
+     * connected account in this run; carried into the run settings ({@see RunSettings::$evalAllowedExternalWriteToolNames})
+     */
+    public array $allowedExternalWriteToolNames = [];
 
     /**
      * @var AgentEvalStateAfterRunCheck|null The state check (`expect.stateAfterRun`) a restore bracket runs after the

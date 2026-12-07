@@ -227,8 +227,12 @@ class AgentEvalRunnerServiceTest extends IntegrationTestCase
         self::assertSame(['rebuildSite', 'publishEntry'], $runSettings->evalBlockedToolNames);
         self::assertSame(['rebuildSite' => 'The site service is unavailable.'], $runSettings->evalBlockedToolSimulatedErrors);
         self::assertTrue($runSettings->evalEveryWriteToolBlocked);
+        self::assertSame(['deleteEntry'], $runSettings->evalAllowedExternalWriteToolNames, 'the outward call reads the opt-in from the run');
+        self::assertTrue($runSettings->allowsEvalExternalWriteOfTool('deleteEntry'));
+        self::assertFalse($runSettings->allowsEvalExternalWriteOfTool('publishEntry'));
 
         $agentEvalRunnerService->liftToolBlockOfCase($agentEvalRunOptions);
+        self::assertSame([], $agentEvalRunOptions->allowedExternalWriteToolNames);
         self::assertSame([], MCPToolExecutorService::$blockedToolNames);
         self::assertSame([], MCPToolExecutorService::$blockedToolSimulatedErrors);
         self::assertTrue(MCPToolExecutorService::$everyWriteToolBlocked, 'the read-only switch is a setting of the whole run');

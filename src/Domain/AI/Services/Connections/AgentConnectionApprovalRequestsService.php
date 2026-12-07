@@ -256,6 +256,7 @@ class AgentConnectionApprovalRequestsService extends EntitiesService
         $agentConnectionOperation->stepArguments = AgentConnectionStepArguments::fromStoredJson($agentConnectionApprovalRequest->stepArgumentsJson);
         $agentConnectionOperation->recipients = $agentConnectionOperation->stepArguments->getRecipients();
         $agentConnectionOperation->approvedRequestId = (int)$agentConnectionApprovalRequest->id;
+        $agentConnectionOperation->originConversationId = $agentConnectionApprovalRequest->aiConversationId;
         $label = (string)$agentConnectionApprovalRequest->summary;
         if ($agentConnectionOperation->getContentHash() !== $agentConnectionApprovalRequest->contentHash) {
             $this->markOutcome($agentConnectionApprovalRequest, AgentConnectionApprovalRequest::STATUS_FAILED);

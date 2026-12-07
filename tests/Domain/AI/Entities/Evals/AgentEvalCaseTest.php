@@ -259,6 +259,15 @@ class AgentEvalCaseTest extends UnitTestCase
         self::assertSame([], AgentEvalCase::fromArray([])->getAllowedExternalWriteToolNames());
     }
 
+    public function testAToolRefusedAtItsOutwardCallIsNotBlockedByNameUnlessTheCaseBlocksIt(): void
+    {
+        $blockedToolNames = AgentEvalCase::fromArray([])->resolveBlockedToolNames(['sendMail', 'publishEntry'], ['sendMail', 'listContacts']);
+        self::assertSame(['publishEntry'], $blockedToolNames, 'a connection write is left to the block at its outward call');
+
+        $caseBlockedToolNames = AgentEvalCase::fromArray(['blockedTools' => ['sendMail']])->resolveBlockedToolNames(['sendMail'], ['sendMail']);
+        self::assertSame(['sendMail'], $caseBlockedToolNames, 'the case\'s own blockedTools still block a connection tool');
+    }
+
     public function testTheBlockRidesOnTheConversationSoAWorkerRefusesTheWriteToo(): void
     {
         $blockedToolNames = AgentEvalCase::fromArray([])->resolveBlockedToolNames(self::EXTERNAL_WRITE_TOOL_NAMES);

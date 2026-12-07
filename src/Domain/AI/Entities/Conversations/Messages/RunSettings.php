@@ -303,6 +303,16 @@ class RunSettings extends ValueObject
      */
     public ?bool $evalEveryWriteToolBlocked = null;
 
+    /**
+     * @var string[]|null EVAL-ONLY: the case's `allowExternalWrites` — the tools whose write may reach a REAL connected
+     *      account in this eval run. Read at the outward call of a connection step
+     *      ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService::requireEvalExternalWriteAllowed()}):
+     *      in an eval run a write through a real provider is refused right before the provider call unless its tool is
+     *      named here; a FAKE connection is never asked. Read only while {@see $evalRun} is true
+     *      ({@see allowsEvalExternalWriteOfTool()}). Null = no real write allowed.
+     */
+    public ?array $evalAllowedExternalWriteToolNames = null;
+
     public const string AGENT_WIRE_API_INHERIT = 'inherit';
     public const string AGENT_WIRE_API_CHAT_COMPLETIONS = 'chatCompletions';
     public const string AGENT_WIRE_API_RESPONSES = 'responses';
@@ -510,13 +520,24 @@ class RunSettings extends ValueObject
      *
      * @param string[] $blockedToolNames
      * @param array<string, string> $blockedToolSimulatedErrors
+     * @param string[] $allowedExternalWriteToolNames the case's `allowExternalWrites` ({@see $evalAllowedExternalWriteToolNames})
      */
-    public function setEvalToolBlock(array $blockedToolNames, array $blockedToolSimulatedErrors, bool $everyWriteToolBlocked): static
+    public function setEvalToolBlock(array $blockedToolNames, array $blockedToolSimulatedErrors, bool $everyWriteToolBlocked, array $allowedExternalWriteToolNames = []): static
     {
         $this->evalBlockedToolNames = $blockedToolNames !== [] ? array_values($blockedToolNames) : null;
         $this->evalBlockedToolSimulatedErrors = $blockedToolSimulatedErrors !== [] ? $blockedToolSimulatedErrors : null;
         $this->evalEveryWriteToolBlocked = $everyWriteToolBlocked ? true : null;
+        $this->evalAllowedExternalWriteToolNames = $allowedExternalWriteToolNames !== [] ? array_values(array_map('strval', $allowedExternalWriteToolNames)) : null;
         return $this;
+    }
+
+    /**
+     * Whether this eval run lets `$toolName` write to a real connected account (the case named it in
+     * `allowExternalWrites`). False on a conversation that is no eval run: the question is asked only in eval runs.
+     */
+    public function allowsEvalExternalWriteOfTool(string $toolName): bool
+    {
+        return $this->evalRun === true && in_array($toolName, $this->evalAllowedExternalWriteToolNames ?? [], true);
     }
 
     /**
