@@ -388,6 +388,17 @@ A host adds:
 The model, the provider port with a minimal provider, admission, stop paths and symptoms: the autonomy skill,
 reference `background-jobs.md`.
 
+## Connections that receive events (Slack)
+
+An application that switches on AgentConnections with an adapter that receives events (Slack) adds the transport
+`agent_connections_inbound` (`AgentConnectionInboundMessage`, `max_retries: 0`), its routing line
+(`AgentConnectionsMessengerTransports::ROUTING_BY_MESSAGE_CLASS`) and a consumer
+([messenger.yaml template](.claude/skills/ddd-module-agents-specialist/templates/messenger.yaml),
+[examples/workers.yaml](examples/workers.yaml)). The inbound handler binds to that transport: without it every Slack
+mention, direct message and approval button is received but never handled, and nothing reports it.
+`app:agent:check-installation` reports each missing piece as an error (check `connectionsInbound`). Details: the tools
+skill, reference `agent-connections.md`, section "Inbound: the transport and its worker".
+
 ## Tool calls that outlast the turn (`tool.call`)
 
 A tool method that may run for minutes declares `#[MCPToolRunsAsBackgroundJob(reason)]` beside its

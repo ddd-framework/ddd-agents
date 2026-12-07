@@ -30,6 +30,15 @@ rules than the eight above (one process per running call, a stop grace above the
 `ddd-module-agents-voice-specialist`. The template and the example list below carry them as a commented block headed
 "only when voice is enabled".
 
+AgentConnections has one transport of its own, `agent_connections_inbound` (`AgentConnectionsMessengerTransports::INBOUND`,
+routing `AgentConnectionsMessengerTransports::ROUTING_BY_MESSAGE_CLASS`): `AgentConnectionInboundMessage`, one
+verified event of a chat (a mention, a direct message, an approval button, a workspace change). Its handler
+`AgentConnectionInboundHandler` binds to it with `AsMessageHandler(fromTransport: agent_connections_inbound)`, so an
+application that runs an adapter that receives events (Slack) needs the transport, its routing line and a consumer;
+without them every Slack mention is lost and nothing reports it. `app:agent:check-installation` reports the gap as an
+error (check `connectionsInbound`). The template and the example list carry it as a commented block headed "only when
+AgentConnections runs with an adapter that receives events".
+
 ## What the host writes
 
 The framework registers no transport and no routing for the agent. The host copies both into its `messenger.yaml`:

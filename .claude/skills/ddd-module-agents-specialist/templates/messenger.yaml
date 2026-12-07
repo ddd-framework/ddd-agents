@@ -67,6 +67,11 @@ framework:
       # voice_ring_deadline:
       #   dsn: '{{MESSENGER_TRANSPORT_DSN}}/voice_ring_deadline'
       #   retry_strategy: { max_retries: 0 }
+      # Only when AgentConnections runs with an adapter that receives events (Slack): the transport of
+      # DDD\Domain\AI\MessageHandlers\Connections\AgentConnectionsMessengerTransports (ALL). Its handler binds to this
+      # transport (`fromTransport`): without the transport, its routing line and a consumer, no mention, direct message
+      # or approval button of the chat is ever handled. The handler never throws: no retry.
+      # agent_connections_inbound: { dsn: '{{MESSENGER_TRANSPORT_DSN}}/agent_connections_inbound', retry_strategy: { max_retries: 0 } }
     routing:
       'DDD\Domain\AI\MessageHandlers\AIConversationResumeMessage': ai_conversation_turn
       'DDD\Domain\AI\MessageHandlers\AIConversationCompactionMessage': ai_conversation_compaction
@@ -84,3 +89,5 @@ framework:
       # a call's attach message runs in the request that opened the call, for as long as the call lasts.
       # 'DDD\Domain\AI\MessageHandlers\Voice\SessionWorker\VoiceLiveSessionAttachMessage': voice_live_session
       # 'DDD\Domain\AI\MessageHandlers\Voice\AgentVoiceRingDeadlineMessage': voice_ring_deadline
+      # Only with an inbound adapter of AgentConnections (Slack): AgentConnectionsMessengerTransports::ROUTING_BY_MESSAGE_CLASS
+      # 'DDD\Domain\AI\MessageHandlers\Connections\AgentConnectionInboundMessage': agent_connections_inbound

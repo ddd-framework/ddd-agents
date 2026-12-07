@@ -41,3 +41,8 @@ consumers:
   # - {transport: voice_live_session, replicas: 4, memoryLimit: 512M, busySilentSeconds: 3660}
   # one short look at a ring right after its deadline (a delayed message)
   # - {transport: voice_ring_deadline, replicas: 1, limit: 200, memoryLimit: 256M}
+  # Only when AgentConnections runs with an adapter that receives events (Slack): the transport of
+  # DDD\Domain\AI\MessageHandlers\Connections\AgentConnectionsMessengerTransports. One verified event per message (a
+  # mention, a direct message, a button); the handler only stores the event and dispatches the turn, so one process is
+  # enough. Without a consumer every mention waits in the queue unanswered.
+  # - {transport: agent_connections_inbound, replicas: 1, min: 1, limit: 200, memoryLimit: 256M}

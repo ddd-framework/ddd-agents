@@ -77,7 +77,11 @@ host provides the rest and registers the cron lines of the scheduled commands: [
    at account level. Template: the minimal template of the skill and `ReferenceConversationsController`. Hooks and
    their defaults: [override-points.md](override-points.md).
 10. **Messenger.** Eight transports (among them `ai_background_jobs` with its delay queues and `ai_tool_call_jobs` with
-    one retry), the routing and two middlewares: [transports-and-workers.md](transports-and-workers.md).
+    one retry), the routing and two middlewares: [transports-and-workers.md](transports-and-workers.md). With
+    AgentConnections and an adapter that receives events (Slack) also `agent_connections_inbound`, its routing line
+    (`AgentConnectionsMessengerTransports::ROUTING_BY_MESSAGE_CLASS`) and a consumer: its handler binds to that
+    transport, so without it every mention, direct message and approval button is dropped without an error
+    (`app:agent:check-installation` reports it, check `connectionsInbound`).
 11. **The cron list and the host commands.** Without the cron lines of the package's scheduled commands and the host's
     sweep, owed-work and reaper commands nothing fires schedules, recovers a lost turn, reaps a dead worker, finalizes
     a conversation or purges the event tables: [host-duties.md](host-duties.md), `templates/crons.sh`.

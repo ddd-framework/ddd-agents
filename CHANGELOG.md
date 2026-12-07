@@ -52,6 +52,11 @@
   list without its consumer is a BLOCKING finding (the command exits 1). Before, the check said "no finding" while every
   Slack mention was lost.
 
+- **Docs (connections): the inbound transport is part of the installation.** README ("Connections that receive
+  events"), the agent skill's `installation.md` and `transports-and-workers.md`, and the connections reference
+  ("Inbound: the transport and its worker") name the transport `agent_connections_inbound`, its routing and a consumer;
+  the messenger template and `examples/workers.yaml` carry them as a commented block.
+
 ## 0.31.2
 
 - **Changed (Composer):** requires `mgamadeus/ddd` `^3.63.0` (for `UnsafeNameCharacters`).

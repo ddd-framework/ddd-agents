@@ -17,8 +17,9 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 7. [Share ceilings](#share-ceilings-0232)
 8. [Connection board: revoked grants, main connection, levels as data](#connection-board-revoked-grants-main-connection-levels-as-data-0250)
 9. [Committed values instead of env](#committed-values-instead-of-env-0211)
-10. [Firewall](#firewall)
-11. [Tests](#tests)
+10. [Inbound: the transport and its worker](#inbound-the-transport-and-its-worker)
+11. [Firewall](#firewall)
+12. [Tests](#tests)
 
 ## Files
 
@@ -736,6 +737,23 @@ per stage or dev workspace leave it empty and set the environment variable per s
 connection routes under another prefix: it starts with `/`, holds `%s` exactly once (the provider in lower case) and
 must match the mounted route and the redirect URI registered at the provider; any other value falls back to
 `AgentConnectionConnectsService::CALLBACK_PATH`.
+
+## Inbound: the transport and its worker
+
+An adapter that receives events (Slack: the Events API route or Socket Mode) only verifies and parses a delivery;
+`AgentConnectionInboundDispatchService` hands every event to a worker as an `AgentConnectionInboundMessage`. Its
+handler `AgentConnectionInboundHandler` binds to the transport `agent_connections_inbound`
+(`AgentConnectionsMessengerTransports::INBOUND`, `AsMessageHandler(fromTransport: …)`). The application adds, before
+it switches the Slack adapter on:
+
+- the transport `agent_connections_inbound` in `messenger.yaml` (`max_retries: 0`: the handler never throws);
+- its routing line, `AgentConnectionsMessengerTransports::ROUTING_BY_MESSAGE_CLASS`;
+- a consumer in the worker list (one process, `min: 1`).
+
+The blocks are in the agent skill's messenger template and in the package's example worker list (`examples/workers.yaml`). Without them every
+mention, direct message and approval button is lost without an error: the event is received and answered with 200,
+but no worker ever handles it. `app:agent:check-installation` reports each missing piece as an ERROR (check
+`connectionsInbound`, `AgentConnectionsInboundInstallationCheckService`) while an adapter with inbound is enabled.
 
 ## Firewall
 
