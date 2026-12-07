@@ -1,26 +1,32 @@
 ---
 isSubSkill: true
 requiredAccountRights: ['useAgentConnections']
-decisionCriteria: "Find a person's address or phone in connected contacts or the directory, read or label a contact, or create, change, merge or delete one."
+decisionCriteria: "Who is X, or the e-mail address or phone of a person (X's address): find them in connected contacts or the directory; read or label a contact, or create, change, merge or delete one."
 shortDescription: 'connected contacts and directory: find people, labels; create, change, merge, delete with approval'
 description: >-
-  People in connected address books: My Contacts, Other contacts (saved from mail) and the organization's directory,
+  The e-mail address or phone of a person ("who is Anna", "Anna's address", a recipient known only by
+  name), found among the people of connected address books: My Contacts, Other contacts (saved from mail) and the
+  organization's directory,
   across every usable connection and only within what each connection releases (sources, labels). Find a recipient,
   read one person with its labels and linked records, list labels and their members; create, change, label, merge or
   delete a contact, each after a yes.
 whenToolsNotOffered:
   - tools: [createContact, updateContact, changeContactGroupMembers, mergeContacts, deleteContact]
-    decisionCriteria: "Find a person's address or phone in connected contacts or the directory, or read a contact and its labels."
+    decisionCriteria: "Who is X, or the e-mail address or phone of a person (X's address): find them in connected contacts or the directory, or read a contact and its labels."
     shortDescription: 'connected contacts and directory: find people, read contacts and labels'
     description: >-
-      People in connected address books: My Contacts, Other contacts (saved from mail) and the organization's directory,
+      The e-mail address or phone of a person ("who is Anna", "Anna's address", a recipient known only by
+      name), found among the people of connected address books: My Contacts, Other contacts (saved from mail) and the
+      organization's directory,
       across every usable connection and only within what each connection releases (sources, labels). Find a recipient,
       read one person with its labels and linked records, list labels and their members.
   - tools: [mergeContacts, deleteContact]
-    decisionCriteria: "Find a person's address or phone in connected contacts or the directory, read or label a contact, or create or change one."
+    decisionCriteria: "Who is X, or the e-mail address or phone of a person (X's address): find them in connected contacts or the directory; read or label a contact, or create or change one."
     shortDescription: 'connected contacts and directory: find people, labels; create and change with approval'
     description: >-
-      People in connected address books: My Contacts, Other contacts (saved from mail) and the organization's directory,
+      The e-mail address or phone of a person ("who is Anna", "Anna's address", a recipient known only by
+      name), found among the people of connected address books: My Contacts, Other contacts (saved from mail) and the
+      organization's directory,
       across every usable connection and only within what each connection releases (sources, labels). Find a recipient,
       read one person with its labels and linked records, list labels and their members; create, change or label a
       contact, each after a yes.

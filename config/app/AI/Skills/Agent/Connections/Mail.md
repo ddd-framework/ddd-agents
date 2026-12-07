@@ -5,19 +5,19 @@ decisionCriteria: "Read, search, draft or send e-mail in a connected mailbox."
 shortDescription: 'mail of connected mailboxes: search, read threads, drafts, send with approval'
 description: >-
   E-mail in a connected mailbox (the owner's own, a team mailbox, the agent's own address): search, read a thread,
-  save a draft, send a mail after a yes to the exact mail.
+  save a draft, send a mail after a yes to the exact mail. Not for looking up a person's address: that is Agent.Connections.Contacts.
 whenToolsNotOffered:
   - tools: [draftMail, sendMail]
     decisionCriteria: "Read or search e-mail in a connected mailbox."
     shortDescription: 'mail of connected mailboxes: search, read threads'
     description: >-
-      E-mail in a connected mailbox (the owner's own, a team mailbox, the agent's own address): search, read a thread.
+      E-mail in a connected mailbox (the owner's own, a team mailbox, the agent's own address): search, read a thread. Not for looking up a person's address: that is Agent.Connections.Contacts.
   - tools: [sendMail]
     decisionCriteria: "Read, search or draft e-mail in a connected mailbox."
     shortDescription: 'mail of connected mailboxes: search, read threads, save drafts'
     description: >-
       E-mail in a connected mailbox (the owner's own, a team mailbox, the agent's own address): search, read a thread,
-      save a draft that the owner sends.
+      save a draft that the owner sends. Not for looking up a person's address: that is Agent.Connections.Contacts.
 ---
 # Mail
 
@@ -27,6 +27,9 @@ whenToolsNotOffered:
   with its texts and attachments; the result says so. Then answer in a few lines what matters: never list the mails
   again and never paste a body. The owner may pick a mail of the list (`User picked the mail thread <threadId> on the
   MailMessages widget.`): call `readMailThread` with that thread through the same mailbox.
+- **Unknown recipient or address:** this skill has no contact lookup. When the owner names a person without an
+  address ("write to Anna", "what is Anna's address"), load the skill Agent.Connections.Contacts and find the person
+  there; the mailbox is no address book, and an address is never guessed.
 <!-- ifToolOffered: sendMail -->
 - **Level first:** before you offer to draft or send, know the mailbox's MAIL level (`listConnections`, once per
   conversation). Offer only what the level allows: never a "send" choice at READ or DRAFT, never a draft at READ. When
@@ -50,7 +53,7 @@ whenToolsNotOffered:
   them into separate mails or separate questions. A recipient that the stage refuses is named and left out in the same
   message, not asked about. A changed text, subject or recipient list is a new mail: call `sendMail` with it; the tool shows it again.
 - **Reply:** pass `threadId` and `inReplyToInternetMessageId` from `readMailThread`, keep the subject (with "Re:").
-- **Recipients:** only addresses the owner named or that come from the thread or from `findContacts`; never guess.
+- **Recipients:** only addresses the owner named, that come from the thread, or that the Contacts skill found; never guess.
 - **Heard addresses:** an address that reached you only through speech recognition (a voice call's transcript: "marius
   at example punkt net") and is neither a known contact, nor in the thread, nor on the stage list of `listConnections`,
   is read back ONCE before the send, spelled out ("m-a-r-i-u-s at g-e-r-d-a-n dot net — stimmt das?"). That read-back
@@ -60,7 +63,7 @@ whenToolsNotOffered:
 <!-- else -->
 <!-- ifToolOffered: draftMail -->
 - **Drafts only:** `draftMail` saves a draft that reaches nobody; this application never sends mail. Recipients only
-  from the owner or the thread; a reply carries `threadId` and `inReplyToInternetMessageId` from
+  from the owner, the thread or the Contacts skill; a reply carries `threadId` and `inReplyToInternetMessageId` from
   `readMailThread`. The owner sends the draft on their own.
 <!-- else -->
 - Mailboxes are read here, never written: no draft, no send. A text the owner wants to send is written in the answer
