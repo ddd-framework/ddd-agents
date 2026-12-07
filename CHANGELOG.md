@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.30.1
 
 - **Fixed: the space check comes first in the chat and connection tools.** `readChatThread` and `postChatMessage`
   checked the channel of the release before the space: in a conversation others read, the owner's connection "only
