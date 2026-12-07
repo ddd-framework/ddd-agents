@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.27.1
 
 - **Fixed: a mail attachment keeps a real name.** A part Gmail calls `attachment` (no name of its own) was copied
   into a drive as `attachment`, without an extension. The file source `mail` now names every attachment for every
