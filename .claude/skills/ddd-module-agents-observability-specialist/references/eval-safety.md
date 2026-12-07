@@ -87,7 +87,18 @@ the guard and the adapter is never called.
   rights), or the conversation's own marker, or a tool call of an eval run is executing in this process
   (`EvalRunOutboundScope`; then without an allowed list of the root, the write is refused).
 - **Allowed**: the case names the tool in `allowExternalWrites` (`RunSettings::allowsEvalExternalWriteOfTool()`); the
-  outbound recipient guard and the stage guard still check the recipients.
+  outbound recipient guard and the stage guard still check the recipients. The name compared is the tool name of the
+  step (`AgentConnectionOperation::$toolName`; for an approved request the one it stored): `draftMail` is its own
+  name beside `sendMail`, and a write into a connected drive made by another tool (`copyFiles` through a drive store)
+  carries that tool's name. Only the root's list counts: a run without the case's block (an eval schedule run, a
+  selection or recall run, a run whose root cannot be read) allows no real write.
+- **Simulated errors**: `blockedToolSimulatedErrors` answer only for a tool blocked by name. A connection tool the case
+  wants to fail with a simulated error goes into its `blockedTools` too; otherwise it runs and, on a real account,
+  answers `EVAL_EXTERNAL_WRITE_REFUSED`.
+- **A host's own connection tool** (with `#[AgentConnectionToolOperation]`) is no longer blocked by name either: its
+  write must reach the provider through `runOutwardStep()` → `executeStep()` (or `runRead()` for a draft). A tool that
+  calls an adapter's write method directly bypasses this block; leave it out of the attribute or name it in the
+  case's `blockedTools`.
 - **Unchanged early refusals**: a harness call through a real connection, the outbound recipient guard (a send to a
   recipient outside the test sinks) and the non-production stage allow-list refuse before the owner's step, as before.
   A real-connection send to an outside address therefore never reaches the step; write such cases with test sinks or

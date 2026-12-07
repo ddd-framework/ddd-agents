@@ -42,7 +42,9 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 - **Eval runs write real accounts only when allowed.** In an eval run a write through a real provider (a draft
   included) is refused at the outward call, after the owner's step, by `requireEvalExternalWriteAllowed()` in
   `executeStep()` and before a draft in `runRead()`, unless the case allows the tool (`allowExternalWrites`); a FAKE
-  connection (provider `FAKE` and `FakeAgentConnectionAdapter`) writes. Observability skill, eval-safety.md
+  connection (provider `FAKE` and `FakeAgentConnectionAdapter`) writes. A tool with `#[AgentConnectionToolOperation]`
+  is not blocked by name in an eval run, so its write must go through `runOutwardStep()` (or `runRead()` for a
+  draft); a direct call of an adapter's write method bypasses the block. Observability skill, eval-safety.md
   ("Writes to connected accounts").
 - **A level lower here than set** (`listConnections`): `AgentConnectionSummaryDto::$lowerLevelNote`
   (`AgentConnectionsService::explainLowerLevel()`) names the reason and what helps — a connection only for its owner

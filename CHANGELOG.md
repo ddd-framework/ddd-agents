@@ -24,7 +24,11 @@
   write by name; a harness call, the outbound recipient guard and the non-production stage allow-list still refuse
   a real-connection send to an outside recipient before the owner's step. Outside eval runs nothing changes. Host
   step: none; write cases run on FAKE connections, a case that must write a real account names the tool in
-  `allowExternalWrites`.
+  `allowExternalWrites` (`draftMail` by its own name). Check two things in existing cases: a
+  `blockedToolSimulatedErrors` entry of a connection tool answers only when the tool is also in the case's
+  `blockedTools` (it was blocked by name before); and a host connection tool (with `#[AgentConnectionToolOperation]`)
+  that calls an adapter's write method directly instead of `runOutwardStep()` is no longer blocked by name — route it
+  through the gate or list it in `blockedTools`.
 
 ## 0.26.3
 

@@ -36,4 +36,64 @@ No route, config key, table or column (the run settings are stored as JSON).
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Pending.
+- Version 0.26.4, since v0.26.3 (commits `40dce53c`, `72b5bfac`; the docs fixes of this pass on top). Read:
+  `git diff v0.26.3..HEAD`, with focus on `requireEvalExternalWriteAllowed()` and `findEvalRunSettingsOfOperation()`,
+  every caller of an adapter write method, the approval request path and the FAKE exemption; then the changelog and
+  the touched references as the host developer reads them.
+- Checks run: `vendor/bin/phpunit` green (9647 tests, 58714 assertions, 346 skipped; 8 deprecations, 46 notices,
+  no failure); `ddd-knowledge-check release --since v0.26.3` reports only the version of `composer.json` (0.26.3
+  until the release); 0 new symbols counted by the coverage (the new members sit on existing classes), consistency
+  5815 symbols and 241 links, 0 findings.
+- Verified against the code:
+  - Adapter writes: `sendMail`, `createMailDraft`, `create/update/cancelCalendarEvent`, `create/update/deleteContact`,
+    `changeContactGroupMembers`, `moveContactPhoto`, `postChatMessage`, `createTextFile` and every drive and document
+    write (`createDriveFolder`, `uploadNewDriveFile`, `replaceDriveFileContent`, `uploadNewRevision`,
+    `createNativeDocument`, `copyDriveItem`, `moveDriveItem`, `renameDriveItem`, `trashDriveItem`, `editGoogleDoc`,
+    `editSlides`, `updateSheetRange`, `appendSheetRows`, `createComment`, `replyToComment`, `resolveComment`). Every
+    one a tool reaches runs inside `AgentConnectionOperationsService::executeStep()` (the drive steps through
+    `AgentConnectionDriveStepsService::executeStep()`, the merge through `AgentConnectionContactMergesService::executeMerge()`),
+    behind the new check; the draft behind the check in `runRead()`. `executeStep()` is reached only through
+    `callProvider()` from `runOutwardStep()` (owner's yes, rule, covered order, approved request) and `runPersonStep()`.
+    The connected-drive writes of the cloud drive package go through `runOutwardStep()` (agent) and `runPersonStep()`
+    (person). `AgentConnectionDriveItemWrittenListener` runs after the provider write and writes no provider.
+  - Direct adapter writes outside the gate, none reachable from a tool call: the approval post
+    (`AgentConnectionApprovalRequestsService::postToApprovalChannels()`, skipped by the eval outbound guard in a tool
+    call of an eval run), thread replies and inbound lines (eval outbound guard; inbound comes from a real chat),
+    `shareDriveItem` / `unshareDriveItem` (admin drive releases), `revokeGrant` (disconnect). `keepRevisionForever`
+    has no caller. No connection tool runs as a background job.
+  - Eval marker at the outward call: the persisted `runSettings` of the root (else the conversation's own), read by
+    the call's conversation or by `$originConversationId` for an approved request, so a resumed run, a worker, a
+    delegation child and a fork-join child keep it; inside a tool call of an eval run `EvalRunOutboundScope` refuses
+    even when the conversation cannot be read. Eval schedule runs carry `evalRun` without the list, so every real
+    write is refused there (stricter than the name block, which no persisted schedule run carried).
+  - FAKE exemption: provider `FAKE` and `getAdapter(FAKE)` an instance of `FakeAgentConnectionAdapter`, the same
+    resolution `executeStep()` uses; production refuses the FAKE adapter in `isAdapterEnabled()`; a FAKE provider
+    mapped to another adapter counts as real (covered by a test).
+  - `evalAllowedExternalWriteToolNames` is set only by `setEvalToolBlock()` from the eval runner
+    (`AgentEvalArms::buildEvalRunSettings()`); clients reach run settings only through `RunSettingsOverride` (decision
+    model rows), a schedule copies only `maxStepsPerTurn`, the cost cap and `evalRun`, and the list is read only
+    while `evalRun` is true.
+- Findings:
+  - **BLOCKING — an approved request of a transient eval run writes a real account.** A `scheduledRun` case replays a
+    firing on a conversation that is never stored (`AIConversation::markAsEvalScheduledRun()`); its tool calls carry
+    `conversationId` and `rootConversationId` null and `scheduleId` -1, so the run is unattended
+    (`isCallUnattended()`). A real-connection write without a recipient the eval guard refuses (contacts, drive,
+    calendar without attendees, a mail to a test inbox) reaches `openApprovalRequestAndWait()`; `openRequest()` stores
+    the request with `aiConversationId` = `getConversationId()` = null (AgentConnectionApprovalRequestsService.php:64).
+    A person who approves it later (admin list; the chat post is skipped) runs `executeApproved()` with
+    `$originConversationId` null and no call provenance (AgentConnectionApprovalRequestsService.php:259), so
+    `findEvalRunSettingsOfOperation()` finds no run and no `EvalRunOutboundScope` is open:
+    `requireEvalExternalWriteAllowed()` returns (AgentConnectionOperationsService.php:1063-1066) and the adapter is
+    called. Reproduced with the gate double of `AgentConnectionEvalExternalWriteBlockTest` (approved operation, origin
+    null → `CONTACTS:CREATE` on the real adapter). The name block refused the tool before any request existed. The eval
+    purge does not remove such a row (it deletes by conversation id). Not fixed in this pass.
+  - Non-blocking, hardening: outside a tool call the check fails open when the conversation id is known but the row
+    cannot be read (`findConversationIgnoringRights()` answers null on any exception). Both findings close if the
+    request (and a stored step) carries the eval decision itself, stamped when it is opened inside an eval scope, and
+    the check refuses when a stored id cannot be read.
+  - Non-blocking: a refusal in `executeStep()` is audited twice (`refuse()` writes a row, `callProvider()` catches
+    the refusal and writes a second one); the draft refusal in `runRead()` writes one.
+- Docs fixed in this pass: eval-safety.md ("Writes to connected accounts": the compared tool name, runs without the
+  list, simulated errors only for a name-blocked tool, a host connection tool must write through the gate);
+  agent-connections.md (the same host rule); the changelog entry (`draftMail` by its own name, the two checks of
+  existing cases and host tools).
