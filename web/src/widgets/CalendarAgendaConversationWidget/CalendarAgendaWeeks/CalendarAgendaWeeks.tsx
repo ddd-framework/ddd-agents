@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { useAgentsTexts } from "../../../provider/AgentsProvider";
 import { Icon, Text } from "../../../provider/components";
 import { escapePlainTextForText } from "../../../provider/environment";
+import { AgentsLink } from "../../../provider/link-navigation";
 import { calendarAgendaEventKey, findOverlappingCalendarEvents } from "../shared/calendar-agenda-overlaps";
 import type { CalendarAgendaPayload } from "../shared/calendar-agenda-payload";
 import { buildCalendarAgendaWeeks } from "../shared/calendar-agenda-weeks";
@@ -70,12 +71,12 @@ export const CalendarAgendaWeeks = (props: CalendarAgendaWeeksProps) => {
                           </span>
                         ) : null}
                         {event.webLink !== null ? (
-                          <a className={styles.link} href={event.webLink} target="_blank" rel="noopener noreferrer" data-testid={`${testId}-event-${event.eventId}-open`}>
+                          <AgentsLink className={styles.link} href={event.webLink} data-testid={`${testId}-event-${event.eventId}-open`}>
                             <Text role="caption" weight="medium" translate={false}>
                               {title}
                             </Text>
                             <Icon name="external" size="small" />
-                          </a>
+                          </AgentsLink>
                         ) : (
                           <Text role="caption" weight="medium" translate={false}>
                             {title}

@@ -63,7 +63,9 @@ class DBAgentStepConfirmation extends DBEntity
 
     /**
      * Writes the preview into the `targetText` column. A partial write of `preview` writes the `targetText` column (the
-     * one that holds it); a partial write of `targetText` keeps the preview the entity carries.
+     * one that holds it); a partial write of `targetText` keeps the preview the entity carries. A preview written while
+     * `targetText` was not loaded is merged into the stored column ({@see findStoredTargetTextOfRow()}): the stored
+     * target line's key stays.
      */
     public function mapToRepository(DefaultObject &$entity, ?array $restrictToPropertyNames = null): bool
     {
@@ -84,15 +86,46 @@ class DBAgentStepConfirmation extends DBEntity
             // neither is known here: the column is not written, its stored value (preview included) stays
             return $mapped;
         }
-        $targetTextColumnValue = $targetTextInitialized && $entity->$holdingPropertyName !== null
-            ? static::convertToArray($entity->$holdingPropertyName->mapToRepository())
-            : [];
+        $targetTextColumnValue = match (true) {
+            $targetTextInitialized && $entity->$holdingPropertyName !== null => static::convertToArray($entity->$holdingPropertyName->mapToRepository()),
+            $targetTextInitialized => [],
+            // a preview written while the target line was not loaded: merged into the stored column, so its target
+            // line's key stays (a new row has none)
+            default => static::removePreviewFromStoredTargetText(isset($entity->id) ? $this->findStoredTargetTextOfRow($entity->id) : null),
+        } ?? [];
         unset($targetTextColumnValue[static::TARGET_TEXT_STEP_PREVIEW_KEY]);
         if ($preview !== null) {
             $targetTextColumnValue[static::TARGET_TEXT_STEP_PREVIEW_KEY] = static::convertToArray($preview->mapToRepository());
         }
         $this->ormInstance->$holdingPropertyName = $targetTextColumnValue === [] ? null : $targetTextColumnValue;
         return $mapped;
+    }
+
+    /**
+     * A partial write of `preview` writes the column that holds it (`targetText`), merged as in {@see mapToRepository()}.
+     */
+    public function updatePartialIgnoringRights(DefaultObject &$entity, string ...$propertyNames): ?int
+    {
+        if (in_array('preview', $propertyNames, true) && !in_array(static::PREVIEW_HOLDING_PROPERTY_NAME, $propertyNames, true)) {
+            $propertyNames[] = static::PREVIEW_HOLDING_PROPERTY_NAME;
+        }
+        return parent::updatePartialIgnoringRights($entity, ...$propertyNames);
+    }
+
+    /**
+     * The `targetText` column of the stored row `$id` as the model holds it (an array or a JSON string); null for a row
+     * that is not stored or has no value.
+     */
+    protected function findStoredTargetTextOfRow(int|string $id): mixed
+    {
+        $alias = static::getBaseModelAlias();
+        $queryBuilder = static::createQueryBuilder(true);
+        $queryBuilder->select("$alias." . static::PREVIEW_HOLDING_PROPERTY_NAME . ' AS storedTargetText')
+            ->where("$alias.id = :storedRowId")
+            ->setParameter('storedRowId', $id)
+            ->setMaxResults(1);
+        $storedRow = $queryBuilder->getQuery()->getOneOrNullResult();
+        return is_array($storedRow) ? ($storedRow['storedTargetText'] ?? null) : null;
     }
 
     /**

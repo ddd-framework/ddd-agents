@@ -9,6 +9,8 @@ Minor, not a patch: ten new widget wire names, two canvas kinds, three answer cl
 
 ## Changelog entries
 
+- **Fixed: the calendar and contact widgets' links and labels.** — widget docs `CalendarAgendaConversationWidget.md`, `ContactCardConversationWidget.md` (links through `AgentsLink`, https only)
+- **Fixed: a step preview written while `targetText` was not loaded keeps the stored target line.** — `ddd-module-agents-specialist` references/tables-and-persisted-names.md (the preview merged into the stored `targetText`)
 - **Added: proposal widgets (a stored step shown as a typed proposal).** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; `ddd-module-agents-tools-specialist` references/agent-connections.md
 - **Added: typed step previews.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; `ddd-module-agents-tools-specialist` references/agent-connections.md; `ddd-module-agents-specialist` references/tables-and-persisted-names.md (the preview inside `targetText`, no column)
 - **Added: the drive change preview (`DRIVE_ITEM_CHANGE`).** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; tools references/agent-files-and-connected-drives.md
@@ -175,14 +177,20 @@ Left out with a reason: the request and response DTOs of the new route and tools
     references/widget-classes-and-wire-names.md; `web/README.md` (`reconnectConnection`, `getConversationConnections`).
   - "Where is the drive change preview stored, and do we need a migration?" -> ddd-module-agents-specialist ->
     references/tables-and-persisted-names.md (inside `targetText`, no column).
-- Findings for the code (see the release report), none blocking:
-  - `cancelCalendarEvent()` of the Google adapter deletes without `If-Match`/etag check
-    (`GoogleCalendarAgentConnectionAdapterTrait.php` `cancelCalendarEvent()`): an approved request cancels a changed event.
-  - `updateCalendarEvent` and `cancelCalendarEvent` read a foreign event and put its title, place and description into
-    the consent lines and refusals the model reads, without `MCPToolReturnsUntrustedContent`.
-  - The calendar and contact links use a raw `<a href>` (`CalendarAgendaEventRow.tsx`, `CalendarAgendaWeeks.tsx`,
-    `ContactCardConversationWidget.tsx`), not `AgentsLink`: `onNavigate` is skipped; `readSafeWebLink()` lets `http:`
-    pass where mail, contacts and drive accept https only.
-  - `ContactCardDetails.tsx` passes the label names to `WidgetStatusChip` without `escapePlainTextForText`.
-  - `DBAgentStepConfirmation::mapToRepository()`: a write with `preview` set and `targetText` not loaded writes the
-    column with the preview alone (the stored target-line key is lost); no package path does this today.
+- Findings for the code, none blocking — fixed after the pass (same release, before the tag):
+  - `cancelCalendarEvent()` of the Google adapter deleted without `If-Match`: it now deletes under the etag the step was
+    approved on (`deleteGoogleEventIfUnchanged()`); a 412 refuses with `CalendarAgentConnectionAdapter::EVENT_CHANGED_SINCE_READ`.
+    The adapter method takes the event (`cancelCalendarEvent(AgentConnectionCalendarEvent)`); the fake adapter checks the
+    etag the same way. Tests: `GoogleCalendarEtagPatchTest` (run against google/apiclient), `CalendarToolsTest`.
+  - `updateCalendarEvent` and `cancelCalendarEvent` are marked `MCPToolReturnsUntrustedContent`; their own refusal
+    marks a quoted title, the adapters name the event by id, and the owner-confirmation refusal of a tool that returns
+    untrusted content carries the reading rule in its platform note. Tests: `CalendarToolsTest`,
+    `MCPToolExecutorWriteAfterUntrustedReadTest`.
+  - `readSafeWebLink()` of the calendar widgets accepts https only; the calendar and contact links render through
+    `AgentsLink` (`onNavigate`, else a new tab with `noopener noreferrer`). Tests: the CalendarAgenda and ContactCard specs.
+  - `ContactCardDetails.tsx` escapes the label names with `escapePlainTextForText`. Test: the ContactCard spec.
+  - `DBAgentStepConfirmation::mapToRepository()` merges a preview written without a loaded `targetText` into the stored
+    column; `updatePartialIgnoringRights('preview')` writes `targetText`. Tests: `AgentStepConfirmationPreviewStorageTest`,
+    `AgentStepConfirmationPreviewDatabaseTest` (MariaDB and PostgreSQL).
+  - Docs updated with them: CHANGELOG.md (`## Unreleased`, the calendar entry and host step 6), tools
+    references/agent-connections.md ("Calendar tools and widgets"), the two widget docs, references/tables-and-persisted-names.md.

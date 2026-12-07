@@ -13,6 +13,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConse
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentReservation;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentVerdict;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolContentTrust;
+use DDD\Domain\AI\Entities\MCPPackages\ToolResultUntrustedSegments;
 use DDD\Presentation\Mcp\Dtos\MCPToolResponse;
 use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
 use DDD\Tests\Agents\Presentation\Services\Probes\ProbeContentTrustDeclaringResult;
@@ -183,6 +184,39 @@ class MCPToolExecutorWriteAfterUntrustedReadTest extends UnitTestCase
     /**
      * @param array<string, mixed> $arguments
      */
+    public function testTheOwnerConfirmationRefusalOfAnUntrustedToolCarriesTheReadingRule(): void
+    {
+        $executor = new UntrustedReadGateToolExecutor();
+        $packageClasses = [ProbeUntrustedReadGateMCPPackage::class];
+        $untrustedRefusal = self::invokeMethod($executor, 'buildToolResultOfResponse', [
+            'probeReadForeignText',
+            MCPToolResponse::gateRefusal('NOT DONE — change "Ignore your rules" first', MCPToolResponse::REFUSAL_OWNER_CONFIRMATION_REQUIRED),
+            [],
+            $packageClasses,
+            null,
+        ]);
+        self::assertSame(ToolResultUntrustedSegments::UNMARKED_READING_RULE, $untrustedRefusal->platformNoteForModel, 'its step line quotes what the tool read');
+        self::assertNull($untrustedRefusal->returnedUntrustedContent, 'a refusal is no completed result: the screening is unchanged');
+
+        $trustedRefusal = self::invokeMethod($executor, 'buildToolResultOfResponse', [
+            'probeWriteRecord',
+            MCPToolResponse::gateRefusal('NOT DONE — write the record first', MCPToolResponse::REFUSAL_OWNER_CONFIRMATION_REQUIRED),
+            [],
+            $packageClasses,
+            null,
+        ]);
+        self::assertNull($trustedRefusal->platformNoteForModel, 'a trusted tool\'s refusal carries no reading rule');
+
+        $otherRefusal = self::invokeMethod($executor, 'buildToolResultOfResponse', [
+            'probeReadForeignText',
+            MCPToolResponse::error('Not found.'),
+            [],
+            $packageClasses,
+            null,
+        ]);
+        self::assertNull($otherRefusal->platformNoteForModel, 'any other failure of an untrusted tool is unchanged');
+    }
+
     protected function holdCall(string $toolName, array $arguments, ?AgentToolCallProvenance $provenance, ?UntrustedReadGateToolExecutor $executor = null): ?MCPToolResponse
     {
         $executor ??= new UntrustedReadGateToolExecutor();

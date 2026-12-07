@@ -97,12 +97,12 @@ export const formatCalendarTimeRange = (startsAt: string | null | undefined, end
   return `${startClock} – ${endClock}`;
 };
 
-/** An http(s) link a block carries, or null: any other scheme (`javascript:`, `data:`) is never a link. */
+/** An https link a block carries, or null: any other scheme (`http:`, `javascript:`, `data:`) is never a link, as in mail, contacts and drive. */
 export const readSafeWebLink = (link: unknown): string | null => {
   if (typeof link !== "string" || link.trim() === "") return null;
   try {
     const url = new URL(link.trim());
-    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
+    return url.protocol === "https:" ? url.toString() : null;
   } catch {
     return null;
   }

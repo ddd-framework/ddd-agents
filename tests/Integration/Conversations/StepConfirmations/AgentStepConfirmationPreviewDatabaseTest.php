@@ -61,6 +61,31 @@ class AgentStepConfirmationPreviewDatabaseTest extends DatabaseTestCase
         self::assertSame('Angebot.pdf', $rereadStep->preview?->data['newName']);
     }
 
+    public function testAPreviewWrittenWithoutTheLoadedTargetTextKeepsTheStoredTargetLineKey(): void
+    {
+        $agentStepConfirmation = $this->buildStep();
+        $agentStepConfirmation->targetText = OwnerConsentLine::of('rename %name%', ['name' => 'Offer.pdf']);
+        $agentStepConfirmation = $agentStepConfirmation->update();
+        $stepId = (int)$agentStepConfirmation->id;
+
+        $previewOnlyStep = AgentStepConfirmation::newInstance();
+        $previewOnlyStep->id = $stepId;
+        $previewOnlyStep->preview = AgentStepPreview::of(AgentStepPreview::KIND_DRIVE_ITEM_CHANGE, ['newName' => 'Angebot.pdf']);
+        $previewOnlyStep->updatePartialIgnoringRights('preview');
+
+        $rereadStep = (new DBAgentStepConfirmation())->find($stepId, false);
+        self::assertSame('rename %name%', $rereadStep?->targetText?->template, 'the stored target line key stays');
+        self::assertSame('Angebot.pdf', $rereadStep->preview?->data['newName']);
+
+        // a full write of a step whose select left the target line out merges as well
+        unset($rereadStep->targetText);
+        $rereadStep->preview = AgentStepPreview::of(AgentStepPreview::KIND_DRIVE_ITEM_CHANGE, ['newName' => 'Offerte.pdf']);
+        $rereadStep->update();
+        $lastReadStep = (new DBAgentStepConfirmation())->find($stepId, false);
+        self::assertSame('rename %name%', $lastReadStep?->targetText?->template);
+        self::assertSame('Offerte.pdf', $lastReadStep->preview?->data['newName']);
+    }
+
     public function testARowWrittenWithoutThePreviewKeyReadsNull(): void
     {
         $this->insertRow(DBAgentStepConfirmationModel::getTableName(), [

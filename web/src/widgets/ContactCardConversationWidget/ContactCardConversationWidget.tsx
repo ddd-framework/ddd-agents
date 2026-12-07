@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Text } from "../../provider/components";
 import { ModelText } from "../../kit/ModelText/ModelText";
+import { AgentsLink } from "../../provider/link-navigation";
 import type { PayloadConversationWidgetProps } from "../../renderer/conversation-widget-props";
 import { useReportWidgetRenderStatus } from "../../renderer/render-report/widget-render-report";
 import { WidgetStatusChip, WidgetSurface } from "../_shared/modern";
@@ -84,11 +85,11 @@ const ContactCardBody = ({ card }: ContactCardBodyProps) => {
         <div className={styles.footer}>
           <SnapshotAsOf readAt={card.readAt} testId={`${TEST_ID}-as-of`} />
           {webLink !== null ? (
-            <a className={styles.openLink} href={webLink} target="_blank" rel="noopener noreferrer" data-testid={`${TEST_ID}-open`}>
+            <AgentsLink className={styles.openLink} href={webLink} data-testid={`${TEST_ID}-open`}>
               <Text role="caption" weight="medium" color="var(--agents-fg-cta)" replacements={{ provider: connectionProviderName(card.provider) }}>
                 {"Open at %provider%"}
               </Text>
-            </a>
+            </AgentsLink>
           ) : null}
         </div>
       </div>

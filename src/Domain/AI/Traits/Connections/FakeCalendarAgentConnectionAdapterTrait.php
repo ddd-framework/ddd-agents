@@ -14,6 +14,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarEvents;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendars;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
@@ -101,7 +102,7 @@ trait FakeCalendarAgentConnectionAdapterTrait
         }
         $storedEvent = static::world()['events'][$eventIndex];
         if ($calendarEvent->etag !== null && $calendarEvent->etag !== '' && ($storedEvent['etag'] ?? null) !== $calendarEvent->etag) {
-            throw new AgentConnectionRefusedException("The event \"{$calendarEvent->title}\" changed in the calendar since it was read: read it again and propose the change anew.");
+            throw new AgentConnectionRefusedException(sprintf(CalendarAgentConnectionAdapter::EVENT_CHANGED_SINCE_READ, $calendarEvent->eventId, 'change'));
         }
         $sendResult = $this->recordStep('CALENDAR:UPDATE', ['event' => $calendarEvent->toObject(false), 'fieldNames' => $fieldNames], 'event-change-');
         $changedValues = $this->toFakeWorldEvent($calendarEvent);
@@ -116,16 +117,22 @@ trait FakeCalendarAgentConnectionAdapterTrait
         return $sendResult;
     }
 
-    public function cancelCalendarEvent(string $calendarId, string $eventId, bool $notifyAttendees): AgentConnectionSendResult
+    public function cancelCalendarEvent(AgentConnectionCalendarEvent $calendarEvent): AgentConnectionSendResult
     {
-        $calendarId = $calendarId !== '' ? $calendarId : 'primary';
-        $sendResult = $this->recordStep('CALENDAR:DELETE', ['calendarId' => $calendarId, 'eventId' => $eventId, 'notifyAttendees' => $notifyAttendees], 'event-cancel-');
-        $eventIndex = $this->findFakeEventIndex($calendarId, $eventId);
+        $calendarId = $calendarEvent->calendarId !== '' ? $calendarEvent->calendarId : 'primary';
+        $eventIndex = $this->findFakeEventIndex($calendarId, $calendarEvent->eventId);
+        // as the provider's `If-Match`: an event changed since the approved read is refused, never cancelled as it is now
+        if ($eventIndex !== null && $calendarEvent->etag !== null && $calendarEvent->etag !== ''
+            && (static::world()['events'][$eventIndex]['etag'] ?? null) !== $calendarEvent->etag
+        ) {
+            throw new AgentConnectionRefusedException(sprintf(CalendarAgentConnectionAdapter::EVENT_CHANGED_SINCE_READ, $calendarEvent->eventId, 'cancel'));
+        }
+        $sendResult = $this->recordStep('CALENDAR:DELETE', ['calendarId' => $calendarId, 'eventId' => $calendarEvent->eventId, 'notifyAttendees' => $calendarEvent->notifyAttendees, 'etag' => $calendarEvent->etag], 'event-cancel-');
         if ($eventIndex !== null) {
             unset(static::$world['events'][$eventIndex]);
             static::$world['events'] = array_values(static::$world['events']);
         }
-        $sendResult->externalId = $eventId;
+        $sendResult->externalId = $calendarEvent->eventId;
         return $sendResult;
     }
 

@@ -18,7 +18,7 @@ parts `-time`, `-title`, `-location`, `-calendar` (only when the agenda spans se
 `-response`, `-cancelled`, `-conference` and `-open`; the time stands in its own column. Today's heading carries
 `-today`. In a range of at most 14 days the days without events are drawn as runs (`-day-<first Y-m-d>` with
 `-no-events-<first Y-m-d>`, "Fri 11 Dec – Sun 13 Dec · No events"). No events at all: `calendar-agenda-widget-empty`. The "as of" line:
-`calendar-agenda-widget-as-of`. Links are plain `<a target="_blank" rel="noopener noreferrer">`, only `http(s)`.
+`calendar-agenda-widget-as-of`. Links go through `AgentsLink` (the host's `onNavigate`, else a new tab without opener or referrer), only `https`.
 
 An event that starts before an earlier event of the agenda ended carries the overlap mark ("Overlaps another event",
 `…-event-<eventId>-overlap`), computed from the times alone; all-day, cancelled and declined events hold no time and

@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { Icon, Text } from "../../../provider/components";
 import { escapePlainTextForText } from "../../../provider/environment";
+import { AgentsLink } from "../../../provider/link-navigation";
 import { textKey } from "../../../provider/text-key";
 import { WidgetStatusChip } from "../../_shared/modern";
 import type { CalendarAgendaCalendar, CalendarAgendaEvent } from "../shared/calendar-agenda-payload";
@@ -97,16 +98,16 @@ export const CalendarAgendaEventRow = (props: CalendarAgendaEventRowProps) => {
             </Text>
           ) : null}
           {event.conferenceLink !== null ? (
-            <a className={styles.link} href={event.conferenceLink} target="_blank" rel="noopener noreferrer" data-testid={`${testId}-conference`}>
+            <AgentsLink className={styles.link} href={event.conferenceLink} data-testid={`${testId}-conference`}>
               <Icon name="phone" size="small" />
               <Text role="caption">Join the call</Text>
-            </a>
+            </AgentsLink>
           ) : null}
           {event.webLink !== null ? (
-            <a className={styles.link} href={event.webLink} target="_blank" rel="noopener noreferrer" data-testid={`${testId}-open`}>
+            <AgentsLink className={styles.link} href={event.webLink} data-testid={`${testId}-open`}>
               <Icon name="external" size="small" />
               <Text role="caption">Open in the calendar</Text>
-            </a>
+            </AgentsLink>
           ) : null}
         </div>
       </div>

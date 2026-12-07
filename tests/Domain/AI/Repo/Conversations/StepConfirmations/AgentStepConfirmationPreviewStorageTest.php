@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepPreview;
 use DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations\DBAgentStepConfirmation;
 use DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations\DBAgentStepConfirmationModel;
+use DDD\Tests\Agents\Support\StepConfirmations\StoredRowDBAgentStepConfirmation;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -72,6 +73,31 @@ class AgentStepConfirmationPreviewStorageTest extends UnitTestCase
 
         $legacyStepWithoutTargetText = $this->mapToEntity(null);
         self::assertNull($legacyStepWithoutTargetText->preview);
+    }
+
+    public function testAPreviewWrittenWithoutTheLoadedTargetTextKeepsTheStoredTargetLineKey(): void
+    {
+        $agentStepConfirmation = $this->buildStep();
+        unset($agentStepConfirmation->targetText);
+        $agentStepConfirmation->preview = AgentStepPreview::of(AgentStepPreview::KIND_DRIVE_ITEM_CHANGE, ['newName' => 'Angebot.pdf']);
+        $repository = new StoredRowDBAgentStepConfirmation();
+        $repository->storedTargetText = '{"template":"rename %name%","replacements":{"name":"Offer.pdf"},"stepPreview":{"kind":"OLD"}}';
+
+        $repository->mapToRepository($agentStepConfirmation, ['preview']);
+
+        /** @var DBAgentStepConfirmationModel $model */
+        $model = $repository->getOrmInstance();
+        self::assertSame([7], $repository->readRowIds, 'the stored column of the row is read');
+        self::assertSame('rename %name%', $model->targetText['template'], 'the stored target line key stays');
+        self::assertSame(['name' => 'Offer.pdf'], $model->targetText['replacements']);
+        self::assertSame('Angebot.pdf', $model->targetText[DBAgentStepConfirmation::TARGET_TEXT_STEP_PREVIEW_KEY]['data']['newName'], 'the new preview replaces the stored one');
+
+        $newStep = $this->buildStep();
+        unset($newStep->id, $newStep->targetText);
+        $newStep->preview = AgentStepPreview::of(AgentStepPreview::KIND_DRIVE_ITEM_CHANGE, ['newName' => 'Angebot.pdf']);
+        $newRowRepository = new StoredRowDBAgentStepConfirmation();
+        $newRowRepository->mapToRepository($newStep, ['preview']);
+        self::assertSame([], $newRowRepository->readRowIds, 'a new row has no stored column to read');
     }
 
     protected function buildStep(): AgentStepConfirmation

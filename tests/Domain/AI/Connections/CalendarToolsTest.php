@@ -13,12 +13,16 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\CalendarEventProposalConversati
 use DDD\Domain\AI\Entities\Conversations\Widgets\CalendarFreeSlotsConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlocks;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolContentTrust;
+use DDD\Domain\AI\Entities\MCPPackages\ToolResultUntrustedSegments;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionApprovalPendingException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperation;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsCalendarMCPPackage;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionCalendarAgendaRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionCalendarEventCancelRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionCalendarEventCreateRequestDto;
@@ -28,6 +32,8 @@ use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionCalendarRangeReq
 use DDD\Tests\Agents\Support\Connections\CalendarToolsAgentConnectionOperationsService;
 use DDD\Tests\Agents\Support\Connections\CalendarToolsTestMCPPackage;
 use DDD\Tests\Agents\Support\UnitTestCase;
+use ReflectionClass;
+use ReflectionMethod;
 
 /**
  * The calendar tools through the FAKE adapter: the agenda across calendars, the free slots to pick, the
@@ -355,6 +361,7 @@ class CalendarToolsTest extends UnitTestCase
             self::fail('an unchanged event is refused');
         } catch (AgentConnectionRefusedException $refused) {
             self::assertStringContainsString('Nothing to change', $refused->getMessage());
+            self::assertSame(['Weekly sync'], ToolResultUntrustedSegments::findSegmentsInText($refused->getMessage()), 'the foreign title is marked');
         }
 
         $missingRequestDto = new AgentConnectionCalendarEventCancelRequestDto();
@@ -383,6 +390,40 @@ class CalendarToolsTest extends UnitTestCase
         $this->expectException(AgentConnectionRefusedException::class);
         $this->expectExceptionMessage('changed in the calendar since it was read');
         $this->operationsService->executeStep($agentConnectionOperation);
+    }
+
+    public function testAnApprovedCancellationIsRefusedWhenTheEventChangedInTheCalendarMeanwhile(): void
+    {
+        $this->operationsService->isFixtureRunUnattended = true;
+        $cancelRequestDto = new AgentConnectionCalendarEventCancelRequestDto();
+        $cancelRequestDto->eventId = 'ev-1';
+        try {
+            $this->calendarPackage->cancelCalendarEvent($cancelRequestDto, $this->buildProvenance());
+            self::fail('a cancellation waits for a person');
+        } catch (AgentConnectionApprovalPendingException) {
+            self::assertTrue(true);
+        }
+        $agentConnectionOperation = $this->operationsService->outwardOperations[0];
+        self::assertSame('e-1', $agentConnectionOperation->stepArguments->calendarEvent?->etag, 'the step carries the etag it was approved on');
+
+        FakeAgentConnectionAdapter::seed($this->buildWorld('e-1-changed-by-someone'));
+
+        try {
+            $this->operationsService->executeStep($agentConnectionOperation);
+            self::fail('a changed event is not cancelled blindly');
+        } catch (AgentConnectionRefusedException $refused) {
+            self::assertSame(sprintf(CalendarAgentConnectionAdapter::EVENT_CHANGED_SINCE_READ, 'ev-1', 'cancel'), $refused->getMessage());
+        }
+        self::assertSame(0, FakeAgentConnectionAdapter::countRecordedSteps(), 'nothing cancelled');
+        self::assertNotNull((new FakeAgentConnectionAdapter())->getCalendarEvent('primary', 'ev-1'));
+    }
+
+    public function testTheChangeAndTheCancelAreMarkedAsReturningUntrustedContent(): void
+    {
+        foreach (['updateCalendarEvent', 'cancelCalendarEvent'] as $toolName) {
+            $toolMethod = new ReflectionMethod(AgentConnectionsCalendarMCPPackage::class, $toolName);
+            self::assertTrue(MCPToolContentTrust::isUntrustedToolMethod(new ReflectionClass(AgentConnectionsCalendarMCPPackage::class), $toolMethod), $toolName . ' reads a foreign event first');
+        }
     }
 
     public function testACancellationAlwaysAsksEvenUnderARuleAndShowsItsProposalBoundToTheRequest(): void

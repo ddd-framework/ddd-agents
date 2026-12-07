@@ -15,6 +15,12 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 /** Capability CALENDAR. Times are ISO 8601 with offset. */
 interface CalendarAgentConnectionAdapter
 {
+    /**
+     * @var string The refusal of a change or a cancel whose event changed since the approved read: the event's id and
+     *             the step (`change`, `cancel`). It names the event by id, never by its title (written by others).
+     */
+    public const string EVENT_CHANGED_SINCE_READ = 'The event %s changed in the calendar since it was read: read it again and propose the %s anew.';
+
     public function listCalendars(): AgentConnectionCalendars;
 
     /** @param string[] $calendarIds */
@@ -39,8 +45,11 @@ interface CalendarAgentConnectionAdapter
     public function updateCalendarEvent(AgentConnectionCalendarEvent $calendarEvent, array $fieldNames): AgentConnectionSendResult;
 
     /**
-     * Cancels (deletes) an event; its attendees get the cancellation when `$notifyAttendees` is set. An event already
-     * gone counts as cancelled.
+     * Cancels (deletes) the event `$calendarEvent` names (`calendarId`, `eventId`); its attendees get the cancellation
+     * when `notifyAttendees` is set. Refused when the event changed since it was read (its `etag` differs: the delete
+     * carries the provider's precondition on it, e.g. `If-Match`). An event already gone counts as cancelled.
+     *
+     * @throws AgentConnectionRefusedException
      */
-    public function cancelCalendarEvent(string $calendarId, string $eventId, bool $notifyAttendees): AgentConnectionSendResult;
+    public function cancelCalendarEvent(AgentConnectionCalendarEvent $calendarEvent): AgentConnectionSendResult;
 }

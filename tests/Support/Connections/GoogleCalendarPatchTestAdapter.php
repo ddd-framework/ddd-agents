@@ -9,7 +9,7 @@ use DDD\Domain\AI\Traits\Connections\GoogleCalendarAgentConnectionAdapterTrait;
 use Google\Client as GoogleClient;
 use Google\Service\Calendar as GoogleCalendar;
 
-/** The calendar side of the Google adapter over a given client, to check the conditional patch against a mocked HTTP client */
+/** The calendar side of the Google adapter over a given client, to check the conditional patch and delete against a mocked HTTP client */
 class GoogleCalendarPatchTestAdapter
 {
     use GoogleCalendarAgentConnectionAdapterTrait;
@@ -29,5 +29,11 @@ class GoogleCalendarPatchTestAdapter
         $eventPatch = new GoogleCalendar\Event();
         $eventPatch->setSummary($calendarEvent->title);
         return $this->patchGoogleEventIfUnchanged(new GoogleCalendar($this->googleClient), 'primary', $calendarEvent, $eventPatch, $currentEtag);
+    }
+
+    /** Deletes the event under `If-Match` on the etag it carries (none without one) */
+    public function deleteIfUnchanged(AgentConnectionCalendarEvent $calendarEvent): void
+    {
+        $this->deleteGoogleEventIfUnchanged(new GoogleCalendar($this->googleClient), 'primary', $calendarEvent);
     }
 }

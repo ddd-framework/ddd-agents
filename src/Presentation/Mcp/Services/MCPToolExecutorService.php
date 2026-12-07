@@ -291,17 +291,32 @@ class MCPToolExecutorService extends Service
         $toolResult->returnedUntrustedContent = $response->isError
             ? null
             : ($declaredTrustedContent !== null ? !$declaredTrustedContent : MCPToolContentTrust::isUntrustedToolInPackages($toolName, $packageClasses));
-        // a result that holds third-party passages in marks carries the reading rule of the marks in its platform note
+        // a result that holds third-party passages in marks carries the reading rule of the marks in its platform note;
+        // so does the owner-confirmation refusal of a tool that returns untrusted content: its step line quotes what the
+        // tool read (a foreign event's title, place and description)
         $toolResult->platformNoteForModel = ToolResultUntrustedSegments::buildPlatformNoteWithReadingRule(
             $response->getPlatformNoteForModel(),
             $this->joinTextContentParts($nonImageContentParts),
-            $toolResult->returnedUntrustedContent === true
+            $toolResult->returnedUntrustedContent === true || $this->isOwnerConfirmationRefusalOfUntrustedTool($toolName, $response, $packageClasses)
         );
         $toolResult->dictatedWidgetType = $response->isError ? null : $response->getDictatedWidgetType();
         if ($toolResult->isError) {
             $this->logToolFailure($toolName, $arguments ?? [], $toolResult->content, null, $logContext);
         }
         return $toolResult;
+    }
+
+    /**
+     * Whether `$response` is the owner-confirmation refusal of a tool that returns untrusted content: its step line
+     * quotes what the tool read from outside, so the refusal carries the reading rule in its platform note.
+     *
+     * @param array<int, class-string> $packageClasses
+     */
+    protected function isOwnerConfirmationRefusalOfUntrustedTool(string $toolName, MCPToolResponse $response, array $packageClasses): bool
+    {
+        return $response->isError
+            && $response->refusalKind === MCPToolResponse::REFUSAL_OWNER_CONFIRMATION_REQUIRED
+            && MCPToolContentTrust::isUntrustedToolInPackages($toolName, $packageClasses);
     }
 
     /**

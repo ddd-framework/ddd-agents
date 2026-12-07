@@ -14,7 +14,7 @@ import fixtures from "./calendar-agenda.preview-fixtures.json";
 
 /**
  * The agenda groups the events by day in the owner's time zone, names the calendar only across several, shows the
- * owner's answer, links only to http(s) in a new tab, opens a long agenda in the week-column canvas (a narrow viewport
+ * owner's answer, links only to https through the host's onNavigate (else a new tab), opens a long agenda in the week-column canvas (a narrow viewport
  * keeps the folded list) and says when nothing is in the range.
  */
 describe("CalendarAgenda widget", () => {
@@ -99,6 +99,22 @@ describe("CalendarAgenda widget", () => {
     expect(screen.getByTestId("calendar-agenda-widget-event-ev-2").querySelector("img")).toBeNull();
     expect(screen.queryByTestId("calendar-agenda-widget-event-ev-2-open")).toBeNull();
     expect(readSafeWebLink("data:text/html,x")).toBeNull();
+    expect(readSafeWebLink("http://calendar.example/event")).toBeNull();
+    expect(readSafeWebLink(" https://calendar.example/event ")).toBe("https://calendar.example/event");
+  });
+
+  it("hands its links to the host's onNavigate, else opens them in a new tab", () => {
+    const onNavigate = vi.fn(() => true);
+    setAgentsEnvironment({ useOwnerSettings: () => ({ dateLocale: "en-GB", timeZone: "Europe/Berlin" }), onNavigate });
+    renderAgenda(fixtures.fixtures[0]!.payload as Record<string, unknown>);
+    const conferenceLink = screen.getByTestId("calendar-agenda-widget-event-ev-1-conference");
+    const openLink = screen.getByTestId("calendar-agenda-widget-event-ev-1-open");
+    expect(conferenceLink.getAttribute("target")).toBe("_blank");
+    expect(conferenceLink.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(fireEvent.click(conferenceLink)).toBe(false);
+    expect(fireEvent.click(openLink)).toBe(false);
+    expect(onNavigate).toHaveBeenCalledWith("https://meet.google.com/abc-defg-hij", expect.any(MouseEvent));
+    expect(onNavigate).toHaveBeenCalledWith("https://www.google.com/calendar/event?eid=ZXYtMQ", expect.any(MouseEvent));
   });
 
   it("names no calendar for a single one and says when the range is empty", () => {
@@ -167,6 +183,7 @@ describe("CalendarAgenda widget", () => {
     expect(screen.getByTestId(`${testId}-day-2026-12-07`).getAttribute("data-empty")).toBe("true");
     expect(screen.getByTestId(`${testId}-event-ev-0`).textContent).toBe("01:00Event 0");
     expect(screen.getByTestId(`${testId}-event-ev-0-open`).getAttribute("href")).toBe("https://calendar.google.com/event?eid=ev0");
+    expect(screen.getByTestId(`${testId}-event-ev-0-open`).getAttribute("rel")).toBe("noopener noreferrer");
     expect(screen.getByTestId(`${testId}-has-more`)).toBeTruthy();
     cleanup();
     const { container } = render(<CalendarAgendaCanvasBody canvas={canvas} anchorMessageMarkdown="No widget here." />);

@@ -15,6 +15,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendars;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use Google\Service\Calendar as GoogleCalendar;
 use Google\Service\Exception as GoogleServiceException;
@@ -22,7 +23,8 @@ use Google\Service\Exception as GoogleServiceException;
 /**
  * The calendar side of the Google adapter ({@see \DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter}):
  * calendars, free/busy, events and their writes (create, change, cancel), inside the connection's scope boundaries. A
- * change is refused when the event's etag moved since it was read, and the patch itself carries `If-Match` on that etag.
+ * change is refused when the event's etag moved since it was read, and the patch itself carries `If-Match` on that etag;
+ * a cancel deletes under `If-Match` on the etag the step was approved on.
  * The using class provides `getAuthorizedClient()`.
  */
 trait GoogleCalendarAgentConnectionAdapterTrait
@@ -157,7 +159,7 @@ trait GoogleCalendarAgentConnectionAdapterTrait
         }
         // the etag of the read the owner confirmed: an event changed since then is shown to the owner again, never overwritten
         if ($calendarEvent->etag !== null && $calendarEvent->etag !== '' && (string)$currentEvent->getEtag() !== $calendarEvent->etag) {
-            throw new AgentConnectionRefusedException("The event \"{$calendarEvent->title}\" changed in the calendar since it was read: read it again and propose the change anew.");
+            throw new AgentConnectionRefusedException(sprintf(CalendarAgentConnectionAdapter::EVENT_CHANGED_SINCE_READ, $calendarEvent->eventId, 'change'));
         }
         $eventPatch = new GoogleCalendar\Event();
         if (in_array('title', $fieldNames, true)) {
@@ -185,13 +187,13 @@ trait GoogleCalendarAgentConnectionAdapterTrait
         return $sendResult;
     }
 
-    public function cancelCalendarEvent(string $calendarId, string $eventId, bool $notifyAttendees): AgentConnectionSendResult
+    public function cancelCalendarEvent(AgentConnectionCalendarEvent $calendarEvent): AgentConnectionSendResult
     {
-        $calendarId = $calendarId !== '' ? $calendarId : 'primary';
+        $calendarId = $calendarEvent->calendarId !== '' ? $calendarEvent->calendarId : 'primary';
         $this->requireCalendarInBoundaries($calendarId);
         $googleCalendar = new GoogleCalendar($this->getAuthorizedClient());
         try {
-            $googleCalendar->events->delete($calendarId, $eventId, ['sendUpdates' => $notifyAttendees ? 'all' : 'none']);
+            $this->deleteGoogleEventIfUnchanged($googleCalendar, $calendarId, $calendarEvent);
         } catch (GoogleServiceException $googleServiceException) {
             // an event already gone (deleted meanwhile, 404 / 410) is cancelled
             if (!in_array($googleServiceException->getCode(), [404, 410], true)) {
@@ -199,8 +201,40 @@ trait GoogleCalendarAgentConnectionAdapterTrait
             }
         }
         $sendResult = AgentConnectionSendResult::newInstance();
-        $sendResult->externalId = $eventId;
+        $sendResult->externalId = $calendarEvent->eventId;
         return $sendResult;
+    }
+
+    /**
+     * Deletes the event under Google's `If-Match` on the etag the step was approved on, so an event changed since that
+     * read is refused by Google (412) instead of cancelled as it is now. Without an etag the delete is unconditional.
+     *
+     * @throws AgentConnectionRefusedException when the event changed since it was read
+     */
+    protected function deleteGoogleEventIfUnchanged(GoogleCalendar $googleCalendar, string $calendarId, AgentConnectionCalendarEvent $calendarEvent): void
+    {
+        $optionalParameters = ['sendUpdates' => $calendarEvent->notifyAttendees ? 'all' : 'none'];
+        $approvedEtag = (string)$calendarEvent->etag;
+        if ($approvedEtag === '') {
+            $googleCalendar->events->delete($calendarId, $calendarEvent->eventId, $optionalParameters);
+            return;
+        }
+        $googleClient = $googleCalendar->getClient();
+        $googleClient->setDefer(true);
+        try {
+            /** @var \Psr\Http\Message\RequestInterface $deleteRequest */
+            $deleteRequest = $googleCalendar->events->delete($calendarId, $calendarEvent->eventId, $optionalParameters);
+        } finally {
+            $googleClient->setDefer(false);
+        }
+        try {
+            $googleClient->execute($deleteRequest->withHeader('If-Match', $approvedEtag));
+        } catch (GoogleServiceException $googleServiceException) {
+            if ($googleServiceException->getCode() !== 412) {
+                throw $googleServiceException;
+            }
+            throw new AgentConnectionRefusedException(sprintf(CalendarAgentConnectionAdapter::EVENT_CHANGED_SINCE_READ, $calendarEvent->eventId, 'cancel'));
+        }
     }
 
     /**
@@ -232,7 +266,7 @@ trait GoogleCalendarAgentConnectionAdapterTrait
             if ($googleServiceException->getCode() !== 412) {
                 throw $googleServiceException;
             }
-            throw new AgentConnectionRefusedException("The event \"{$calendarEvent->title}\" changed in the calendar since it was read: read it again and propose the change anew.");
+            throw new AgentConnectionRefusedException(sprintf(CalendarAgentConnectionAdapter::EVENT_CHANGED_SINCE_READ, $calendarEvent->eventId, 'change'));
         }
     }
 

@@ -28,6 +28,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
+use DDD\Domain\AI\Entities\MCPPackages\ToolResultUntrustedSegments;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
 use DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter;
@@ -64,6 +65,9 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
     public const string BOUNDARY_CALENDAR = AgentConnectionScopeBoundary::KIND_CALENDAR;
 
     public const string CAPABILITY = AgentConnectionPermission::CAPABILITY_CALENDAR;
+
+    /** @var string The source of a foreign event title quoted in a refusal ({@see ToolResultUntrustedSegments::wrapSingleLine()}) */
+    public const string EVENT_TITLE_SOURCE = 'event title written by others';
 
     /** @var int The most calendars one agenda reads */
     public const int MAX_AGENDA_CALENDARS = CalendarAgendaConversationWidget::MAX_CALENDARS;
@@ -359,6 +363,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPTool]
     #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_UPDATE)]
     #[MCPToolEffect(MCPToolEffect::WRITE, isOutwardAction: true)]
+    #[MCPToolReturnsUntrustedContent('the event is read first; its texts are written by others')]
     #[MCPToolSummary('Change a calendar event (time, title, place, attendees); attendees are told; needs the owner\'s yes.')]
     public function updateCalendarEvent(AgentConnectionCalendarEventUpdateRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {
@@ -370,7 +375,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
         $changedEvent->notifyAttendees = $requestDto->notifyAttendees;
         $changedFields = $this->applyRequestedChanges($requestDto, $eventBefore, $changedEvent);
         if ($changedFields === []) {
-            throw new AgentConnectionRefusedException("Nothing to change: the event \"{$eventBefore->title}\" already has these values.");
+            throw new AgentConnectionRefusedException('Nothing to change: the event ' . ToolResultUntrustedSegments::wrapSingleLine(static::EVENT_TITLE_SOURCE, $eventBefore->title) . ' already has these values.');
         }
         if ($changedEvent->startsAt === null || $changedEvent->endsAt === null || $changedEvent->endsAt->getTimestamp() <= $changedEvent->startsAt->getTimestamp()) {
             throw new AgentConnectionRefusedException('The changed event must end after it starts.');
@@ -401,6 +406,7 @@ class AgentConnectionsCalendarMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPTool]
     #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_DELETE)]
     #[MCPToolEffect(MCPToolEffect::DELETE, isOutwardAction: true)]
+    #[MCPToolReturnsUntrustedContent('the event is read first; its texts are written by others')]
     #[MCPToolSummary('Cancel a calendar event; attendees get the cancellation; always needs the owner\'s yes.')]
     public function cancelCalendarEvent(AgentConnectionCalendarEventCancelRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {

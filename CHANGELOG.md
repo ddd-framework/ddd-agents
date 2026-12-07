@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Fixed: the calendar and contact widgets' links and labels.** `readSafeWebLink()` of the calendar widgets
+  (`web/src/widgets/_shared/calendar/calendar-times.ts`) accepts `https:` only, as mail, contacts and drive do; the
+  links of `CalendarAgenda` (video call, "Open in the calendar", the week columns of the canvas) and the provider link
+  of `ContactCard` render through `AgentsLink` (the host's `onNavigate`, else a new tab with `rel="noopener noreferrer"`);
+  `ContactCard` escapes the label names through `escapePlainTextForText` like its other foreign text.
+- **Fixed: a step preview written while `targetText` was not loaded keeps the stored target line.**
+  `DBAgentStepConfirmation::mapToRepository()` merges the preview into the stored `targetText` column
+  (`findStoredTargetTextOfRow()`); `updatePartialIgnoringRights('preview')` writes the column that holds it.
+
 - **Added: proposal widgets (a stored step shown as a typed proposal).** `StepProposalConversationWidget` is the base of
   every widget that shows ONE outward step exactly as it will run (an event to create, a contact change): a tool hands
   it to the consent request (`OwnerConsentRequest::withStepProposalWidget()`, or `AgentConnectionOperation::$stepProposalWidget`
@@ -176,10 +185,15 @@
   reads the event first, changes only the given fields and tells the attendees unless `notifyAttendees` is false;
   `cancelCalendarEvent` (DELETE, outward) always needs a yes. `CalendarAgentConnectionAdapter` gains
   `getCalendarEvent()`, `updateCalendarEvent()` (refused when the event's etag changed since it was read; Google:
-  `events.patch` with `sendUpdates`) and `cancelCalendarEvent()` (Google: `events.delete` with `sendUpdates`; an event
-  already gone counts as cancelled). The cancel names the event by id and checks no etag: a step held for the owner's
-  click reads the event again when clicked and is asked anew when it changed (the step's target key carries the
-  etag), but an approval request approved later cancels the event as it is then. `AgentConnectionCalendarEvent` gains `webLink`, `conferenceLink`, `etag`,
+  `events.patch` with `sendUpdates`) and `cancelCalendarEvent(AgentConnectionCalendarEvent)` (Google: `events.delete` with `sendUpdates`
+  under `If-Match` on the etag the step was approved on; an event already gone counts as cancelled). A change or a
+  cancel of an event changed since it was read is refused (`CalendarAgentConnectionAdapter::EVENT_CHANGED_SINCE_READ`,
+  the event named by id, never by its foreign title): a step held for the owner's click is asked anew (the step's
+  target key carries the etag), an approval request approved later is refused instead of cancelling the event as it is
+  then. `updateCalendarEvent` and `cancelCalendarEvent` read a foreign event first and are marked
+  `MCPToolReturnsUntrustedContent`; their own refusals mark a quoted event title (`ToolResultUntrustedSegments`,
+  `AgentConnectionsCalendarMCPPackage::EVENT_TITLE_SOURCE`), and the owner-confirmation refusal of a tool that returns
+  untrusted content carries the reading rule in its platform note (`MCPToolExecutorService::isOwnerConfirmationRefusalOfUntrustedTool()`). `AgentConnectionCalendarEvent` gains `webLink`, `conferenceLink`, `etag`,
   `timeZone`, `recurringEventId`, `isRecurring`, `attendeeDetails` (`AgentConnectionCalendarAttendees` of
   `AgentConnectionCalendarAttendee`: address, name, responseStatus, isOrganizer, isOptional, isSelf) and
   `notifyAttendees`; a step's recipients are `getNotifiedAddresses()` (never the connected account itself).
@@ -265,8 +279,9 @@
      `OwnerStepConfirmation` itself registers its own preview kinds with `registerStepPreviewBody()` /
      `registerStepPreviewHeader()` / `registerStepPreviewRunAction()`.
   6. **A calendar adapter of the host's own** (a class implementing `CalendarAgentConnectionAdapter`) implements the
-     three new methods `getCalendarEvent()`, `updateCalendarEvent()` (refused with `AgentConnectionRefusedException`
-     when the event's etag moved) and `cancelCalendarEvent()`; until then it does not compile. The package's Google
+     three new methods `getCalendarEvent()`, `updateCalendarEvent()` and `cancelCalendarEvent(AgentConnectionCalendarEvent)`
+     (both refused with `AgentConnectionRefusedException` when the event's etag moved since it was read; the cancel
+     deletes under the provider's precondition on `$calendarEvent->etag`); until then it does not compile. The package's Google
      and fake adapters have them; a same-path subclass of those needs nothing.
   7. **A conversation client binding of the host's own** (not `createAgentsHttpConversationClient`) adds the optional
      port `getConversationConnections` (`web/README.md` › "Live connection state"); without it `ConnectionStatus`

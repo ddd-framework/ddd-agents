@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAgentsOwnerSettings } from "../../../provider/AgentsProvider";
 import { Text } from "../../../provider/components";
+import { escapePlainTextForText } from "../../../provider/environment";
 import { ModelText } from "../../../kit/ModelText/ModelText";
 import { WidgetStatusChip } from "../../_shared/modern";
 import { ContactValueRow } from "../ContactValueRow/ContactValueRow";
@@ -82,7 +83,7 @@ export const ContactCardDetails = (props: ContactCardDetailsProps) => {
         <div className={styles.groups} data-testid={`${testId}-groups`}>
           {contact.groups.map((groupName) => (
             <WidgetStatusChip key={groupName} tone="info" compact translate={false}>
-              {groupName}
+              {escapePlainTextForText(groupName)}
             </WidgetStatusChip>
           ))}
         </div>

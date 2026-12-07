@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import React from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AgentsProvider } from "../../provider/AgentsProvider";
+import { getAgentsEnvironment, setAgentsEnvironment } from "../../provider/environment";
 import { ContactCardConversationWidget } from "./ContactCardConversationWidget";
 import { CONTACT_CARD_MAX_VALUES, parseContactCardPayload } from "./shared/contact-card-payload";
 import { buildContactInitials, formatContactBirthday, readSafeWebLink } from "./shared/contact-values";
@@ -67,6 +69,24 @@ describe("ContactCard widget", () => {
     expect(screen.getByTestId("contact-card-widget-notes").textContent).toContain("<img src=x");
     expect(root.querySelectorAll("a")).toHaveLength(0);
     expect(screen.queryByTestId("contact-card-widget-open")).toBeNull();
+  });
+
+  it("hands the provider link to the host's onNavigate and escapes the label names like other foreign text", () => {
+    const appEnvironment = getAgentsEnvironment();
+    setAgentsEnvironment({ escapePlainTextForText: (text: string) => `«${text}»` });
+    const onNavigate = vi.fn(() => true);
+    try {
+      render(
+        <AgentsProvider environment={{ onNavigate }}>
+          <ContactCardConversationWidget payload={JSON.stringify({ ...block, contact: { ...contact, groups: ["%name% {{x}}"] } })} />
+        </AgentsProvider>,
+      );
+      expect(screen.getByTestId("contact-card-widget-groups").textContent).toBe("«%name% {{x}}»");
+      expect(fireEvent.click(screen.getByTestId("contact-card-widget-open"))).toBe(false);
+      expect(onNavigate).toHaveBeenCalledWith("https://contacts.google.com/person/c4821", expect.any(MouseEvent));
+    } finally {
+      setAgentsEnvironment(appEnvironment);
+    }
   });
 
   it("names a person of the directory as read-only and shows no empty rows", () => {
