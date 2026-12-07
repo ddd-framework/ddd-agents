@@ -3,7 +3,8 @@
 ## Unreleased
 
 - **Fixed (agent skill):** `Agent.Connections.Mail` no longer says "outside production only test addresses receive mail" or names a stage list. It points to the connection's `recipients` in `listConnections` (0.26.6), so the model stops claiming a limit a FAKE connection does not have. A host with its own copy of `Mail.md` takes over the changed lines.
-- **Changed (public repository):** example names and addresses in a skill, a test and a web spec are neutral examples.
+- **Fixed (tool description):** `sendMail` (and the mail package docblock) no longer says "outside production only test addresses receive mail"; it points to the connection's `recipients` in `listConnections`. A host that pins its tool surface sees the description change.
+- **Changed (public repository):** example names and addresses in a skill, two tests and two web specs are neutral examples.
 
 ## 0.26.6
 

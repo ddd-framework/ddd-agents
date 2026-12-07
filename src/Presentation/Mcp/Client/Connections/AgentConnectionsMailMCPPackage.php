@@ -39,7 +39,7 @@ use Throwable;
 /**
  * Mail through a connection (skill `Agent.Connections.Mail`, package id `agent.connections.mail`): search, read a
  * thread, draft, send. Sending needs SEND_WITH_APPROVAL (a yes to the exact mail) or SEND_BY_RULE for internal recipients;
- * outside production only allow-listed recipients.
+ * whom a send reaches is the connection's own `recipients` line in `listConnections`.
  *
  * What the owner sees: a search writes {@see MailMessagesConversationWidget} and a thread read
  * {@see MailThreadConversationWidget} (snapshots, attended runs only, once per owner message and connection with the
@@ -167,8 +167,8 @@ class AgentConnectionsMailMCPPackage extends AgentConnectionsBaseMCPPackage
 
     /**
      * SENDS a mail. Show the owner the exact mail (recipients, subject, text) and get a yes first; in a run without
-     * the owner the platform asks a person and tells you the outcome later; do not repeat the call then. Outside
-     * production only test addresses receive mail.
+     * the owner the platform asks a person and tells you the outcome later; do not repeat the call then. Whom it
+     * reaches is the connection's `recipients` in `listConnections`.
      *
      * @example {"to": ["anna@example.org"], "subject": "Termin am Dienstag", "bodyText": "Hallo Anna, …"}
      */

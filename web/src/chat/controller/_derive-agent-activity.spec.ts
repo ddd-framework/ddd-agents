@@ -169,7 +169,7 @@ describe("deriveAgentActivity — rows that owe no work never keep the line on u
 describe("deriveAgentActivity — a sentence a phone call left behind", () => {
   const row = (overrides: Partial<AgentsConversationMessage>): AgentsConversationMessage =>
     ({ role: "USER", messageType: "TEXT", authorType: "USER", ...overrides }) as unknown as AgentsConversationMessage;
-  const spokenSentence = row({ id: 181688, indexInConversation: 2, message: "Rudi, analysier doch mal die Kampagne" });
+  const spokenSentence = row({ id: 181688, indexInConversation: 2, message: "Ava, analysier doch mal die Kampagne" });
   const callEnded = row({ id: 181689, indexInConversation: 3, messageType: "SIGNAL", signalSource: "PHONE_CALL_ENDED" });
   const callStarted = row({ id: 181687, indexInConversation: 1, messageType: "SIGNAL", signalSource: "PHONE_CALL_STARTED" });
 

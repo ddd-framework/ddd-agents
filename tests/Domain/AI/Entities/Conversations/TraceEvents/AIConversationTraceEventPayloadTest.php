@@ -18,7 +18,7 @@ class AIConversationTraceEventPayloadTest extends UnitTestCase
     public function testAnOversizedPayloadFullOfEscapesIsCutFromItsOwnTextNeverNested(): void
     {
         // a briefing as `session.started` carries it: quotes, backslashes and line breaks, each escaped twice once cut
-        $instructions = str_repeat("You are \"Rudi\".\nSay \\\"du\\\" — never \"Sie\".\n", 400);
+        $instructions = str_repeat("You are \"Ava\".\nSay \\\"du\\\" — never \"Sie\".\n", 400);
         $payload = ['type' => 'session.started', 'session' => ['id' => 'live_u1_session', 'model' => 'gpt-live-1', 'instructions' => $instructions]];
 
         $traceEvent = AIConversationTraceEvent::create(
