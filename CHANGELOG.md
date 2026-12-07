@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: the evaluation's owner click reaches every widget bound to a stored step, the proposals included.** A
+  `[[ownerStep:run]]` / `[[ownerStep:discard]]` entry (and the simulated owner's transcript of a judged run) read only
+  `OwnerStepConfirmation` widgets, so a step shown as `MailDraftPreview`, `ContactChangeProposal` or
+  `CalendarEventProposal` (the proposals of 0.26.0) failed with "the agent showed no step to click". The new interface
+  `OwnerStepBoundConversationWidget` (`findOwnerStepConfirmationId()`, `findOwnerStepContentHash()`) is implemented
+  by `OwnerStepConfirmationConversationWidget` and `StepProposalConversationWidget`; `AgentEvalShownOwnerSteps` and
+  `AgentEvalJudgedRunService::buildTextOfOwnerStepWidgetShownToOwner()` read each block through its class
+  (`AgentEvalShownOwnerStep::fromWidgetBlock()`, new field `widgetType`), with no list of type names. The click is
+  the buttons' call as before (`AgentStepConfirmationsService::execute()` with the hash the widget was written for,
+  `discard()`). Not clickable, as in the chat: a proposal bound to an approval request, a `MailDraftPreview` other
+  than DRAFT, and the one send button of an unbound DRAFT preview (it posts its label as the owner's message: a case
+  types that confirmation). Host step: none; a host's own step widget implements the interface to be clickable in
+  its cases.
+- **Changed: `updateContact` without an etag binds the change to the read it makes.** The tool reads the contact
+  first anyway; when the model passes no `etag`, the step takes the etag of that read
+  (`AgentConnectionsContactsMCPPackage::resolveEtagOfContactUpdate()`), so the step's content hash and the provider's
+  `If-Match` carry the state the owner approves, and a change made after it still refuses the step. The parameter
+  `etag` is optional now (`AgentConnectionContactUpdateRequestDto::$etag`, `?string`). A passed etag that is not the
+  current one is refused before a step is stored (`CONTACT_CHANGED_SINCE_READ`); a contact whose read carries no
+  etag names `getContact` (`CONTACT_ETAG_MISSING`). `updateCalendarEvent` already reads the event and binds to its
+  etag (no parameter). Host step: none.
+
 ## 0.26.4
 
 - **Changed: connection write flows are testable in evaluations; real accounts are blocked at the outward call.**
