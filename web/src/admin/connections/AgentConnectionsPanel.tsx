@@ -36,13 +36,15 @@ import {
 } from "./agent-connection-oauth";
 import type { AgentConnectionsApi } from "./agent-connections-api";
 import { AgentConnectionsProvider, type AgentConnectionsTexts, useAgentConnectionsContext } from "./agent-connections-context";
-import type { AgentConnectionSummary } from "./agent-connections-types";
+import type { AgentConnectionsResponse, AgentConnectionSummary } from "./agent-connections-types";
+import { agentConnectionChannelsOverviewOf, isAgentConnectionSlackBot } from "./agent-connection-slack";
 import { isAgentConnectionDriveScopeAsked } from "./agent-connection-drive-scope";
-import { AgentConnectionCard } from "./AgentConnectionCard";
+import { AgentConnectionCard, AgentConnectionChannelsSummary } from "./AgentConnectionCard";
 import { AgentConnectionDriveScopeDialog } from "./AgentConnectionDriveScopeDialog";
 import { AgentConnectionDrivesDrawer } from "./AgentConnectionDrivesDrawer";
 import { AgentConnectionLevelsDrawer } from "./AgentConnectionLevelsDrawer";
 import { AgentConnectionSharingDialog } from "./AgentConnectionSharingDialog";
+import { AgentConnectionSlackDetail, type AgentConnectionSlackTab } from "./AgentConnectionSlackDetail";
 import { ConnectGoogleDialog, ConnectImapDialog, ConnectSlackDialog } from "./ConnectDialogs";
 import { type AgentConnectionLogos, ProviderMark } from "./connection-logos";
 import {
@@ -141,6 +143,20 @@ export interface AgentConnectionsPanelProps {
    * it. Default false.
    */
   isSharedDrivesSectionAvailable?: boolean;
+  /**
+   * False: no channel screens for the agent's Slack bot (a host whose backend does not answer the Slack routes yet).
+   * Default true; the screens also need the hooks of the api (`useAgentConnectionSlackChannelsQuery`, since 0.32.0).
+   */
+  slackChannels?: boolean;
+  /**
+   * The Slack connection whose channels, people and log are open in place of the list, when the host keeps it (the
+   * URL); with it pass the callback. `null` = the list.
+   */
+  selectedSlackConnectionId?: number | null;
+  onSelectedSlackConnectionChange?: (connectionId: number | null) => void;
+  /** The open tab of that view, when the host keeps it; default the view's own, starting with "channels". */
+  slackTab?: AgentConnectionSlackTab;
+  onSlackTabChange?: (tab: AgentConnectionSlackTab) => void;
   /** Places the parts itself (a page puts the add menu into its header). Default: stacked, the add menu above the list. */
   renderFrame?: (parts: AgentConnectionsPanelParts) => ReactNode;
   className?: string;
@@ -163,9 +179,10 @@ const LastUsedCell = ({ lastUsedAt }: { lastUsedAt: string | null | undefined })
 
 interface PanelContentProps extends Pick<
   AgentConnectionsPanelProps,
-  "scope" | "connectProviders" | "urlStateAdapter" | "displayMode" | "onDisplayModeChange" | "tableView" | "levelsRequest" | "onLevelsRequestHandled" | "reconnectRequest" | "onReconnectRequestHandled" | "driveRoots" | "selectedDrive" | "onSelectedDriveChange" | "isItemSearchAvailable" | "isSharedDrivesSectionAvailable" | "renderFrame" | "className"
+  "scope" | "connectProviders" | "urlStateAdapter" | "displayMode" | "onDisplayModeChange" | "tableView" | "levelsRequest" | "onLevelsRequestHandled" | "reconnectRequest" | "onReconnectRequestHandled" | "driveRoots" | "selectedDrive" | "onSelectedDriveChange" | "isItemSearchAvailable" | "isSharedDrivesSectionAvailable" | "slackChannels" | "selectedSlackConnectionId" | "onSelectedSlackConnectionChange" | "slackTab" | "onSlackTabChange" | "renderFrame" | "className"
 > {
   connections: AgentConnectionSummary[];
+  channelsOverviews: AgentConnectionsResponse["channelsOverviews"];
   connectableProviders: readonly string[];
   isLoading: boolean;
   isSuccess: boolean;
@@ -193,6 +210,12 @@ const PanelContent = ({
   onSelectedDriveChange,
   isItemSearchAvailable = false,
   isSharedDrivesSectionAvailable = false,
+  slackChannels = true,
+  selectedSlackConnectionId: hostSelectedSlackConnectionId,
+  onSelectedSlackConnectionChange,
+  slackTab,
+  onSlackTabChange,
+  channelsOverviews,
   renderFrame,
   className,
 }: PanelContentProps) => {
@@ -221,6 +244,15 @@ const PanelContent = ({
     setOwnSelectedDrive(selection);
     onSelectedDriveChange?.(selection);
   };
+  // the channel screens of the agent's Slack bot need the host's switch and the hooks of the api
+  const isSlackAvailable = slackChannels && api.useAgentConnectionSlackChannelsQuery !== undefined;
+  const [ownSelectedSlackConnectionId, setOwnSelectedSlackConnectionId] = useState<number | null>(null);
+  const selectedSlackConnectionId = !isSlackAvailable ? null : hostSelectedSlackConnectionId !== undefined ? hostSelectedSlackConnectionId : ownSelectedSlackConnectionId;
+  const setSelectedSlackConnectionId = (connectionId: number | null) => {
+    setOwnSelectedSlackConnectionId(connectionId);
+    onSelectedSlackConnectionChange?.(connectionId);
+  };
+  const channelsOverviewOf = (connection: AgentConnectionSummary) => (isAgentConnectionSlackBot(connection) ? agentConnectionChannelsOverviewOf({ channelsOverviews }, connection.connectionId) : null);
   const findConnection = (connectionId: number | null) => connections.find((connection) => connection.connectionId === connectionId) ?? null;
   // "What may the agent see?" of a drive connection, and the picker request it leaves when "Certain areas" was saved
   const [scopeConnectionId, setScopeConnectionId] = useState<number | null>(null);
@@ -337,6 +369,7 @@ const PanelContent = ({
     onRename: () => requestRename(connection.connectionId, null),
     onReconnect: connection.provider === "GOOGLE" && isOAuthAvailable ? () => void handleReconnect(connection) : undefined,
     onOpenDrives: driveRoots && hasAgentConnectionDriveAccess(connection) ? () => setSelectedDrive({ connectionId: connection.connectionId, driveRootId: null }) : undefined,
+    onOpenChannels: isSlackAvailable && isAgentConnectionSlackBot(connection) ? () => setSelectedSlackConnectionId(connection.connectionId) : undefined,
     onDisconnect: () => void handleDisconnect(connection),
   });
 
@@ -373,7 +406,17 @@ const PanelContent = ({
       ),
       className: "min-w-56",
     },
-    { id: "account", header: t("Account", { context: "agent-connection" }), cell: (connection) => <span className="text-sm">{connection.externalAddress ?? "—"}</span>, className: "min-w-48" },
+    {
+      id: "account",
+      header: t("Account", { context: "agent-connection" }),
+      cell: (connection) => (
+        <span className="block min-w-0">
+          <span className="block text-sm">{connection.externalAddress ?? "—"}</span>
+          <AgentConnectionChannelsSummary overview={channelsOverviewOf(connection)} className="text-xs" />
+        </span>
+      ),
+      className: "min-w-48",
+    },
     { id: "providerName", header: t("Provider"), cell: (connection) => <span className="text-sm text-muted-foreground">{agentConnectionProviderName(connection.provider)}</span> },
     {
       id: "levels",
@@ -508,11 +551,20 @@ const PanelContent = ({
     />
   );
 
-  const body = (
+  const slackConnection = selectedSlackConnectionId !== null && isSuccess ? findConnection(selectedSlackConnectionId) : null;
+  const listBody = (
     <EntityListBody
       displayMode={displayMode}
       renderCard={({ item, rowKey }) => (
-        <AgentConnectionCard connection={item} rowKey={rowKey} canManage={canManage(item)} handlers={handlersFor(item)} nameEditRequest={editRequestFor(item)} onNameEditRequestHandled={clearNameEditRequest} />
+        <AgentConnectionCard
+          connection={item}
+          rowKey={rowKey}
+          canManage={canManage(item)}
+          handlers={handlersFor(item)}
+          nameEditRequest={editRequestFor(item)}
+          onNameEditRequestHandled={clearNameEditRequest}
+          channelsOverview={channelsOverviewOf(item)}
+        />
       )}
       columns={columns}
       items={shownConnections}
@@ -528,6 +580,13 @@ const PanelContent = ({
       error={loadError !== undefined ? toFormSubmitError(loadError, t("The connections could not be loaded")).message : undefined}
     />
   );
+  // the Slack bot's channels, people and log in place of the list
+  const body =
+    slackConnection !== null && canManage(slackConnection) ? (
+      <AgentConnectionSlackDetail connection={slackConnection} tab={slackTab} onTabChange={onSlackTabChange} onBack={() => setSelectedSlackConnectionId(null)} />
+    ) : (
+      listBody
+    );
 
   const drivesConnection = selectedDrive !== null && isSuccess ? findConnection(selectedDrive.connectionId) : null;
   const overlays = (
@@ -571,8 +630,27 @@ const PanelContent = ({
     onSelectedDriveChange?.(null);
   }, [isSuccess, hostSelectedConnectionId, driveRoots, connections, onSelectedDriveChange, t]);
 
-  const parts: AgentConnectionsPanelParts = { addMenu, banner, filters, toolbar, body, overlays };
+  // a selected Slack connection of the host (a deep link) that is not in the list or not manageable: say so once and drop it
+  useEffect(() => {
+    if (!isSuccess || !isSlackAvailable || hostSelectedSlackConnectionId === undefined || hostSelectedSlackConnectionId === null) return;
+    const selected = connections.find((connection) => connection.connectionId === hostSelectedSlackConnectionId) ?? null;
+    if (selected !== null && isAgentConnectionSlackBot(selected) && canManageAgentConnection(selected, viewer)) return;
+    notify.error(t("This connection is not in your list."));
+    onSelectedSlackConnectionChange?.(null);
+  }, [isSuccess, isSlackAvailable, hostSelectedSlackConnectionId, connections, viewer, onSelectedSlackConnectionChange, t]);
+
+  const isSlackDetailOpen = slackConnection !== null && body !== listBody;
+  const parts: AgentConnectionsPanelParts = { addMenu, banner, filters: isSlackDetailOpen ? null : filters, toolbar: isSlackDetailOpen ? null : toolbar, body, overlays };
   if (renderFrame) return <>{renderFrame(parts)}</>;
+  if (isSlackDetailOpen) {
+    return (
+      <div className={cn("flex min-w-0 flex-col gap-3", className)} data-slot="agent-connections-panel">
+        {banner}
+        {body}
+        {overlays}
+      </div>
+    );
+  }
   return (
     <div className={cn("flex min-w-0 flex-col gap-3", className)} data-slot="agent-connections-panel">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -594,7 +672,8 @@ const PanelContent = ({
  * the agent's system connections), as tiles (default; the provider's mark is the identity) or as a table. Quick
  * filters by status, search by name and account. "Add connection" connects Google (consent), an IMAP/SMTP mailbox or
  * the agent's Slack bot; per connection: rename in place, levels and visibility, sharing, the drives and folders of a
- * drive connection, reconnect, disconnect. What the account may not change has no control: the rights are the server's
+ * drive connection, the channels, linked people and log of the agent's Slack bot (in place of the list), reconnect,
+ * disconnect. What the account may not change has no control: the rights are the server's
  * (`canManageAgentConnection` mirrors them), the panel only hides what the server would refuse.
  *
  * The same block serves a page (`AgentConnectionsScreen`) and a column of a dialog (~640 px). A provider's return
@@ -611,6 +690,7 @@ export const AgentConnectionsPanel = ({ api, accountId, writesAllowed = true, oa
       <PanelContent
         {...content}
         connections={connections}
+        channelsOverviews={query.data?.channelsOverviews}
         connectableProviders={query.data?.connectableProviders ?? []}
         isLoading={query.isLoading}
         isSuccess={query.isSuccess}

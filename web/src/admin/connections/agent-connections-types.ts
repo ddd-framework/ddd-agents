@@ -89,6 +89,8 @@ export interface AgentConnectionsResponse {
   mayManageSystemConnections: boolean;
   /** The spaces the account may share a connection with. */
   shareableAgentSpaceIds: number[];
+  /** Per Slack connection of the agent its released channels and the ones it posts to (since 0.32.0; absent from an older server). */
+  channelsOverviews?: AdminWireSet<AgentConnectionChannelsOverview> | null;
 }
 
 export interface AgentConnectionPermission {
@@ -564,4 +566,118 @@ export interface AgentConnectionReleaseToAgentArg extends AgentConnectionIdArg {
 /** `POST /driveRoots/{driveRootId}/revoke`, `/restrict` and `/followConnection`. */
 export interface AgentConnectionDriveRootRevokeArg {
   driveRootId: number;
+}
+
+/** What the agent does in a released channel (`AgentConnectionAddress::BEHAVIOUR_*`). */
+export type AgentConnectionAddressBehaviour = "READ_WHEN_ASKED" | "ANSWER_MENTIONS" | "MAY_POST";
+
+/** What the agent posts to a channel on its own (`AgentConnectionAddress::USE_*`); only with `MAY_POST`, else `NONE`. */
+export type AgentConnectionAddressPostingUse = "NONE" | "REPORTS" | "APPROVALS" | "ESCALATIONS";
+
+/** Whose messages the agent answers in a channel: the team only, or people of another organisation too. */
+export type AgentConnectionAddressAudience = "INTERNAL" | "EXTERNAL";
+
+/** Per Slack connection of the list (`AgentConnectionChannelsOverview`, since 0.32.0). */
+export interface AgentConnectionChannelsOverview {
+  agentConnectionId?: number;
+  /** The released channels. */
+  releasedChannelCount?: number;
+  /** The released channels the agent posts to on its own (a posting use other than `NONE`). */
+  postingChannels?: AdminWireSet<AgentConnectionAddress> | null;
+}
+
+/** One channel of the bot's Slack workspace (`AgentConnectionSlackChannel`). Its name is Slack's: plain text. */
+export interface AgentConnectionSlackChannel {
+  channelId: string;
+  /** Without `#`. */
+  name: string;
+  isPrivate?: boolean;
+  /** Shared with another organisation (Slack Connect). */
+  isExternallyShared?: boolean;
+  /** Archived in Slack (known from an event): no longer pickable; a released one stays, marked. */
+  isArchived?: boolean;
+  memberCount?: number | null;
+  /** The bot is a member; `null` when not known (the read was not possible). Only a member channel can be released. */
+  botIsMember?: boolean | null;
+  /** When the bot was invited into the channel (a Slack event); `null` when not known. Offsetless UTC. */
+  botJoinedAt?: string | null;
+  /** The connection's address (the release) of the channel; `null` = not released. */
+  addressId?: number | null;
+  /** When the agent last received or posted something there (released channels). Offsetless UTC. */
+  lastActiveAt?: string | null;
+}
+
+/** One person of the bot's Slack workspace (`AgentConnectionSlackUser`). Name and e-mail are Slack's: plain text. */
+export interface AgentConnectionSlackUser {
+  userId: string;
+  name: string;
+  email?: string | null;
+  isGuest?: boolean;
+  /** The account link; `null` = not linked. */
+  accountLinkId?: number | null;
+  accountId?: number | null;
+  /** `EMAIL_MATCH` (the same e-mail) or `ADMIN` (linked by hand). */
+  verificationMethod?: string | null;
+  /** When the linked account last wrote to the bot. Offsetless UTC. */
+  lastWithBotAt?: string | null;
+}
+
+/** How a workspace read went (`AgentConnectionSlackWorkspaceRead::STATUS_*`). */
+export type AgentConnectionSlackWorkspaceStatus = "READ" | "MISSING_SCOPE" | "RATE_LIMITED" | "UNAVAILABLE";
+
+/** How a workspace read went: read, or degraded to the stored rows (scopes missing, Slack asked to wait, unavailable). */
+export interface AgentConnectionSlackWorkspaceRead {
+  status: AgentConnectionSlackWorkspaceStatus | (string & {});
+  /** MISSING_SCOPE: the scopes the Slack app needs (`channels:read`, `groups:read`, `users:read`). */
+  missingScopes?: string[];
+  /** RATE_LIMITED: seconds until Slack is asked again. */
+  retryAfterSeconds?: number | null;
+  /** The rows are those of an earlier read. */
+  isStale?: boolean;
+  /** When the shown read was taken. Offsetless UTC. */
+  readAt?: string | null;
+  note?: string | null;
+}
+
+/** `GET /connections/{connectionId}/slack/channels?refresh`. */
+export interface AgentConnectionSlackChannelsResponse {
+  channels?: AdminWireSet<AgentConnectionSlackChannel> | null;
+  workspaceRead: AgentConnectionSlackWorkspaceRead;
+  /** The bot's name in the workspace (the handle of `/invite @…`); `null` when it could not be read. */
+  botName?: string | null;
+}
+
+/** `GET /connections/{connectionId}/slack/users?refresh`. */
+export interface AgentConnectionSlackUsersResponse {
+  users?: AdminWireSet<AgentConnectionSlackUser> | null;
+  workspaceRead: AgentConnectionSlackWorkspaceRead;
+}
+
+/** One choice of the host (`AgentConnectionAddressChoice`): an account right, a purpose, an account to link to. */
+export interface AgentConnectionAddressChoice {
+  value: string;
+  label: string;
+  description?: string | null;
+}
+
+/** `GET /connections/{connectionId}/addressChoices`: the host's choices; empty sets when it offers none. */
+export interface AgentConnectionAddressChoicesResponse {
+  rightChoices?: AdminWireSet<AgentConnectionAddressChoice> | null;
+  purposeChoices?: AdminWireSet<AgentConnectionAddressChoice> | null;
+  accountChoices?: AdminWireSet<AgentConnectionAddressChoice> | null;
+}
+
+/** The workspace reads of a Slack connection; `refresh` asks Slack again instead of a read of the last minutes. */
+export interface AgentConnectionSlackWorkspaceArg extends AgentConnectionIdArg {
+  refresh?: boolean;
+}
+
+/** `POST /connections/{connectionId}/addresses/remove`: takes the release of a channel back. */
+export interface AgentConnectionAddressRemoveArg extends AgentConnectionIdArg {
+  externalAddress: string;
+}
+
+/** `POST /connections/{connectionId}/accountLinks/remove`: unlinks a chat user. */
+export interface AgentConnectionAccountLinkRemoveArg extends AgentConnectionIdArg {
+  externalUserId: string;
 }

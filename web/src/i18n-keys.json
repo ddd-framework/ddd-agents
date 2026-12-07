@@ -373,6 +373,85 @@
       ]
     },
     {
+      "key": "%botName% is in these channels, not released yet",
+      "defaultText": "%botName% is in these channels, not released yet",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
+      "key": "%botName% is missing",
+      "defaultText": "%botName% is missing",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "%botName% no longer answers %name% until the account is linked again.",
+      "defaultText": "%botName% no longer answers %name% until the account is linked again.",
+      "placeholders": [
+        "botName",
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
+      ]
+    },
+    {
+      "key": "%botName% no longer answers or posts in %channel%. The channel itself stays in Slack.",
+      "defaultText": "%botName% no longer answers or posts in %channel%. The channel itself stays in Slack.",
+      "placeholders": [
+        "botName",
+        "channel"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "%channel% gets approvals",
+      "defaultText": "%channel% gets approvals",
+      "placeholders": [
+        "channel"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionCard.tsx"
+      ]
+    },
+    {
+      "key": "%channel% gets escalations",
+      "defaultText": "%channel% gets escalations",
+      "placeholders": [
+        "channel"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionCard.tsx"
+      ]
+    },
+    {
+      "key": "%channel% gets reports",
+      "defaultText": "%channel% gets reports",
+      "placeholders": [
+        "channel"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionCard.tsx"
+      ]
+    },
+    {
       "key": "%clock% min",
       "defaultText": "%clock% min",
       "placeholders": [
@@ -448,6 +527,19 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/SubAgentStepGroup.tsx"
+      ]
+    },
+    {
+      "key": "%count% channels",
+      "defaultText": "%count% channels",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionCard.tsx"
       ]
     },
     {
@@ -705,6 +797,17 @@
       ],
       "usedIn": [
         "src/widgets/MailMessagesConversationWidget/MailMessagesConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "%count% members",
+      "defaultText": "%count% members",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
     },
     {
@@ -1412,6 +1515,28 @@
       ]
     },
     {
+      "key": "%name% is linked",
+      "defaultText": "%name% is linked",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
+      ]
+    },
+    {
+      "key": "%name% is paused",
+      "defaultText": "%name% is paused",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
+      ]
+    },
+    {
       "key": "%name% is read-only in this conversation.",
       "defaultText": "%name% is read-only in this conversation.",
       "placeholders": [
@@ -1420,6 +1545,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
+      ]
+    },
+    {
+      "key": "%name% works again",
+      "defaultText": "%name% works again",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
       ]
     },
     {
@@ -1722,6 +1858,17 @@
       ]
     },
     {
+      "key": "1 channel",
+      "defaultText": "1 channel",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionCard.tsx"
+      ]
+    },
+    {
       "key": "1 entry",
       "defaultText": "1 entry",
       "placeholders": [],
@@ -1757,6 +1904,17 @@
       ],
       "usedIn": [
         "src/admin/period/AdminPeriodControl.tsx"
+      ]
+    },
+    {
+      "key": "3 runs finished, 1 needs a look. Details are in the thread.",
+      "defaultText": "3 runs finished, 1 needs a look. Details are in the thread.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -2241,6 +2399,8 @@
         "agent-schedule"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx",
         "src/admin/connections/AgentConnectionsPanel.tsx",
         "src/admin/schedules/AgentSchedulesPanel.tsx"
       ]
@@ -2350,6 +2510,17 @@
       ]
     },
     {
+      "key": "Add %scopes% to the Slack app and install it again. Until then you only see what is released or linked here.",
+      "defaultText": "Add %scopes% to the Slack app and install it again. Until then you only see what is released or linked here.",
+      "placeholders": [
+        "scopes"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
       "key": "Add a folder or shared drive",
       "defaultText": "Add a folder or shared drive",
       "placeholders": [],
@@ -2421,6 +2592,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
+      "key": "Admin",
+      "defaultText": "Admin",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
       ]
     },
     {
@@ -2553,6 +2735,17 @@
       ]
     },
     {
+      "key": "All linked admins",
+      "defaultText": "All linked admins",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
       "key": "All of My Drive of this account, new folders automatically. Shared drives and what was shared with you stay out.",
       "defaultText": "All of My Drive of this account, new folders automatically. Shared drives and what was shared with you stay out.",
       "placeholders": [],
@@ -2646,6 +2839,17 @@
       ]
     },
     {
+      "key": "Already released",
+      "defaultText": "Already released",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
       "key": "Also creates and changes, each after your yes.",
       "defaultText": "Also creates and changes, each after your yes.",
       "placeholders": [],
@@ -2696,6 +2900,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/ToolSchemaDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Also external people",
+      "defaultText": "Also external people",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
       ]
     },
     {
@@ -2820,9 +3035,60 @@
       "key": "Answers",
       "defaultText": "Answers",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-connection-slack"
+      ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx",
         "src/chat/trace/StepKindDetails.tsx"
+      ]
+    },
+    {
+      "key": "Answers and posts",
+      "defaultText": "Answers and posts",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
+      "key": "Answers in the thread when a linked admin mentions @%botName%.",
+      "defaultText": "Answers in the thread when a linked admin mentions @%botName%.",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
+      "key": "Answers mentions and may also post there on its own.",
+      "defaultText": "Answers mentions and may also post there on its own.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
+      "key": "Answers only admins with the right",
+      "defaultText": "Answers only admins with the right",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -2835,12 +3101,32 @@
       ]
     },
     {
+      "key": "Answers when mentioned",
+      "defaultText": "Answers when mentioned",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
       "key": "Any other mailbox",
       "defaultText": "Any other mailbox",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/admin/connections/connection-parts.tsx"
+      ]
+    },
+    {
+      "key": "App",
+      "defaultText": "App",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -2894,6 +3180,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewAwaitingApproval/MailDraftPreviewAwaitingApproval.tsx"
+      ]
+    },
+    {
+      "key": "Approvals",
+      "defaultText": "Approvals",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
       ]
     },
     {
@@ -2965,9 +3262,11 @@
       "defaultText": "Archived",
       "placeholders": [],
       "contexts": [
+        "agent-connection-slack",
         "agent-schedule-status"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx",
         "src/admin/schedules/agent-schedules-format.ts"
       ]
     },
@@ -3240,6 +3539,15 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
+      ]
+    },
+    {
+      "key": "Back to the connections",
+      "defaultText": "Back to the connections",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
       ]
     },
     {
@@ -3677,6 +3985,17 @@
       ]
     },
     {
+      "key": "By hand",
+      "defaultText": "By hand",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
       "key": "By mail",
       "defaultText": "By mail",
       "placeholders": [],
@@ -3863,6 +4182,7 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionLevelsDrawer.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
         "src/admin/connections/connection-parts.tsx",
         "src/admin/control-panel/SettingsTab.tsx",
         "src/admin/schedules/AgentSchedulesPanel.tsx"
@@ -3983,6 +4303,17 @@
       ],
       "usedIn": [
         "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+      ]
+    },
+    {
+      "key": "Cases a person has to take over.",
+      "defaultText": "Cases a person has to take over.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
       ]
     },
     {
@@ -4167,6 +4498,51 @@
       "contexts": [],
       "usedIn": [
         "src/admin/control-panel/SettingsTab.tsx"
+      ]
+    },
+    {
+      "key": "Channel",
+      "defaultText": "Channel",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
+      "key": "Channel released",
+      "defaultText": "Channel released",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Channel saved",
+      "defaultText": "Channel saved",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Channels",
+      "defaultText": "Channels",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
       ]
     },
     {
@@ -4708,6 +5084,7 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionCard.tsx",
+        "src/admin/connections/AgentConnectionSlackDetail.tsx",
         "src/admin/connections/agent-connection-format.ts",
         "src/widgets/_shared/connections/connection-values.ts"
       ]
@@ -5330,6 +5707,17 @@
       ]
     },
     {
+      "key": "Copy %command%",
+      "defaultText": "Copy %command%",
+      "placeholders": [
+        "command"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
       "key": "Copy %count% file",
       "defaultText": "Copy %count% file",
       "defaultTextOther": "Copy %count% files",
@@ -5408,6 +5796,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/ToolStepDetail.tsx"
+      ]
+    },
+    {
+      "key": "Copying did not work. Select the command and copy it yourself.",
+      "defaultText": "Copying did not work. Select the command and copy it yourself.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -5699,6 +6096,17 @@
       ],
       "usedIn": [
         "src/admin/control-panel/AgentControlPanelScreen.tsx"
+      ]
+    },
+    {
+      "key": "Daily summary",
+      "defaultText": "Daily summary",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -6447,6 +6855,17 @@
       ]
     },
     {
+      "key": "Edit %channel%",
+      "defaultText": "Edit %channel%",
+      "placeholders": [
+        "channel"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
       "key": "Edit a document",
       "defaultText": "Edit a document",
       "placeholders": [],
@@ -6567,6 +6986,28 @@
       "contexts": [],
       "usedIn": [
         "src/admin/control-panel/SettingsTab.tsx"
+      ]
+    },
+    {
+      "key": "Empty: every admin whose Slack account is linked.",
+      "defaultText": "Empty: every admin whose Slack account is linked.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Empty: in the admin’s own chat.",
+      "defaultText": "Empty: in the admin’s own chat.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -6728,6 +7169,17 @@
       ]
     },
     {
+      "key": "Escalations",
+      "defaultText": "Escalations",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
       "key": "Eval cases green",
       "defaultText": "Eval cases green",
       "placeholders": [],
@@ -6813,6 +7265,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
+      ]
+    },
+    {
+      "key": "Every linked admin",
+      "defaultText": "Every linked admin",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -7806,6 +8269,17 @@
       ]
     },
     {
+      "key": "Guest",
+      "defaultText": "Guest",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
+      ]
+    },
+    {
       "key": "Has attachments",
       "defaultText": "Has attachments",
       "placeholders": [],
@@ -8188,6 +8662,28 @@
       ]
     },
     {
+      "key": "Invite %botName% into it first:",
+      "defaultText": "Invite %botName% into it first:",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
+      "key": "Invited",
+      "defaultText": "Invited",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
       "key": "It does not exist, or it belongs to an account you may not read.",
       "defaultText": "It does not exist, or it belongs to an account you may not read.",
       "placeholders": [],
@@ -8373,6 +8869,17 @@
       ]
     },
     {
+      "key": "Last active",
+      "defaultText": "Last active",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
       "key": "Last activity",
       "defaultText": "Last activity",
       "placeholders": [],
@@ -8472,7 +8979,19 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionCard.tsx",
+        "src/admin/connections/AgentConnectionSlackDetail.tsx",
         "src/admin/connections/AgentConnectionsPanel.tsx"
+      ]
+    },
+    {
+      "key": "Last with %botName%",
+      "defaultText": "Last with %botName%",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
       ]
     },
     {
@@ -8603,6 +9122,72 @@
       ]
     },
     {
+      "key": "Link %name% to",
+      "defaultText": "Link %name% to",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
+      ]
+    },
+    {
+      "key": "Link removed",
+      "defaultText": "Link removed",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
+      ]
+    },
+    {
+      "key": "Link to admin",
+      "defaultText": "Link to admin",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
+      ]
+    },
+    {
+      "key": "Linked",
+      "defaultText": "Linked",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
+      ]
+    },
+    {
+      "key": "Linked accounts",
+      "defaultText": "Linked accounts",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
+      ]
+    },
+    {
+      "key": "Linked people",
+      "defaultText": "Linked people",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
+      ]
+    },
+    {
       "key": "Live data as of %dataTime%",
       "defaultText": "Live data as of %dataTime%",
       "placeholders": [
@@ -8713,6 +9298,15 @@
       ]
     },
     {
+      "key": "Loading channels",
+      "defaultText": "Loading channels",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
       "key": "Loading connections",
       "defaultText": "Loading connections",
       "placeholders": [],
@@ -8728,6 +9322,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/ConversationViewBody/ConversationViewBody.tsx"
+      ]
+    },
+    {
+      "key": "Loading people",
+      "defaultText": "Loading people",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
       ]
     },
     {
@@ -8851,6 +9454,17 @@
       ],
       "usedIn": [
         "src/context-composition/context-segment-label-texts.ts"
+      ]
+    },
+    {
+      "key": "Log",
+      "defaultText": "Log",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
       ]
     },
     {
@@ -9016,6 +9630,18 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionLevelsDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Manage channels",
+      "defaultText": "Manage channels",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionCard.tsx",
+        "src/admin/connections/connection-parts.tsx"
       ]
     },
     {
@@ -9207,6 +9833,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/schedules/AgentSchedulesPanel.tsx"
+      ]
+    },
+    {
+      "key": "Missing a channel?",
+      "defaultText": "Missing a channel?",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
     },
     {
@@ -9611,6 +10248,17 @@
       ]
     },
     {
+      "key": "New conversations from this channel start as",
+      "defaultText": "New conversations from this channel start as",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
       "key": "New conversations in %environment% take the settings from now on. A running conversation keeps the settings it was created with.",
       "defaultText": "New conversations in %environment% take the settings from now on. A running conversation keeps the settings it was created with.",
       "placeholders": [
@@ -9887,6 +10535,37 @@
       "contexts": [],
       "usedIn": [
         "src/admin/control-panel/SettingsTab.tsx"
+      ]
+    },
+    {
+      "key": "No channel is released yet.",
+      "defaultText": "No channel is released yet.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
+      "key": "No channel matches.",
+      "defaultText": "No channel matches.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "No channel released",
+      "defaultText": "No channel released",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionCard.tsx"
       ]
     },
     {
@@ -10717,6 +11396,17 @@
       ]
     },
     {
+      "key": "Nobody to show.",
+      "defaultText": "Nobody to show.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
+      ]
+    },
+    {
       "key": "None of these",
       "defaultText": "None of these",
       "placeholders": [],
@@ -10804,6 +11494,17 @@
       ],
       "usedIn": [
         "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+      ]
+    },
+    {
+      "key": "Not linked",
+      "defaultText": "Not linked",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
       ]
     },
     {
@@ -10895,6 +11596,17 @@
       ]
     },
     {
+      "key": "Nothing",
+      "defaultText": "Nothing",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
       "key": "Nothing changes now. You decide in “Drives and folders” whenever you like.",
       "defaultText": "Nothing changes now. You decide in “Drives and folders” whenever you like.",
       "placeholders": [],
@@ -10923,6 +11635,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "Nothing logged yet.",
+      "defaultText": "Nothing logged yet.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
       ]
     },
     {
@@ -11129,6 +11852,17 @@
       ]
     },
     {
+      "key": "Only channels %botName% is in can be released.",
+      "defaultText": "Only channels %botName% is in can be released.",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
       "key": "Only for the owner",
       "defaultText": "Only for the owner",
       "placeholders": [],
@@ -11137,6 +11871,17 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+      ]
+    },
+    {
+      "key": "Only our team",
+      "defaultText": "Only our team",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
       ]
     },
     {
@@ -11213,6 +11958,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
+      ]
+    },
+    {
+      "key": "Only with “Answers and posts”.",
+      "defaultText": "Only with “Answers and posts”.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -11659,6 +12415,17 @@
       ]
     },
     {
+      "key": "Overview",
+      "defaultText": "Overview",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
+      ]
+    },
+    {
       "key": "Overwrite",
       "defaultText": "Overwrite",
       "placeholders": [],
@@ -11890,9 +12657,11 @@
       "defaultText": "Pause",
       "placeholders": [],
       "contexts": [
+        "agent-connection-slack",
         "agent-schedule"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx",
         "src/admin/schedules/AgentSchedulesPanel.tsx"
       ]
     },
@@ -12299,6 +13068,29 @@
       ]
     },
     {
+      "key": "Posts nothing on its own.",
+      "defaultText": "Posts nothing on its own.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
+      "key": "Posts on its own",
+      "defaultText": "Posts on its own",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
       "key": "Preload",
       "defaultText": "Preload",
       "placeholders": [],
@@ -12406,6 +13198,17 @@
       ]
     },
     {
+      "key": "Preview of a report",
+      "defaultText": "Preview of a report",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
       "key": "Previous",
       "defaultText": "Previous",
       "placeholders": [],
@@ -12443,6 +13246,16 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Private channel",
+      "defaultText": "Private channel",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
     },
     {
@@ -12909,6 +13722,28 @@
       ]
     },
     {
+      "key": "Reads only when asked",
+      "defaultText": "Reads only when asked",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
+      "key": "Reads the channel when someone asks for it elsewhere. Never writes there.",
+      "defaultText": "Reads the channel when someone asks for it elsewhere. Never writes there.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
       "key": "Reason",
       "defaultText": "Reason",
       "placeholders": [],
@@ -13104,6 +13939,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx",
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/voice/admin/AgentVoiceCallDetailScreen/AgentVoiceCallDetailScreen.tsx",
@@ -13135,11 +13972,47 @@
       "defaultText": "Release",
       "placeholders": [],
       "contexts": [
-        "agent-connection-drive"
+        "agent-connection-drive",
+        "agent-connection-slack"
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveRootSpaces.tsx",
-        "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+        "src/admin/connections/AgentConnectionDrivesDrawer.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
+      "key": "Release a channel",
+      "defaultText": "Release a channel",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
+      "key": "Release channel",
+      "defaultText": "Release channel",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Release removed",
+      "defaultText": "Release removed",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -13181,6 +14054,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+      ]
+    },
+    {
+      "key": "Released channels",
+      "defaultText": "Released channels",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
       ]
     },
     {
@@ -13256,6 +14140,28 @@
       "contexts": [],
       "usedIn": [
         "src/chat/ConversationMessageInput/ConversationMessageInputAttachments/ConversationMessageInputAttachmentPreviewWidget.tsx"
+      ]
+    },
+    {
+      "key": "Remove release",
+      "defaultText": "Remove release",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Remove the release of %channel%?",
+      "defaultText": "Remove the release of %channel%?",
+      "placeholders": [
+        "channel"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -13494,6 +14400,17 @@
       ]
     },
     {
+      "key": "Reports",
+      "defaultText": "Reports",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
       "key": "Requests",
       "defaultText": "Requests",
       "placeholders": [],
@@ -13502,6 +14419,17 @@
       ],
       "usedIn": [
         "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
+      "key": "Requests to approve a step, with buttons.",
+      "defaultText": "Requests to approve a step, with buttons.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
       ]
     },
     {
@@ -13582,13 +14510,26 @@
       ]
     },
     {
+      "key": "Results of scheduled runs.",
+      "defaultText": "Results of scheduled runs.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
       "key": "Resume",
       "defaultText": "Resume",
       "placeholders": [],
       "contexts": [
+        "agent-connection-slack",
         "agent-schedule"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx",
         "src/admin/schedules/AgentSchedulesPanel.tsx"
       ]
     },
@@ -13663,6 +14604,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Right",
+      "defaultText": "Right",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
     },
     {
@@ -14096,6 +15048,7 @@
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx",
         "src/admin/connections/AgentConnectionLevelsDrawer.tsx",
         "src/admin/connections/AgentConnectionSharingDialog.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
         "src/admin/connections/connection-parts.tsx",
         "src/admin/schedules/AgentSchedulesPanel.tsx"
       ]
@@ -14227,6 +15180,7 @@
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx",
         "src/admin/connections/AgentConnectionLevelsDrawer.tsx",
         "src/admin/connections/AgentConnectionSharingDialog.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
         "src/admin/connections/ConnectDialogs.tsx",
         "src/admin/control-panel/SettingsTab.tsx",
         "src/admin/conversations/ConversationActions.tsx",
@@ -14352,6 +15306,33 @@
       ]
     },
     {
+      "key": "Search by name or e-mail…",
+      "defaultText": "Search by name or e-mail…",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
+      ]
+    },
+    {
+      "key": "Search channels",
+      "defaultText": "Search channels",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Search channels…",
+      "defaultText": "Search channels…",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
       "key": "Search connections",
       "defaultText": "Search connections",
       "placeholders": [],
@@ -14367,6 +15348,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Search people",
+      "defaultText": "Search people",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
       ]
     },
     {
@@ -14410,6 +15400,15 @@
       ],
       "usedIn": [
         "src/voice/admin/AgentVoiceCallsScreen/AgentVoiceCallsScreen.tsx"
+      ]
+    },
+    {
+      "key": "Sections of the Slack connection",
+      "defaultText": "Sections of the Slack connection",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
       ]
     },
     {
@@ -14796,6 +15795,15 @@
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-drives.ts"
+      ]
+    },
+    {
+      "key": "Shared with another organisation",
+      "defaultText": "Shared with another organisation",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
     },
     {
@@ -15432,6 +16440,28 @@
       ]
     },
     {
+      "key": "Slack account",
+      "defaultText": "Slack account",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
+      ]
+    },
+    {
+      "key": "Slack asked us to wait",
+      "defaultText": "Slack asked us to wait",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
       "key": "Slack connected",
       "defaultText": "Slack connected",
       "placeholders": [],
@@ -15447,6 +16477,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/ConnectDialogs.tsx"
+      ]
+    },
+    {
+      "key": "Slack could not be read",
+      "defaultText": "Slack could not be read",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
     },
     {
@@ -16499,6 +17540,17 @@
       ]
     },
     {
+      "key": "The Slack app needs more permissions",
+      "defaultText": "The Slack app needs more permissions",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
       "key": "The access to this account has expired. Until you reconnect, %agentName% cannot read or write anything through it.",
       "defaultText": "The access to this account has expired. Until you reconnect, %agentName% cannot read or write anything through it.",
       "placeholders": [
@@ -16507,6 +17559,26 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
+      ]
+    },
+    {
+      "key": "The account could not be linked",
+      "defaultText": "The account could not be linked",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
+      ]
+    },
+    {
+      "key": "The admin’s own chat",
+      "defaultText": "The admin’s own chat",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -16805,6 +17877,15 @@
       ]
     },
     {
+      "key": "The channel could not be saved",
+      "defaultText": "The channel could not be saved",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
       "key": "The choice could not be saved",
       "defaultText": "The choice could not be saved",
       "placeholders": [],
@@ -16841,6 +17922,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ContextPanel.tsx"
+      ]
+    },
+    {
+      "key": "The connection could not be changed",
+      "defaultText": "The connection could not be changed",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
       ]
     },
     {
@@ -17346,6 +18436,15 @@
       ]
     },
     {
+      "key": "The link could not be removed",
+      "defaultText": "The link could not be removed",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
+      ]
+    },
+    {
       "key": "The list changed meanwhile. Review it again before you run it.",
       "defaultText": "The list changed meanwhile. Review it again before you run it.",
       "placeholders": [],
@@ -17719,6 +18818,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "The release could not be removed",
+      "defaultText": "The release could not be removed",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -19878,12 +20986,24 @@
         "agent-schedule-order"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx",
         "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx",
         "src/voice/AgentVoiceCallBand/AgentVoiceCallBand.tsx",
         "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx",
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx",
         "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx",
         "src/widgets/_shared/step-proposal/StepProposalShell.tsx"
+      ]
+    },
+    {
+      "key": "Try again in %seconds% seconds.",
+      "defaultText": "Try again in %seconds% seconds.",
+      "placeholders": [
+        "seconds"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
     },
     {
@@ -20093,6 +21213,28 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/FileEditBlock.tsx"
+      ]
+    },
+    {
+      "key": "Unlink",
+      "defaultText": "Unlink",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
+      ]
+    },
+    {
+      "key": "Unlink %name%?",
+      "defaultText": "Unlink %name%?",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
       ]
     },
     {
@@ -20353,6 +21495,17 @@
       ],
       "usedIn": [
         "src/chat/trace/trace-format.ts"
+      ]
+    },
+    {
+      "key": "Via e-mail",
+      "defaultText": "Via e-mail",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
       ]
     },
     {
@@ -20758,6 +21911,29 @@
       ]
     },
     {
+      "key": "What %botName% does here",
+      "defaultText": "What %botName% does here",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
+      "key": "What %botName% does in this channel.",
+      "defaultText": "What %botName% does in this channel.",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
       "key": "What a new conversation can load.",
       "defaultText": "What a new conversation can load.",
       "placeholders": [],
@@ -20941,6 +22117,17 @@
       "usedIn": [
         "src/admin/control-panel/ToolResponseSamplesDrawer.tsx",
         "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
+      ]
+    },
+    {
+      "key": "Where %botName% answers and posts.",
+      "defaultText": "Where %botName% answers and posts.",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
     },
     {
@@ -21313,6 +22500,17 @@
       ]
     },
     {
+      "key": "Workspace",
+      "defaultText": "Workspace",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
+      ]
+    },
+    {
       "key": "Would apply: %move%",
       "defaultText": "Would apply: %move%",
       "placeholders": [
@@ -21625,6 +22823,17 @@
       ]
     },
     {
+      "key": "You only see what is released or linked here.",
+      "defaultText": "You only see what is released or linked here.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
       "key": "You pick folders and shared drives next. Only these, nothing else.",
       "defaultText": "You pick folders and shared drives next. Only these, nothing else.",
       "placeholders": [],
@@ -21644,6 +22853,28 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "You see the last read.",
+      "defaultText": "You see the last read.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
+      "key": "You see the last read. Try again in %seconds% seconds.",
+      "defaultText": "You see the last read. Try again in %seconds% seconds.",
+      "placeholders": [
+        "seconds"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
     },
     {
@@ -22700,6 +23931,17 @@
       ]
     },
     {
+      "key": "in Slack",
+      "defaultText": "in Slack",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
       "key": "in the background",
       "defaultText": "in the background",
       "placeholders": [],
@@ -22931,6 +24173,7 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionCard.tsx",
+        "src/admin/connections/AgentConnectionSlackDetail.tsx",
         "src/admin/connections/AgentConnectionsPanel.tsx"
       ]
     },

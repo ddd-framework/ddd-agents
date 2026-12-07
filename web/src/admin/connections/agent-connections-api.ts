@@ -12,7 +12,10 @@ import {
 import { buildAgentConnectionsRequests } from "./agent-connections-requests";
 import type {
   AgentConnectionAccountLinkArg,
+  AgentConnectionAccountLinkRemoveArg,
   AgentConnectionAddressArg,
+  AgentConnectionAddressChoicesResponse,
+  AgentConnectionAddressRemoveArg,
   AgentConnectionApprovalAnswerArg,
   AgentConnectionApprovalsArg,
   AgentConnectionApprovalsResponse,
@@ -37,10 +40,13 @@ import type {
   AgentConnectionReleaseToAgentArg,
   AgentConnectionSettingsArg,
   AgentConnectionSlackArg,
+  AgentConnectionSlackChannelsResponse,
+  AgentConnectionSlackUsersResponse,
+  AgentConnectionSlackWorkspaceArg,
   AgentConnectionsResponse,
 } from "./agent-connections-types";
 
-/** The cache tag type of the connection operations (ids `LIST`, `DETAIL`, `DRIVES`, `APPROVALS`). */
+/** The cache tag type of the connection operations (ids `LIST`, `DETAIL`, `DRIVES`, `APPROVALS`, `SLACK`). */
 export const AGENT_CONNECTIONS_TAG = "AdminUiAgentConnections";
 
 /**
@@ -111,6 +117,20 @@ export interface AgentConnectionsApi {
   useRestrictAgentConnectionDriveRootMutation: ApiMutationHook<AgentConnectionDriveRootRevokeArg, AgentConnectionDriveRootsResponse>;
   /** `POST /driveRoots/{driveRootId}/followConnection`: the root follows the connection's sharing again. */
   useFollowAgentConnectionSharingWithDriveRootMutation: ApiMutationHook<AgentConnectionDriveRootRevokeArg, AgentConnectionDriveRootsResponse>;
+  /**
+   * `GET /connections/{connectionId}/slack/channels?refresh`: the channels of the bot's workspace with the releases
+   * (since 0.32.0). Optional for an api object a host builds itself, like the four below: without them the Slack
+   * connection offers no channel screen.
+   */
+  useAgentConnectionSlackChannelsQuery?: ApiQueryHook<AgentConnectionSlackWorkspaceArg, AgentConnectionSlackChannelsResponse>;
+  /** `GET /connections/{connectionId}/slack/users?refresh`: the people of the bot's workspace with their links (since 0.32.0). */
+  useAgentConnectionSlackUsersQuery?: ApiQueryHook<AgentConnectionSlackWorkspaceArg, AgentConnectionSlackUsersResponse>;
+  /** `GET /connections/{connectionId}/addressChoices`: the host's rights, purposes and accounts of the forms (since 0.32.0). */
+  useAgentConnectionAddressChoicesQuery?: ApiQueryHook<AgentConnectionIdArg, AgentConnectionAddressChoicesResponse>;
+  /** `POST /connections/{connectionId}/addresses/remove`: takes the release of a channel back (since 0.32.0). */
+  useRemoveAgentConnectionAddressMutation?: ApiMutationHook<AgentConnectionAddressRemoveArg, AgentConnectionDetailResponse>;
+  /** `POST /connections/{connectionId}/accountLinks/remove`: unlinks a chat user (since 0.32.0). */
+  useUnlinkAgentConnectionAccountMutation?: ApiMutationHook<AgentConnectionAccountLinkRemoveArg, AgentConnectionDetailResponse>;
 }
 
 export interface CreateAgentConnectionsApiOptions {
@@ -126,6 +146,7 @@ const LIST = { type: AGENT_CONNECTIONS_TAG, id: "LIST" } as const;
 const DETAIL = { type: AGENT_CONNECTIONS_TAG, id: "DETAIL" } as const;
 const DRIVES = { type: AGENT_CONNECTIONS_TAG, id: "DRIVES" } as const;
 const APPROVALS = { type: AGENT_CONNECTIONS_TAG, id: "APPROVALS" } as const;
+const SLACK = { type: AGENT_CONNECTIONS_TAG, id: "SLACK" } as const;
 
 /** The operations as injected. A write on a connection refreshes the list and every open detail; a drive write the roots. */
 export const agentConnectionsEndpointDefinitions = (apiPrefix: string) => {
@@ -141,8 +162,13 @@ export const agentConnectionsEndpointDefinitions = (apiPrefix: string) => {
     adminUiAgentConnectionStartOAuth: { kind: "mutation", request: requests.startOAuth, invalidatesTags: [LIST] },
     adminUiAgentConnectionConnectImap: { kind: "mutation", request: requests.connectImap, invalidatesTags: [LIST] },
     adminUiAgentConnectionConnectSlack: { kind: "mutation", request: requests.connectSlack, invalidatesTags: [LIST] },
-    adminUiAgentConnectionUpsertAddress: { kind: "mutation", request: requests.upsertAddress, invalidatesTags: [DETAIL] },
-    adminUiAgentConnectionLinkAccount: { kind: "mutation", request: requests.linkAccount, invalidatesTags: [DETAIL] },
+    adminUiAgentConnectionUpsertAddress: { kind: "mutation", request: requests.upsertAddress, invalidatesTags: [LIST, DETAIL, SLACK] },
+    adminUiAgentConnectionLinkAccount: { kind: "mutation", request: requests.linkAccount, invalidatesTags: [DETAIL, SLACK] },
+    adminUiAgentConnectionRemoveAddress: { kind: "mutation", request: requests.removeAddress, invalidatesTags: [LIST, DETAIL, SLACK] },
+    adminUiAgentConnectionUnlinkAccount: { kind: "mutation", request: requests.unlinkAccount, invalidatesTags: [DETAIL, SLACK] },
+    adminUiAgentConnectionSlackChannels: { kind: "query", request: requests.slackChannels, providesTags: [SLACK] },
+    adminUiAgentConnectionSlackUsers: { kind: "query", request: requests.slackUsers, providesTags: [SLACK] },
+    adminUiAgentConnectionAddressChoices: { kind: "query", request: requests.addressChoices, providesTags: [DETAIL] },
     adminUiAgentConnectionApprovals: { kind: "query", request: requests.approvals, providesTags: [APPROVALS] },
     adminUiAgentConnectionAnswerApproval: { kind: "mutation", request: requests.answerApproval, invalidatesTags: [APPROVALS, DETAIL] },
     adminUiAgentConnectionDriveRoots: { kind: "query", request: requests.driveRoots, providesTags: [DRIVES] },
@@ -198,6 +224,11 @@ export const createAgentConnectionsApi = ({ baseApi, apiPrefix }: CreateAgentCon
     useRevokeAgentConnectionDriveRootReleaseMutation: hookOf("adminUiAgentConnectionRevokeDriveRootRelease") as AgentConnectionsApi["useRevokeAgentConnectionDriveRootReleaseMutation"],
     useRestrictAgentConnectionDriveRootMutation: hookOf("adminUiAgentConnectionRestrictDriveRoot") as AgentConnectionsApi["useRestrictAgentConnectionDriveRootMutation"],
     useFollowAgentConnectionSharingWithDriveRootMutation: hookOf("adminUiAgentConnectionFollowConnectionWithDriveRoot") as AgentConnectionsApi["useFollowAgentConnectionSharingWithDriveRootMutation"],
+    useAgentConnectionSlackChannelsQuery: hookOf("adminUiAgentConnectionSlackChannels") as NonNullable<AgentConnectionsApi["useAgentConnectionSlackChannelsQuery"]>,
+    useAgentConnectionSlackUsersQuery: hookOf("adminUiAgentConnectionSlackUsers") as NonNullable<AgentConnectionsApi["useAgentConnectionSlackUsersQuery"]>,
+    useAgentConnectionAddressChoicesQuery: hookOf("adminUiAgentConnectionAddressChoices") as NonNullable<AgentConnectionsApi["useAgentConnectionAddressChoicesQuery"]>,
+    useRemoveAgentConnectionAddressMutation: hookOf("adminUiAgentConnectionRemoveAddress") as NonNullable<AgentConnectionsApi["useRemoveAgentConnectionAddressMutation"]>,
+    useUnlinkAgentConnectionAccountMutation: hookOf("adminUiAgentConnectionUnlinkAccount") as NonNullable<AgentConnectionsApi["useUnlinkAgentConnectionAccountMutation"]>,
   }));
 
 type Answer<TResponse> = TResponse | Promise<TResponse>;
@@ -233,6 +264,11 @@ export interface StaticAgentConnectionsData {
   discoverDriveItems?: (arg: AgentConnectionIdArg) => Answer<AgentConnectionDriveRootsResponse>;
   releaseDriveItemToAgent?: (arg: AgentConnectionReleaseToAgentArg) => Answer<AgentConnectionDriveRootsResponse>;
   revokeDriveRelease?: (arg: AgentConnectionDriveRootRevokeArg) => Answer<AgentConnectionDriveRootsResponse>;
+  slackChannels?: (arg: AgentConnectionSlackWorkspaceArg) => AgentConnectionSlackChannelsResponse | StaticQueryFailure | undefined;
+  slackUsers?: (arg: AgentConnectionSlackWorkspaceArg) => AgentConnectionSlackUsersResponse | StaticQueryFailure | undefined;
+  addressChoices?: (arg: AgentConnectionIdArg) => AgentConnectionAddressChoicesResponse | StaticQueryFailure | undefined;
+  removeAddress?: (arg: AgentConnectionAddressRemoveArg) => Answer<AgentConnectionDetailResponse>;
+  unlinkAccount?: (arg: AgentConnectionAccountLinkRemoveArg) => Answer<AgentConnectionDetailResponse>;
 }
 
 const EMPTY_DETAIL = (connectionId: number): AgentConnectionDetailResponse => ({ connection: { connectionId } });
@@ -268,4 +304,9 @@ export const createStaticAgentConnectionsApi = (data: StaticAgentConnectionsData
   useRevokeAgentConnectionDriveRootReleaseMutation: staticMutationHook((arg) => data.revokeDriveRootRelease?.(arg) ?? {}),
   useRestrictAgentConnectionDriveRootMutation: staticMutationHook((arg) => data.restrictDriveRoot?.(arg) ?? {}),
   useFollowAgentConnectionSharingWithDriveRootMutation: staticMutationHook((arg) => data.followConnectionWithDriveRoot?.(arg) ?? {}),
+  useAgentConnectionSlackChannelsQuery: staticQueryHook((arg) => data.slackChannels?.(arg)),
+  useAgentConnectionSlackUsersQuery: staticQueryHook((arg) => data.slackUsers?.(arg)),
+  useAgentConnectionAddressChoicesQuery: staticQueryHook((arg) => data.addressChoices?.(arg)),
+  useRemoveAgentConnectionAddressMutation: staticMutationHook((arg) => data.removeAddress?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
+  useUnlinkAgentConnectionAccountMutation: staticMutationHook((arg) => data.unlinkAccount?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
 });

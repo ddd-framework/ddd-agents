@@ -666,9 +666,16 @@ export {
 export type {
   AgentConnectionAccountLink,
   AgentConnectionAccountLinkArg,
+  AgentConnectionAccountLinkRemoveArg,
   AgentConnectionAction,
   AgentConnectionAddress,
   AgentConnectionAddressArg,
+  AgentConnectionAddressAudience,
+  AgentConnectionAddressBehaviour,
+  AgentConnectionAddressChoice,
+  AgentConnectionAddressChoicesResponse,
+  AgentConnectionAddressPostingUse,
+  AgentConnectionAddressRemoveArg,
   AgentConnectionApprovalAnswerArg,
   AgentConnectionApprovalOption,
   AgentConnectionApprovalRequest,
@@ -678,6 +685,7 @@ export type {
   AgentConnectionCapabilityCeiling,
   AgentConnectionCapabilityLevel,
   AgentConnectionCapabilityLevelEntry,
+  AgentConnectionChannelsOverview,
   AgentConnectionDetailResponse,
   AgentConnectionDriveItem,
   AgentConnectionDriveItemsArg,
@@ -718,6 +726,13 @@ export type {
   AgentConnectionScopeBoundary,
   AgentConnectionSettingsArg,
   AgentConnectionSlackArg,
+  AgentConnectionSlackChannel,
+  AgentConnectionSlackChannelsResponse,
+  AgentConnectionSlackUser,
+  AgentConnectionSlackUsersResponse,
+  AgentConnectionSlackWorkspaceArg,
+  AgentConnectionSlackWorkspaceRead,
+  AgentConnectionSlackWorkspaceStatus,
   AgentConnectionsResponse,
   AgentConnectionStatus,
   AgentConnectionSummary,
@@ -845,6 +860,42 @@ export {
   SlackLogo,
 } from "../admin/connections/connection-logos";
 export { AGENT_CONNECT_PROVIDERS, type AgentConnectProvider } from "../admin/connections/connection-parts";
+export {
+  AGENT_CONNECTION_ADDRESS_AUDIENCE_LABEL,
+  AGENT_CONNECTION_ADDRESS_AUDIENCES,
+  AGENT_CONNECTION_ADDRESS_BEHAVIOUR_TEXT,
+  AGENT_CONNECTION_ADDRESS_BEHAVIOURS,
+  AGENT_CONNECTION_ADDRESS_POSTING_TEXT,
+  AGENT_CONNECTION_ADDRESS_POSTING_USES,
+  AGENT_CONNECTION_LINK_KIND_LABEL,
+  AGENT_CONNECTION_SLACK_CONTEXT,
+  agentConnectionChannelsOverviewOf,
+  agentConnectionPostingChannelsOf,
+  agentConnectionPostingUseFor,
+  agentConnectionSlackChannelLabel,
+  type AgentConnectionSlackChannelGroups,
+  agentConnectionSlackInviteCommand,
+  filterAgentConnectionSlackChannels,
+  filterAgentConnectionSlackUsers,
+  findAgentConnectionAddressOf,
+  groupAgentConnectionSlackChannels,
+  isAgentConnectionAddressBehaviour,
+  isAgentConnectionAddressPostingUse,
+  isAgentConnectionPostingAllowed,
+  isAgentConnectionSlackBot,
+  isAgentConnectionSlackChannelPickable,
+} from "../admin/connections/agent-connection-slack";
+export { AgentConnectionChannelsSummary } from "../admin/connections/AgentConnectionCard";
+export { AgentConnectionSlackAccountsTab, type AgentConnectionSlackAccountsTabProps } from "../admin/connections/AgentConnectionSlackAccountsTab";
+export { AgentConnectionSlackChannelDrawer, type AgentConnectionSlackChannelDrawerProps, AgentConnectionSlackInviteHint } from "../admin/connections/AgentConnectionSlackChannelDrawer";
+export { AgentConnectionSlackChannelsTab, type AgentConnectionSlackChannelsTabProps, AgentConnectionSlackWorkspaceNotice } from "../admin/connections/AgentConnectionSlackChannelsTab";
+export {
+  AGENT_CONNECTION_SLACK_TABS,
+  AgentConnectionSlackDetail,
+  type AgentConnectionSlackDetailProps,
+  type AgentConnectionSlackTab,
+  isAgentConnectionSlackTab,
+} from "../admin/connections/AgentConnectionSlackDetail";
 export { AGENT_CONNECTIONS_URL_KEYS, AgentConnectionsPanel, type AgentConnectionsPanelParts, type AgentConnectionsPanelProps } from "../admin/connections/AgentConnectionsPanel";
 export { AgentConnectionsScreen, type AgentConnectionsScreenProps } from "../admin/connections/AgentConnectionsScreen";
 export {

@@ -1,0 +1,194 @@
+import { ConfirmContext, type ConfirmOptions } from "@mgamadeus/ddd-admin-ui/logic";
+import { TooltipProvider } from "@mgamadeus/ddd-admin-ui/primitives";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { createStaticAgentConnectionsApi, type StaticAgentConnectionsData } from "./agent-connections-api";
+import type { AgentConnectionAddressArg, AgentConnectionSlackChannelsResponse, AgentConnectionSlackUsersResponse, AgentConnectionSummary } from "./agent-connections-types";
+import { AgentConnectionsPanel } from "./AgentConnectionsPanel";
+
+const confirm = vi.fn(async (_options: ConfirmOptions) => true);
+
+const withProviders = (node: ReactNode) => (
+  <TooltipProvider>
+    <ConfirmContext.Provider value={confirm}>{node}</ConfirmContext.Provider>
+  </TooltipProvider>
+);
+
+const VIEWER_ACCOUNT_ID = 7;
+
+const slackBot: AgentConnectionSummary = {
+  connectionId: 9,
+  name: "helper",
+  provider: "SLACK",
+  externalAddress: "Team (bot UBOT)",
+  ownership: "AGENT_OWNED",
+  ownerAccountId: null,
+  visibility: "AGENT_SPACE",
+  status: "CONNECTED",
+  levels: "CHAT=READ (read)",
+  connectedAt: "2026-11-27 09:00:00",
+  lastUsedAt: null,
+};
+
+const channelsRead = (further: Partial<AgentConnectionSlackChannelsResponse> = {}): AgentConnectionSlackChannelsResponse => ({
+  channels: {
+    elements: [
+      { channelId: "C1", name: "support", isPrivate: false, memberCount: 12, botIsMember: true, addressId: 301, lastActiveAt: "2026-12-06 10:00:00" },
+      { channelId: "C2", name: "announcements", memberCount: 40, botIsMember: false },
+      { channelId: "G3", name: "finance", isPrivate: true, memberCount: 3, botIsMember: true, botJoinedAt: "2026-12-07 08:40:00" },
+    ],
+  },
+  workspaceRead: { status: "READ", readAt: "2026-12-07 09:00:00" },
+  botName: "helper",
+  ...further,
+});
+
+const usersRead: AgentConnectionSlackUsersResponse = {
+  users: {
+    elements: [
+      { userId: "U1", name: "Ana", email: "ana@example.com", accountLinkId: 501, accountId: VIEWER_ACCOUNT_ID, verificationMethod: "EMAIL_MATCH", lastWithBotAt: "2026-12-06 09:00:00" },
+      { userId: "U2", name: "Ben", email: "ben@example.com" },
+    ],
+  },
+  workspaceRead: { status: "READ" },
+};
+
+const detailOf = () => ({
+  connection: slackBot,
+  addresses: { elements: [{ id: 301, externalAddress: "C1", displayName: "#support", behaviour: "MAY_POST", postingUse: "REPORTS", audience: "INTERNAL", requiredAccountRight: null, purposeName: null }] },
+  accountLinks: { elements: [{ id: 501, externalUserId: "U1", accountId: VIEWER_ACCOUNT_ID, verificationMethod: "EMAIL_MATCH" }] },
+  actions: { elements: [{ id: 1, operation: "SETTINGS", outcome: "DONE", outcomeText: "released channel C1", changeHistory: { createdTime: "2026-12-06 10:00:00" } }] },
+});
+
+const apiOf = (further: StaticAgentConnectionsData = {}) =>
+  createStaticAgentConnectionsApi({
+    list: () => ({
+      connections: [slackBot],
+      connectableProviders: ["SLACK"],
+      mayManageSystemConnections: true,
+      shareableAgentSpaceIds: [5],
+      channelsOverviews: { elements: [{ agentConnectionId: 9, releasedChannelCount: 1, postingChannels: { elements: [{ externalAddress: "C1", displayName: "#support", postingUse: "REPORTS" }] } }] },
+    }),
+    detail: () => detailOf(),
+    slackChannels: () => channelsRead(),
+    slackUsers: () => usersRead,
+    addressChoices: () => ({ rightChoices: { elements: [{ value: "manageInvoices", label: "Invoices" }] }, purposeChoices: { elements: [] }, accountChoices: { elements: [{ value: String(VIEWER_ACCOUNT_ID), label: "me@example.com" }] } }),
+    ...further,
+  });
+
+const renderPanel = (api = apiOf()) => render(withProviders(<AgentConnectionsPanel accountId={VIEWER_ACCOUNT_ID} texts={{ agentName: "Ada" }} api={api} />));
+
+/** A channel row of the drawer's picker (the "not released yet" list has rows of the same channels). */
+const pickerRowOf = (channelId: string): HTMLElement => document.querySelector<HTMLElement>(`ul[role="radiogroup"] li[data-channel-id="${channelId}"]`)!;
+
+const openChannels = () => {
+  fireEvent.click(within(document.querySelector<HTMLElement>('[data-connection-id="9"]')!).getByTestId("agent-connection-channels"));
+  return screen.getByTestId("agent-connection-slack-detail");
+};
+
+describe("the Slack connection's channels", () => {
+  it("names the released channels and where the bot posts in the list, with a way to manage them", () => {
+    renderPanel();
+    const card = within(document.querySelector<HTMLElement>('[data-connection-id="9"]')!);
+    expect(card.getByTestId("agent-connection-channels-summary").textContent).toBe("1 channel · #support gets reports");
+    expect(card.getByRole("button", { name: "Manage channels" })).toBeTruthy();
+  });
+
+  it("opens in place of the list with status, pause and the released channels, then the ones the bot is in", () => {
+    renderPanel();
+    const detail = within(openChannels());
+    expect(detail.getByText("helper")).toBeTruthy();
+    expect(detail.getByRole("button", { name: "Pause" })).toBeTruthy();
+    expect(screen.queryByText("Status quick filters")).toBeNull();
+
+    const releasedRow = within(document.querySelector<HTMLElement>('tr[data-channel-id="C1"]')!);
+    expect(releasedRow.getByText("#support")).toBeTruthy();
+    expect(releasedRow.getByText("12 members")).toBeTruthy();
+    expect(releasedRow.getByText("Answers and posts")).toBeTruthy();
+    expect(releasedRow.getByText("Reports")).toBeTruthy();
+    expect(releasedRow.getByText("Only our team")).toBeTruthy();
+    expect(releasedRow.getByText("All linked admins")).toBeTruthy();
+
+    const joined = within(screen.getByTestId("agent-connection-slack-joined"));
+    expect(joined.getByText("#finance")).toBeTruthy();
+    expect(joined.getByText("Invited", { exact: false })).toBeTruthy();
+    expect(joined.queryByText("#announcements")).toBeNull();
+    expect(screen.getAllByText("/invite @helper").length).toBeGreaterThan(0);
+
+    fireEvent.click(detail.getByRole("button", { name: "Back to the connections" }));
+    expect(screen.queryByTestId("agent-connection-slack-detail")).toBeNull();
+  });
+
+  it("releases a channel the bot is in, never one without it, and posts nothing unless it may post", async () => {
+    const upsertAddress = vi.fn((_arg: AgentConnectionAddressArg) => detailOf() as never);
+    renderPanel(apiOf({ upsertAddress }));
+    openChannels();
+    fireEvent.click(screen.getByRole("button", { name: "Release a channel" }));
+
+    const announcements = within(pickerRowOf("C2"));
+    expect((announcements.getByRole("radio") as HTMLButtonElement).disabled).toBe(true);
+    expect(announcements.getByText("helper is missing", { exact: false })).toBeTruthy();
+    expect((within(pickerRowOf("C1")).getByRole("radio") as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(within(pickerRowOf("G3")).getByRole("radio"));
+    // "Answers when mentioned" is the default: the posting cards are off
+    expect((screen.getByRole("radio", { name: /^Reports/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /^Answers and posts/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Reports/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Answers when mentioned/ }));
+    fireEvent.click(screen.getByTestId("agent-connection-slack-channel-save"));
+
+    await waitFor(() => expect(upsertAddress).toHaveBeenCalledTimes(1));
+    expect(upsertAddress.mock.calls[0]?.[0]).toEqual({
+      connectionId: 9,
+      externalAddress: "G3",
+      displayName: "#finance",
+      behaviour: "ANSWER_MENTIONS",
+      postingUse: "NONE",
+      audience: "INTERNAL",
+      requiredAccountRight: null,
+      purposeName: null,
+    });
+  });
+
+  it("edits a release with a report preview and takes it back", async () => {
+    const removeAddress = vi.fn(() => detailOf() as never);
+    renderPanel(apiOf({ removeAddress }));
+    openChannels();
+    fireEvent.click(screen.getByRole("button", { name: "Edit #support" }));
+    expect(screen.getByTestId("agent-connection-slack-report-preview")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove release" }));
+    await waitFor(() => expect(removeAddress).toHaveBeenCalledWith({ connectionId: 9, externalAddress: "C1" }));
+    expect(confirm.mock.calls.at(-1)?.[0].title).toBe("Remove the release of #support?");
+  });
+
+  it("says what the Slack app is missing instead of failing", () => {
+    renderPanel(apiOf({ slackChannels: () => channelsRead({ channels: { elements: [{ channelId: "C1", name: "support", addressId: 301, botIsMember: null }] }, workspaceRead: { status: "MISSING_SCOPE", missingScopes: ["channels:read", "groups:read"] } }) }));
+    openChannels();
+    expect(screen.getByText("The Slack app needs more permissions")).toBeTruthy();
+    expect(screen.getByText("Add channels:read, groups:read to the Slack app and install it again. Until then you only see what is released or linked here.")).toBeTruthy();
+    expect(document.querySelector('tr[data-channel-id="C1"]')).toBeTruthy();
+  });
+});
+
+describe("the Slack connection's linked accounts", () => {
+  it("lists the people with how they are linked and links or unlinks them", async () => {
+    const linkAccount = vi.fn(() => detailOf() as never);
+    const unlinkAccount = vi.fn(() => detailOf() as never);
+    renderPanel(apiOf({ linkAccount, unlinkAccount }));
+    const detail = within(openChannels());
+    fireEvent.click(detail.getByText("Linked accounts"));
+
+    const ana = within(document.querySelector<HTMLElement>('tr[data-user-id="U1"]')!);
+    expect(ana.getByText("ana@example.com")).toBeTruthy();
+    expect(ana.getByText("me@example.com")).toBeTruthy();
+    expect(ana.getByText("Via e-mail")).toBeTruthy();
+    const ben = within(document.querySelector<HTMLElement>('tr[data-user-id="U2"]')!);
+    expect(ben.getByText("Not linked")).toBeTruthy();
+
+    fireEvent.click(ana.getByRole("button", { name: "Unlink" }));
+    await waitFor(() => expect(unlinkAccount).toHaveBeenCalledWith({ connectionId: 9, externalUserId: "U1" }));
+    expect(String(confirm.mock.calls.at(-1)?.[0].description)).toBe("helper no longer answers Ana until the account is linked again.");
+  });
+});

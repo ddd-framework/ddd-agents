@@ -1,10 +1,11 @@
 import { useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { StatusCallout, StatusCalloutAction } from "@mgamadeus/ddd-admin-ui/page";
 import { Button, Card, CardContent, cn } from "@mgamadeus/ddd-admin-ui/primitives";
-import { FolderTree, RefreshCw } from "lucide-react";
+import { FolderTree, Hash, RefreshCw } from "lucide-react";
 import { agentConnectionLevelsWithCeilingsOf, agentConnectionNameOf, agentConnectionProviderName } from "./agent-connection-format";
 import { useAgentConnectionsContext } from "./agent-connections-context";
-import type { AgentConnectionSummary } from "./agent-connections-types";
+import { agentConnectionPostingChannelsOf } from "./agent-connection-slack";
+import type { AgentConnectionChannelsOverview, AgentConnectionSummary } from "./agent-connections-types";
 import { ProviderMark } from "./connection-logos";
 import {
   type AgentConnectionActionHandlers,
@@ -26,7 +27,39 @@ export interface AgentConnectionCardProps {
   onNameEditRequestHandled: () => void;
   /** The grid's row key, set on the tile's root (`data-row-key`). */
   rowKey?: string;
+  /** The released channels of the agent's Slack bot (`channelsOverviews` of the list, since 0.32.0). */
+  channelsOverview?: AgentConnectionChannelsOverview | null;
 }
+
+/**
+ * One line about the channels of the agent's Slack bot: how many are released and where it posts on its own
+ * ("4 channels · #support gets reports"). Nothing without an overview (an older server).
+ */
+export const AgentConnectionChannelsSummary = ({ overview, className }: { overview: AgentConnectionChannelsOverview | null | undefined; className?: string }) => {
+  const { t } = useTranslate();
+  if (overview === null || overview === undefined) return null;
+  const count = overview.releasedChannelCount ?? 0;
+  const postingChannels = agentConnectionPostingChannelsOf(overview);
+  const parts = [
+    count === 0 ? t("No channel released", { context: "agent-connection-slack" }) : count === 1 ? t("1 channel", { context: "agent-connection-slack" }) : t("%count% channels", { context: "agent-connection-slack", replacements: { count } }),
+    ...postingChannels.slice(0, 2).map((entry) =>
+      entry.postingUse === "REPORTS"
+        ? t("%channel% gets reports", { replacements: { channel: entry.label } })
+        : entry.postingUse === "APPROVALS"
+          ? t("%channel% gets approvals", { replacements: { channel: entry.label } })
+          : t("%channel% gets escalations", { replacements: { channel: entry.label } }),
+    ),
+  ];
+  const text = parts.join(" · ");
+  return (
+    <p className={cn("flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground", className)} data-testid="agent-connection-channels-summary">
+      <Hash aria-hidden className="size-3.5 shrink-0" />
+      <span className="truncate" title={text}>
+        {text}
+      </span>
+    </p>
+  );
+};
 
 /** The secondary line: the account, the provider and, for the agent's own connections, that note. */
 export const useAgentConnectionSubline = (connection: AgentConnectionSummary): string => {
@@ -44,10 +77,11 @@ export const useAgentConnectionSubline = (connection: AgentConnectionSummary): s
 /**
  * One connection as a tile: the provider's mark, the name (renamed in place), the account, visibility and status, the
  * level per capability with the product marks, what needs doing (expired access, a failing login), the drives and
- * folders of a drive connection, when it was connected and last used; the actions in the "…" menu. Expired and failing
+ * folders of a drive connection, the channels of the agent's Slack bot, when it was connected and last used; the actions
+ * in the "…" menu. Expired and failing
  * connections get a coloured edge.
  */
-export const AgentConnectionCard = ({ connection, canManage, handlers, nameEditRequest, onNameEditRequestHandled, rowKey }: AgentConnectionCardProps) => {
+export const AgentConnectionCard = ({ connection, canManage, handlers, nameEditRequest, onNameEditRequestHandled, rowKey, channelsOverview = null }: AgentConnectionCardProps) => {
   const { t } = useTranslate();
   const { writesAllowed, texts } = useAgentConnectionsContext();
   const levels = agentConnectionLevelsWithCeilingsOf(connection);
@@ -85,6 +119,8 @@ export const AgentConnectionCard = ({ connection, canManage, handlers, nameEditR
         </div>
 
         {!isRevoked && <CapabilityLevelChips provider={connection.provider} levels={levels} />}
+
+        {!isRevoked && <AgentConnectionChannelsSummary overview={channelsOverview} />}
 
         {connection.status === "EXPIRED" && (
           <StatusCallout
@@ -132,6 +168,15 @@ export const AgentConnectionCard = ({ connection, canManage, handlers, nameEditR
               ) : undefined
             }
           />
+        )}
+
+        {handlers.onOpenChannels && !isRevoked && (
+          <div>
+            <Button type="button" variant="outline" size="sm" onClick={handlers.onOpenChannels} data-testid="agent-connection-channels">
+              <Hash aria-hidden />
+              {t("Manage channels", { context: "agent-connection-slack" })}
+            </Button>
+          </div>
         )}
 
         {handlers.onOpenDrives && !isRevoked && (

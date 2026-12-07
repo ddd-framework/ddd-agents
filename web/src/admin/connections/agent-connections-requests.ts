@@ -4,7 +4,9 @@
 // client, a worker, server code, a test) and installs no admin-ui.
 import type {
   AgentConnectionAccountLinkArg,
+  AgentConnectionAccountLinkRemoveArg,
   AgentConnectionAddressArg,
+  AgentConnectionAddressRemoveArg,
   AgentConnectionApprovalAnswerArg,
   AgentConnectionApprovalsArg,
   AgentConnectionDriveItemsArg,
@@ -25,6 +27,7 @@ import type {
   AgentConnectionReleaseToAgentArg,
   AgentConnectionSettingsArg,
   AgentConnectionSlackArg,
+  AgentConnectionSlackWorkspaceArg,
 } from "./agent-connections-types";
 
 /**
@@ -69,6 +72,12 @@ export const buildAgentConnectionsRequests = (apiPrefix: string) => {
     connectSlack: (body: AgentConnectionSlackArg): AgentConnectionsRequest => post(`${prefix}/system/slack`, body),
     upsertAddress: ({ connectionId, ...body }: AgentConnectionAddressArg): AgentConnectionsRequest => post(connectionUrl(connectionId, "addresses"), body),
     linkAccount: ({ connectionId, ...body }: AgentConnectionAccountLinkArg): AgentConnectionsRequest => post(connectionUrl(connectionId, "accountLinks"), body),
+    removeAddress: ({ connectionId, externalAddress }: AgentConnectionAddressRemoveArg): AgentConnectionsRequest => post(connectionUrl(connectionId, "addresses/remove"), { externalAddress }),
+    unlinkAccount: ({ connectionId, externalUserId }: AgentConnectionAccountLinkRemoveArg): AgentConnectionsRequest => post(connectionUrl(connectionId, "accountLinks/remove"), { externalUserId }),
+    // a read of the last minutes unless `refresh` (after an /invite)
+    slackChannels: ({ connectionId, refresh }: AgentConnectionSlackWorkspaceArg): AgentConnectionsRequest => ({ url: `${connectionUrl(connectionId, "slack/channels")}${agentConnectionsQueryStringOf({ refresh: refresh === true ? 1 : undefined })}` }),
+    slackUsers: ({ connectionId, refresh }: AgentConnectionSlackWorkspaceArg): AgentConnectionsRequest => ({ url: `${connectionUrl(connectionId, "slack/users")}${agentConnectionsQueryStringOf({ refresh: refresh === true ? 1 : undefined })}` }),
+    addressChoices: ({ connectionId }: AgentConnectionIdArg): AgentConnectionsRequest => ({ url: connectionUrl(connectionId, "addressChoices") }),
     approvals: (arg: AgentConnectionApprovalsArg | void): AgentConnectionsRequest => ({ url: `${prefix}/approvals${agentConnectionsQueryStringOf({ includeAnswered: arg?.includeAnswered === true ? 1 : undefined })}` }),
     answerApproval: ({ approvalRequestId, option }: AgentConnectionApprovalAnswerArg): AgentConnectionsRequest => post(`${prefix}/approvals/${encodeURIComponent(String(approvalRequestId))}/answer`, { option }),
     driveRoots: ({ connectionId, includeRevoked }: AgentConnectionDriveRootsArg): AgentConnectionsRequest => ({

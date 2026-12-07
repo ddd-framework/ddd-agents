@@ -3,7 +3,7 @@ import { useFormatLocale, useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { StatusBadge } from "@mgamadeus/ddd-admin-ui/list";
 import { formatRelativeTime, notify, toFormSubmitError } from "@mgamadeus/ddd-admin-ui/logic";
 import { Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, Input } from "@mgamadeus/ddd-admin-ui/primitives";
-import { ChevronDown, FolderTree, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, SlidersHorizontal, Unplug, Users } from "lucide-react";
+import { ChevronDown, FolderTree, Hash, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, SlidersHorizontal, Unplug, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   AGENT_CONNECTION_CAPABILITY_CONTEXT,
@@ -223,6 +223,8 @@ export interface AgentConnectionActionHandlers {
   onReconnect?: () => void;
   /** Left out where the connection carries no drive (no capability FILES) or the host has no drive routes. */
   onOpenDrives?: () => void;
+  /** The channels and people of the agent's Slack bot (since 0.32.0); left out for any other connection or without the routes. */
+  onOpenChannels?: () => void;
   onDisconnect: () => void;
 }
 
@@ -234,7 +236,7 @@ interface AgentConnectionActionsMenuProps extends AgentConnectionActionHandlers 
  * The actions of one connection: change levels, sharing, drives and folders, rename, reconnect, and disconnect last
  * (destructive, confirmed). One ghost "…" button on the tile and in the table row.
  */
-export const AgentConnectionActionsMenu = ({ name, onChangeLevels, onChangeSharing, onRename, onReconnect, onOpenDrives, onDisconnect }: AgentConnectionActionsMenuProps) => {
+export const AgentConnectionActionsMenu = ({ name, onChangeLevels, onChangeSharing, onRename, onReconnect, onOpenDrives, onOpenChannels, onDisconnect }: AgentConnectionActionsMenuProps) => {
   const { t } = useTranslate();
   const { writesAllowed } = useAgentConnectionsContext();
   return (
@@ -253,6 +255,12 @@ export const AgentConnectionActionsMenu = ({ name, onChangeLevels, onChangeShari
           <Users aria-hidden />
           {t("Sharing", { context: "agent-connection" })}
         </DropdownMenuItem>
+        {onOpenChannels && (
+          <DropdownMenuItem onSelect={onOpenChannels}>
+            <Hash aria-hidden />
+            {t("Manage channels", { context: "agent-connection-slack" })}
+          </DropdownMenuItem>
+        )}
         {onOpenDrives && (
           <DropdownMenuItem onSelect={onOpenDrives}>
             <FolderTree aria-hidden />
