@@ -7,14 +7,20 @@ Contents: the debug gate · model picker · context fill · side pane · panel a
 The parts around the chat that every host with an agent window needs and would otherwise build itself: the model
 picker, the context fill of the composer with its breakdown dialog, the side pane beside the chat, the panel at the
 start of the window, the compact trace view menu and the composer's attach button with drop and paste. They draw with
-the package's own components and `--agents-*` roles (no `@mgamadeus/ddd-admin-ui` in `./chat`); only the context
-breakdown, which stands on the admin panels, is in `./admin`. Texts are package text keys (`src/i18n-keys.json`) and go
-through the host's `AgentsEnvironment.texts.translate`; texts a host hands in (a panel title, a menu entry of its own)
-are shown as they come. Every icon has a prop or a slot; the defaults are package icon names.
+the package's own components and `--agents-*` roles (no `@mgamadeus/ddd-admin-ui` in `./chat`, enforced by a spec
+that walks the entry's imports). The context breakdown comes twice: `AgentChatContextDialog` / `AgentChatContextPanel`
+in `./chat` (the chat's look, for a host that embeds the chat in its own app) and `AgentContextDialog` /
+`AgentContextPanels` in `./admin` (the admin UI's look, for an admin SPA); both stand on the same logic
+(`src/context-composition/`). Texts are package text keys (`src/i18n-keys.json`) and go through the host's
+`AgentsEnvironment.texts.translate`; texts a host hands in (a panel title, a menu entry, a tab of its own, a label in
+`labels`) are shown as they come. Every icon has a prop or a slot; the defaults are package icon names. A trigger's
+tooltip is the native `title` unless the host passes `renderTooltip` (`AgentChatPartTooltipRenderer`: the trigger and
+its label in, the trigger wrapped in the host's tooltip out; the trigger then has no `title`).
 
 ## The debug gate
 
-The context ring, the context breakdown and the context tab of the side pane are debug parts. Their gate is
+The context ring, the context breakdown (both dialogs and `AgentChatContextPanel`) and the context tab of the side pane
+are debug parts. Their gate is
 `canSeeAgentDebugParts` (a prop of each part), and its default is the rule of the Verbose trace view: the
 conversation's `traceViewPolicy` (`AgentsConversation.traceViewPolicy`, from the host's `AgentTraceViewPolicyService`)
 allows DEBUG. `canSeeAgentDebugPartsOfPolicy(policy)` is that rule, `resolveCanSeeAgentDebugParts(answer, policy)`
@@ -38,6 +44,8 @@ const client = createAgentsHttpConversationClient({ baseUrl, hasSelectableModels
 | `isPickAllowed` | false disables every option (a read-only environment); default true |
 | `onConversationModelChanged` | a change of the shown conversation was stored (`ConversationModelChange`) |
 | `icon`, `isCompact`, `className`, `triggerClassName` | the trigger's icon (default `model`), the icon alone for a narrow bar |
+| `renderTooltip` | the host's tooltip around the trigger (label "Model: …"); default the native `title` |
+| `formatPrice` | `(priceInUsd, locale) => string` for the list prices; default `formatAgentModelListPrice` (`Intl.NumberFormat`, the owner's locale, currency USD — the entries carry US dollars); a host that shows another currency converts here |
 
 Data: the list is `getSelectableModels` (`AgentSelectableModelsTrait`, `GET …/selectable-models`); a change of a shown
 conversation is `changeConversationModel` (`AgentConversationModelChangeTrait`, `POST …/{id}/model`; the HTTP
@@ -66,11 +74,22 @@ wins over the trait's: a method of the same name declared in the controller repl
 is registered first. A same-named method inherited from a parent controller does not win: the trait's replaces it
 (PHP), so declare it in the controller itself.
 
-## Context fill — `useLatestContextFill`, `AgentContextFillRing`, `AgentContextDialog`
+## Context fill — `useLatestContextFill`, `AgentContextFillRing`, `AgentChatContextDialog`, `AgentContextDialog`
+
+A host that embeds the chat in its own app (no admin UI) binds the ring to the chat's dialog; it reads through the
+conversation client the ring already uses, so it needs no further wiring:
 
 ```tsx
+const [contextMessageId, setContextMessageId] = useState<number | null>(null);
 <AgentContextFillRing conversationId={id} messageId={newestAssistantMessageId}
   traceViewPolicy={conversation.traceViewPolicy} onOpenContext={setContextMessageId} />
+<AgentChatContextDialog conversationId={id} messageId={contextMessageId} onClose={() => setContextMessageId(null)}
+  traceViewPolicy={conversation.traceViewPolicy} />
+```
+
+An admin SPA keeps the admin dialog (the admin UI's Tailwind styles):
+
+```tsx
 <AgentContextDialog api={contextApi} conversationId={id} messageId={contextMessageId} onClose={() => setContextMessageId(null)} />
 ```
 
@@ -79,6 +98,30 @@ is registered first. A same-named method inherited from a parent controller does
   `contextWindowTokens`); the figure of the call before stays until the new one is in, a failed read leaves none.
   Pass a stable client (a new object per render reads again). `contextFillOfComposition()` maps one composition.
 - `AgentContextFillRing` is the hook plus the gate plus `ContextRing`; `onOpenContext(messageId)` makes it a button.
+- `AgentChatContextDialog` (`./chat`): "What the model saw" over the page in the chat's look (`--agents-*` roles,
+  `chat-context-parts.module.scss`; a fixed layer rendered in place, so the roles of the chat around apply). Props:
+  `conversationId`, `messageId` (null closes it), `onClose` (Escape, the scrim and the close button), `api`,
+  `client`, `defaultView`, `showCompactionThreshold` (default true), `canSeeAgentDebugParts`, `traceViewPolicy`,
+  `className`. Without the gate it does not open. The sent payload tab shows only when the reads offer it.
+- `AgentChatContextPanel` (`./chat`): the body alone — the compaction threshold line (`showCompactionThreshold`), the
+  bar by tokens, a legend chip per part (the wire messages grouped by role, `×n`), the summary with "As sent" /
+  "Reconstructed", the texts of a part on a click and "View whole context" (plain text, 25 at a time); or the sent
+  payload as indented JSON (`view`: `AgentChatContextView`, `composition` or `payload`). Props: `conversationId`,
+  `messageId`, `api`, `client`, `view`, `showCompactionThreshold`, `canSeeAgentDebugParts`, `traceViewPolicy`,
+  `className`.
+- The reads (`AgentContextReads`: `useContextCompositionQuery`, optional `useSentPayloadQuery`, each an
+  `AgentContextQueryHook` answering an `AgentContextQueryState`): default `agentChatContextReadsOfClient(client)` —
+  the conversation client of the chat around (or `client`, an `AgentChatContextClient`: a client with
+  `getMessageContextComposition`), no sent payload. The HTTP binding carries the whole answer in
+  `ConversationContextComposition.breakdown` (types, texts, provenance, reconstruction mark, threshold); a binding
+  without it gets the bar from the flat segments, without texts (`agentContextCompositionResponseOfClient`). The
+  admin entry's `AgentInspectContextApi` is an `AgentContextReads` too: pass it as `api` for the sent payload.
+- Colours: one hue per segment family, three steps within it, from `--agents-context-<family>` (`system`, `skills`,
+  `tool-schemas`, `compaction`, `fetched-reads`, `user`, `assistant`, `tool-calls`, `tool-results`, `signals`) with
+  the chat's roles as fallbacks (`--agents-warning-500`, `--agents-info-500`, `--agents-neutral-500`, …).
+- Names: the segment names and role groups are the admin's text keys (contexts `agent-context-segment`,
+  `agent-context`); the counted ones are ICU plural messages, which the chat fills itself after the host's translate
+  (`formatAgentContextPluralText`), so a translation keeps the `{count, plural, …}` form.
 - `AgentContextDialog` (`./admin`): "What the model saw" with the tabs composition and sent payload; the composition
   shows the compaction threshold, the stacked bar by tokens, the segment chips and "View whole context"
   (`ContextCompositionPanel`). `api` is an `AgentInspectContextApi` over the host's chat routes. `AgentContextPanels`
@@ -92,8 +135,30 @@ const tabs = agentSidePaneTabsOf(content, canSeeAgentDebugPartsOfPolicy(policy))
 <AgentSidePaneTabs tabs={tabs} tab={tab} onTabChange={setTab} counts={agentSidePaneCountsOf(content)} />
 <AgentSidePaneBody conversationId={conversationId} content={content} tab={tab} host={traceHost} traceViewPolicy={policy}
   contextMessageId={newestAssistantMessageId} contextFill={fill}
-  renderContext={(id, messageId) => <AgentContextPanels api={contextApi} conversationId={id} messageId={messageId} view="composition" showCompactionThreshold />} />
+  renderContext={(id, messageId) => <AgentChatContextPanel conversationId={id} messageId={messageId} traceViewPolicy={policy} showCompactionThreshold />} />
 ```
+
+An admin SPA passes `<AgentContextPanels api={contextApi} … view="composition" showCompactionThreshold />` to
+`renderContext` instead.
+
+Host tabs and labels:
+
+```tsx
+const extraTabs = [{ id: "view", label: t("View"), icon: <EyeIcon />, position: 0 }];
+const tabIds = agentSidePaneTabIdsOf(agentSidePaneTabsOf(content, canSeeDebug), extraTabs);
+const shownTab = tabIds.includes(tab) ? tab : tabIds[0];
+<AgentSidePaneTabs tabs={agentSidePaneTabsOf(content, canSeeDebug)} tab={shownTab} onTabChange={setTab}
+  extraTabs={extraTabs} labels={{ tasks: t("Tasks") }} />
+<AgentSidePaneBody … tab={shownTab} renderTab={(tabId) => (tabId === "view" ? <CanvasView /> : null)} />
+```
+
+- `extraTabs` (`AgentSidePaneHostTab`: `id`, `label`, `icon`, `count`, `position` — 0 = first, default at the end):
+  drawn and selected like the built-in tabs; `tab` and `onTabChange` carry their ids (`AgentSidePaneTabs` is generic
+  over them). `agentSidePaneTabIdsOf(tabs, extraTabs)` is the order on offer, for the host's selection fallback.
+  `AgentSidePaneBody` draws a tab that is no built-in one with `renderTab(tabId)`.
+- `labels` (`AgentSidePaneTabLabels`): the host's label per built-in tab, shown as it comes; a tab without one keeps
+  its text key (`Background`, `Work plan`, `Changes`, `Context`) through the host's texts.
+  `agentSidePaneTabLabelOf(tab, labels)` answers the label a tab shows.
 
 `useAgentSidePaneContent` reads through the conversation's shared trace loader at the level the chat's turn traces
 read (`STEPS` or `DEBUG`), so it costs no read of its own; it answers `AgentSidePaneContent`. The tabs (`AgentSidePaneTab`) are `tasks` (sub-agents and background commands),
@@ -114,7 +179,8 @@ results). It stays inside the window's box (no portal).
 
 The Short / Normal / Verbose choice as a round icon button with a menu, for a bar too narrow for
 `TraceViewModeSwitch`: `viewMode`, `onViewModeChange`, `viewModes` (`traceViewModesOfPolicy(policy)`; one mode or none
-renders nothing), `icon` (default `steps`). A mode the reader lost shows as the most detailed allowed one.
+renders nothing), `icon` (default `steps`), `renderTooltip` (the host's tooltip, label "Detail of the steps: …"). A
+mode the reader lost shows as the most detailed allowed one.
 
 ## Composer attachments — `ComposerAttachButton`, `ComposerDropHint`, `useComposerFileDrop`, `useComposerFilePaste`
 

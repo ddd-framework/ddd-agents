@@ -1,3 +1,4 @@
+import type { AgentContextCompositionResponse } from "../context-composition/agent-inspect-context-types";
 /**
  * The turn trace of a conversation as the conversation client port returns it: what the agent did in each turn, step by
  * step, for the step rows of the chat and of an analysis view. The shape follows the server's trace read
@@ -749,6 +750,13 @@ export interface ConversationContextComposition {
   /** The share of that size in use, 0–100 (above 100 while a compaction is due). */
   fillPercent: number | null;
   segments: ConversationContextSegment[];
+  /**
+   * The whole breakdown as the route answers it (segment types, texts, provenance, the reconstruction mark, the
+   * compaction threshold), for the chat's `AgentChatContextPanel`; read it with `agentContextCompositionOf`. The HTTP
+   * binding fills it from a composition answer; a binding without it leaves it out (the panel then shows the flat
+   * segments without their texts).
+   */
+  breakdown?: AgentContextCompositionResponse | null;
 }
 
 /** The whole diff of one file change (`diffState` `STORED`). */

@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentsConversationClient } from "../../client/AgentsConversationClient";
 import { useOptionalAgentsConversationClient } from "../../client/AgentsConversationClientContext";
 import type { ConversationModelChange, SelectableModel } from "../../contract/conversation";
@@ -6,6 +6,7 @@ import { useAgentsOwnerSettings } from "../../provider/AgentsProvider";
 import { classNames } from "../../provider/class-names";
 import { Icon } from "../../provider/components";
 import { translateText } from "../../provider/environment";
+import type { AgentChatPartTooltipRenderer } from "./chat-part-tooltip";
 import styles from "./chat-parts.module.scss";
 import { useDismissableLayer } from "./use-dismissable-layer";
 
@@ -32,10 +33,18 @@ export interface AgentModelPickerProps {
   isCompact?: boolean;
   className?: string;
   triggerClassName?: string;
+  /** The host's tooltip around the trigger (its label: "Model: …"); default the native `title`. */
+  renderTooltip?: AgentChatPartTooltipRenderer;
+  /**
+   * Writes a list price (US dollars per 1M tokens, as the entries carry them) in the owner's locale; default
+   * `formatAgentModelListPrice` (`Intl.NumberFormat` with the owner's locale, currency USD). A host that shows another
+   * currency converts here.
+   */
+  formatPrice?: (priceInUsd: number, locale: string | undefined) => string;
 }
 
-/** A list price in the owner's locale: whole dollars without decimals, else two or three. */
-const formatListPrice = (priceInUsd: number, locale: string | undefined): string =>
+/** A list price in the owner's locale (`Intl.NumberFormat`, currency USD): whole dollars without decimals, else two or three. */
+export const formatAgentModelListPrice = (priceInUsd: number, locale: string | undefined): string =>
   new Intl.NumberFormat(locale, {
     style: "currency",
     currency: "USD",
@@ -43,7 +52,8 @@ const formatListPrice = (priceInUsd: number, locale: string | undefined): string
   }).format(priceInUsd);
 
 /** The list prices of a model (an application's picker entry carries them) as one or two short lines; nothing without them. */
-const ModelListPrices = ({ model, locale }: { model: SelectableModel; locale: string | undefined }) => {
+const ModelListPrices = ({ model, locale, formatPrice }: { model: SelectableModel; locale: string | undefined; formatPrice: (priceInUsd: number, locale: string | undefined) => string }) => {
+  const formatListPrice = formatPrice;
   const inputPrice = model.inputCostPer1MUsd;
   const outputPrice = model.outputCostPer1MUsd;
   if (inputPrice == null || outputPrice == null) return null;
@@ -98,6 +108,8 @@ export const AgentModelPicker = (props: AgentModelPickerProps) => {
     isCompact = false,
     className,
     triggerClassName,
+    renderTooltip,
+    formatPrice = formatAgentModelListPrice,
   } = props;
   const contextClient = useOptionalAgentsConversationClient();
   const client = props.client ?? contextClient;
@@ -187,22 +199,25 @@ export const AgentModelPicker = (props: AgentModelPickerProps) => {
   };
 
   const triggerLabel = translateText("Model: %model%", { model: currentLabel });
+  const trigger: ReactElement = (
+    <button
+      type="button"
+      className={classNames(styles.trigger, isCompact && styles.triggerRound, triggerClassName)}
+      aria-label={triggerLabel}
+      title={renderTooltip ? undefined : triggerLabel}
+      aria-haspopup="true"
+      aria-expanded={isOpen}
+      data-testid="agent-model-picker-trigger"
+      onClick={() => (isOpen ? close() : setOpen(true))}
+    >
+      {icon ?? <Icon name="model" pixelSize={16} />}
+      {isCompact ? null : <span className={styles.triggerLabel}>{currentLabel}</span>}
+      {isCompact ? null : <Icon name="chevronDown" pixelSize={12} />}
+    </button>
+  );
   return (
     <div ref={anchorRef} className={classNames(styles.anchor, className)} data-testid="agent-model-picker">
-      <button
-        type="button"
-        className={classNames(styles.trigger, isCompact && styles.triggerRound, triggerClassName)}
-        aria-label={triggerLabel}
-        title={triggerLabel}
-        aria-haspopup="true"
-        aria-expanded={isOpen}
-        data-testid="agent-model-picker-trigger"
-        onClick={() => (isOpen ? close() : setOpen(true))}
-      >
-        {icon ?? <Icon name="model" pixelSize={16} />}
-        {isCompact ? null : <span className={styles.triggerLabel}>{currentLabel}</span>}
-        {isCompact ? null : <Icon name="chevronDown" pixelSize={12} />}
-      </button>
+      {renderTooltip ? renderTooltip(trigger, triggerLabel) : trigger}
       {isOpen ? (
         <div className={styles.layer} data-testid="agent-model-picker-list">
           <p className={styles.layerHeading}>
@@ -239,7 +254,7 @@ export const AgentModelPicker = (props: AgentModelPickerProps) => {
                           </span>
                         ) : null}
                       </span>
-                      <ModelListPrices model={model} locale={shownLocale} />
+                      <ModelListPrices model={model} locale={shownLocale} formatPrice={formatPrice} />
                     </span>
                   </button>
                   {failedModelName === model.name ? <p className={styles.error}>{translateText("The model could not be changed.")}</p> : null}

@@ -98,6 +98,7 @@ const newestFilePositionOf = (turn: TraceTurnFileChanges): number => {
   return 0;
 };
 
+/** The labels of the built-in tabs as text keys (translated through the host's texts unless `labels` names one). */
 const TAB_LABELS: Readonly<Record<AgentSidePaneTab, () => string>> = {
   tasks: () => translateText("Background"),
   plan: () => translateText("Work plan"),
@@ -105,23 +106,72 @@ const TAB_LABELS: Readonly<Record<AgentSidePaneTab, () => string>> = {
   context: () => translateText("Context"),
 };
 
-export interface AgentSidePaneTabsProps {
-  /** The tabs on offer (`agentSidePaneTabsOf`); with none nothing is rendered. */
+/** The host's labels of the built-in tabs, shown as they come (`tasks: "Aufgaben"`); a tab without one keeps its text key. */
+export type AgentSidePaneTabLabels = Partial<Record<AgentSidePaneTab, string>>;
+
+/** The label of a built-in tab: the host's (`labels`), else the package's text key through the host's texts. */
+export const agentSidePaneTabLabelOf = (tab: AgentSidePaneTab, labels?: AgentSidePaneTabLabels): string => labels?.[tab] ?? TAB_LABELS[tab]();
+
+/** A tab of the host beside the built-in ones (a canvas "View"); `AgentSidePaneBody` draws it with `renderTab(id)`. */
+export interface AgentSidePaneHostTab<TTab extends string = string> {
+  /** The tab's id: the value of `tab` and `onTabChange` while it is selected; never one of the built-in ids. */
+  id: TTab;
+  /** The label, shown as it comes (the host translates it). */
+  label: string;
+  /** An icon before the label. */
+  icon?: ReactNode;
+  /** The number beside the label. */
+  count?: number;
+  /** Where the tab sits among the tabs on offer (0 = first); default after them. */
+  position?: number;
+}
+
+/**
+ * The ids of the tabs on offer in their order: the built-in tabs (`agentSidePaneTabsOf`) with the host's tabs placed at
+ * their `position` (in the order given, a missing position at the end). A host keeps its selection among these ids and
+ * falls back to the first when the selected one is no longer offered.
+ */
+export const agentSidePaneTabIdsOf = <TTab extends string = never>(
+  tabs: readonly AgentSidePaneTab[],
+  extraTabs: readonly AgentSidePaneHostTab<TTab>[] = [],
+): Array<AgentSidePaneTab | TTab> => {
+  const ids: Array<AgentSidePaneTab | TTab> = [...tabs];
+  for (const extraTab of extraTabs) {
+    const position = extraTab.position === undefined ? ids.length : Math.min(Math.max(0, Math.trunc(extraTab.position)), ids.length);
+    ids.splice(position, 0, extraTab.id);
+  }
+  return ids;
+};
+
+export interface AgentSidePaneTabsProps<TTab extends string = never> {
+  /** The built-in tabs on offer (`agentSidePaneTabsOf`); with none and no host tab nothing is rendered. */
   tabs: readonly AgentSidePaneTab[];
-  tab: AgentSidePaneTab;
-  onTabChange: (tab: AgentSidePaneTab) => void;
+  /** The selected tab: a built-in tab or the id of a host tab. */
+  tab: AgentSidePaneTab | TTab;
+  onTabChange: (tab: AgentSidePaneTab | TTab) => void;
   /** The numbers beside the tabs (`agentSidePaneCountsOf`). */
   counts?: Partial<Record<AgentSidePaneTab, number>>;
+  /** The host's own tabs, placed by their `position` (`agentSidePaneTabIdsOf`); their bodies come from `AgentSidePaneBody` › `renderTab`. */
+  extraTabs?: readonly AgentSidePaneHostTab<TTab>[];
+  /** The host's labels of the built-in tabs (`tasks: "Tasks"`); default the package's text keys. */
+  labels?: AgentSidePaneTabLabels;
   className?: string;
 }
 
-/** The tab row of the side pane: work in the background, work plan, changes and, for a debug reader, the context. */
-export const AgentSidePaneTabs = ({ tabs, tab, onTabChange, counts, className }: AgentSidePaneTabsProps) => {
-  if (tabs.length === 0) return null;
+/**
+ * The tab row of the side pane: work in the background, work plan, changes, for a debug reader the context, and the
+ * host's own tabs.
+ */
+export const AgentSidePaneTabs = <TTab extends string = never>(props: AgentSidePaneTabsProps<TTab>) => {
+  const { tabs, tab, onTabChange, counts, extraTabs = [], labels, className } = props;
+  const tabIds = agentSidePaneTabIdsOf(tabs, extraTabs);
+  if (tabIds.length === 0) return null;
+  const extraTabsById = new Map<string, AgentSidePaneHostTab<TTab>>(extraTabs.map((extraTab) => [extraTab.id, extraTab]));
   return (
     <div className={classNames(styles.tabs, className)} role="tablist" data-testid="agent-side-pane-tabs">
-      {tabs.map((offeredTab) => {
-        const count = counts?.[offeredTab];
+      {tabIds.map((offeredTab) => {
+        const extraTab = extraTabsById.get(offeredTab);
+        const count = extraTab ? extraTab.count : counts?.[offeredTab as AgentSidePaneTab];
         return (
           <button
             key={offeredTab}
@@ -130,9 +180,11 @@ export const AgentSidePaneTabs = ({ tabs, tab, onTabChange, counts, className }:
             aria-selected={offeredTab === tab}
             className={classNames(styles.tab, offeredTab === tab && styles.tabOn)}
             data-side-pane-tab={offeredTab}
+            data-side-pane-host-tab={extraTab ? "" : undefined}
             onClick={() => onTabChange(offeredTab)}
           >
-            {TAB_LABELS[offeredTab]()}
+            {extraTab?.icon ?? null}
+            {extraTab ? extraTab.label : agentSidePaneTabLabelOf(offeredTab as AgentSidePaneTab, labels)}
             {count !== undefined ? <span className={styles.tabCount}>{count}</span> : null}
           </button>
         );
@@ -141,11 +193,15 @@ export const AgentSidePaneTabs = ({ tabs, tab, onTabChange, counts, className }:
   );
 };
 
+const BUILT_IN_TABS: ReadonlySet<string> = new Set<AgentSidePaneTab>(["tasks", "plan", "changes", "context"]);
+
 export interface AgentSidePaneBodyProps {
   conversationId: number;
   content: AgentSidePaneContent;
-  /** The tab to show (one of `agentSidePaneTabsOf`). */
-  tab: AgentSidePaneTab;
+  /** The tab to show: one of `agentSidePaneTabsOf`, or the id of a host tab (drawn by `renderTab`). */
+  tab: AgentSidePaneTab | (string & {});
+  /** The body of a host tab (`AgentSidePaneTabs` › `extraTabs`) by its id; without it a host tab shows nothing. */
+  renderTab?: (tabId: string) => ReactNode;
   /** The records, links, mounts and the viewer of the host (the bindings the trace blocks take). */
   host?: TraceHostBindings;
   /** A changed record in the reader's words (`Ticket 41`) for the before → after card; null keeps table and id. */
@@ -163,8 +219,9 @@ export interface AgentSidePaneBodyProps {
   /** The fill at that call (`useLatestContextFill`). */
   contextFill?: LatestContextFill | null;
   /**
-   * The context breakdown of a model call (the admin entry's `AgentContextPanels` with `showCompactionThreshold`). The
-   * `./chat` entry carries no admin screen: without it the context tab shows the fill alone.
+   * The context breakdown of a model call: `AgentChatContextPanel` (this entry, the chat's look) or, in an admin host,
+   * the admin entry's `AgentContextPanels`, each with `showCompactionThreshold`. Without it the context tab shows the
+   * fill alone.
    */
   renderContext?: (conversationId: number, messageId: number) => ReactNode;
   /** The host's debug gate; default the rule of `traceViewPolicy`. Without it the context tab shows nothing. */
@@ -183,6 +240,7 @@ export const AgentSidePaneBody = (props: AgentSidePaneBodyProps) => {
   const client = useOptionalAgentsConversationClient();
   const canSeeDebugParts = resolveCanSeeAgentDebugParts(props.canSeeAgentDebugParts, props.traceViewPolicy);
   const getFileChangeDiff = client?.getFileChangeDiff;
+  if (!BUILT_IN_TABS.has(tab)) return <>{props.renderTab?.(tab) ?? null}</>;
   const loadFullDiff =
     host?.loadFullDiff ??
     (getFileChangeDiff

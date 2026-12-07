@@ -8,9 +8,9 @@ import type { DetailModalView } from "../blocks/DetailModal";
 import { parseJsonContainer } from "../blocks/json-tree";
 import { JsonTree } from "../blocks/JsonTree";
 import { TokenFigure } from "../blocks/TokenFigure";
-import type { AgentContextSegmentView } from "./context-composition-grouping";
-import { translateAgentContextSegmentLabel } from "./context-segment-label-texts";
-import { agentContextSegmentVariantsOf } from "./context-segment-labels";
+import type { AgentContextSegmentView } from "../../context-composition/context-composition-grouping";
+import { translateAgentContextSegmentLabel } from "../../context-composition/context-segment-label-texts";
+import { agentContextSegmentVariantsOf } from "../../context-composition/context-segment-labels";
 
 /** How many segments the list draws before "Show more" (a whole context can hold hundreds of messages). */
 export const CONTEXT_SEGMENT_LIST_WINDOW_SIZE = 25;

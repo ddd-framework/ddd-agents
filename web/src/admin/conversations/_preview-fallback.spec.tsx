@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { createStaticAgentInspectContextApi } from "../context/agent-inspect-context-api";
-import { sampleContextCompositionResponse } from "../context/context-composition.spec-helper";
+import { sampleContextCompositionResponse } from "../../context-composition/context-composition.spec-helper";
 import type { AgentInspectFileChange } from "./agent-inspect-types";
 import { type AgentInspectScope, AgentInspectScopeProvider } from "./inspect-scope";
 import { RequestCompositionRows } from "./RequestCompositionRows";

@@ -41,12 +41,15 @@ import type {
   ConversationTurnTraceTotals,
 } from "../../contract/conversation-trace";
 import { CONVERSATION_TRACE_LEVELS } from "../../contract/conversation-trace";
+import type { AgentCompactionThreshold, AgentContextCompositionResponse, AgentContextSegment } from "../../context-composition/agent-inspect-context-types";
 import { readWireSetElements } from "./agents-http-mappers";
 import type {
+  WireCompactionThreshold,
   WireContextComposition,
   WireContextCompositionResponse,
   WireContextSegment,
   WireFileChangeDiffResponse,
+  WireModelCallComposition,
   WireTurnStopResponse,
   WireTraceCompaction,
   WireTraceDecision,
@@ -795,6 +798,33 @@ export const mapWireContextComposition = (
     contextWindowTokens,
     fillPercent: readNumberOrNull(wireResponse.fillPercent) ?? fillPercentOfTokens,
     segments,
+    ...(wireComposition !== null ? { breakdown: mapWireContextBreakdown(wireResponse, wireComposition, wireThreshold) } : {}),
+  };
+};
+
+/** The segments of one list of the breakdown as sent (a set or a plain list), each with every field it carries. */
+const readWireBreakdownSegments = (wireSegments: unknown): AgentContextSegment[] =>
+  readWireSetElements(wireSegments as Parameters<typeof readWireSetElements<unknown>>[0]).filter(isPlainObject) as unknown as AgentContextSegment[];
+
+/**
+ * The whole breakdown of a composition answer, its lists read as plain lists, for the chat's context panel: the
+ * segments keep their types, texts and provenance, the reconstruction mark and the compaction threshold stay beside.
+ */
+const mapWireContextBreakdown = (
+  wireResponse: WireContextComposition,
+  wireComposition: WireModelCallComposition,
+  wireThreshold: WireCompactionThreshold | null,
+): AgentContextCompositionResponse => {
+  const isReconstructed = typeof wireResponse.isReconstructed === "boolean" ? wireResponse.isReconstructed : wireComposition.isReconstructed;
+  return {
+    composition: {
+      systemSegments: readWireBreakdownSegments(wireComposition.systemSegments),
+      toolSchemaSegments: readWireBreakdownSegments(wireComposition.toolSchemaSegments),
+      messageSegments: readWireBreakdownSegments(wireComposition.messageSegments),
+      isUnavailable: wireComposition.isUnavailable ?? null,
+      isReconstructed: typeof isReconstructed === "boolean" ? isReconstructed : null,
+    },
+    compactionThreshold: wireThreshold as AgentCompactionThreshold | null,
   };
 };
 

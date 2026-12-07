@@ -2,7 +2,7 @@ import { formatUiNumber, getUiLocale, useTranslate } from "@mgamadeus/ddd-admin-
 import { Badge } from "@mgamadeus/ddd-admin-ui/primitives";
 import { cn } from "@mgamadeus/ddd-admin-ui/primitives";
 import { TokenFigure } from "../blocks/TokenFigure";
-import type { AgentCompactionThreshold } from "./agent-inspect-context-types";
+import type { AgentCompactionThreshold } from "../../context-composition/agent-inspect-context-types";
 
 export interface CompactionThresholdBannerProps {
   threshold: AgentCompactionThreshold;

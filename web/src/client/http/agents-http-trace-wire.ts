@@ -489,6 +489,8 @@ export interface WireContextComposition {
   aiConversationMessageId?: number | null;
   composition?: WireModelCallComposition | null;
   contextComposition?: WireModelCallComposition | null;
+  /** The reconstruction mark beside `composition` (the module's routes). */
+  isReconstructed?: boolean | null;
   compactionThreshold?: WireCompactionThreshold | null;
   totalTokens?: number | null;
   contextWindowTokens?: number | null;

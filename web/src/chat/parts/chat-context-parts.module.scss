@@ -1,0 +1,386 @@
+// The context breakdown of the chat (`AgentChatContextPanel`, `AgentChatContextDialog`): the bar by tokens, its legend,
+// the segment texts and the dialog around them, drawn with the `--agents-*` roles only (no admin UI styles).
+@use "../trace/trace-mixins" as *;
+
+// ── Family colours: one hue per family, three steps within it ──────────────────────────────────────────────────────
+// A host sets `--agents-context-<family>` to replace a hue; the fallbacks are the chat's colour roles.
+
+.fill {
+  --agents-context-fill: var(--agents-context-signals, var(--agents-fg-lightest));
+  background: var(--agents-context-fill);
+
+  &[data-family="system"] {
+    --agents-context-fill: var(--agents-context-system, var(--agents-warning-500));
+  }
+  &[data-family="skills"] {
+    --agents-context-fill: var(--agents-context-skills, var(--agents-info-500));
+  }
+  &[data-family="toolSchemas"] {
+    --agents-context-fill: var(--agents-context-tool-schemas, var(--agents-neutral-500));
+  }
+  &[data-family="compaction"] {
+    --agents-context-fill: var(--agents-context-compaction, var(--agents-assistant-600));
+  }
+  &[data-family="fetchedReads"] {
+    --agents-context-fill: var(--agents-context-fetched-reads, var(--agents-success-500));
+  }
+  &[data-family="user"] {
+    --agents-context-fill: var(--agents-context-user, var(--agents-primary-500));
+  }
+  &[data-family="assistant"] {
+    --agents-context-fill: var(--agents-context-assistant, var(--agents-assistant-400));
+  }
+  &[data-family="toolCalls"] {
+    --agents-context-fill: var(--agents-context-tool-calls, var(--agents-fg-cta));
+  }
+  &[data-family="toolResults"] {
+    --agents-context-fill: var(--agents-context-tool-results, var(--agents-danger-500));
+  }
+  &[data-step="1"] {
+    background: color-mix(in srgb, var(--agents-context-fill) 70%, transparent);
+  }
+  &[data-step="2"] {
+    background: color-mix(in srgb, var(--agents-context-fill) 45%, transparent);
+  }
+}
+
+// ── The panel ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: px(12);
+  min-width: 0;
+  color: var(--agents-fg);
+  font-size: px(13);
+}
+
+.quiet {
+  color: var(--agents-fg-light);
+}
+
+.failed {
+  color: var(--agents-danger-900);
+}
+
+.threshold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(4) px(8);
+  padding: px(8) px(12);
+  border-radius: px(12);
+  background: var(--agents-bg-var);
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  height: px(20);
+  padding: 0 px(8);
+  border-radius: 999px;
+  background: var(--agents-bg-var);
+  color: var(--agents-fg-light);
+  font-size: px(11);
+  font-weight: 600;
+}
+
+.markWarning {
+  background: tint(--agents-warning-500, 18%);
+  color: var(--agents-warning-900);
+}
+
+.markSuccess {
+  background: tint(--agents-success-500, 18%);
+  color: var(--agents-success-900);
+}
+
+.bar {
+  display: flex;
+  gap: 2px;
+  height: px(16);
+  overflow: hidden;
+  border-radius: px(6);
+  background: var(--agents-bg-var);
+}
+
+.barLoading {
+  height: px(16);
+  border-radius: px(6);
+  background: var(--agents-bg-var);
+}
+
+.barPart {
+  @include plain-button;
+  @include focus-ring;
+  min-width: px(3);
+  height: 100%;
+
+  &:hover {
+    filter: brightness(1.08);
+  }
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: px(6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  @include plain-button;
+  @include focus-ring;
+  display: inline-flex;
+  align-items: center;
+  gap: px(6);
+  max-width: 100%;
+  min-height: px(26);
+  padding: px(2) px(10) px(2) px(8);
+  border: 1px solid var(--agents-brd-gl);
+  border-radius: 999px;
+  background: var(--agents-bg-surface);
+  font-size: px(12);
+
+  &:hover {
+    background: var(--agents-bg-hover-primary);
+  }
+}
+
+.chipOn {
+  background: var(--agents-bg-var);
+}
+
+.chipLabel {
+  @include ellipsis;
+}
+
+.swatch {
+  flex: none;
+  width: px(10);
+  height: px(10);
+  border-radius: 3px;
+}
+
+.figure {
+  flex: none;
+  color: var(--agents-fg-light);
+  font-variant-numeric: tabular-nums;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(4) px(10);
+  color: var(--agents-fg-light);
+  font-size: px(12);
+}
+
+.link {
+  @include plain-button;
+  @include focus-ring;
+  margin-left: auto;
+  color: var(--agents-fg-cta);
+  font-weight: 600;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+// ── Segment texts ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: px(10);
+  padding-top: px(12);
+  border-top: 1px solid var(--agents-divider-gl);
+}
+
+.detailHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: px(8);
+}
+
+.detailTitle {
+  margin: 0;
+  font-size: px(14);
+  font-weight: 600;
+}
+
+.segment {
+  min-width: 0;
+  border-radius: px(12);
+  @include hairline;
+}
+
+.segmentHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: px(4) px(10);
+  padding: px(8) px(12);
+  border-bottom: 1px solid var(--agents-divider-gl);
+}
+
+.segmentName {
+  display: inline-flex;
+  align-items: center;
+  gap: px(6);
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.variant {
+  padding: 0 px(6);
+  border-radius: px(6);
+  background: var(--agents-bg-var);
+  font-family: $trace-mono;
+  font-size: px(11);
+}
+
+.segmentText {
+  max-height: px(360);
+  margin: 0;
+  overflow: auto;
+  padding: px(10) px(12);
+  font-family: $trace-mono;
+  font-size: px(12);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.segmentEmpty {
+  padding: px(10) px(12);
+}
+
+.more {
+  @include plain-button;
+  @include focus-ring;
+  align-self: center;
+  padding: px(4) px(12);
+  border: 1px solid var(--agents-brd-gl);
+  border-radius: 999px;
+  font-size: px(12);
+
+  &:hover {
+    background: var(--agents-bg-hover-primary);
+  }
+}
+
+// ── The dialog ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.dialogLayer {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: px(16);
+}
+
+.dialogScrim {
+  @include plain-button;
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--agents-fg) 28%, transparent);
+  cursor: default;
+}
+
+.dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: px(12);
+  width: min(100%, #{px(880)});
+  max-height: 85vh;
+  padding: px(20);
+  border: 1px solid var(--agents-brd-gl);
+  border-radius: px(24);
+  background: var(--agents-bg-surface);
+  box-shadow: 0 px(16) px(48) px(-16) rgb(0 0 0 / 0.36);
+  color: var(--agents-fg);
+  outline: none;
+}
+
+.dialogHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: px(12);
+}
+
+.dialogTitle {
+  margin: 0;
+  font-family: var(--agents-font-display, inherit);
+  font-size: px(17);
+  font-weight: var(--agents-font-display-weight, 800);
+}
+
+.dialogDescription {
+  margin: px(4) 0 0;
+  color: var(--agents-fg-light);
+  font-size: px(13);
+}
+
+.close {
+  @include plain-button;
+  @include focus-ring;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: px(30);
+  height: px(30);
+  border-radius: 999px;
+
+  &:hover {
+    background: var(--agents-bg-hover-primary);
+  }
+}
+
+.views {
+  display: flex;
+  gap: px(4);
+}
+
+.view {
+  @include plain-button;
+  @include focus-ring;
+  height: px(30);
+  padding: 0 px(12);
+  border-radius: 999px;
+  color: var(--agents-fg-light);
+  font-size: px(13);
+
+  &:hover {
+    background: var(--agents-bg-hover-primary);
+  }
+}
+
+.viewOn {
+  background: var(--agents-pill-active-bg, var(--agents-bg-var));
+  color: var(--agents-pill-active-fg, var(--agents-fg));
+}
+
+.dialogBody {
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
+.payload {
+  max-height: none;
+  border-radius: px(12);
+  @include hairline;
+}

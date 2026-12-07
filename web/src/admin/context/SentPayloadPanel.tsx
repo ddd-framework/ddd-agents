@@ -10,10 +10,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@mgamadeus/ddd-admin-ui/primitives";
 import { Check, Copy } from "lucide-react";
 import { useMemo, useState } from "react";
-import { formatJsonText, parseJsonContainer } from "../blocks/json-tree";
 import { JsonTree } from "../blocks/JsonTree";
 import { diffLines } from "../blocks/line-diff";
 import { LineDiffView } from "../blocks/LineDiffView";
+import { formatSentPayloadText, readSentPayloadValue } from "../../context-composition/sent-payload-text";
 import type { AgentInspectContextApi } from "./agent-inspect-context-api";
 
 /** Another model call the payload can be compared with. */
@@ -44,17 +44,7 @@ export interface SentPayloadPanelProps {
   className?: string;
 }
 
-/** The payload as a value: an object as it is, a JSON text parsed, anything else unchanged. */
-export const readSentPayloadValue = (payload: unknown): unknown => {
-  if (typeof payload !== "string") return payload ?? null;
-  return parseJsonContainer(payload) ?? payload;
-};
-
-/** The payload as indented JSON text (a text that is not JSON stays as it is): what Raw shows, Copy writes and the diff compares. */
-export const formatSentPayloadText = (payload: unknown): string => {
-  const value = readSentPayloadValue(payload);
-  return typeof value === "string" ? value : formatJsonText(value);
-};
+export { formatSentPayloadText, readSentPayloadValue };
 
 /**
  * The request body of one model call: as a tree, as raw JSON, or as a line diff against another model call of the

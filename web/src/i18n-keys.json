@@ -858,6 +858,33 @@
       ]
     },
     {
+      "key": "%count% raw message",
+      "defaultText": "%count% raw message",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "one"
+      ],
+      "usedIn": [
+        "src/chat/parts/AgentChatContextDialog.tsx"
+      ]
+    },
+    {
+      "key": "%count% raw messages",
+      "defaultText": "%count% raw messages",
+      "defaultTextOther": "%count% raw messages",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "other"
+      ],
+      "usedIn": [
+        "src/chat/parts/AgentChatContextDialog.tsx"
+      ]
+    },
+    {
       "key": "%count% reasoning tokens",
       "defaultText": "%count% reasoning tokens",
       "placeholders": [
@@ -901,6 +928,33 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/DelegationPanel.tsx"
+      ]
+    },
+    {
+      "key": "%count% segment",
+      "defaultText": "%count% segment",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "one"
+      ],
+      "usedIn": [
+        "src/chat/parts/AgentChatContextDialog.tsx"
+      ]
+    },
+    {
+      "key": "%count% segments",
+      "defaultText": "%count% segments",
+      "defaultTextOther": "%count% segments",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "other"
+      ],
+      "usedIn": [
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -1582,6 +1636,29 @@
       ]
     },
     {
+      "key": "%tokens% in use (%percent% %)",
+      "defaultText": "%tokens% in use (%percent% %)",
+      "placeholders": [
+        "percent",
+        "tokens"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentChatContextDialog.tsx"
+      ]
+    },
+    {
+      "key": "%tokens% tokens",
+      "defaultText": "%tokens% tokens",
+      "placeholders": [
+        "tokens"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentChatContextDialog.tsx"
+      ]
+    },
+    {
       "key": "%used% / %threshold%",
       "defaultText": "%used% / %threshold%",
       "placeholders": [
@@ -1970,7 +2047,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -2687,7 +2764,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -2961,7 +3038,8 @@
         "agent-context"
       ],
       "usedIn": [
-        "src/admin/context/ContextCompositionPanel.tsx"
+        "src/admin/context/ContextCompositionPanel.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -3030,7 +3108,7 @@
         "agent-context"
       ],
       "usedIn": [
-        "src/admin/context/context-composition-grouping.ts"
+        "src/context-composition/context-composition-grouping.ts"
       ]
     },
     {
@@ -3041,7 +3119,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -4285,6 +4363,7 @@
       "usedIn": [
         "src/admin/blocks/DetailModal.tsx",
         "src/admin/quality/SaveAsEvalCaseDialog.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx",
         "src/voice/AgentVoiceCallBand/AgentVoiceCallBand.tsx",
         "src/widgets/ImageGalleryConversationWidget/ImageGallery.tsx"
@@ -4429,6 +4508,26 @@
       ]
     },
     {
+      "key": "Compaction at %tokens% tokens",
+      "defaultText": "Compaction at %tokens% tokens",
+      "placeholders": [
+        "tokens"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentChatContextDialog.tsx"
+      ]
+    },
+    {
+      "key": "Compaction due",
+      "defaultText": "Compaction due",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentChatContextDialog.tsx"
+      ]
+    },
+    {
       "key": "Compaction is due",
       "defaultText": "Compaction is due",
       "placeholders": [],
@@ -4456,8 +4555,8 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts",
-        "src/chat/trace/trace-labels.ts"
+        "src/chat/trace/trace-labels.ts",
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -4511,7 +4610,8 @@
       ],
       "usedIn": [
         "src/admin/context/AgentContextDialog.tsx",
-        "src/admin/conversations/ModelContextDialog.tsx"
+        "src/admin/conversations/ModelContextDialog.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -4922,7 +5022,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/context/ContextCompositionPanel.tsx"
+        "src/admin/context/ContextCompositionPanel.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -5103,7 +5204,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -5116,7 +5217,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -5130,7 +5231,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -5625,7 +5726,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -5649,7 +5750,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -8601,9 +8702,9 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts",
         "src/chat/trace/ToolStepGroup.tsx",
-        "src/chat/trace/trace-labels.ts"
+        "src/chat/trace/trace-labels.ts",
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -8616,7 +8717,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -8638,6 +8739,15 @@
       ]
     },
     {
+      "key": "Loading the context…",
+      "defaultText": "Loading the context…",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentChatContextDialog.tsx"
+      ]
+    },
+    {
       "key": "Loading the conversations",
       "defaultText": "Loading the conversations",
       "placeholders": [],
@@ -8653,6 +8763,15 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/FileEditBlock.tsx"
+      ]
+    },
+    {
+      "key": "Loading the sent payload…",
+      "defaultText": "Loading the sent payload…",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -8739,7 +8858,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -9785,7 +9904,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin/context/ContextCompositionPanel.tsx",
-        "src/admin/conversations/RequestCompositionRows.tsx"
+        "src/admin/conversations/RequestCompositionRows.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -11596,7 +11716,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -12401,7 +12521,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -12584,7 +12704,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -12841,7 +12961,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin/context/ContextCompositionPanel.tsx",
-        "src/admin/conversations/RequestCompositionRows.tsx"
+        "src/admin/conversations/RequestCompositionRows.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -12897,7 +13018,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -12952,7 +13073,8 @@
       ],
       "usedIn": [
         "src/admin/context/ContextCompositionPanel.tsx",
-        "src/admin/conversations/RequestCompositionRows.tsx"
+        "src/admin/conversations/RequestCompositionRows.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -12972,7 +13094,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -13347,7 +13469,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -13434,7 +13556,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -14142,7 +14264,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -14512,7 +14634,8 @@
         "src/admin/context/SentPayloadPanel.tsx",
         "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/RequestsPanel.tsx",
-        "src/admin/conversations/StepDetailDialog.tsx"
+        "src/admin/conversations/StepDetailDialog.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -14666,8 +14789,8 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts",
-        "src/chat/trace/trace-labels.ts"
+        "src/chat/trace/trace-labels.ts",
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -14914,7 +15037,8 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/admin/context/ContextSegmentList.tsx"
+        "src/admin/context/ContextSegmentList.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -15112,11 +15236,11 @@
         "agent-turn-author"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts",
         "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/chat/trace/ToolStepGroup.tsx",
-        "src/chat/trace/trace-labels.ts"
+        "src/chat/trace/trace-labels.ts",
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -15156,7 +15280,7 @@
         "agent-context"
       ],
       "usedIn": [
-        "src/admin/context/context-composition-grouping.ts"
+        "src/context-composition/context-composition-grouping.ts"
       ]
     },
     {
@@ -15547,7 +15671,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -15999,8 +16123,8 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts",
-        "src/chat/trace/trace-labels.ts"
+        "src/chat/trace/trace-labels.ts",
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -16198,8 +16322,8 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts",
-        "src/chat/trace/trace-labels.ts"
+        "src/chat/trace/trace-labels.ts",
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -16339,9 +16463,9 @@
         "agent-step-kind"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts",
         "src/admin/conversations/StepDetailDialog.tsx",
-        "src/chat/trace/trace-labels.ts"
+        "src/chat/trace/trace-labels.ts",
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -16549,7 +16673,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/context/ContextCompositionPanel.tsx"
+        "src/admin/context/ContextCompositionPanel.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -16814,7 +16939,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin/context/ContextCompositionPanel.tsx",
-        "src/admin/conversations/RequestCompositionRows.tsx"
+        "src/admin/conversations/RequestCompositionRows.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -16826,6 +16952,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
+      "key": "The context of this model call cannot be read here.",
+      "defaultText": "The context of this model call cannot be read here.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -17638,7 +17773,8 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/admin/context/AgentContextDialog.tsx"
+        "src/admin/context/AgentContextDialog.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -17883,7 +18019,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/context/SentPayloadPanel.tsx"
+        "src/admin/context/SentPayloadPanel.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -18939,7 +19076,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/context/ContextSegmentList.tsx"
+        "src/admin/context/ContextSegmentList.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -19095,7 +19233,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -19401,9 +19539,9 @@
         "agent-step-kind"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts",
         "src/admin/conversations/StepDetailDialog.tsx",
-        "src/chat/trace/trace-labels.ts"
+        "src/chat/trace/trace-labels.ts",
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -19425,9 +19563,9 @@
         "agent-eval"
       ],
       "usedIn": [
-        "src/admin/context/context-composition-grouping.ts",
         "src/admin/conversations/debug-switches.ts",
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/quality/AgentQualityEvalRunScreen.tsx",
+        "src/context-composition/context-composition-grouping.ts"
       ]
     },
     {
@@ -19518,8 +19656,8 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts",
-        "src/chat/trace/trace-labels.ts"
+        "src/chat/trace/trace-labels.ts",
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -19530,7 +19668,7 @@
         "agent-context"
       ],
       "usedIn": [
-        "src/admin/context/context-composition-grouping.ts"
+        "src/context-composition/context-composition-grouping.ts"
       ]
     },
     {
@@ -20137,8 +20275,8 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts",
-        "src/chat/trace/trace-labels.ts"
+        "src/chat/trace/trace-labels.ts",
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -20149,7 +20287,7 @@
         "agent-context"
       ],
       "usedIn": [
-        "src/admin/context/context-composition-grouping.ts"
+        "src/context-composition/context-composition-grouping.ts"
       ]
     },
     {
@@ -20251,7 +20389,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin/context/ContextCompositionPanel.tsx",
-        "src/admin/conversations/RequestCompositionRows.tsx"
+        "src/admin/conversations/RequestCompositionRows.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -20680,7 +20819,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin/context/AgentContextDialog.tsx",
-        "src/admin/conversations/ModelContextDialog.tsx"
+        "src/admin/conversations/ModelContextDialog.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -20746,6 +20886,7 @@
         "src/admin/context/AgentContextDialog.tsx",
         "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/RequestsPanel.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx",
         "src/chat/trace/TurnMetaLine.tsx"
       ]
     },
@@ -20872,7 +21013,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin/context/ContextCompositionPanel.tsx",
-        "src/admin/conversations/RequestCompositionRows.tsx"
+        "src/admin/conversations/RequestCompositionRows.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -22751,7 +22893,8 @@
       "contexts": [],
       "usedIn": [
         "src/admin/context/ContextSegmentList.tsx",
-        "src/admin/conversations/ConversationTurns.tsx"
+        "src/admin/conversations/ConversationTurns.tsx",
+        "src/chat/parts/AgentChatContextDialog.tsx"
       ]
     },
     {
@@ -23514,7 +23657,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -24472,7 +24615,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -24521,7 +24664,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {
@@ -24532,7 +24675,7 @@
         "agent-context-segment"
       ],
       "usedIn": [
-        "src/admin/context/context-segment-label-texts.ts"
+        "src/context-composition/context-segment-label-texts.ts"
       ]
     },
     {

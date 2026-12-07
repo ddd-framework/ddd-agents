@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryAgentsConversationClient } from "../../client/testing/createInMemoryAgentsConversationClient";
 import type { AgentsConversation, SelectableModel } from "../../contract/conversation";
-import { AgentModelPicker } from "./AgentModelPicker";
+import { AgentModelPicker, formatAgentModelListPrice } from "./AgentModelPicker";
 import { installMarkingTexts } from "./chat-parts.spec-helper";
 
 const conversation = (id: number, modelName: string | null): AgentsConversation => ({
@@ -92,6 +92,38 @@ describe("AgentModelPicker", () => {
     expect(prices[0]).toBe("[t] $2.50 / $10 per 1M tokens · [t] Cache $0.25");
     expect(prices[1]).toContain("[t] $15 / $75 per 1M tokens · [t] cache write $18.75");
     expect(prices[1]).toContain("[t] above 200,000 tokens: $30 / $112.50");
+  });
+
+  it("writes the prices with the host's format and puts the host's tooltip around the trigger", async () => {
+    const client = createInMemoryAgentsConversationClient({ conversations: [], selectableModels: MODELS });
+    const formatPrice = vi.fn((priceInUsd: number, _locale: string | undefined) =>
+      new Intl.NumberFormat("en-US", { style: "currency", currency: "EUR" }).format(priceInUsd * 0.5),
+    );
+    render(
+      <AgentModelPicker
+        client={client}
+        conversationId={null}
+        newConversationModelName={null}
+        onNewConversationModelChange={() => undefined}
+        formatPrice={formatPrice}
+        renderTooltip={(trigger, label) => (
+          <span data-testid="host-tooltip" data-label={label}>
+            {trigger}
+          </span>
+        )}
+      />,
+    );
+    const trigger = await screen.findByTestId("agent-model-picker-trigger");
+    expect(trigger.getAttribute("title")).toBeNull();
+    expect(screen.getByTestId("host-tooltip").getAttribute("data-label")).toBe("[t] Model: GPT-6.2 Sol");
+    fireEvent.click(trigger);
+    expect(screen.getAllByTestId("agent-model-picker-prices")[0]!.textContent).toBe("[t] €1.25 / €5.00 per 1M tokens · [t] Cache €0.13");
+    expect(formatPrice.mock.calls.map((call) => call[0])).toContain(2.5);
+  });
+
+  it("formats a list price in the owner's locale by default", () => {
+    expect(formatAgentModelListPrice(4, "en-US")).toBe("$4");
+    expect(formatAgentModelListPrice(2.5, "de-DE")).toBe("2,50\u00a0$");
   });
 
   it("keeps the pick of a new conversation with the host (the default as null)", async () => {

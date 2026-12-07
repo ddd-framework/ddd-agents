@@ -6,7 +6,7 @@ import {
   createAgentInspectContextApi,
   createStaticAgentInspectContextApi,
 } from "./agent-inspect-context-api";
-import { sampleContextCompositionResponse } from "./context-composition.spec-helper";
+import { sampleContextCompositionResponse } from "../../context-composition/context-composition.spec-helper";
 
 interface InjectedQueryDefinition {
   query: (arg: unknown) => { url: string };

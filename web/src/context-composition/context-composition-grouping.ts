@@ -1,4 +1,4 @@
-import { m } from "@mgamadeus/ddd-admin-ui/i18n";
+import { textKey } from "../provider/text-key";
 import type { AgentContextCompositionResponse, AgentContextSegment, AgentModelCallComposition } from "./agent-inspect-context-types";
 import { type AgentContextSegmentFamily, agentContextFamilyFillClassNameOf, agentContextSegmentFamilyOf } from "./context-segment-families";
 import { agentContextSegmentLabelOf } from "./context-segment-labels";
@@ -11,11 +11,11 @@ export const AGENT_CONTEXT_TEXT_CONTEXT = "agent-context";
  * context `AGENT_CONTEXT_TEXT_CONTEXT`). A tail type without an entry (a cue, a task plan) keeps its segment label.
  */
 export const AGENT_CONTEXT_TAIL_GROUP_LABELS: Readonly<Record<string, string>> = {
-  USER_MESSAGE: m("User messages", { context: "agent-context" }),
-  ASSISTANT_MESSAGE: m("Assistant replies", { context: "agent-context" }),
-  TOOL_CALL: m("Tool calls", { context: "agent-context" }),
-  TOOL_RESULT: m("Tool results", { context: "agent-context" }),
-  SIGNAL: m("Signals", { context: "agent-context" }),
+  USER_MESSAGE: textKey("User messages", "agent-context"),
+  ASSISTANT_MESSAGE: textKey("Assistant replies", "agent-context"),
+  TOOL_CALL: textKey("Tool calls", "agent-context"),
+  TOOL_RESULT: textKey("Tool results", "agent-context"),
+  SIGNAL: textKey("Signals", "agent-context"),
 };
 
 /** The fixed order of the role groups; other tail types follow in the order they first appear. */
@@ -33,6 +33,8 @@ export interface AgentContextCompositionEntry {
   family: AgentContextSegmentFamily;
   /** The fill class of the entry (family hue, stepped within the family). */
   colorClassName: string;
+  /** The entry's place among the entries of its family (0-based): the step of the family's hue it takes. */
+  positionInFamily: number;
   /** Σ of the tokens of the entry's segments. */
   tokenCount: number;
   /** True when a segment of the entry carries an estimate. */
@@ -75,22 +77,24 @@ export const orderedAgentContextSegmentsOf = (composition: AgentModelCallComposi
  */
 export const buildAgentContextCompositionEntries = (composition: AgentModelCallComposition | null | undefined): AgentContextCompositionEntry[] => {
   const positionsByFamily = new Map<AgentContextSegmentFamily, number>();
-  const nextColorClassNameOf = (family: AgentContextSegmentFamily): string => {
+  const nextPositionOf = (family: AgentContextSegmentFamily): number => {
     const position = positionsByFamily.get(family) ?? 0;
     positionsByFamily.set(family, position + 1);
-    return agentContextFamilyFillClassNameOf(family, position);
+    return position;
   };
 
   const structuralSegments = [...(composition?.systemSegments ?? []), ...(composition?.toolSchemaSegments ?? [])];
   const structuralEntries = structuralSegments.map((segment, index): AgentContextCompositionEntry => {
     const family = agentContextSegmentFamilyOf(segment.type);
+    const positionInFamily = nextPositionOf(family);
     return {
       key: `segment-${index}`,
       label: agentContextSegmentLabelOf(segment),
       isTextKey: false,
       type: segment.type,
       family,
-      colorClassName: nextColorClassNameOf(family),
+      colorClassName: agentContextFamilyFillClassNameOf(family, positionInFamily),
+      positionInFamily,
       tokenCount: tokenCountOf(segment),
       isEstimate: segment.tokenCountIsEstimate === true,
       segmentCount: 1,
@@ -114,13 +118,15 @@ export const buildAgentContextCompositionEntries = (composition: AgentModelCallC
     const family = agentContextSegmentFamilyOf(type);
     const groupLabel = AGENT_CONTEXT_TAIL_GROUP_LABELS[type];
     const firstSegment = segments[0];
+    const positionInFamily = nextPositionOf(family);
     return {
       key: `tail-${type}`,
       label: groupLabel ?? (firstSegment ? agentContextSegmentLabelOf(firstSegment) : type),
       isTextKey: groupLabel !== undefined,
       type,
       family,
-      colorClassName: nextColorClassNameOf(family),
+      colorClassName: agentContextFamilyFillClassNameOf(family, positionInFamily),
+      positionInFamily,
       tokenCount: segments.reduce((sum, segment) => sum + tokenCountOf(segment), 0),
       isEstimate: segments.some((segment) => segment.tokenCountIsEstimate === true),
       segmentCount: segments.length,
@@ -157,6 +163,9 @@ export interface AgentContextSegmentView {
   key: string;
   label: string;
   colorClassName: string;
+  /** The family of the bar entry the segment belongs to, and that entry's place in it (the colour without classes). */
+  family: AgentContextSegmentFamily;
+  positionInFamily: number;
   tokenCount: number | null;
   isEstimate: boolean;
   text: string;
@@ -171,12 +180,14 @@ export const buildAgentContextSegmentViews = (
   composition: AgentModelCallComposition | null | undefined,
   entries: readonly AgentContextCompositionEntry[] = buildAgentContextCompositionEntries(composition),
 ): AgentContextSegmentView[] => {
-  const colorBySegment = new Map<AgentContextSegment, string>();
-  for (const entry of entries) for (const segment of entry.segments) colorBySegment.set(segment, entry.colorClassName);
+  const entryBySegment = new Map<AgentContextSegment, AgentContextCompositionEntry>();
+  for (const entry of entries) for (const segment of entry.segments) entryBySegment.set(segment, entry);
   return orderedAgentContextSegmentsOf(composition).map((segment, index) => ({
     key: `view-${index}`,
     label: agentContextSegmentLabelOf(segment),
-    colorClassName: colorBySegment.get(segment) ?? agentContextFamilyFillClassNameOf(agentContextSegmentFamilyOf(segment.type)),
+    colorClassName: entryBySegment.get(segment)?.colorClassName ?? agentContextFamilyFillClassNameOf(agentContextSegmentFamilyOf(segment.type)),
+    family: entryBySegment.get(segment)?.family ?? agentContextSegmentFamilyOf(segment.type),
+    positionInFamily: entryBySegment.get(segment)?.positionInFamily ?? 0,
     tokenCount: typeof segment.tokenCount === "number" ? segment.tokenCount : null,
     isEstimate: segment.tokenCountIsEstimate === true,
     text: segment.text ?? "",
@@ -190,6 +201,8 @@ export const buildAgentContextEntrySegmentViews = (entry: AgentContextCompositio
     key: `${entry.key}-${index}`,
     label: agentContextSegmentLabelOf(segment),
     colorClassName: entry.colorClassName,
+    family: entry.family,
+    positionInFamily: entry.positionInFamily,
     tokenCount: typeof segment.tokenCount === "number" ? segment.tokenCount : null,
     isEstimate: segment.tokenCountIsEstimate === true,
     text: segment.text ?? "",

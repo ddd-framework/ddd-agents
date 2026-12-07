@@ -130,21 +130,40 @@ export { formatElapsedClock, isStepStillRunning, type ActivityTickerLine } from 
 // The chat-window parts a host binds around the chat instead of its own copies: the model picker, the context fill of
 // the composer, the side pane with its tabs, the panel at the start of the window, the attach button with drop and
 // paste, and the debug gate they share (`canSeeAgentDebugParts`, default: the trace view policy allows DEBUG). The
-// compact trace view menu (`TraceViewModeMenu`) comes with the trace blocks above; the context breakdown dialog is in
-// `./admin` (`AgentContextDialog`, `AgentContextPanels`).
-export { AgentModelPicker, type AgentModelPickerProps } from "../chat/parts/AgentModelPicker";
+// compact trace view menu (`TraceViewModeMenu`) comes with the trace blocks above. The context breakdown in the chat's
+// look is `AgentChatContextDialog` / `AgentChatContextPanel` (reads: the conversation client, or any
+// `AgentContextReads`); `./admin` keeps `AgentContextDialog` / `AgentContextPanels` for admin hosts.
+export { AgentModelPicker, formatAgentModelListPrice, type AgentModelPickerProps } from "../chat/parts/AgentModelPicker";
+export type { AgentChatPartTooltipRenderer } from "../chat/parts/chat-part-tooltip";
 export { canSeeAgentDebugPartsOfPolicy, resolveCanSeeAgentDebugParts } from "../chat/parts/agent-debug-parts";
 export { contextFillOfComposition, useLatestContextFill, type LatestContextFill } from "../chat/parts/use-latest-context-fill";
 export { AgentContextFillRing, type AgentContextFillRingProps } from "../chat/parts/AgentContextFillRing";
 export {
+  AgentChatContextDialog,
+  AgentChatContextPanel,
+  type AgentChatContextDialogProps,
+  type AgentChatContextPanelProps,
+  type AgentChatContextView,
+} from "../chat/parts/AgentChatContextDialog";
+export {
+  agentChatContextReadsOfClient,
+  agentContextCompositionResponseOfClient,
+  type AgentChatContextClient,
+} from "../chat/parts/agent-chat-context-reads";
+export type { AgentContextQueryHook, AgentContextQueryState, AgentContextReads } from "../context-composition/agent-context-reads";
+export {
   AgentSidePaneBody,
   AgentSidePaneTabs,
   agentSidePaneCountsOf,
+  agentSidePaneTabIdsOf,
+  agentSidePaneTabLabelOf,
   agentSidePaneTabsOf,
   useAgentSidePaneContent,
   type AgentSidePaneBodyProps,
   type AgentSidePaneContent,
+  type AgentSidePaneHostTab,
   type AgentSidePaneTab,
+  type AgentSidePaneTabLabels,
   type AgentSidePaneTabsProps,
 } from "../chat/parts/AgentSidePane";
 export {

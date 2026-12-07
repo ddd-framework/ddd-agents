@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { createStaticAgentInspectContextApi } from "./agent-inspect-context-api";
 import { compactionThresholdFillPercentOf } from "./CompactionThresholdBanner";
-import { sampleContextCompositionResponse } from "./context-composition.spec-helper";
+import { sampleContextCompositionResponse } from "../../context-composition/context-composition.spec-helper";
 import { ContextCompositionPanel } from "./ContextCompositionPanel";
 import { formatSentPayloadText, readSentPayloadValue, SentPayloadPanel } from "./SentPayloadPanel";
 

@@ -68,7 +68,7 @@ export {
   type AgentInspectMessageArg,
   type AgentModelCallComposition,
   type AgentSentPayloadResponse,
-} from "../admin/context/agent-inspect-context-types";
+} from "../context-composition/agent-inspect-context-types";
 export { CompactionThresholdBanner, type CompactionThresholdBannerProps, compactionThresholdFillPercentOf } from "../admin/context/CompactionThresholdBanner";
 export {
   AGENT_CONTEXT_TAIL_GROUP_LABELS,
@@ -84,14 +84,14 @@ export {
   buildAgentContextSegmentViews,
   orderedAgentContextSegmentsOf,
   summarizeAgentContextComposition,
-} from "../admin/context/context-composition-grouping";
+} from "../context-composition/context-composition-grouping";
 export {
   AGENT_CONTEXT_FAMILY_FILL_SLOTS,
   AGENT_CONTEXT_SEGMENT_TYPE_FAMILIES,
   agentContextFamilyFillClassNameOf,
   type AgentContextSegmentFamily,
   agentContextSegmentFamilyOf,
-} from "../admin/context/context-segment-families";
+} from "../context-composition/context-segment-families";
 export {
   AGENT_CONTEXT_SEGMENT_TYPE_LABELS,
   agentContextCompactionNodesOf,
@@ -99,7 +99,7 @@ export {
   agentContextSegmentVariantsOf,
   buildAgentContextSegmentFallbackLabel,
   isKnownAgentContextSegmentType,
-} from "../admin/context/context-segment-labels";
+} from "../context-composition/context-segment-labels";
 export { ContextCompositionPanel, type ContextCompositionPanelProps } from "../admin/context/ContextCompositionPanel";
 export {
   AgentContextDialog,

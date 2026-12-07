@@ -8,7 +8,7 @@ import {
   staticQueryHook,
   trimApiPrefix,
 } from "@mgamadeus/ddd-admin-ui/logic/pure";
-import type { AgentContextCompositionResponse, AgentInspectMessageArg, AgentSentPayloadResponse } from "./agent-inspect-context-types";
+import type { AgentContextCompositionResponse, AgentInspectMessageArg, AgentSentPayloadResponse } from "../../context-composition/agent-inspect-context-types";
 
 /** The cache tag type of the context reads (ids `COMPOSITION`, `PAYLOAD`). */
 export const AGENT_INSPECT_CONTEXT_TAG = "AdminUiAgentInspectContext";

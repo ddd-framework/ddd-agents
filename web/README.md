@@ -707,8 +707,8 @@ keys and its icons a prop. Debug parts (the context ring, the context tab) follo
 | Part | Exports | Data |
 |---|---|---|
 | Model picker | `AgentModelPicker` | `getSelectableModels`, `changeConversationModel` (`hasModelChangeRoute`); full `displayName`s; list prices and the factor against the default from the application's entry fields |
-| Context fill | `useLatestContextFill`, `AgentContextFillRing`; `AgentContextDialog`, `AgentContextPanels` in `/admin` | `getMessageContextComposition` (DEBUG read) |
-| Side pane | `useAgentSidePaneContent`, `agentSidePaneTabsOf`, `agentSidePaneCountsOf`, `AgentSidePaneTabs`, `AgentSidePaneBody` | the conversation's trace loader; `renderContext` for the breakdown |
+| Context fill | `useLatestContextFill`, `AgentContextFillRing`; `AgentChatContextDialog`, `AgentChatContextPanel` (the chat's look, no admin UI); `AgentContextDialog`, `AgentContextPanels` in `/admin` | `getMessageContextComposition` (DEBUG read; its `breakdown` feeds the chat's dialog), or any `AgentContextReads` as `api` |
+| Side pane | `useAgentSidePaneContent`, `agentSidePaneTabsOf`, `agentSidePaneTabIdsOf`, `agentSidePaneCountsOf`, `AgentSidePaneTabs` (`extraTabs`, `labels`), `AgentSidePaneBody` (`renderTab`) | the conversation's trace loader; `renderContext` for the breakdown (`AgentChatContextPanel`) |
 | Window panel | `AgentWindowSidePanel` | the host's search and results |
 | Compact trace view menu | `TraceViewModeMenu` | `traceViewModesOfPolicy(policy)` |
 | Attach button, drop, paste | `ComposerAttachButton` (`items`, `onClick`), `ComposerDropHint`, `useComposerFileDrop`, `useComposerFilePaste`, `dropCarriesFolder` | the host's upload |
@@ -716,8 +716,13 @@ keys and its icons a prop. Debug parts (the context ring, the context tab) follo
 ```tsx
 <ComposerAttachButton onFiles={upload} items={[{ id: "drive", label: t("Choose from files"), onSelect: openDrivePicker }]} />
 <AgentModelPicker conversationId={id} newConversationModelName={pick} onNewConversationModelChange={setPick} />
-<AgentContextFillRing conversationId={id} messageId={newestAnswerId} traceViewPolicy={policy} onOpenContext={openContext} />
+<AgentContextFillRing conversationId={id} messageId={newestAnswerId} traceViewPolicy={policy} onOpenContext={setContextMessageId} />
+<AgentChatContextDialog conversationId={id} messageId={contextMessageId} onClose={() => setContextMessageId(null)} traceViewPolicy={policy} />
 ```
+
+In a customer app the ring opens `AgentChatContextDialog`, which reads through the same conversation client and draws
+with the `--agents-*` roles; an admin SPA can keep `AgentContextDialog` from `/admin`. Triggers take the host's
+tooltip (`renderTooltip`), the model picker the host's price format (`formatPrice`).
 
 The binding of each part, its props and the server route: skill `ddd-module-agents-widgets-specialist`, reference
 `chat-window-parts.md`.

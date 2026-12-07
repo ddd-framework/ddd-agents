@@ -1,4 +1,4 @@
-import { type SeriesFillSlot, seriesFillClassNameOf } from "../blocks/series-fill-classes";
+import { type SeriesFillSlot, seriesFillClassNameOf } from "../admin/blocks/series-fill-classes";
 import type { AgentContextSegmentType } from "./agent-inspect-context-types";
 import { isKnownAgentContextSegmentType } from "./context-segment-labels";
 

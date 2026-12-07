@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SERIES_FILL_CLASS_NAMES } from "../blocks/series-fill-classes";
+import { SERIES_FILL_CLASS_NAMES } from "../admin/blocks/series-fill-classes";
 import { AGENT_CONTEXT_SEGMENT_TYPES, type AgentContextSegment } from "./agent-inspect-context-types";
 import {
   agentContextSegmentViewsToText,

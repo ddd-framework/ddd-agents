@@ -24,6 +24,29 @@
   now says: the agent never sees or handles passwords, tokens or keys of a connection; they are entered and changed
   only in the connection settings; it never asks for one and never repeats one written in the chat. Its description
   routes such a request to the skill. A host that overrides the skill file keeps the sentence.
+- **Added (web): the context breakdown in the chat's look.** `AgentContextDialog` needs the admin UI's styles, so in a
+  customer app the context ring's `onOpenContext` had nothing to open. `./chat` now ships `AgentChatContextDialog`
+  ("What the model saw" over the page) and `AgentChatContextPanel` (its body, for the side pane's `renderContext`):
+  the bar by tokens, the legend by part, the segment texts, "View whole context", the compaction threshold and, when
+  the reads offer it, the sent payload, drawn with the `--agents-*` roles (`--agents-context-<family>` per segment
+  family). They read through the conversation client the ring uses (`agentChatContextReadsOfClient`; the HTTP
+  binding now carries the whole answer in `ConversationContextComposition.breakdown`, a binding without it gets the
+  bar from the flat segments) or any `AgentContextReads` passed as `api` (the admin entry's
+  `AgentInspectContextApi` is one). Same debug gate as the ring. `./chat` still loads no `@mgamadeus/ddd-admin-ui`
+  (a spec walks its imports); the grouping, labels, families and payload text of the admin panels moved to
+  `src/context-composition/`, shared by both (the admin entry exports the same names; `AgentContextCompositionEntry`
+  and `AgentContextSegmentView` gain `positionInFamily`, the views also `family`). `AgentContextDialog` in `./admin`
+  is unchanged. Wiring: `<AgentContextFillRing … onOpenContext={setContextMessageId} />` +
+  `<AgentChatContextDialog conversationId={id} messageId={contextMessageId} onClose={() => setContextMessageId(null)}
+  traceViewPolicy={policy} />`.
+- **Added (web): host tabs and tab labels in the side pane.** `AgentSidePaneTabs` takes `extraTabs`
+  (`AgentSidePaneHostTab`: `id`, `label`, `icon`, `count`, `position`), selectable like the built-in tabs (the
+  component is generic over their ids; `agentSidePaneTabIdsOf()` gives the order on offer), and `labels`
+  (`AgentSidePaneTabLabels`) to replace a built-in tab's label ("Tasks" instead of "Background");
+  `agentSidePaneTabLabelOf()` answers it. `AgentSidePaneBody` draws a host tab with `renderTab(tabId)`.
+- **Added (web): host tooltips and price format.** `AgentModelPicker` and `TraceViewModeMenu` take `renderTooltip`
+  (`AgentChatPartTooltipRenderer`) instead of the native `title`; `AgentModelPicker` takes `formatPrice` (default
+  `formatAgentModelListPrice`: the owner's locale, currency USD as the entries carry it).
 
 ## 0.30.1
 

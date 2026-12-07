@@ -21,8 +21,8 @@ import {
   buildAgentContextEntrySegmentViews,
   buildAgentContextSegmentViews,
   summarizeAgentContextComposition,
-} from "./context-composition-grouping";
-import { translateAgentContextEntryLabel } from "./context-segment-label-texts";
+} from "../../context-composition/context-composition-grouping";
+import { translateAgentContextEntryLabel } from "../../context-composition/context-segment-label-texts";
 import { ContextSegmentList } from "./ContextSegmentList";
 
 export interface ContextCompositionPanelProps {

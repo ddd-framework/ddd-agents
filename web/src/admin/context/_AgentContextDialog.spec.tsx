@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentContextDialog, AgentContextPanels } from "./AgentContextDialog";
 import { createStaticAgentInspectContextApi } from "./agent-inspect-context-api";
-import { sampleContextCompositionResponse } from "./context-composition.spec-helper";
+import { sampleContextCompositionResponse } from "../../context-composition/context-composition.spec-helper";
 
 const withProviders = (node: ReactNode) => <TooltipProvider>{node}</TooltipProvider>;
 const api = () => createStaticAgentInspectContextApi({ contextComposition: () => sampleContextCompositionResponse() });

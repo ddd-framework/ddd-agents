@@ -3,7 +3,15 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BackgroundTask } from "../trace/BackgroundTasksList";
 import type { TraceTaskPlanSnapshot } from "../trace/trace-collect";
-import { type AgentSidePaneContent, AgentSidePaneBody, AgentSidePaneTabs, agentSidePaneCountsOf, agentSidePaneTabsOf } from "./AgentSidePane";
+import {
+  type AgentSidePaneContent,
+  AgentSidePaneBody,
+  AgentSidePaneTabs,
+  agentSidePaneCountsOf,
+  agentSidePaneTabIdsOf,
+  agentSidePaneTabLabelOf,
+  agentSidePaneTabsOf,
+} from "./AgentSidePane";
 import { installMarkingTexts } from "./chat-parts.spec-helper";
 
 const task = (key: string, state: BackgroundTask["state"]): BackgroundTask => ({ key, type: "subAgent", title: `Task ${key}`, state });
@@ -59,6 +67,47 @@ describe("the tabs of the side pane", () => {
     expect(tabs[0].getAttribute("aria-selected")).toBe("true");
     fireEvent.click(tabs[1]);
     expect(onTabChange).toHaveBeenCalledWith("changes");
+  });
+});
+
+describe("the host's tabs and labels in the side pane", () => {
+  it("places the host's tabs at their position, a missing position at the end", () => {
+    expect(agentSidePaneTabIdsOf(["tasks", "changes"], [{ id: "view", label: "View", position: 0 }, { id: "notes", label: "Notes" }])).toEqual([
+      "view",
+      "tasks",
+      "changes",
+      "notes",
+    ]);
+    expect(agentSidePaneTabIdsOf([], [{ id: "view", label: "View", position: 9 }])).toEqual(["view"]);
+  });
+
+  it("draws a host tab like a built-in one, selects it, and takes the host's labels for the built-in tabs", () => {
+    const onTabChange = vi.fn();
+    const { rerender } = render(
+      <AgentSidePaneTabs
+        tabs={["tasks", "changes"]}
+        tab="tasks"
+        onTabChange={onTabChange}
+        extraTabs={[{ id: "view", label: "View", icon: <span data-testid="view-icon" />, count: 2, position: 0 }]}
+        labels={{ tasks: "Aufgaben" }}
+      />,
+    );
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["View2", "Aufgaben", "[t] Changes"]);
+    expect(screen.getByTestId("view-icon")).toBeTruthy();
+    fireEvent.click(tabs[0]);
+    expect(onTabChange).toHaveBeenCalledWith("view");
+    rerender(<AgentSidePaneTabs tabs={[]} tab="view" onTabChange={onTabChange} extraTabs={[{ id: "view", label: "View" }]} />);
+    expect(screen.getByRole("tab").getAttribute("aria-selected")).toBe("true");
+    expect(agentSidePaneTabLabelOf("plan")).toBe("[t] Work plan");
+    expect(agentSidePaneTabLabelOf("plan", { plan: "Plan" })).toBe("Plan");
+  });
+
+  it("renders a host tab's body through renderTab", () => {
+    const renderTab = vi.fn((tabId: string) => <div data-testid="host-tab">{tabId}</div>);
+    render(<AgentSidePaneBody conversationId={7} content={content()} tab="view" renderTab={renderTab} />);
+    expect(screen.getByTestId("host-tab").textContent).toBe("view");
+    expect(renderTab).toHaveBeenCalledWith("view");
   });
 });
 
