@@ -21,6 +21,16 @@ overrides by a subclass at the mirrored path (`App\Domain\AI\…\X` for `DDD\Dom
 host under another root namespace declares the definition of step 2 for **every** class it overrides. A service the
 module builds with `new` cannot be replaced; every override point below is reached through the lookup.
 
+**A typed injection is not the lookup.** A controller action parameter or a constructor argument typed on a package
+service (`AgentConnectionsService $agentConnectionsService`) is resolved by Symfony by its id, the package class: step 3
+does not apply (the framework aliases only `IssuesLogService` to its `App\` subclass), so a host's same-path subclass
+is bypassed. Package code therefore fetches a service a host may replace with `DDDService::instance()->getService(X::class)`
+inside the method. `AgentConversationConnectionsTrait::getConversationConnections()` does so since 0.26.1
+(`getAgentConnectionsServiceOfConversationRoutes()`; before, the live read of `ConnectionStatus` ignored the host's
+share rules). MCP tool parameters are resolved through the lookup by the executor. The other chat routes still take
+their services (`AIConversationsService` and others) as typed parameters: a host that overrides one of those declares
+the definition of step 2 (id = the package class, class = its subclass), which the typed injection follows.
+
 **The mapped subclass must also be a public service under its own class name.** `getService()` fetches the class the
 map names; a private definition is removed or inlined by the container, `getService()` then throws, and
 the container lint does not catch it. Both definitions, for a host under the root namespace `Shop\`:
