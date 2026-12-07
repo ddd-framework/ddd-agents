@@ -11,8 +11,10 @@
   Google `corpora=user` without shared drives); the walk to the root still drops what others merely shared. The root
   is named "My Drive" (translated) with the account on the screens.
   **Only for me by default:** like "the whole account", My Drive is personal. While it is a root the whole connection is
-  shared with no space, and it is refused as a root while the connection is shared; the refusal (400) names the root
-  and the space. A host may allow it for chosen spaces with the protected hook
+  shared with no space, and it is refused as a root while the connection is shared. Both refusals are 400
+  (`AgentConnectionRefusedException`): adding the root names the spaces the connection is shared with; a share names
+  the root and the account. A share chosen at connect time that is refused leaves the connection connected and
+  unshared ("Connected as …, but not shared: …"). A host may allow it for chosen spaces with the protected hook
   `AgentConnectionsService::mayShareWholeMyDriveRoot($agentConnection, $agentSpaceId, $accountId)` (default false, in
   its same-path subclass); the share's levels still come from `buildShareCeilingsOfCapabilities()` and the owner's
   levels. Single folders of My Drive released to a space keep working. The drive answer carries
@@ -20,8 +22,15 @@
   `isAgentConnectionMyDriveShareable()`, `myDriveRootShareableAgentSpaceIdsOf()`,
   `AGENT_CONNECTION_DRIVE_RULE_WITH_ACCOUNT_LABEL`), the drawer shows the root as "My Drive · <address>".
   Stored in the existing columns (`rootKind`, a `FOLDER_RULE` boundary line): no schema change; existing roots and rows
-  read as before. Not breaking for a host; a screen of its own that switches over `rootKind` meets the new value
-  `MY_DRIVE`, a drive adapter of its own may implement the new optional interface.
+  read as before; an older version reads a `MY_DRIVE` line as an unknown rule that stands for nothing (fail closed).
+  The hook covers `MY_DRIVE` only: `WHOLE_ACCOUNT` is not asked through it and stays a root of a connection its owner
+  alone sees. Not breaking for a host's PHP; a drive adapter of its own may implement the new optional interface
+  (without it a search with My Drive as its only root runs over the whole corpus, filtered by the roots as before).
+  **Host step (web), only for a screen of its own:** the union types `AgentConnectionDriveRootRuleKind` and
+  `AgentConnectionDriveScopeChoice` gain `MY_DRIVE`, so a `Record<…>` or an exhaustive `switch` over them in the host's
+  code fails the typecheck until it names `MY_DRIVE`; code that compares `rootKind` with the rule kinds by hand meets
+  the new value (`isAgentConnectionDriveRuleRoot()` covers it). A host with its own translations adds the new keys of
+  `web/src/i18n-keys.json` (contexts `agent-connection-drive`, `agent-connection-drive-scope`).
 
 ## 0.23.2
 

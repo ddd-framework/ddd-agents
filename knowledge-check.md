@@ -40,4 +40,47 @@ live in `tests/Support/`. No config key, route, console command or server messag
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Pending: to be filled in by a session that did not build the change, before the tag.
+- Checked: `git diff v0.23.2..HEAD` (commit `84ead007`) against the code around it. Share paths:
+  `releaseToAgentSpace()` asks `requireWholeMyDriveRootShareableToAgentSpace()` after the shareable-space checks, and
+  `setVisibility()` (the settings route) and `shareConnectionChosenAtConnect()` (connect time, also a connect that
+  continues the owner's existing row) both reach it; the release route too. `addRuleRoot()` asks
+  `requireWholeMyDriveRootAllowedByShares()` over `findWholeShareAgentSpaceIds()` (whole shares, a system connection's
+  own space; roots-only releases left out) before the root is stored, also when an ended MY_DRIVE root is attached
+  again. A rule root is never released to a single space (`requireActiveRootOfConnection()`), request boundaries never
+  carry a `FOLDER_RULE` line (`SYSTEM_KINDS`, `normalized()`, `withSystemBoundariesOf()`), `ensureOwningSpaceRelease()`
+  only writes the system connection's own space, which the add check already counts. Read paths: listing, `readDocument`,
+  `copyFiles` (source and targets), the change feed and `external/<id>` references all go through
+  `requireItemInsideRoots()` / `isInsideRoots()`; the root is the resolved top folder's own id, so items others shared
+  (parents outside or unreadable) end outside, and the `corpora=user` search keeps only hits whose walk or folder tree
+  reaches it. Old rows: no column change, `rootKind` length 24, an older version skips the unknown rule value (fail
+  closed). Web: the union types, the dialog's blocker and order of saving (share first, root second, so an allowed
+  share passes the add check), the drawer name. The minor bump is justified (new wire value and field, a union type a
+  host's exhaustive code meets). `vendor/bin/phpunit` green (9434 tests, 335 skipped), web typecheck, vitest (2530),
+  i18n check and check-package green.
+- Read as the host developer: the hook's signature, default and where it is asked are in references/agent-connections.md
+  ("Host hooks") and references/agent-files-and-connected-drives.md ("The whole My Drive as one root"); the web host
+  step (a `Record` or exhaustive `switch` over `AgentConnectionDriveRootRuleKind` / `AgentConnectionDriveScopeChoice`
+  fails the typecheck until it names `MY_DRIVE`; new i18n keys) was missing and is added to the changelog.
+- Skills new or updated, their `description` triggers: no description changed; the tools skill's routing row of
+  Agent.Files and connected drives names `MY_DRIVE` and `mayShareWholeMyDriveRoot()`.
+- References and READMEs updated in this pass: CHANGELOG.md (`## Unreleased`: what each refusal names, the refused
+  share at connect time, the fail-closed read of an older version, the hook covers MY_DRIVE only, an adapter without the
+  optional interface, the web host step); references/agent-files-and-connected-drives.md and
+  references/agent-connections.md (the refusal texts, MY_DRIVE only, the adapter fallback). No README names drive rule
+  roots.
+- Stale knowledge removed: "the refusal names the root and the space" was true for the add path only (the share path
+  names the root and the account); corrected in the changelog and both references. No other stale text found with
+  `grep -R` for `WHOLE_ACCOUNT` / `ALL_SHARED_DRIVES` over the skill directories.
+- Trigger questions (1–2 per feature, a fresh session picks the right skill):
+  - "Can an owner give the agent their whole Google My Drive, new folders included, and may a team space use it?" ->
+    ddd-module-agents-tools-specialist -> references/agent-files-and-connected-drives.md ("The whole My Drive as one
+    root").
+  - "Our application wants My Drive roots in the team space of a person's department — which hook?" ->
+    ddd-module-agents-tools-specialist -> references/agent-connections.md ("Host hooks", `mayShareWholeMyDriveRoot`).
+- Findings for the code (reported to the maintainer, not changed here): (1) the whole My Drive is guarded as the rule
+  kind only: `addRoot()` compares the read item with the aliases `root` / `my-drive`, but the provider answers the top
+  folder with its own id, so that id passes as a FOLDER root (and as a `FOLDER` boundary line of the connection or a
+  release) and can then be shared or released without the hook. (2) `WHOLE_ACCOUNT`, which holds the whole My Drive,
+  is refused on a share by the settings and release routes only, not by `releaseToAgentSpace()`: a share chosen at
+  connect time on a connect that continues an existing row with that root goes through. (3) Not blocking: the web
+  dialog treats a system connection as shareable when any listed space is allowed, the server needs every space.

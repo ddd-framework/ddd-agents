@@ -349,7 +349,10 @@ ACTIVE roots carry a `FOLDER:` boundary line; an ended root keeps its row and is
   (`requireWholeMyDriveRootAllowedByShares()`, `findWholeShareAgentSpaceIds()`; a system connection's own space too) and
   by `releaseToAgentSpace()` for the target of every share of the whole connection
   (`requireWholeMyDriveRootShareableToAgentSpace()`: the settings route, the release route, a share chosen at connect
-  time). A refusal is `AgentConnectionRefusedException` (400) naming the root and the space. Single folders of My Drive
+  time). A refusal is `AgentConnectionRefusedException` (400): adding the root names the spaces it is shared with, a
+  share names the root and the account; a refused share chosen at connect time leaves the connection connected and
+  unshared. The hook covers `MY_DRIVE` only; `WHOLE_ACCOUNT` is never asked through it. A drive adapter without
+  `MyDriveSearchingDriveAgentConnectionAdapter` searches the whole corpus, filtered by the roots. Single folders of My Drive
   released to a space (a release for released drive roots only) are no share of the whole drive and keep working. An
   allowed share still gets its levels from the share ceilings and the owner's rights. The drive answer lists
   `myDriveRootShareableAgentSpaceIds` (the spaces the hook allows among those the connection is or may be shared with);

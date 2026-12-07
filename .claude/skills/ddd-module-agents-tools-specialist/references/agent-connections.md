@@ -174,7 +174,8 @@ answer as the single check), `findShareableAgentSpaceIdsOfAccount`, `mayShareToA
 level of each capability a share gives a space, [Share ceilings](#share-ceilings-0232)), `mayShareWholeMyDriveRoot`
 (protected, 0.24.0: whether a share of the whole connection to a space may keep the whole My Drive as a root; default
 false, so `MY_DRIVE` is only for a connection its owner alone sees; asked when the root is added and on every share
-while it is active, a refusal is a 400 naming the root and the space; details in
+while it is active, a refusal is a 400 (adding the root names the spaces, a share the root and the account); it
+covers `MY_DRIVE` only, never `WHOLE_ACCOUNT`; details in
 [Agent.Files and connected drives](agent-files-and-connected-drives.md#drive-roots-of-a-connection)), `isConversationReadByOthers`,
 `getOwnerFacingText` (the widget reasons in the host's language). `AgentConnectionInboundService`:
 `findAccountIdByVerifiedEmail`, `accountHoldsRight`, `findAgentSpaceForInboundConversation`.
