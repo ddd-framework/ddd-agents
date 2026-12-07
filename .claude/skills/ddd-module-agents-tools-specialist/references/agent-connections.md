@@ -504,7 +504,9 @@ and `ALL_SHARED_DRIVES`); the top folder of My Drive by its real id is never a f
 `getOwnerFacingText` (the widget reasons in the host's language). `AgentConnectionInboundService`:
 `findAccountIdByVerifiedEmail`, `accountHoldsRight`, `findAgentSpaceForInboundConversation`.
 `AdminAgentConnectionsTrait`: `throwForbiddenUnlessConnectionsAccessAllowed`, `mayManageSystemConnections`,
-`findSystemConnectionsAgentSpaceId`, `mayLinkChatUserToAccount`, and the protected seams of its routes (0.21.0), each
+`findSystemConnectionsAgentSpaceId`, `mayLinkChatUserToAccount`, the choices of the channel and link forms
+(0.32.0: `findAddressRightChoices`, `findAddressPurposeChoices`, `findAccountLinkChoices`,
+[Slack channels and people](#slack-channels-and-people-of-the-admin-screens-0320)), and the protected seams of its routes (0.21.0), each
 changing one rule without copying the action: `isProviderOffered($provider, $account)` (0.21.4: whether this mounted
 controller offers a provider, e.g. GOOGLE only for one work context; default every configured one. Asked for the list's
 `connectableProviders` (the screen shows only offered connect buttons), the OAuth start, a reconsent (by the
@@ -637,6 +639,78 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
 - **Where a drive root lies** (`path`, `section`, `lastCheckedAt` of a root):
   [Agent.Files and connected drives](agent-files-and-connected-drives.md#where-a-root-lies-0250).
 
+## Slack channels and people of the admin screens (0.32.0)
+
+The admin screens of the agent's Slack bot (a SLACK connection that is `AGENT_OWNED`) read the bot's workspace and
+manage its channels and links. Every route asks `requireConnectionsAccount()` first (the host's
+`throwForbiddenUnlessConnectionsAccessAllowed()`), then `requireManageableConnection()` (the system right); the two
+workspace reads also need the Slack bot (`requireSlackSystemConnection()`, else 400).
+
+| Route | What |
+|---|---|
+| `GET connections/{id}/slack/channels?refresh` | the workspace's channels (`AgentConnectionSlackChannels`): name, private, shared with another organisation, member count, `botIsMember`; a released one with `addressId` and `lastActiveAt`; `botJoinedAt` and `isArchived` from workspace events; plus `workspaceRead` and the bot's `botName` (the handle of `/invite @…`) |
+| `GET connections/{id}/slack/users?refresh` | the workspace's people (`AgentConnectionSlackUsers`; no bots, no Slackbot, no deleted users): name, e-mail (with `users:read.email`), guest; a linked one with `accountLinkId`, `accountId`, `verificationMethod`, `lastWithBotAt` |
+| `GET connections/{id}/addressChoices` | the host's choices of the forms (`AgentConnectionAddressChoices`): `rightChoices`, `purposeChoices`, `accountChoices` |
+| `POST connections/{id}/addresses/remove` | takes the release of a channel back (`externalAddress`): `AgentConnectionConnectsService::removeAddress()` deletes the row and audits it (SETTINGS); 404 `address_not_found` |
+| `POST connections/{id}/accountLinks/remove` | unlinks a chat user (`externalUserId`): `AgentConnectionInboundService::unlinkAccount()` deletes the link and audits it (UNLINK); 404 `account_link_not_found` |
+
+`GET /connections` carries `channelsOverviews` (`AgentConnectionChannelsOverviews`): per Slack bot the released
+channel count and the released channels with a posting use other than NONE (`AgentConnectionChannelsOverview::ofAddresses()`).
+
+- **The reads** (`AgentConnectionSlackWorkspaceService::readChannels()` / `readUsers()`) go through the Slack adapter:
+  `SlackAgentConnectionAdapter::listWorkspaceChannels()` (`conversations.list` public and private, not archived, plus
+  `users.conversations` for the bot's membership) and `listWorkspaceUsers()` (`users.list`), cursor pages of
+  `WORKSPACE_PAGE_SIZE`, at most `WORKSPACE_MAXIMUM_PAGES`. They are merged with the stored releases and links: a
+  released channel or a link the read did not return is still listed (from the stored row). Last activity is derived,
+  not stored: `AgentConnectionThreadsService::findLastInboundByChannelOfConnection()` /
+  `findLastInboundByOpeningAccountOfConnection()` and `AgentConnectionActionTargetsService::findLastDoneByTargetOfConnection()`
+  (`AgentConnectionLastActivities`). No entity or schema change.
+- **Cache.** A read is kept in the connections' lock and counter cache for `KEEP_SECONDS` (a day) and served without a
+  provider call for `FRESH_SECONDS` (5 minutes); `refresh` asks Slack again. The bot's identity (`auth.test`) is kept
+  for `BOT_NAME_SECONDS` (`findBotIdentity()`, `findBotName()`).
+- **Rate limits.** A 429 (its `Retry-After`) or Slack's `ratelimited` throws `AgentConnectionRateLimitedException`
+  (an `AgentConnectionProviderException`; `getRetryAfterSeconds()`, default `DEFAULT_RETRY_AFTER_SECONDS`, capped at
+  `MAXIMUM_RETRY_AFTER_SECONDS`). It is counted once (`recordProviderCallFailure()`), the wait is kept: until it ends
+  no read of the connection asks Slack, also not with `refresh`; the answer is the last read with `isStale`, status
+  RATE_LIMITED and `retryAfterSeconds`.
+- **Missing scopes degrade, never fail.** Without `channels:read` / `groups:read` (channels) or `users:read` (people)
+  Slack answers `missing_scope`: `AgentConnectionMissingScopeException` (`getNeededScopes()`, Slack's `needed`). The
+  read answers the stored rows only, status MISSING_SCOPE with `missingScopes` and a note to install the app again;
+  not counted against the connection, no error. Another failure is counted and answers UNAVAILABLE (with the last
+  read, stale, when there is one).
+- **Workspace events.** With the bot events `member_joined_channel`, `member_left_channel`, `channel_created`,
+  `channel_rename`, `group_rename`, `channel_archive`, `group_archive`, `channel_unarchive`, `group_unarchive`
+  (`SlackAgentConnectionAdapter::WORKSPACE_CHANGE_EVENTS`) the adapter parses an inbound of kind
+  `AgentConnectionInbound::KIND_WORKSPACE_CHANGE` (`workspaceChange`, `occurredAt`); every other event type stays
+  IGNORED. `AgentConnectionInboundService::handle()` hands it to
+  `AgentConnectionSlackWorkspaceService::applyWorkspaceChange()`: the bot joining or leaving a channel flips
+  `botIsMember` in the cached read at once and keeps the time (`botJoinedAt` while it is a member: "invited today,
+  21:40"); another member's join or leave is ignored; a created, renamed, archived or unarchived channel drops the
+  cached read; an archived released channel is shown `isArchived` (Slack leaves archived channels out of the read).
+  Never a conversation, no Slack call except the bot's own id (cached). An installation without these events keeps
+  the cache times above.
+- **Names are foreign text.** Channel and user names are Slack's: the screens show them as plain text; where a
+  channel's `displayName` reaches the model or a consent card (`findChatChannelNamesById()`) it is escaped with
+  Core's `UnsafeNameCharacters::escapeUnsafeNameCharacters()`.
+- **Host hooks** (protected in `AdminAgentConnectionsTrait`, empty by default — the package names no right or purpose):
+  `findAddressRightChoices()` (the account rights a channel may require; none: the form offers "every linked admin"),
+  `findAddressPurposeChoices()` (the purposes a new conversation of a channel starts as; none: the admin's own chat),
+  `findAccountLinkChoices()` (the accounts a chat user may be linked to; default the signed-in account alone, the rule
+  of `mayLinkChatUserToAccount()` — widen both together). Choices are `AgentConnectionAddressChoice::of($value,
+  $label, $description)`.
+- **Posting only with MAY_POST.** The screens send `postingUse` NONE for any other behaviour; the server keeps a
+  stored row as it is.
+
+The pieces by name:
+
+| Piece | Names |
+|---|---|
+| routes (actions of `AdminAgentConnectionsTrait`) | `AdminAgentConnectionsTrait::listAgentConnectionSlackChannels()`, `AdminAgentConnectionsTrait::listAgentConnectionSlackUsers()`, `AdminAgentConnectionsTrait::listAgentConnectionAddressChoices()`, `AdminAgentConnectionsTrait::removeAgentConnectionAddress()`, `AdminAgentConnectionsTrait::unlinkAgentConnectionAccount()` |
+| answers of the reads | `AgentConnectionSlackChannelsRead` (`channels`, `workspaceRead`, `botName`), `AgentConnectionSlackUsersRead` (`users`, `workspaceRead`), one row each `AgentConnectionSlackChannel` / `AgentConnectionSlackUser`; how the read went `AgentConnectionSlackWorkspaceRead` (`AgentConnectionSlackWorkspaceRead::STATUS_READ`, `STATUS_MISSING_SCOPE`, `STATUS_RATE_LIMITED`, `STATUS_UNAVAILABLE`; `missingScopes`, `retryAfterSeconds`, `isStale`, `readAt`, `note`) |
+| the adapter | `SlackAgentConnectionAdapter::listWorkspaceChannels()`, `SlackAgentConnectionAdapter::listWorkspaceUsers()`, `SlackAgentConnectionAdapter::WORKSPACE_CHANNEL_TYPES` (public and private channels), `SlackAgentConnectionAdapter::WORKSPACE_PAGE_SIZE`, `SlackAgentConnectionAdapter::WORKSPACE_MAXIMUM_PAGES`, `SlackAgentConnectionAdapter::WORKSPACE_CHANGE_EVENTS` |
+| last activity | `AgentConnectionLastActivity` (a key and its time) in `AgentConnectionLastActivities`; `AgentConnectionThreadsService::findLastInboundByChannelOfConnection()`, `AgentConnectionThreadsService::findLastInboundByOpeningAccountOfConnection()` (keyed by the account id), `AgentConnectionActionTargetsService::findLastDoneByTargetOfConnection()`; `AgentConnectionThreadsService::toDateTime()` reads an aggregate's time on either database |
+| workspace events | `AgentConnectionInbound::KIND_WORKSPACE_CHANGE`, `AgentConnectionInbound::$workspaceChange` (`AgentConnectionInbound::WORKSPACE_CHANGE_MEMBER_JOINED`, `AgentConnectionInbound::WORKSPACE_CHANGE_MEMBER_LEFT`, `AgentConnectionInbound::WORKSPACE_CHANGE_CHANNEL_CHANGED`, `AgentConnectionInbound::WORKSPACE_CHANGE_CHANNEL_ARCHIVED`, `AgentConnectionInbound::WORKSPACE_CHANGE_CHANNEL_UNARCHIVED`), `AgentConnectionInbound::$occurredAt` (Slack's `event_time`) |
+
 ## Committed values instead of env (0.21.1)
 
 Values that are no secret may be committed in `config/app/AI/agentConnections.php`; each wins over its environment
@@ -672,7 +746,12 @@ failure on a cache that refuses locks, a refresh token rotated meanwhile (`Agent
 the resolution order, one main connection per space and capability, its rights and refusals, the mark kept on a
 release written again, an old ceiling without the flag, the levels with their caps (`AgentConnectionMainConnectionTest`),
 the main route's rights, the place of each root and a provider that answers nothing, the default account labels
-(`AdminAgentConnectionDrivesTraitTest`). Database-free doubles in
+(`AdminAgentConnectionDrivesTraitTest`); the Slack screens (0.32.0): the workspace reads merged with releases and
+links, the cache and refresh, missing scopes (not counted), a 429 (counted once, the wait kept), removal, unlink, the
+host's choices, the access hook on every route (`AdminAgentConnectionSlackTraitTest`), the workspace events
+(`AgentConnectionSlackWorkspaceEventsTest`), paging, 429 and `missing_scope` of the adapter
+(`SlackAgentConnectionAdapterTest`). Database-free doubles in
 `tests/Support/Connections/` (`InMemoryAgentConnectionsService`, `BoardAgentConnectionsService`,
 `ProviderCallAgentConnectionOperationsService`, `LimitTestAgentConnectionOperationsService`,
-`ClaimTestApprovalRequestsService`, `RecordingTriggersRunService`).
+`ClaimTestApprovalRequestsService`, `RecordingTriggersRunService`, `SlackWorkspaceAgentConnectionsService`,
+`TestAgentConnectionSlackWorkspaceService`, `ScriptedSlackAgentConnectionAdapter`).

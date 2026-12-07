@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased
+
+- **Added (connections): the Slack bot's channels and people for the admin screens.** New routes of
+  `AdminAgentConnectionsTrait`: `GET connections/{id}/slack/channels` and `…/slack/users` (the bot's workspace merged
+  with the releases and links; `AgentConnectionSlackWorkspaceService`, `SlackAgentConnectionAdapter::listWorkspaceChannels()`
+  / `listWorkspaceUsers()`), `GET connections/{id}/addressChoices` (the host's rights, purposes and accounts of the
+  forms), `POST connections/{id}/addresses/remove` (takes a release back, audited) and `POST connections/{id}/accountLinks/remove`
+  (unlinks a chat user, audited). `GET /connections` carries `channelsOverviews`. Every route asks the access hook
+  first and needs the system right. No entity or schema change: last activity is derived from threads and action
+  targets.
+- **Added (connections): host hooks of the channel and link forms.** `findAddressRightChoices()`,
+  `findAddressPurposeChoices()` (default none) and `findAccountLinkChoices()` (default the signed-in account, the rule
+  of `mayLinkChatUserToAccount()`), returning `AgentConnectionAddressChoices`.
+- **Added (connections): workspace reads degrade instead of failing.** Without `channels:read` / `groups:read` /
+  `users:read` Slack's `missing_scope` (`AgentConnectionMissingScopeException`) answers the stored rows with status
+  MISSING_SCOPE and the scopes to add, not counted against the connection. A 429 or `ratelimited`
+  (`AgentConnectionRateLimitedException`, its `Retry-After`) is counted once; until the wait ends no read asks Slack and
+  the last read is served stale. Reads are cached for 5 minutes (kept a day); `refresh` asks again.
+- **Added (connections): Slack workspace events.** `member_joined_channel`, `member_left_channel`, `channel_created`,
+  `channel_rename`, `group_rename`, `channel_archive`, `group_archive` and their unarchive become inbounds of kind
+  `WORKSPACE_CHANGE`: the bot joining or leaving a channel updates the cached read at once with its time
+  (`botJoinedAt`), other members are ignored, the other changes drop the cached read, an archived released channel is
+  marked `isArchived`. An application that wants them subscribes the Slack app to these bot events; without them the
+  cache times apply.
+- **Added (web `./admin`): the Slack bot's screens.** "Manage channels" opens `AgentConnectionSlackDetail` in place of
+  the list (Overview, Channels, Linked accounts, Log; Pause / Resume): the released channels, the ones the bot is in,
+  the `/invite @<bot>` hint, the release and edit drawer (behaviour, posting only with "Answers and posts", audience,
+  the host's rights and purposes, a report preview, Remove release), the people with link and unlink. The tile and the
+  row name the channels ("4 channels · #support gets reports"). New optional hooks of `AgentConnectionsApi`, panel
+  props `slackChannels`, `selectedSlackConnectionId`, `slackTab` and their callbacks; texts in the context
+  `agent-connection-slack`.
+- **Fixed (connections): a Slack event whose `user` is an object** (`team_join`, `user_change`) no longer breaks the
+  parse of the delivery; it stays IGNORED.
+- **Changed (connections): channel names reach the model and consent cards escaped**
+  (`UnsafeNameCharacters::escapeUnsafeNameCharacters()` in `findChatChannelNamesById()`); a clean name is unchanged.
+- **Changed (web): `upsertAddress` and `linkAccount` refresh the list and the workspace reads too** (cache tag `SLACK`).
+
 ## 0.31.2
 
 - **Changed (Composer):** requires `mgamadeus/ddd` `^3.63.0` (for `UnsafeNameCharacters`).

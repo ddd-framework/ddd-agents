@@ -229,6 +229,45 @@ Save and Cancel wrap below it and the menu stays at the top right; the whole nam
 cancels, and only `displayName` is sent (`POST connections/{id}/settings`). The connection routes, levels, releases and drive roots:
 `ddd-module-agents-tools-specialist`, agent-connections reference.
 
+## The Slack bot's channels and people (0.32.0)
+
+The tile and the table row of the agent's Slack bot name its channels ("4 channels · #support gets reports",
+`AgentConnectionChannelsSummary`, from `channelsOverviews` of the list) and offer "Manage channels" (also in the
+actions menu). It opens `AgentConnectionSlackDetail` in place of the list: header with status and Pause / Resume
+(`paused` of `POST connections/{id}/settings`), the tabs Overview, Channels, Linked accounts, Log
+(`AgentConnectionSlackTab`). `AgentConnectionsPanel` props: `slackChannels` (false: no channel screens; they also need
+the api's optional hooks `useAgentConnectionSlackChannelsQuery` and siblings), `selectedSlackConnectionId` /
+`onSelectedSlackConnectionChange` and `slackTab` / `onSlackTabChange` (a host keeps them in the URL; a selected id not
+in the list or not manageable is reported once and dropped).
+
+- **Channels** (`AgentConnectionSlackChannelsTab`): the released channels as a table (channel with private mark and
+  members, what the bot does there, what it posts on its own, whom it answers, the right a linked admin needs or "All
+  linked admins", last active, edit); below, the channels the bot is in but not released, each with "Release" and
+  when it was invited; a hint with `/invite @<bot name>` and a copy button (`AgentConnectionSlackInviteHint`); a
+  degraded read as a notice (`AgentConnectionSlackWorkspaceNotice`: scopes missing, Slack asked to wait, unavailable);
+  "Refresh" asks Slack again.
+- **Release and edit** (`AgentConnectionSlackChannelDrawer`): a new release starts with the channel (search; only a
+  channel the bot is in can be picked, a released one is greyed out, one without the bot says how to invite it), then
+  the form: behaviour as three cards, posting as four cards (only with "Answers and posts", else NONE is saved),
+  audience, the host's rights (empty: every linked admin) and purposes (empty: the admin's own chat). Editing adds a
+  static report preview and "Remove release" (confirmed).
+- **Linked accounts** (`AgentConnectionSlackAccountsTab`): the people with admin, how they were linked (via e-mail,
+  by hand, not linked) and when they last wrote to the bot; "Link to admin" offers the host's `accountChoices`,
+  "Unlink" is confirmed.
+- **Texts and names.** The bot's name in sentences is the workspace's `botName`, else the connection's name — never
+  a host's persona. Slack names render as plain text. The texts are English keys in the context
+  `agent-connection-slack` (`AGENT_CONNECTION_SLACK_CONTEXT`); a host translates them like every key of
+  `i18n-keys.json`.
+
+The web pieces by name (all from `./admin`; the wire types also from `./admin/connections-api` and
+`./connections/pure`):
+
+| Piece | Names |
+|---|---|
+| wire types | `AgentConnectionSlackChannelsResponse`, `AgentConnectionSlackUsersResponse` (rows `AgentConnectionSlackChannel`, `AgentConnectionSlackUser`; `AgentConnectionSlackWorkspaceRead` with `AgentConnectionSlackWorkspaceStatus`), `AgentConnectionAddressChoicesResponse` (`AgentConnectionAddressChoice`), `AgentConnectionChannelsOverview`; the values of a release `AgentConnectionAddressBehaviour`, `AgentConnectionAddressPostingUse`, `AgentConnectionAddressAudience` |
+| values and texts | `AGENT_CONNECTION_ADDRESS_BEHAVIOURS`, `AGENT_CONNECTION_ADDRESS_POSTING_USES`, `AGENT_CONNECTION_ADDRESS_AUDIENCES` (in the order of the form), `AGENT_CONNECTION_ADDRESS_BEHAVIOUR_TEXT`, `AGENT_CONNECTION_ADDRESS_POSTING_TEXT` (label and hint), `AGENT_CONNECTION_ADDRESS_AUDIENCE_LABEL`, `AGENT_CONNECTION_LINK_KIND_LABEL`, `AGENT_CONNECTION_SLACK_TABS` |
+| rules | `isAgentConnectionSlackBot()`, `isAgentConnectionPostingAllowed()` and `agentConnectionPostingUseFor()` (NONE unless MAY_POST), `isAgentConnectionSlackChannelPickable()`, `groupAgentConnectionSlackChannels()` (`AgentConnectionSlackChannelGroups`: released, the bot is in them, without the bot), `filterAgentConnectionSlackChannels()`, `filterAgentConnectionSlackUsers()`, `findAgentConnectionAddressOf()`, `agentConnectionChannelsOverviewOf()`, `agentConnectionPostingChannelsOf()`, `agentConnectionSlackChannelLabel()` (`#name`), `agentConnectionSlackInviteCommand()`, the guards `isAgentConnectionAddressBehaviour()`, `isAgentConnectionAddressPostingUse()`, `isAgentConnectionSlackTab()` |
+
 ## Value objects of the admin reads
 
 What the routes above answer (namespaces `DDD\Domain\AI\Entities\Conversations\ControlPanel`, `…\Quality`,

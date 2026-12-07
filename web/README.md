@@ -906,6 +906,31 @@ await fetch(url, { method: method ?? "GET", body: body === undefined ? undefined
 A request is `AgentConnectionsRequest` (`url` with its query string, `method`, `body`; the shape of admin-ui's
 `InjectedRequest`), the builders' type `AgentConnectionsRequests`. All three entries hand out the same bindings.
 
+### The Slack bot's channels and people (`/admin`, since 0.32.0)
+
+`AgentConnectionsPanel` opens the agent's Slack bot in place of the list ("Manage channels"): `AgentConnectionSlackDetail`
+with the tabs Overview, Channels (released channels, the ones the bot is in but not released, `/invite @<bot>`, the
+release and edit drawer `AgentConnectionSlackChannelDrawer`), Linked accounts (link to an admin, unlink) and Log. It
+needs the backend routes `GET connections/{id}/slack/channels`, `…/slack/users`, `…/addressChoices`,
+`POST …/addresses/remove`, `…/accountLinks/remove`; `createAgentConnectionsApi` injects them as optional hooks
+(`useAgentConnectionSlackChannelsQuery`, `useAgentConnectionSlackUsersQuery`, `useAgentConnectionAddressChoicesQuery`,
+`useRemoveAgentConnectionAddressMutation`, `useUnlinkAgentConnectionAccountMutation`; an api object a host builds itself
+without them shows no channel screens). A host keeps the open connection and tab in its URL:
+
+```tsx
+<AgentConnectionsPanel
+  api={agentConnectionsApi}
+  accountId={accountId}
+  selectedSlackConnectionId={slackConnectionId}
+  onSelectedSlackConnectionChange={(connectionId) => setSearch({ slack: connectionId })}
+  slackTab={slackTab}
+  onSlackTabChange={(tab) => setSearch({ slackTab: tab })}
+/>
+```
+
+`slackChannels={false}` switches the screens off. The texts are English keys in the context `agent-connection-slack`
+(`i18n-keys.json`); the bot is named by the workspace's bot name, else the connection's name.
+
 ## Stylesheet and theme
 
 - The package's root rules (`:root` variables, the image render's `html, body` reset) sit in the cascade layer
