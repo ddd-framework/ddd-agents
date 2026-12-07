@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.31.2
 
 - **Changed (Composer):** requires `mgamadeus/ddd` `^3.63.0` (for `UnsafeNameCharacters`).
 
