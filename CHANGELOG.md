@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.24.1
+
+- **Fixed: a worker without APCu refreshed no Google token.** `GoogleAgentConnectionAdapter::refreshAccessTokenUnderLock()`
+  took its lock in Core's default cache group. Where that is APCu and the worker runs with APCu switched off for the
+  CLI (`apc.enable_cli=0`, PHP's default and the usual production image), every `acquireLock()` answers null, so the
+  worker waited 20 s and failed with "Another call is refreshing the Google token …" whenever the token was due. The
+  lock now lives in the cache of `AgentConnectionLockCacheService::getLockAndCounterCache()`: the new setting
+  `AI.agentConnections.lockCacheGroup`, else the `redis` group (Redis or Valkey) when configured, else the default
+  group. When that cache refuses a fresh probe lock (`canCacheHoldLocks()`), the refresh runs without the lock at once
+  (two parallel refreshes are harmless: the refresh token stays valid, the last stored token wins); a lock another
+  process holds is still waited for.
+- **Fixed: invalidating the read cache of a connection took no effect, and threw in a worker without APCu.**
+  `AgentConnectionReadCacheService` bumped the generation with `increment()` but read it with `get()` from another key
+  space, so it stayed 0: after a change of level, boundaries, release, visibility, pause or disconnect a read could be
+  answered from the cache for up to 120 s. And `increment()` on APCu switched off for the CLI threw, failing the
+  change itself (`persistIgnoringRights()`). The generation is now read with `getCounter()` from the same cache that
+  counts (the lock and counter cache above, where the results now live too); a cache that cannot count
+  (`canCacheCount()`) bypasses the read cache, and `invalidateConnection()` never throws.
+- **Fixed: the voice attach lease and the activity narrator lock on a cache that refuses every lock.** The session
+  worker waited 20 s for a lease nobody held and then skipped the call; it now attaches without the lease. The
+  activity lines narrated nothing; they now narrate without the narrator lock. Both probe a fresh lock first, so a
+  lock another process holds still counts as held.
+
+No schema change, no breaking change. Host step: none required; a host whose shared cache group is not named `redis`
+sets `lockCacheGroup` in `config/app/AI/agentConnections.php` (an application file that leaves it out keeps the
+fallback order).
+
 ## 0.24.0
 
 - **Added: the whole My Drive as one drive root.** A Google connection's own drive can now be ONE root, the rule kind
