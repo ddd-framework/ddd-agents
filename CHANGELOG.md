@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.0
 
 - **Added: the whole My Drive as one drive root.** A Google connection's own drive can now be ONE root, the rule kind
   `MY_DRIVE` (`AgentConnectionDriveRoot::KIND_MY_DRIVE`, `POST …/driveRoots` with `rootKind: MY_DRIVE`; before, a whole
