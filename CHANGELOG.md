@@ -31,6 +31,32 @@
   code fails the typecheck until it names `MY_DRIVE`; code that compares `rootKind` with the rule kinds by hand meets
   the new value (`isAgentConnectionDriveRuleRoot()` covers it). A host with its own translations adds the new keys of
   `web/src/i18n-keys.json` (contexts `agent-connection-drive`, `agent-connection-drive-scope`).
+- **Fixed: the top folder of My Drive no longer enters as a plain folder.** The provider answers the alias `root` with
+  a real id; `addRoot()` compared only the aliases `root` / `my-drive`, so that id was taken as a FOLDER root (and as a
+  `FOLDER` boundary line of the connection's settings or of a release) and could be shared without any gate. Now
+  `AgentConnectionsService::requireNoWholeMyDriveAmongFolderItemIds()` refuses it on all three paths (400,
+  `AgentConnectionRefusedException`, pointing to the root kind `MY_DRIVE`): the id is read through
+  `AgentConnectionDriveRootRulesService::findMyDriveItemIdOfConnection()` (remembered per connection for five minutes;
+  `isMyDriveTopFolderOfConnection()`, `MY_DRIVE_ALIASES`), `addRoot()` asks only for an item without a parent outside a
+  shared drive, a settings request only for the `FOLDER` lines it adds (`requireScopeBoundariesWithoutWholeMyDrive()`;
+  stored lines pass unchanged). When the provider does not answer the id, the folder is refused (fail closed: try
+  again). `releaseToAgentSpace()` takes the release's boundaries as a new optional last parameter
+  (`$releaseScopeBoundaries`) and stores them; the release route passes them there instead of writing them itself.
+  A folder root stored with that id by an earlier version stays as it is; its owner removes it and adds `MY_DRIVE`.
+- **Fixed: the whole account is shared on no path.** The refusal of a share while `WHOLE_ACCOUNT` is a root sat in the
+  settings and release routes only; a share chosen at connect time went through. It is now in
+  `releaseToAgentSpace()` (`AgentConnectionsService::requireNoWholeAccountDriveRootForShare()`, `hasWholeAccountDriveRoot()`,
+  `WHOLE_ACCOUNT_ROOT_NAME`), and `addRuleRoot()` refuses `WHOLE_ACCOUNT` on a system connection or a shared connection
+  itself. `WHOLE_ACCOUNT` is not asked through `mayShareWholeMyDriveRoot()` (it also holds every shared drive; a host
+  that wants both in a space shares the roots `MY_DRIVE` and `ALL_SHARED_DRIVES`). The settings and release routes
+  answer this refusal as `AgentConnectionRefusedException` (400, naming the root "Whole account" and the account)
+  instead of `BadRequestException` (400, `rootKind: WHOLE_ACCOUNT …`); a client that matched the old text adapts.
+  `AdminAgentConnectionsTrait::requireNoWholeAccountDriveRoot()` is deprecated (no route calls it; it now delegates to
+  the service and throws its exception).
+- **Fixed (web): My Drive offered for a share as the server checks it.** `isAgentConnectionMyDriveShareable()` takes the
+  optional `connectionAgentSpaceIds` (the drive answer's) and needs EVERY space the whole connection is shared with
+  plus the dialog's target to be allowed; before, a system connection counted as shareable when any listed space was
+  allowed. Without `connectionAgentSpaceIds` a system connection is not shareable.
 
 ## 0.23.2
 

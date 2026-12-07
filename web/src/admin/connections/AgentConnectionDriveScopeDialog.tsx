@@ -113,6 +113,7 @@ export const AgentConnectionDriveScopeDialog = ({ connection, onPickAreas, onClo
     shareableAgentSpaceIds: myDriveRootShareableAgentSpaceIdsOf(rootsQuery.currentData),
     sharedAgentSpaceId,
     isAgentOwned,
+    connectionAgentSpaceIds: rootsQuery.currentData?.connectionAgentSpaceIds,
   });
   const blockerOf = (option: AgentConnectionDriveScopeChoice): AgentConnectionDriveScopeBlocker | null =>
     agentConnectionDriveScopeBlockerOf(option, {

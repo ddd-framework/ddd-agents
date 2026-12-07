@@ -16,6 +16,15 @@ Minor, not a patch: the change adds a value to the wire's `rootKind` (`MY_DRIVE`
   references/agent-connections.md ("Drives of a connection", "Host hooks", "Tests"), references/traps.md, SKILL.md
   (routing row of Agent.Files and connected drives); `ddd-module-agents-specialist` references/admin-exports.md (the
   dialog, the rule kind type, the scope helpers).
+- **Fixed: the top folder of My Drive no longer enters as a plain folder.** — CHANGELOG.md (`## Unreleased`);
+  `ddd-module-agents-tools-specialist` references/agent-files-and-connected-drives.md ("The top folder of My Drive is
+  never a folder"), references/agent-connections.md ("Host hooks", "Tests"), references/traps.md.
+- **Fixed: the whole account is shared on no path.** — CHANGELOG.md (`## Unreleased`);
+  `ddd-module-agents-tools-specialist` references/agent-files-and-connected-drives.md ("Rule roots", "The whole My
+  Drive as one root"), references/agent-connections.md ("Host hooks"), references/traps.md.
+- **Fixed (web): My Drive offered for a share as the server checks it.** — CHANGELOG.md (`## Unreleased`);
+  `ddd-module-agents-specialist` references/admin-exports.md (`isAgentConnectionMyDriveShareable`);
+  `ddd-module-agents-tools-specialist` references/agent-files-and-connected-drives.md (the dialog).
 
 ## New symbols
 
@@ -25,6 +34,8 @@ Minor, not a patch: the change adds a value to the wire's `rootKind` (`MY_DRIVE`
 | `AgentConnectionScopeBoundary::FOLDER_RULE_MY_DRIVE` | src/Domain/AI/Entities/Connections/AgentConnectionScopeBoundary.php | tools references/agent-files-and-connected-drives.md (the `FOLDER_RULE` line) |
 | `AgentConnectionDriveRootRulesService::RULE_MY_DRIVE`, `RULES_WITH_MY_DRIVE`, `RULES_WITH_SHARED_DRIVES`, `findMyDriveItem()` | src/Domain/AI/Services/Connections/AgentConnectionDriveRootRulesService.php | tools references/agent-files-and-connected-drives.md |
 | `AgentConnectionsService::mayShareWholeMyDriveRoot()` (protected hook), `hasWholeMyDriveRoot()`, `isWholeMyDriveRootShareableToAgentSpace()`, `requireWholeMyDriveRootShareableToAgentSpace()`, `requireWholeMyDriveRootAllowedByShares()`, `findWholeShareAgentSpaceIds()`, `MY_DRIVE_ROOT_NAME` | src/Domain/AI/Services/Connections/AgentConnectionsService.php | CHANGELOG.md; tools references/agent-connections.md ("Host hooks"), references/agent-files-and-connected-drives.md |
+| `AgentConnectionsService::requireNoWholeMyDriveAmongFolderItemIds()`, `requireScopeBoundariesWithoutWholeMyDrive()`, `hasWholeAccountDriveRoot()`, `requireNoWholeAccountDriveRootForShare()`, `WHOLE_ACCOUNT_ROOT_NAME`; `releaseToAgentSpace()` gains `$releaseScopeBoundaries` | src/Domain/AI/Services/Connections/AgentConnectionsService.php | CHANGELOG.md; tools references/agent-files-and-connected-drives.md, references/agent-connections.md, references/traps.md |
+| `AgentConnectionDriveRootRulesService::MY_DRIVE_ALIASES`, `findMyDriveItemIdOfConnection()`, `isMyDriveTopFolderOfConnection()` | src/Domain/AI/Services/Connections/AgentConnectionDriveRootRulesService.php | CHANGELOG.md; tools references/agent-files-and-connected-drives.md |
 | `MyDriveSearchingDriveAgentConnectionAdapter` (interface, `searchDriveItemsInMyDrive()`) | src/Domain/AI/Services/Connections/Adapters/MyDriveSearchingDriveAgentConnectionAdapter.php | CHANGELOG.md; tools references/agent-files-and-connected-drives.md |
 | `GoogleDriveWorkspaceClient::searchDriveItemsInMyDrive()` | src/Domain/AI/Libs/Connections/Google/GoogleDriveWorkspaceClient.php | tools references/agent-files-and-connected-drives.md |
 | `AdminAgentConnectionDriveRootPostRequestDto::ROOT_KIND_MY_DRIVE`; `AdminAgentConnectionDriveRootsGetResponseDto::$myDriveRootShareableAgentSpaceIds` | src/Presentation/Api/Admin/Connections/Dtos/ | CHANGELOG.md; tools references/agent-files-and-connected-drives.md |
@@ -35,7 +46,8 @@ Left out with a reason: `AgentConnectionDriveScopeService::isMyDriveRuleRoot()` 
 `searchInsideRoots()`, named through it. The Fake adapter's `searchDriveItemsInMyDrive()` (in
 `FakeDriveAgentConnectionAdapterTrait`) implements the interface for tests. The test doubles
 `MyDriveSearchRecordingFakeAgentConnectionAdapter` and `DriveRootSpacesAgentConnectionsService::$myDriveRootShareableAgentSpaceIds`
-live in `tests/Support/`. No config key, route, console command or server message is new; the web i18n keys are in
+live in `tests/Support/`. The Fake drive's `myDriveItemId` (the alias `root` read as a real id, in
+`FakeDriveAgentConnectionAdapterTrait::getDriveItem()`) is a test world key. No config key, route, console command or server message is new; the web i18n keys are in
 `web/src/i18n-keys.json`.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
@@ -77,10 +89,6 @@ live in `tests/Support/`. No config key, route, console command or server messag
     root").
   - "Our application wants My Drive roots in the team space of a person's department — which hook?" ->
     ddd-module-agents-tools-specialist -> references/agent-connections.md ("Host hooks", `mayShareWholeMyDriveRoot`).
-- Findings for the code (reported to the maintainer, not changed here): (1) the whole My Drive is guarded as the rule
-  kind only: `addRoot()` compares the read item with the aliases `root` / `my-drive`, but the provider answers the top
-  folder with its own id, so that id passes as a FOLDER root (and as a `FOLDER` boundary line of the connection or a
-  release) and can then be shared or released without the hook. (2) `WHOLE_ACCOUNT`, which holds the whole My Drive,
-  is refused on a share by the settings and release routes only, not by `releaseToAgentSpace()`: a share chosen at
-  connect time on a connect that continues an existing row with that root goes through. (3) Not blocking: the web
-  dialog treats a system connection as shareable when any listed space is allowed, the server needs every space.
+- Findings for the code: none open. The three points this pass reported (the real id of My Drive's top folder as a
+  folder root or `FOLDER` line, `WHOLE_ACCOUNT` shared at connect time, the web dialog's any-space check) are fixed in
+  this release: see the three "Fixed" entries under "Changelog entries".

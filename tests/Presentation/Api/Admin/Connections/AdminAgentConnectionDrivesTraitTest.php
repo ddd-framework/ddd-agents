@@ -11,6 +11,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoot;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionReleases;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundaries;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
@@ -41,6 +42,7 @@ use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
 use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionDriveReleasesService;
 use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionDriveRootReleasesService;
 use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionDriveRootsService;
+use DDD\Tests\Agents\Support\Connections\InMemoryPermissionsAgentConnectionConnectsService;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
 use Throwable;
 
@@ -294,11 +296,15 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         $settingsRequest->connectionId = self::CONNECTION_ID;
         $settingsRequest->visibility = AgentConnectionsService::VISIBILITY_AGENT_SPACE;
         $settingsRequest->targetAgentSpaceId = self::SPACE_A;
-        $this->assertThrows(BadRequestException::class, fn() => $this->controller->updateAgentConnectionSettings($settingsRequest), 'no sharing while the whole account is a root');
+        $settingsRequest->sharedCapabilities = [AgentConnectionPermission::CAPABILITY_FILES];
+        $this->addFilesPermission();
+        $this->assertRefusedForRoot('Whole account', fn() => $this->controller->updateAgentConnectionSettings($settingsRequest), 'not shared with a space');
         $releaseRequest = new AdminAgentConnectionReleasePostRequestDto();
         $releaseRequest->connectionId = self::CONNECTION_ID;
         $releaseRequest->agentSpaceId = self::SPACE_A;
-        $this->assertThrows(BadRequestException::class, fn() => $this->controller->releaseAgentConnection($releaseRequest), 'no release while the whole account is a root');
+        $releaseRequest->capabilityCeilings = AgentConnectionCapabilityCeilings::fromLevelsByCapability([AgentConnectionPermission::CAPABILITY_FILES => AgentConnectionPermission::LEVEL_READ]);
+        $this->assertRefusedForRoot('Whole account', fn() => $this->controller->releaseAgentConnection($releaseRequest), 'not shared with a space');
+        self::assertSame([], $this->driveReleasesService->inMemoryConnectionsService->findWholeShareAgentSpaceIds($this->agentConnection), 'nothing was shared');
 
         $this->signInAs(self::MEMBER_ACCOUNT_ID);
         $this->assertThrows(NotFoundException::class, fn() => $this->controller->addAgentConnectionDriveRoot($this->ruleRootPostRequest(AgentConnectionDriveRoot::KIND_ALL_SHARED_DRIVES)), 'a rule needs a manageable connection like an item');
@@ -372,6 +378,91 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
 
         $agentConnectionsService->myDriveRootShareableAgentSpaceIds = [];
         $this->assertRefusedForMyDrive(fn() => $this->controller->releaseAgentConnection($releaseRequest), 'stays with the connection\'s owner');
+    }
+
+    public function testTheWholeAccountIsSharedAtConnectTimeNeitherAndTheMyDriveHookDoesNotOpenIt(): void
+    {
+        $agentConnectionsService = $this->driveReleasesService->inMemoryConnectionsService;
+        $agentConnectionsService->releases = new AgentConnectionReleases();
+        $this->addFilesPermission();
+        $this->controller->addAgentConnectionDriveRoot($this->ruleRootPostRequest(AgentConnectionDriveRoot::KIND_WHOLE_ACCOUNT));
+        // the host allows the whole My Drive in space A: the whole account (My Drive and every shared drive) still stays
+        $agentConnectionsService->myDriveRootShareableAgentSpaceIds = [self::SPACE_A];
+
+        $connectsService = new InMemoryPermissionsAgentConnectionConnectsService($agentConnectionsService);
+        try {
+            $connectsService->shareConnectionChosenAtConnectForTest($this->agentConnection, ['shareTargetAgentSpaceId' => self::SPACE_A, 'sharedCapabilities' => [AgentConnectionPermission::CAPABILITY_FILES]], [AgentConnectionPermission::CAPABILITY_FILES], self::OWNER_ACCOUNT_ID);
+            self::fail('a share chosen at connect time is refused while the whole account is a root');
+        } catch (AgentConnectionRefusedException $refused) {
+            self::assertStringStartsWith('Connected as "Team drive", but not shared:', $refused->getMessage());
+            self::assertStringContainsString('"Whole account"', $refused->getMessage());
+        }
+        self::assertSame([], $agentConnectionsService->findWholeShareAgentSpaceIds($this->agentConnection), 'connected, not shared');
+        $this->assertRefusedForRoot('Whole account', fn() => $agentConnectionsService->setVisibility($this->agentConnection, AgentConnectionsService::VISIBILITY_AGENT_SPACE, self::OWNER_ACCOUNT_ID, self::SPACE_A, [AgentConnectionPermission::CAPABILITY_FILES]), 'not shared with a space');
+
+        // the service refuses the root itself on a shared connection, whichever caller asks
+        $this->controller->removeAgentConnectionDriveRoot($this->ruleRootItemRequest(AgentConnectionDriveRoot::KIND_WHOLE_ACCOUNT));
+        $agentConnectionsService->setVisibility($this->agentConnection, AgentConnectionsService::VISIBILITY_AGENT_SPACE, self::OWNER_ACCOUNT_ID, self::SPACE_A, [AgentConnectionPermission::CAPABILITY_FILES]);
+        $this->assertRefusedForRoot('Whole account', fn() => $this->driveReleasesService->addRuleRoot($this->agentConnection, AgentConnectionDriveRoot::KIND_WHOLE_ACCOUNT, self::OWNER_ACCOUNT_ID, AgentConnectionDriveRoot::WAY_PERSON_ROOT), 'shared with a space');
+    }
+
+    public function testTheRealIdOfMyDrivesTopFolderIsNoFolderRootNoSettingsBoundaryAndNoReleaseBoundary(): void
+    {
+        $this->seedDriveWithRealMyDriveId();
+        $agentConnectionsService = $this->driveReleasesService->inMemoryConnectionsService;
+        $this->addFilesPermission();
+
+        foreach (['0AMyDriveTop', 'root'] as $myDriveItemId) {
+            $this->assertRefusedNaming(fn() => $this->controller->addAgentConnectionDriveRoot($this->rootPostRequest($myDriveItemId, AgentConnectionDriveRoot::WAY_PERSON_ROOT)), 'root kind MY_DRIVE', "the top folder of My Drive as $myDriveItemId");
+        }
+        // the connection is its owner's alone: the folder root is refused there too, the rule root is the way in
+        $agentConnectionsService->releases = new AgentConnectionReleases();
+        $this->assertRefusedNaming(fn() => $this->controller->addAgentConnectionDriveRoot($this->rootPostRequest('0AMyDriveTop', AgentConnectionDriveRoot::WAY_PERSON_ROOT)), 'is the whole "My Drive"', 'also on a connection its owner alone sees');
+        self::assertSame([], $this->driveReleasesService->storedRoots, 'nothing stored');
+        self::assertSame([], $this->agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER));
+        $this->addRoot('mydrive-folder');
+        self::assertSame(['mydrive-folder'], $this->agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER), 'a folder inside My Drive is a folder root');
+
+        // a FOLDER boundary line the settings add
+        $settingsRequest = new AdminAgentConnectionSettingsPostRequestDto();
+        $settingsRequest->connectionId = self::CONNECTION_ID;
+        $settingsRequest->scopeBoundaries = $this->folderBoundaries('mydrive-folder', '0AMyDriveTop');
+        $this->assertRefusedNaming(fn() => $this->controller->updateAgentConnectionSettings($settingsRequest), 'is the whole "My Drive"', 'a settings boundary of the top folder');
+        self::assertSame(['mydrive-folder'], $this->agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER), 'the boundaries stay as stored');
+        $agentConnectionsService->requireScopeBoundariesWithoutWholeMyDrive($this->agentConnection, $this->folderBoundaries('mydrive-folder', 'shared-1'));
+
+        // a FOLDER boundary line of a release
+        $releaseRequest = new AdminAgentConnectionReleasePostRequestDto();
+        $releaseRequest->connectionId = self::CONNECTION_ID;
+        $releaseRequest->agentSpaceId = self::SPACE_B;
+        $releaseRequest->capabilityCeilings = AgentConnectionCapabilityCeilings::fromLevelsByCapability([AgentConnectionPermission::CAPABILITY_FILES => AgentConnectionPermission::LEVEL_READ]);
+        $releaseRequest->scopeBoundaries = $this->folderBoundaries('0AMyDriveTop');
+        $this->assertRefusedNaming(fn() => $this->controller->releaseAgentConnection($releaseRequest), 'is the whole "My Drive"', 'a release boundary of the top folder');
+        self::assertSame([], $agentConnectionsService->findWholeShareAgentSpaceIds($this->agentConnection), 'nothing was released');
+        $agentConnectionRelease = $agentConnectionsService->releaseToAgentSpace($this->agentConnection, self::SPACE_B, $releaseRequest->capabilityCeilings, self::OWNER_ACCOUNT_ID, $this->folderBoundaries('mydrive-folder'));
+        self::assertSame(['mydrive-folder'], $agentConnectionRelease->scopeBoundaries?->getValuesOfKind(AgentConnectionScopeBoundary::KIND_FOLDER), 'the service stores the boundaries of the release');
+    }
+
+    public function testTheIdOfMyDriveIsReadOncePerConnectionAndAnUnansweredIdRefusesTheFolder(): void
+    {
+        $this->seedDriveWithRealMyDriveId();
+        /** @var AgentConnectionDriveRootRulesService $agentConnectionDriveRootRulesService */
+        $agentConnectionDriveRootRulesService = \DDD\Infrastructure\Services\DDDService::instance()->getService(AgentConnectionDriveRootRulesService::class);
+        self::assertSame('0AMyDriveTop', $agentConnectionDriveRootRulesService->findMyDriveItemIdOfConnection($this->agentConnection));
+        FakeAgentConnectionAdapter::reset();
+        self::assertSame('0AMyDriveTop', $agentConnectionDriveRootRulesService->findMyDriveItemIdOfConnection($this->agentConnection), 'remembered per connection');
+        $agentConnectionDriveRootRulesService->forgetResolutions($this->agentConnection);
+
+        // the provider answers no top folder: a folder without a parent cannot be checked and is refused (fail closed)
+        FakeAgentConnectionAdapter::seed(['drive' => ['items' => [
+            ['id' => 'orphan-folder', 'name' => 'Shared without parent', 'mimeType' => 'application/vnd.google-apps.folder', 'version' => '1'],
+            ['id' => 'child-folder', 'name' => 'Inside', 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => ['orphan-folder'], 'version' => '1'],
+        ]]]);
+        $this->addFilesPermission();
+        $this->assertRefusedNaming(fn() => $this->controller->addAgentConnectionDriveRoot($this->rootPostRequest('orphan-folder', AgentConnectionDriveRoot::WAY_PERSON_ROOT)), 'could not be checked', 'the provider did not answer the top folder');
+        self::assertSame(['child-folder'], array_keys($this->rootsByItemId($this->controller->addAgentConnectionDriveRoot($this->rootPostRequest('child-folder', AgentConnectionDriveRoot::WAY_PERSON_ROOT)))), 'a folder with a parent is never the top folder: no second read');
+        $releaseCeilings = AgentConnectionCapabilityCeilings::fromLevelsByCapability([AgentConnectionPermission::CAPABILITY_FILES => AgentConnectionPermission::LEVEL_READ]);
+        $this->assertRefusedNaming(fn() => $this->driveReleasesService->inMemoryConnectionsService->releaseToAgentSpace($this->agentConnection, self::SPACE_B, $releaseCeilings, self::OWNER_ACCOUNT_ID, $this->folderBoundaries('child-folder')), 'could not be checked', 'a release boundary is refused while the id is unknown');
     }
 
     public function testNoRuleRootOnAConnectionThatIsNoDrive(): void
@@ -649,6 +740,56 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         }
         sort($labelTexts);
         return $labelTexts;
+    }
+
+    /** A drive world whose top folder of My Drive carries its real id (the provider's answer for `root`) */
+    protected function seedDriveWithRealMyDriveId(): void
+    {
+        FakeAgentConnectionAdapter::reset();
+        FakeAgentConnectionAdapter::seed(['drive' => ['myDriveItemId' => '0AMyDriveTop', 'items' => [
+            ['id' => '0AMyDriveTop', 'name' => 'My Drive', 'mimeType' => 'application/vnd.google-apps.folder', 'version' => '1'],
+            ['id' => 'mydrive-folder', 'name' => 'Plans', 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => ['0AMyDriveTop'], 'version' => '1'],
+            ['id' => 'shared-1', 'name' => 'Shared in', 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => ['elsewhere'], 'version' => '1', 'sharedWithMe' => true],
+        ]]]);
+    }
+
+    protected function folderBoundaries(string ...$folderItemIds): AgentConnectionScopeBoundaries
+    {
+        $scopeBoundaries = new AgentConnectionScopeBoundaries();
+        foreach ($folderItemIds as $folderItemId) {
+            $scopeBoundaries = $scopeBoundaries->withBoundary(AgentConnectionScopeBoundary::KIND_FOLDER, $folderItemId, true);
+        }
+        return $scopeBoundaries;
+    }
+
+    protected function ruleRootItemRequest(string $ruleKind): AdminAgentConnectionDriveRootItemPostRequestDto
+    {
+        $requestDto = $this->rootItemRequest('');
+        $requestDto->rootKind = $ruleKind;
+        return $requestDto;
+    }
+
+    /** A refusal of the service whose text names `$expectedText` */
+    protected function assertRefusedNaming(callable $callRoute, string $expectedText, string $message): void
+    {
+        try {
+            $callRoute();
+        } catch (AgentConnectionRefusedException $refused) {
+            self::assertStringContainsString($expectedText, $refused->getMessage(), $message);
+            return;
+        }
+        self::fail($message . ': not refused');
+    }
+
+    /** A refusal because of a root that stays with the owner (`$rootName` quoted), its text naming `$expectedText` */
+    protected function assertRefusedForRoot(string $rootName, callable $callRoute, string $expectedText): void
+    {
+        $this->assertRefusedNaming($callRoute, '"' . $rootName . '"', 'names the root');
+        try {
+            $callRoute();
+        } catch (AgentConnectionRefusedException $refused) {
+            self::assertStringContainsString($expectedText, $refused->getMessage());
+        }
     }
 
     /** A refusal because of the whole My Drive root, its text naming `$expectedText` */

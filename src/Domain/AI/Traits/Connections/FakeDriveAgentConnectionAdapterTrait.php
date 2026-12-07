@@ -69,8 +69,16 @@ trait FakeDriveAgentConnectionAdapterTrait
         }
     }
 
+    /**
+     * Like the provider, the alias `root` reads the top folder of the own drive: with `myDriveItemId` in the drive
+     * world, the item of that id (its real id, as Google answers it); without it, an item whose id is `root`.
+     */
     public function getDriveItem(string $itemId): AgentConnectionDriveItem
     {
+        $myDriveItemId = (string)(static::driveWorld()['myDriveItemId'] ?? '');
+        if ($itemId === 'root' && $myDriveItemId !== '') {
+            $itemId = $myDriveItemId;
+        }
         return GoogleDriveWorkspaceClient::toDriveItem($this->requireDriveItemJson($itemId));
     }
 

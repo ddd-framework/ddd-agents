@@ -13,7 +13,6 @@ use Symfony\Component\HttpFoundation\Cookie;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionImapCredentials;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionShareTarget;
-use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionOAuthStart;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequest;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
@@ -157,6 +156,8 @@ trait AdminAgentConnectionsTrait
             $changedPropertyNames[] = 'displayName';
         }
         if ($requestDto->scopeBoundaries !== null) {
+            // a FOLDER line the request adds is never the whole My Drive (that is the rule root MY_DRIVE, with its gate)
+            $agentConnectionsService->requireScopeBoundariesWithoutWholeMyDrive($agentConnection, $requestDto->scopeBoundaries);
             // the lines the package writes itself (a drive root's agent spaces) are never taken from or dropped by a request
             $agentConnection->scopeBoundaries = $requestDto->scopeBoundaries->normalized()->withSystemBoundariesOf($agentConnection->scopeBoundaries ?? null);
             $changes[] = 'boundaries';
@@ -179,9 +180,7 @@ trait AdminAgentConnectionsTrait
             $this->getActionsServiceOfEndpoints()->recordAdministration($agentConnection, AgentConnectionAction::OPERATION_SETTINGS, (int)$account->id, implode(', ', $changes));
         }
         if ($requestDto->visibility !== null) {
-            if ($requestDto->visibility !== AgentConnectionsService::VISIBILITY_OWNER_ONLY) {
-                $this->requireNoWholeAccountDriveRoot($agentConnection);
-            }
+            // a share is refused by the service while a root stays with the owner (whole account, whole My Drive)
             $agentConnectionsService->setVisibility($agentConnection, $requestDto->visibility, (int)$account->id, $requestDto->targetAgentSpaceId, $this->resolveSharedCapabilities($requestDto, $agentConnection, $account));
         }
         return $this->buildDetail($agentConnection, $account);
@@ -191,13 +190,13 @@ trait AdminAgentConnectionsTrait
      * A connection whose drive root is the whole account stays its owner's alone: it is released to no space until
      * that root is removed
      *
-     * @throws BadRequestException
+     * @deprecated since 0.24.0, no route calls it: every share is refused by
+     *     {@see AgentConnectionsService::releaseToAgentSpace()} ({@see AgentConnectionsService::requireNoWholeAccountDriveRootForShare()})
+     * @throws AgentConnectionRefusedException
      */
     protected function requireNoWholeAccountDriveRoot(AgentConnection $agentConnection): void
     {
-        if (in_array(AgentConnectionScopeBoundary::FOLDER_RULE_WHOLE_ACCOUNT, $agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER_RULE), true)) {
-            throw new BadRequestException('rootKind: WHOLE_ACCOUNT only on a connection visible to its owner alone. Remove the root "Whole account" first.');
-        }
+        $this->getAgentConnectionsServiceOfEndpoints()->requireNoWholeAccountDriveRootForShare($agentConnection);
     }
 
     /** Releases a connection to an agent space with optional per-capability ceilings and boundaries. */
@@ -207,17 +206,8 @@ trait AdminAgentConnectionsTrait
     {
         $account = $this->requireConnectionsAccount();
         $agentConnection = $this->requireManageableConnection($account, $requestDto->connectionId);
-        $this->requireNoWholeAccountDriveRoot($agentConnection);
-        $agentConnectionRelease = $this->getAgentConnectionsServiceOfEndpoints()->releaseToAgentSpace($agentConnection, $requestDto->agentSpaceId, $this->buildReleaseCeilings($requestDto, $agentConnection, $account), (int)$account->id);
-        if ($requestDto->scopeBoundaries !== null) {
-            $agentConnectionRelease->scopeBoundaries = $requestDto->scopeBoundaries->normalized();
-            DDDService::instance()->deactivateEntityRightsRestrictions();
-            try {
-                $agentConnectionRelease->update();
-            } finally {
-                DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
-            }
-        }
+        // the service refuses a root that stays with the owner and a FOLDER boundary of the whole My Drive
+        $this->getAgentConnectionsServiceOfEndpoints()->releaseToAgentSpace($agentConnection, $requestDto->agentSpaceId, $this->buildReleaseCeilings($requestDto, $agentConnection, $account), (int)$account->id, $requestDto->scopeBoundaries);
         return $this->buildDetail($agentConnection, $account);
     }
 

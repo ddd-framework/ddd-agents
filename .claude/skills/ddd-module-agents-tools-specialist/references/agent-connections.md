@@ -175,7 +175,10 @@ level of each capability a share gives a space, [Share ceilings](#share-ceilings
 (protected, 0.24.0: whether a share of the whole connection to a space may keep the whole My Drive as a root; default
 false, so `MY_DRIVE` is only for a connection its owner alone sees; asked when the root is added and on every share
 while it is active, a refusal is a 400 (adding the root names the spaces, a share the root and the account); it
-covers `MY_DRIVE` only, never `WHOLE_ACCOUNT`; details in
+covers `MY_DRIVE` only, never `WHOLE_ACCOUNT`, which `releaseToAgentSpace()` refuses for every share, connect time
+included (`requireNoWholeAccountDriveRootForShare()`; a host that wants the whole drive in a space shares `MY_DRIVE`
+and `ALL_SHARED_DRIVES`); the top folder of My Drive by its real id is never a folder root or `FOLDER` line
+(`requireNoWholeMyDriveAmongFolderItemIds()`); details in
 [Agent.Files and connected drives](agent-files-and-connected-drives.md#drive-roots-of-a-connection)), `isConversationReadByOthers`,
 `getOwnerFacingText` (the widget reasons in the host's language). `AgentConnectionInboundService`:
 `findAccountIdByVerifiedEmail`, `accountHoldsRight`, `findAgentSpaceForInboundConversation`.
@@ -284,7 +287,8 @@ both share paths (`AgentConnectionShareCeilingsHookTest`), the bulk membership h
 (`AgentConnectionMemberAgentSpacesTest`), committed values and the callback path (`AgentConnectionsCommittedValuesTest`);
 the whole My Drive as a root: the rule (`DriveRootRulesTest`), the search over the own drive and new folders
 (`DriveMyDriveRootSearchTest`), the reach through shares (`AgentConnectionAccessDriveRulesTest`), the corpus of the
-Google search (`GoogleDriveWorkspaceClientTest`), owner alone by default and the host hook
-(`AdminAgentConnectionDrivesTraitTest`). Database-free doubles in
+Google search (`GoogleDriveWorkspaceClientTest`), owner alone by default and the host hook, the real id of My Drive's top folder
+as a folder root, settings boundary and release boundary (fail closed without the id), the whole account at a share
+chosen at connect time (`AdminAgentConnectionDrivesTraitTest`). Database-free doubles in
 `tests/Support/Connections/` (`InMemoryAgentConnectionsService`, `LimitTestAgentConnectionOperationsService`,
 `ClaimTestApprovalRequestsService`, `RecordingTriggersRunService`).

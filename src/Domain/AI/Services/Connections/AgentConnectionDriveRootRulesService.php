@@ -15,7 +15,8 @@ use DDD\Infrastructure\Services\DDDService;
 /**
  * Drive roots that are a RULE, not one item (`AgentConnectionDriveRoot::rootKind`, `itemId` null): ALL_SHARED_DRIVES
  * = every shared drive the connection's account sees now (new ones automatically), WHOLE_ACCOUNT = My Drive plus all
- * of them (only for a connection visible to its owner alone; the root route enforces that), MY_DRIVE = the account's
+ * of them (only for a connection visible to its owner alone: {@see AgentConnectionDriveReleasesService::addRuleRoot()}
+ * and {@see AgentConnectionsService::releaseToAgentSpace()} enforce it), MY_DRIVE = the account's
  * own drive alone, as one root: every folder in it, new ones included (only for a connection visible to its owner
  * alone unless the host allows a share, {@see AgentConnectionsService::mayShareWholeMyDriveRoot()}). A rule is resolved to the
  * concrete items through the provider (`drives.list`, `files.get('root')`), remembered per connection for
@@ -47,8 +48,14 @@ class AgentConnectionDriveRootRulesService
     /** @var string the name of the My Drive space when the provider answers none */
     public const string MY_DRIVE_NAME = 'My Drive';
 
+    /** @var string[] the ids a provider takes for the top folder of the account's own drive besides its real id */
+    public const array MY_DRIVE_ALIASES = ['root', 'my-drive'];
+
     /** @var array<string, array{resolvedAt: int, items: AgentConnectionDriveItems}> per connection id and rule */
     protected array $resolutionsByKey = [];
+
+    /** @var array<string, array{resolvedAt: int, itemId: string}> the real id of My Drive's top folder per connection id */
+    protected array $myDriveItemIdsByConnectionKey = [];
 
     public static function isRuleRoot(AgentConnectionDriveRoot $agentConnectionDriveRoot): bool
     {
@@ -110,13 +117,59 @@ class AgentConnectionDriveRootRulesService
         return false;
     }
 
+    /**
+     * The real id of the top folder of the connection's own drive (My Drive): the alias `root` read at the provider,
+     * remembered per connection for {@see RESOLUTION_TTL_SECONDS}. Null for a connection without a drive adapter. A
+     * provider failure is not remembered and throws: a caller that guards a share fails closed on it.
+     *
+     * @throws AgentConnectionRefusedException the provider did not answer
+     */
+    public function findMyDriveItemIdOfConnection(AgentConnection $agentConnection): ?string
+    {
+        $key = (string)($agentConnection->id ?? 0);
+        $remembered = $this->myDriveItemIdsByConnectionKey[$key] ?? null;
+        if ($remembered !== null && time() - $remembered['resolvedAt'] < static::RESOLUTION_TTL_SECONDS) {
+            return $remembered['itemId'];
+        }
+        $driveAdapter = $this->findDriveAdapter($agentConnection);
+        if ($driveAdapter === null) {
+            return null;
+        }
+        $myDriveItemId = $this->findMyDriveItem($driveAdapter)->itemId;
+        if ($myDriveItemId === '') {
+            throw new AgentConnectionRefusedException('The drive provider answered no id for the top folder of the own drive.');
+        }
+        $this->myDriveItemIdsByConnectionKey[$key] = ['resolvedAt' => time(), 'itemId' => $myDriveItemId];
+        return $myDriveItemId;
+    }
+
+    /**
+     * Whether `$itemId` is the top folder of the connection's own drive: one of {@see MY_DRIVE_ALIASES}, or the real id
+     * the provider answers for it ({@see findMyDriveItemIdOfConnection()}). That folder is the whole My Drive and enters
+     * only as the rule root MY_DRIVE, never as a folder.
+     *
+     * @throws AgentConnectionRefusedException the provider did not answer (the item could not be checked)
+     */
+    public function isMyDriveTopFolderOfConnection(AgentConnection $agentConnection, string $itemId): bool
+    {
+        if (in_array($itemId, static::MY_DRIVE_ALIASES, true)) {
+            return true;
+        }
+        if ($itemId === '') {
+            return false;
+        }
+        return $this->findMyDriveItemIdOfConnection($agentConnection) === $itemId;
+    }
+
     /** Forgets the resolutions of one connection, or of every connection */
     public function forgetResolutions(?AgentConnection $agentConnection = null): void
     {
         if ($agentConnection === null) {
             $this->resolutionsByKey = [];
+            $this->myDriveItemIdsByConnectionKey = [];
             return;
         }
+        unset($this->myDriveItemIdsByConnectionKey[(string)($agentConnection->id ?? 0)]);
         foreach (static::RULES as $ruleValue) {
             unset($this->resolutionsByKey[$this->keyOf($agentConnection, $ruleValue)]);
         }

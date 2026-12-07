@@ -353,25 +353,43 @@ class AgentConnectionsService extends EntitiesService
      * Every ceiling is lowered to what the application allows ({@see findHighestAllowedLevel()}); a capability the
      * ceilings do not name stays OFF in that space.
      *
+     * Every share of the whole connection passes here (the settings route, the release route, a share chosen at connect
+     * time): a connection whose drive root is the whole account ({@see requireNoWholeAccountDriveRootForShare()}) is
+     * shared with no space, one whose root is the whole My Drive only where the host allows it
+     * ({@see requireWholeMyDriveRootShareableToAgentSpace()}).
+     *
      * @param AgentConnectionCapabilityCeilings|null $capabilityCeilings what the space gets; null or a set that leaves
      *                                                                  every capability OFF is refused (nothing would be released)
-     * @throws AgentConnectionRefusedException a target the application does not offer or allow, no capability above OFF
+     * @param AgentConnectionScopeBoundaries|null $releaseScopeBoundaries the boundaries of the release (null: none); a
+     *     `FOLDER` line naming the top folder of the own drive is refused ({@see requireNoWholeMyDriveAmongFolderItemIds()})
+     * @throws AgentConnectionRefusedException a target the application does not offer or allow, no capability above OFF,
+     *     a root that stays with the owner, a release boundary of the whole My Drive
      */
-    public function releaseToAgentSpace(AgentConnection $agentConnection, int $agentSpaceId, ?AgentConnectionCapabilityCeilings $capabilityCeilings, int $changedByAccountId): AgentConnectionRelease
+    public function releaseToAgentSpace(AgentConnection $agentConnection, int $agentSpaceId, ?AgentConnectionCapabilityCeilings $capabilityCeilings, int $changedByAccountId, ?AgentConnectionScopeBoundaries $releaseScopeBoundaries = null): AgentConnectionRelease
     {
         $this->invalidateReadCache($agentConnection);
         if (!in_array($agentSpaceId, $this->findShareableAgentSpaceIdsOfAccount($agentConnection, $changedByAccountId), true)
             || !$this->mayShareToAgentSpace($agentConnection, $changedByAccountId, $agentSpaceId)) {
             throw new AgentConnectionRefusedException('This connection cannot be shared with that space by this account.');
         }
+        $this->requireNoWholeAccountDriveRootForShare($agentConnection);
         $this->requireWholeMyDriveRootShareableToAgentSpace($agentConnection, $agentSpaceId, $changedByAccountId);
+        $normalizedReleaseScopeBoundaries = $releaseScopeBoundaries?->normalized();
+        if ($normalizedReleaseScopeBoundaries !== null) {
+            $this->requireNoWholeMyDriveAmongFolderItemIds($agentConnection, $normalizedReleaseScopeBoundaries->getValuesOfKind(AgentConnectionScopeBoundary::KIND_FOLDER));
+        }
         $cappedCeilings = $this->capCeilingsToAllowedLevels($agentConnection, $capabilityCeilings ?? AgentConnectionCapabilityCeilings::fromLevelsByCapability([]))->normalized();
         if ($cappedCeilings->count() === 0) {
             // nothing named is nothing shared: a release never opens capabilities the owner did not pick
             throw new AgentConnectionRefusedException('capabilityCeilings: name at least one capability the space gets, with a level above OFF the application allows.');
         }
         $this->revokeReleases($agentConnection, $changedByAccountId, $agentSpaceId);
-        return $this->createRelease($agentConnection, $agentSpaceId, $cappedCeilings, $changedByAccountId);
+        $agentConnectionRelease = $this->createRelease($agentConnection, $agentSpaceId, $cappedCeilings, $changedByAccountId);
+        if ($normalizedReleaseScopeBoundaries !== null) {
+            $agentConnectionRelease->scopeBoundaries = $normalizedReleaseScopeBoundaries;
+            $this->persistRelease($agentConnectionRelease);
+        }
+        return $agentConnectionRelease;
     }
 
     /**
@@ -729,6 +747,9 @@ class AgentConnectionsService extends EntitiesService
     /** The visible name of the My Drive root in refusals (the screens name it in their own words) */
     public const string MY_DRIVE_ROOT_NAME = 'My Drive';
 
+    /** The visible name of the whole-account root in refusals (the screens name it in their own words) */
+    public const string WHOLE_ACCOUNT_ROOT_NAME = 'Whole account';
+
     /**
      * HOST HOOK. Whether a connection whose drive root is the account's whole My Drive
      * ({@see AgentConnectionScopeBoundary::FOLDER_RULE_MY_DRIVE}) may be shared with the space `$agentSpaceId` by
@@ -773,6 +794,87 @@ class AgentConnectionsService extends EntitiesService
             (string)($agentConnection->externalAddress ?? $agentConnection->getLabel()),
             static::MY_DRIVE_ROOT_NAME
         ));
+    }
+
+    /** Whether the connection has an active drive root of the whole account (My Drive plus every shared drive) */
+    public function hasWholeAccountDriveRoot(AgentConnection $agentConnection): bool
+    {
+        return in_array(AgentConnectionScopeBoundary::FOLDER_RULE_WHOLE_ACCOUNT, $agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER_RULE), true);
+    }
+
+    /**
+     * Refuses a share of the whole connection to any space while its drive root is the whole account: that root stays
+     * with a connection its owner alone sees, without a host hook ({@see mayShareWholeMyDriveRoot()} covers MY_DRIVE
+     * only; a host that allows My Drive in a space shares MY_DRIVE and ALL_SHARED_DRIVES instead). Asked by
+     * {@see releaseToAgentSpace()}, so by every share path.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function requireNoWholeAccountDriveRootForShare(AgentConnection $agentConnection): void
+    {
+        if (!$this->hasWholeAccountDriveRoot($agentConnection)) {
+            return;
+        }
+        throw new AgentConnectionRefusedException(sprintf(
+            'The root "%s" (the whole own drive and every shared drive of %s) is only for a connection visible to its owner alone: it is not shared with a space. Remove the root "%s" first.',
+            static::WHOLE_ACCOUNT_ROOT_NAME,
+            (string)($agentConnection->externalAddress ?? $agentConnection->getLabel()),
+            static::WHOLE_ACCOUNT_ROOT_NAME
+        ));
+    }
+
+    /**
+     * Refuses a folder id that is the top folder of the connection's own drive (an alias such as `root`, or the real id
+     * the provider answers for it, {@see AgentConnectionDriveRootRulesService::isMyDriveTopFolderOfConnection()}): the
+     * whole My Drive is the rule root MY_DRIVE, with its own gate and host hook, never a `FOLDER` root or boundary line.
+     * Asked for a folder root ({@see AgentConnectionDriveReleasesService::addRoot()}), for the `FOLDER` lines a
+     * settings request adds ({@see requireScopeBoundariesWithoutWholeMyDrive()}) and for the `FOLDER` lines of a release
+     * ({@see releaseToAgentSpace()}). Fails closed: when the provider does not answer the id of My Drive, the folder is
+     * refused (try again).
+     *
+     * @param string[] $folderItemIds
+     * @throws AgentConnectionRefusedException
+     */
+    public function requireNoWholeMyDriveAmongFolderItemIds(AgentConnection $agentConnection, array $folderItemIds): void
+    {
+        /** @var AgentConnectionDriveRootRulesService $agentConnectionDriveRootRulesService */
+        $agentConnectionDriveRootRulesService = DDDService::instance()->getService(AgentConnectionDriveRootRulesService::class);
+        foreach (array_unique(array_map('strval', $folderItemIds)) as $folderItemId) {
+            try {
+                $isMyDriveTopFolder = $agentConnectionDriveRootRulesService->isMyDriveTopFolderOfConnection($agentConnection, $folderItemId);
+            } catch (AgentConnectionRefusedException $providerRefusal) {
+                throw new AgentConnectionRefusedException(sprintf(
+                    'Whether the folder %s is the whole "%s" could not be checked at the provider, so it is not taken. Try again. (%s)',
+                    $folderItemId,
+                    static::MY_DRIVE_ROOT_NAME,
+                    mb_substr($providerRefusal->getMessage(), 0, 300)
+                ));
+            }
+            if ($isMyDriveTopFolder) {
+                throw new AgentConnectionRefusedException(sprintf(
+                    'The folder %s is the whole "%s": it is never a folder root or a folder boundary. Add the whole "%s" as the root kind MY_DRIVE instead (only for a connection its owner alone sees, unless the application allows a share), or pick folders inside it.',
+                    $folderItemId,
+                    static::MY_DRIVE_ROOT_NAME,
+                    static::MY_DRIVE_ROOT_NAME
+                ));
+            }
+        }
+    }
+
+    /**
+     * Refuses the boundaries of a settings request when a `FOLDER` line it adds (one the connection does not carry yet)
+     * names the whole My Drive ({@see requireNoWholeMyDriveAmongFolderItemIds()}). Lines the connection already carries
+     * pass unchanged, so a stored connection is saved again as it is.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function requireScopeBoundariesWithoutWholeMyDrive(AgentConnection $agentConnection, AgentConnectionScopeBoundaries $requestedScopeBoundaries): void
+    {
+        $storedFolderItemIds = $agentConnection->getScopeBoundaryValues(AgentConnectionScopeBoundary::KIND_FOLDER);
+        $addedFolderItemIds = array_values(array_diff($requestedScopeBoundaries->normalized()->getValuesOfKind(AgentConnectionScopeBoundary::KIND_FOLDER), $storedFolderItemIds));
+        if ($addedFolderItemIds !== []) {
+            $this->requireNoWholeMyDriveAmongFolderItemIds($agentConnection, $addedFolderItemIds);
+        }
     }
 
     /**

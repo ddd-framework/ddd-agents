@@ -796,7 +796,7 @@ builders, wire types, values and OAuth helpers without any package by `@mgamadeu
 | `isAgentConnectionDriveRuleKind` | function | Whether a value is a rule kind of a drive root. |
 | `isAgentConnectionDriveRuleRoot` | function | Whether a root is a rule (no item) rather than one folder, shared drive or file. |
 | `isAgentConnectionDriveScopeAsked` | function | Whether the dialog opens by itself after a connect: a new connection of a drive provider that lists Files. |
-| `isAgentConnectionMyDriveShareable` | function | Whether a share may keep the whole My Drive as a root: the space the dialog shares with is one the application allows it for (a system connection: any). |
+| `isAgentConnectionMyDriveShareable` | function | Whether a share may keep the whole My Drive as a root, as the server checks it: every space the whole connection is shared with (`connectionAgentSpaceIds`, optional) and, for a person's connection, the space the dialog shares with are ones the application allows it for; a system connection without a listed space, or a person's connection without a target, is not shareable. |
 | `myDriveRootShareableAgentSpaceIdsOf` | function | The spaces a share may keep the whole My Drive in (`myDriveRootShareableAgentSpaceIds` of the drive answer); none when absent. |
 | `isAgentConnectionDriveSearchFilterFieldSupported` | function | Whether the drive answer supports a filter field. |
 | `isAgentConnectionDriveSearchLeavingSharedDrivesOut` | function | Whether the search leaves shared drives out (`AgentConnectionDriveSearchFilters::allowsSharedDrives()`): a day range, a place or a size, since the provider answers neither dates nor a parent folder for a shared drive. |

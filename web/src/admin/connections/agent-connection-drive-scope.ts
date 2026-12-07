@@ -114,11 +114,25 @@ export const agentConnectionDriveScopeBlockerOf = (
 };
 
 /**
- * Whether a share may keep the whole My Drive as a root: the space the dialog shares with (a system connection: any
- * space it is shared with) is one the application allows it for.
+ * Whether a share may keep the whole My Drive as a root, as the server decides it: EVERY space the whole connection is
+ * shared with (`connectionAgentSpaceIds` of the drive answer) and, for a person's connection, the space the dialog shares
+ * with is one the application allows it for. A system connection with no listed space, or a person's connection without
+ * a target, is not shareable.
  */
-export const isAgentConnectionMyDriveShareable = (facts: { shareableAgentSpaceIds: readonly number[]; sharedAgentSpaceId: number | null; isAgentOwned: boolean }): boolean =>
-  facts.isAgentOwned ? facts.shareableAgentSpaceIds.length > 0 : facts.sharedAgentSpaceId !== null && facts.shareableAgentSpaceIds.includes(facts.sharedAgentSpaceId);
+export const isAgentConnectionMyDriveShareable = (facts: {
+  shareableAgentSpaceIds: readonly number[];
+  sharedAgentSpaceId: number | null;
+  isAgentOwned: boolean;
+  /** The spaces the whole connection is shared with now (`connectionAgentSpaceIds`); absent = none. */
+  connectionAgentSpaceIds?: readonly number[] | null;
+}): boolean => {
+  const requiredAgentSpaceIds = new Set((facts.connectionAgentSpaceIds ?? []).map(Number));
+  if (!facts.isAgentOwned) {
+    if (facts.sharedAgentSpaceId === null) return false;
+    requiredAgentSpaceIds.add(facts.sharedAgentSpaceId);
+  }
+  return requiredAgentSpaceIds.size > 0 && [...requiredAgentSpaceIds].every((agentSpaceId) => facts.shareableAgentSpaceIds.includes(agentSpaceId));
+};
 
 /** What saving the dialog does, in this order (removals, visibility, level, rule, picker); a step is left out when nothing changes. */
 export interface AgentConnectionDriveScopePlan {

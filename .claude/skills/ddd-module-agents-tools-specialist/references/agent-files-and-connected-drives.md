@@ -326,9 +326,22 @@ ACTIVE roots carry a `FOLDER:` boundary line; an ended root keeps its row and is
 - **`addRoot()` attaches a folder or a shared drive only** (`ATTACHABLE_ROOT_KINDS`): a whole drive and a single file
   are refused with `AgentConnectionRefusedException`, the file's refusal names it ("pick the folder that holds it"), the
   drive's names the rule MY_DRIVE. `KIND_FILE` exists for older rows only.
+- **The top folder of My Drive is never a folder.** The provider answers the alias `root` with a real id
+  (`AgentConnectionDriveRootRulesService::MY_DRIVE_ALIASES`, `findMyDriveItemIdOfConnection()`: remembered per
+  connection for `RESOLUTION_TTL_SECONDS`, a provider failure is not remembered; `isMyDriveTopFolderOfConnection()`).
+  `AgentConnectionsService::requireNoWholeMyDriveAmongFolderItemIds()` refuses that id, and the aliases, on every path
+  that takes a folder id: `addRoot()` (only for an item without a parent outside a shared drive: a folder with a parent
+  is never the top folder), the `FOLDER` lines a settings request adds (`requireScopeBoundariesWithoutWholeMyDrive()`;
+  lines the connection already carries pass) and the `FOLDER` lines of a release (`releaseToAgentSpace()` with
+  `$releaseScopeBoundaries`, which also stores them). The refusal points to the rule root MY_DRIVE, so the whole My
+  Drive always passes its gate and hook. When the provider does not answer the id, the folder is refused (fail closed:
+  try again).
 - **Rule roots** (`AgentConnectionDriveRootRulesService`, `itemId` null): `ALL_SHARED_DRIVES` (every shared drive the
   account sees, new ones automatically), `WHOLE_ACCOUNT` (My Drive plus all of them; only for a connection visible to
-  its owner alone; releases for released drive roots only do not count as sharing, see below) and `MY_DRIVE` (0.24.0,
+  its owner alone, without a host hook: `addRuleRoot()` refuses it on a system connection and on a connection shared
+  with a space, and `releaseToAgentSpace()` refuses every share while it is a root
+  (`AgentConnectionsService::requireNoWholeAccountDriveRootForShare()`: the settings route, the release route, a share
+  chosen at connect time); releases for released drive roots only do not count as sharing, see below) and `MY_DRIVE` (0.24.0,
   below). Resolved through the provider, remembered `RESOLUTION_TTL_SECONDS` (300); a provider failure resolves to
   nothing (fail closed). Stored in the existing columns (`rootKind`, a `FOLDER_RULE` boundary line): no schema change,
   older rows read as before.
@@ -351,12 +364,15 @@ ACTIVE roots carry a `FOLDER:` boundary line; an ended root keeps its row and is
   (`requireWholeMyDriveRootShareableToAgentSpace()`: the settings route, the release route, a share chosen at connect
   time). A refusal is `AgentConnectionRefusedException` (400): adding the root names the spaces it is shared with, a
   share names the root and the account; a refused share chosen at connect time leaves the connection connected and
-  unshared. The hook covers `MY_DRIVE` only; `WHOLE_ACCOUNT` is never asked through it. A drive adapter without
+  unshared. The hook covers `MY_DRIVE` only; `WHOLE_ACCOUNT` is never asked through it (it also holds every shared
+  drive; a host that wants both in a space shares the roots `MY_DRIVE` and `ALL_SHARED_DRIVES`). A drive adapter without
   `MyDriveSearchingDriveAgentConnectionAdapter` searches the whole corpus, filtered by the roots. Single folders of My Drive
   released to a space (a release for released drive roots only) are no share of the whole drive and keep working. An
   allowed share still gets its levels from the share ceilings and the owner's rights. The drive answer lists
   `myDriveRootShareableAgentSpaceIds` (the spaces the hook allows among those the connection is or may be shared with);
-  the dialog "What may the agent see?" offers My Drive there, else only while the connection is "Just for me".
+  the dialog "What may the agent see?" offers My Drive for a share only when every space the whole connection is
+  shared with (`connectionAgentSpaceIds`) and the target are listed there, as the server checks it, else only while
+  the connection is "Just for me".
 - **Which spaces use a root:** all the connection is released to, until the root is restricted
   (`releaseRootToAgentSpace()`, `restrictRootToAgentSpaces()`, `revokeRootRelease()`, `followConnectionSharing()`); the
   rows are `AgentConnectionDriveRootRelease` (`AgentConnectionDriveRootReleasesService`), what is enforced are the

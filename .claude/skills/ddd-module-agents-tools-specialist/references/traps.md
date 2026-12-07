@@ -130,6 +130,12 @@ forgets, the loop keeps:
 - `addRoot()` refuses a single file and a whole drive: a root is a folder or a shared drive (`ATTACHABLE_ROOT_KINDS`);
   the whole My Drive is the rule root `MY_DRIVE` (`addRuleRoot()`), refused while the connection is shared with a space
   the host hook `mayShareWholeMyDriveRoot()` does not allow (default: every space).
+- The top folder of My Drive has a real id besides the alias `root`: it is refused as a folder root, as a `FOLDER`
+  line a settings request adds and as a `FOLDER` line of a release
+  (`AgentConnectionsService::requireNoWholeMyDriveAmongFolderItemIds()`); when the provider does not answer that id the
+  folder is refused (fail closed). A guard of "the whole drive" that compares only aliases misses it.
+- Share checks live in `releaseToAgentSpace()`, never only in a route: the settings route, the release route and a
+  share chosen at connect time all pass through it (`WHOLE_ACCOUNT` refused, `MY_DRIVE` asked through the hook).
 
 Details: [Agent.Files and connected drives](agent-files-and-connected-drives.md).
 

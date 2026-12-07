@@ -167,7 +167,12 @@ describe("What may the agent see?", () => {
     expect(isAgentConnectionMyDriveShareable({ shareableAgentSpaceIds, sharedAgentSpaceId: 13, isAgentOwned: false })).toBe(true);
     expect(isAgentConnectionMyDriveShareable({ shareableAgentSpaceIds, sharedAgentSpaceId: 14, isAgentOwned: false })).toBe(false);
     expect(isAgentConnectionMyDriveShareable({ shareableAgentSpaceIds: [], sharedAgentSpaceId: 13, isAgentOwned: false })).toBe(false);
-    expect(isAgentConnectionMyDriveShareable({ shareableAgentSpaceIds, sharedAgentSpaceId: null, isAgentOwned: true })).toBe(true);
+    expect(isAgentConnectionMyDriveShareable({ shareableAgentSpaceIds, sharedAgentSpaceId: null, isAgentOwned: true, connectionAgentSpaceIds: [13] })).toBe(true);
+    // the server needs EVERY space the whole connection is shared with, not any listed one
+    expect(isAgentConnectionMyDriveShareable({ shareableAgentSpaceIds, sharedAgentSpaceId: null, isAgentOwned: true, connectionAgentSpaceIds: [13, 14] })).toBe(false);
+    expect(isAgentConnectionMyDriveShareable({ shareableAgentSpaceIds, sharedAgentSpaceId: null, isAgentOwned: true })).toBe(false);
+    expect(isAgentConnectionMyDriveShareable({ shareableAgentSpaceIds, sharedAgentSpaceId: 13, isAgentOwned: false, connectionAgentSpaceIds: [13, 14] })).toBe(false);
+    expect(isAgentConnectionMyDriveShareable({ shareableAgentSpaceIds: [13, 14], sharedAgentSpaceId: 13, isAgentOwned: false, connectionAgentSpaceIds: [14] })).toBe(true);
 
     expect(agentConnectionDriveScopeChoiceOf([{ rootKind: "MY_DRIVE", status: "ACTIVE" }])).toBe("MY_DRIVE");
     expect(agentConnectionDriveRootGroupsOf([{ rootKind: "MY_DRIVE", status: "ACTIVE" }]).map((group) => group.kind)).toEqual(["RULE"]);
