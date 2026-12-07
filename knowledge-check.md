@@ -124,3 +124,9 @@ The building session fixed the blocking finding and both hardening findings abov
   callers (draft, approval request).
 - Docs: eval-safety.md ("Writes to connected accounts": the unattended row, the marker row, the unreadable rule, one
   audit row); the changelog entry. New test support: `RecordingAgentConnectionApprovalRequestsService` (tests only).
+- Re-check of the blocking fix (c7804b8a): holds. `openRequest()` has one caller, `openApprovalRequestAndWait()`,
+  which refuses (one audit row) before it stores; `executeStep()` runs only inside `callProvider()`; no endpoint edits
+  `stepArgumentsJson` and no tool input hydrates it; a null marker stays out of the stored form (hash unchanged).
+  Non-blocking: the marker `false` is never stored by the current paths (the refusal comes first; it is defence in
+  depth); a request whose conversation row was hard-deleted (no foreign key on `aiConversationId`) or a failed lookup
+  now ends FAILED instead of running (fail closed; the package only soft-deletes production conversations).
