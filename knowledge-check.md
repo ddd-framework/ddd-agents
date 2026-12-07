@@ -4,13 +4,13 @@ Version: 0.26.0
 Since: v0.25.0
 
 Minor, not a patch: ten new widget wire names, two canvas kinds, three answer classes, four new calendar tools and
-`showConnections`, a new route (`GET …/{aiConversationId}/connections`), new contract fields, and one new column
-(`AgentStepConfirmations.preview`).
+`showConnections`, a new route (`GET …/{aiConversationId}/connections`) and new contract fields. No schema change
+(the step preview is stored inside the existing `AgentStepConfirmations.targetText` JSON column).
 
 ## Changelog entries
 
 - **Added: proposal widgets (a stored step shown as a typed proposal).** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; `ddd-module-agents-tools-specialist` references/agent-connections.md
-- **Added: typed step previews.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; `ddd-module-agents-tools-specialist` references/agent-connections.md; `ddd-module-agents-specialist` references/host-duties.md (the `preview` column)
+- **Added: typed step previews.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; `ddd-module-agents-tools-specialist` references/agent-connections.md; `ddd-module-agents-specialist` references/tables-and-persisted-names.md (the preview inside `targetText`, no column)
 - **Added: the drive change preview (`DRIVE_ITEM_CHANGE`).** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md; tools references/agent-files-and-connected-drives.md
 - **Added: the Run button names the step.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md
 - **Added: preview fixtures serve a stored step.** — `ddd-module-agents-widgets-specialist` references/widget-classes-and-wire-names.md

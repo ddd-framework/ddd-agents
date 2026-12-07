@@ -55,9 +55,6 @@ class DBAgentStepConfirmationModel extends DoctrineModel
 	#[ORM\Column(type: 'json')]
 	public mixed $consequenceText;
 
-	#[ORM\Column(type: 'json')]
-	public mixed $preview;
-
 	#[ORM\Column(type: 'string')]
 	public ?string $targetKey;
 

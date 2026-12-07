@@ -22,7 +22,7 @@ an Argus load.
 | `AIConversationDelegationBatch` (`AIConversationDelegationBatches`) | one fan-out to sub-agents and its deadline | `ddd-module-agents-autonomy-specialist` |
 | `AIConversationSchedule` (`AIConversationSchedules`) | one schedule of unattended runs | `ddd-module-agents-autonomy-specialist` |
 | `AgentMandate` (`AgentMandates`) | one standing permission, or a row of a schedule's approved order (the order or one of its permissions, scope `SCHEDULE`) | `ddd-module-agents-autonomy-specialist` |
-| `AgentStepConfirmation` (`AgentStepConfirmations`) | one step a tool stored for the owner's click in a chat (tool, arguments, hash, lines, status); goes with its conversation (FK cascade) | `ddd-module-agents-decisions-and-guards-specialist` |
+| `AgentStepConfirmation` (`AgentStepConfirmations`) | one step a tool stored for the owner's click in a chat (tool, arguments, hash, lines, status); goes with its conversation (FK cascade); its typed preview has no column: `DBAgentStepConfirmation` keeps it under the key `stepPreview` (`TARGET_TEXT_STEP_PREVIEW_KEY`) of the `targetText` JSON column, a row without the key reads `preview` null | `ddd-module-agents-decisions-and-guards-specialist` |
 | `AgentMemory` (`AgentMemories`) | one durable memory of the owner (the package's memory store; written only while `AI.agentMemory.enabled` is on) | `ddd-module-agents-context-specialist` |
 | `AIConversationTaskPushNotificationConfig` (`AIConversationTaskPushNotificationConfigs`) | the push target of an external agent | `ddd-module-agents-widgets-specialist` |
 | `AIConversationTraceEvent` (`AIConversationTraceEvents`) | one trace event of a run | `ddd-module-agents-observability-specialist` |

@@ -129,9 +129,11 @@ class AgentStepConfirmation extends Entity
 
     /**
      * @var AgentStepPreview|null A typed picture of what the step changes (the consent request's `stepPreview`): the
-     *     widget draws a body per kind beside the two lines; null = the two lines alone
+     *     widget draws a body per kind beside the two lines; null = the two lines alone. No column of its own: the
+     *     repository keeps it under the key {@see DBAgentStepConfirmation::TARGET_TEXT_STEP_PREVIEW_KEY} of the
+     *     {@see $targetText} JSON column, so it needs no schema change; a row without the key reads null
      */
-    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    #[DatabaseColumn(ignoreProperty: true)]
     public ?AgentStepPreview $preview;
 
     /**

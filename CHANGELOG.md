@@ -20,8 +20,10 @@
   `mapWireStepPreview()`). `OwnerStepConfirmation` draws a body per kind (`registerStepPreviewBody()` /
   `findStepPreviewBody()`, exported from `./widgets`; the package's own bodies in
   `step-previews/package-step-preview-bodies.ts`: `DRIVE_ITEM_CHANGE`); an unknown kind shows the two lines as before.
-  **Schema (additive):** the column `AgentStepConfirmations.preview` (JSON, nullable). Generate with
-  `app:entity:show-sql` for `AgentStepConfirmation`; until it exists every step write fails, so apply it with the update.
+  No schema change: the preview has no column of its own; `DBAgentStepConfirmation` keeps it under the key
+  `stepPreview` (`DBAgentStepConfirmation::TARGET_TEXT_STEP_PREVIEW_KEY`) of the existing `targetText` JSON column and
+  reads it back with the step; a row stored before reads `preview` as null and shows its two lines as before. The
+  preview is not part of the step's content hash (tool and arguments only).
 - **Added: the drive change preview (`DRIVE_ITEM_CHANGE`).** Every write on a connected drive that waits for the
   owner's click now carries a typed picture of its change: `AgentConnectionDriveStepsService::buildStepPreview()` builds
   it from the step's arguments and the item the gate read for the step (`AgentConnectionFileTargetPlace::$item`, no read
@@ -240,29 +242,23 @@
   so the caps on opened screens and screen actions per owner message never held. It reads with `getCounter()` now (0
   on a cache without counters).
 - **Host steps (adoption).**
-  1. **Schema: one new nullable JSON column `AgentStepConfirmations.preview`** (the step's typed preview). Apply it
-     with the update, BEFORE the new code runs: the model maps the column, so until it exists every read and write of
-     a step confirmation fails (every gated connection write, the step routes). Take the DDL from
-     `app:entity:show-sql AgentStepConfirmation` (MariaDB: `preview JSON DEFAULT NULL` after `consequenceText`;
-     PostgreSQL: `preview json`) or from the schema diff, with the host's table prefix. Rows stored before read
-     `preview` as null and show their two lines as before.
-  2. **New keys in every exhaustive map the host keeps:** the wire names `MailMessages`, `MailThread`,
+  1. **New keys in every exhaustive map the host keeps:** the wire names `MailMessages`, `MailThread`,
      `CalendarAgenda`, `CalendarFreeSlots`, `CalendarEventProposal`, `ContactCard`, `ContactsList`,
      `ContactChangeProposal`, `ConnectionPicker`, `ConnectionStatus`; the canvas kinds `mailThread` and
      `calendarAgenda`; the answer classes `MailMessagesPick`, `CalendarSlotPick`, `ConnectionPick`; the interface keys
      of `web/src/i18n-keys.json` (new keys for the translations).
-  3. **English plurals:** a counted key lists its English plural as `defaultTextOther` in `i18n-keys.json`; a host
+  2. **English plurals:** a counted key lists its English plural as `defaultTextOther` in `i18n-keys.json`; a host
      translate that falls back to the key may use `readEnglishDefaultText(key, context)`, else its English shows the
      singular for every count until it translates the key.
-  4. **Pending contact and calendar steps are asked again once:** their step arguments carry the new fields, so a
+  3. **Pending contact and calendar steps are asked again once:** their step arguments carry the new fields, so a
      step stored before the update gets a new content hash when it is read again; its approval fails the hash check
      and the owner confirms it anew. A mail search cached before the update reads without attachments until it
      expires.
-  5. **Mount `AgentConversationConnectionsTrait`** (`GET /{aiConversationId}/connections?connectionIds=…`) beside the
+  4. **Mount `AgentConversationConnectionsTrait`** (`GET /{aiConversationId}/connections?connectionIds=…`) beside the
      step-confirmation trait, and set the environment hooks `reconnectConnection(target)` and
      `openConnectionSettings(connectionId)`. Without them the widgets render without the live read and without the
      buttons (`ConnectionStatus` says the state cannot be read here).
-  6. **Regenerate** the host's API client (new route, new contract fields, the `title` argument of `searchMail`,
+  5. **Regenerate** the host's API client (new route, new contract fields, the `title` argument of `searchMail`,
      `listAgenda` and `listCalendarEvents`) and its surface snapshot, if it pins one. A host that renders
      `OwnerStepConfirmation` itself registers its own preview kinds with `registerStepPreviewBody()` /
      `registerStepPreviewHeader()` / `registerStepPreviewRunAction()`.
