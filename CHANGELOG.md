@@ -46,6 +46,12 @@
 - **Fixed (connections): the list's `channelsOverviews` only for the system right.** A space member who sees the bot
   through a release no longer receives its channel overview.
 
+- **Added (installation): check `connectionsInbound` of `app:agent:check-installation`**
+  (`AgentConnectionsInboundInstallationCheckService`). While an adapter that receives events is enabled (Slack), a
+  missing transport `agent_connections_inbound`, a missing routing of `AgentConnectionInboundMessage` to it, or a worker
+  list without its consumer is a BLOCKING finding (the command exits 1). Before, the check said "no finding" while every
+  Slack mention was lost.
+
 ## 0.31.2
 
 - **Changed (Composer):** requires `mgamadeus/ddd` `^3.63.0` (for `UnsafeNameCharacters`).
