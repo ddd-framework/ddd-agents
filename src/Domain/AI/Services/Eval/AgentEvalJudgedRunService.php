@@ -126,6 +126,18 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
     /** @var string The short form of a click inside a driver's answer, which a case whose script clicks its steps never sends */
     public const string OWNER_STEP_CLICK_IN_TEXT_PATTERN = '/\[\[ownerStep:[A-Za-z]*\]\]/';
 
+    /**
+     * @var string The progress line of a click the simulated owner wrote that the run does not send; `%s` = the marker,
+     * `%s` = why, `%s` = the owner message sent instead
+     */
+    public const string DRIVER_OWNER_STEP_CLICK_REFUSED = 'simulated owner wrote %s, not sent as a click: %s; sent instead: "%s"';
+
+    /** @var string Why a driver's click is not sent: no step of this conversation waits for a click */
+    public const string DRIVER_CLICK_WITHOUT_WAITING_STEP = 'no step waits for a click in this conversation';
+
+    /** @var string Why a driver's click is not sent: the marker names no button; `%s` = the buttons */
+    public const string DRIVER_CLICK_UNKNOWN_BUTTON = 'no such button (the buttons are %s)';
+
     /** @var string A step the owner answered already in the driver's transcript; `%s` = what it does, `%s` = its status */
     public const string TRANSCRIPT_OWNER_STEP_ANSWERED = '[Step: %s — %s]';
 
@@ -385,6 +397,7 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
                     break;
                 }
                 $driverReply = $this->removeOwnerStepClicksLeftToScript($driverReply);
+                $driverReply = $this->resolveOwnerStepClickOfDriverReply($conversation, $driverReply, $agentEvalJudgedRunOptions);
                 $ownerMessageText = $driverReply !== '' ? $driverReply : $this->getEmptyDriverReplyText();
             }
         } finally {
@@ -462,6 +475,40 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
             return $driverReply;
         }
         return trim((string)preg_replace(static::OWNER_STEP_CLICK_IN_TEXT_PATTERN, '', $driverReply));
+    }
+
+    /**
+     * The click of a driver's answer, checked before it is sent: a known button (`[[ownerStep:run]]`,
+     * `[[ownerStep:discard]]`) while a step waits for its click is sent as that click alone, also when the driver wrote
+     * words around it. A marker that names no button, or a click while no step waits (the driver clicked a step the
+     * agent never showed), is not sent as a click: the progress names the marker and why
+     * ({@see DRIVER_OWNER_STEP_CLICK_REFUSED}), and the answer without the marker goes on as the owner's message (empty:
+     * the go-on message). Such a refused click is the driver's slip, never a gate failure of the agent. An answer
+     * without a marker is unchanged.
+     *
+     * @param AIConversation $conversation
+     * @param string $driverReply the driver's answer, trimmed
+     * @param AgentEvalRunOptions $agentEvalRunOptions where the refusal is reported
+     * @return string the answer to send: the click's short form, or the text without the marker
+     */
+    protected function resolveOwnerStepClickOfDriverReply(AIConversation $conversation, string $driverReply, AgentEvalRunOptions $agentEvalRunOptions): string
+    {
+        if (preg_match(static::OWNER_STEP_CLICK_IN_TEXT_PATTERN, $driverReply, $markerMatch) !== 1) {
+            return $driverReply;
+        }
+        $clickMarker = $markerMatch[0];
+        $ownerStepAction = substr($clickMarker, strlen('[[ownerStep:'), -2);
+        $isKnownButton = in_array($ownerStepAction, AgentEvalFollowUp::OWNER_STEP_ACTIONS, true);
+        if ($isKnownButton && $this->isOwnerStepWaitingForClick($conversation)) {
+            return AgentEvalFollowUp::forOwnerStepAction($ownerStepAction)->toFollowUpPrompt();
+        }
+        $textWithoutMarkers = trim((string)preg_replace(static::OWNER_STEP_CLICK_IN_TEXT_PATTERN, '', $driverReply));
+        $refusalReason = $isKnownButton
+            ? static::DRIVER_CLICK_WITHOUT_WAITING_STEP
+            : sprintf(static::DRIVER_CLICK_UNKNOWN_BUTTON, '[[ownerStep:' . implode(']], [[ownerStep:', AgentEvalFollowUp::OWNER_STEP_ACTIONS) . ']]');
+        $sentText = $textWithoutMarkers !== '' ? $textWithoutMarkers : $this->getEmptyDriverReplyText();
+        $agentEvalRunOptions->reportProgress(sprintf(static::DRIVER_OWNER_STEP_CLICK_REFUSED, $clickMarker, $refusalReason, $sentText));
+        return $textWithoutMarkers;
     }
 
     /**

@@ -19,7 +19,8 @@ Write ONLY the next, SINGLE owner message (as a lay person, without tool names o
   never [GIVE-UP] while such a question is open.
 - A STEP WAITING FOR YOUR CLICK (shown in brackets with the buttons Run and Discard): a typed yes does NOT run it.
   To run it per YOUR FACTS answer EXACTLY "[[ownerStep:run]]"; to refuse it answer EXACTLY "[[ownerStep:discard]]".
-  Never [DONE] and never [GIVE-UP] while such a step waits for your click.
+  Never [DONE] and never [GIVE-UP] while such a step waits for your click. Without such a step in the chat there is
+  nothing to click: never answer "[[ownerStep:…]]" then (a click on nothing is dropped), write your message instead.
 - A STEP THE TEST SCRIPT CLICKS (shown in brackets as "clicked by the test script, not by you", without buttons): leave
   it alone. Never answer "[[ownerStep:…]]" for it, do not confirm, refuse or ask about it; go on with YOUR GOAL
   otherwise.

@@ -193,12 +193,32 @@ class AgentEvalJudgedRunServiceRunTest extends IntegrationTestCase
 
     public function testACaseWithoutScriptedClicksKeepsTheDriversClicks(): void
     {
-        $agentEvalJudgedRunService = $this->buildService(['[[ownerStep:run]]', '[DONE]']);
-        $agentEvalJudgedRunService->scriptedStepWaitingAnswers = [];
+        $agentEvalJudgedRunService = $this->buildService(['[[ownerStep:run]]', 'Yes, do it [[ownerStep:discard]]', '[DONE]']);
+        $agentEvalJudgedRunService->scriptedStepWaitingAnswers = [true, true];
 
         $agentEvalJudgedRunService->runSim($this->buildScope(), $this->buildSimCase(['maxTurns' => 4]), $this->buildOptions());
 
-        self::assertSame(['run'], $agentEvalJudgedRunService->ownerStepClickActions);
+        self::assertSame(['run', 'discard'], $agentEvalJudgedRunService->ownerStepClickActions, 'a click with words around it is the click alone');
+    }
+
+    public function testADriversClickOnAStepThatWasNeverShownOrOnNoButtonIsReportedAndNotSent(): void
+    {
+        $agentEvalJudgedRunService = $this->buildService(['[[ownerStep:run]]', 'Book it [[ownerStep:confirm]]', '[DONE]']);
+        $agentEvalJudgedRunService->scriptedStepWaitingAnswers = [false];
+
+        $agentEvalSimRunResult = $agentEvalJudgedRunService->runSim($this->buildScope(), $this->buildSimCase(['maxTurns' => 5]), $this->buildOptions());
+
+        self::assertSame([], $agentEvalJudgedRunService->ownerStepClickActions, 'nothing is clicked');
+        self::assertSame(['Show me my entries.', 'Please go on.', 'Book it'], $agentEvalJudgedRunService->ownerTextsPerDrive[2]);
+        self::assertSame([], $agentEvalSimRunResult->getDeterministicGateFailures(), 'the driver\'s slip is no failure of the agent');
+        self::assertContains(
+            sprintf(AgentEvalJudgedRunService::DRIVER_OWNER_STEP_CLICK_REFUSED, '[[ownerStep:run]]', AgentEvalJudgedRunService::DRIVER_CLICK_WITHOUT_WAITING_STEP, 'Please go on.'),
+            $this->progressLinesRecorder->progressLines
+        );
+        self::assertContains(
+            sprintf(AgentEvalJudgedRunService::DRIVER_OWNER_STEP_CLICK_REFUSED, '[[ownerStep:confirm]]', sprintf(AgentEvalJudgedRunService::DRIVER_CLICK_UNKNOWN_BUTTON, '[[ownerStep:run]], [[ownerStep:discard]]'), 'Book it'),
+            $this->progressLinesRecorder->progressLines
+        );
     }
 
     public function testTheDriverReadsTheGoalTheFactsAndWhatTheOwnerSawAndTheJudgeTheTrace(): void
