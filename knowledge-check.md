@@ -71,7 +71,44 @@ only because `composer.json` still reads 0.31.2 until the bump).
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Pending.
+Done by a session that did not build the change, over the whole range since v0.31.2 (three review rounds; the
+findings of the first two were fixed by the builder before this record):
+
+- **Access.** Every new route asks the host's access hook first (`requireConnectionsAccount()`), then
+  `requireManageableConnection()`; the workspace reads also `requireSlackSystemConnection()`. A foreign or other-stage
+  connection id answers 404, a readable but not manageable one 403; removals act only on the connection's own rows and
+  are audited (SETTINGS / UNLINK). Found and fixed: `channelsOverviews` of the list and the detail's `addresses` /
+  `accountLinks` reached a space member who sees a system connection only through a release (the detail since before
+  0.32.0); both are now management data (`mayManageSystemConnections()`, `mayManageConnection()`). No other read path
+  carries them: the address and link repositories restrict reads to the connection's owner, the model sees only the
+  released channel names and ids behind the reach.
+- **Data exposure.** The people read leaves out deleted users, bots, app users and Slackbot; every cache key carries the
+  connection id (reads, bot identity, channel events, retry wait, channel names).
+- **Workspace events.** `WORKSPACE_CHANGE` returns from `handle()` before any conversation; deliveries pass the Slack
+  signature (or Socket Mode, refused in production) and the exact workspace match; the bot is recognised by
+  `auth.test`'s `user_id`. A forged event could at most flip the cached view of the matching connection.
+- **Rate limits.** A 429 is counted once; the kept wait is asked before every Slack call (`refresh` and the card's
+  `conversations.info` included), so screen loads during the wait are not counted. A missing scope is not counted.
+  Cache times agree with the docs: reads fresh 5 minutes and kept a day, channel event marks 30 days.
+- **Names.** Channel names to the model and the consent card are escaped (tested); the screens render them as text.
+  The post card resolves the channel label on each call (address name, cache, then `conversations.info`), not stored
+  with the step: a label that changes between card and click (a name unknown under a rate limit, known later) asks
+  the owner again; it never sends a different step.
+- **Space default.** Found and fixed: the first version put channel threads into the owning space, which would let
+  space content (releases, recall) reach a channel's readers. Now only a new conversation opened by a direct message
+  (`channel_type` `im`; a group DM is no direct message) from a member works in the space. A thread is found by
+  connection, channel and thread id, so a channel follow-up never continues a direct-message conversation; it opens
+  its own conversation at account level. The agent posting from a direct message into a released channel stays an
+  outward step behind the owner's consent.
+- **Entities and wire.** No entity, model or schema change. `AdminAgentConnectionGetResponseDto::$addresses` became
+  optional and nullable: the package's web types already read it as `addresses?: … | null`; a host that generates
+  strict types from the OpenAPI document gets an optional field and needs a null guard (named in the changelog entry
+  and the open points). `public-api.json` only adds; `i18n-keys.json` removes no key (five keys gained the context
+  `agent-connection-slack`); no German strings, host names or local paths in the package.
+- **Installation check.** `connectionsInbound` reports nothing while connections are off or no event-receiving adapter
+  is enabled (Slack is off by default; FAKE does not count).
+- **Dropped-event lines** carry provider, reason, event type and workspace id only, kept to safe characters; no text,
+  no user id.
 
 ## Runs
 
@@ -80,6 +117,9 @@ Pending.
   `AgentConnectionsInboundInstallationCheckTest` 5, `ConnectionsInboundTransportInTheHostTemplatesTest` 2,
   `AgentConnectionDroppedInboundsTest` 4, `SlackSocketModeDroppedEventsTest` 2, `AgentConnectionSlackChannelNameTest` 4,
   `AgentConnectionInboundSpaceTest` 5, `AgentConnectionChatChannelNamesTest` 14).
+- Rerun by the knowledge pass on the last code commit: phpunit 9837 tests, 59467 assertions, 364 skipped, OK; web
+  typecheck clean, vitest 312 files / 2761 tests, `pnpm build` with the package check; the release gate's only
+  refusal is the version (0.31.2 until the bump).
 - web (unchanged since the web commit): typecheck clean; vitest 312 files, 2761 tests; `pnpm build` with the package check; `public-api.json` adds 52
   names to `./admin` and removes none; `i18n-keys.json` fresh (2505 keys, 113 new, none removed).
 
