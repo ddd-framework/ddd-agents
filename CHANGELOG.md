@@ -10,7 +10,7 @@
   the set the chat tools check (the reach's CHANNEL boundary, else the connection's configured addresses), behind the
   same gates (a connection that is not connected, not reachable here or at CHAT OFF here lists none). Names are the
   display names of the connection's addresses (the connection settings), for every provider (FAKE, Slack). Null on
-  the admin screens; `web/` is unchanged.
+  the admin screens; the web types do not carry it.
 - **Added: a released channel's name is resolved to its id.** In `readChatThread` and `postChatMessage` a `channelId`
   that is no released id but the display name of exactly one released channel (case-insensitive, trimmed, a leading
   `#` ignored) is used as that channel's id; the result's `note` says so. A name is matched among the released
