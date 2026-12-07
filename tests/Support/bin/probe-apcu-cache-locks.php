@@ -15,6 +15,14 @@ require $argv[1];
 
 $apcCache = new Apc([]);
 $agentConnectionLockCacheService = new AgentConnectionLockCacheService();
+$lockToken = null;
+$lockFailure = null;
+try {
+    // Core before 3.61 answers null (read as "held"); from 3.61 it throws CacheCapabilityUnavailableException
+    $lockToken = $apcCache->acquireLock('agentConnectionProbeTest.lock', 5);
+} catch (Throwable $throwable) {
+    $lockFailure = $throwable;
+}
 $incrementFailure = null;
 try {
     $apcCache->increment('agentConnectionProbeTest.counter', 1, 5);
@@ -23,7 +31,8 @@ try {
 }
 echo json_encode([
     'apcuEnabled' => apcu_enabled(),
-    'lockToken' => $apcCache->acquireLock('agentConnectionProbeTest.lock', 5),
+    'lockToken' => $lockToken,
+    'lockFailureIsRuntimeException' => $lockFailure === null ? null : $lockFailure instanceof RuntimeException,
     'incrementFailure' => $incrementFailure,
     'canCacheHoldLocks' => $agentConnectionLockCacheService->canCacheHoldLocks($apcCache),
     'canCacheCount' => $agentConnectionLockCacheService->canCacheCount($apcCache),

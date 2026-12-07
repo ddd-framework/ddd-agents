@@ -143,8 +143,10 @@ class AgentConnectionLockCacheTest extends UnitTestCase
     {
         $probeAnswer = $this->runApcuProbe('0');
         self::assertFalse($probeAnswer['apcuEnabled']);
-        self::assertNull($probeAnswer['lockToken']);
-        self::assertSame(RuntimeException::class, $probeAnswer['incrementFailure']);
+        self::assertNull($probeAnswer['lockToken'], 'no lock token');
+        // Core before 3.61 answers null; from 3.61 a CacheCapabilityUnavailableException (a RuntimeException)
+        self::assertNotFalse($probeAnswer['lockFailureIsRuntimeException'], 'a refused lock throws only a RuntimeException');
+        self::assertTrue(is_a((string)$probeAnswer['incrementFailure'], RuntimeException::class, true), 'the increment is refused with a RuntimeException');
         self::assertFalse($probeAnswer['canCacheHoldLocks']);
         self::assertFalse($probeAnswer['canCacheCount']);
     }

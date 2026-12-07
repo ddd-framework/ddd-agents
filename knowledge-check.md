@@ -11,6 +11,8 @@ and failed on Core 3.60+ / 3.61+, which hosts run. No class, setting, skill or b
 - **Tests: the outward-write setting is set as an application config** (`AgentDriveOutwardWriteConsentTest`, the test
   support class `TemporaryApplicationConfigDirectory`) — CHANGELOG.md only: no skill, reference or README describes the
   tests' config handling
+- **Tests: `AgentConnectionLockCacheTest` passes on Core 3.61+** (`tests/Support/bin/probe-apcu-cache-locks.php`) —
+  CHANGELOG.md only; the connections reference already names Core 3.61's `CacheCapabilityUnavailableException`
 
 ## New symbols
 

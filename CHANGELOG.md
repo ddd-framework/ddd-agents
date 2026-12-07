@@ -7,6 +7,10 @@
   package tiers), so the cases with the setting false failed on Core 3.62. The test now writes `AI/drives.php` into a
   temporary application config root (`tests/Support/TemporaryApplicationConfigDirectory.php`) and puts the config back
   after; it passes on Core 3.59 and 3.62. Test-only: no code, setting or skill changes. Host step: none.
+- **Tests: `AgentConnectionLockCacheTest` passes on Core 3.61+.** Its APCu probe with `apc.enable_cli=0` expected
+  `Apc::acquireLock()` to answer null; from Core 3.61 it throws `CacheCapabilityUnavailableException` (a
+  `RuntimeException`) and the probe process died. The probe now records a refused lock either way and the test accepts
+  both. Test-only. Host step: none.
 
 ## 0.27.2
 
