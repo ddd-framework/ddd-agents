@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.28.0
 
 - **Added (breaking for own clients): several gated steps of one turn on one card.** With click-to-confirm
   (`AI.ownerConsent.stepConfirmation.byButtonInChat`) every gated call stored one step and wrote one
