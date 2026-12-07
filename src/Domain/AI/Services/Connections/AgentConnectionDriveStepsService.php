@@ -15,6 +15,8 @@ use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionUnsafeNameException;
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use DDD\Domain\AI\Libs\Connections\AgentConnectionStepContent;
 use DDD\Domain\AI\Listeners\Connections\AgentConnectionDriveItemWrittenListener;
 use DDD\Domain\AI\Listeners\Connections\AgentConnectionStepContentSource;
@@ -214,19 +216,19 @@ class AgentConnectionDriveStepsService
     {
         $stepArguments = $agentConnectionOperation->stepArguments;
         $fileTargetPlace = $agentConnectionOperation->fileTargetPlace;
-        $placePath = $fileTargetPlace !== null ? implode('/', $fileTargetPlace->folderNames) : null;
+        $placePath = $fileTargetPlace !== null ? static::escapeNameOfPreview(implode('/', $fileTargetPlace->folderNames)) : null;
         $previewData = [
             'change' => $previewChange,
             // the account the step runs through, for the head of the picture ("Anna (Google) · Drive")
-            'connectionName' => $agentConnectionOperation->agentConnection->getLabel(),
+            'connectionName' => static::escapeNameOfPreview($agentConnectionOperation->agentConnection->getLabel()),
             'provider' => $agentConnectionOperation->agentConnection->provider,
-            'driveName' => $fileTargetPlace?->driveName,
+            'driveName' => static::escapeNameOfPreview($fileTargetPlace?->driveName),
             // a move resolves the target folder; the item's current folder is not read for the preview
             'folderPath' => $previewChange === static::STEP_MOVE ? null : $placePath,
             'item' => $previewChange === static::STEP_COPY_BATCH ? null : $this->buildStepPreviewItem($agentConnectionOperation, $previewChange),
         ];
         if ($previewChange === static::STEP_RENAME) {
-            $previewData['newName'] = $stepArguments->fileName;
+            $previewData['newName'] = static::escapeNameOfPreview($stepArguments->fileName);
         }
         if ($previewChange === static::STEP_MOVE) {
             $previewData['toFolderPath'] = $placePath;
@@ -259,7 +261,7 @@ class AgentConnectionDriveStepsService
         $isNewItem = $previewChange === static::PREVIEW_CHANGE_CREATE_FILE || in_array($previewChange, static::STEPS_CREATING_IN_FOLDER, true);
         if ($isNewItem) {
             return static::withoutNullPreviewValues([
-                'name' => $stepArguments->fileName,
+                'name' => static::escapeNameOfPreview($stepArguments->fileName),
                 'kind' => static::kindOfNewItem($previewChange, $stepArguments),
                 'mimeType' => static::mimeTypeOfNewItem($previewChange, $stepArguments),
                 'sizeBytes' => $previewChange === static::PREVIEW_CHANGE_CREATE_FILE ? strlen((string)$stepArguments->fileText) : null,
@@ -268,7 +270,7 @@ class AgentConnectionDriveStepsService
         $driveItem = $fileTargetPlace?->item;
         if ($driveItem instanceof AgentConnectionDriveItem) {
             return static::withoutNullPreviewValues([
-                'name' => $driveItem->name,
+                'name' => static::escapeNameOfPreview($driveItem->name),
                 'kind' => $driveItem->kind,
                 'mimeType' => $driveItem->mimeType !== '' ? $driveItem->mimeType : null,
                 'sizeBytes' => $driveItem->isFolder() ? null : $driveItem->sizeBytes,
@@ -278,7 +280,16 @@ class AgentConnectionDriveStepsService
             ]);
         }
         $currentItemName = $fileTargetPlace?->currentItemName;
-        return $currentItemName !== null && $currentItemName !== '' ? ['name' => $currentItemName] : null;
+        return $currentItemName !== null && $currentItemName !== '' ? ['name' => static::escapeNameOfPreview($currentItemName)] : null;
+    }
+
+    /**
+     * A name as the owner's preview shows it: a control, text-direction or invisible character written as `<U+202E>`
+     * ({@see UnsafeNameCharacters::escapeUnsafeNameCharacters()}); a clean name stays as it is, null stays null
+     */
+    protected static function escapeNameOfPreview(?string $name): ?string
+    {
+        return $name === null ? null : UnsafeNameCharacters::escapeUnsafeNameCharacters($name);
     }
 
     /** The kind of the item a create makes (`AgentConnectionDriveItem::KIND_*`) */
@@ -350,7 +361,7 @@ class AgentConnectionDriveStepsService
         foreach (array_slice($copyParts, 0, static::PREVIEW_MAXIMUM_ITEM_NAMES) as $copyPart) {
             $partName = is_array($copyPart) ? trim((string)($copyPart['name'] ?? '')) : '';
             if ($partName !== '') {
-                $itemNames[] = $partName . (($copyPart['isFolder'] ?? false) === true ? '/' : '');
+                $itemNames[] = static::escapeNameOfPreview($partName) . (($copyPart['isFolder'] ?? false) === true ? '/' : '');
             }
         }
         return ['itemCount' => count($copyParts), 'itemNames' => $itemNames];
@@ -502,7 +513,7 @@ class AgentConnectionDriveStepsService
         $agentConnection = $agentConnectionOperation->agentConnection;
         $targetFolder = $this->getDriveScopeService()->requireItemInsideRoots($driveAdapter, $agentConnection, $this->requireAccessOfOperation($agentConnectionOperation), $targetFolderId);
         if (!$targetFolder->isFolder()) {
-            throw new AgentConnectionRefusedException(sprintf('"%s" is no folder; nothing was written.', $targetFolder->name));
+            throw new AgentConnectionRefusedException(sprintf('"%s" is no folder; nothing was written.', UnsafeNameCharacters::escapeUnsafeNameCharacters($targetFolder->name)));
         }
     }
 
@@ -588,6 +599,11 @@ class AgentConnectionDriveStepsService
         if ($itemName === '' || mb_strlen($itemName) > 255) {
             throw new AgentConnectionRefusedException('The step needs a name of 1 to 255 characters (fileName).');
         }
+        // checked before the card as well (AgentConnectionOperationsService::requireNewNamesWithoutUnsafeCharacters())
+        $unsafeNameException = AgentConnectionUnsafeNameException::findForNewName($itemName);
+        if ($unsafeNameException !== null) {
+            throw $unsafeNameException;
+        }
         return $itemName;
     }
 
@@ -645,6 +661,10 @@ class AgentConnectionDriveStepsService
                 if ($name === '' || str_contains($name, '/')) {
                     throw new AgentConnectionRefusedException('no valid file name');
                 }
+                $unsafeNameException = AgentConnectionUnsafeNameException::findForNewPath($partPath, 'not copied, ');
+                if ($unsafeNameException !== null) {
+                    throw $unsafeNameException;
+                }
                 if (($copyPart['isFolder'] ?? false) === true) {
                     $sendResult->folderLines[] = $partPath . '/ → ' . $this->findOrCreateFolderPath($driveAdapter, $agentConnectionDriveFolderPaths, $partPath);
                     continue;
@@ -656,7 +676,7 @@ class AgentConnectionDriveStepsService
                 $writtenItem = $this->copyPart($agentConnectionOperation, $driveAdapter, $copyPart, $folderId, $name);
                 $sendResult->writtenLines[] = $partPath . ' → ' . $writtenItem->itemId;
             } catch (AgentConnectionRefusedException|AgentConnectionProviderException $partRefusal) {
-                $sendResult->refusedLines[] = $partPath . ': ' . $partRefusal->getMessage();
+                $sendResult->refusedLines[] = UnsafeNameCharacters::escapeUnsafeNameCharacters($partPath) . ': ' . $partRefusal->getMessage();
             }
         }
         return $sendResult;
@@ -715,7 +735,7 @@ class AgentConnectionDriveStepsService
         $parentFolderId = $this->findOrCreateFolderPath($driveAdapter, $agentConnectionDriveFolderPaths, $parentPath);
         $existingItem = $this->findChildByName($driveAdapter, $parentFolderId, $folderName);
         if ($existingItem !== null && !$existingItem->isFolder()) {
-            throw new AgentConnectionRefusedException(sprintf('"%s" is a file, not a folder', $folderPath));
+            throw new AgentConnectionRefusedException(sprintf('"%s" is a file, not a folder', UnsafeNameCharacters::escapeUnsafeNameCharacters($folderPath)));
         }
         $folderId = $existingItem?->itemId ?? $driveAdapter->createDriveFolder($parentFolderId, $folderName)->itemId;
         $agentConnectionDriveFolderPaths->rememberFolderId($folderPath, $folderId);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use DDD\Domain\AI\Entities\Drives\AgentDriveMount;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
@@ -95,7 +96,8 @@ trait AgentConnectionsDriveToolsTrait
         $agentConnectionOperation = $this->createOperation($agentConnection, $operation, $toolName, $callProvenance);
         $stepArguments->itemId = $itemId;
         $agentConnectionOperation->stepArguments = $stepArguments;
-        $agentConnectionOperation->approvalSummary = $approvalSummary . ' (' . $agentConnection->getLabel() . ')';
+        // names and paths of the summary are shown escaped: a clean summary stays byte-identical
+        $agentConnectionOperation->approvalSummary = UnsafeNameCharacters::escapeUnsafeNameCharacters($approvalSummary . ' (' . $agentConnection->getLabel() . ')');
         $agentConnectionOperation->approvalContent = $approvalContent;
         $responseDto = $this->newDriveResponse($agentConnection);
         $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
@@ -122,7 +124,7 @@ trait AgentConnectionsDriveToolsTrait
         if ($agentConnectionAccess === null) {
             // the space and level gates first: a shared space refuses with its reason and the owner's button
             $this->requireConnectionGatesBeforeBoundary($agentConnection, $callProvenance);
-            throw new AgentConnectionRefusedException("The connection \"{$agentConnection->getLabel()}\" is not released for this account here.");
+            throw new AgentConnectionRefusedException(UnsafeNameCharacters::escapeUnsafeNameCharacters("The connection \"{$agentConnection->getLabel()}\" is not released for this account here."));
         }
         /** @var DriveAgentConnectionAdapter $driveAdapter */
         $driveAdapter = $this->getCapabilityAdapter($agentConnection, DriveAgentConnectionAdapter::class);

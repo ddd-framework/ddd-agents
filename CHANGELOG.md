@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed (connected drives): names with control, text-direction or invisible characters on the owner's card.** A
+  drive item, folder, drive or connection named `Invoice<U+202E>fdp.exe` showed raw (reading `Invoiceexe.pdf`) on the
+  consent card, the approval request, the drive change preview and in refusals. Every such name is now written through
+  Core's `UnsafeNameCharacters::escapeUnsafeNameCharacters()` (`<U+202E>`; the joiners U+200C / U+200D as well):
+  `AgentConnectionOperationsService::buildFileTargetLine()`, `applyFileConsentLines()`, the consent action line, the
+  approval summaries of the drive tools, `AgentConnectionDriveStepsService::buildStepPreview()` and the drive refusals.
+  A line of clean names is byte-identical, so its consent hash does not change.
+- **Fixed (connected drives): a new name with such a character is refused before any card.** `createFile`,
+  `renameFile`, `createGoogleDocument` and every file step that creates a name (`STEP_RENAME`, `STEP_CREATE_FOLDER`,
+  `STEP_UPLOAD`, `STEP_CREATE_DOCUMENT`, each part of `STEP_COPY_BATCH`) refuse it with the new
+  `AgentConnectionUnsafeNameException` (an `AgentConnectionRefusedException`, `reasonCode` `NAME_UNSAFE_CHARACTERS`, the
+  drive packages' code), also a name of joiners and blanks only:
+  `AgentConnectionOperationsService::requireNewNamesWithoutUnsafeCharacters()` runs first in `runOutwardStep()`. Joiners
+  inside a name pass; stored names stay usable.
+- **Requires `mgamadeus/ddd` ^3.63.0** (`DDD\Infrastructure\Untrusted\UnsafeNameCharacters`).
+
 ## 0.31.1
 
 - **Fixed (web): the first segment of each family in the chat's context bar had no colour.** In

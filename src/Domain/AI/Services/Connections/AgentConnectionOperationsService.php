@@ -42,6 +42,8 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionApprovalPendingException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionUnsafeNameException;
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ContactsAgentConnectionAdapter;
@@ -181,6 +183,7 @@ class AgentConnectionOperationsService
     public function runOutwardStep(AgentConnectionOperation $agentConnectionOperation): AgentConnectionSendResult
     {
         $this->requireUsableConnection($agentConnectionOperation);
+        $this->requireNewNamesWithoutUnsafeCharacters($agentConnectionOperation);
         $level = $this->requireLevel($agentConnectionOperation, AgentConnectionPermission::levelNeededFor($agentConnectionOperation->operation, $agentConnectionOperation->recipients !== []));
         $this->requireStageGuard($agentConnectionOperation);
         $this->requireLimits($agentConnectionOperation);
@@ -217,7 +220,7 @@ class AgentConnectionOperationsService
         $ownerConsentsService = $this->getOwnerConsentsService();
         $ownerConsentRequest = OwnerConsentRequest::forAction(
             $agentConnectionOperation->toolName,
-            strtolower($agentConnectionOperation->operation) . ' through ' . $agentConnectionOperation->agentConnection->getLabel(),
+            strtolower($agentConnectionOperation->operation) . ' through ' . UnsafeNameCharacters::escapeUnsafeNameCharacters($agentConnectionOperation->agentConnection->getLabel()),
             // a file write names its step in the owner's terms (applyFileConsentLines), every other step its approval summary
             $agentConnectionOperation->consentStepLine ?? $agentConnectionOperation->approvalSummary,
             // what follows from the step: a send reaches its recipients (the content itself is the target the owner saw)
@@ -947,7 +950,9 @@ class AgentConnectionOperationsService
     /**
      * Where a file step writes, from the provider, not from the tool: `Where: account <address> · connection <label> ·
      * drive <shared drive or My Drive> · target <folder path>/<name>`. The folder is the step's parent folder, else the
-     * parent of its item; a folder the token cannot read ends the path there.
+     * parent of its item; a folder the token cannot read ends the path there. Every name in it is escaped
+     * ({@see UnsafeNameCharacters::escapeUnsafeNameCharacters()}): a control, text-direction or invisible character of
+     * a name reads `<U+202E>`, a clean line stays byte-identical.
      */
     public function buildFileTargetLine(AgentConnectionOperation $agentConnectionOperation): string
     {
@@ -957,13 +962,13 @@ class AgentConnectionOperationsService
         if ($fileTargetPlace->targetName !== null && $fileTargetPlace->targetName !== '') {
             $pathNames[] = $fileTargetPlace->targetName;
         }
-        return sprintf(
+        return UnsafeNameCharacters::escapeUnsafeNameCharacters(sprintf(
             'Where: account %s · connection %s · drive %s · target %s',
             (string)($agentConnection->externalAddress ?? '?'),
             $agentConnection->getLabel(),
             $fileTargetPlace->driveName,
             $pathNames !== [] ? implode('/', $pathNames) : '(top of the drive)'
-        );
+        ));
     }
 
     /**
@@ -1026,13 +1031,17 @@ class AgentConnectionOperationsService
      * name an id and a dump of the content; the consent check asks whether the agent named this step and its
      * consequence, and an id the owner never saw, a "consequence" that is the file's text or a generic drive name could
      * never be matched (a clear explanation and a yes scored 0.09–0.68). Set for a new text file,
-     * a move to the trash, a rename and a move; every other file step keeps the approval lines.
+     * a move to the trash, a rename and a move; every other file step keeps the approval lines. The names (item, new
+     * name, folder, drive) are escaped ({@see UnsafeNameCharacters::escapeUnsafeNameCharacters()}), the file's text is
+     * not; a line of clean names stays byte-identical.
      */
     public function applyFileConsentLines(AgentConnectionOperation $agentConnectionOperation): void
     {
         $stepArguments = $agentConnectionOperation->stepArguments;
         $fileTargetPlace = $this->resolveFileTargetPlace($agentConnectionOperation);
-        $itemName = '"' . ($fileTargetPlace->currentItemName ?? (string)$stepArguments->itemId) . '"';
+        $itemName = '"' . UnsafeNameCharacters::escapeUnsafeNameCharacters($fileTargetPlace->currentItemName ?? (string)$stepArguments->itemId) . '"';
+        $folderDescription = UnsafeNameCharacters::escapeUnsafeNameCharacters($fileTargetPlace->describeFolder());
+        $newName = UnsafeNameCharacters::escapeUnsafeNameCharacters((string)$stepArguments->fileName);
         $stepKind = $stepArguments->stepKind;
         if ($agentConnectionOperation->operation === AgentConnectionAction::OPERATION_CREATE && $stepKind === ''
             && $stepArguments->fileName !== null && $stepArguments->fileText !== null
@@ -1041,25 +1050,71 @@ class AgentConnectionOperationsService
             $namedText = mb_strlen($fileText) > static::CONSENT_FILE_TEXT_CHARACTERS
                 ? mb_substr($fileText, 0, static::CONSENT_FILE_TEXT_CHARACTERS) . '…'
                 : $fileText;
-            $agentConnectionOperation->consentStepLine = 'create the text file "' . $stepArguments->fileName . '" with the text "' . $namedText . '" in ' . $fileTargetPlace->describeFolder();
+            $agentConnectionOperation->consentStepLine = 'create the text file "' . $newName . '" with the text "' . $namedText . '" in ' . $folderDescription;
             $agentConnectionOperation->consentConsequenceLine = 'the new file stays in that drive until someone deletes it';
             return;
         }
         if ($stepKind === AgentConnectionDriveStepsService::STEP_TRASH) {
-            $agentConnectionOperation->consentStepLine = 'move ' . $itemName . ' from ' . $fileTargetPlace->describeFolder() . ' to the trash';
+            $agentConnectionOperation->consentStepLine = 'move ' . $itemName . ' from ' . $folderDescription . ' to the trash';
             $agentConnectionOperation->consentConsequenceLine = 'it is gone from that folder; it lies in the trash of the drive, where it can still be restored';
             return;
         }
         if ($stepKind === AgentConnectionDriveStepsService::STEP_RENAME && $stepArguments->fileName !== null) {
-            $agentConnectionOperation->consentStepLine = 'rename ' . $itemName . ' in ' . $fileTargetPlace->describeFolder() . ' to "' . $stepArguments->fileName . '"';
+            $agentConnectionOperation->consentStepLine = 'rename ' . $itemName . ' in ' . $folderDescription . ' to "' . $newName . '"';
             $agentConnectionOperation->consentConsequenceLine = 'only the name changes; the item keeps its folder and its content';
             return;
         }
         if ($stepKind === AgentConnectionDriveStepsService::STEP_MOVE) {
-            $agentConnectionOperation->consentStepLine = 'move ' . $itemName . ' into ' . $fileTargetPlace->describeFolder();
+            $agentConnectionOperation->consentStepLine = 'move ' . $itemName . ' into ' . $folderDescription;
             $agentConnectionOperation->consentConsequenceLine = 'it is no longer in its current folder but in that one';
         }
     }
+
+    /**
+     * A file step that creates a name at the provider (a new text file, folder, upload or document, a rename, the parts
+     * and folders of a batch copy) is refused when a new name holds a control, text-direction or invisible character, or
+     * only joiners and blanks ({@see UnsafeNameCharacters::findUnsafeNameCharactersReason()}, reason code
+     * `NAME_UNSAFE_CHARACTERS`): before the consent card, the approval request and any provider call. A stored name is
+     * never checked here; it is escaped where it is shown.
+     *
+     * @throws AgentConnectionUnsafeNameException
+     */
+    public function requireNewNamesWithoutUnsafeCharacters(AgentConnectionOperation $agentConnectionOperation): void
+    {
+        if ($agentConnectionOperation->capability !== AgentConnectionPermission::CAPABILITY_FILES) {
+            return;
+        }
+        $stepArguments = $agentConnectionOperation->stepArguments;
+        $stepKind = $stepArguments->stepKind;
+        if ($stepKind === AgentConnectionDriveStepsService::STEP_COPY_BATCH) {
+            $copyParts = json_decode((string)$stepArguments->copyPartsJson, true);
+            foreach (is_array($copyParts) ? $copyParts : [] as $copyPart) {
+                $partPath = is_array($copyPart) ? trim((string)($copyPart['folderPath'] ?? ''), '/') . '/' . (string)($copyPart['name'] ?? '') : '';
+                $unsafeNameException = AgentConnectionUnsafeNameException::findForNewPath($partPath, 'a part of the copy is refused, nothing was copied: ');
+                if ($unsafeNameException !== null) {
+                    throw $unsafeNameException;
+                }
+            }
+            return;
+        }
+        $createsNamedItem = in_array($stepKind, static::STEPS_CREATING_A_NAME, true)
+            || ($stepKind === '' && $agentConnectionOperation->operation === AgentConnectionAction::OPERATION_CREATE);
+        if (!$createsNamedItem || $stepArguments->fileName === null) {
+            return;
+        }
+        $unsafeNameException = AgentConnectionUnsafeNameException::findForNewName($stepArguments->fileName);
+        if ($unsafeNameException !== null) {
+            throw $unsafeNameException;
+        }
+    }
+
+    /** @var string[] The drive steps whose `fileName` is a name the step creates at the provider */
+    public const array STEPS_CREATING_A_NAME = [
+        AgentConnectionDriveStepsService::STEP_RENAME,
+        AgentConnectionDriveStepsService::STEP_CREATE_FOLDER,
+        AgentConnectionDriveStepsService::STEP_UPLOAD,
+        AgentConnectionDriveStepsService::STEP_CREATE_DOCUMENT,
+    ];
 
     /**
      * A file write names account, connection, drive and target path itself ({@see buildFileTargetLine()}): the yes

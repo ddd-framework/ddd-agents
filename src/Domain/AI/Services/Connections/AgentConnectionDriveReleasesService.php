@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections;
 
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundaries;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItem;
@@ -123,7 +124,7 @@ class AgentConnectionDriveReleasesService
             $this->getAgentConnectionsService()->requireNoWholeMyDriveAmongFolderItemIds($agentConnection, [$driveItem->itemId]);
         }
         if (!in_array(AgentConnectionDriveRoot::kindOfDriveItem($driveItem), self::ATTACHABLE_ROOT_KINDS, true)) {
-            throw new AgentConnectionRefusedException("\"{$driveItem->name}\" is a file: a root is a folder or a shared drive. Pick the folder that holds it.");
+            throw new AgentConnectionRefusedException("\"" . UnsafeNameCharacters::escapeUnsafeNameCharacters($driveItem->name) . "\" is a file: a root is a folder or a shared drive. Pick the folder that holds it.");
         }
         $agentConnectionDriveRoot = $this->upsertRoot($agentConnection, $driveItem, $releaseWay, AgentConnectionDriveRoot::STATUS_ACTIVE, $accountId);
         $this->writeFolderBoundary($agentConnection, $itemId, true, $agentConnectionDriveRoot);
@@ -373,7 +374,7 @@ class AgentConnectionDriveReleasesService
         // file carries its own right to share.
         $isSharedDrive = AgentConnectionDriveRoot::kindOfDriveItem($driveItem) === AgentConnectionDriveRoot::KIND_SHARED_DRIVE;
         if (!$isSharedDrive && !$driveItem->canShare) {
-            throw new AgentConnectionRefusedException(sprintf('The provider does not let this account share "%s" (it needs the right to share).', $driveItem->name));
+            throw new AgentConnectionRefusedException(sprintf('The provider does not let this account share "%s" (it needs the right to share).', UnsafeNameCharacters::escapeUnsafeNameCharacters($driveItem->name)));
         }
         try {
             $sendResult = $sourceAdapter->shareDriveItem($itemId, (string)$agentIdentityConnection->externalAddress, $role);
@@ -381,7 +382,7 @@ class AgentConnectionDriveReleasesService
             if (!$isSharedDrive) {
                 throw $providerRefusal;
             }
-            throw new AgentConnectionRefusedException(sprintf('The provider does not let this account add a member to the shared drive "%s" (it needs the manager role there). %s', $driveItem->name, mb_substr($providerRefusal->getMessage(), 0, 300)));
+            throw new AgentConnectionRefusedException(sprintf('The provider does not let this account add a member to the shared drive "%s" (it needs the manager role there). %s', UnsafeNameCharacters::escapeUnsafeNameCharacters($driveItem->name), mb_substr($providerRefusal->getMessage(), 0, 300)));
         }
         $agentConnectionDriveRoot = $this->upsertRoot($agentIdentityConnection, $driveItem, AgentConnectionDriveRoot::WAY_RELEASED_TO_AGENT, AgentConnectionDriveRoot::STATUS_ACTIVE, $accountId);
         $agentConnectionDriveRoot->providerRole = $role;

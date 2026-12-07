@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections;
 
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveChanges;
@@ -64,7 +65,7 @@ class AgentConnectionDriveScopeService
     {
         $rootIds = $this->findRootIds($agentConnection, $agentConnectionAccess);
         if ($rootIds === []) {
-            throw new AgentConnectionRefusedException(sprintf('No folder of "%s" is released here; a person who manages the connection adds one as a root.', $agentConnection->getLabel()));
+            throw new AgentConnectionRefusedException(UnsafeNameCharacters::escapeUnsafeNameCharacters(sprintf('No folder of "%s" is released here; a person who manages the connection adds one as a root.', $agentConnection->getLabel())));
         }
         return $rootIds;
     }
@@ -129,7 +130,7 @@ class AgentConnectionDriveScopeService
         $this->requireRootIds($agentConnection, $agentConnectionAccess);
         $driveItem = $driveAdapter->getDriveItem($itemId);
         if (!$this->isInsideRoots($driveAdapter, $agentConnection, $agentConnectionAccess, $driveItem)) {
-            throw new AgentConnectionRefusedException(sprintf('The item %s lies outside the folders released for "%s".', $itemId, $agentConnection->getLabel()));
+            throw new AgentConnectionRefusedException(UnsafeNameCharacters::escapeUnsafeNameCharacters(sprintf('The item %s lies outside the folders released for "%s".', $itemId, $agentConnection->getLabel())));
         }
         return $driveItem;
     }
@@ -175,7 +176,7 @@ class AgentConnectionDriveScopeService
         $sharedDriveId = null;
         if ($onlyRootItemId !== null) {
             if (!in_array($onlyRootItemId, $rootIds, true)) {
-                throw new AgentConnectionRefusedException(sprintf('The folder %s is no released root of "%s".', $onlyRootItemId, $agentConnection->getLabel()));
+                throw new AgentConnectionRefusedException(UnsafeNameCharacters::escapeUnsafeNameCharacters(sprintf('The folder %s is no released root of "%s".', $onlyRootItemId, $agentConnection->getLabel())));
             }
             $rootIds = [$onlyRootItemId];
             // the walks to this one root are remembered apart from the walks to any root of the reach

@@ -189,7 +189,8 @@ A line that names an id the owner never saw, or a "consequence" that is really t
 matched — a clear explanation and an explicit yes scored 0.09–0.68 on "step explained" until
 the file writes named file, text and drive and a real consequence. A connection step carries its own lines in
 `AgentConnectionOperation::$consentStepLine` / `$consentConsequenceLine` (the file writes set them in
-`AgentConnectionOperationsService::applyFileConsentLines()`); null = the approval summary and the recipients or the
+`AgentConnectionOperationsService::applyFileConsentLines()`, names escaped as `<U+202E>` through Core's
+`UnsafeNameCharacters`; a line of clean names is byte-identical); null = the approval summary and the recipients or the
 approval content. Fixture: `tests/Fixtures/Decisions/OwnerConsent.ConnectionFile.json` (with `askOwner` widget cases:
 `widgetQuestion`, `widgetOptions`, `shownContent: "widget"` of `app:agent:decision-fixtures`).
 

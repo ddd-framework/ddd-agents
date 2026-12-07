@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionUnsafeNameException;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionItemReference;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
@@ -336,6 +337,10 @@ class AgentConnectionsDocumentsMCPPackage extends AgentConnectionsBaseMCPPackage
         $name = trim($requestDto->name);
         if ($name === '' || trim($requestDto->in) === '') {
             throw new AgentConnectionRefusedException('createGoogleDocument needs `in` (the folder) and `name`.');
+        }
+        $unsafeNameException = AgentConnectionUnsafeNameException::findForNewName($name, 'name refused: ');
+        if ($unsafeNameException !== null) {
+            throw $unsafeNameException;
         }
         $folderReference = AgentConnectionItemReference::of(trim($requestDto->in), $requestDto->connection);
         $this->resolveItemReference($folderReference, $callProvenance);

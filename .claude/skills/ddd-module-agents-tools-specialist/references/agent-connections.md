@@ -309,7 +309,7 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   of a text (`PREVIEW_TEXT_EXCERPT_CHARACTERS`, 600) or comment (`PREVIEW_COMMENT_EXCERPT_CHARACTERS`, 300), the cells of
   a sheet write (`PREVIEW_MAXIMUM_ROWS` 20 × `PREVIEW_MAXIMUM_CELLS_PER_ROW` 10, each `PREVIEW_CELL_CHARACTERS` 60) and
   the names of a batch copy (`PREVIEW_MAXIMUM_ITEM_NAMES` 5); rows, texts and names are cut until the JSON fits
-  `AgentStepPreview::MAX_DATA_BYTES`. A host's own file step gets it by setting `stepKind` like the package's.
+  `AgentStepPreview::MAX_DATA_BYTES`. Names in it are escaped (`<U+202E>`, Core's `UnsafeNameCharacters`; agent-files-and-connected-drives.md, "Names with unsafe characters"). A host's own file step gets it by setting `stepKind` like the package's.
   A mail message (`AgentConnectionMailMessage`) carries `fromName`, `isUnread`, `hasAttachments`, `attachments`
   (`AgentConnectionMailAttachments` of `AgentConnectionMailAttachment`, id = the MIME part id) and `webLink`: Google
   from the UNREAD label, the parts with a filename and `buildMailThreadWebLink()` (a saved draft:

@@ -366,6 +366,30 @@ compared lower-case with collapsed whitespace, without markdown marks and withou
 `stripQuotationMarks()`; the newest such row wins): the step counts as explained, the owner's yes stays the decision
 model's call.
 
+**Names with unsafe characters.** A name of a connected drive can hold characters that reverse or hide text
+(a file named Invoice<U+202E>fdp.exe reads Invoiceexe.pdf). The package uses Core's `UnsafeNameCharacters` (the rule of the
+drive packages, `mgamadeus/ddd` ^3.63.0):
+
+- **Shown escaped.** Every name and path the owner reads is passed through
+  `UnsafeNameCharacters::escapeUnsafeNameCharacters()`: the target line (`buildFileTargetLine()`), the consent lines
+  (`applyFileConsentLines()`: item, new name, folder and drive; the file's text stays as it is), the action line of the
+  consent request (the connection's label), the approval summary of `runDriveWrite()` and `createFile`, the drive
+  change preview (`connectionName`, `driveName`, `folderPath`, `toFolderPath`, `newName`, the item's `name`, the names
+  of a batch copy) and the refusals of the drive paths that name an item, a folder or the connection. A control,
+  text-direction or invisible character, and the joiners U+200C / U+200D, read `<U+202E>`; a line of clean names stays
+  byte-identical (its consent hash is unchanged).
+- **New names refused.** A name the step creates at the provider — `createFile`, `renameFile`, `createGoogleDocument`,
+  the drive steps `STEP_RENAME`, `STEP_CREATE_FOLDER`, `STEP_UPLOAD`, `STEP_CREATE_DOCUMENT`
+  (`AgentConnectionOperationsService::STEPS_CREATING_A_NAME`) and every part and folder path of `STEP_COPY_BATCH` — is
+  refused with `AgentConnectionUnsafeNameException` (a 400 `AgentConnectionRefusedException`, `reasonCode`
+  `NAME_UNSAFE_CHARACTERS`, the characters written as `<U+202E>`) when it holds such a character or only joiners and
+  blanks. The tools check first (nothing resolved, nothing asked); `runOutwardStep()` checks every file step again
+  through `AgentConnectionOperationsService::requireNewNamesWithoutUnsafeCharacters()` before the level, the card, the
+  approval request and any provider call (a step a drive module builds, e.g. a batch copy, is covered there: the whole
+  step is refused, naming the part); the step itself checks once more when it runs (`requireItemName()`, a copy part
+  becomes a refused line). A stored name that breaks the rule stays usable (trash, move, read); joiners inside a name
+  (Persian, emoji sequences) pass.
+
 **One card per turn and drive.** The consent request of a connected drive's file write carries the bundle key
 "drive-write|connection:<id>|<drive>" and `copyFiles` the key of its target mount (`AgentDriveMount::buildWriteBundleKey()`,
 "drive-write|<store>|<space key>"; several targets only when all lie in one space): with the click on, the writes of

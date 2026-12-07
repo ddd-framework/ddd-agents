@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionUnsafeNameException;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
@@ -57,6 +59,10 @@ class AgentConnectionsFilesMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPToolSummary('Create a text file in a released folder of a connected drive; needs the owner\'s yes.')]
     public function createFile(AgentConnectionFileCreateRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {
+        $unsafeNameException = AgentConnectionUnsafeNameException::findForNewName($requestDto->name, 'name refused: ');
+        if ($unsafeNameException !== null) {
+            throw $unsafeNameException;
+        }
         if ($requestDto->parentFolderId !== null && trim($requestDto->parentFolderId) !== '') {
             // a path or reference as findFiles and listFiles answer them names the folder and its connection
             $folderReference = AgentConnectionItemReference::of(trim($requestDto->parentFolderId), $requestDto->connection);
@@ -70,7 +76,7 @@ class AgentConnectionsFilesMCPPackage extends AgentConnectionsBaseMCPPackage
             throw new AgentConnectionRefusedException('Name one of the released folders as parentFolderId: ' . implode(', ', $allowedFolderIds) . '.');
         }
         $agentConnectionOperation = $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_CREATE, 'createFile', $callProvenance);
-        $agentConnectionOperation->approvalSummary = 'Create file ' . $requestDto->name . ($requestDto->parentFolderId !== null ? ' in folder ' . $requestDto->parentFolderId : '');
+        $agentConnectionOperation->approvalSummary = UnsafeNameCharacters::escapeUnsafeNameCharacters('Create file ' . $requestDto->name . ($requestDto->parentFolderId !== null ? ' in folder ' . $requestDto->parentFolderId : ''));
         $agentConnectionOperation->approvalContent = 'File: ' . $requestDto->name . "\n\n" . mb_substr($requestDto->text, 0, 5000);
         $agentConnectionOperation->stepArguments->fileName = $requestDto->name;
         $agentConnectionOperation->stepArguments->fileText = $requestDto->text;
@@ -114,6 +120,10 @@ class AgentConnectionsFilesMCPPackage extends AgentConnectionsBaseMCPPackage
         if ($newName === '' || mb_strlen($newName) > 255 || str_contains($newName, '/')) {
             throw new AgentConnectionRefusedException('newName is the new name of 1 to 255 characters, without a slash (moving into another folder is moveItem).');
         }
+        $unsafeNameException = AgentConnectionUnsafeNameException::findForNewName($newName, 'newName refused: ');
+        if ($unsafeNameException !== null) {
+            throw $unsafeNameException;
+        }
         $namedItem = $requestDto->itemId;
         $this->resolveItemReference($requestDto, $callProvenance);
         $stepArguments = AgentConnectionStepArguments::forDriveStep(AgentConnectionDriveStepsService::STEP_RENAME);
@@ -145,7 +155,7 @@ class AgentConnectionsFilesMCPPackage extends AgentConnectionsBaseMCPPackage
         $this->resolveItemReference($folderReference, $callProvenance);
         $folderConnection = trim((string)$folderReference->connection);
         if ($itemConnection !== '' && $folderConnection !== '' && $folderConnection !== $itemConnection) {
-            throw new AgentConnectionRefusedException(sprintf('%s and %s lie in different connected drives: an item moves only inside its own drive (copy it with copyFiles instead).', $namedItem, $namedFolder));
+            throw new AgentConnectionRefusedException(UnsafeNameCharacters::escapeUnsafeNameCharacters(sprintf('%s and %s lie in different connected drives: an item moves only inside its own drive (copy it with copyFiles instead).', $namedItem, $namedFolder)));
         }
         if ((string)$folderReference->itemId === $requestDto->itemId) {
             throw new AgentConnectionRefusedException('An item is not moved into itself.');
