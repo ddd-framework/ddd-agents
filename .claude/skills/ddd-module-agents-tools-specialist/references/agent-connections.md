@@ -136,9 +136,11 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
     description alone. The host disambiguates in ITS skill, never in the package's: its `description` (the end, where
     the decision model keeps a "not for" tail) names what its people are ("a partner of this application by name or
     number, its postal address") and says what is not for it ("a person the owner corresponds with, their e-mail
-    address or phone: that is Agent.Connections.Contacts"); its body sends a person it does not find there to
-    Contacts when connections are offered. Recipe: skill `ddd-module-agents-skills-and-purposes-specialist`, reference
-    writing-good-agent-skills, "Host person skills beside the connection contacts".
+    address or phone: → Agent.Connections.Contacts (under Agent.Connections.Overview)"); its body sends a person it
+    does not find there to Contacts when connections are offered (Overview and Contacts in one `load_skills` call). The
+    tail names the root: the catalog shows only `Agent.Connections.Overview`, never the sub-skill Contacts, and a tail
+    naming Contacts alone is not followed (0.26.3). Recipe: skill `ddd-module-agents-skills-and-purposes-specialist`,
+    reference writing-good-agent-skills, "Host person skills beside the connection contacts".
   - **A capability OFF here.** A connection whose capability `listConnections` shows at OFF in this conversation (not
     released to the space, "Only for me" in a conversation others read; `lowerLevelNote` says why) still resolves for
     its owner: the tool of the step runs into the gates of `AgentConnectionOperationsService::runRead()`, which refuse
@@ -187,7 +189,11 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 - **Contact widgets.** In an attended run `findContacts` and `listContactGroupMembers` write `ContactsList`, `getContact`
   writes `ContactCard` (once per owner message, `appendWidgetOncePerOwnerMessage()`); the result then carries
   `AgentConnectionsContactsMCPPackage::CONTACTS_LIST_SHOWN` / `CONTACT_CARD_SHOWN`, so the model writes one line and
-  does not list the people again. Each contact write hands a `ContactChangeProposal` to the gate
+  does not list the people again. Hits that share an e-mail carry `sameEmailAs` and are ONE person (in two address
+  books, or twice in one), never a choice: a search over every connection lists the main or default connection's
+  first (`findConnectionsMainFirst()`), and the result's note carries `SAME_PERSON_NOTE` (use the first, name another
+  only where its fields differ, never ask which one); the Contacts skill says the same. Nothing is merged unless the
+  owner asks for that merge (0.26.3). Each contact write hands a `ContactChangeProposal` to the gate
   (`$stepProposalWidget`); a merge's gains and losses come from `AgentConnectionContactMergesService::findMergeGains()`
   and `findMergeLosses()`, a label change names at most 25 people per direction (one read per person, the rest counted).
   Label names cost one extra audited groups read, only where a widget shows them. `AgentConnectionContact` carries
@@ -253,7 +259,12 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   {…}); an unknown operator, an operator without a value (`is:`) or an unreadable value (also a date that is no
   calendar day) is dropped and never empties the result, an overflowing `newer_than:` / `older_than:` is clamped, the
   query is read up to `MAX_QUERY_LENGTH` characters and braces `MAX_BRACE_DEPTH` levels deep, a date filter keeps a mail without `sentAt`. Its thread read cuts each body to
-  `GoogleAgentConnectionAdapter::MAXIMUM_BODY_CHARACTERS` like the real adapters (0.26.2).
+  `GoogleAgentConnectionAdapter::MAXIMUM_BODY_CHARACTERS` like the real adapters (0.26.2). Every fake mail has a
+  date, as a real one has from its Date header: a fixture mail without a readable `sentAt` is dated before the
+  run's clock cut to the full hour, `DERIVED_SENT_AT_STEP_SECONDS` (an hour) apart in fixture order, the last one
+  newest (`findFixtureMailsWithSentAt()`); a sent mail is dated at the clock. The fake address book counts a label's
+  members from the fixture contacts that carry it (`labels`, My Contacts only) as the provider's `memberCount` does;
+  a larger `memberCount` of the fixture stays (0.26.3).
 - **Outward steps** carry `AgentConnectionStepArguments` (one typed payload per kind); an approval stores
   `toStoredJson()` and runs exactly that. The per-recipient limit counts `AgentConnectionActionTargets` by exact
   target. Tools that may write a widget (the gated ones) are not `MCPToolParallelSafe`; a widget is written once per

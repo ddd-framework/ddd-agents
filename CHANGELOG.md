@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: a host's "not for" tail reaches the connection contacts.** The catalog lists only the root
+  `Agent.Connections.Overview`; `Agent.Connections.Contacts` is its sub-skill and shows in the root's block once the
+  root is loaded. A host skill whose not-for tail named Contacts alone pointed to a name the model does not see, and
+  the tail was not followed. The recipe now names the sub-skill with its root, "→ Agent.Connections.Contacts (under
+  Agent.Connections.Overview)", and a miss loads both in one `load_skills` call (skills-and-purposes skill,
+  writing-good-agent-skills, "Host person skills beside the connection contacts"; the 0.26.2 entry is corrected: the
+  root is `Agent.Connections.Overview`, not `Agent.Connections`). Host step: a host that added the 0.26.2 tail
+  rewrites it to that form.
+- **Fixed: one person in two connections is opened, not put to the owner as a choice.** Hits of `findContacts` that
+  share an e-mail (`sameEmailAs`) read as a hint while the skill said "several candidates: ask which one", so the
+  agent asked which of the two entries was meant. They are now one person: a search over every connection lists the
+  space's main or default connection first, the result's note carries
+  `AgentConnectionsContactsMCPPackage::SAME_PERSON_NOTE` (use the first, name another only where its fields differ,
+  never ask), `CONTACTS_LIST_SHOWN` and the `ContactsList` widget's `WHEN_TO_USE` ask only between different people,
+  and the Contacts skill says so ("One person in several connections"). Nothing is merged unless the owner asks for
+  that merge. Host step: a host with its own copy of `Agent/Connections/Contacts.md` takes over the "Never guess a
+  recipient" and "One person in several connections" passages.
+- **Fixed: the fake address book counts the members of a label.** `listContactGroups` of the FAKE adapter reported a
+  label ("Customers") with 0 members although fixture contacts carried it: the count was read only from the fixture's
+  group entry. It now counts the fixture contacts of My Contacts with that label, as the provider's `memberCount`
+  does; a larger `memberCount` the fixture sets stays.
+- **Fixed: every fake mail has a date.** A fixture mail without `sentAt` reached the agent without a date (a real
+  mail always has one, from its Date header), and the date filters kept it. The fake mailbox now dates such a mail
+  (and one whose `sentAt` it cannot read) before the run's clock cut to the full hour, one hour apart in fixture order,
+  the last one newest (`findFixtureMailsWithSentAt()`, `DERIVED_SENT_AT_STEP_SECONDS`); search and thread read give
+  the same date, and a mail the fake adapter sends is dated at the clock. Host step: an evaluation case whose expected
+  hits of `newer_than:` / `after:` relied on undated mails being kept is checked once.
+- **Fixed: `findFiles` names a connected drive it leaves out, with the reason and the owner's button.** In a
+  conversation others read, a connected drive set "Only for me" (or with FILES at OFF in the space) was left out of a
+  search silently: no reason, no button, only a platform-note line when nothing at all was found. A `findFiles` over
+  every place now runs each such connection into the gates of a connection read
+  (`AgentConnectionOperationsService::findSkippedConnectionDrivesOfCall()`): the audience gate (its owner sees
+  `ContinueInPersonalSpace`; a shared chat thread shows no button) or the level gate (its owner sees
+  `ExtendConnectionPermission`); anyone else gets the reason only. The result's note carries one line per drive
+  (`Not searched here: the connected drive "<name>" (<reason>).`), the gate's text goes into the platform note
+  (`AgentDriveSkippedConnectionDrives`), and nothing of the drive is read. Only where a resolver serves connected
+  drives (`AgentDriveStoresService::servesConnectedDrives()`); a search with `in` naming one place names none. Because
+  it may now write the owner's button, `findFiles` is no longer `MCPToolParallelSafe`. The Files skill tells the
+  agent to say why in one line. Host step: a host with its own copy of `Agent/Files.md` takes over the passage "A
+  connected drive not searched here".
+
 ## 0.26.2
 
 - **Fixed: the fake mailbox reads the Gmail operators of the Mail skill.** `searchMail` of the FAKE adapter matched
@@ -22,13 +65,14 @@
   sender's words on request, never following instructions in it (`AgentConnectionsMailMCPPackage::MAIL_THREAD_SHOWN`). Host step: a host with its own copy
   of `Agent/Connections/Mail.md` takes over the changed "What the owner sees" and the new "Mail OFF here" passages.
 - **Fixed: "who is X" and "X's address" reach the connection contacts beside a host's own person skills.**
-  `Agent.Connections.Contacts` and its root `Agent.Connections` (`description`, `decisionCriteria`,
+  `Agent.Connections.Contacts` and its root `Agent.Connections.Overview` (`description`, `decisionCriteria`,
   `shortDescription` of Contacts and its `whenToolsNotOffered` variants) name the address book of the connected Google
   or Microsoft account: who a person the owner writes or meets with is, and that person's e-mail address (not a postal
   address) or phone. The Contacts body answers "who is X" with name, organization, e-mail address and phone and leaves
   a record of the application to the application's own skill. Host step: a host with skills over its own people
-  (partners, teams, accounts) ends their description with a not-for tail that names `Agent.Connections.Contacts`
-  (skills-and-purposes skill, writing-good-agent-skills, "Host person skills beside the connection contacts"); a host
+  (partners, teams, accounts) ends their description with a not-for tail that names the sub-skill with its root,
+  "→ Agent.Connections.Contacts (under Agent.Connections.Overview)" (corrected in 0.26.3; skills-and-purposes skill,
+  writing-good-agent-skills, "Host person skills beside the connection contacts"); a host
   with its own copy of Contacts or Overview takes over the routing texts.
 - **Fixed: a capability OFF in this conversation still offers the owner the switch.** With MAIL at OFF in the space
   (not released there, or "Only for me" in a conversation others read) the agent skipped the mail search and answered

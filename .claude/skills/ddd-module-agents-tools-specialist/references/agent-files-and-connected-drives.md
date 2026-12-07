@@ -127,8 +127,25 @@ mounts (the own drive named by its title). A mount name nothing matches is asked
 Places a store does not mount for the call (0.21.6): `AgentDriveStoresService::findMountsOfCall()` keeps the omission
 notes of every store (each text once, `AgentDriveMounts::$omissionNotes`). They speak to the model, so they go into the
 platform note beside the screened result as `Not mounted here: <note>` (`buildOmissionNoteLines()`): with every
-`listFiles` answer, and with a `findFiles` answer that found nothing. A refused `in` and the other tools do not name an
-omitted place. `listFiles` puts its compute hint there too (`AgentDriveFilesMcpResponseDto::addGuidanceLine()`).
+`listFiles` answer, and with a `findFiles` answer that found nothing and names no skipped connected drive (below). A
+refused `in` and the other tools do not name an omitted place. `listFiles` puts its compute hint there too
+(`AgentDriveFilesMcpResponseDto::addGuidanceLine()`).
+
+Connected drives the gate refuses (0.26.3): a `findFiles` over every place (no `in`, or `drivespaces`) names each
+connected drive it leaves out, never silently, where a resolver serves connected drives
+(`AgentDriveStoresService::servesConnectedDrives()`) and the connections are switched on.
+`AgentConnectionOperationsService::findSkippedConnectionDrivesOfCall()` takes every connection the acting account
+reaches that is CONNECTED and offers FILES in its settings but has FILES at OFF in this call's reach (in an evaluation
+case's workspace FAKE connections only), and runs it into the gates of a connection read (`requireLevel()`, which
+asks `requireAudienceFits()` first): in a conversation others read, a connection without access here is refused by
+the audience gate (its owner sees `ContinueInPersonalSpace`; a shared chat thread shows no button), otherwise the
+level gate refuses (its owner sees `ExtendConnectionPermission`); anyone else gets the reason only, and the refusal is
+audited like a refused read. Nothing of the drive is read. Each one is an `AgentDriveSkippedConnectionDrive` of
+`AgentDriveSkippedConnectionDrives`: the fact goes into the result's `note` (`Not searched here: the connected drive
+"<name>" (<reason>).`, `buildResultLines()`), the gate's refusal with what helps and whether a button is shown into
+the platform note (`buildGuidanceLines()`). A failure of the check leaves the list empty (logged), never the search.
+Because it may write the owner's button, `findFiles` is no longer `MCPToolParallelSafe` (a parallel-safe tool writes
+no conversation row). A search with `in` naming one place names no skipped drive.
 
 Words and filters: `query` may be empty when `in` or a filter is given; kinds without words list every such file of the
 place (the finder of the ddd-clouddrive package sends the kinds to the service). `*.json` in the query is an extension
@@ -469,6 +486,7 @@ Namespaces `DDD\Domain\AI\Entities\Drives`, `…\Entities\Connections` and `DDD\
 |---|---|
 | `AgentDriveFindRequest` | what `findFiles` asks one mount: name words (an external drive also searches content), a folder below which to look (`$pathInMount`), kinds, a change date, a page; one request object for every store's finder. `$pathInMount` is a path in the mount, OR the reference `in` named (`in: drive/<id>`: `findFiles` passes `AgentDrivePath::$reference` and gives a bare `drive/<id>` to the own drive's mount, else the first): a finder that supports `in` resolves a reference to its folder itself, and names one it does not know in `AgentDriveFindResult::$unappliedFilters` |
 | `AgentDriveFindResult` | one mount's answer: hits (paths and references of the call's workspace), the place's identity (drive, connection, account), the store's continuation, the filters it could not apply (named, never dropped) |
+| `AgentDriveSkippedConnectionDrives` | the connected drives a `findFiles` over every place leaves out because the connection gate refuses them in the call (`AgentDriveSkippedConnectionDrive`: connection id and name, the reason as a fact, the gate's refusal); `buildResultLines()` for the result, `buildGuidanceLines()` for the platform note |
 | `AgentDriveMounts` | the mounts of a call (own drive first) and `$omissionNotes`, the places a store does not mount for it (`addOmissionNote()`); `buildStateLines()` is the mount list of `listFiles`, `buildOmissionNoteLines()` the notes for the platform note |
 | `AgentDriveFindAnswer` | the merged answer over the mounts of a call (`AgentDriveFindService`) |
 | `AgentDriveFindPlace` | a query word that names exactly one mounted space: the query without it, and that mount as `in` |

@@ -33,10 +33,14 @@ file):
 
 - The `description` names what its people are and what "address" means there: "a partner of this application, by
   name or partner number: its postal address, contract, contact person".
-- It ends with the not-for tail: "Not for a person the owner corresponds with, or their e-mail address or phone: that
-  is Agent.Connections.Contacts." The decision model keeps the end of a long description.
-- The body routes a miss: "A name that is no partner here: when the connections are offered, look the person up with
-  the skill Agent.Connections.Contacts; never guess."
+- It ends with the not-for tail, which names the sub-skill WITH its root: "Not for a person the owner corresponds
+  with, or their e-mail address or phone: → Agent.Connections.Contacts (under Agent.Connections.Overview)." The
+  catalog shows only the root `Agent.Connections.Overview` (Contacts is a sub-skill, listed in the root's block once
+  the root is loaded); a tail that names Contacts alone points to a name the model does not see and is not followed.
+  The decision model keeps the end of a long description.
+- The body routes a miss: "A name that is no partner here: when the connections are offered, load
+  Agent.Connections.Overview together with its sub-skill Agent.Connections.Contacts (one load_skills call) and look
+  the person up there; never guess."
 - A host without connections, or one that keeps connections off for an audience, needs no tail; a tail that names a
   skill the audience is not offered sends the model to a refusal.
 
