@@ -21,6 +21,15 @@ class InMemoryPermissionsAgentConnectionConnectsService extends AgentConnectionC
         return $this->buildCurrentLevelRequests($agentConnection);
     }
 
+    /**
+     * @param array<string, mixed> $stateParameters
+     * @param string[] $coveredCapabilities
+     */
+    public function shareConnectionChosenAtConnectForTest(AgentConnection $agentConnection, array $stateParameters, array $coveredCapabilities, int $accountId): void
+    {
+        $this->shareConnectionChosenAtConnect($agentConnection, $stateParameters, $coveredCapabilities, $accountId);
+    }
+
     protected function getAgentConnectionsService(): AgentConnectionsService
     {
         return $this->inMemoryAgentConnectionsService;

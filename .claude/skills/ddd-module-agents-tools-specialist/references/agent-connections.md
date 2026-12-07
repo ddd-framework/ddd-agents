@@ -11,9 +11,10 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 2. [Rules the code keeps](#rules-the-code-keeps)
 3. [Drives of a connection](#drives-of-a-connection)
 4. [Host hooks](#host-hooks)
-5. [Committed values instead of env](#committed-values-instead-of-env-0211)
-6. [Firewall](#firewall)
-7. [Tests](#tests)
+5. [Share ceilings](#share-ceilings-0232)
+6. [Committed values instead of env](#committed-values-instead-of-env-0211)
+7. [Firewall](#firewall)
+8. [Tests](#tests)
 
 ## Files
 
@@ -58,11 +59,14 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   ceilings do not name stays OFF there, and `releaseToAgentSpace()` (`POST connections/{id}/release`) without
   `capabilityCeilings`, or with ceilings that leave every capability OFF after the application's limits, is refused
   (400). A share through `POST …/settings` (`setVisibility()` AGENT_SPACE) names what the space gets with
-  `sharedCapabilities`, each at most READ — `buildReadCeilingsOfCapabilities()`; left out (null) or an empty list is
-  refused, as is a capability the connection does not have. A share chosen at connect time
+  `sharedCapabilities`, each at the ceiling of the host hook `buildShareCeilingsOfCapabilities()` (default READ,
+  through `buildReadCeilingsOfCapabilities()`), lowered afterwards to the connection's own level
+  (`buildCappedShareCeilingsOfCapabilities()`; see [Share ceilings](#share-ceilings-0232)); left out (null) or an empty
+  list is refused, as is a capability the connection does not have. A share chosen at connect time
   (`shareTargetAgentSpaceId`; the request's `visibility` / `targetAgentSpaceId`, or what the host seam
   `resolveConnectShareTarget()` answers, still checked by `resolveShareTarget()`) releases the capabilities picked at
-  the start (`capabilities`) that the grant covers, each at most READ. The sharing dialog and the levels drawer tick nothing by default and name the drive roots that go
+  the start (`capabilities`) that the grant covers, through the same `setVisibility()`
+  (`AgentConnectionConnectsService::shareConnectionChosenAtConnect()`). The sharing dialog and the levels drawer tick nothing by default and name the drive roots that go
   along with Files, the drive dialog shares FILES alone, the IMAP connect sends `sharedCapabilities: ["MAIL"]`; a
   release for released drive roots only is FILES alone and does not make the connection AGENT_SPACE, see
   agent-files-and-connected-drives.md. A release also narrows boundaries
@@ -164,7 +168,8 @@ range key: [Agent.Files and connected drives](agent-files-and-connected-drives.m
 `AgentConnectionsService`: `isAccountMemberOfAgentSpace`, `findMemberAgentSpaceIds` (bulk: the member spaces of a
 list, in its order; default the single check per space; a host whose membership is one query overrides it, same
 answer as the single check), `findShareableAgentSpaceIdsOfAccount`, `mayShareToAgentSpace`,
-`findHighestAllowedLevel` (the application's limit per capability, above), `isConversationReadByOthers`,
+`findHighestAllowedLevel` (the application's limit per capability, above), `buildShareCeilingsOfCapabilities` (the
+level of each capability a share gives a space, [Share ceilings](#share-ceilings-0232)), `isConversationReadByOthers`,
 `getOwnerFacingText` (the widget reasons in the host's language). `AgentConnectionInboundService`:
 `findAccountIdByVerifiedEmail`, `accountHoldsRight`, `findAgentSpaceForInboundConversation`.
 `AdminAgentConnectionsTrait`: `throwForbiddenUnlessConnectionsAccessAllowed`, `mayManageSystemConnections`,
@@ -190,6 +195,61 @@ level above the application's limit is refused with 400 (`AgentConnectionRefused
 something not offered; 403 stays for the caller's own rights. Rights: `AgentConnectionsAccountRights` (use, manage
 own, manage system).
 
+## Share ceilings (0.23.2)
+
+A share of the whole connection to a space (`setVisibility()` AGENT_SPACE, the settings route and the share chosen at
+connect time alike) asks ONE protected hook for the ceiling of each shared capability:
+`AgentConnectionsService::buildShareCeilingsOfCapabilities(AgentConnection $agentConnection, array $sharedCapabilities,
+int $targetAgentSpaceId, int $sharedByAccountId): AgentConnectionCapabilityCeilings`. It gets the named capabilities
+(upper case, each one the connection has above OFF), the checked target space and the sharing account.
+
+- **Default:** READ for each (`buildReadCeilingsOfCapabilities()`), as before 0.23.2.
+- **The clamp after the hook:** `buildCappedShareCeilingsOfCapabilities()` lowers every answered level to the
+  connection's own level of that capability, itself capped by `findHighestAllowedLevel()`. A hook may answer
+  WRITE_WITH_APPROVAL for a connection at READ: the share stores READ. The ceiling is stored at share time; a level the
+  owner raises later reaches the space only with the next share (the effective level is the lower of the stored
+  ceiling and the connection's current level, `getEffectiveLevel()`).
+- A capability the hook leaves out or answers OFF is not shared; one it adds beyond the named ones is ignored; nothing
+  left is refused (`AgentConnectionRefusedException`, 400; at connect time "Connected as …, but not shared: …").
+- **At connect time** a new connection's levels are READ (the consent asks for read scopes only), so a lifted share
+  chosen there is READ; it reaches the lifted level when the owner raises the connection's levels and shares again.
+  Exception: a connect of an external account the owner has already connected continues that existing row with its
+  levels (`completeOAuthConnect()`, `ensurePermissions()` keeps existing levels), so a share chosen there gets the
+  lifted level at once, clamped to those levels.
+- **Override:** a same-path subclass of the service (`App\Domain\AI\Services\Connections\AgentConnectionsService`,
+  reached through the container; skill `ddd-module-agents-specialist` › "Overrides by same-path subclass"). It
+  extends `DDD\Domain\AI\Services\Connections\AgentConnectionsService` and imports `AgentConnection`,
+  `AgentConnectionPermission` and `AgentConnectionCapabilityCeilings` from `DDD\Domain\AI\Entities\Connections`.
+  Example, mail, files and calendar at WRITE_WITH_APPROVAL, everything else at READ:
+
+```php
+protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnection, array $sharedCapabilities, int $targetAgentSpaceId, int $sharedByAccountId): AgentConnectionCapabilityCeilings
+{
+    $levelsByCapability = [];
+    foreach ($sharedCapabilities as $sharedCapability) {
+        $levelsByCapability[$sharedCapability] = in_array($sharedCapability, [AgentConnectionPermission::CAPABILITY_MAIL, AgentConnectionPermission::CAPABILITY_FILES, AgentConnectionPermission::CAPABILITY_CALENDAR], true)
+            ? AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL
+            : AgentConnectionPermission::LEVEL_READ;
+    }
+    return AgentConnectionCapabilityCeilings::fromLevelsByCapability($levelsByCapability);
+}
+```
+
+- **Who says yes to a write in the shared space** (unchanged by the hook; the same holds for a release through
+  `POST …/release` and for drive roots released above READ): attended, the person whose conversation runs the step
+  gives the consent (`OwnerConsentsService`), not the connection's owner; unattended, an approval request opens and
+  `AgentConnectionApprovalRequestsService::mayApprove()` lets the requesting account answer, or any account that
+  reaches the connection at WRITE_WITH_APPROVAL or higher (with a lifted share: every member of a space it is shared
+  with at that level). The connection's owner is not asked. A host that wants the owner's yes keeps the capability at
+  READ or narrows `mayApprove()`.
+- **A hook that answers SEND_BY_RULE** (on a connection at that level) removes the yes for what a rule covers, also in
+  the shared space and unattended: a step without recipients (a file write, an own event) or with internal recipients
+  only (`internalEmailDomains`, the connection's own address, an INTERNAL chat channel) runs at once
+  (`AgentConnectionOperationsService::runOutwardStep()`, `isCoveredByRule()`); a removal always waits for a yes. Lift
+  to WRITE_WITH_APPROVAL or SEND_WITH_APPROVAL to keep a person's yes on every write.
+- **The package's screens** still say "for reading only" in the sharing dialog (web texts); a host that lifts shares
+  says so in its own words. `listConnections` and `explainLowerLevel()` read the stored ceiling and need no change.
+
 ## Committed values instead of env (0.21.1)
 
 Values that are no secret may be committed in `config/app/AI/agentConnections.php`; each wins over its environment
@@ -212,7 +272,8 @@ moved by `oAuthCallbackPath` is made public at its own path.
 
 `tests/Domain/AI/Connections/`: the gate and levels, reach, scopes and consent, limits, approval answers, OAuth state and
 nonce, trigger runs, typed settings, mail sender checks, drive documents, contacts, the application's limits per
-capability and releases that name nothing (`AgentConnectionCapabilityLevelCeilingsTest`), the bulk membership hook
+capability and releases that name nothing (`AgentConnectionCapabilityLevelCeilingsTest`), the share ceiling hook on
+both share paths (`AgentConnectionShareCeilingsHookTest`), the bulk membership hook
 (`AgentConnectionMemberAgentSpacesTest`), committed values and the callback path (`AgentConnectionsCommittedValuesTest`). Database-free doubles in
 `tests/Support/Connections/` (`InMemoryAgentConnectionsService`, `LimitTestAgentConnectionOperationsService`,
 `ClaimTestApprovalRequestsService`, `RecordingTriggersRunService`).

@@ -107,7 +107,9 @@ class AgentConnectionConnectsService
             'browserNonceHash' => hash('sha256', $browserNonce),
             'encryptedCodeVerifier' => (string)Encrypt::encrypt($codeVerifier, $this->getAgentConnectionCredentialSetsService()->requireEncryptionKey()),
             'shareTargetAgentSpaceId' => $shareTargetAgentSpaceId,
-            // the space of a share at the connect gets what was picked here, each at most READ
+            // the space of a share at the connect gets what was picked here and the grant covers, each at the ceiling
+            // AgentConnectionsService::buildShareCeilingsOfCapabilities() decides (default READ), never above the
+            // connection's own level (a new connection starts at READ)
             'sharedCapabilities' => $capabilities,
         ], static::STATE_VALIDITY_SECONDS, purpose: static::STATE_JWT_PURPOSE);
         $agentConnectionOAuthStart = AgentConnectionOAuthStart::newInstance();
@@ -298,19 +300,34 @@ class AgentConnectionConnectsService
         if ($notGrantedLevels !== []) {
             throw new AgentConnectionRefusedException('The provider did not grant everything for ' . implode(', ', $notGrantedLevels) . ' (a permission was unticked). The other levels are set; consent again to raise these.');
         }
-        $shareTargetAgentSpaceId = $stateParameters['shareTargetAgentSpaceId'] ?? null;
-        if (is_int($shareTargetAgentSpaceId)) {
-            try {
-                // the capabilities picked at the start that the grant covers; a state issued before the list existed shares what the grant covers
-                $pickedCapabilities = $stateParameters['sharedCapabilities'] ?? null;
-                $sharedCapabilities = is_array($pickedCapabilities) ? array_values(array_intersect(array_map('strval', $pickedCapabilities), $coveredCapabilities)) : $coveredCapabilities;
-                $agentConnectionsService->setVisibility($agentConnection, AgentConnectionsService::VISIBILITY_AGENT_SPACE, $accountId, $shareTargetAgentSpaceId, $sharedCapabilities);
-            } catch (AgentConnectionRefusedException $refused) {
-                // the connection stays with its owner; the page names why it was not shared
-                throw new AgentConnectionRefusedException('Connected as "' . $agentConnection->getLabel() . '", but not shared: ' . $refused->getMessage() . ' Share it in the connection settings.');
-            }
-        }
+        $this->shareConnectionChosenAtConnect($agentConnection, $stateParameters, $coveredCapabilities, $accountId);
         return $agentConnection;
+    }
+
+    /**
+     * The share chosen at the start of a connect (`shareTargetAgentSpaceId` of the signed state): the capabilities
+     * picked then that the grant covers, through {@see AgentConnectionsService::setVisibility()} (so through the same
+     * ceiling hook as a share in the settings). Nothing without a target.
+     *
+     * @param array<string, mixed> $stateParameters the verified state of the connect
+     * @param string[] $coveredCapabilities the capabilities the grant covers for reading
+     * @throws AgentConnectionRefusedException connected, but not shared (the message names why)
+     */
+    protected function shareConnectionChosenAtConnect(AgentConnection $agentConnection, array $stateParameters, array $coveredCapabilities, int $accountId): void
+    {
+        $shareTargetAgentSpaceId = $stateParameters['shareTargetAgentSpaceId'] ?? null;
+        if (!is_int($shareTargetAgentSpaceId)) {
+            return;
+        }
+        try {
+            // the capabilities picked at the start that the grant covers; a state issued before the list existed shares what the grant covers
+            $pickedCapabilities = $stateParameters['sharedCapabilities'] ?? null;
+            $sharedCapabilities = is_array($pickedCapabilities) ? array_values(array_intersect(array_map('strval', $pickedCapabilities), $coveredCapabilities)) : $coveredCapabilities;
+            $this->getAgentConnectionsService()->setVisibility($agentConnection, AgentConnectionsService::VISIBILITY_AGENT_SPACE, $accountId, $shareTargetAgentSpaceId, $sharedCapabilities);
+        } catch (AgentConnectionRefusedException $refused) {
+            // the connection stays with its owner; the page names why it was not shared
+            throw new AgentConnectionRefusedException('Connected as "' . $agentConnection->getLabel() . '", but not shared: ' . $refused->getMessage() . ' Share it in the connection settings.');
+        }
     }
 
     /**

@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- **Added: the level of a share is a host hook.** A share of the whole connection to a space (`setVisibility()`
+  AGENT_SPACE through `POST …/settings`, and the share chosen at connect time) capped every shared capability at READ.
+  Both now ask one protected hook, `AgentConnectionsService::buildShareCeilingsOfCapabilities($agentConnection,
+  $sharedCapabilities, $targetAgentSpaceId, $sharedByAccountId)`, for the ceiling of each capability; the default stays
+  READ (`buildReadCeilingsOfCapabilities()`). A host lifts chosen capabilities in a same-path subclass of the service
+  (e.g. mail, files and calendar at WRITE_WITH_APPROVAL, chat at READ). The answer is lowered afterwards to the
+  connection's own level, itself capped by the application's limit (`buildCappedShareCeilingsOfCapabilities()`); a
+  capability the hook leaves out or answers OFF is not shared, one it adds is ignored, nothing left is refused. The
+  share at connect time is now `AgentConnectionConnectsService::shareConnectionChosenAtConnect()`; a new connection
+  starts at READ, so a lifted share chosen there stays READ until the owner raises the levels and shares again (a
+  connect that continues the owner's existing connection of the same external account keeps its levels, so there the
+  lifted level applies at once).
+  Approvals in the shared space are unchanged: attended, the person of the conversation consents; unattended, the
+  requesting account or any account that reaches the connection at WRITE_WITH_APPROVAL or higher answers (with a lifted
+  share every member of that space), not specifically the connection's owner; a hook that answers SEND_BY_RULE lets a
+  rule-covered step (no recipients, or internal ones only) run without anyone's yes. The package's sharing dialog still says
+  "for reading only". Not breaking: without an override nothing changes.
+
 ## 0.23.1
 
 - **Fixed: `showFiles` results removed as an injection.** The tool-result screening reads only the result

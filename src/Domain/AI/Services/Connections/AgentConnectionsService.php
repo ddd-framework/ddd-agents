@@ -485,8 +485,9 @@ class AgentConnectionsService extends EntitiesService
 
     /**
      * Sets the visibility. AGENT_SPACE needs the target space (one of {@see findShareableAgentSpaceIdsOfAccount()};
-     * without one, the only offered space) and releases `$sharedCapabilities` there, each at most READ (null or an
-     * empty list is refused: nothing named is nothing shared); OWNER_ONLY revokes every
+     * without one, the only offered space) and releases `$sharedCapabilities` there, each at the ceiling
+     * {@see buildShareCeilingsOfCapabilities()} decides (default READ; never above the connection's own level; null or
+     * an empty list is refused: nothing named is nothing shared); OWNER_ONLY revokes every
      * share of the whole connection and is refused for a system connection. Releases that exist only for drive roots
      * released to a space stay: those roots are taken back one by one.
      *
@@ -518,13 +519,62 @@ class AgentConnectionsService extends EntitiesService
         if ($visibility !== self::VISIBILITY_AGENT_SPACE) {
             throw new AgentConnectionRefusedException('Unknown visibility.');
         }
-        $this->releaseToAgentSpace($agentConnection, $this->resolveShareTarget($agentConnection, $changedByAccountId, $targetAgentSpaceId), $this->buildReadCeilingsOfCapabilities($agentConnection, $sharedCapabilities ?? []), $changedByAccountId);
+        $shareTargetAgentSpaceId = $this->resolveShareTarget($agentConnection, $changedByAccountId, $targetAgentSpaceId);
+        $this->releaseToAgentSpace($agentConnection, $shareTargetAgentSpaceId, $this->buildCappedShareCeilingsOfCapabilities($agentConnection, $sharedCapabilities ?? [], $shareTargetAgentSpaceId, $changedByAccountId), $changedByAccountId);
+    }
+
+    /**
+     * The ceilings of a share of the whole connection to a space ({@see setVisibility()}, also the share chosen at
+     * connect time): the levels {@see buildShareCeilingsOfCapabilities()} decides, each lowered to the connection's own
+     * level of that capability (itself capped by what the application allows, {@see findHighestAllowedLevel()}). A
+     * capability the hook leaves out or sets OFF is not shared; a capability it adds beyond the named ones is ignored.
+     * Null for null.
+     *
+     * @param string[]|null $sharedCapabilities AgentConnectionPermission::CAPABILITY_*
+     * @throws AgentConnectionRefusedException an empty list, a capability the connection does not have, or a hook that
+     *     leaves every named capability OFF
+     */
+    public function buildCappedShareCeilingsOfCapabilities(AgentConnection $agentConnection, ?array $sharedCapabilities, int $targetAgentSpaceId, int $sharedByAccountId): ?AgentConnectionCapabilityCeilings
+    {
+        if ($sharedCapabilities === null) {
+            return null;
+        }
+        $levelsOfConnectionByCapability = $this->findShareableLevelsOfCapabilities($agentConnection, $sharedCapabilities);
+        $decidedCeilings = $this->buildShareCeilingsOfCapabilities($agentConnection, array_map('strval', array_keys($levelsOfConnectionByCapability)), $targetAgentSpaceId, $sharedByAccountId);
+        $ceilingsByCapability = [];
+        foreach ($levelsOfConnectionByCapability as $capability => $levelOfConnection) {
+            // the clamp after the hook: a share never reaches above what the connection itself has
+            $ceilingsByCapability[(string)$capability] = AgentConnectionPermission::lowerLevel($levelOfConnection, $decidedCeilings->getLevelOf((string)$capability));
+        }
+        $cappedCeilings = AgentConnectionCapabilityCeilings::fromLevelsByCapability($ceilingsByCapability);
+        if ($cappedCeilings->count() === 0) {
+            throw new AgentConnectionRefusedException('sharedCapabilities: none of the named capabilities is shared with this space.');
+        }
+        return $cappedCeilings;
+    }
+
+    /**
+     * Host hook: the ceiling of each capability a share of the whole connection gives the space's conversations.
+     * Default: READ for each (via {@see buildReadCeilingsOfCapabilities()}). A host lifts chosen capabilities by
+     * overriding this method in a same-path subclass of the service (e.g. MAIL, FILES and CALENDAR at
+     * WRITE_WITH_APPROVAL, CHAT at READ, MESSAGING left out = not shared). Whatever it answers is lowered afterwards to
+     * the connection's own level ({@see buildCappedShareCeilingsOfCapabilities()}), so it may answer a level the
+     * connection does not have yet; a capability it leaves out or sets OFF is not shared.
+     *
+     * @param string[] $sharedCapabilities the named capabilities, upper case, each one the connection has above OFF
+     * @param int $targetAgentSpaceId the space the connection is shared with (already checked)
+     * @param int $sharedByAccountId the account that shares it
+     */
+    protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnection, array $sharedCapabilities, int $targetAgentSpaceId, int $sharedByAccountId): AgentConnectionCapabilityCeilings
+    {
+        return $this->buildReadCeilingsOfCapabilities($agentConnection, $sharedCapabilities) ?? AgentConnectionCapabilityCeilings::fromLevelsByCapability([]);
     }
 
     /**
      * The ceilings of a share that releases only the named capabilities, each at most READ (never above the
-     * connection's own level, never above what the application allows); null for null ({@see setVisibility()} passes
-     * an empty list for null, so a share without capabilities is refused)
+     * connection's own level, never above what the application allows); null for null. The default of the share hook
+     * {@see buildShareCeilingsOfCapabilities()}; {@see setVisibility()} goes through
+     * {@see buildCappedShareCeilingsOfCapabilities()}.
      *
      * @param string[]|null $sharedCapabilities
      * @throws AgentConnectionRefusedException an empty list, or a capability the connection does not have
@@ -534,23 +584,39 @@ class AgentConnectionsService extends EntitiesService
         if ($sharedCapabilities === null) {
             return null;
         }
+        $ceilingsByCapability = [];
+        foreach ($this->findShareableLevelsOfCapabilities($agentConnection, $sharedCapabilities) as $capability => $levelOfConnection) {
+            $ceilingsByCapability[(string)$capability] = AgentConnectionPermission::lowerLevel($levelOfConnection, AgentConnectionPermission::LEVEL_READ);
+        }
+        return AgentConnectionCapabilityCeilings::fromLevelsByCapability($ceilingsByCapability);
+    }
+
+    /**
+     * The connection's own level of each named capability (upper case), capped by what the application allows
+     *
+     * @param string[] $sharedCapabilities
+     * @return array<string, string> capability => level, each above OFF
+     * @throws AgentConnectionRefusedException an empty list, or a capability the connection does not have
+     */
+    protected function findShareableLevelsOfCapabilities(AgentConnection $agentConnection, array $sharedCapabilities): array
+    {
         $levelsOfConnection = [];
         foreach ($this->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
             $levelsOfConnection[(string)$agentConnectionPermission->capability] = (string)$agentConnectionPermission->level;
         }
-        $ceilingsByCapability = [];
+        $shareableLevelsByCapability = [];
         foreach ($sharedCapabilities as $sharedCapability) {
             $sharedCapability = strtoupper(trim((string)$sharedCapability));
             $levelOfConnection = AgentConnectionPermission::lowerLevel($levelsOfConnection[$sharedCapability] ?? AgentConnectionPermission::LEVEL_OFF, $this->findHighestAllowedLevel($agentConnection, $sharedCapability));
             if ($levelOfConnection === AgentConnectionPermission::LEVEL_OFF) {
                 throw new AgentConnectionRefusedException("sharedCapabilities: the connection has no $sharedCapability to share.");
             }
-            $ceilingsByCapability[$sharedCapability] = AgentConnectionPermission::lowerLevel($levelOfConnection, AgentConnectionPermission::LEVEL_READ);
+            $shareableLevelsByCapability[$sharedCapability] = $levelOfConnection;
         }
-        if ($ceilingsByCapability === []) {
+        if ($shareableLevelsByCapability === []) {
             throw new AgentConnectionRefusedException('sharedCapabilities: name at least one capability to share.');
         }
-        return AgentConnectionCapabilityCeilings::fromLevelsByCapability($ceilingsByCapability);
+        return $shareableLevelsByCapability;
     }
 
     /**

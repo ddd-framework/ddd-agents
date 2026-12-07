@@ -335,8 +335,10 @@ trait AdminAgentConnectionsTrait
     }
 
     /**
-     * Seam: what a share of the whole connection to a space releases (each at most READ); null or an empty list is
-     * refused for AGENT_SPACE
+     * Seam: what a share of the whole connection to a space releases; null or an empty list is refused for
+     * AGENT_SPACE. The level of each is decided by the service
+     * ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionsService::buildShareCeilingsOfCapabilities()}, default
+     * READ, never above the connection's own level)
      *
      * @return string[]|null AgentConnectionPermission::CAPABILITY_*
      */
