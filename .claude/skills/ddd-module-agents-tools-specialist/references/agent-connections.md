@@ -73,6 +73,27 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   the internal channel ids and, in eval context, the test inboxes and numbers; `STAGE_RECIPIENT_REFUSED` carries the
   whole stage allow-list (numbers included) into the refusal and its audit row. Keep personal addresses off a stage's
   allow-list. The line is a description only: the guards decide each send, so a wrong line never lets a send through.
+- **Chat channels as name and id** (0.31.0). The chat tools take a channel's id (`channelId`); the model often has
+  only the name a person gave the channel. `listConnections` fills `AgentConnectionSummaryDto::$chatChannels` for a
+  connection with CHAT above OFF here: the channels a chat tool accepts here as name, id and what the CHAT level here
+  allows (`"Sales" = C-SALES (READ, SEND), C-OTHER (READ)`; SEND from SEND_WITH_APPROVAL up;
+  `AgentConnectionsOverviewMCPPackage::CHAT_CHANNELS_NONE_RELEASED` when none is released). The set is the one the
+  tools check (`AgentConnectionsBaseMCPPackage::findReleasedChatChannelIds()`: the CHANNEL boundary of the reach, else
+  the connection's configured addresses), behind the same gates: a connection that is not usable (another stage, not
+  connected, paused after provider errors), not reachable here (space, audience) or at CHAT OFF here lists none (null). Names are the `displayName` of the connection's
+  addresses (`findChatChannelNamesById()`, the connection settings), the same for every provider (FAKE, Slack): a
+  channel released by a boundary without an address shows its id only. In `readChatThread` / `postChatMessage` a
+  `channelId` that is no released id but the display name of exactly one released channel (case-insensitive,
+  trimmed, a leading `#` ignored) is resolved to that id, and the result's `note` says so
+  (`AgentConnectionsChatMCPPackage::resolveReleasedChannelId()`, `buildChannelNameResolvedNote()`). A name is matched
+  among the released channels only, so it never reaches another channel; an unknown or ambiguous one is refused with
+  the released channels as name and id, after the space and level gates (`refuseChannelOutsideReleasedChannels()`:
+  a call that may not use the connection here learns no channel).
+- **Credentials are never the agent's** (0.31.0). No tool reads or returns a connection's password, token or key.
+  The skill `Agent.Connections.Overview` says so to the model: asked for a credential (or offered one), it says in one
+  line that it never sees credentials and that they are entered and changed only in the connection settings; its
+  description routes such a request to the skill. A host whose settings screen has another name overrides the skill
+  file (same path) and keeps that sentence.
 - **Levels** (one ordered enum): OFF, READ, DRAFT, WRITE_WITH_APPROVAL, DELETE_WITH_APPROVAL, SEND_WITH_APPROVAL,
   SEND_BY_RULE; `AgentConnectionPermission::levelNeededFor()` maps an operation. A rule never covers a removal
   (`REMOVING_OPERATIONS`: a delete, and a merge, which deletes its donor).

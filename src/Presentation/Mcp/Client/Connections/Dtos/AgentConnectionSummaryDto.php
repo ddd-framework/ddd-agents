@@ -42,6 +42,13 @@ class AgentConnectionSummaryDto extends ValueObject
      */
     public ?string $recipients = null;
     /**
+     * @var string|null the chat channels usable here through this connection, as name, id and what the CHAT level here
+     *     allows in them: `"Sales" = C-SALES (READ, SEND), C-OTHER (READ)`; `none released` when the connection
+     *     releases no channel. Use the id as `channelId` in readChatThread and postChatMessage. Only for a connection
+     *     with CHAT above OFF here; filled by `listConnections`, null on the screens. Since 0.31.0
+     */
+    public ?string $chatChannels = null;
+    /**
      * @var AgentConnectionCapabilityLevels|null the same levels as data, per capability `{capability, level, ceiling}`:
      * the level usable here and its effective cap (the application's capability ceilings and the ceiling of the share
      * that reaches the account). Since 0.25.0

@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+- **Added: the chat channels usable here, as name and id.** No tool showed the model the channels released for a
+  chat connection, so it called `readChatThread` / `postChatMessage` with a channel's display name as `channelId`
+  and was refused. `listConnections` now names them per connection with CHAT above OFF here
+  (`AgentConnectionSummaryDto::$chatChannels`: `"Sales" = C-SALES (READ, SEND), C-OTHER (READ)`; SEND from
+  SEND_WITH_APPROVAL up; `AgentConnectionsOverviewMCPPackage::CHAT_CHANNELS_NONE_RELEASED` when none is released):
+  the set the chat tools check (the reach's CHANNEL boundary, else the connection's configured addresses), behind the
+  same gates (a connection that is not connected, not reachable here or at CHAT OFF here lists none). Names are the
+  display names of the connection's addresses (the connection settings), for every provider (FAKE, Slack). Null on
+  the admin screens; `web/` is unchanged.
+- **Added: a released channel's name is resolved to its id.** In `readChatThread` and `postChatMessage` a `channelId`
+  that is no released id but the display name of exactly one released channel (case-insensitive, trimmed, a leading
+  `#` ignored) is used as that channel's id; the result's `note` says so. A name is matched among the released
+  channels only and never reaches another one; an unknown or ambiguous name, like an unreleased id, is refused with
+  the released channels as name and id, after the space and level gates (protected:
+  `AgentConnectionsChatMCPPackage::resolveReleasedChannelId()`, `refuseChannelOutsideReleasedChannels()`,
+  `AgentConnectionsBaseMCPPackage::findReleasedChatChannelIds()`, `findChatChannelNamesById()`). The refusal of an
+  unreleased id now names the released channels too.
+- **Changed: the agent says that it never sees a connection's credentials.** Asked for a connection's password,
+  token or key, the agent refused without saying why or where they are set. The skill `Agent.Connections.Overview`
+  now says: the agent never sees or handles passwords, tokens or keys of a connection; they are entered and changed
+  only in the connection settings; it never asks for one and never repeats one written in the chat. Its description
+  routes such a request to the skill. A host that overrides the skill file keeps the sentence.
+
 ## 0.30.1
 
 - **Fixed: the space check comes first in the chat and connection tools.** `readChatThread` and `postChatMessage`

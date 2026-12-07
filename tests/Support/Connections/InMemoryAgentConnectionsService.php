@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Support\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionAddresses;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissions;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionReleases;
@@ -18,6 +19,9 @@ class InMemoryAgentConnectionsService extends AgentConnectionsService
     public AgentConnectionReleases $releases;
 
     public AgentConnectionPermissions $permissions;
+
+    /** The addresses (channels, mailboxes) of the connection under test */
+    public AgentConnectionAddresses $addresses;
 
     /** @var array<int, int[]> account id => the spaces it is a member of */
     public array $memberAgentSpaceIdsByAccountId = [];
@@ -37,6 +41,21 @@ class InMemoryAgentConnectionsService extends AgentConnectionsService
     {
         $this->releases = new AgentConnectionReleases();
         $this->permissions = new AgentConnectionPermissions();
+        $this->addresses = new AgentConnectionAddresses();
+    }
+
+    public function findAddressesOfConnection(AgentConnection $agentConnection): AgentConnectionAddresses
+    {
+        return $this->addresses;
+    }
+
+    public function findConfiguredAddressesOfConnection(AgentConnection $agentConnection): array
+    {
+        $externalAddresses = [];
+        foreach ($this->addresses->getElements() as $agentConnectionAddress) {
+            $externalAddresses[] = (string)$agentConnectionAddress->externalAddress;
+        }
+        return $externalAddresses;
     }
 
     public function findIgnoringRights(int $agentConnectionId): ?AgentConnection

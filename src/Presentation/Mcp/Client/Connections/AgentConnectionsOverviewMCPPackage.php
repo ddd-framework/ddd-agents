@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionsAccountRights;
 use DDD\Domain\AI\Entities\MCPPackages\MCPRequiresAccountRights;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
@@ -30,6 +31,9 @@ use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionSummaryDto;
 #[MCPRequiresAccountRights(AgentConnectionsAccountRights::USE_AGENT_CONNECTIONS)]
 class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
 {
+    /** @var string `chatChannels` of a chat connection that releases no channel here */
+    public const string CHAT_CHANNELS_NONE_RELEASED = 'none released (an admin adds channels in the connection settings)';
+
     public static ?string $name = 'agent.connections.overview';
 
     public static ?string $description = 'The connected external accounts usable here (mailboxes, calendars, contacts, drives, chat): name, provider, identity, levels per capability, status.';
@@ -39,7 +43,8 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
      * external identity, mode (the account's own or a system connection of the agent), visibility, status and per
      * capability the level (OFF, READ, DRAFT, WRITE_WITH_APPROVAL, DELETE_WITH_APPROVAL, SEND_WITH_APPROVAL, SEND_BY_RULE) usable HERE;
      * `lowerLevelNote` says why a level is lower here than the connection allows and what helps; `recipients` says whom
-     * a send through that connection may reach here ("any address", or "only …"). Ask this first when the owner names a mailbox,
+     * a send through that connection may reach here ("any address", or "only …"); `chatChannels` names the chat channels
+     * usable here as name, id and READ/SEND (use the id as `channelId`). Ask this first when the owner names a mailbox,
      * calendar or drive, or when a tool says several connections exist. Connecting is done by a person in the
      * connection settings, never by a tool.
      *
@@ -64,6 +69,9 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
                 $capabilities[] = (string)$agentConnectionPermission->capability;
             }
             $summaryDto->recipients = $agentConnectionOperationsService->describeRecipientsOfConnection($agentConnection, $capabilities, $callProvenance, $accountId);
+            if (in_array(AgentConnectionPermission::CAPABILITY_CHAT, $capabilities, true)) {
+                $summaryDto->chatChannels = $this->describeChatChannelsUsableHere($agentConnection, $callProvenance, $accountId);
+            }
             $responseDto->connections[] = $summaryDto;
         }
         return $responseDto;
@@ -102,6 +110,37 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
             ? sprintf('The owner sees %d connection(s) as a live overview in the chat.', count($responseDto->shownConnectionIds))
             : 'The overview was not written into the chat.';
         return $responseDto;
+    }
+
+    /**
+     * The chat channels a chat tool accepts here through `$agentConnection`, as name, id and what the CHAT level here
+     * allows in them (READ, and SEND from SEND_WITH_APPROVAL up). Behind the same gates as the chat tools: a connection
+     * that is not usable (another stage, not connected, paused after provider errors), not reachable here (space,
+     * audience) or at CHAT OFF here lists no channel (null).
+     */
+    protected function describeChatChannelsUsableHere(AgentConnection $agentConnection, AgentToolCallProvenance $callProvenance, int $accountId): ?string
+    {
+        // usable: the checks of the gate's requireUsableConnection() (stage, status, a pause after provider errors)
+        if ($agentConnection->status !== AgentConnection::STATUS_CONNECTED
+            || !$agentConnection->belongsToStage(AgentConnectionsConfiguration::current()->getCurrentStage())
+            || $this->getAgentConnectionsService()->isPausedAfterProviderErrors($agentConnection)) {
+            return null;
+        }
+        $chatLevel = $this->getAgentConnectionsService()->getEffectiveLevel($agentConnection, AgentConnectionPermission::CAPABILITY_CHAT, $accountId, AgentConnectionReach::ofCall($callProvenance));
+        if (AgentConnectionPermission::rankOfLevel($chatLevel) < AgentConnectionPermission::rankOfLevel(AgentConnectionPermission::LEVEL_READ)) {
+            return null;
+        }
+        $channelIds = $this->findReleasedChatChannelIds($agentConnection, $callProvenance);
+        if ($channelIds === null) {
+            return null;
+        }
+        if ($channelIds === []) {
+            return static::CHAT_CHANNELS_NONE_RELEASED;
+        }
+        $channelCapabilities = AgentConnectionPermission::rankOfLevel($chatLevel) >= AgentConnectionPermission::rankOfLevel(AgentConnectionPermission::LEVEL_SEND_WITH_APPROVAL)
+            ? 'READ, SEND'
+            : 'READ';
+        return static::describeChatChannels($this->findChatChannelNamesById($agentConnection, $channelIds), $channelCapabilities);
     }
 
     /** @param bool $withCapabilityLevels whether to fill `capabilityLevels` (the screens; the model's list reads `levels`) */

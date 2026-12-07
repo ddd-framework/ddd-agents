@@ -8,6 +8,7 @@ use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\AgentConnections;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
@@ -262,6 +263,63 @@ abstract class AgentConnectionsBaseMCPPackage extends MCPPackage
             return [];
         }
         return $agentConnectionAccess->getAllowedBoundaryValues($agentConnection, $boundaryKind);
+    }
+
+    /**
+     * The chat channel ids a call of the acting account may use through `$agentConnection` here: the CHANNEL boundary
+     * of its reach, or (no boundary) the channels configured as addresses of the connection. Null when the account has
+     * no access to the connection here (the space and level gates decide; nothing is listed). Throws nothing: the
+     * listing of `listConnections` and the chat tools read the same set.
+     *
+     * @return string[]|null
+     */
+    protected function findReleasedChatChannelIds(AgentConnection $agentConnection, AgentToolCallProvenance $callProvenance): ?array
+    {
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        $agentConnectionAccess = $agentConnectionsService->getAccessOfAccount($agentConnection, $this->findActingAccountId($callProvenance), AgentConnectionReach::ofCall($callProvenance));
+        if ($agentConnectionAccess === null) {
+            return null;
+        }
+        return $agentConnectionAccess->getAllowedBoundaryValues($agentConnection, AgentConnectionScopeBoundary::KIND_CHANNEL)
+            ?? $agentConnectionsService->findConfiguredAddressesOfConnection($agentConnection);
+    }
+
+    /**
+     * The display name of each channel id (the name a person gave the channel in the connection settings, an address
+     * of the connection), in the order of `$channelIds`; '' where none is known. Names only describe the given ids: a
+     * name never adds a channel.
+     *
+     * @param string[] $channelIds
+     * @return array<string, string> channel id => display name
+     */
+    protected function findChatChannelNamesById(AgentConnection $agentConnection, array $channelIds): array
+    {
+        $displayNamesByAddress = [];
+        foreach ($this->getAgentConnectionsService()->findAddressesOfConnection($agentConnection)->getElements() as $agentConnectionAddress) {
+            $displayName = trim((string)$agentConnectionAddress->displayName);
+            if ($displayName !== '' && !isset($displayNamesByAddress[(string)$agentConnectionAddress->externalAddress])) {
+                $displayNamesByAddress[(string)$agentConnectionAddress->externalAddress] = $displayName;
+            }
+        }
+        $namesById = [];
+        foreach ($channelIds as $channelId) {
+            $namesById[(string)$channelId] = $displayNamesByAddress[(string)$channelId] ?? '';
+        }
+        return $namesById;
+    }
+
+    /**
+     * `"Sales" = C-SALES, C-OTHER` — channels as name and id; with `$capabilities` (`READ, SEND`) behind each
+     *
+     * @param array<string, string> $namesById channel id => display name ('' = none known)
+     */
+    protected static function describeChatChannels(array $namesById, string $capabilities = ''): string
+    {
+        $channelParts = [];
+        foreach ($namesById as $channelId => $displayName) {
+            $channelParts[] = ($displayName !== '' ? '"' . $displayName . '" = ' : '') . $channelId . ($capabilities !== '' ? ' (' . $capabilities . ')' : '');
+        }
+        return implode(', ', $channelParts);
     }
 
     /** Refuses a value outside the boundary of the acting account's reach (fail closed) */
