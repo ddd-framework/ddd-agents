@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.29.0
 
 - **Added: the chat-window parts in `@mgamadeus/ddd-agents/chat`.** Four parts every host with an agent window built
   itself: the model picker (`AgentModelPicker`), the context fill of the composer (`useLatestContextFill`,
