@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.25.0
 
 Wire changes (additive): a new connection status value `GRANT_REVOKED`; new fields `capabilityLevels` and
 `mainInAgentSpaces` on the connection summary, `path`, `section`, `lastCheckedAt` on a drive root,
