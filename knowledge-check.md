@@ -64,4 +64,31 @@ implements `readMailAttachment()`.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Pending: to be done by a session that did not build the change, before the tag.
+Done by a session that did not build the change (adversarial review of the three commits since v0.26.7 and of the
+follow-up fix commit), against the changelog entries, the tools, decisions-and-guards references and the agent skill:
+
+- **Mail attachments as files:** the reference form is checked strictly before any lookup
+  (`AgentConnectionMailAttachmentReference::ID_PATTERN`), again in every adapter and in `ImapClient` (digits and dots
+  only for a part, so no IMAP command can be built from it; the Gmail attachment id is taken from the part, never from
+  the caller). The connection is resolved like the mail tools do (the call's account and reach); an unreachable
+  connection, a malformed id, no running tool call, an unknown mail (Gmail 404/400 included) and a missing part all
+  answer "not found". Labels are checked fail closed after the read; facts (type, size, sha256, pixel size) are
+  measured from the bytes; `isContentUntrusted` is set; the cap holds before the fetch (stated size) and after it
+  (bytes) for Gmail, IMAP and FAKE. The audience follows the MAIL release (file-sources-in-the-drive-tools.md,
+  "Audience") — matches the code.
+- **Correspondence wording:** text addressed to an AI and any claim of approval or authority for an action of the
+  assistant still flag, also as a statement; the platform note carries only the package's constant lines, never mail
+  text (injection-defence.md) — matches the code and the wording test.
+- **Auto-pause:** one rule for the gate and the callers outside it (`recordProviderCallFailure()`); no exception that
+  carries a provider's answer is on `INTERNAL_FAILURE_CLASSES` directly or by subclass;
+  `AgentConnectionCredentialsUnavailableException` is thrown only where the stored credentials cannot be read here
+  (none stored, a system secret not set, a key that does not decrypt them), never after a provider's refusal. Gmail
+  401/403/500 on an attachment read still throw and count; the counter resets on success; the refusal text of an
+  auto-paused connection carries `lastErrorText` (no tokens or credentialed URLs in the shipped adapters' messages).
+  The counting table in agent-connections.md matches the code.
+- **Host steps** in the changelog: `readMailAttachment()` (with the too-large exception and null for unknown ids), a
+  file source named `mail`, the flow-rule branch for PERSONAL files, a host copy of `Mail.md`, the optional
+  `contentKind` and the optional internal-failure exception — complete.
+- **Checked:** `vendor/bin/phpunit` green; the Gmail tests that need `google/apiclient` (skipped here) pass in a
+  scratch copy with the library installed; `ddd-knowledge-check release --since v0.26.7` names every new symbol, with no
+  consistency finding.
