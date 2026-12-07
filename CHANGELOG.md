@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.32.0
+
+- **Action (hosts with generated types):** `AdminAgentConnectionGetResponseDto::$addresses` and `$accountLinks` are now null for accounts that may not manage the connection; a client generated strictly from the OpenAPI document guards both (a missing list reads as empty).
 
 - **Added (connections): the Slack bot's channels and people for the admin screens.** New routes of
   `AdminAgentConnectionsTrait`: `GET connections/{id}/slack/channels` and `…/slack/users` (the bot's workspace merged
