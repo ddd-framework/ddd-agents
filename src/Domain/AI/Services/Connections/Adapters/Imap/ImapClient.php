@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections\Adapters\Imap;
 
-use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderAnsweredException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionInternalFailureException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
@@ -61,7 +61,7 @@ class ImapClient
     {
         [$status, , $statusLine] = $this->command('SELECT ' . static::quote($mailbox));
         if ($status !== 'OK') {
-            throw new AgentConnectionProviderAnsweredException('IMAP SELECT failed: ' . $statusLine);
+            throw new AgentConnectionProviderException('IMAP SELECT failed: ' . $statusLine);
         }
     }
 
@@ -194,12 +194,12 @@ class ImapClient
         fwrite($this->stream, "$tag APPEND " . static::quote($mailbox) . " $flags {" . strlen($mimeText) . "}\r\n");
         $continuation = $this->readLine();
         if (!str_starts_with($continuation, '+')) {
-            throw new AgentConnectionProviderAnsweredException('IMAP APPEND refused: ' . $continuation);
+            throw new AgentConnectionProviderException('IMAP APPEND refused: ' . $continuation);
         }
         fwrite($this->stream, $mimeText . "\r\n");
         [$status, , $statusLine] = $this->readUntilTag($tag);
         if ($status !== 'OK') {
-            throw new AgentConnectionProviderAnsweredException('IMAP APPEND failed: ' . $statusLine);
+            throw new AgentConnectionProviderException('IMAP APPEND failed: ' . $statusLine);
         }
     }
 
@@ -233,7 +233,7 @@ class ImapClient
             $line = $this->readLine();
             $readBytes += strlen($line);
             if ($readBytes > $maximumResponseBytes) {
-                throw new AgentConnectionProviderException('The IMAP answer is larger than ' . $maximumResponseBytes . ' bytes.');
+                throw new AgentConnectionInternalFailureException('The IMAP answer is larger than ' . $maximumResponseBytes . ' bytes.');
             }
             if (str_starts_with($line, $tag . ' ')) {
                 $status = strtoupper((string)(explode(' ', $line)[1] ?? ''));
@@ -242,7 +242,7 @@ class ImapClient
             // a literal {n}: read exactly n bytes, then continue
             if (preg_match('/\{(\d+)\}$/', $line, $matches)) {
                 if ((int)$matches[1] > $maximumResponseBytes - $readBytes) {
-                    throw new AgentConnectionProviderException('An IMAP literal is larger than ' . $maximumResponseBytes . ' bytes.');
+                    throw new AgentConnectionInternalFailureException('An IMAP literal is larger than ' . $maximumResponseBytes . ' bytes.');
                 }
                 $readBytes += (int)$matches[1];
                 $lines[] = $line;

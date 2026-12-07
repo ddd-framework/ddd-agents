@@ -30,8 +30,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnections;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionConsentRequiredException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionChoiceRequiredException;
-use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderAnsweredException;
-use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionInternalFailureException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\OAuthAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters;
@@ -39,9 +38,11 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\DDDService;
-use DDD\Infrastructure\Libs\Http\OAuth\OauthTokenRefreshException;
+use DDD\Infrastructure\Cache\CacheCapabilityUnavailableException;
+use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Services\IssuesLogService;
-use GuzzleHttp\Exception\BadResponseException;
+use Error;
+use LogicException;
 use Psr\Log\LogLevel;
 use Throwable;
 use DDD\Domain\AI\Listeners\Connections\AgentConnectionDriveRootsChangedListener;
@@ -1536,42 +1537,36 @@ class AgentConnectionsService extends EntitiesService
     public const int DEFAULT_PAUSE_AFTER_CONSECUTIVE_ERRORS = 5;
 
     /**
-     * Records a failed call to the provider: a failure the provider answered ({@see isProviderAnsweredFailure()})
-     * counts and pauses the connection at the limit ({@see recordProviderError()}); any other failure (a lock held by
-     * another call, a cache without locks, our own exception, a timeout before an answer) leaves the counter and the
-     * status alone and goes to the issues log. Returns whether the failure was counted.
+     * Records a failed call to the provider: every failure towards the provider (an error answer, a rate limit, a
+     * refused or failed token refresh, connect refused or timed out, DNS, TLS, a socket the remote side closed, a read
+     * timeout) counts and pauses the connection at the limit ({@see recordProviderError()}); a failure on our own side
+     * ({@see isInternalProviderCallFailure()}) leaves counter and status alone and goes to the issues log. Returns
+     * whether the failure was counted.
      */
     public function recordProviderCallFailure(AgentConnection $agentConnection, Throwable $callFailure, string $context = ''): bool
     {
-        $errorText = ($context !== '' ? $context . ': ' : '') . $callFailure->getMessage();
-        if ($this->isProviderAnsweredFailure($callFailure)) {
-            $this->recordProviderError($agentConnection, $errorText);
-            return true;
+        if ($this->isInternalProviderCallFailure($callFailure)) {
+            $this->logInternalProviderCallFailure($agentConnection, $callFailure, $context);
+            return false;
         }
-        $this->logInternalProviderCallFailure($agentConnection, $callFailure, $context);
-        return false;
+        $this->recordProviderError($agentConnection, ($context !== '' ? $context . ': ' : '') . $callFailure->getMessage());
+        return true;
     }
 
     /**
-     * Whether the provider answered the failed call (the only failures that count against a connection): an
-     * {@see AgentConnectionProviderAnsweredException}, an exception carrying the provider's status, a token refresh the
-     * token endpoint answered ({@see OauthTokenRefreshException} with a status), a Google API error response or an HTTP
-     * error response (4xx, 5xx, rate limits) anywhere in the chain. Decided by type, never by the
-     * message. An application with an adapter of its own throws {@see AgentConnectionProviderAnsweredException} or
-     * widens this method.
+     * Whether a failed provider call failed on our own side (never counted against the connection), decided by type
+     * along the exception chain, never by the message: {@see AgentConnectionInternalFailureException} (the token
+     * refresh lock held by another call, a cap of our own), Core's `CacheCapabilityUnavailableException` (a cache that
+     * cannot hold locks), a guard or validation refusal of ours (`BadRequestException`), a bug (`Error`,
+     * `LogicException`). Everything else, the network and transport layer included, is the provider's side. An
+     * application widens the list by overriding this method.
      */
-    public function isProviderAnsweredFailure(Throwable $callFailure): bool
+    public function isInternalProviderCallFailure(Throwable $callFailure): bool
     {
         for ($current = $callFailure; $current !== null; $current = $current->getPrevious()) {
-            if ($current instanceof AgentConnectionProviderAnsweredException || $current instanceof BadResponseException
-                || $current instanceof \Google\Service\Exception) {
+            if ($current instanceof AgentConnectionInternalFailureException || $current instanceof CacheCapabilityUnavailableException
+                || $current instanceof BadRequestException || $current instanceof Error || $current instanceof LogicException) {
                 return true;
-            }
-            if (($current instanceof AgentConnectionProviderException || $current instanceof AgentConnectionRefusedException) && $current->getProviderStatus() !== null) {
-                return true;
-            }
-            if ($current instanceof OauthTokenRefreshException && $current->getHttpStatusCode() !== null) {
-                return true;   // the token endpoint answered (5xx, 408, 429); null = no answer arrived
             }
         }
         return false;
@@ -1586,7 +1581,7 @@ class AgentConnectionsService extends EntitiesService
             $issuesLogService->logThrowable($callFailure, LogLevel::WARNING, [
                 'agentConnectionId' => (int)$agentConnection->id,
                 'context' => $context,
-                'consequence' => 'not counted against the connection (no answer of its provider)',
+                'consequence' => 'not counted against the connection (a failure on our side)',
             ]);
         } catch (Throwable) {
             error_log('AgentConnectionsService: connection ' . (int)$agentConnection->id . ' ' . $context . ': ' . $callFailure->getMessage());

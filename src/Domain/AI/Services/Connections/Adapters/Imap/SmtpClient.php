@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections\Adapters\Imap;
 
-use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderAnsweredException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
@@ -86,7 +85,7 @@ class SmtpClient
     {
         $answer = $this->readAnswer();
         if ((int)substr($answer, 0, 3) !== $expectedCode) {
-            throw new AgentConnectionProviderAnsweredException('SMTP answered: ' . mb_substr($answer, 0, 200));
+            throw new AgentConnectionProviderException('SMTP answered: ' . mb_substr($answer, 0, 200));
         }
         return $answer;
     }

@@ -16,7 +16,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionExpiredException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionGrantRevokedException;
-use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderAnsweredException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionInternalFailureException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
@@ -230,7 +230,7 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
             if (in_array($tokenAnswer['error'], static::REFUSED_REFRESH_ERRORS, true)) {
                 throw new AgentConnectionGrantRevokedException('Google refused the refresh (' . $tokenAnswer['error'] . '): connect again.');
             }
-            throw new AgentConnectionProviderAnsweredException('Google token refresh failed: ' . (string)$tokenAnswer['error']);
+            throw new AgentConnectionProviderException('Google token refresh failed: ' . (string)$tokenAnswer['error']);
         }
         $oAuthGrant = $this->grantFromTokenAnswer($tokenAnswer);
         $oAuthGrant->refreshToken ??= $refreshToken;
@@ -408,7 +408,7 @@ class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements OAu
             $lockToken = $this->acquireRefreshLock($cache, $lockKey);
         }
         if ($lockToken === null) {
-            throw new AgentConnectionProviderException('Another call is refreshing the Google token of this connection; try again in a moment.');
+            throw new AgentConnectionInternalFailureException('Another call is refreshing the Google token of this connection; try again in a moment.');
         }
         try {
             return $this->refreshAndStoreAccessTokenWhenDue();

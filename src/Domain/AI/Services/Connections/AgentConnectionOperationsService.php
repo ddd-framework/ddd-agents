@@ -1655,12 +1655,12 @@ class AgentConnectionOperationsService
             $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $target, $refused->getMessage(), $approvalRequestId);
             throw $refused;
         } catch (Throwable $providerFailure) {
-            // only what the provider answered counts toward the pause; a failure of our own is logged, not counted
-            $isProviderAnswer = $agentConnectionsService->recordProviderCallFailure($agentConnectionOperation->agentConnection, $providerFailure, (string)$agentConnectionOperation->toolName);
+            // a failure towards the provider counts toward the pause; a failure on our side is logged, not counted
+            $isCountedAgainstProvider = $agentConnectionsService->recordProviderCallFailure($agentConnectionOperation->agentConnection, $providerFailure, (string)$agentConnectionOperation->toolName);
             $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_FAILED, $target, $providerFailure->getMessage(), $approvalRequestId);
-            $failureText = $isProviderAnswer
+            $failureText = $isCountedAgainstProvider
                 ? "The provider of \"{$agentConnectionOperation->agentConnection->getLabel()}\" answered with an error: "
-                : "The call to the provider of \"{$agentConnectionOperation->agentConnection->getLabel()}\" failed before an answer: ";
+                : "The call to the provider of \"{$agentConnectionOperation->agentConnection->getLabel()}\" failed on our side: ";
             throw new AgentConnectionProviderException($failureText . mb_substr($providerFailure->getMessage(), 0, 300), previous: $providerFailure);
         }
         $agentConnectionsService->recordProviderSuccess($agentConnectionOperation->agentConnection);

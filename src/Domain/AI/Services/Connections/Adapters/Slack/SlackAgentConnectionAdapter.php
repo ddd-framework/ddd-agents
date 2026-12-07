@@ -15,7 +15,6 @@ use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionGrantRevokedException;
-use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderAnsweredException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\AgentConnectionAdapter;
@@ -318,9 +317,9 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             }
             if ($error === 'not_authed') {
                 // no token reached Slack (an empty secret, a proxy that drops the header): a configuration error
-                throw new AgentConnectionProviderAnsweredException("Slack $method answered not_authed: no token was sent (check the connection's stored token).");
+                throw new AgentConnectionProviderException("Slack $method answered not_authed: no token was sent (check the connection's stored token).");
             }
-            throw new AgentConnectionProviderAnsweredException("Slack $method answered $error.");
+            throw new AgentConnectionProviderException("Slack $method answered $error.");
         }
         return $answer;
     }

@@ -367,22 +367,21 @@ the injection screen reads; `note` keeps what happened.
 A connection pauses itself after `limits.pauseAfterConsecutiveErrors`
 (`AgentConnectionsService::PAUSE_AFTER_CONSECUTIVE_ERRORS_LIMIT`; default
 `AgentConnectionsService::DEFAULT_PAUSE_AFTER_CONSECUTIVE_ERRORS`, 5; `AgentConnectionsService::getPauseAfterConsecutiveErrors()`) failures in a row that its PROVIDER answered; a success
-resets the count. Only provider answers count (`AgentConnectionsService::isProviderAnsweredFailure()`, decided by type
-along the exception chain, never by the message):
+resets the count. Every failure towards the provider counts; only failures on our own side stay out
+(`AgentConnectionsService::isInternalProviderCallFailure()`, decided by type along the exception chain, never by the
+message; an application widens the list by overriding it):
 
 | Counts (and pauses at the limit) | Does not count (issues log, WARNING; counter, status and row untouched) |
 |---|---|
-| `AgentConnectionProviderAnsweredException`: an IMAP `NO`/`BAD` (SELECT, APPEND), an SMTP error code, a Slack `ok: false` (also `not_authed`), a token endpoint's `error` | the Google token refresh lock held by another call, a cache without locks (Core's `CacheCapabilityUnavailableException`) |
-| an HTTP error response: Guzzle's `BadResponseException` (Slack, 4xx/5xx/429), Google's `Google\Service\Exception` (Gmail, Calendar, Contacts, incl. rate limits) | our own exceptions (a bug, a guard, a cap), anything without one of the types on the left |
-| an exception carrying the provider's status (`getProviderStatus()`: the drive client's 5xx) | a connect timeout or socket error before an answer (Guzzle `ConnectException`, an IMAP or SMTP connect that failed, a closed connection) |
-| Core's `OauthTokenRefreshException` with an HTTP status (the token endpoint answered 5xx, 408, 429) | the same without a status (no answer arrived) |
+| an error answer: an IMAP NO or BAD, an SMTP error code, a Slack `ok: false`, a token endpoint's `error`, an HTTP 4xx/5xx, a rate limit (429) | `AgentConnectionInternalFailureException`: the Google token refresh lock held by another call, a cap of our own on an IMAP answer |
+| the network and transport layer: connect refused or timed out, DNS failure, TLS failure, a socket the remote side closed, a read timeout (an IMAP or SMTP connect that failed, Guzzle's `ConnectException`) | Core's `CacheCapabilityUnavailableException`: a cache that cannot hold locks |
+| a failed token refresh (Core's `OauthTokenRefreshFailedException`, with or without an answer) | our own refusals and validation (`BadRequestException`, e.g. missing or undecryptable stored credentials) and bugs (`Error`, `LogicException`) |
 
 Every caller with a throwable uses `AgentConnectionsService::recordProviderCallFailure($agentConnection, $failure,
 $context)` (returns whether it counted): the gate's `callProvider()`, the approval post, the thread reply and the
 trigger poll. `recordProviderError()` still counts unconditionally, for a host that already decided. The tool's error
-text says which case it was ("answered with an error" or "failed before an answer"). A host adapter throws
-`AgentConnectionProviderAnsweredException` for an error its provider answered, or widens
-`isProviderAnsweredFailure()`.
+text says which case it was ("answered with an error" or "failed on our side"). A host adapter throws
+`AgentConnectionInternalFailureException` for a failure of its own around the provider call.
 
 **When a paused connection is used:** a connection paused by its provider's errors (PAUSED with the counter at the
 limit, `AgentConnectionsService::isPausedAfterProviderErrors()`; a pause or resume by a person resets the counter) is
@@ -553,8 +552,8 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
   disconnected row stays REVOKED), audits `grant revoked` and refuses with
   `AgentConnectionOperationsService::buildGrantRevokedText()`; `requireUsableConnection()` refuses such a row with the
   same text. `EXPIRED` stays for a grant without a refresh token. A transient failure (5xx, 429, Core's
-  `OauthTokenRefreshFailedException`, any other token error) keeps the status; whether it counts is decided by
-  [provider errors and the auto-pause](#provider-errors-and-the-auto-pause-0270). Before refusing, the Google adapter re-reads the stored secrets (`refreshAndStoreAccessTokenWhenDue()`, under the
+  `OauthTokenRefreshFailedException`, any other token error) keeps the status and counts toward the auto-pause
+  ([provider errors and the auto-pause](#provider-errors-and-the-auto-pause-0270)). Before refusing, the Google adapter re-reads the stored secrets (`refreshAndStoreAccessTokenWhenDue()`, under the
   refresh lock or without it on a cache that refuses locks): a token another process rotated meanwhile is used instead
   (no false revoke). `AgentConnection::RECONNECT_NEEDED_STATUSES` /
   `needsReconnect()` name both states; the connection lists (`findUsableConnectionsOfAccount()`, `findListedConnectionsOfAccount()`) list it like EXPIRED, the
