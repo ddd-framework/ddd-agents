@@ -10,9 +10,11 @@ use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionThreadModel;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineModel;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
+use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Services\Service;
 use Doctrine\DBAL\Exception\InvalidFieldNameException;
 use Doctrine\DBAL\Exception\TableNotFoundException;
+use Throwable;
 
 /**
  * Whether the database holds what the chat conversations (the colleague mode of 0.33) read: the new columns of
@@ -25,13 +27,22 @@ use Doctrine\DBAL\Exception\TableNotFoundException;
  * - the inbound handling of a chat connection handles no event ({@see AgentConnectionInboundService::handle()}), the
  *   chat conversations screens answer an empty list with a note.
  *
- * One probe statement per table (`SELECT <columns> FROM <table> WHERE 1 = 0`, no row read); a complete schema is kept
- * for the process, a missing one is probed again after {@see MISSING_SCHEMA_RECHECK_SECONDS}.
+ * One probe statement per table (`SELECT <columns> FROM <table> WHERE 1 = 0`, no row read). A complete table is kept
+ * for the process and in the shared cache ({@see COMPLETE_VERDICT_CACHE_TTL_SECONDS}, keyed per database and table),
+ * so a web request after the DDL probes nothing; a missing one is never cached (a fresh DDL is seen at once) and is
+ * probed again in the process after {@see MISSING_SCHEMA_RECHECK_SECONDS}. A cache that fails is skipped: the table is
+ * probed.
  */
 class AgentConnectionChatSchemaService extends Service
 {
     /** @var int Seconds after which a schema found incomplete is probed again (the DDL may have run meanwhile) */
     public const int MISSING_SCHEMA_RECHECK_SECONDS = 60;
+
+    /** @var int Seconds the shared cache keeps the verdict that a table is complete */
+    public const int COMPLETE_VERDICT_CACHE_TTL_SECONDS = 3600;
+
+    /** @var string The prefix of the cache key of a table's complete verdict */
+    public const string COMPLETE_VERDICT_CACHE_KEY_PREFIX = 'ddd-agents.chatSchema.complete.';
 
     /** @var string[] The columns of the addresses the chat conversations read */
     public const array ADDRESS_COLUMNS = ['watchCooldownMinutes', 'answersWithoutMention', 'agentSpaceId'];
@@ -67,7 +78,7 @@ class AgentConnectionChatSchemaService extends Service
             [(string)DBAgentConnectionThreadModel::getTableName(), static::THREAD_COLUMNS],
             [(string)DBAgentConnectionThreadMessageModel::getTableName(), static::THREAD_MESSAGE_COLUMNS],
         ] as [$tableName, $columnNames]) {
-            $missingTableReason = $this->probeTable($tableName, $columnNames);
+            $missingTableReason = $this->probeTableUnlessKnownComplete($tableName, $columnNames);
             if ($missingTableReason !== null) {
                 $missingSchemaReasons[] = $missingTableReason;
                 $this->missingColumnsByTableName[$tableName] = $columnNames;
@@ -80,6 +91,70 @@ class AgentConnectionChatSchemaService extends Service
         $this->missingSchemaReason = implode('; ', $missingSchemaReasons);
         $this->missingSchemaProbedAt = time();
         return $this->missingSchemaReason;
+    }
+
+    /**
+     * Null when the table holds every column: the shared cache's complete verdict, else a probe whose complete
+     * verdict is cached. A cache that fails never stops the probe.
+     *
+     * @param string[] $columnNames
+     */
+    protected function probeTableUnlessKnownComplete(string $tableName, array $columnNames): ?string
+    {
+        $cacheKey = null;
+        try {
+            $cacheKey = $this->buildCompleteVerdictCacheKey($tableName, $columnNames);
+            if ($this->readCompleteVerdictFromCache($cacheKey)) {
+                return null;
+            }
+        } catch (Throwable) {
+            // no cache: probe
+        }
+        $missingTableReason = $this->probeTable($tableName, $columnNames);
+        if ($missingTableReason === null && $cacheKey !== null) {
+            try {
+                $this->writeCompleteVerdictToCache($cacheKey);
+            } catch (Throwable) {
+                // the next process probes again
+            }
+        }
+        return $missingTableReason;
+    }
+
+    /**
+     * The cache key of a table's complete verdict: the database (driver, host, port, name), the table and the probed
+     * columns, so a new column list of a later version is probed again
+     *
+     * @param string[] $columnNames
+     */
+    protected function buildCompleteVerdictCacheKey(string $tableName, array $columnNames): string
+    {
+        $connectionParameters = EntityManagerFactory::getInstance()->getConnection()->getParams();
+        $databaseIdentity = implode('|', [
+            (string)($connectionParameters['driver'] ?? ''),
+            (string)($connectionParameters['host'] ?? ''),
+            (string)($connectionParameters['port'] ?? ''),
+            (string)($connectionParameters['dbname'] ?? ''),
+        ]);
+        return static::COMPLETE_VERDICT_CACHE_KEY_PREFIX . hash('sha256', $databaseIdentity . '|' . $tableName . '|' . implode(',', $columnNames));
+    }
+
+    /** Whether the shared cache holds the complete verdict (override point: another store) */
+    protected function readCompleteVerdictFromCache(string $cacheKey): bool
+    {
+        return Cache::instance()->get($cacheKey) === true;
+    }
+
+    /** Stores the complete verdict in the shared cache (override point: another store) */
+    protected function writeCompleteVerdictToCache(string $cacheKey): void
+    {
+        Cache::instance()->set($cacheKey, true, static::COMPLETE_VERDICT_CACHE_TTL_SECONDS);
+    }
+
+    /** Removes the complete verdict from the shared cache (override point: another store) */
+    protected function deleteCompleteVerdictFromCache(string $cacheKey): void
+    {
+        Cache::instance()->delete($cacheKey);
     }
 
     /** Whether the database holds every column and table of the chat conversations */
@@ -152,9 +227,23 @@ class AgentConnectionChatSchemaService extends Service
         }
     }
 
-    /** Forgets what was probed: the next question probes the database again (after a DDL in the same process) */
+    /**
+     * Forgets what was probed, here and in the shared cache: the next question probes the database again (after a
+     * schema change in the same process)
+     */
     public function forgetProbedSchema(): void
     {
+        foreach ([
+            [(string)DBAgentConnectionAddressModel::getTableName(), static::ADDRESS_COLUMNS],
+            [(string)DBAgentConnectionThreadModel::getTableName(), static::THREAD_COLUMNS],
+            [(string)DBAgentConnectionThreadMessageModel::getTableName(), static::THREAD_MESSAGE_COLUMNS],
+        ] as [$tableName, $columnNames]) {
+            try {
+                $this->deleteCompleteVerdictFromCache($this->buildCompleteVerdictCacheKey($tableName, $columnNames));
+            } catch (Throwable) {
+                // nothing cached or no cache
+            }
+        }
         $this->isChatSchemaComplete = false;
         $this->missingSchemaReason = null;
         $this->missingSchemaProbedAt = null;

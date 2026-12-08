@@ -79,15 +79,21 @@ Done against the net diff `v0.32.1..HEAD`:
 - `ddd-knowledge-check release --since v0.32.1`: 223 new symbols, 0 not named, 0 consistency findings; only the
   version complaint until the bump.
 
+## Fixed after the pass
+
+- The schema verdict lived in the service instance only, so in PHP-FPM every web request that read an address or a
+  thread probed up to three tables (`SELECT … WHERE 1 = 0`), also after the DDL. A complete table's verdict is now
+  kept in the shared cache (`Cache::instance()`, one hour, keyed per database, table and probed columns); a missing
+  one is never cached (a fresh DDL is seen by the next request) and keeps its 60 s recheck in a process; a failing
+  cache falls back to the probe. `AgentConnectionChatSchemaVerdictCacheTest` holds it; the old-schema database test
+  stays green on MariaDB and PostgreSQL.
+
 ## Open points
 
 - Taint is per owner turn: a message read along before the previous owner turn no longer taints (the package rule for
   tool reads too).
 - Before the DDL the colleague mode is off as a whole (inbound refused, conversations screens empty); everything else
   of the connections runs on the columns of 0.32 (tested against a database without the new columns and table).
-- The schema verdict lives in the service instance: a worker probes once (complete) or every 60 s (missing), but a
-  web request that reads an address or a thread probes up to three tables (`SELECT … WHERE 1 = 0`) every time, also
-  after the DDL. Cheap; a shared cache of the complete verdict would remove it.
 - A debounced turn still waits a few seconds after its message; a space change inside that window is caught by the
   re-check before the turn, a membership change after it by the next message.
 - The cost figures of the conversations screen use the package's raw SQL with backtick quoting, which Core's

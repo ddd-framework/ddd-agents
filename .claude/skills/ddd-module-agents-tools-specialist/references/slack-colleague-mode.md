@@ -230,8 +230,11 @@ note, never the owner's words; a turn with an untrusted read schedules none.
   `answersWithoutMention`, `agentSpaceId` (`behaviour` default WATCH); `AgentConnectionThreads` gains `scope`,
   `agentSpaceId`, `agentSpaceKey`, `lastAgentActivityAt`, `endedAt`, `openKey`, `messagesRead`, `answersPosted`,
   `filesTaken`, `corrections` and a new unique index; new table `AgentConnectionThreadMessages`. Until they exist
-  (`AgentConnectionChatSchemaService::isChatSchemaComplete()`, probed once per process while complete, every
-  `AgentConnectionChatSchemaService::MISSING_SCHEMA_RECHECK_SECONDS` while not):
+  (`AgentConnectionChatSchemaService::isChatSchemaComplete()`: a complete table is kept for the process and in the
+  shared cache, `Cache::instance()`, for `AgentConnectionChatSchemaService::COMPLETE_VERDICT_CACHE_TTL_SECONDS`, keyed
+  per database and table, so a web request after the DDL probes nothing; a missing table is never cached and is probed
+  again every `AgentConnectionChatSchemaService::MISSING_SCHEMA_RECHECK_SECONDS` in a process; a failing cache falls
+  back to the probe):
   - the repositories of addresses and threads (`AgentConnectionChatSchemaRepoTrait`, `AgentConnectionChatSchemaRepoSetTrait`)
     select only the columns the table has (`AgentConnectionChatSchemaService::narrowSelectToStoredColumns()`), map no
     missing one (`AgentConnectionChatSchemaService::isMissingColumnOfModel()`: the entity keeps its default, the
