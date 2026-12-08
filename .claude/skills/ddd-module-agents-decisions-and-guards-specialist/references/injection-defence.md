@@ -77,6 +77,11 @@ to):
   (warning).
 - The consent is used when the write may have happened (also a failure with an unknown outcome) and released when the
   tool refused with a caller-facing 4xx.
+- Chat messages read along (a Slack channel the agent watches, since 0.33.0) taint like an untrusted tool: every
+  signal of `AgentTurnUntrustedReadsService::isUntrustedReadSignalSource()` (default `CHAT_MESSAGE_READ`) appended
+  since the previous owner turn counts, and a delegated sub-task also counts those of its root conversation's current
+  owner turn (an unreadable root counts as tainted). The text is screened by the tool-result screen before it is
+  appended. Details: `ddd-module-agents-tools-specialist`, slack-colleague-mode.
 - Limits: taint is per owner turn (a new owner message starts clean), per conversation (a delegation result composed
   from untrusted text is not tainted in the parent; the child itself cannot get consent), and by tool, not by passage.
 

@@ -1,0 +1,262 @@
+# The Slack colleague mode (0.33.0)
+
+**Reader:** host developer
+
+The agent in the Slack channels of its bot (a SLACK connection that is `AGENT_OWNED`) as a colleague: it reads a
+channel as its release says, answers when it is meant, reads the rest along, takes files and posts files, and switches
+its model on request. The connection's gate, levels and approvals are those of [AgentConnections](agent-connections.md);
+this page is what the colleague mode adds.
+
+## Contents
+
+1. [A channel's release](#a-channels-release)
+2. [Routing of a message](#routing-of-a-message)
+3. [The classifier and the stand-down](#the-classifier-and-the-stand-down)
+4. [The space guard](#the-space-guard)
+5. [Read-along text is untrusted](#read-along-text-is-untrusted)
+6. [Posts into the own thread](#posts-into-the-own-thread)
+7. [The conversation's own chat connection](#the-conversations-own-chat-connection)
+8. [Files in and out](#files-in-and-out)
+9. [Links and text in Slack](#links-and-text-in-slack)
+10. [The model switch](#the-model-switch)
+11. [Schema, transport, settings, hooks](#schema-transport-settings-hooks)
+12. [Admin endpoints](#admin-endpoints)
+13. [Tests](#tests)
+
+## A channel's release
+
+`AgentConnectionAddress` (one row per released channel, `POST connections/{id}/addresses`):
+
+| Field | Meaning |
+|---|---|
+| `behaviour` | `AgentConnectionAddress::BEHAVIOUR_READ_WHEN_ASKED` (only a mention or a reply to a post of the agent is read), `AgentConnectionAddress::BEHAVIOUR_WATCH` (default: a mention opens a conversation that reads every message until `$watchCooldownMinutes` after the agent's last post or mention), `AgentConnectionAddress::BEHAVIOUR_ALWAYS` (every message is read). `AgentConnectionAddress::CURRENT_BEHAVIOURS`; the values of 0.32 (`ANSWER_MENTIONS`, `MAY_POST`) read as WATCH (`AgentConnectionAddress::getEffectiveBehaviour()`) |
+| `AgentConnectionAddress::$watchCooldownMinutes` | WATCH only, default `AgentConnectionAddress::DEFAULT_WATCH_COOLDOWN_MINUTES` (60), 1 minute to 7 days (`AgentConnectionAddress::getWatchCooldownMinutes()`) |
+| `AgentConnectionAddress::$answersWithoutMention` | WATCH / ALWAYS: the classifier may start a turn for a message without a mention; off = such a message is only read along |
+| `AgentConnectionAddress::$agentSpaceId` | the space of the channel's conversations, see [the space guard](#the-space-guard); null (and every older row) = none |
+| `postingUse` | what the agent posts there on its own; since 0.33 independent of the behaviour (`setBehaviourAndPostingUse()` keeps it, `getEffectivePostingUse()` returns it) |
+
+`AgentConnectionAddress::findInvalidSettingsReason()` refuses ALWAYS and a space for an EXTERNAL channel
+(`AgentConnectionAddress::ALWAYS_REFUSED_FOR_EXTERNAL`, `AgentConnectionAddress::AGENT_SPACE_REFUSED_FOR_EXTERNAL`,
+`AgentConnectionAddress::isExternal()`) and a cooldown outside its range.
+
+## Routing of a message
+
+The Slack adapter parses every human message of a public or private channel the bot is in
+(`SlackAgentConnectionAdapter::READ_CHANNEL_TYPES`; the subtypes `SlackAgentConnectionAdapter::READ_MESSAGE_SUBTYPES`:
+a thread broadcast and a file share; the bot's own messages, edits and joins are ignored). The delivery carries the
+bot's own user id (`SlackAgentConnectionAdapter::findAgentUserIdOfPayload()`, `AgentConnectionInbound::$agentUserId`),
+`AgentConnectionInbound::$mentionsAgent`, `AgentConnectionInbound::$repliesToAgent` (a thread reply whose parent is a
+post of the agent), `AgentConnectionInbound::$isThreadReply`, `AgentConnectionInbound::$channelType`,
+`AgentConnectionInbound::$authorName` (`SlackAgentConnectionAdapter::findAuthorNameOfEvent()`),
+`AgentConnectionInbound::$postedAtTimestamp` and `AgentConnectionInbound::$files`. A message and its `app_mention`
+share one delivery key and are handled once. `AgentConnectionInbound::isAddressedByItself()` is a mention, a reply to
+the agent or a direct message; `AgentConnectionInbound::findExternalThreadKey()` the thread (null at the top level).
+
+`AgentConnectionInboundService::handle()` (the channel's release: `AgentConnectionInboundService::findAddressOfChannel()`):
+
+- **Conversations.** One `AgentConnectionThread` per person and Slack thread: `AgentConnectionThread::$scope` is
+  `AgentConnectionThread::SCOPE_THREAD`, `AgentConnectionThread::SCOPE_CHANNEL` (the top level) or
+  `AgentConnectionThread::SCOPE_DIRECT` (a direct message; older rows: `AgentConnectionThread::getEffectiveScope()`).
+  A running row has no `AgentConnectionThread::$endedAt` (`AgentConnectionThread::isEnded()`); its unique key frees with
+  `AgentConnectionThread::$openKey`. `AgentConnectionInboundService::findRunningThreadsOfExternalThread()`,
+  `AgentConnectionInboundService::endThread()`.
+- **Addressed** (`isAddressedByItself()`): an unlinked author gets the fixed unknown-user line; an author over
+  `inboundRunsPerSenderPerHour` gets `AgentConnectionAdapterSettings::$hourlyLimitLine` once per hour (a claim in the
+  lock cache, never a silent drop); an author without the channel's required right gets the not-allowed line. Else the
+  author's conversation opens or continues and a turn is scheduled.
+- **Not addressed:** READ_WHEN_ASKED and direct messages read nothing. WATCH reads only while a conversation of the
+  thread runs within its cooldown (`AgentConnectionThread::isWithinWatchCooldown()` from
+  `AgentConnectionThread::$lastAgentActivityAt`, an older row from `lastInboundAt`); a cooled-down row ends. ALWAYS opens
+  the writer's conversation from the first message. A linked writer with the right goes to the classifier; a turn starts
+  on SURE, UNSURE or a correction, otherwise the message is read along.
+- **Read along:** the message reaches every running conversation of the thread as a signal
+  `ChatConnectionConversationSignalSource::CHAT_MESSAGE_READ` that starts no turn
+  (`AgentConnectionInboundService::buildSilentSignalText()`, `AgentConnectionInboundService::injectReadAlongSignal()`);
+  the agent's own post reaches the other people's conversations of the thread the same way.
+- **The turn.** `AgentConnectionThreadTurnMessage` waits `AgentConnectionInboundService::getTurnDebounceSeconds()`
+  (`chatTurnDebounceSeconds`, default `AgentConnectionInboundService::DEFAULT_TURN_DEBOUNCE_SECONDS`) so a burst of one
+  author becomes one turn; `AgentConnectionThreadTurnHandler` calls `AgentConnectionInboundService::runDueTurn()`,
+  which claims the author's waiting messages and drives ONE turn under the author's rights with
+  `AgentConnectionInboundService::buildTurnText()` (author, channel `AgentConnectionInboundService::buildChannelLabel()`,
+  how it was addressed, the files as `AgentConnectionInboundService::buildAttachedFilesBlock()`).
+- **Messages.** Every message a conversation handles is an `AgentConnectionThreadMessage` (set
+  `AgentConnectionThreadMessages`; `AgentConnectionThreadMessagesService`) with a marker
+  (`AgentConnectionThreadMessage::MARKER_MENTION`, `MARKER_ADDRESSED_SURE`, `MARKER_ADDRESSED_UNSURE`,
+  `MARKER_READ_SILENT`, `MARKER_FILE_TAKEN`, `MARKER_CORRECTION`, `MARKER_AGENT_POST`) and who decided
+  (`AgentConnectionThreadMessage::DECIDED_BY_MENTION`, `DECIDED_BY_CLASSIFIER`, `DECIDED_BY_FALLBACK`,
+  `DECIDED_BY_SETTINGS`, `DECIDED_BY_STAND_DOWN`). The row counts `AgentConnectionThread::$messagesRead`,
+  `AgentConnectionThread::$answersPosted`, `AgentConnectionThread::$filesTaken`, `AgentConnectionThread::$corrections`.
+- **Answers** (`AgentConnectionThreadRepliesService`): the new agent texts after a settled turn, each as
+  `AgentConnectionThreadRepliesService::buildPostTextOfMessage()` (the model's `{preCallMessage}` token removed, as on
+  the web); a status line that an answer follows in the same batch is not posted. A provider lookup that only adds to a
+  message (the author's name `SlackAgentConnectionAdapter::findDisplayNameOfUser()`, the permalink
+  `SlackAgentConnectionAdapter::findPermalink()`) never pauses the connection
+  (`AgentConnectionsService::recordLookupFailure()`; only a revoked or expired grant counts).
+
+## The classifier and the stand-down
+
+`AgentConnectionChatAddressedService` asks the System One decision `ArgusAgentChatAddressedDecision` (prompt
+`AgentAIPromptNames::APP_AI_AGENT_CHAT_ADDRESSED_DECISION`, file `config/app/AI/Prompts/AI/Agent/ChatAddressedDecision.md`)
+two questions over the recent transcript (`AgentConnectionChatAddressedService::buildTranscriptLines()`): addressed?
+correction? `AgentConnectionChatAddressedVerdict::fromProbabilities()`: at or above
+`AgentConnectionChatAddressedVerdict::SURE_THRESHOLD` (0.80) `AgentConnectionChatAddressedVerdict::ADDRESSED_SURE`,
+from `AgentConnectionChatAddressedVerdict::UNSURE_THRESHOLD` (0.50) `AgentConnectionChatAddressedVerdict::ADDRESSED_UNSURE`,
+below `AgentConnectionChatAddressedVerdict::ADDRESSED_NO`; a correction from
+`AgentConnectionChatAddressedVerdict::CORRECTION_THRESHOLD` starts a short turn. Without an answer (timeout, open
+breaker) the fallback rule (`AgentConnectionChatAddressedVerdict::fromFallbackRule()`) is UNSURE when the text names the
+agent as a word (`AgentConnectionChatAddressedVerdict::namesAgent()`), else NO.
+
+**Stand-down:** after a correction ("that was not for you"), every message that neither mentions nor names the agent is
+read along (`AgentConnectionChatAddressedService::isStandingDown()`, `AgentConnectionChatAddressedVerdict::standDown()`,
+`DECIDED_BY_STAND_DOWN`) until a mention or the agent's name; a new correction still gets its acknowledgement.
+
+## The space guard
+
+A channel or thread conversation works in a space only when all hold
+(`AgentConnectionInboundService::findEffectiveAgentSpaceIdOfChannel()`):
+
+1. the address names `agentSpaceId` explicitly, and the channel is INTERNAL (`AgentConnectionAddress::findEffectiveAgentSpaceId()`);
+2. the writer is a member of the space (`isAccountMemberOfAgentSpace()`), asked for every message.
+
+Otherwise the turn runs with the writer's own rights: no space connections, no recall from space conversations, and no
+drive at all (the drive tools say that an admin sets the space of the channel). Only an account that may manage the
+connection and is a member of the space may set the field (`AgentConnectionConnectsService::upsertAddress()`; EXTERNAL
+plus a space is refused). The space is resolved per message: a running conversation of another space ends and a new one
+opens (`AgentConnectionThread::$agentSpaceId`, `AgentConnectionThread::$agentSpaceKey`). A change of a channel's space
+or audience, and its release taken back, end every running row of the channel at once
+(`AgentConnectionInboundService::endRunningThreadsOfChannel()`). A direct message stays personal: the host hook
+`findAgentSpaceForInboundConversation()` decides it (default: the space owning the bot, for a member).
+
+## Read-along text is untrusted
+
+A read-along message is third-party text. `AgentTurnUntrustedReadsService` counts the signals of
+`AgentTurnUntrustedReadsService::isUntrustedReadSignalSource()` (default `CHAT_MESSAGE_READ`; a host with signal sources
+of its own adds them there) appended since the owner turn before the current one as an untrusted read
+(`AgentTurnUntrustedReadsService::findUntrustedReadsOfCall()`, `findUntrustedSignalLabelsOfCall()`,
+`hasUntrustedReadInTurnOfCall()`, `findUntrustedReadToolNamesOfCurrentTurn()`; named
+`AgentTurnUntrustedReadsService::CHAT_READ_ALONG_LABEL`). A delegated sub-task also counts the signals of its root
+conversation's current owner turn (`AgentTurnUntrustedReadsService::isDelegatedCall()`; an unreadable root is
+`AgentTurnUntrustedReadsService::ROOT_CONVERSATION_UNREADABLE_LABEL`, read from the newest
+`AgentTurnUntrustedReadsService::ROOT_CONVERSATION_MESSAGES_READ` messages). Such a turn:
+
+- holds writes under the write gate after an untrusted read like a tool read (skill
+  `ddd-module-agents-decisions-and-guards-specialist`, injection-defence);
+- needs the owner's yes for every outward connection step, SEND_BY_RULE included;
+- schedules no model-switch continuation.
+
+The text is screened like a tool result before it is appended (site `toolResultInjection`, as
+`AgentConnectionInboundService::READ_ALONG_SCREENING_SOURCE`; `on` replaces a flagged passage
+`AgentConnectionInboundService::MARKED_SEGMENT_PATTERN` by `AgentConnectionInboundService::READ_ALONG_TEXT_REMOVED`,
+`shadow` records only; a verdict is kept for `AgentConnectionInboundService::MAXIMUM_REMEMBERED_SCREENINGS` texts of the
+process). A failed screening keeps the text, marked and tainting. The limit is per owner turn like a tool read: a message
+read before the previous owner turn no longer taints.
+
+## Posts into the own thread
+
+`postChatMessage` into the thread its conversation runs in (`AgentConnectionsService::isOwnChatThreadOfConversation()`:
+same connection, conversation, opener, channel and thread, the row not ended) sets
+`AgentConnectionOperation::$isAnswerInOwnChatThread`. It goes out without a yes only when
+`AgentConnectionOperationsService::mayPostIntoOwnChatThreadWithoutApproval()`: a text post (never files), from the
+conversation itself (never a sub-task), in a turn without an untrusted read. Level, stage guard and limits run first;
+removals and every other target keep the approval. Slack shows no button for the step card, so a post elsewhere waits
+for the admin screens.
+
+## The conversation's own chat connection
+
+A conversation that came in through a chat connection reaches that connection without a release
+(`AgentConnectionAccess::asOriginChat()`, `AgentConnectionAccess::KIND_ORIGIN_CHAT`): only CHAT (every other capability
+OFF), only for the account that opened the row, only the conversation's own channels
+(`AgentConnectionsService::findOriginChannelIdsOfConversation()`), capped by the connection's level. It is asked only
+for a call of a chat turn (`AgentConnectionReach::$originChatConversationId`, set when the owner message came through a
+chat connection, and for a step approved there) and only for CHAT (`AgentConnectionsService::isOriginChatConnectionOfConversation()`).
+
+## Files in and out
+
+- **In.** A message's files (`SlackAgentConnectionAdapter::buildChatFilesOfEvent()`, at most
+  `SlackAgentConnectionAdapter::MAXIMUM_FILES_PER_MESSAGE`; `AgentConnectionChatFiles` of `AgentConnectionChatFile`)
+  reach the conversation as `chatfile/<threadMessageId>-<fileId>` (file source `AgentConnectionChatFileSourceService`,
+  see [file sources in the drive tools](file-sources-in-the-drive-tools.md)): readable only by a tool call of the
+  conversation the message went into; the bytes downloaded on each read with the bot token in a header from Slack's file
+  host only (`SlackAgentConnectionAdapter::FILE_BASE_URL`, `SlackAgentConnectionAdapter::isSlackFileUrl()`,
+  `SlackAgentConnectionAdapter::downloadChatFile()` → `AgentConnectionChatFileDownload`), under
+  `mailAttachmentMaxBytes`; type and size measured from the bytes, the name cut and escaped (Core's
+  `UnsafeNameCharacters`), audience INTERNAL, content untrusted. The writer's own turn may also keep a copy in the
+  application's drive (host hook `AgentConnectionInboundService::storeChatFileInDrive()`, default none;
+  `AgentConnectionChatFile::$driveReference`); the read path stays `chatfile/…`.
+- **Out.** `postChatMessage` takes `files` (up to `AgentConnectionChatPostFilesService::MAXIMUM_FILES`, together at most
+  `AgentConnectionChatPostFilesService::MAXIMUM_TOTAL_BYTES`): references of any file source or paths of the own drive,
+  resolved under the caller's rights (`AgentConnectionChatPostFilesService::resolvePostFiles()`,
+  `AgentConnectionChatPost::$files`, an `AgentConnectionChatPostFiles` of `AgentConnectionChatPostFile`, `AgentConnectionChatPost::hasFiles()`). Each
+  file asks the application's flow rule (`FileFlowPolicyService::decideFileFlow()`) with the target
+  `AgentConnectionChatPostFilesService::buildFileFlowTargetOfChannel()`: store
+  `AgentConnectionChatPostFilesService::FILE_FLOW_STORE_NAME`, audience INTERNAL for an internal channel, SHARED for an
+  EXTERNAL or unnamed one, the channel's label. A refused file is never posted; one the rule wants confirmed makes the
+  post wait for a yes (`AgentConnectionChatPost::hasFileRequiringOwnerConsent()`). Right before the upload the rule is
+  asked again and the bytes are read again (`AgentConnectionChatPostFilesService::readUploads()` →
+  `AgentConnectionChatUploads` of `AgentConnectionChatUpload`); a file the rule now wants confirmed is refused
+  (`AgentConnectionChatPostFilesService::FILE_FLOW_CONSENT_NOW_REQUIRED`). One message through Slack's external upload
+  (`SlackAgentConnectionAdapter::postChatMessageWithFiles()`, scope `files:write`): an upload URL outside Slack's file
+  host is refused before a byte leaves. Names: `AgentConnectionChatPostFilesService::buildPostedFileName()`.
+
+## Links and text in Slack
+
+`SlackAgentConnectionAdapter::escapeTextAsMrkdwn()` turns the model's Markdown into Slack mrkdwn after escaping (code
+stays as it is): a host path (`/admin/…`) becomes a labelled link on `publicBaseUrl`; an http(s) link keeps its label
+only for a URL an owner message or a tool result showed (`AgentConnectionChatLinksService`,
+`AgentConnectionChatPost::$labelledLinkUrls`, read from the newest
+`AgentConnectionThreadRepliesService::MESSAGES_READ_FOR_SHOWN_URLS` messages), any other link is posted as the raw URL.
+`showFiles` writes each file's open link with the file name only as text (`AgentFilesMCPPackage::buildOpenLinkText()`);
+the path is only in the target, which is a host screen behind its login.
+
+## The model switch
+
+`switchConversationModel` (`AgentModelMCPPackage`, skill `Agent.Model`, `AISkill::AGENT_MODEL`) stores a model of the
+picker list as the conversation's model from its next run (`AgentConversationModelSwitchesService`,
+`AgentConversationModelSwitchesService::resolveSelectableModel()` takes a name or a short form). Who may switch is the
+host hook `AgentConversationModelSwitchesService::mayAccountSwitchConversationModel()` (default: nobody). With
+`restOfRequest` the rest runs right after the turn on the new model: `AgentConversationModelSwitchContinuationsService`
+keeps an `AgentConversationModelSwitchContinuation` for 15 minutes in the connections' lock cache (none without a
+shared cache), takes it once after the chat replies, marks the waiting chat threads as owing an answer
+(`AgentConnectionThreadRepliesService::findThreadIdsOwingAnswer()`, `AgentConnectionThreadRepliesService::markThreadsOwingAnswer()`)
+and injects `ModelSwitchConversationSignalSource::MODEL_SWITCH_CONTINUE`. The signal names the rest as the agent's own
+note, never the owner's words; a turn with an untrusted read schedules none.
+
+## Schema, transport, settings, hooks
+
+- **Schema (host DDL, before the code):** `AgentConnectionAddresses` gains `watchCooldownMinutes`,
+  `answersWithoutMention`, `agentSpaceId` (`behaviour` default WATCH); `AgentConnectionThreads` gains `scope`,
+  `agentSpaceId`, `agentSpaceKey`, `lastAgentActivityAt`, `endedAt`, `openKey`, `messagesRead`, `answersPosted`,
+  `filesTaken`, `corrections` and a new unique index; new table `AgentConnectionThreadMessages`. Until they exist the
+  inbound handling answers `chat schema not applied: …` and handles no event (`AgentConnectionChatSchemaService`); the
+  admin screens of the connections read the new columns, so apply the DDL before the deploy.
+- **Transport:** `AgentConnectionThreadTurnMessage` on `agent_connections_inbound` (the commented line of the Messenger
+  template).
+- **Settings** (`config/app/AI/agentConnections.php`): `adapters.SLACK.hourlyLimitLine`, `limits.inboundRunsPerSenderPerHour`,
+  `limits.chatTurnDebounceSeconds`, `publicBaseUrl` (links of host paths), `lockCacheGroup`.
+- **Slack app:** scopes `files:read` and `files:write` for files, `users:read` for names; the events `message.channels`
+  and `message.groups` for reading along.
+- **Hooks:** `AgentConnectionInboundService::storeChatFileInDrive()`, `AgentConnectionInboundService::findAgentSpaceForInboundConversation()`,
+  `AgentConversationModelSwitchesService::mayAccountSwitchConversationModel()`,
+  `AgentTurnUntrustedReadsService::isUntrustedReadSignalSource()`.
+- **Today's figures** of the conversations screen count from midnight in the time zone of the connection's space
+  (`AgentConnectionChatConversationsService::findStartOfToday()`, `findTimezoneOfConnection()`).
+
+## Admin endpoints
+
+`AdminAgentConnectionChatConversationsTrait`, mounted beside `AdminAgentConnectionsTrait` (its access checks):
+
+| Route | Answer |
+|---|---|
+| `GET connections/{id}/chatConversations` (`channelId`, `scope`, `state`, `accountId`, `aiModelName`, `from`, `to`, `limit`) | `AgentConnectionChatConversationSummaries` of `AgentConnectionChatConversationSummary` and `AgentConnectionChatConversationMetrics` (filter `AgentConnectionChatConversationFilter`) |
+| `GET connections/{id}/chatChannels/{channelId}/conversations` | one channel's conversations |
+| `GET connections/{id}/chatConversations/{conversationId}` | one conversation: its messages with markers and `AgentConnectionChatTurnTraces` of `AgentConnectionChatTurnTrace` per turn |
+
+The text of a DIRECT conversation is shown to its own person only. The service is
+`AgentConnectionChatConversationsService`. The screens: web README, "The Slack bot's conversations".
+
+## Tests
+
+`AgentConnectionSlackColleagueTest` (space guard, own thread, taint and screening, sub-task taint, flow rule, origin
+lookup, schema check, links), `AgentConnectionSlackColleagueRulesTest` (delivery parsing, behaviours, cooldown,
+classifier, stand-down, mrkdwn, upload guard, file names, model switch), `AgentConnectionChatReplyTextTest` (the
+`{preCallMessage}` token). Doubles in `tests/Support/Connections/SlackColleague*`.

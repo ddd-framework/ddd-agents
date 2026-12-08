@@ -32,7 +32,9 @@ rules than the eight above (one process per running call, a stop grace above the
 
 AgentConnections has one transport of its own, `agent_connections_inbound` (`AgentConnectionsMessengerTransports::INBOUND`,
 routing `AgentConnectionsMessengerTransports::ROUTING_BY_MESSAGE_CLASS`): `AgentConnectionInboundMessage`, one
-verified event of a chat (a mention, a direct message, an approval button, a workspace change). Its handler
+verified event of a chat (a mention, a direct message, an approval button, a workspace change), and since 0.33.0
+`AgentConnectionThreadTurnMessage`, the debounced turn of one author in a chat conversation (delayed by
+`chatTurnDebounceSeconds`; its handler `AgentConnectionThreadTurnHandler`). Its handler
 `AgentConnectionInboundHandler` binds to it with `AsMessageHandler(fromTransport: agent_connections_inbound)`, so an
 application that runs an adapter that receives events (Slack) needs the transport, its routing line and a consumer;
 without them every Slack mention is lost and nothing reports it. `app:agent:check-installation` reports the gap as an

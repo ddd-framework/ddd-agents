@@ -933,6 +933,63 @@ without them shows no channel screens). A host keeps the open connection and tab
 `slackChannels={false}` switches the screens off. The texts are English keys in the context `agent-connection-slack`
 (`i18n-keys.json`); the bot is named by the workspace's bot name, else the connection's name.
 
+### The Slack bot's conversations (`/admin`, since 0.33.0)
+
+The channel drawer sets a channel's behaviour (`READ_WHEN_ASKED`, `WATCH` with its cooldown
+`AGENT_CONNECTION_WATCH_COOLDOWN_CHOICES` / `AGENT_CONNECTION_DEFAULT_WATCH_COOLDOWN_MINUTES`, `ALWAYS`), answers
+without a mention and the channel's space; `agentConnectionAddressSettingsProblemOf()` names what the backend refuses
+(ALWAYS or a space for an EXTERNAL channel), `agentConnectionEffectiveBehaviourOf()` reads the values of 0.32
+(`AgentConnectionAddressLegacyBehaviour`) as WATCH, `AgentConnectionBehaviourBadge` shows it,
+`AGENT_CONNECTION_ADDRESS_AUDIENCE_SHORT_LABEL` the audience in a table cell.
+
+The Slack detail gains the tab Conversations (`AgentConnectionChatConversationsTab` with `AgentConnectionChatConversationsTable`),
+a channel's conversations (`AgentConnectionChatChannelView`) and one conversation with its markers and a trace per
+turn (`AgentConnectionChatConversationView`). They need the backend routes of `AdminAgentConnectionChatConversationsTrait`
+(`GET connections/{id}/chatConversations`, `…/chatChannels/{channelId}/conversations`, `…/chatConversations/{conversationId}`;
+the DDL of 0.33 first); `createAgentConnectionsApi` injects them as optional hooks
+(`useAgentConnectionChatConversationsQuery`, `useAgentConnectionChatChannelConversationsQuery`,
+`useAgentConnectionChatConversationQuery`; without them there is no Conversations tab). The host keeps the open channel
+or conversation in its URL and binds the links into its own screens:
+
+```tsx
+<AgentConnectionsPanel
+  api={agentConnectionsApi}
+  accountId={accountId}
+  selectedSlackConnectionId={slackConnectionId}
+  onSelectedSlackConnectionChange={(connectionId) => setSearch({ slack: connectionId })}
+  slackTab={slackTab}
+  onSlackTabChange={(tab) => setSearch({ slackTab: tab })}
+  slackChatView={slackChatView}
+  onSlackChatViewChange={(view) => setSlackChatView(view)}
+  buildConversationHref={(aiConversationId) => `/admin/agent/conversations/${aiConversationId}`}
+  describeModelName={(modelName) => modelLabels[modelName] ?? null}
+  texts={{ sharedAgentSpaceName: "Team space" }}
+/>
+```
+
+`AgentConnectionSlackChatView` is a channel (`{ kind: "channel", channelId }`) or a conversation
+(`{ kind: "conversation", conversationId }`); both bindings reach the parts as `AgentConnectionsChatBindings`.
+Deep links: `buildAgentConnectionSlackSearch()` writes an `AgentConnectionSlackLocation` as a query string with the
+parameters `AGENT_CONNECTION_SLACK_LINK_PARAMETERS`, `readAgentConnectionSlackLocation()` reads it back,
+`agentConnectionSlackChannelHref()` opens a channel in Slack.
+
+Wire types and values: `AgentConnectionChatConversationsResponse`, `AgentConnectionChatConversationResponse`,
+`AgentConnectionChatMessage`, `AgentConnectionChatMarker`, `AgentConnectionChatDecidedBy`, `AgentConnectionChatScope`,
+`AgentConnectionChatState`, `AgentConnectionChatRange`, `AgentConnectionChatChannelCounts`,
+`AgentConnectionChatFilterChoice`, `AgentConnectionChatTimeline` (`AgentConnectionChatTimelineSegment`),
+`AgentConnectionChatTranscriptEntry`, `AgentConnectionChatTranscriptFilter`; the lists `AGENT_CONNECTION_CHAT_SCOPES`,
+`AGENT_CONNECTION_CHAT_STATES`, `AGENT_CONNECTION_CHAT_RANGES`, `AGENT_CONNECTION_CHAT_TRANSCRIPT_FILTERS` and their
+texts `AGENT_CONNECTION_CHAT_SCOPE_LABEL`, `AGENT_CONNECTION_CHAT_SCOPE_HEAD_LABEL`, `AGENT_CONNECTION_CHAT_STATE`,
+`AGENT_CONNECTION_CHAT_RANGE_LABEL`, `AGENT_CONNECTION_CHAT_MARKER_LABEL`, `AGENT_CONNECTION_CHAT_DECIDED_BY_LABEL`,
+`AGENT_CONNECTION_CHAT_TRIGGER_LABEL`, `AGENT_CONNECTION_CHAT_TRANSCRIPT_FILTER_LABEL` (context
+`AGENT_CONNECTION_CHAT_CONTEXT`). Pure rules: `filterAgentConnectionChatConversations()`,
+`sortAgentConnectionChatConversations()`, `agentConnectionChatCountsByChannel()`, `agentConnectionChatFilterChoicesOf()`,
+`agentConnectionChatRangeFromOf()`, `agentConnectionChatCooldownEndOf()`, `agentConnectionChatSilentReadsOf()`,
+`agentConnectionChatToolCountsOf()`, `agentConnectionChatModelLabelOf()`, `agentConnectionChatInitialsOf()`,
+`buildAgentConnectionChatTimeline()`, `buildAgentConnectionChatTranscript()`, `isAgentConnectionChatMessageShown()`,
+the guards `isAgentConnectionChatScope()`, `isAgentConnectionChatState()`, `isAgentConnectionChatRange()`. The text of a
+direct conversation is shown to its own person only (the backend sends none to others).
+
 ## Stylesheet and theme
 
 - The package's root rules (`:root` variables, the image render's `html, body` reset) sit in the cascade layer

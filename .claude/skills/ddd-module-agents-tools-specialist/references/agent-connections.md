@@ -720,15 +720,12 @@ channel count and the released channels with a posting use other than NONE (`Age
   `findAccountLinkChoices()` (the accounts a chat user may be linked to; default the signed-in account alone, the rule
   of `mayLinkChatUserToAccount()` — widen both together). Choices are `AgentConnectionAddressChoice::of($value,
   $label, $description)`.
-- **Posting only with MAY_POST.** A channel carries a posting use (APPROVALS, REPORTS, ESCALATIONS) only when the
-  agent may post there. A write normalises, it does not refuse: `AgentConnectionAddress::setBehaviourAndPostingUse()`
-  (used by `AgentConnectionConnectsService::upsertAddress()`) stores NONE for every other behaviour, so an API call
-  that sends a posting use with READ_WHEN_ASKED or ANSWER_MENTIONS stores NONE (the screens send NONE themselves).
-  Reading, `AgentConnectionAddress::getEffectivePostingUse()` counts a stored row of the explicit behaviour
-  READ_WHEN_ASKED as NONE; a row of ANSWER_MENTIONS (the default of rows written before 0.32.0, when an API call could
-  send the posting use alone) keeps its stored use, so existing approval channels keep working. The approval requests
-  (`findApprovalChannels()`) and the channel overview of the list use it; reports and escalations have no package
-  reader yet (a host that picks them reads `getEffectivePostingUse()`).
+- **Posting use and behaviour are independent** (since 0.33.0). A channel's posting use (APPROVALS, REPORTS,
+  ESCALATIONS) is stored as sent (`AgentConnectionAddress::setBehaviourAndPostingUse()`, used by
+  `AgentConnectionConnectsService::upsertAddress()`) and read by `AgentConnectionAddress::getEffectivePostingUse()`
+  whatever the behaviour; the behaviours of 0.32 read as WATCH. The approval requests (`findApprovalChannels()`) and
+  the channel overview of the list use it; reports and escalations have no package reader yet. Behaviours, the space
+  of a channel and everything the agent does in a channel: [the Slack colleague mode](slack-colleague-mode.md).
 - **Unlinking.** `POST connections/{id}/accountLinks/remove` does not ask `mayLinkChatUserToAccount()` (whoever manages the bot may take a
   link back); a host that limits it overrides `AdminAgentConnectionsTrait::mayUnlinkChatUserFromAccount()` (default
   true; false answers 403).

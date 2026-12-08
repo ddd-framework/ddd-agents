@@ -399,6 +399,13 @@ mention, direct message and approval button is received but never handled, and n
 `app:agent:check-installation` reports each missing piece as an error (check `connectionsInbound`). Details: the tools
 skill, reference `agent-connections.md`, section "Inbound: the transport and its worker".
 
+Since 0.33.0 the same transport also carries `AgentConnectionThreadTurnMessage` (the debounced turn of one author in a
+chat conversation; route it too). The agent then works in a released Slack channel as a colleague: it answers when it
+is mentioned or meant, reads the rest along as untrusted text, takes and posts files under the application's flow rule
+and works in a channel's space only for its members. The schema of 0.33.0 (columns of `AgentConnectionAddresses` and
+`AgentConnectionThreads`, the table `AgentConnectionThreadMessages`) comes before the code. Details: the tools skill,
+reference `slack-colleague-mode.md`.
+
 ## Tool calls that outlast the turn (`tool.call`)
 
 A tool method that may run for minutes declares `#[MCPToolRunsAsBackgroundJob(reason)]` beside its
