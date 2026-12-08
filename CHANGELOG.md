@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Changed (behaviour): a place's FILES level now binds a person's writes too.** `AgentConnectionOperationsService::runPersonStep()`
+- **Changed (behaviour, breaking): a place's FILES level now binds a person's writes too.** `AgentConnectionOperationsService::runPersonStep()`
   (a person's upload, new folder, copy into, rename, move, trash or replaced content through a screen or a drive
   package) checks the level of the place the write touches (item and target folder, the strictest wins), as the agent's
   gate does: a place set to `READ` refuses with **403** (`AgentConnectionPlaceReadOnlyException`, a

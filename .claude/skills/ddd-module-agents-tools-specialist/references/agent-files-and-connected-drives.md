@@ -542,7 +542,7 @@ connection.
 | `filesLevel` | In the place the agent … | Ceiling (`AgentConnectionDriveRoot::ceilingOfPlaceFilesLevel()`) |
 |---|---|---|
 | null | works at the connection's FILES level and rule, as before | none |
-| `READ` | reads, lists and searches; every write (create, rename, move, copy into, trash) is refused | `READ` |
+| `READ` | reads, lists and searches; every write (create, rename, move, copy into, trash) is refused — a person's own write too (403, [the gate of a person](#the-level-of-a-place)) | `READ` |
 | `WRITE_WITH_APPROVAL` | writes and deletes only after a yes, also where the connection's rule would write without one | `SEND_WITH_APPROVAL` (a trash still needs `DELETE_WITH_APPROVAL` of the connection) |
 | `SEND_BY_RULE` | writes, a trash included, without a yes while the connection's own level is `SEND_BY_RULE` | `SEND_BY_RULE` |
 
@@ -610,8 +610,10 @@ connection.
   levels above the connection are not offered — and the effective level; a viewer who does not manage the connection
   sees the level without the control.
 - **Writes through a mount of another package** (a drive store that mounts the connected drive) honour the level only
-  when they go through `runOutwardStep()` with `itemId` / `parentFolderId` set, or ask
-  `findPlaceFilesLevelOfOperation()` and apply the same three rules.
+  when they go through `runOutwardStep()` (the agent) or `runPersonStep()` (a person) with `itemId` / `parentFolderId`
+  set, or ask `findPlaceFilesLevelOfOperation()` and apply the same rules. Such a store sets the mount from the place's
+  level itself (read only at `READ`; `isOutwardWriteConsentRequired` false at `SEND_BY_RULE`, kept since 0.38.0), so the
+  model's state line says what a write does.
 
 ## Where a root lies (0.25.0)
 

@@ -391,7 +391,8 @@ export interface AgentConnectionDriveRoot {
   /**
    * The FILES level of the place (`AgentConnectionDrivePlaceFilesLevel`); null or absent = as the connection. The agent
    * reads there at `READ`, writes (a delete included) only after a yes at `WRITE_WITH_APPROVAL`, writes without a yes at
-   * `SEND_BY_RULE` while the connection's own level is `SEND_BY_RULE`.
+   * `SEND_BY_RULE` while the connection's own level is `SEND_BY_RULE`. A person's own write (upload, new folder, copy
+   * into, rename, move, trash) is refused at `READ` (403, `reasonCode` `PLACE_READ_ONLY`), the other levels let it through.
    */
   filesLevel?: AgentConnectionDrivePlaceFilesLevel | (string & {}) | null;
   /** The level the agent works with in the place: the lower of its own level and the connection's FILES level. */

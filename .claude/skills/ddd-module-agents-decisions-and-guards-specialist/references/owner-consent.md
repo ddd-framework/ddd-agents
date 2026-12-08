@@ -369,7 +369,9 @@ A drive mount that people outside the staff see asks the owner before every writ
 `WRITE_WITH_CONSENT`, one card per step). An application whose agent writes there on its own turns that off with the
 setting `AI.drives.outwardWritesNeedConsent: false` (`config/app/AI/drives.php`) or decides per mount with
 `AgentDriveStoresService::isOutwardWriteConsentRequired()`; the mount keeps saying who sees the space. Explicit
-`WRITE_WITH_CONSENT` mounts and connected drives are unaffected (`ddd-module-agents-tools-specialist` ›
+`WRITE_WITH_CONSENT` mounts, a decision the store made itself (`AgentDriveMount::$isOutwardWriteConsentRequired` set by
+the store, e.g. false for a connected-drive place at `SEND_BY_RULE`, is kept) and the writes into connected drives (the
+connection's gate and the place's FILES level decide them) are unaffected (`ddd-module-agents-tools-specialist` ›
 agent-files-and-connected-drives.md, "Writes into an outward-visible space"). With the click, the writes of one turn
 into the same space join one card when the store's tools set the mount's bundle key ([bundles](#bundles-several-steps-of-one-turn-on-one-card));
 each write stays its own stored, audited step.
