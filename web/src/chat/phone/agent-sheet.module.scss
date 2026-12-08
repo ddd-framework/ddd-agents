@@ -1,0 +1,268 @@
+// The bottom sheet of the phone chat (`AgentSheet`, `AgentSheetRow`): a veil, a surface with 28 px top corners, a 36×4
+// grabber in a 24 px band, the title 18/24 700, rows of 46 px (56 with a second line), the foot 12 px above the bottom
+// edge with the round 48 px X. Motion: up 240 ms ease-out, down 180 ms ease-in, the veil fades in 160 ms; reduced motion
+// fades (120 ms) and nothing slides.
+//
+// Roles (all optional, neutral defaults): `--agents-sheet-surface` (default the surface), `--agents-sheet-shadow`,
+// `--agents-sheet-veil`; the X takes `--agents-bg-cta` / `--agents-fg-on-accent`, a selected row `--agents-selected` /
+// `--agents-selected-fg`, focus `--agents-focus-ring` / `--agents-focus-outline`.
+
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  pointer-events: none;
+
+  &,
+  & *,
+  & *::before,
+  & *::after {
+    box-sizing: border-box;
+  }
+}
+
+.veil {
+  position: absolute;
+  inset: 0;
+  background: var(--agents-sheet-veil, color-mix(in srgb, var(--agents-neutral-900, #000) 32%, transparent));
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 160ms ease-out;
+
+  .layer[data-state="open"] & {
+    opacity: 1;
+  }
+}
+
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: calc(100% - env(safe-area-inset-top, 0px) - 10px - var(--agents-sheet-keyboard-inset, 0px));
+  margin-bottom: var(--agents-sheet-keyboard-inset, 0px);
+  border-radius: 28px 28px 0 0;
+  background: var(--agents-sheet-surface, var(--agents-bg-surface, var(--agents-bg, #fff)));
+  box-shadow: var(--agents-sheet-shadow, 0 -8px 32px color-mix(in srgb, var(--agents-neutral-900, #000) 14%, transparent));
+  color: var(--agents-fg);
+  pointer-events: auto;
+  transform: translateY(100%);
+  transition: transform 180ms ease-in;
+  outline: none;
+
+  .layer[data-state="open"] & {
+    transform: translateY(0);
+    transition: transform 240ms ease-out;
+  }
+}
+
+// The whole height: from under the status bar (`env(safe-area-inset-top) + 10px`) to the bottom; the chat shows as a
+// strip above it.
+.sheetFullHeight {
+  height: calc(100% - env(safe-area-inset-top, 0px) - 10px - var(--agents-sheet-keyboard-inset, 0px));
+}
+
+.sheetDragging,
+.layer[data-state="open"] .sheetDragging {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .layer[data-state="open"] .sheet {
+    transform: none;
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
+  .layer[data-state="open"] .sheet {
+    opacity: 1;
+  }
+
+  .veil {
+    transition: opacity 120ms ease;
+  }
+}
+
+.dragArea {
+  flex-shrink: 0;
+  padding: 0 16px;
+  touch-action: none;
+}
+
+.grabberBand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+}
+
+.grabber {
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--agents-fg) 22%, transparent);
+}
+
+.title {
+  margin: 4px 0 12px;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 700;
+  outline: none;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.header {
+  flex-shrink: 0;
+  padding: 0 16px 8px;
+  min-width: 0;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.foot {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+
+  .sheet[data-keyboard-up] & {
+    display: none;
+  }
+}
+
+.footStart {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.close {
+  appearance: none;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--agents-bg-cta, var(--agents-fg));
+  color: var(--agents-fg-on-accent, #fff);
+  cursor: pointer;
+
+  svg path {
+    fill: currentColor;
+  }
+
+  &:focus-visible {
+    outline: var(--agents-focus-outline, 2px solid var(--agents-fg-cta));
+    outline-offset: 2px;
+    box-shadow: var(--agents-focus-ring, none);
+  }
+}
+
+.row {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  border-top: 1px solid var(--agents-divider-gl, color-mix(in srgb, var(--agents-fg) 8%, transparent));
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: var(--agents-focus-outline, 2px solid var(--agents-fg-cta));
+    outline-offset: -2px;
+    box-shadow: var(--agents-focus-ring, none);
+  }
+}
+
+.rowTwoLines {
+  min-height: 56px;
+}
+
+.rowSelected {
+  border-radius: 12px;
+  border-top-color: transparent;
+  padding: 0 10px;
+  background: var(--agents-selected, var(--agents-bg-var));
+  color: var(--agents-selected-fg, var(--agents-fg));
+}
+
+.rowIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 20px;
+  justify-content: center;
+}
+
+.rowText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rowLabel {
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowSecondLine {
+  overflow: hidden;
+  color: var(--agents-fg-light);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowArrow {
+  flex-shrink: 0;
+  color: var(--agents-fg-light);
+}

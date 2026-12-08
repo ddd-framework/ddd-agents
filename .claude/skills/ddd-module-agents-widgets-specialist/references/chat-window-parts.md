@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: the debug gate · model picker · context fill · side pane · admin settings · resizable split · panel at the start of the window · compact trace view menu · composer attachments
+Contents: the debug gate · model picker · context fill · side pane · admin settings · resizable split · panel at the start of the window · compact trace view menu · composer attachments · the chat on a phone
 
 The parts around the chat that every host with an agent window needs and would otherwise build itself: the model
 picker, the context fill of the composer with its breakdown dialog, the side pane beside the chat, the panel at the
@@ -327,3 +327,62 @@ const onInputFilesPasted = useComposerFilePaste(uploadFiles, writesAllowed, (nam
   items are gone after the handler — and without that callback its files go to `onFiles`.
 - `useComposerFilePaste(onFiles, isEnabled, onFolderPasted?)`: pasted files go to `onFiles`; a pasted folder arrives by
   its name only and goes to `onFolderPasted(names)`.
+
+## The chat on a phone — `phoneLayout`, `AgentSheet`, `AgentSidePaneSheet`
+
+Off unless the host sets `AgentsEnvironment.phoneLayout` (`AgentsPhoneLayout`: `{}` or `{ maxWidthPx }`, default
+`AGENTS_PHONE_MAX_WIDTH_PX` = 767; `resolveAgentsPhoneMaxWidthPx`). The breakpoint is the window's width
+(`agentsPhoneMediaQueryOf`, `isAgentsPhoneWidth`), never `isCompact` or the chat's box. `useAgentsPhoneLayout()` answers
+whether it applies; the chat root (`ConversationViewBody`) then carries `data-agents-phone-layout`, and while the
+on-screen keyboard is up (`useAgentsKeyboardInset`, `agentsKeyboardInsetOf`: the visible window more than
+`AGENTS_KEYBOARD_UP_THRESHOLD_PX` shorter) `data-agents-keyboard-up` and `--agents-keyboard-inset`. Every phone rule hangs
+on the attribute: wider windows and hosts without the setting keep the chat as it was.
+
+```tsx
+setAgentsEnvironment({ ...environment, phoneLayout: {} });
+// the host's "…" sheet of its top row, with the package's sheet
+<AgentSheet isOpen={teamSheetOpen} onClose={closeTeamSheet} title={t("Team tools")} kind="team" testId="agent-team-sheet">
+  <AgentSheetRow label={t("Details")} hasArrow onSelect={() => { closeTeamSheet(); setDetailsOpen(true); }} testId="agent-team-sheet-details" />
+</AgentSheet>
+// the side-pane tabs as a sheet: the same props as AgentSidePaneTabs + AgentSidePaneBody
+<AgentSidePaneSheet isOpen={detailsOpen} onClose={() => setDetailsOpen(false)} conversationId={id} content={content}
+  tabs={tabs} tab={tab} onTabChange={setTab} extraTabs={[{ id: "view", label: t("View"), position: 0, onClose: closeView, closeTestId: "agent-right-card-close-view" }]}
+  renderTab={(tabId) => (tabId === "view" ? <CanvasView /> : null)} />
+// history and search: the window panel becomes a whole-height sheet
+<AgentWindowSidePanel kind="search" title={t("Search in this chat")} search={search} closeLabel={t("Close")} onClose={close} coversChat foot={null}>…</AgentWindowSidePanel>
+```
+
+- **What the package lays out:** the thread (16 px gutter, 20 px between turns, 12 px inside a turn, the last 24 px
+  free, type 15 / 22, the own message at most 84 % wide, radius 20, padding 10 / 14), the agent's name 14 / 20 600, the
+  step summary (one line 13 / 20 on a 44 px button over the column), step rows 13 / 18, widgets over the whole column
+  (radius 16, padding 12), the composer (at rest the 40 px paperclip beside a 44 px pill; open the box with 16 px
+  corners, padding 12 / 10 / 10 / 12, text 16 / 22 for one to five lines, the tools row of 40 px controls; 8 px above the
+  keys; "Return" of a touch keyboard adds a line), the attachment rows of
+  `ConversationMessageInputAttachmentsPreviewStrip` (44 px, a 32 px tile, the name cut in the middle, the count line,
+  remove and try again `onRetryAttachment` 32 px in a 44 px target, three rows then two with the keyboard), back to the
+  newest (40 px round, 12 px above the composer), the top fade under a host's floating row (with `showsTopBlurBand`).
+- **Sheets:** `AgentSheet` (`isOpen`, `onClose`, `title`, `isTitleHidden`, `kind` → `data-sheet`, `isFullHeight`,
+  `header`, `foot`, `initialFocus` `title` | `first` | a ref, `closeLabel`, `container`, `testId`), rows `AgentSheetRow`
+  (`label`, `secondLine`, `icon`, `hasArrow`, `end`, `isSelected`, `disabled`, `onSelect`). Motion
+  (`AGENT_SHEET_OPEN_MS` 240, `AGENT_SHEET_CLOSE_MS` 180, `AGENT_SHEET_FADE_MS` 120 under reduced motion), the drag
+  (`shouldAgentSheetCloseAfterDrag`, `AGENT_SHEET_KEEP_OPEN_SHARE` 0.6), Escape for the top layer only, the focus trap,
+  the focus back to the opener, ↑ ↓ through `data-agents-sheet-row`, the foot hidden with the keyboard. One layer at a
+  time: `claimAgentPhoneLayer`, `closeAgentPhoneLayers`, `countOpenAgentPhoneLayers`. Roles `--agents-sheet-surface`,
+  `--agents-sheet-shadow`, `--agents-sheet-veil`; the X `--agents-bg-cta`.
+- **The package's own sheets:** the attach menu of `ComposerAttachButton` (with `items`: kind `attach`, rows
+  `agent-attach-sheet-device` and `agent-attach-sheet-<item id>`), `AgentWindowSidePanel` (whole height; `kind`
+  `history` focuses the title, `search` the field; `foot`; `isOpen` lets it slide down before the host unmounts it) and
+  `AgentSidePaneSheet` (kind `details`; the tab rail scrolls; a host tab's `onClose` / `closeLabel` / `closeTestId` draw
+  its own X, on every width).
+- **The canvas:** a whole-screen dialog (`data-agents-phone-canvas`) with its own top row: `agent-canvas-back` ("Back to
+  the chat", `closeCanvas(true)`), the title from `useCanvasLabel` cut in the middle (`MiddleEllipsisText`,
+  `middleEllipsisPartsOf`; the last `MIDDLE_ELLIPSIS_KEPT_END_LENGTH` characters stay), the caption from `useCanvasCaption`, `agent-canvas-more` for the actions past
+  `CANVAS_PHONE_SHOWN_ACTION_COUNT` (`useCanvasActions`, `CanvasAction`, `splitCanvasPhoneActions`; the bodies report
+  through `CanvasHeadContext`, a `CanvasHeadReport` the pane provides; all from `/renderer`), the actions bar `agent-canvas-actions`. It closes an open sheet, traps the focus, closes on Escape, and
+  carries no composer (question of the design: no agent input inside a canvas on a phone). Its slide in is 240 ms (a
+  fade under reduced motion); the close follows the host's `SplitView`.
+- **Not the package's:** the host's top row and its "…" sheet (built with `AgentSheet`), the setup step line
+  (`progressStepperSlot`).
+- Text keys: "Attach", "Close", "Details", "Back to the chat", "More", "Close %label%", "Not uploaded", "%count% file",
+  "%count% uploading", "%count% not uploaded", "Remove %fileName%", "Upload %fileName% again", "Try again"
+  (`i18n-keys.json`).

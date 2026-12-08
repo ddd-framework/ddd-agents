@@ -105,3 +105,208 @@
   height: 100%;
   min-height: 0;
 }
+
+// ── The phone layout (`AgentsEnvironment.phoneLayout`): the canvas is the whole screen ────────────────────────────────
+// The top row is the chat's (40 px controls, 8 px apart, 16 px from the sides, its top `env(safe-area-inset-top) + 8px`)
+// over the same fade; the title 17 / 22 700 on one line (a file's name cut in the middle), the caption 12 / 16 under
+// it. The body has the page's 16 px gutter and scrolls; the actions are 48 px buttons, 12 px from the sides and 8 px
+// apart, over a bottom fade. In from the right in 240 ms; reduced motion fades in 120 ms. No composer.
+.phoneRoot {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  background: var(--agents-chat-background, var(--agents-bg));
+  color: var(--agents-fg);
+  outline: none;
+  animation: phoneCanvasIn 240ms ease-out both;
+
+  &,
+  & *,
+  & *::before,
+  & *::after {
+    box-sizing: border-box;
+  }
+}
+
+@keyframes phoneCanvasIn {
+  from {
+    transform: translateX(100%);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes phoneCanvasFadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phoneRoot {
+    animation: phoneCanvasFadeIn 120ms ease both;
+  }
+}
+
+.phoneTopRow {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 16px 0;
+
+  // The fade of the ground under the row: 24 px below it, no fill, no line.
+  &::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 24px;
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--agents-chat-background, var(--agents-bg)) 98%, transparent),
+      transparent
+    );
+    pointer-events: none;
+  }
+}
+
+// A control of the row: 40 px round glass (`--agents-control-fill`, `-shadow`, `-blur`) in a 44 px target.
+.phoneRoundControl {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--agents-control-fill, var(--agents-bg-surface));
+  box-shadow: var(--agents-control-shadow, none);
+  -webkit-backdrop-filter: var(--agents-control-blur, none);
+  backdrop-filter: var(--agents-control-blur, none);
+  color: var(--agents-fg);
+  cursor: pointer;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -2px;
+  }
+
+  &:focus-visible {
+    outline: var(--agents-focus-outline, 2px solid var(--agents-fg-cta));
+    outline-offset: 2px;
+    box-shadow: var(--agents-focus-ring, var(--agents-control-shadow, none));
+  }
+}
+
+.phoneMoreGlyph {
+  font-size: 18px;
+  line-height: 1;
+  font-weight: 700;
+}
+
+.phoneHead {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.phoneTitle {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 700;
+  outline: none;
+}
+
+.phoneCaption {
+  overflow: hidden;
+  color: var(--agents-fg-light);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phoneBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 24px 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.phoneActions {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 12px 12px calc(env(safe-area-inset-bottom, 0px) + 12px);
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--agents-chat-background, var(--agents-bg)) 98%, transparent) 60%,
+    transparent
+  );
+}
+
+.phoneAction {
+  appearance: none;
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  height: 48px;
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--agents-control-fill, var(--agents-bg-surface));
+  box-shadow: var(--agents-control-shadow, none);
+  -webkit-backdrop-filter: var(--agents-control-blur, none);
+  backdrop-filter: var(--agents-control-blur, none);
+  color: var(--agents-fg);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: var(--agents-focus-outline, 2px solid var(--agents-fg-cta));
+    outline-offset: 2px;
+    box-shadow: var(--agents-focus-ring, var(--agents-control-shadow, none));
+  }
+}
+
+.phoneActionLabel {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

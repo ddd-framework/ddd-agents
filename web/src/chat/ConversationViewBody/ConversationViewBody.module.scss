@@ -334,3 +334,47 @@
   color: var(--agents-fg-light);
   pointer-events: none;
 }
+
+// ── The phone layout (`AgentsEnvironment.phoneLayout`, `data-agents-phone-layout` on `.chat`) ──────────────────────────
+// Only below the phone breakpoint and only with the setting: every rule hangs on the attribute, so wider windows and
+// hosts without the setting keep the layout above.
+// The top row of a host floats over the thread: 40 px controls at `env(safe-area-inset-top) + 8px`. The band under it
+// is no blur on a phone but a fade of the chat's ground (98 % → 0) to 24 px under the row; no fill, no line.
+.chat.chat[data-agents-phone-layout] .contentWrapper::before {
+  position: sticky;
+  width: 100%;
+  height: calc(env(safe-area-inset-top, 0px) + 72px);
+  margin-bottom: calc(-1 * (env(safe-area-inset-top, 0px) + 72px));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--agents-chat-background, var(--agents-bg)) 98%, transparent) 0%,
+    color-mix(in srgb, var(--agents-chat-background, var(--agents-bg)) 98%, transparent) calc(100% - 24px),
+    transparent 100%
+  );
+}
+
+// The composer: 12 px from the sides; its bottom `env(safe-area-inset-bottom) + 12px`, 8 px above the keys while the
+// keyboard is up (it follows `window.visualViewport`, no motion of its own).
+.chat[data-agents-phone-layout] {
+  .input,
+  .inputReplacement {
+    width: calc(100% - 24px);
+    margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  }
+
+  // Back to the newest: centred, 12 px above the composer.
+  .scrollToLatestAnchor > * {
+    bottom: 12px;
+  }
+}
+
+.chat[data-agents-phone-layout][data-agents-keyboard-up] {
+  .input,
+  .inputReplacement {
+    margin-bottom: calc(var(--agents-keyboard-inset, 0px) + 8px);
+  }
+}

@@ -2,6 +2,7 @@ import { type ReactNode, useMemo } from "react";
 import { useOptionalAgentsConversationClient } from "../../client/AgentsConversationClientContext";
 import type { ConversationTraceLevel, ConversationTraceViewPolicy } from "../../contract/conversation-trace";
 import { classNames } from "../../provider/class-names";
+import { Icon } from "../../provider/components";
 import { translateText } from "../../provider/environment";
 import { BackgroundTasksList, type BackgroundTask } from "../trace/BackgroundTasksList";
 import { ChangedFilesPane } from "../trace/ChangedFilesPane";
@@ -134,6 +135,15 @@ export interface AgentSidePaneHostTab<TTab extends string = string> {
   count?: number;
   /** Where the tab sits among the tabs on offer (0 = first); default after them. */
   position?: number;
+  /**
+   * The tab's own X (a view the host shows in the tab, e.g. a canvas): closes what the tab shows; the side pane or its
+   * sheet stays. Without it the tab has no X.
+   */
+  onClose?: () => void;
+  /** The accessible name of the tab's X; default "Close %label%". */
+  closeLabel?: string;
+  /** `data-testid` of the tab's X (e.g. the host's `…-close-view`). */
+  closeTestId?: string;
 }
 
 /**
@@ -186,13 +196,13 @@ export const AgentSidePaneTabs = <TTab extends string = never>(props: AgentSideP
         const count = extraTab
           ? extraTab.count
           : (counts?.[offeredTab as AgentSidePaneTab] ?? (offeredTab === "admin" && activeOverrideCount > 0 ? activeOverrideCount : undefined));
-        return (
+        const tabButton = (
           <button
             key={offeredTab}
             type="button"
             role="tab"
             aria-selected={offeredTab === tab}
-            className={classNames(styles.tab, offeredTab === tab && styles.tabOn)}
+            className={classNames(styles.tab, offeredTab === tab && styles.tabOn, extraTab?.onClose && styles.tabWithClose)}
             data-side-pane-tab={offeredTab}
             data-side-pane-host-tab={extraTab ? "" : undefined}
             onClick={() => onTabChange(offeredTab)}
@@ -201,6 +211,24 @@ export const AgentSidePaneTabs = <TTab extends string = never>(props: AgentSideP
             {extraTab ? extraTab.label : agentSidePaneTabLabelOf(offeredTab as AgentSidePaneTab, labels)}
             {count !== undefined ? <span className={styles.tabCount}>{count}</span> : null}
           </button>
+        );
+        if (!extraTab?.onClose) return tabButton;
+        const closeTab = extraTab.onClose;
+        // the X is a button of its own beside the tab (a button holds no button), drawn inside the tab's pill
+        return (
+          <span key={offeredTab} className={classNames(styles.tabGroup, offeredTab === tab && styles.tabOn)} role="presentation">
+            {tabButton}
+            <button
+              type="button"
+              className={styles.tabClose}
+              aria-label={extraTab.closeLabel ?? translateText("Close %label%", { label: extraTab.label })}
+              title={extraTab.closeLabel ?? translateText("Close %label%", { label: extraTab.label })}
+              data-testid={extraTab.closeTestId}
+              onClick={closeTab}
+            >
+              <Icon name="close" pixelSize={12} />
+            </button>
+          </span>
         );
       })}
     </div>

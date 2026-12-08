@@ -18,6 +18,18 @@ import { ConversationComposerWidget } from "../../renderer/conversation-composer
 import { buildMessageTextWithComposerWidgets } from "../../renderer/composer-widget-fence";
 import { conversationWidgetRegistry } from "../../renderer/conversationWidgetRegistry";
 import { useConversationWidgetContext } from "../../renderer/ConversationWidgetContext";
+import { useAgentsPhoneLayout } from "../phone/phone-layout";
+
+// The phone layout (`AgentsEnvironment.phoneLayout`): the pill at rest is 44 px high (its corners half of it), the open
+// box has 16 px corners.
+const PHONE_REST_RADIUS_PX = 22;
+const PHONE_OPEN_RADIUS_PX = 16;
+
+/** Whether the device types on a touch keyboard: there "Return" adds a line and only the send button sends. */
+const typesOnTouchKeyboard = (): boolean =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 
 // Half the one-line compact input (8px padding + the 40px send row + 8px): fully round at rest, and the same corners
 // as it grows with the text. The glow and the input share it through --ai-border-radius.
@@ -226,11 +238,47 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
   const measuresCollapsedPillWidth = compact && !!onCollapsedPillWidthChange;
   const isCompactStacked = compact && compactStackedSlots;
 
+  // The phone layout (never for the compact form): at rest a 44 px pill with the paperclip beside it; open (the text
+  // has the focus, or the composer holds text, files or composer widgets, or a turn runs) the box with the tools row.
+  const isPhoneLayout = useAgentsPhoneLayout() && !compact;
+  const [isTextEngaged, setTextEngaged] = useState(false);
+  const pointerDownInsideRef = useRef(false);
+  const composerRootRef = useRef<HTMLDivElement>(null);
+  const [topSlotElement, setTopSlotElement] = useState<HTMLDivElement | null>(null);
+  const [holdsTopSlotContent, setHoldsTopSlotContent] = useState(false);
+  useEffect(() => {
+    if (!isPhoneLayout || topSlotElement === null) {
+      setHoldsTopSlotContent(false);
+      return undefined;
+    }
+    const measure = () => setHoldsTopSlotContent(topSlotElement.getBoundingClientRect().height > 0);
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(topSlotElement);
+    return () => observer.disconnect();
+  }, [isPhoneLayout, topSlotElement]);
+  // A tap outside the composer while the text has no focus lets it rest again (a tap on the paperclip keeps it open).
+  useEffect(() => {
+    if (!isPhoneLayout || !isTextEngaged) return undefined;
+    const onPointerDown = (event: PointerEvent) => {
+      const composerRoot = composerRootRef.current;
+      if (composerRoot && event.target instanceof Node && composerRoot.contains(event.target)) return;
+      if (document.activeElement === inputRef.current) return;
+      setTextEngaged(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [isPhoneLayout, isTextEngaged]);
+
   const isMessageTooLong = inputValue.length > MAX_MESSAGE_LENGTH;
   // Every composer widget the next send carries: the widget context's own, then the host's.
   const composerWidgetsToSend = [...(outgoingComposerWidgets ?? []), ...(hostComposerWidgets ?? [])];
   // Text OR at least one composer widget is enough to send (a fence-only message is allowed).
   const hasSendableContent = inputValue.trim() !== "" || composerWidgetsToSend.length > 0;
+  const isPhoneOpen =
+    isPhoneLayout && (isTextEngaged || inputValue !== "" || composerWidgetsToSend.length > 0 || holdsTopSlotContent || isProcessing);
+  const phoneComposerState = isPhoneLayout ? (isPhoneOpen ? "open" : "rest") : undefined;
 
   const focusInputAtEnd = () => {
     if (!inputRef.current) return;
@@ -296,6 +344,8 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
   const handleKeyPress = (e: KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey) {
       if (isComposingRef.current) return;
+      // On a phone's touch keyboard "Return" adds a line; the send button sends.
+      if (isPhoneLayout && typesOnTouchKeyboard()) return;
       e.preventDefault();
       handleSendMessage();
       return;
@@ -402,15 +452,39 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
   }, []);
 
   return (
-    <div className={className}>
+    <div
+      ref={composerRootRef}
+      className={classNames(
+        className,
+        isPhoneLayout && styles.phoneComposer,
+        isPhoneLayout && !!actionsSlotStart && styles.phoneComposerWithStart,
+      )}
+      data-agents-composer={phoneComposerState}
+      onPointerDownCapture={
+        isPhoneLayout
+          ? () => {
+              // the blur of the text that this tap causes keeps the composer open (the paperclip, a tool)
+              pointerDownInsideRef.current = true;
+              window.setTimeout(() => {
+                pointerDownInsideRef.current = false;
+              }, 0);
+            }
+          : undefined
+      }
+    >
       {glowUnderlay}
+      {/* The phone layout: the start cluster (the paperclip) stays one element in both states, beside the pill at rest
+          and in the box's tools row when open, so a tap on it never remounts it. */}
+      {isPhoneLayout && !!actionsSlotStart && <div className={styles.phoneStart}>{actionsSlotStart}</div>}
       {/* Without its own base the glow takes the inherited --ai-base-color: the agent's own base colour on an agent surface, the
           category colour in an AI-extension category conversation (ConversationViewBody), the theme's AI colour
           elsewhere. */}
       <GlowFrame
         className={classNames(styles.aiGlow)}
         color={isMessageTooLong ? "var(--agents-danger-500)" : undefined}
-        borderRadius={compact ? COMPACT_INPUT_RADIUS_PX : undefined}
+        borderRadius={
+          compact ? COMPACT_INPUT_RADIUS_PX : isPhoneLayout ? (isPhoneOpen ? PHONE_OPEN_RADIUS_PX : PHONE_REST_RADIUS_PX) : undefined
+        }
         borderWidth={2}
         blurWidth={6}
       >
@@ -430,7 +504,12 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
           {/* Stacked compact form: one flex row, the top slot wraps onto a row of its own above it, and the start
               cluster stands left of the text instead of in the action row. */}
           {isCompactStacked && !!topSlot && <div className={styles.compactTopSlot}>{topSlot}</div>}
-          {!isCompactStacked && topSlot}
+          {!isCompactStacked && !isPhoneLayout && topSlot}
+          {isPhoneLayout && (
+            <div ref={setTopSlotElement} className={styles.phoneTopSlot}>
+              {topSlot}
+            </div>
+          )}
           {isCompactStacked && !!actionsSlotStart && (
             <div className={styles.compactActionsStart}>{actionsSlotStart}</div>
           )}
@@ -441,6 +520,14 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
             onCompositionStart={handleCompositionStart}
             onCompositionEnd={handleCompositionEnd}
             onKeyDown={handleKeyPress}
+            onFocus={isPhoneLayout ? () => setTextEngaged(true) : undefined}
+            onBlur={
+              isPhoneLayout
+                ? () => {
+                    if (!pointerDownInsideRef.current) setTextEngaged(false);
+                  }
+                : undefined
+            }
             // The placeholder shows while the input is empty, focused or not: the chat focuses the input after every
             // turn, and a focused empty input without it read as a field without purpose.
             className={`${styles.editableInput} ${!inputValue ? styles.showPlaceholder : ""}`}
@@ -465,7 +552,9 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
           )}
 
           <div className={styles.actions}>
-            {!isCompactStacked && !!actionsSlotStart && <div className={styles.actionsStart}>{actionsSlotStart}</div>}
+            {!isCompactStacked && !isPhoneLayout && !!actionsSlotStart && (
+              <div className={styles.actionsStart}>{actionsSlotStart}</div>
+            )}
             {/* <div className={styles.buttons}> */}
             {/* TODO: Implement emoji functionality */}
             {/* <Button
@@ -480,7 +569,7 @@ export const ConversationMessageInput = (props: ConversationMessageInputProps) =
             {/* Over the cap: send is disabled and hovering it shows the popover with the
                 reason. The wrapper carries the not-allowed cursor and routes hover past
                 the disabled button to the popover (see .sendBlocked in the module scss). */}
-            {actionsSlot}
+            {isPhoneLayout ? (actionsSlot ? <div className={styles.phoneTools}>{actionsSlot}</div> : null) : actionsSlot}
             {sendReplacementWhenEmpty && !hasSendableContent ? (
               sendReplacementWhenEmpty
             ) : (

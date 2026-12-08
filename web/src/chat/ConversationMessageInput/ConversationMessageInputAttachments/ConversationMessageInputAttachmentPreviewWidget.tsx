@@ -1,9 +1,11 @@
-import { Button, ProgressBar, Text } from "../../../provider/components";
+import { Button, Icon, ProgressBar, Text } from "../../../provider/components";
 import React from "react";
 import styles from "./ConversationMessageInputAttachmentPreviewWidget.module.scss";
 import { classNames } from "../../../provider/class-names";
 import { convertBytesToSizeString } from "./convert-bytes-to-size-string";
 import { useAgentsTexts } from "../../../provider/AgentsProvider";
+import { MiddleEllipsisText } from "../../phone/middle-ellipsis";
+import { useAgentsPhoneLayout } from "../../phone/phone-layout";
 
 export type ConversationMessageInputAttachmentUploadStatus = "uploading" | "uploaded" | "failed";
 
@@ -31,6 +33,8 @@ export interface ConversationMessageInputAttachmentPreviewWidgetProps {
    * read-only card (e.g. a sent message's echo of a non-image file).
    */
   onRemove?: () => void;
+  /** Uploads a failed file again: on a phone its row shows "try again" beside the remove button. */
+  onRetry?: () => void;
   testId?: string;
 }
 
@@ -47,14 +51,84 @@ export interface ConversationMessageInputAttachmentPreviewWidgetProps {
 export const ConversationMessageInputAttachmentPreviewWidget = (
   props: ConversationMessageInputAttachmentPreviewWidgetProps,
 ) => {
-  const { attachment, onRemove, testId = "chat-input-attachment" } = props;
+  const { attachment, onRemove, onRetry, testId = "chat-input-attachment" } = props;
   const texts = useAgentsTexts();
+  const isPhoneLayout = useAgentsPhoneLayout();
 
   const isUploading = attachment.uploadStatus === "uploading";
   const hasFailed = attachment.uploadStatus === "failed";
   // All bytes sent, but the media-library call hasn't resolved yet.
   const isProcessingAfterUpload = isUploading && attachment.uploadProgressPercent >= 100;
   const fileTypeLabel = attachment.mimeType?.split("/").pop()?.toUpperCase();
+
+  if (isPhoneLayout) {
+    // The phone layout: a 44 px row — a 32 px tile, the name on one line cut in the middle, its size or state under it,
+    // "try again" for a failed file and the remove button, each 32 px drawn in a 44 px target.
+    const fileName = attachment.fileName ?? "";
+    const sizeText = attachment.fileSizeBytes ? convertBytesToSizeString(attachment.fileSizeBytes) : "";
+    const stateText = hasFailed
+      ? texts.translate("Not uploaded")
+      : isUploading
+        ? `${attachment.uploadProgressPercent} %`
+        : sizeText;
+    return (
+      <div
+        className={classNames(styles.phoneRow, { [styles.phoneRowFailed]: hasFailed })}
+        role="group"
+        aria-label={stateText === "" ? fileName : `${fileName}, ${stateText}`}
+        data-testid={`${testId}-card`}
+        data-upload-status={attachment.uploadStatus}
+      >
+        <span className={styles.phoneTile} aria-hidden>
+          {attachment.previewImageSrc ? (
+            <img className={styles.phoneThumbnail} src={attachment.previewImageSrc} alt="" />
+          ) : (
+            <Icon name={attachment.mimeType?.startsWith("image/") ? "image" : "file"} pixelSize={16} />
+          )}
+        </span>
+        <span className={styles.phoneFacts}>
+          <MiddleEllipsisText text={fileName} className={styles.phoneName} />
+          <span className={styles.phoneState} data-testid={`${testId}-state`}>
+            {stateText}
+          </span>
+          {isUploading ? (
+            <span className={styles.phoneProgress} data-testid={`${testId}-upload-progress`}>
+              <ProgressBar
+                value={attachment.uploadProgressPercent}
+                indeterminate={!(attachment.uploadProgressPercent > 0 && !isProcessingAfterUpload)}
+                color="var(--agents-primary-500)"
+                height="3px"
+              />
+            </span>
+          ) : null}
+        </span>
+        {hasFailed && onRetry !== undefined ? (
+          <button
+            type="button"
+            className={styles.phoneAction}
+            aria-label={texts.translate("Upload %fileName% again", { fileName })}
+            title={texts.translate("Try again")}
+            onClick={onRetry}
+            data-testid={`${testId}-retry-button`}
+          >
+            <Icon name="refresh" pixelSize={16} />
+          </button>
+        ) : null}
+        {onRemove !== undefined ? (
+          <button
+            type="button"
+            className={styles.phoneAction}
+            aria-label={texts.translate("Remove %fileName%", { fileName })}
+            title={texts.translate("Remove file")}
+            onClick={onRemove}
+            data-testid={`${testId}-remove-button`}
+          >
+            <Icon name="close" pixelSize={16} />
+          </button>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div

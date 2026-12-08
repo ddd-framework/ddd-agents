@@ -27,3 +27,35 @@
   padding: 0 0 $x1;
   overflow-x: auto;
 }
+
+// ── The phone layout: the count line, then the rows (three show, two while the keyboard is up; more scroll) ────────
+.phoneList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--agents-divider-gl, color-mix(in srgb, var(--agents-fg) 8%, transparent));
+}
+
+.phoneCountLine {
+  display: flex;
+  gap: 8px;
+  color: var(--agents-fg-light);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.phoneFailedCount {
+  color: var(--agents-danger-500);
+}
+
+.phoneRows {
+  max-height: 3 * 44px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  :where([data-agents-keyboard-up]) & {
+    max-height: 2 * 44px;
+  }
+}

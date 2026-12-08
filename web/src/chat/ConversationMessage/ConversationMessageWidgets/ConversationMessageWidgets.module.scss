@@ -48,3 +48,18 @@
     animation: none;
   }
 }
+// The phone layout: the answer runs over the whole column without a bubble, 15 / 22, 12 px between its parts.
+:where([data-agents-phone-layout]) .responseContainer,
+:where([data-agents-phone-layout]) .responseMessage {
+  gap: 12px;
+}
+
+:where([data-agents-phone-layout]) .responseMessage {
+  font-size: 15px;
+  line-height: 22px;
+
+  :global(.agents-markdown) {
+    font-size: inherit;
+    line-height: inherit;
+  }
+}

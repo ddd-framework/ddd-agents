@@ -30,3 +30,11 @@
   padding: $card-padding-compact;
   gap: $x1;
 }
+
+// The phone layout (`data-agents-phone-layout` on the chat): a widget on the chat takes the whole column, radius 16
+// (`--agents-card-radius`), padding 12, 12 px between a picture and the text.
+:where([data-agents-phone-layout]) .elevated {
+  width: 100%;
+  padding: 12px;
+  gap: 12px;
+}

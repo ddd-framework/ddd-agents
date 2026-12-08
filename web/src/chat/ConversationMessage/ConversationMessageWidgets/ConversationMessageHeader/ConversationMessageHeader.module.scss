@@ -21,3 +21,22 @@
   align-items: center;
   margin-bottom: $x2;
 }
+
+// The phone layout: the agent's name 14 / 20 600, the line under it 12 / 16 400, 12 px above the answer.
+:where([data-agents-phone-layout]) .responseHeader {
+  margin-bottom: 0;
+  font-size: 14px;
+  line-height: 20px;
+
+  > div > :first-child {
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+  }
+
+  > div > :not(:first-child) {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 400;
+  }
+}

@@ -24,6 +24,7 @@ export {
   type AgentsSandboxLegacyAliases,
   type AgentsStateAction,
   type AgentsCanvasLayout,
+  type AgentsPhoneLayout,
   type AgentsStateStore,
   type AgentsTexts,
   appendAnotherAgentSpaceToOwnerText,

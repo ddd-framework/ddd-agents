@@ -35,3 +35,25 @@
     transform: none;
   }
 }
+
+// The phone layout: a 40 px round glass button (`--agents-control-fill`, `--agents-control-shadow`,
+// `--agents-control-blur`), drawn in a 44 px target.
+:where([data-agents-phone-layout]) .scrollToLatest {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+
+  button {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--agents-control-fill, var(--agents-bg-surface));
+    box-shadow: var(--agents-control-shadow, none);
+    -webkit-backdrop-filter: var(--agents-control-blur, none);
+    backdrop-filter: var(--agents-control-blur, none);
+  }
+}

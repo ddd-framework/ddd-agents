@@ -848,13 +848,16 @@
     {
       "key": "%count% file",
       "defaultText": "%count% file",
+      "defaultTextOther": "%count% files",
       "placeholders": [
         "count"
       ],
       "contexts": [
-        "one"
+        "one",
+        "other"
       ],
       "usedIn": [
+        "src/chat/ConversationMessageInput/ConversationMessageInputAttachments/ConversationMessageInputAttachmentsPreviewStrip.tsx",
         "src/chat/trace/trace-counts.ts"
       ]
     },
@@ -1037,6 +1040,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/StepKindDetails.tsx"
+      ]
+    },
+    {
+      "key": "%count% not uploaded",
+      "defaultText": "%count% not uploaded",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/ConversationMessageInput/ConversationMessageInputAttachments/ConversationMessageInputAttachmentsPreviewStrip.tsx"
       ]
     },
     {
@@ -1405,6 +1419,17 @@
       ],
       "usedIn": [
         "src/chat/trace/trace-counts.ts"
+      ]
+    },
+    {
+      "key": "%count% uploading",
+      "defaultText": "%count% uploading",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/ConversationMessageInput/ConversationMessageInputAttachments/ConversationMessageInputAttachmentsPreviewStrip.tsx"
       ]
     },
     {
@@ -3902,6 +3927,15 @@
       ]
     },
     {
+      "key": "Attach",
+      "defaultText": "Attach",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/ComposerAttachmentControls.tsx"
+      ]
+    },
+    {
       "key": "Attach again",
       "defaultText": "Attach again",
       "placeholders": [],
@@ -3983,6 +4017,15 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionSlackDetail.tsx"
+      ]
+    },
+    {
+      "key": "Back to the chat",
+      "defaultText": "Back to the chat",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/CanvasPane/CanvasPane.tsx"
       ]
     },
     {
@@ -5216,9 +5259,21 @@
         "src/admin/blocks/DetailModal.tsx",
         "src/admin/quality/SaveAsEvalCaseDialog.tsx",
         "src/chat/parts/AgentChatContextDialog.tsx",
+        "src/chat/phone/AgentSheet.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx",
         "src/voice/AgentVoiceCallBand/AgentVoiceCallBand.tsx",
         "src/widgets/ImageGalleryConversationWidget/ImageGallery.tsx"
+      ]
+    },
+    {
+      "key": "Close %label%",
+      "defaultText": "Close %label%",
+      "placeholders": [
+        "label"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentSidePane.tsx"
       ]
     },
     {
@@ -7172,6 +7227,7 @@
       "usedIn": [
         "src/admin/blocks/DetailModal.tsx",
         "src/admin/connections/AgentConnectionSlackDetail.tsx",
+        "src/chat/parts/AgentSidePaneSheet.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
@@ -10970,6 +11026,15 @@
       ]
     },
     {
+      "key": "More",
+      "defaultText": "More",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/CanvasPane/CanvasPane.tsx"
+      ]
+    },
+    {
       "key": "More actions on the conversation",
       "defaultText": "More actions on the conversation",
       "placeholders": [],
@@ -12639,6 +12704,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ConversationTurns.tsx"
+      ]
+    },
+    {
+      "key": "Not uploaded",
+      "defaultText": "Not uploaded",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/ConversationMessageInput/ConversationMessageInputAttachments/ConversationMessageInputAttachmentPreviewWidget.tsx"
       ]
     },
     {
@@ -15383,6 +15457,17 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Remove %fileName%",
+      "defaultText": "Remove %fileName%",
+      "placeholders": [
+        "fileName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/ConversationMessageInput/ConversationMessageInputAttachments/ConversationMessageInputAttachmentPreviewWidget.tsx"
       ]
     },
     {
@@ -22693,6 +22778,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionSlackChannelsTab.tsx",
         "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx",
+        "src/chat/ConversationMessageInput/ConversationMessageInputAttachments/ConversationMessageInputAttachmentPreviewWidget.tsx",
         "src/voice/AgentVoiceCallBand/AgentVoiceCallBand.tsx",
         "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx",
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx",
@@ -23019,6 +23105,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Upload %fileName% again",
+      "defaultText": "Upload %fileName% again",
+      "placeholders": [
+        "fileName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/ConversationMessageInput/ConversationMessageInputAttachments/ConversationMessageInputAttachmentPreviewWidget.tsx"
       ]
     },
     {

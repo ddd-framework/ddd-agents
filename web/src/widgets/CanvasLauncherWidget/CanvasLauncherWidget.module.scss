@@ -178,3 +178,14 @@
   gap: $x2;
   width: 100%;
 }
+// The phone layout: the launcher takes the whole column, padding 12, 12 px between its icon and its text; the whole
+// widget is the touch target that opens the canvas.
+:where([data-agents-phone-layout]) .cardSurface {
+  width: 100%;
+}
+
+:where([data-agents-phone-layout]) .cardButton {
+  gap: 12px;
+  min-height: 56px;
+  padding: 12px;
+}

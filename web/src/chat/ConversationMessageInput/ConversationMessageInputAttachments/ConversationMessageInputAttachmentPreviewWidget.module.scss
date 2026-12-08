@@ -67,3 +67,92 @@
   display: flex;
 }
 
+
+// ── The phone layout: one 44 px row per file ───────────────────────────────────────────────────────────────────────
+.phoneRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  min-width: 0;
+}
+
+.phoneTile {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--agents-control-tint, color-mix(in srgb, var(--agents-neutral-500) 10%, transparent));
+  color: var(--agents-fg-light);
+}
+
+.phoneThumbnail {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.phoneFacts {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.phoneName {
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.phoneState {
+  color: var(--agents-fg-light);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.phoneRowFailed .phoneState {
+  color: var(--agents-danger-500);
+}
+
+.phoneProgress {
+  display: block;
+  width: 60%;
+  margin-top: 2px;
+}
+
+// Remove and try again: 32 px drawn in a 44 px target.
+.phoneAction {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--agents-control-tint, color-mix(in srgb, var(--agents-fg) 6%, transparent));
+  color: var(--agents-fg);
+  cursor: pointer;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+
+  &:focus-visible {
+    outline: var(--agents-focus-outline, 2px solid var(--agents-fg-cta));
+    box-shadow: var(--agents-focus-ring, none);
+  }
+}

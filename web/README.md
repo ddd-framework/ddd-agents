@@ -452,6 +452,51 @@ its own maps it too. Formats follow the owner settings (`dateLocale`, else `loca
 like a missing one, to the runtime's): `createMessageTimeFormat()` / `useMessageTimeFormat()` answer a `MessageTimeFormat` (`time`, `exact`, `day`, `dayKey`, `finished`). The day separator's text sits in one `span` (`daySeparatorLabel`, design role
 `--agents-day-pill`). Text keys: `Yesterday` (`chat-day`), `finished %time%` (`chat-turn-end`), `Today`.
 
+## The chat on a phone (`phoneLayout`)
+
+Off by default. A host turns it on with `AgentsEnvironment.phoneLayout` (`{}`, or `{ maxWidthPx }`; default
+`AGENTS_PHONE_MAX_WIDTH_PX`, 767): while the window is at most that wide, the chat lays itself out for a phone; wider
+windows and hosts without the setting keep the chat exactly as before. The breakpoint is a media query on the window
+(`agentsPhoneMediaQueryOf`), not the chat's box: a small chat window on a desktop stays a desktop chat.
+`useAgentsPhoneLayout()` answers whether it applies now; the chat root carries `data-agents-phone-layout` (and
+`data-agents-keyboard-up` with `--agents-keyboard-inset` while the on-screen keyboard is up: the visible window more
+than `AGENTS_KEYBOARD_UP_THRESHOLD_PX`, 120 px, shorter than the layout window, `agentsKeyboardInsetOf`,
+`useAgentsKeyboardInset`), and every phone rule of the package hangs on that attribute.
+
+| Part | On a phone (390 px) |
+|---|---|
+| Thread | 16 px gutter, 20 px between turns, 12 px between the parts of a turn, the last 24 px free above the composer; messages 15 / 22; the own message a bubble of at most 84 % (radius `--agents-own-message-radius`, 20; padding 10 / 14; fill `--agents-own-message-fill`, shadow `--agents-own-message-shadow`, blur `--agents-control-blur`); the agent's name 14 / 20 600 |
+| Top fade | with a host's floating top row (`showsTopBlurBand`): the chat's ground (`--agents-chat-background`) 98 % → 0 from the top to 24 px under a 40 px row at `env(safe-area-inset-top) + 8px`; no blur, no line. The row itself is the host's |
+| Step summary | one line 13 / 20 on a button over the column's width, 44 px high; step rows 13 / 18 |
+| Widget | the whole column, radius 16 (`--agents-card-radius`), padding 12, 12 px between picture and text; the canvas launcher's rows at least 56 px |
+| Composer | at rest the 40 px paperclip (`inputActionsSlotStart`) beside a 44 px pill, 8 px apart, 12 px from the sides, bottom `env(safe-area-inset-bottom) + 12px`; open (focus, text, files, a running turn) the box: radius 16, padding 12 / 10 / 10 / 12, text 16 / 22 (never smaller), one to five lines then it scrolls, the tools row of 40 px controls 8 px apart; 8 px above the keys while the keyboard is up; "Return" of a touch keyboard adds a line, the send button sends |
+| Attachments (`ConversationMessageInputAttachmentsPreviewStrip`) | a count line ("3 files · 1 uploading", "1 not uploaded"), 44 px rows with a 32 px tile, the name cut in the middle, the size or the state; remove and try again (`onRetryAttachment`) 32 px in a 44 px target, named by the file; three rows (two with the keyboard), then the list scrolls |
+| Back to the newest | 40 px round glass button (`--agents-control-fill`, `-shadow`, `-blur`) centred 12 px above the composer |
+| Attach menu (`ComposerAttachButton` with `items`) | a sheet "Attach" with 46 px rows: `agent-attach-sheet-device`, then `agent-attach-sheet-<item id>` |
+| History and search (`AgentWindowSidePanel`) | a sheet of the whole height (`kind`: `history` puts the focus on the title, `search` on the field), the 48 px field, `foot` for the host's "New chat"; "Return" leaves the field |
+| Side pane (`AgentSidePaneSheet`) | the tabs as a sheet of the whole height: the tab rail first (it scrolls sideways), the body, the round X; the host opens it from its own control (e.g. the "Details" row of its "…" sheet). A host tab with `onClose` shows its own X (a view tab) |
+| Canvas | the whole screen with its own top row: back (`agent-canvas-back`, "Back to the chat"), the title on one line cut in the middle (`useCanvasLabel`) with the caption under it (`useCanvasCaption`), "…" (`agent-canvas-more`) for the actions past two; the body in a 16 px gutter; up to two 48 px actions at the thumb (`agent-canvas-actions`, `useCanvasActions`). No composer on the canvas; Escape and back return to the chat at the place it was left |
+
+The sheet is `AgentSheet` (with `AgentSheetRow`), exported for the host's own sheets (a "…" sheet of its top row):
+`role="dialog"`, `aria-modal`, named by its title; radius 28 at the top, the 36 × 4 grabber in a 24 px band, 16 px
+side padding, rows 46 px (56 with a second line), the title 18 / 24 700, the foot 12 px above the bottom with the
+48 px round X ("Close"; `--agents-bg-cta`); `isFullHeight` starts it at `env(safe-area-inset-top) + 10px`. It slides
+up in 240 ms and down in 180 ms, the veil fades in 160 ms; with reduced motion it fades in 120 ms. It follows a drag on
+its grabber and title and closes when let go below 60 % of its height (`shouldAgentSheetCloseAfterDrag`). Escape closes
+the top layer only; Tab stays inside; ↑ ↓ move through its rows (`data-agents-sheet-row`); the focus returns to the
+opener. One layer at a time (`claimAgentPhoneLayer`, `closeAgentPhoneLayers`): a sheet that opens closes the open one,
+the canvas closes an open sheet. Its foot hides while the keyboard is up. Roles: `--agents-sheet-surface`,
+`--agents-sheet-shadow`, `--agents-sheet-veil` (unset: the surface, a soft shadow, a 32 % dark veil). Test ids:
+`agent-sheet` (with `data-sheet` = `history`, `search`, `details`, `team`, `attach`, `canvas-more` or the host's word),
+`agent-sheet-close`, `agent-sheet-grabber`.
+
+`MiddleEllipsisText` (`middleEllipsisPartsOf`) is the one-line name cut in the middle the rows and the canvas use.
+
+Adoption: set `phoneLayout: {}` in the environment; render the history and the search with `AgentWindowSidePanel`
+(`kind`, `foot`), the details with `AgentSidePaneSheet`, and the host's own "…" sheet with `AgentSheet`; a canvas body
+reports its caption and actions with `useCanvasCaption` and `useCanvasActions`; pass `onRetryAttachment` to the strip.
+A host `Markdown` or `Text` with its own font size keeps it: the phone type applies to the package's defaults.
+
 ## The trace of a turn in the chat (`TurnTrace`)
 
 What the agent did between a message and its answer, as calm rows under the message that started the turn. `AgentChat`
@@ -727,6 +772,7 @@ keys and its icons a prop. Debug parts (the context ring, the context tab) follo
 | Resizable split | `useResizableSplit` (`UseResizableSplitOptions`, `ResizableSplit`, `ResizableSplitSeparatorProps`, `ResizableSplitLimit`), `ResizableSplitHandle` (`ResizableSplitHandleProps`), `clampResizableSplitWidth`, `RESIZABLE_SPLIT_KEY_STEP_PX` | any width the host passes in (or the hook keeps, optionally remembered per `storageKey`; the key may change with the layout state, each key keeps its own width); the handle's `testId` |
 | Compact trace view menu | `TraceViewModeMenu` | `traceViewModesOfPolicy(policy)` |
 | Attach button, drop, paste | `ComposerAttachButton` (`items`, `onClick`), `ComposerDropHint`, `useComposerFileDrop`, `useComposerFilePaste`, `dropCarriesFolder` | the host's upload |
+| The chat on a phone | `useAgentsPhoneLayout`, `AGENTS_PHONE_MAX_WIDTH_PX`, `AgentSheet`, `AgentSheetRow`, `AgentSidePaneSheet`, `MiddleEllipsisText` (section "The chat on a phone") | `AgentsEnvironment.phoneLayout` |
 
 ```tsx
 <ComposerAttachButton onFiles={upload} items={[{ id: "drive", label: t("Choose from files"), onSelect: openDrivePicker }]} />
@@ -1060,6 +1106,8 @@ direct conversation is shown to its own person only (the backend sends none to o
   | `--agents-card-radius` | the corner of a top-level widget frame on the chat: `WidgetSurface` elevated, a rich kit node's own tile, the entity mention card, the canvas launcher cards | the card radius, 16 px; nested tiles, compact frames and chips keep theirs |
   | `--agents-control-blur` | the backdrop filter of a control on the chat, a whole `backdrop-filter` value (`blur(16px) saturate(140%)`); today the level switch's track | `none` |
   | `--agents-own-message-radius` | the corner of the own message of the agent chat (`ConversationMessageUser` `theme="dark"`) | 20 px |
+  | `--agents-own-message-fill`, `--agents-own-message-shadow` | the own message on a phone (`phoneLayout`): its glass fill and shadow, blurred by `--agents-control-blur` | `--agents-selected`, else the bubble colour; no shadow |
+  | `--agents-sheet-surface`, `--agents-sheet-shadow`, `--agents-sheet-veil` | the bottom sheet of the phone layout (`AgentSheet`) and the veil under it | the surface; a soft shadow; a 32 % dark veil |
   | `--agents-chat-message-gap` | the room between the rows of the message list (own message, a turn's trace, the answer) and between the lines of a turn's trace; set, the trace's own margin drops to 0, so every pair stands this far apart | 24 px between rows, 8 px between trace lines (compact 6 px), the trace 6 px (compact 4 px) further from its neighbours |
   | `--agents-plan-running-row-fill`, `--agents-plan-running-row-edge` | the running step row of the work plan (`TaskPlanPane`): its fill and its 1 px inset line (`transparent` = no line); the marks keep `--agents-plan-running` | a 10 % CTA tint, a 35 % CTA line |
   | `--agents-plan-running-row-fg`, `--agents-plan-running-row-radius` | the running step row's text colour (the title; the number and the note keep the light foreground) and corner; only with `data-agents-design-language` | the inherited colour, 12 px |

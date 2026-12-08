@@ -1103,3 +1103,30 @@ a.entityChip,
   color: var(--agents-fg-light);
   font-style: italic;
 }
+
+// ── The phone layout (`data-agents-phone-layout` on the chat, `AgentsEnvironment.phoneLayout`) ────────────────────────
+// The trace's parts stand 12 px apart; the short view's line is one line 13 / 20 on a button over the column's whole
+// width, 44 px high; a step row is one line 13 / 18, cut at its end, its time kept at the right.
+:where([data-agents-phone-layout]) .turnTrace {
+  gap: var(--agents-chat-message-gap, 12px);
+  margin: 0;
+}
+
+:where([data-agents-phone-layout]) .summaryChip {
+  align-self: stretch;
+  width: 100%;
+  height: px(44);
+  padding: 0;
+  border-radius: px(12);
+  font-size: px(13);
+  line-height: px(20);
+
+  &:hover {
+    background: none;
+  }
+}
+
+:where([data-agents-phone-layout]) .row {
+  font-size: px(13);
+  line-height: px(18);
+}

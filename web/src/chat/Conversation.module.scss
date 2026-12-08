@@ -286,3 +286,21 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+
+// ── The phone layout (`data-agents-phone-layout` on the chat root, `AgentsEnvironment.phoneLayout`) ──────────────────
+// The thread: 16 px gutter at both sides, 20 px between turns (the rows of the list; a host's `--agents-chat-message-gap`
+// still wins), the top under a host's floating row (`--agents-chat-top-padding` where set, else the row's height), the
+// last 24 px free above the composer.
+:where([data-agents-phone-layout]) .chatMessages {
+  --chat-messages-gap: var(--agents-chat-message-gap, 20px);
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+  padding-top: var(--agents-chat-top-padding, calc(env(safe-area-inset-top, 0px) + 64px));
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+:where([data-agents-phone-layout]) .messagesBottom {
+  margin-top: 24px;
+}

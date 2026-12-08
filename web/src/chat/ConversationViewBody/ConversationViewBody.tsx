@@ -25,6 +25,7 @@ import { ConversationMessageUserTheme } from "../ConversationMessage/Conversatio
 import { ConversationScrollToLatestMessageButton } from "../ConversationScrollToLatestMessageButton/ConversationScrollToLatestMessageButton";
 import { useIsMessagesBottomOutOfView } from "./hooks/useIsMessagesBottomOutOfView";
 import { usePinQuestionOnSend } from "./hooks/usePinQuestionOnSend";
+import { useAgentsKeyboardInset, useAgentsPhoneLayout } from "../phone/phone-layout";
 
 export interface ConversationViewProps {
   currentCategory?: ChatAssistantCategory; // Type from categories
@@ -345,6 +346,10 @@ export const ConversationViewBody = (props: ConversationViewProps) => {
 
   // The named assistant's theme and background come from the app; the agent chat shows none.
   const { readAssistantThemeClassName, AssistantBackground } = useAgentsEnvironment();
+  // The phone layout (`AgentsEnvironment.phoneLayout`): every phone rule of the chat hangs on `data-agents-phone-layout`
+  // of this root; the keyboard's inset lifts the composer 8 px above the keys.
+  const isPhoneLayout = useAgentsPhoneLayout();
+  const keyboardInsetPx = useAgentsKeyboardInset(isPhoneLayout);
   const colorPalette = useMemo(
     () =>
       currentCategory?.alias
@@ -711,6 +716,9 @@ export const ConversationViewBody = (props: ConversationViewProps) => {
         isCompact ? styles.chatCompact : undefined,
         confineTopBlurBandToChatPane ? styles.confineTopBlurBandToChatPane : undefined,
       )}
+      data-agents-phone-layout={isPhoneLayout ? "" : undefined}
+      data-agents-keyboard-up={isPhoneLayout && keyboardInsetPx > 0 ? "" : undefined}
+      style={isPhoneLayout ? ({ "--agents-keyboard-inset": `${keyboardInsetPx}px` } as React.CSSProperties) : undefined}
     >
       {background ? (
         <div className={styles.backgroundLayer}>{background}</div>

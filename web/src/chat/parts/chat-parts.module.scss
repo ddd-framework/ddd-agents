@@ -42,6 +42,15 @@
   justify-content: center;
 }
 
+// The phone layout (`data-agents-phone-layout` on the chat): the controls of the composer's tools row are 40 px.
+:where([data-agents-phone-layout]) .trigger {
+  height: px(40);
+}
+
+:where([data-agents-phone-layout]) .triggerRound {
+  width: px(40);
+}
+
 .triggerLabel {
   overflow: hidden;
   min-width: 0;
@@ -194,6 +203,38 @@
 .tabOn {
   background: var(--agents-pill-active-bg, var(--agents-bg-var));
   color: var(--agents-pill-active-fg, var(--agents-fg));
+}
+
+// A host tab with its own X (`AgentSidePaneHostTab.onClose`): the tab and the X share one pill.
+.tabGroup {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+}
+
+.tabGroup.tabOn .tab {
+  background: none;
+}
+
+.tabWithClose {
+  padding-right: px(4);
+}
+
+.tabClose {
+  @include plain-button;
+  @include focus-ring;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: px(24);
+  height: px(24);
+  margin-right: px(4);
+  border-radius: 50%;
+  color: var(--agents-fg-light);
+
+  &:hover {
+    color: var(--agents-fg);
+  }
 }
 
 .tabCount {
@@ -356,4 +397,48 @@
 
 .hiddenInput {
   display: none;
+}
+
+// ── The window panel as a phone sheet (`AgentWindowSidePanel` with `AgentsEnvironment.phoneLayout`) ──────────────────
+// The search field is 48 px and its text 16 px (iOS zooms into a field under 16 px); the results scroll in the sheet.
+:where([data-agents-sheet-layer]) .searchInput {
+  height: px(48);
+  padding-left: px(40);
+  border-color: var(--agents-control-edge, var(--agents-brd-gl));
+  border-radius: px(24);
+  background: var(--agents-control-tint, var(--agents-bg-surface));
+  font-size: px(16);
+}
+
+:where([data-agents-sheet-layer]) .searchIcon {
+  left: px(14);
+}
+
+.panelSheetBody {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+// The side pane as a phone sheet (`AgentSidePaneSheet`): the tab rail is the first line and scrolls sideways.
+.tabsRail {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  > * {
+    flex-shrink: 0;
+  }
+}
+
+.sidePaneSheetBody {
+  display: flex;
+  flex-direction: column;
+  gap: px(12);
+  min-width: 0;
+  padding-bottom: px(12);
 }

@@ -218,3 +218,35 @@ export {
   type ComposerAttachMenuItem,
   type ComposerDropHintProps,
 } from "../chat/parts/ComposerAttachmentControls";
+// The chat on a phone (`AgentsEnvironment.phoneLayout`, window ≤ 767 px by default): whether it applies now, the
+// keyboard's inset, the bottom sheet the chat's own sheets use (the attach menu, the window panel, the side pane) for
+// the host's sheets too, the side pane as a sheet, one layer at a time, and the one-line name cut in the middle.
+export {
+  AGENTS_KEYBOARD_UP_THRESHOLD_PX,
+  AGENTS_PHONE_MAX_WIDTH_PX,
+  agentsKeyboardInsetOf,
+  agentsPhoneMediaQueryOf,
+  isAgentsPhoneWidth,
+  resolveAgentsPhoneMaxWidthPx,
+  useAgentsKeyboardInset,
+  useAgentsPhoneLayout,
+} from "../chat/phone/phone-layout";
+export {
+  AGENT_SHEET_CLOSE_MS,
+  AGENT_SHEET_FADE_MS,
+  AGENT_SHEET_KEEP_OPEN_SHARE,
+  AGENT_SHEET_OPEN_MS,
+  AgentSheet,
+  AgentSheetRow,
+  shouldAgentSheetCloseAfterDrag,
+  type AgentSheetProps,
+  type AgentSheetRowProps,
+} from "../chat/phone/AgentSheet";
+export { claimAgentPhoneLayer, closeAgentPhoneLayers, countOpenAgentPhoneLayers } from "../chat/phone/phone-layers";
+export {
+  MIDDLE_ELLIPSIS_KEPT_END_LENGTH,
+  MiddleEllipsisText,
+  middleEllipsisPartsOf,
+  type MiddleEllipsisTextProps,
+} from "../chat/phone/middle-ellipsis";
+export { AgentSidePaneSheet, type AgentSidePaneSheetProps } from "../chat/parts/AgentSidePaneSheet";

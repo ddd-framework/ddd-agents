@@ -383,7 +383,7 @@ export const ConversationView = (props: ConversationViewProps) => {
               )}
             >
               <CanvasLabelContext.Provider value={setCanvasLabel}>
-                <CanvasPane messages={messages} boxed={boxCanvas} />
+                <CanvasPane messages={messages} boxed={boxCanvas} label={canvasLabel} />
               </CanvasLabelContext.Provider>
             </div>
           ),

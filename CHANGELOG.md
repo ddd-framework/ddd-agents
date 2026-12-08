@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased
+
+- **Added (web): the chat on a phone.** Off by default; `AgentsEnvironment.phoneLayout` (`AgentsPhoneLayout`: `{}` or
+  `{ maxWidthPx }`, default `AGENTS_PHONE_MAX_WIDTH_PX` = 767, a media query on the window) turns it on below the
+  breakpoint. The chat root then carries `data-agents-phone-layout` (`data-agents-keyboard-up` and
+  `--agents-keyboard-inset` while the on-screen keyboard is up), and the package lays out for a 390 px screen: a 16 px
+  thread gutter, 20 px between turns and 12 px inside one, messages 15 / 22, the own message at most 84 % wide
+  (radius 20, padding 10 / 14), the step summary as a 44 px line button, widgets over the whole column (padding 12),
+  the composer as a 44 px pill beside the 40 px paperclip that opens into the box (radius 16, text 16 / 22 for one to
+  five lines, a tools row of 40 px controls, 8 px above the keyboard; "Return" of a touch keyboard adds a line), the
+  attachment rows (count line, 44 px rows, the name cut in the middle, remove and `onRetryAttachment`), a 40 px round
+  "back to the newest" 12 px above the composer, and the top fade under a host's floating row. Wider windows and hosts
+  without the setting are unchanged.
+- **Added (web): `AgentSheet` and `AgentSheetRow`**, the bottom sheet of the phone layout (radius 28, grabber, 46 / 56 px
+  rows, the foot with the 48 px round X; slide 240 / 180 ms, a 120 ms fade under reduced motion; drag to close below
+  60 %, `shouldAgentSheetCloseAfterDrag`; focus trap, Escape for the top layer only, the focus back to the opener, ↑ ↓
+  through the rows; test ids `agent-sheet` with `data-sheet`, `agent-sheet-close`, `agent-sheet-grabber`), and one layer
+  at a time (`claimAgentPhoneLayer`, `closeAgentPhoneLayers`, `countOpenAgentPhoneLayers`). On a phone the attach menu
+  of `ComposerAttachButton` is such a sheet (`agent-attach-sheet-device`, `agent-attach-sheet-<item id>`), and
+  `AgentWindowSidePanel` is a sheet of the whole height (new props `kind` `history` | `search`, `foot`, `isOpen`).
+- **Added (web): `AgentSidePaneSheet`**, the side pane's tabs as a sheet a host opens from its own control (its "…"
+  sheet); a host tab of `AgentSidePaneTabs` takes `onClose`, `closeLabel`, `closeTestId` for an X of its own.
+- **Added (web): the canvas on a phone** is a whole-screen dialog with back (`agent-canvas-back`), the title cut in the
+  middle with a caption, "…" (`agent-canvas-more`) and up to two 48 px actions (`agent-canvas-actions`), without the
+  composer. A canvas body reports the caption and the actions with `useCanvasCaption` and `useCanvasActions`
+  (`/renderer`: `CanvasAction`, `CanvasHeadContext`, `splitCanvasPhoneActions`, `CANVAS_PHONE_SHOWN_ACTION_COUNT`).
+- **Added (web):** `useAgentsPhoneLayout`, `useAgentsKeyboardInset`, `agentsKeyboardInsetOf`, `isAgentsPhoneWidth`,
+  `agentsPhoneMediaQueryOf`, `resolveAgentsPhoneMaxWidthPx`, `AGENTS_KEYBOARD_UP_THRESHOLD_PX`, `MiddleEllipsisText`,
+  `middleEllipsisPartsOf`, `MIDDLE_ELLIPSIS_KEPT_END_LENGTH`; the optional roles `--agents-own-message-fill`,
+  `--agents-own-message-shadow`, `--agents-sheet-surface`, `--agents-sheet-shadow`, `--agents-sheet-veil`; text keys
+  for the sheets, the canvas head and the attachment rows (`i18n-keys.json`).
+- **Host adoption:** set `phoneLayout: {}` (or your breakpoint); build the "…" sheet of your top row with `AgentSheet`
+  and open the details with `AgentSidePaneSheet` (your view tab with `onClose`); render history and search with
+  `AgentWindowSidePanel` (`kind`, `foot` for "New chat"); report a canvas body's caption and actions; pass
+  `onRetryAttachment`; map your glass and sheet colours to the roles above. Your own top row and setup step line stay
+  yours. A host `Markdown` or `Text` with its own font size keeps it on a phone.
+
 ## 0.35.1
 
 - **Added (web): `ResizableSplitHandle` takes `testId`** (its `data-testid`, default `resizable-split-handle` as

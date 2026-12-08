@@ -200,6 +200,8 @@ A host with a design language of its own sets the design-language roles (web REA
 | `--agents-chat-message-gap` | the rows of the message list and the lines of a turn's trace; set, the trace's margin drops to 0 | 24 px between rows; 8 px between trace lines (compact 6), trace margin 6 px (compact 4) |
 | `--agents-plan-running-row-fill`, `-edge` | the running step row of the work plan: fill and 1 px inset line (`transparent` = no line); the marks keep `--agents-plan-running` | 10 % CTA tint, 35 % CTA line |
 | `--agents-plan-running-row-fg`, `-radius` | the running step row's text colour and corner, only below `data-agents-design-language` | inherited colour, 12 px |
+| `--agents-own-message-fill`, `--agents-own-message-shadow` | the own message on a phone (`phoneLayout`): its glass fill and shadow (blur `--agents-control-blur`) | the bubble colour above; no shadow |
+| `--agents-sheet-surface`, `--agents-sheet-shadow`, `--agents-sheet-veil` | the phone layout's bottom sheet (`AgentSheet`) and its veil | the surface; a soft shadow; a 32 % dark veil |
 
 The setup progress stepper is the host's node (`progressStepperSlot`); the package draws none and has no role for it.
 

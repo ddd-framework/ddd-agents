@@ -1,0 +1,17 @@
+// A name on one line, cut in the middle: the start shrinks with an ellipsis, the end never shrinks.
+.text {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.start {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.end {
+  flex-shrink: 0;
+}

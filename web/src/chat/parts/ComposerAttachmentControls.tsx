@@ -11,6 +11,8 @@ import { classNames } from "../../provider/class-names";
 import { Icon, Tooltip } from "../../provider/components";
 import { translateText } from "../../provider/environment";
 import type { PastedFiles } from "../ConversationMessageInput/pasted-files";
+import { AgentSheet, AgentSheetRow } from "../phone/AgentSheet";
+import { useAgentsPhoneLayout } from "../phone/phone-layout";
 import styles from "./chat-parts.module.scss";
 import { useDismissableLayer } from "./use-dismissable-layer";
 
@@ -53,8 +55,12 @@ export const ComposerAttachButton = (props: ComposerAttachButtonProps) => {
   const anchorRef = useRef<HTMLDivElement>(null);
   const [isMenuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
-  useDismissableLayer(anchorRef, isMenuOpen, closeMenu);
   const hasMenu = onClick === undefined && items !== undefined && items.length > 0;
+  // On a phone (`AgentsEnvironment.phoneLayout`) the menu is a bottom sheet with 46 px rows and the round X.
+  const isPhoneLayout = useAgentsPhoneLayout();
+  const isSheet = hasMenu && isPhoneLayout;
+  // the sheet closes itself (veil, X, Escape); the small menu closes on a tap outside
+  useDismissableLayer(anchorRef, isMenuOpen && !isSheet, closeMenu);
   const label = translateText("Attach files");
   const pickFromDevice = () => inputRef.current?.click();
   return (
@@ -72,12 +78,12 @@ export const ComposerAttachButton = (props: ComposerAttachButtonProps) => {
           if (pickedFiles.length > 0) onFiles(pickedFiles);
         }}
       />
-      <Tooltip text={isMenuOpen ? undefined : "Attach files"} placement="top">
+      <Tooltip text={isMenuOpen || isPhoneLayout ? undefined : "Attach files"} placement="top">
         <button
           type="button"
           className={classNames(styles.trigger, styles.triggerRound)}
           aria-label={label}
-          aria-haspopup={hasMenu ? "menu" : undefined}
+          aria-haspopup={hasMenu ? (isSheet ? "dialog" : "menu") : undefined}
           aria-expanded={hasMenu ? isMenuOpen : undefined}
           disabled={disabled}
           data-testid="agent-composer-attach"
@@ -90,7 +96,36 @@ export const ComposerAttachButton = (props: ComposerAttachButtonProps) => {
           {icon ?? <Icon name="upload" pixelSize={16} />}
         </button>
       </Tooltip>
-      {hasMenu && isMenuOpen ? (
+      {isSheet ? (
+        <AgentSheet isOpen={isMenuOpen} onClose={closeMenu} title={translateText("Attach")} kind="attach" initialFocus="first">
+          <AgentSheetRow
+            label={translateText("Upload from device")}
+            icon={<Icon name="upload" pixelSize={18} />}
+            hasArrow
+            testId="agent-attach-sheet-device"
+            onSelect={() => {
+              // inside the tap: a browser opens a file picker only from a user gesture
+              pickFromDevice();
+              setMenuOpen(false);
+            }}
+          />
+          {(items ?? []).map((item) => (
+            <AgentSheetRow
+              key={item.id}
+              label={item.label}
+              icon={item.icon}
+              hasArrow
+              disabled={item.disabled}
+              testId={`agent-attach-sheet-${item.id}`}
+              onSelect={() => {
+                setMenuOpen(false);
+                item.onSelect();
+              }}
+            />
+          ))}
+        </AgentSheet>
+      ) : null}
+      {hasMenu && !isSheet && isMenuOpen ? (
         <div className={classNames(styles.layer, styles.layerNarrow, styles.layerAbove)} role="menu" data-testid="agent-composer-attach-menu">
           <button
             type="button"

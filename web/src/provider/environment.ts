@@ -147,6 +147,17 @@ export interface AgentsCanvasLayout {
   paneSurface?: "card" | "none";
 }
 
+/**
+ * The chat on a phone: below a window width the chat lays itself out for a phone (a 16 px thread gutter, the composer
+ * as a pill beside the paperclip, the attach menu, the history and the search as bottom sheets, the canvas as a
+ * whole-screen layer without the composer). Absent, the chat keeps its one layout at every width; set (`{}` is
+ * enough), the phone layout applies while the window is at most `maxWidthPx` wide. Wider windows never change.
+ */
+export interface AgentsPhoneLayout {
+  /** The widest window that gets the phone layout, in px (a media query on the window, not the chat's box). Default `AGENTS_PHONE_MAX_WIDTH_PX` (767). */
+  maxWidthPx?: number;
+}
+
 export type AgentsSandboxLegacyAliases = {
   /** Further names of the sandbox global, e.g. the name stored scripts of the app read. */
   visualizationGlobalNames?: string[];
@@ -230,6 +241,8 @@ export interface AgentsEnvironment {
   components?: Partial<AgentsComponents>;
   /** How the chat lays out its canvas (see `AgentsCanvasLayout`). Default: the package's own chrome. */
   canvasLayout?: AgentsCanvasLayout;
+  /** The chat's phone layout (`AgentsPhoneLayout`); absent: off, the chat keeps its one layout at every width. */
+  phoneLayout?: AgentsPhoneLayout;
   texts?: AgentsTexts;
   /**
    * Prepares a plain text (a model's words, the owner's own message, a business name) for the app's `Text`, `Button`,

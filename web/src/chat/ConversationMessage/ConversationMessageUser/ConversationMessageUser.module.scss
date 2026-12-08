@@ -38,3 +38,31 @@
 .primaryBubble {
   background-color: var(--agents-primary-500);
 }
+
+// The phone layout (`data-agents-phone-layout` on the chat): the own message is a bubble of at most 84 % of the column,
+// radius 20 (`--agents-own-message-radius`), padding 10 / 14, its text 15 / 22. Its fill is the host's glass where it
+// sets one (`--agents-own-message-fill`, `--agents-own-message-shadow`, blur `--agents-control-blur`), else the
+// bubble's own colour.
+:where([data-agents-phone-layout]) .message,
+:where([data-agents-phone-layout]) .messageWithWidgetsAboveBubble {
+  max-width: 84%;
+}
+
+:where([data-agents-phone-layout]) .message {
+  padding: 10px 14px;
+  border-radius: var(--agents-own-message-radius, 20px);
+  font-size: 15px;
+  line-height: 22px;
+
+  * {
+    font-size: inherit;
+    line-height: inherit;
+  }
+}
+
+:where([data-agents-phone-layout]) .darkBubble {
+  background: var(--agents-own-message-fill, var(--agents-selected, var(--agents-chat-user-bubble-background)));
+  box-shadow: var(--agents-own-message-shadow, none);
+  -webkit-backdrop-filter: var(--agents-control-blur, none);
+  backdrop-filter: var(--agents-control-blur, none);
+}
