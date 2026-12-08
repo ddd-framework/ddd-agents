@@ -62,7 +62,45 @@ export const AgentConnectionDrivePlaceLevel = ({ root, connectionFilesLevel, can
           {t("%agentName% works here at: %level%", { context: "agent-connection-drive", replacements: { agentName: texts.agentName, level: effectiveLabel } })}
         </span>
       )}
+      <PlaceConsentLine root={root} agentName={texts.agentName} />
     </div>
+  );
+};
+
+/**
+ * Whether the agent asks before a write and before a delete in the place (`writesNeedConsent`, `deletesNeedConsent`
+ * of the drives answer, computed by the agent's gate): tells apart a place left as a connection that writes by rule
+ * (a delete still asks) from a place set to write without consent (a delete does not ask). Nothing where the agent
+ * does not write, or where the server does not send the facts.
+ */
+const PlaceConsentLine = ({ root, agentName }: { root: AgentConnectionDriveRoot; agentName: string }) => {
+  const { t } = useTranslate();
+  const writesNeedConsent = root.writesNeedConsent ?? null;
+  const deletesNeedConsent = root.deletesNeedConsent ?? null;
+  if (writesNeedConsent === null) return null;
+  let consentText: string;
+  if (writesNeedConsent) {
+    consentText =
+      deletesNeedConsent === true
+        ? t("%agentName% asks before every write and delete", { context: "agent-connection-drive", replacements: { agentName } })
+        : t("%agentName% asks before every write", { context: "agent-connection-drive", replacements: { agentName } });
+  } else if (deletesNeedConsent === true) {
+    consentText = t("%agentName% writes without asking, asks before deleting", { context: "agent-connection-drive", replacements: { agentName } });
+  } else if (deletesNeedConsent === false) {
+    consentText = t("%agentName% writes and deletes without asking", { context: "agent-connection-drive", replacements: { agentName } });
+  } else {
+    consentText = t("%agentName% writes without asking", { context: "agent-connection-drive", replacements: { agentName } });
+  }
+  return (
+    <span
+      className="text-muted-foreground"
+      data-testid="agent-connection-drive-place-consent"
+      data-writes-need-consent={String(writesNeedConsent)}
+      data-deletes-need-consent={String(deletesNeedConsent)}
+    >
+      {" · "}
+      {consentText}
+    </span>
   );
 };
 

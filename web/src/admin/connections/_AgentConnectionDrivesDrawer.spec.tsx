@@ -509,6 +509,33 @@ describe("level of a place", () => {
     expect(within(rowOf(35)).queryByTestId("agent-connection-drive-place-level")).toBeNull();
   });
 
+  it("tells a place as the connection from a place without consent by whether a delete asks", () => {
+    const driveRoots = () =>
+      driveAnswer({
+        connectionFilesLevel: "SEND_BY_RULE",
+        placeFilesLevelsAvailable: true,
+        driveRoots: {
+          elements: [
+            { id: 31, agentConnectionId: 1, itemId: "drive-a", itemName: "Marketing", rootKind: "SHARED_DRIVE", releaseWay: "PERSON_ROOT", status: "ACTIVE", filesLevel: "READ", effectiveFilesLevel: "READ", writesNeedConsent: null, deletesNeedConsent: null },
+            { id: 32, agentConnectionId: 1, itemId: "folder-b", itemName: "Projects", rootKind: "FOLDER", releaseWay: "PERSON_ROOT", status: "ACTIVE", filesLevel: null, effectiveFilesLevel: "SEND_BY_RULE", writesNeedConsent: false, deletesNeedConsent: true },
+            { id: 33, agentConnectionId: 1, itemId: "folder-c", itemName: "Drafts", rootKind: "FOLDER", releaseWay: "PERSON_ROOT", status: "ACTIVE", filesLevel: "SEND_BY_RULE", effectiveFilesLevel: "SEND_BY_RULE", writesNeedConsent: false, deletesNeedConsent: false },
+            { id: 34, agentConnectionId: 1, itemId: "folder-d", itemName: "Review", rootKind: "FOLDER", releaseWay: "PERSON_ROOT", status: "ACTIVE", filesLevel: "WRITE_WITH_APPROVAL", effectiveFilesLevel: "SEND_WITH_APPROVAL", writesNeedConsent: true, deletesNeedConsent: true },
+          ],
+        },
+      });
+    renderDrawer({ data: { driveRoots } });
+    const consentOf = (driveRootId: number): string | null => within(placeLevelOf(driveRootId)).queryByTestId("agent-connection-drive-place-consent")?.textContent ?? null;
+    expect(consentOf(31)).toBeNull();
+    expect(consentOf(32)).toContain("Ada writes without asking, asks before deleting");
+    expect(consentOf(33)).toContain("Ada writes and deletes without asking");
+    expect(consentOf(34)).toContain("Ada asks before every write and delete");
+  });
+
+  it("shows no consent line for a server that does not send the facts", () => {
+    renderDrawer({ data: { driveRoots: withLevels("SEND_BY_RULE") } });
+    expect(within(placeLevelOf(32)).queryByTestId("agent-connection-drive-place-consent")).toBeNull();
+  });
+
   it("offers as the connection and the levels up to the connection's, and stores the choice", async () => {
     const setDriveRootFilesLevel = vi.fn(() => withLevels("WRITE_WITH_APPROVAL")());
     renderDrawer({ data: { driveRoots: withLevels("WRITE_WITH_APPROVAL"), setDriveRootFilesLevel } });

@@ -397,6 +397,18 @@ export interface AgentConnectionDriveRoot {
   filesLevel?: AgentConnectionDrivePlaceFilesLevel | (string & {}) | null;
   /** The level the agent works with in the place: the lower of its own level and the connection's FILES level. */
   effectiveFilesLevel?: string | null;
+  /**
+   * Whether a write of the agent in the place (create, rename, move, copy into) asks for a yes: `true` asks, `false`
+   * writes without asking (an untrusted read in the turn still makes it ask), `null` or absent = the agent does not
+   * write there (read-only place, connection below a write, root not active). Computed by the agent's gate itself.
+   */
+  writesNeedConsent?: boolean | null;
+  /**
+   * Whether a delete (trash) of the agent in the place asks for a yes, as `writesNeedConsent`. Tells apart two places
+   * that both write without asking: left as a `SEND_BY_RULE` connection (`true`: a delete still asks) and set to
+   * `SEND_BY_RULE` (`false`). `null` or absent = the agent does not delete there.
+   */
+  deletesNeedConsent?: boolean | null;
   changeHistory?: AdminWireChangeHistory | null;
 }
 

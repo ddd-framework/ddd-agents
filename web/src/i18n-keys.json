@@ -33,6 +33,32 @@
       ]
     },
     {
+      "key": "%agentName% asks before every write",
+      "defaultText": "%agentName% asks before every write",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDrivePlaceLevel.tsx"
+      ]
+    },
+    {
+      "key": "%agentName% asks before every write and delete",
+      "defaultText": "%agentName% asks before every write and delete",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDrivePlaceLevel.tsx"
+      ]
+    },
+    {
       "key": "%agentName% can use this account again once you reconnect it.",
       "defaultText": "%agentName% can use this account again once you reconnect it.",
       "placeholders": [
@@ -329,6 +355,45 @@
       "placeholders": [
         "agentName",
         "level"
+      ],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDrivePlaceLevel.tsx"
+      ]
+    },
+    {
+      "key": "%agentName% writes and deletes without asking",
+      "defaultText": "%agentName% writes and deletes without asking",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDrivePlaceLevel.tsx"
+      ]
+    },
+    {
+      "key": "%agentName% writes without asking",
+      "defaultText": "%agentName% writes without asking",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDrivePlaceLevel.tsx"
+      ]
+    },
+    {
+      "key": "%agentName% writes without asking, asks before deleting",
+      "defaultText": "%agentName% writes without asking, asks before deleting",
+      "placeholders": [
+        "agentName"
       ],
       "contexts": [
         "agent-connection-drive"
