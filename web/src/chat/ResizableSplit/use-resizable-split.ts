@@ -146,7 +146,7 @@ export const useResizableSplit = (options: UseResizableSplitOptions): ResizableS
       const { min, max } = readLimits();
       const clamped = next === null ? null : clampResizableSplitWidth(next, min, max);
       if (!isControlled) {
-        // the key of the latest render: a drag that runs while the layout changes writes under the new key
+        // the key of the latest render (a drag ends when the key changes, see below)
         const currentStorageKey = latest.current.storageKey;
         keptWidthsRef.current.set(currentStorageKey, clamped);
         setOwnWidth({ storageKey: currentStorageKey, width: clamped });
@@ -164,6 +164,11 @@ export const useResizableSplit = (options: UseResizableSplitOptions): ResizableS
   // a drag that is cut off (unmount) leaves no listener behind
   const stopDragRef = useRef<(() => void) | null>(null);
   useEffect(() => () => stopDragRef.current?.(), []);
+  // a new key (the layout changed) ends a running drag: its start width belongs to the old key, so its further moves
+  // would overwrite the width kept under the new one
+  useEffect(() => {
+    if (!isControlled) stopDragRef.current?.();
+  }, [isControlled, storageKey]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     if (disabled || event.button !== 0) return;
@@ -176,8 +181,13 @@ export const useResizableSplit = (options: UseResizableSplitOptions): ResizableS
     }
     const startX = event.clientX;
     const startWidth = readShownWidthNow();
+    const dragStorageKey = latest.current.storageKey;
     setIsDragging(true);
     const move = (moveEvent: PointerEvent) => {
+      if (!isControlled && latest.current.storageKey !== dragStorageKey) {
+        finish();
+        return;
+      }
       const moved = moveEvent.clientX - startX;
       setWidth(edge === "start" ? startWidth - moved : startWidth + moved);
     };

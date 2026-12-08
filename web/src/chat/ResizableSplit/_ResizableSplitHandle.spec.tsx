@@ -214,6 +214,27 @@ describe("useResizableSplit with ResizableSplitHandle", () => {
     expect(separator().getAttribute("aria-valuenow")).toBe("500");
   });
 
+  it("ends a drag when the storage key changes: the new key keeps its own width", () => {
+    storage.setItem("example.split.canvas", "450");
+    const { rerender } = render(<Column storageKey="example.split.card" />);
+    act(() => {
+      fireEvent.pointerDown(separator(), { button: 0, clientX: 300, pointerId: 1 });
+    });
+    act(() => {
+      separator().dispatchEvent(new MouseEvent("pointermove", { clientX: 340, bubbles: true }));
+    });
+    expect(storage.getItem("example.split.card")).toBe("340");
+    // the canvas opens mid-drag
+    rerender(<Column storageKey="example.split.canvas" />);
+    expect(separator().getAttribute("data-dragging")).toBeNull();
+    act(() => {
+      separator().dispatchEvent(new MouseEvent("pointermove", { clientX: 360, bubbles: true }));
+    });
+    expect(separator().getAttribute("aria-valuenow")).toBe("450");
+    expect(storage.getItem("example.split.canvas")).toBe("450");
+    expect(storage.getItem("example.split.card")).toBe("340");
+  });
+
   it("does nothing while disabled", () => {
     render(<Column disabled />);
     expect(separator().getAttribute("aria-disabled")).toBe("true");

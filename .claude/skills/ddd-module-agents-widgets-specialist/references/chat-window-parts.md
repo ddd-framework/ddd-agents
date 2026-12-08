@@ -268,7 +268,8 @@ const split = useResizableSplit({ minWidth: 280, maxWidth: () => window.innerWid
   try/catch, a stored value that is no positive number is ignored, the reset removes it), `disabled`.
 - **One width per layout state:** the `storageKey` may change. A new key shows the width kept under it (none: the
   default — pass the `defaultWidth` of that state) and every later change writes under it; switching back shows the
-  old key's width. Each key keeps its own width, also for this page when the storage is missing or throws. A key per
+  old key's width. Each key keeps its own width, also for this page when the storage is missing or throws. A drag that
+  runs while the key changes ends there (its moves would carry the old state's width into the new key). A key per
   state, not a map of keys:
 
 ```tsx
