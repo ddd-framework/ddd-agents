@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.32.1
 
 - **Added (web): design-language roles.** A host with a design language of its own restyles four package parts
   through optional custom properties: `--agents-selected` / `--agents-selected-fg` (the own message of the agent chat,
