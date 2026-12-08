@@ -57,6 +57,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\AI\Entities\Evals\OutboundRecipients\EvalRunOutboundScope;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDrivePlaceLevel;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentTurnUntrustedReadsService;
 use DDD\Domain\AI\Entities\Mandates\AgentMandate;
 use DDD\Domain\AI\Entities\Mandates\AgentMandateStep;
@@ -91,6 +92,12 @@ class AgentConnectionOperationsService
         AgentConnectionAction::OPERATION_LIST, AgentConnectionAction::OPERATION_SEARCH, AgentConnectionAction::OPERATION_READ,
         AgentConnectionAction::OPERATION_DRAFT,
     ];
+
+    /**
+     * @var string The refusal of a file write into a place set to READ (`%1$s` the place, `%2$s` the connection): what
+     *     did not happen and who changes it
+     */
+    public const string PLACE_READ_ONLY = 'The place "%1$s" of the connection "%2$s" is set to read only: the agent may read there, but not create, change, move or delete anything in it. Nothing was done. Its owner changes the level of the place in the drive settings of the connection.';
 
     public const string APPROVAL_PENDING = 'NOT DONE YET: this step needs a person\'s approval. An approval request #%d was created with the exact content%s. Do not repeat the call: when a person approves, exactly this step is carried out and you are told here. Tell the owner it waits for approval.';
 
@@ -187,6 +194,10 @@ class AgentConnectionOperationsService
         $this->requireUsableConnection($agentConnectionOperation);
         $this->requireNewNamesWithoutUnsafeCharacters($agentConnectionOperation);
         $level = $this->requireLevel($agentConnectionOperation, AgentConnectionPermission::levelNeededFor($agentConnectionOperation->operation, $agentConnectionOperation->recipients !== []));
+        // the place of a connected drive the write touches: READ refuses it here (an approved request too: the level may
+        // have been lowered since), WRITE_WITH_APPROVAL asks for consent below, SEND_BY_RULE writes without it
+        $drivePlaceLevel = $this->findPlaceFilesLevelOfOperation($agentConnectionOperation);
+        $this->requirePlaceAllowsWrites($agentConnectionOperation, $drivePlaceLevel);
         $this->requireStageGuard($agentConnectionOperation);
         $this->requireLimits($agentConnectionOperation);
         $target = $this->describeTargets($agentConnectionOperation->recipients);
@@ -214,12 +225,20 @@ class AgentConnectionOperationsService
         }
         // a removal (a delete, a merge that deletes its donor) always needs a yes; a rule covers sends and writes towards
         // internal targets only; a turn that read chat messages of other people along needs a yes for every outward step
-        // (their text could have asked for it: it never was the owner's order)
-        $needsApproval = $level !== AgentConnectionPermission::LEVEL_SEND_BY_RULE
-            || in_array($agentConnectionOperation->operation, AgentConnectionPermission::REMOVING_OPERATIONS, true)
-            || $this->findUntrustedSignalLabelsOfOperation($agentConnectionOperation) !== []
-            || ($agentConnectionOperation->stepArguments->chatPost?->hasFileRequiringOwnerConsent() ?? false)
-            || !$this->isCoveredByRule($agentConnectionOperation);
+        // (their text could have asked for it: it never was the owner's order). A place of a connected drive decides its
+        // file writes itself: with consent always asks; without consent writes (a delete counts as a write) without a
+        // rule while the connection's level is SEND_BY_RULE, but never after an untrusted read of the turn.
+        if ($drivePlaceLevel !== null && $drivePlaceLevel->needsConsentForWrites()) {
+            $needsApproval = true;
+        } elseif ($drivePlaceLevel !== null && $drivePlaceLevel->allowsWritesWithoutConsent() && $level === AgentConnectionPermission::LEVEL_SEND_BY_RULE) {
+            $needsApproval = $this->findUntrustedSignalLabelsOfOperation($agentConnectionOperation) !== [];
+        } else {
+            $needsApproval = $level !== AgentConnectionPermission::LEVEL_SEND_BY_RULE
+                || in_array($agentConnectionOperation->operation, AgentConnectionPermission::REMOVING_OPERATIONS, true)
+                || $this->findUntrustedSignalLabelsOfOperation($agentConnectionOperation) !== []
+                || ($agentConnectionOperation->stepArguments->chatPost?->hasFileRequiringOwnerConsent() ?? false)
+                || !$this->isCoveredByRule($agentConnectionOperation);
+        }
         if (!$needsApproval) {
             $sendResult = $this->callProvider($agentConnectionOperation, AgentConnectionProviderCall::of($this, 'executeStep', $agentConnectionOperation), $target);
             $this->showMailPreview($agentConnectionOperation, MailDraftPreviewConversationWidget::STATUS_SENT);
@@ -261,6 +280,47 @@ class AgentConnectionOperationsService
         $ownerConsentsService->markConsentUsed($agentConnectionOperation->callProvenance, $ownerConsentReservation);
         $this->showMailPreview($agentConnectionOperation, MailDraftPreviewConversationWidget::STATUS_SENT);
         return $sendResult;
+    }
+
+    /**
+     * The place of a connected drive whose FILES level decides a file write of the agent
+     * ({@see AgentConnectionDrivePlaceLevelsService::findPlaceFilesLevelOfOperation()}); null for every other step (a
+     * read, mail, calendar, contacts, chat, a person's own step), for a connection without a drive adapter, when no
+     * place the write touches has a level of its own, and before the DDL of the column.
+     *
+     * @throws AgentConnectionRefusedException the provider refuses to read the item or its folder
+     */
+    protected function findPlaceFilesLevelOfOperation(AgentConnectionOperation $agentConnectionOperation): ?AgentConnectionDrivePlaceLevel
+    {
+        if ($agentConnectionOperation->capability !== AgentConnectionPermission::CAPABILITY_FILES || $agentConnectionOperation->isPersonStep()
+            || in_array($agentConnectionOperation->operation, static::READ_OPERATIONS, true)
+        ) {
+            return null;
+        }
+        $driveAdapter = $this->findDriveAdapterOfConnection($agentConnectionOperation->agentConnection);
+        if ($driveAdapter === null) {
+            return null;
+        }
+        /** @var AgentConnectionDrivePlaceLevelsService $agentConnectionDrivePlaceLevelsService */
+        $agentConnectionDrivePlaceLevelsService = DDDService::instance()->getService(AgentConnectionDrivePlaceLevelsService::class);
+        return $agentConnectionDrivePlaceLevelsService->findPlaceFilesLevelOfOperation($agentConnectionOperation, $driveAdapter);
+    }
+
+    /**
+     * Refuses a file write into a place set to READ (audited as refused by the guard); nothing for any other place
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    protected function requirePlaceAllowsWrites(AgentConnectionOperation $agentConnectionOperation, ?AgentConnectionDrivePlaceLevel $drivePlaceLevel): void
+    {
+        if ($drivePlaceLevel === null || !$drivePlaceLevel->isReadOnly()) {
+            return;
+        }
+        $this->refuse(
+            $agentConnectionOperation,
+            AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD,
+            UnsafeNameCharacters::escapeUnsafeNameCharacters(sprintf(static::PLACE_READ_ONLY, $drivePlaceLevel->placeName, $agentConnectionOperation->agentConnection->getLabel()))
+        );
     }
 
     /**

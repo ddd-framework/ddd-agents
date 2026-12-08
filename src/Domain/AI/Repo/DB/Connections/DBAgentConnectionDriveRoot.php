@@ -16,6 +16,8 @@ use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
  */
 class DBAgentConnectionDriveRoot extends DBEntity
 {
+    use AgentConnectionDriveRootSchemaRepoTrait;
+
     public const string BASE_ENTITY_CLASS = AgentConnectionDriveRoot::class;
     public const string BASE_ORM_MODEL = DBAgentConnectionDriveRootModel::class;
 

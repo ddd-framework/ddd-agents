@@ -13,6 +13,8 @@ use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
  */
 class DBAgentConnectionDriveRoots extends DBEntitySet
 {
+    use AgentConnectionAddedColumnsRepoSetTrait;
+
     public const string BASE_REPO_CLASS = DBAgentConnectionDriveRoot::class;
     public const string BASE_ENTITY_SET_CLASS = AgentConnectionDriveRoots::class;
 }

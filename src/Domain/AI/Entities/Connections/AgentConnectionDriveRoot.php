@@ -130,6 +130,38 @@ class AgentConnectionDriveRoot extends Entity
      */
     public ?bool $restrictedToAgentSpaces = false;
 
+    /**
+     * @var string[] The FILES levels a place (a root) may carry, in the words of the connection's levels
+     * ({@see AgentConnectionPermission::LEVELS}): READ = read only; WRITE_WITH_APPROVAL = write with the owner's
+     * consent; SEND_BY_RULE = write without consent. A delete counts as a write.
+     */
+    public const array PLACE_FILES_LEVELS = [
+        AgentConnectionPermission::LEVEL_READ,
+        AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL,
+        AgentConnectionPermission::LEVEL_SEND_BY_RULE,
+    ];
+
+    /**
+     * @var string|null The FILES level of this place (one of {@see PLACE_FILES_LEVELS}): READ (the agent reads, every
+     * write is refused), WRITE_WITH_APPROVAL (every write the connection allows, a delete included, each with the
+     * owner's consent), SEND_BY_RULE (every write the connection allows without the owner's consent, only while the
+     * connection's own FILES level is SEND_BY_RULE). Null = the connection's FILES level, unchanged. Never above the
+     * connection ({@see findEffectiveFilesLevelUnder()}). Read as null while the column does not exist yet
+     * ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootSchemaService}).
+     */
+    #[Length(max: 20)]
+    #[Choice(choices: self::PLACE_FILES_LEVELS)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $filesLevel = null;
+
+    /**
+     * @var string|null The FILES level the agent works with in this place: the lower of {@see $filesLevel} and the
+     * connection's own FILES level ({@see findEffectiveFilesLevelUnder()}); a level of the connection's enum. Filled on
+     * the drive answers only, never stored.
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?string $effectiveFilesLevel = null;
+
     /** @var string the root is in the account's own drive (Google "My Drive") */
     public const string SECTION_MY_DRIVE = 'MY_DRIVE';
     /** @var string the root is a shared drive or lies in one */
@@ -200,6 +232,38 @@ class AgentConnectionDriveRoot extends Entity
     public function isRestrictedToAgentSpaces(): bool
     {
         return ($this->restrictedToAgentSpaces ?? false) === true;
+    }
+
+    /**
+     * The highest level of the connection's enum a place level leaves: READ for READ; for WRITE_WITH_APPROVAL the highest
+     * level that still asks for a yes (SEND_WITH_APPROVAL: create, change and delete, each with consent); for
+     * SEND_BY_RULE and null no ceiling (SEND_BY_RULE). An unknown stored value counts as READ (fail closed).
+     */
+    public static function ceilingOfPlaceFilesLevel(?string $placeFilesLevel): string
+    {
+        return match ($placeFilesLevel) {
+            null, AgentConnectionPermission::LEVEL_SEND_BY_RULE => AgentConnectionPermission::LEVEL_SEND_BY_RULE,
+            AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL => AgentConnectionPermission::LEVEL_SEND_WITH_APPROVAL,
+            default => AgentConnectionPermission::LEVEL_READ,
+        };
+    }
+
+    /**
+     * The FILES level the agent works with in this place under the connection's own FILES level `$connectionFilesLevel`:
+     * the lower of the two, never above the connection (a place READ under a connection OFF stays OFF)
+     */
+    public function findEffectiveFilesLevelUnder(string $connectionFilesLevel): string
+    {
+        return AgentConnectionPermission::lowerLevel($connectionFilesLevel, static::ceilingOfPlaceFilesLevel($this->filesLevel));
+    }
+
+    /**
+     * Whether the place level `$placeFilesLevel` is above what the connection's FILES level allows: READ needs READ,
+     * WRITE_WITH_APPROVAL a write level (WRITE_WITH_APPROVAL or higher), SEND_BY_RULE the connection's SEND_BY_RULE
+     */
+    public static function isPlaceFilesLevelAboveConnection(string $placeFilesLevel, string $connectionFilesLevel): bool
+    {
+        return AgentConnectionPermission::rankOfLevel($placeFilesLevel) > AgentConnectionPermission::rankOfLevel($connectionFilesLevel);
     }
 
     public function uniqueKey(): string

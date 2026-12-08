@@ -60,6 +60,9 @@ class DBAgentConnectionDriveRootModel extends DoctrineModel
 	#[ORM\Column(type: 'boolean')]
 	public ?bool $restrictedToAgentSpaces = false;
 
+	#[ORM\Column(type: 'string')]
+	public ?string $filesLevel;
+
 	#[ORM\Id]
 	#[ORM\GeneratedValue]
 	#[ORM\Column(type: 'integer')]

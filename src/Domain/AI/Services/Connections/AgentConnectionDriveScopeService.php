@@ -124,6 +124,34 @@ class AgentConnectionDriveScopeService
         return $this->remember($walkScope, $visitedIds, false);
     }
 
+    /**
+     * The item and every folder above it, nearest first (the first parent of each, as the walk to the roots reads it),
+     * up to {@see MAXIMUM_ANCESTRY_DEPTH}; a parent the token cannot read ends the chain. The places of a write are the
+     * roots among these ids ({@see AgentConnectionDrivePlaceLevelsService}).
+     *
+     * @return string[]
+     * @throws AgentConnectionRefusedException the item itself cannot be read
+     */
+    public function findItemAndAncestorIds(DriveAgentConnectionAdapter $driveAdapter, string $itemId): array
+    {
+        $currentItem = $driveAdapter->getDriveItem($itemId);
+        $itemAndAncestorIds = [$currentItem->itemId];
+        for ($depth = 0; $depth < static::MAXIMUM_ANCESTRY_DEPTH; $depth++) {
+            $parentId = $currentItem->parentIds[0] ?? null;
+            if ($parentId === null || $parentId === '' || in_array($parentId, $itemAndAncestorIds, true)) {
+                break;
+            }
+            $itemAndAncestorIds[] = $parentId;
+            try {
+                $currentItem = $driveAdapter->getDriveItem($parentId);
+            } catch (AgentConnectionRefusedException) {
+                // the top of a drive or a folder of someone else: the chain ends with the id of the unreadable parent
+                break;
+            }
+        }
+        return $itemAndAncestorIds;
+    }
+
     /** @throws AgentConnectionRefusedException */
     public function requireItemInsideRoots(DriveAgentConnectionAdapter $driveAdapter, AgentConnection $agentConnection, AgentConnectionAccess $agentConnectionAccess, string $itemId): AgentConnectionDriveItem
     {

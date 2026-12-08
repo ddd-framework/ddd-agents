@@ -21,6 +21,10 @@ use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootPathsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootReleasesService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootRulesService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootsService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootSchemaService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionDrivePlaceLevelsService;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootFilesLevelPostRequestDto;
+use DDD\Tests\Agents\Support\Connections\FixtureDriveRootSchemaService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Exceptions\BadRequestException;
@@ -78,6 +82,8 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
 
     protected InMemoryCacheGroupDouble $placesCache;
 
+    protected FixtureDriveRootSchemaService $driveRootSchemaService;
+
     protected function setUp(): void
     {
         FakeAgentConnectionAdapter::reset();
@@ -115,6 +121,15 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
 
         $this->replaceService(AgentConnectionsService::class, $agentConnectionsService);
         $this->replaceService(AgentConnectionDriveReleasesService::class, $this->driveReleasesService);
+        // the column of the place levels exists (no database is asked)
+        $this->driveRootSchemaService = new FixtureDriveRootSchemaService();
+        $this->replaceService(AgentConnectionDriveRootSchemaService::class, $this->driveRootSchemaService);
+        // a place's level stays on the in-memory row
+        $this->replaceService(AgentConnectionDrivePlaceLevelsService::class, new class extends AgentConnectionDrivePlaceLevelsService {
+            protected function storeFilesLevelOfPlace(AgentConnectionDriveRoot $agentConnectionDriveRoot): void
+            {
+            }
+        });
         $this->replaceService(AgentConnectionDriveRootsService::class, new InMemoryAgentConnectionDriveRootsService($this->driveReleasesService));
         $this->replaceService(AgentConnectionDriveRootReleasesService::class, new InMemoryAgentConnectionDriveRootReleasesService($this->driveReleasesService));
         // the rules read the fake drive (the provider of the test connection has no configured adapter)
@@ -815,6 +830,74 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         $this->assertThrows(NotFoundException::class, fn() => $this->controller->followAgentConnectionSharingWithDriveRoot($this->rootIdRequest(999)), 'an unknown root');
     }
 
+    public function testTheOwnerSetsTheLevelOfAPlaceAndTheAnswerNamesTheEffectiveLevel(): void
+    {
+        $this->addFilesPermission(AgentConnectionPermission::LEVEL_DELETE_WITH_APPROVAL);
+        $rootId = $this->addRoot('root-a');
+        $this->addRoot('root-b');
+        $answer = $this->controller->listAgentConnectionDriveRoots($this->rootsRequest());
+        self::assertTrue($answer->placeFilesLevelsAvailable);
+        self::assertSame(AgentConnectionPermission::LEVEL_DELETE_WITH_APPROVAL, $answer->connectionFilesLevel);
+        self::assertNull($this->rootsByItemId($answer)['root-a']->filesLevel, 'a new place is as its connection');
+        self::assertSame(AgentConnectionPermission::LEVEL_DELETE_WITH_APPROVAL, $this->rootsByItemId($answer)['root-a']->effectiveFilesLevel);
+
+        $afterRead = $this->controller->setAgentConnectionDriveRootFilesLevel($this->filesLevelRequest($rootId, 'READ'));
+        self::assertSame('Level of the place changed.', $afterRead->note);
+        self::assertSame(AgentConnectionPermission::LEVEL_READ, $this->rootsByItemId($afterRead)['root-a']->filesLevel);
+        self::assertSame(AgentConnectionPermission::LEVEL_READ, $this->rootsByItemId($afterRead)['root-a']->effectiveFilesLevel);
+        self::assertSame(AgentConnectionPermission::LEVEL_DELETE_WITH_APPROVAL, $this->rootsByItemId($afterRead)['root-b']->effectiveFilesLevel, 'the other place is untouched');
+
+        $afterConsent = $this->controller->setAgentConnectionDriveRootFilesLevel($this->filesLevelRequest($rootId, AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL));
+        self::assertSame(AgentConnectionPermission::LEVEL_DELETE_WITH_APPROVAL, $this->rootsByItemId($afterConsent)['root-a']->effectiveFilesLevel, 'with consent: every write the connection allows, a delete included');
+
+        $afterInherit = $this->controller->setAgentConnectionDriveRootFilesLevel($this->filesLevelRequest($rootId, null));
+        self::assertNull($this->rootsByItemId($afterInherit)['root-a']->filesLevel);
+    }
+
+    public function testALevelAboveTheConnectionOrAnUnknownLevelIsRefused(): void
+    {
+        $this->addFilesPermission(AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL);
+        $rootId = $this->addRoot('root-a');
+        $this->assertRefusedNaming(fn() => $this->controller->setAgentConnectionDriveRootFilesLevel($this->filesLevelRequest($rootId, AgentConnectionPermission::LEVEL_SEND_BY_RULE)), 'a place is never above its connection', 'without consent needs the connection at SEND_BY_RULE');
+        $this->assertRefusedNaming(fn() => $this->controller->setAgentConnectionDriveRootFilesLevel($this->filesLevelRequest($rootId, 'DRAFT')), 'filesLevel: one of READ, WRITE_WITH_APPROVAL, SEND_BY_RULE', 'three levels per place');
+        self::assertNull($this->rootsByItemId($this->controller->listAgentConnectionDriveRoots($this->rootsRequest()))['root-a']->filesLevel, 'nothing stored');
+    }
+
+    public function testOnlyWhoManagesTheConnectionSetsALevel(): void
+    {
+        $this->addFilesPermission(AgentConnectionPermission::LEVEL_SEND_BY_RULE);
+        $rootId = $this->addRoot('root-a');
+        $this->signInAs(self::MEMBER_ACCOUNT_ID);
+        $this->assertThrows(ForbiddenException::class, fn() => $this->controller->setAgentConnectionDriveRootFilesLevel($this->filesLevelRequest($rootId, 'READ')), 'a reader of the connection');
+        $this->signInAs(self::STRANGER_ACCOUNT_ID);
+        $this->assertThrows(NotFoundException::class, fn() => $this->controller->setAgentConnectionDriveRootFilesLevel($this->filesLevelRequest($rootId, 'READ')), 'a stranger');
+        $this->signInAs(self::OWNER_ACCOUNT_ID);
+        $this->controller->holdsOwnConnectionsRight = false;
+        $this->assertThrows(ForbiddenException::class, fn() => $this->controller->setAgentConnectionDriveRootFilesLevel($this->filesLevelRequest($rootId, 'READ')), 'the owner without the right to manage own connections');
+        $this->assertThrows(NotFoundException::class, fn() => $this->controller->setAgentConnectionDriveRootFilesLevel($this->filesLevelRequest(999, 'READ')), 'an unknown place');
+        self::assertNull($this->driveReleasesService->storedRoots[0]->filesLevel);
+    }
+
+    public function testBeforeTheDatabaseUpdateEveryPlaceIsAsItsConnectionAndTheWriteAnswersAConflict(): void
+    {
+        $this->addFilesPermission(AgentConnectionPermission::LEVEL_SEND_BY_RULE);
+        $rootId = $this->addRoot('root-a');
+        $this->driveRootSchemaService->isColumnPresent = false;
+        $this->driveRootSchemaService->forgetProbedSchema();
+        $answer = $this->controller->listAgentConnectionDriveRoots($this->rootsRequest());
+        self::assertFalse($answer->placeFilesLevelsAvailable);
+        self::assertSame(AgentConnectionPermission::LEVEL_SEND_BY_RULE, $this->rootsByItemId($answer)['root-a']->effectiveFilesLevel);
+        $this->assertThrows(ConflictException::class, fn() => $this->controller->setAgentConnectionDriveRootFilesLevel($this->filesLevelRequest($rootId, 'READ')), '409, no 500');
+    }
+
+    protected function filesLevelRequest(int $driveRootId, ?string $filesLevel): AdminAgentConnectionDriveRootFilesLevelPostRequestDto
+    {
+        $filesLevelRequest = new AdminAgentConnectionDriveRootFilesLevelPostRequestDto();
+        $filesLevelRequest->driveRootId = $driveRootId;
+        $filesLevelRequest->filesLevel = $filesLevel;
+        return $filesLevelRequest;
+    }
+
     protected function signInAs(int $accountId): void
     {
         $account = new Account();
@@ -992,12 +1075,12 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         self::fail('not refused for the whole My Drive');
     }
 
-    protected function addFilesPermission(): void
+    protected function addFilesPermission(string $filesLevel = AgentConnectionPermission::LEVEL_READ): void
     {
         $agentConnectionPermission = AgentConnectionPermission::newInstance();
         $agentConnectionPermission->id = 1;
         $agentConnectionPermission->capability = AgentConnectionPermission::CAPABILITY_FILES;
-        $agentConnectionPermission->level = AgentConnectionPermission::LEVEL_READ;
+        $agentConnectionPermission->level = $filesLevel;
         $this->driveReleasesService->inMemoryConnectionsService->permissions->add($agentConnectionPermission);
     }
 

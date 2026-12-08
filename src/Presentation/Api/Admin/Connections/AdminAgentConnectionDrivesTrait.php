@@ -23,6 +23,7 @@ use DDD\Domain\AI\Libs\Connections\AgentConnectionDriveSearchFilters;
 use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionAdaptersService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveReleasesService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionDrivePlaceLevelsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootReleasesService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootRulesService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionDriveRootsService;
@@ -34,6 +35,7 @@ use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveItemsGetRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveItemsSearchGetRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootFilesLevelPostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootItemPostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootPostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionDriveRootReleasePostRequestDto;
@@ -59,6 +61,8 @@ use DDD\Presentation\Base\Router\Routes\Post;
  * Who may what: reading needs a readable connection; adding, removing, checking, releasing to a space, restricting
  * and following the connection again need a manageable one; assigning and discovering need the system right; a
  * release (to the agent, or of a root to a space) is taken back by the person who made it or by the system right.
+ * The FILES level of a place is set by whoever manages the connection (its owner; a system connection: the system
+ * right).
  */
 trait AdminAgentConnectionDrivesTrait
 {
@@ -445,6 +449,24 @@ trait AdminAgentConnectionDrivesTrait
         return $this->buildDriveRootsWriteResponse($agentConnection, 'Release taken back.', $account);
     }
 
+    /**
+     * Sets the FILES level of one place (a root) of a connection the account manages (its owner; a system connection:
+     * the system right): READ (the agent reads, every write is refused), WRITE_WITH_APPROVAL (write with the owner's
+     * consent), SEND_BY_RULE (write without consent), or null (as the connection). A delete counts as a write. A level
+     * above the connection's own FILES level, an unknown level and an ended place are refused (400); before the
+     * database update of the column the route answers 409 and nothing is stored.
+     */
+    #[Post('/driveRoots/{driveRootId}/filesLevel', requirements: ['driveRootId' => '\d+'])]
+    #[Summary('AgentConnection Drive Root Files Level')]
+    public function setAgentConnectionDriveRootFilesLevel(AdminAgentConnectionDriveRootFilesLevelPostRequestDto $requestDto): AdminAgentConnectionDriveRootsGetResponseDto
+    {
+        $account = $this->requireConnectionsAccount();
+        $agentConnectionDriveRoot = $this->requireDriveRoot($requestDto->driveRootId);
+        $agentConnection = $this->requireManageableConnection($account, (int)$agentConnectionDriveRoot->agentConnectionId);
+        $this->getDrivePlaceLevelsServiceOfEndpoints()->setFilesLevelOfPlace($agentConnection, $agentConnectionDriveRoot, $requestDto->filesLevel);
+        return $this->buildDriveRootsWriteResponse($agentConnection, 'Level of the place changed.', $account);
+    }
+
     /** Restricts a root to agent spaces without naming one: no space uses it until it is released to one */
     #[Post('/driveRoots/{driveRootId}/restrict', requirements: ['driveRootId' => '\d+'])]
     #[Summary('AgentConnection Restrict Drive Root To Agent Spaces')]
@@ -547,6 +569,11 @@ trait AdminAgentConnectionDrivesTrait
             ? $this->findMyDriveRootShareableAgentSpaceIds($agentConnection, $account, [...$responseDto->connectionAgentSpaceIds, ...$responseDto->releasableAgentSpaceIds])
             : [];
         $responseDto->supportedSearchFilters = $this->supportedDriveSearchFiltersOf($agentConnection);
+        // the FILES level per place: the connection's own, and what the agent works with in each place
+        $drivePlaceLevelsService = $this->getDrivePlaceLevelsServiceOfEndpoints();
+        $responseDto->placeFilesLevelsAvailable = $drivePlaceLevelsService->arePlaceFilesLevelsAvailable();
+        $responseDto->connectionFilesLevel = $drivePlaceLevelsService->findConnectionFilesLevel($agentConnection);
+        $drivePlaceLevelsService->fillEffectiveFilesLevels($agentConnection, $responseDto->driveRoots);
         $responseDto->note = $note;
         return $responseDto;
     }
@@ -675,6 +702,13 @@ trait AdminAgentConnectionDrivesTrait
         $agentConnectionsConfiguration = AgentConnectionsConfiguration::current();
         $adapterClass = $agentConnectionsConfiguration->getAdapterClasses()[$provider] ?? null;
         return $agentConnectionsConfiguration->isAdapterEnabled($provider) && is_string($adapterClass) && is_a($adapterClass, DriveAgentConnectionAdapter::class, true);
+    }
+
+    protected function getDrivePlaceLevelsServiceOfEndpoints(): AgentConnectionDrivePlaceLevelsService
+    {
+        /** @var AgentConnectionDrivePlaceLevelsService $agentConnectionDrivePlaceLevelsService */
+        $agentConnectionDrivePlaceLevelsService = DDDService::instance()->getService(AgentConnectionDrivePlaceLevelsService::class);
+        return $agentConnectionDrivePlaceLevelsService;
     }
 
     protected function getDriveReleasesServiceOfEndpoints(): AgentConnectionDriveReleasesService
