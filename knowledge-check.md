@@ -1,127 +1,73 @@
-# Knowledge check 0.38.2
+# Knowledge check 0.38.3
 
-Version: 0.38.2
-Since: v0.38.1
+Version: 0.38.3
+Since: v0.38.2
 
-A patch release of additive web work: the files of the owner's message find their store's canvas opener by the
-reference, the composer's files carry the host's upload state, the design language switches per surface, and the file
-viewer's default veil rests on a new darkest neutral. Nothing breaking (checked below).
+A patch release of additive web work on the composer's files: one stable order of files and uploads, the host's
+upload preview, `data-key` / `data-slot` hooks and two room roles, and a file of an owner's message not stored yet
+opens again (anchored on the page). Nothing breaking (checked below).
 
 ## Changelog entries
 
-- **Fixed (web): the files of the owner's message open in the canvas of a store named otherwise than their references' source.** The default opening of `AttachedFilesStrip` looked the opener up by the reference's source only (`drive` of `drive/812`), while a store registers under its store name (e.g. `clouddrive`), so the file opened nothing. The lookup now has one key, the reference (`driveFileStoreOfReference`): the opener under the source, else the store the host mapped the source to (`registerDriveFileReferenceSource(source, store)`, new), else the store that declared the source with its opener (`registerDriveFileCanvasOpener(store, opener, { referenceSources })`, new optional third argument, `DriveFileCanvasOpenerOptions`). New from `/widgets`: `readDriveFileCanvasOpenerOfReference`, `referenceSourceOf`, `unregisterDriveFileReferenceSource`; `driveFileCanvasTargetOf` takes `null` as store to resolve by the reference. A `DriveFiles` row keeps its block's store; `onOpenFile` / `canOpenFile` keep winning. **Hosts:** until the store package declares its sources, call `registerDriveFileReferenceSource("drive", "<store>")` (and `"external"` for connected drives) next to the store's registration. → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (rows "Opening" and "The store of a file"); web/README.md › "Drive file cards" and the attached-files paragraph; DriveFilesConversationWidget.md (row vs. message file, this pass)
-- **Added (web): the host's upload state on the composer's files.** `AttachedFileUpload` takes `progress` (0–1) or `sentBytes` / `totalBytes` (the tile's line fills to the share and the state names it, "Uploading… 42%"; `attachedFileUploadProgressOf`), `canRetry` (false drops the retry of one refused upload) and `testId` (its tile). `AttachedFilesStrip` / `AttachedFilesComposerTiles` take `onCancelUpload` (a remove button on a running upload), `testIdOfFile` and `statusLine` (`AttachedFilesStatusLine` with an optional `AttachedFilesStatusLineAction`: one line of the host's below the composer's files, e.g. a check it runs with a button; `AttachedFilesStatusLineView`). New text key "Uploading… %progress%". **Hosts:** nothing changes without the new fields; translate the new key. → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (row "Composer tiles, host state"); web/README.md (the host's state of an upload, with an example)
-- **Added (web): the design language per surface.** The markup switch read the opt-in only on `body` and the root element, so a surface that set `data-agents-design-language` on its own element got the new styles with the old markup. `AgentsDesignLanguageScope` (`isOn`, a box-less wrapper that carries the attribute and tells the switch through context) switches one surface; `useScopedAgentsDesignLanguage()` (`{ isOn, ref }`) reads the nearest ancestor with the attribute — once when the element mounts and again only when the attribute changes (one shared observer), never per render — and `isAgentsDesignLanguageOn(element)` answers for one element. `AttachedFilesStrip` reads its own place; `AttachedFilesGallery` and `AttachedFilesComposerTiles` take `rootRef`. `useAgentsDesignLanguage()` and `isAgentsDesignLanguageOn()` answer as before (plus an enclosing scope). **Hosts:** nothing to change; a host that switched a surface by the attribute now gets the markup there too. → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (row "Markup switch" and the setup example); web/README.md › "The design language switches the markup"
-- **Changed (web): the file viewer's default veil is the design's dark veil.** The fallback of `--agents-viewer-veil` was 90 % of `--agents-neutral-900`, which a host that maps the neutral scale to its own (or flips it in dark mode) lightened until the page showed through. It is now 90 % of the new token `--agents-neutral-950` (`#081018` in light and dark, with its triplet `--agents-neutral-950-rgb`): rgba(8, 16, 24, 0.9). **Hosts:** a host that sets `--agents-viewer-veil` keeps its veil; one that wants another base sets `--agents-neutral-950`. → `ddd-module-agents-widgets-specialist` › references/interaction-contracts.md (design-language roles table, `--agents-viewer-veil`); web/README.md (roles table)
+- **Changed (web): the composer's files and uploads are one ordered list.** `AttachedFilesComposerTiles` drew the stored files before the uploads, so a tile jumped when its upload finished. Each tile now keeps the place it first appeared at, and a file takes the place of the upload it came from: the file named by the upload's new optional `fileReference`, else a new file of the gone upload's name (`orderAttachedFilesComposerTiles`, `AttachedFilesComposerTile`, `AttachedFilesComposerSlot`, `AttachedFilesComposerOrder`). New tiles go to the end, new files before new uploads, so a first render is unchanged. The chips without the design language keep their order. → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (row "Composer tiles, order"); web/README.md (the composer's tiles paragraph); this pass: an upload that named its file never takes another by name (fix commit, changelog, both docs)
+- **Added (web): `AttachedFileUpload.previewUrl`,** the host's preview of a picture upload (e.g. an object URL): the composer tile's thumbnail instead of the type mark. Drawn only as the `src` of an `<img>`, only for `blob:`, `data:image/…`, `https:`, `http:` or a same-origin path (`attachedFileUploadPreviewUrlOf`); a picture that does not load falls back to the type mark. → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (row "Composer tiles, host state", `previewUrl`); web/README.md (same paragraph); this pass: the same-origin path rule tightened (`/\` and tab or line break refused) in code, changelog, both docs
+- **Added (web): `data-key` on every composer tile and chip** (the file's reference or the upload's key), e.g. for the host to move the focus after a removal. → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (row "Composer tiles, host hooks"); web/README.md (`data-key` example)
+- **Added (web): `data-slot="attached-files-composer-tiles"` on the composer's tile list** (`ATTACHED_FILES_COMPOSER_TILES_SLOT`) and the optional roles `--agents-composer-tiles-padding` (default 8 px 8 px 0) and `--agents-composer-tiles-gap` (default 10 px). → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (row "Composer tiles, host hooks"), references/interaction-contracts.md (design-language roles table); web/README.md (paragraph and roles table)
+- **Fixed (web): a file of an owner's message that is not stored yet opens again.** The default opening of `AttachedFilesStrip` needed the message id, so right after sending a file opened nothing. Without a message id it now opens the store's canvas by the reference alone, anchored on the page of the chat's agent space (`driveFileCanvasTargetOf` takes an optional fourth argument `pageAnchorAgentSpaceKey`); with the id it stays anchored on the message. Without an agent space it still opens nothing. → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (row "Opening"); web/README.md (attached-files opening, `pageAnchorAgentSpaceKey`); the `AttachedFilesStrip` `messageId` docblock and the `driveFileCanvasTargetOf` docblock
+- **Hosts:** nothing to change; set `fileReference` on an upload once its file's reference is known, and `previewUrl` for picture uploads, to use the new parts. → the rows above (each names the host's part); no host action required
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentsDesignLanguageScope` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AgentsDesignLanguageScopeProps` | web/public-api.json | web/README.md |
-| `AgentsScopedDesignLanguage` | web/public-api.json | web/README.md |
-| `AttachedFilesStatusLine` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AttachedFilesStatusLineAction` | web/public-api.json | web/README.md |
-| `AttachedFilesStatusLineView` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AttachedFilesStatusLineViewProps` | web/public-api.json | left out: *Props |
-| `DriveFileCanvasOpenerOptions` | web/public-api.json | web/README.md |
-| `attachedFileUploadProgressOf` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `driveFileStoreOfReference` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `readDriveFileCanvasOpenerOfReference` | web/public-api.json | web/README.md |
-| `referenceSourceOf` | web/public-api.json | web/README.md |
-| `registerDriveFileReferenceSource` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `unregisterDriveFileReferenceSource` | web/public-api.json | web/README.md |
-| `useScopedAgentsDesignLanguage` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `ATTACHED_FILES_COMPOSER_TILES_SLOT` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `AttachedFilesComposerOrder` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `AttachedFilesComposerSlot` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `AttachedFilesComposerTile` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `attachedFileUploadPreviewUrlOf` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `orderAttachedFilesComposerTiles` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.38.1..HEAD`).
-`CHANGELOG.md`: `git diff v0.38.1 -- CHANGELOG.md` shows only the four entries added under `## Unreleased`; the
-`## 0.38.1` section is as tagged. Nothing breaking, so a patch: 0.38.2.
+Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.38.2..HEAD`).
+`CHANGELOG.md`: only `## Unreleased` changed; the `## 0.38.2` section is as tagged. Additive only, so a patch: 0.38.3.
 
-- Skills new or updated, their `description` triggers: no new skill. `ddd-module-agents-widgets-specialist`: the
-  description now also names the look "per page or surface", "shows upload progress" and "a sent file opens nothing"
-  (room made by dropping the parenthesised group words before `appendWidget`, `ShownConversationWidgets` and
-  `phoneLayout`, whose symbols stay); 1,024 characters, no hash character. The body's chat-window row names
-  `AgentsDesignLanguageScope` / `useScopedAgentsDesignLanguage`, `driveFileStoreOfReference` /
-  `registerDriveFileReferenceSource` and the upload-state props.
-- References and READMEs updated: with the change chat-window-parts.md, interaction-contracts.md and web/README.md (see
-  the mapping above). This pass: web/src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.md said only
-  how a row finds its opener; it now says a row uses the block's `store` only and a file of the owner's message is
-  resolved by its reference.
-- Stale knowledge removed: searched skills, references, READMEs and docblocks for "the store is the reference's
-  source", `storeOfReference`, "store = the reference", "markup follows the page-wide attribute", "styles below it
-  only", "on `body` or the root element" (as the only carriers) and `--agents-neutral-900` as the veil's base. The old
-  statements in chat-window-parts.md ("store = the reference's source"), web/README.md (the store is the reference's
-  source; markup only page-wide) and the old `design-language.ts` docblock ("An opt-in set on an inner element switches
-  the styles below it only; the markup follows the page-wide attribute") are gone with the change; no other hit. The
-  remaining `--agents-neutral-900` uses (sheet veil, shadows) are other roles and stay. No symbol renamed or removed
-  (`design-language.ts` became `.tsx`, same exports plus the new ones). The sister store package (ddd-clouddrive)
-  documents its declared `referenceSources` on its own side.
-- Standards (`ddd-standards`): no token, signed link, secret, setting or env variable; no foreign input interpreted —
-  the host's status-line text, action label and test ids are rendered as React text and attributes, never as HTML.
-  The new text key "Uploading… %progress%" goes through `translateText` and is in `i18n-keys.json` (the build's
-  `i18n-keys.mjs --check` is green). Nothing to send back.
+- Review of the change (fixed in this pass, `fix(web)` commit with tests that fail without it):
+  - `attachedFileUploadPreviewUrlOf` took `/\other.example/…` and a path with a tab or line break inside as a
+    same-origin path; the browser's URL parser reads both as `//other.example/…`. Now refused. `http:` stays taken:
+    on an https page an `<img>` is passive mixed content (auto-upgraded or blocked by the browser, then the type mark
+    via `onError`), and the URL is the host's own. `data:image/svg+xml` in an `<img>` is script-inert (SVG as an image
+    runs no script and loads no sub-resource); `data:text/html` and `javascript:` stay refused.
+  - `orderAttachedFilesComposerTiles`: a gone upload that carried `fileReference` but whose file was not there yet
+    fell back to the name and could take the file (and slot) of another upload of the same name. An upload that named
+    its file no longer matches by name.
+- Reviewed, no defect: the order is stable across re-renders (a second call with the slots of the first returns the
+  same slots, so StrictMode's double render is idempotent), duplicate references and keys are dropped, React keys are
+  `file:` / `upload:` prefixed so a file and an upload of one key never collide. The first render is files, then
+  uploads, as before; test ids unchanged, `data-key` / `data-slot` and the roles additive. The page-anchor fallback
+  only applies without a message id and only anchors: the agent space is the chat's (`chatAgentSpaceKey`, else the
+  active one), the canvas body reads the file by its reference through the store with the server's rights, so no
+  file of another space or owner becomes readable. The composer is not affected: its tiles and chips have no opening,
+  only the message's gallery uses the default opening.
+- Skills new or updated, their `description` triggers: no new skill. `ddd-module-agents-widgets-specialist`'s
+  description is at the 1,024-character limit and already routes these questions ("binds a chat-window part",
+  "shows upload progress", "a sent file opens nothing"); left unchanged.
+- References and READMEs updated: chat-window-parts.md (rows "Composer tiles, host state", "Composer tiles, order",
+  "Composer tiles, host hooks", "Opening"), interaction-contracts.md (the two roles), web/README.md; this pass
+  sharpened the preview-path and name-match rules in both and in the changelog.
+- Stale knowledge removed: searched skills, references, READMEs and docblocks for "uploads after files", "a file opens
+  nothing by default" and "the composer) a file opens nothing"; the old docblocks of `AttachedFilesComposerTiles` and
+  `AttachedFilesStrip.messageId` were rewritten with the change, no other hit. No symbol renamed or removed.
+- Standards (`ddd-standards`): no token, signed link, secret, setting or env variable. Foreign input: `previewUrl` is
+  the host's own value, drawn only as an `<img>` `src` after the scheme check, never as markup. Nothing to send back.
 - Trigger questions (a fresh session picks the right skill):
-  - "A file the owner attached to the message (`drive/812`) opens nothing in the canvas, though our cloud drive
-    registered its opener under `clouddrive` — why?" → `ddd-module-agents-widgets-specialist` ("a sent file opens
-    nothing") → chat-window-parts.md, "The store of a file": declare `referenceSources: ["drive", "external"]` with
-    the opener or call `registerDriveFileReferenceSource("drive", "clouddrive")`. (A host session with the drive client
-    package may open `ddd-module-clouddrive-specialist` first.)
-  - "How do I show upload percentage and a cancel button on the composer's file tiles?" → same skill ("shows upload
-    progress") → "Composer tiles, host state": `progress` or `sentBytes` / `totalBytes`, `onCancelUpload`.
-  - "Our new look is on for the chat panel only (`data-agents-design-language` on its section), but the composer still
-    shows the old chips — how?" → same skill ("takes the host's look … per page or surface") → "Markup switch":
-    `AgentsDesignLanguageScope` or `useScopedAgentsDesignLanguage`; `AttachedFilesStrip` reads its own place as of
-    0.38.2.
-  - "The file viewer's backdrop is see-through in our dark mode." → same skill ("takes the host's look (--agents-*
-    roles)") → interaction-contracts.md: `--agents-viewer-veil`, default 90 % of `--agents-neutral-950`.
-
-## Review of the diff (this pass)
-
-- **Nothing breaking; old props and calls behave the same.** `registerDriveFileCanvasOpener(store, opener)` with two
-  arguments: the third defaults to `{}`, the store's opener is set as before (and a former declaration is cleared).
-  `driveFileCanvasTargetOf(store, …)` with a string store reads that store's opener only, as before; only `null`
-  resolves by the reference (a spec pins that a block's store gets no fallback). `AttachedFilesStrip` formerly looked
-  up the opener under the reference's source; `driveFileStoreOfReference` tries that store first, so every former hit
-  still hits, and a reference without a slash still finds none. `AttachedFileUpload` without the new fields: no
-  progress (the running line as before), retry offered when `onRetryUpload` is passed (`canRetry` defaults to true), no
-  remove on a running upload unless `onCancelUpload` is passed (as before), the dismiss on a refused one unchanged, test
-  ids default as before; the state text is still "Uploading…" through `translateText`. `isAgentsDesignLanguageOn()`
-  without an argument and `useAgentsDesignLanguage()` read `body` and the root element as before (plus an enclosing
-  scope, which only exists where a host adds one). The new `neutral-950` token is additive; a host that set
-  `--agents-viewer-veil` keeps its veil — the only visible change is the default veil's base for hosts that did not.
-- **The shared observer:** one `MutationObserver` for all readers (`useAgentsDesignLanguage` via
-  `useSyncExternalStore` with a module-level subscribe, and each `useScopedAgentsDesignLanguage` element), observing
-  the document with an `attributeFilter`, created on the first subscription and disconnected when the last listener
-  leaves; a new reader after that creates a fresh one. No test pinned it: added
-  `the observer of the attribute` in `_design-language.spec.tsx` (four readers → one observer, unmount → one
-  disconnect, a later reader → a new one). Not a defect, so a `test:` commit.
-- **`progress` clamping:** `attachedFileUploadProgressOf` clamps `progress` to 0–1, ignores a non-finite one (NaN,
-  Infinity) and falls back to `sentBytes / totalBytes` (finite, total above 0, clamped), else null; a refused upload is
-  always null. The tile's fill width is therefore 0–100 %. Covered by the spec.
-- **Cancel and retry:** a running upload's remove calls `onCancelUpload`, a refused upload's remove calls
-  `onDismissUpload` (chips and tiles alike); retry only on a refused upload, with `onRetryUpload` and `canRetry !==
-  false`. The host keeps the upload's `key` across retry, so the tile changes state in place. Covered by the specs.
-- **A `DriveFiles` row uses only its block's store:** both calls in `DriveFilesConversationWidget.tsx` pass the
-  block's `store` (a string), never `null`.
-- No defect found that needed a `fix:` commit.
-
-## Runs
-
-- Web: typecheck green; vitest 343 files, 3,020 tests green (with the added observer test); build green (i18n-keys
-  check, package check: every subpath of `public-api.json` exported); `public-api.json` and `i18n-keys.json` unchanged
-  by the build.
-- No PHP changed since v0.38.1 (web, docs and changelog only), so no PHPUnit or integration run for this patch.
-- `ddd-knowledge-check release --since v0.38.1 --dir .`: 15 new symbols, 14 named, 1 left out (`*Props`), 0 not named;
-  consistency 6,657 symbols and 247 links, 0 findings; only complaint the version (`composer.json` names 0.38.1 until
-  the release bump).
-
-## Open points
-
-- The drive client package (ddd-clouddrive) declares its `referenceSources` in its own next release; until a host is on
-  it, the host maps the sources (`registerDriveFileReferenceSource`), as the changelog says.
-- `useScopedAgentsDesignLanguage` reads the ancestors when its element mounts and when the attribute changes; an
-  element moved under another ancestor without an attribute change keeps its answer until then (documented: "read when
-  the element mounts and when the attribute changes").
+  - "The composer's tile jumps to the front when its upload finishes — how do I keep it in place?" →
+    `ddd-module-agents-widgets-specialist` ("binds a chat-window part", "shows upload progress") → chat-window-parts.md,
+    "Composer tiles, order": set `fileReference` on the upload.
+  - "How do I show a thumbnail of the picked picture while it uploads?" → same skill → "Composer tiles, host state":
+    `previewUrl` (object URL, revoked by the host).
+  - "After removing a file from the composer, how do I move the focus to its neighbour, and change the tiles' gap?" →
+    same skill ("takes the host's look (--agents-* roles)") → "Composer tiles, host hooks": `data-key`,
+    `--agents-composer-tiles-gap`.
+  - "The file I just sent opens nothing until I reload." → same skill ("a sent file opens nothing") → "Opening": page
+    anchor via `pageAnchorAgentSpaceKey`, needs an agent space.
