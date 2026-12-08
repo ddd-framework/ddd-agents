@@ -28,7 +28,10 @@ class AttachedFilesConversationWidget extends ConversationWidget
     /** @var int The most files of one message by default; the application's value is `AI.fileSources` `attachedFiles.maxFiles` ({@see getMaxFiles()}) */
     public const int MAX_FILES = 12;
 
-    /** @var array[] The files and folders, each `{reference, name, isImage}`, a folder with `isFolder: true` */
+    /**
+     * @var array[] The files and folders, each `{reference, name, isImage}`, a folder with `isFolder: true`; a composer
+     *     may add `size` (bytes) and `modifiedAt`, which are kept as written and read only by the web renderer
+     */
     public array $files = [];
 
     /** @return string[] The references of the attached files, in order */

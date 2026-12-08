@@ -288,7 +288,9 @@ their keys with their contexts.
   `MarkdownLink` (`/renderer`) is the chat's link component, which a `Markdown` replacement receives as `components.a`.
 - An `Icon` replacement receives every name of `AGENTS_ICON_NAMES` (`AgentsIconName`, root and `/provider`). A release
   that adds a name breaks a replacement that maps every name exhaustively (`Record<AgentsIconName, …>`) until it maps
-  the new one (0.23.0: `folder`); a fallback for unknown names, or `DEFAULT_AGENTS_COMPONENTS.Icon`, needs nothing.
+  the new one (0.23.0: `folder`; since 0.36.0 `chevronLeft`, `zoomIn`, `zoomOut` of the file viewer — map
+  `chevronLeft` to a glyph that points left, never to a host's caret whose direction differs); a fallback for unknown
+  names, or `DEFAULT_AGENTS_COMPONENTS.Icon`, needs nothing.
 - The form controls (`Checkbox`, `TextInput`, `TextArea`, `RadioGroup`, `Select`, `Tabs`, `DateInput`) take an optional
   `size` (`AgentsControlSize`: `default` | `compact`) and `className`. `compact` is the dense form of a settings pane:
   fields 32 px high, segments (a `Tabs` tab) 28 px, text 13 px; the package's own controls draw it with their
@@ -354,7 +356,7 @@ shows the icon `folder` and reads no picture):
 import { registerFilePreviewSource } from "@mgamadeus/ddd-agents";
 
 registerFilePreviewSource({
-  // variant: "THUMBNAIL" (a tile) or "PREVIEW" (the lightbox); context.agentSpaceKey: the conversation's agent space
+  // variant: "THUMBNAIL" (a tile) or "PREVIEW" (the file viewer); context.agentSpaceKey: the conversation's agent space
   readPictureUrl: (reference, variant, signal, context) =>
     fetchPictureAsObjectUrl(`/api/agent-spaces/${context?.agentSpaceKey}/files/${reference}?variant=${variant}`, signal),
 });
@@ -368,6 +370,74 @@ of the host reads a picture with `useFilePictureUrl(reference, variant, { agentS
 `FilePictureUrlOptions`: a positive `agentSpaceKey` replaces the conversation's) and the conversation's agent space with
 `useFilePreviewAgentSpaceKey()` (all `/widgets`). A source whose route needs the agent space rejects when
 `context.agentSpaceKey` is absent (the tile shows the read as failed) instead of building a URL without it.
+
+### The files of the own message and the file viewer
+
+Every picture of the package opens in one viewer, `FileViewer` (`/widgets`): over the whole page on a dark veil, never
+in the canvas. A picture of an `AttachedFiles` block, the enlarge of an `ImageGallery` tile (test id
+`<testId>-lightbox`, as before), a picture of a `DriveFiles` block without a canvas of its store (the row's eye button
+`drive-files-widget-open-viewer`, read through the store's `readFileContent`), and `openImageGallery` while the app
+sets no `AgentsEnvironment.openImageGallery` (then in a root of its own, `openFileViewerOverPage` /
+`closeFileViewerOverPage`, `fileViewerPicturesOfGalleryImages`; an app's own lightbox still wins). The head shows the
+name, "2 of 4", the zoom (out, the level or "Fit", in), full screen, "Download", "Show in Files" and close; the stage
+the picture with round arrows (`chevronLeft`, `chevronRight`); the row every picture as a thumbnail. Zoom: fit, 100 %,
+200 %, 400 % by + and − (`nextFileViewerZoomStepOf`, `previousFileViewerZoomStepOf`, `FILE_VIEWER_ZOOM_STEPS`,
+`FILE_VIEWER_MAX_SCALE`), the wheel and a pinch continuously at the pointer (`fileViewerScaleAfterWheel`,
+`fileViewerOffsetAfterZoomAt`), a double click or tap between fit and 100 %; a zoomed picture is dragged inside its
+edges (`clampFileViewerOffset`, `clampFileViewerScale`, `fileViewerFitScaleOf`, `isFileViewerZoomedIn`,
+`fileViewerZoomPercentOf`) and the mini map frames the part (`fileViewerVisibleFrameOf`; `FileViewerSize`,
+`FileViewerPoint`, `FileViewerFrame`). Keys (`fileViewerKeyActionOf`, `FILE_VIEWER_KEY_ACTIONS`, `FileViewerKeyAction`):
+← → previous / next (while zoomed they move the picture by `FILE_VIEWER_KEY_PAN_STEP_PX`), PageUp / PageDown,
+Home / End, + − 0 1, Esc. "Loading picture …", "The picture cannot be loaded right now." with "Try again". It is a modal
+dialog named by the file; Tab stays inside, its keys never reach the page behind, the focus returns to the opener;
+reduced motion fades instead of sliding. In the phone layout (`phoneLayout`) the arrows, the zoom buttons and the map
+give way to swipes, a pinch and a swipe down that closes, and the two actions sit as pills at the bottom.
+
+A picture (`FileViewerPicture`) is read by its `url` (web, `blob:` and raster `data:` addresses only,
+`isFileViewerPictureUrl`), else by `readUrl` (a store's own URL; keep the function stable), else by its `reference`
+through the `FilePreviewSource` (`PREVIEW` on the stage, `THUMBNAIL` in the row; `thumbnailUrl` for the row);
+`useFileViewerPictureUrl`, `fileViewerPictureKeyOf`. "Download" and "Show in Files" are offered for a picture with a
+reference only, and only when the app sets the hooks:
+
+```ts
+setAgentsEnvironment({
+  // the original under the viewer's rights; reject when it failed (the viewer says so under its head)
+  downloadFile: ({ reference, name, agentSpaceKey }) => downloadFromOwnRoute(reference, name, agentSpaceKey),
+  // the app's file screen at the file's folder; anything but false closes the viewer
+  showFileInFiles: async ({ reference, agentSpaceKey }) => navigateToFolderOf(reference, agentSpaceKey),
+});
+```
+
+`AgentsFileTarget` carries `reference`, `name` and `agentSpaceKey` (the conversation's, as `FilePreviewReadContext`);
+`canDownloadFile()`, `downloadFile()`, `canShowFileInFiles()`, `showFileInFiles()` (root, `/provider`) ask the hooks.
+`FileViewer` itself takes `onDownload` / `onShowInFiles` instead, for a caller with its own actions.
+
+**The design language switches the markup.** `useAgentsDesignLanguage()` (`isAgentsDesignLanguageOn()`,
+`AGENTS_DESIGN_LANGUAGE_ATTRIBUTE`; root and `/provider`) answers whether `data-agents-design-language` — the same
+opt-in the stylesheet's rules hang on — is set on `body` or the root element, and follows it. Under it
+`AttachedFilesStrip` (`AttachedFilesStripProps`, API unchanged) draws:
+
+- in the message the picture block `AttachedFilesGallery` above the bubble: one picture 4:3 (a portrait picture 3:4,
+  narrower), two side by side, three as one large and two small, four as 2 × 2, "+N" on the fourth from five
+  (`attachedFilesGalleryLayoutOf`, `ATTACHED_FILES_GALLERY_SHAPES`, `ATTACHED_FILES_GALLERY_TILES_MAX`,
+  `AttachedFilesGalleryLayout`, `AttachedFilesGalleryShape`, `attachedFilesGalleryTileVariantOf`,
+  `splitAttachedFilesIntoPicturesAndFiles`, `AttachedFilesSplit`), each tile a button into the viewer; then a 52 px
+  `AttachedFileTile` per other file with its type mark (`attachedFileTypeMarkOf`, `AttachedFileTypeMark`,
+  `ATTACHED_FILE_TYPE_MARK_TONES`, `AttachedFileTypeMarkTone`) and its facts (kind · size · day, from the optional
+  `size` and `modifiedAt` of `AttachedFile`), an upload with its progress line, a refused one with its reason. Test ids
+  `<testId>-gallery`, `-image-<n>`, `-more`, `-file`, `-upload`.
+- in the composer (`inComposer`) 64 px tiles (`AttachedFilesComposerTiles`): the picture or the type mark, a 20 px remove
+  button in a 32 px target, the upload's progress line, a refused upload's red inner line with "Try again"
+  (`onRetryUpload`, new and optional), the state as tooltip and hidden text. Test ids `<testId>-file`, `-upload`, each
+  with `-remove-button`, `-retry-button`, `-upload-progress`, `-status`.
+
+Without the opt-in the chips stay exactly as before. A picture opens the viewer unless the host passes
+`onOpenPicture`; a file opens the canvas of its store's opener (`registerDriveFileCanvasOpener`; the store is the
+reference's source, `drive` of `drive/812`) anchored on the owner's message (`messageId`, which every widget of the
+owner's message now receives: `ConversationMessageUser` takes `messageId`) unless the host passes `onOpenFile` /
+`canOpenFile`. Such a canvas restores after a reload like one a `DriveFiles` row opened: a canvas kind opened by one of
+`DRIVE_FILE_CANVAS_OPENER_WIDGET_NAMES` is opened by both (`withDriveFileCanvasOpenerWidgetNames`), and a turn canvas
+anchored on an owner's message lasts until the next owner message.
 
 ## Canvas kinds
 
@@ -1115,6 +1185,9 @@ direct conversation is shown to its own person only (the backend sends none to o
   | `--agents-own-message-radius` | the corner of the own message of the agent chat (`ConversationMessageUser` `theme="dark"`) | 20 px |
   | `--agents-own-message-fill`, `--agents-own-message-shadow` | the own message on a phone (`phoneLayout`): its glass fill and shadow, blurred by `--agents-control-blur` | `--agents-selected`, else the bubble colour; no shadow |
   | `--agents-sheet-surface`, `--agents-sheet-shadow`, `--agents-sheet-veil` | the bottom sheet of the phone layout (`AgentSheet`) and the veil under it | the surface; a soft shadow; a 32 % dark veil |
+  | `--agents-viewer-veil` | the veil of the file viewer (`FileViewer`) and the ring around its focused controls | 90 % of `--agents-neutral-900` |
+  | `--agents-accent-on-dark` | the focus ring of the file viewer's controls on the veil | `--agents-fg-on-dark` |
+  | `--agents-file-viewer-layer` | the stacking level (`z-index`) of the file viewer, above the host's own windows | 1100 (above the sheets' 1000) |
   | `--agents-chat-message-gap` | the room between the rows of the message list (own message, a turn's trace, the answer) and between the lines of a turn's trace; set, the trace's own margin drops to 0, so every pair stands this far apart | 24 px between rows, 8 px between trace lines (compact 6 px), the trace 6 px (compact 4 px) further from its neighbours |
   | `--agents-plan-running-row-fill`, `--agents-plan-running-row-edge` | the running step row of the work plan (`TaskPlanPane`): its fill and its 1 px inset line (`transparent` = no line); the marks keep `--agents-plan-running` | a 10 % CTA tint, a 35 % CTA line |
   | `--agents-plan-running-row-fg`, `--agents-plan-running-row-radius` | the running step row's text colour (the title; the number and the note keep the light foreground) and corner; only with `data-agents-design-language` | the inherited colour, 12 px |

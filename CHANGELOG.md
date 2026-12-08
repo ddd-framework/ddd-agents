@@ -123,6 +123,55 @@
   `onRetryAttachment`; map your glass and sheet colours to the roles above. Your own top row and setup step line stay
   yours. A host `Markdown` or `Text` with its own font size keeps it on a phone.
 
+- **Added (web): the file viewer, `FileViewer`** (`/widgets`): every picture of the package over the whole page on a
+  dark veil — the head with name, "2 of 4", zoom, full screen, "Download", "Show in Files" and close; the stage with
+  round arrows; the thumbnails. Zoom fit / 100 / 200 / 400 % by + and −, the wheel and a pinch at the pointer, a double
+  tap between fit and 100 %, a mini map while zoomed; keys ← → (pan while zoomed), PageUp / PageDown, Home / End,
+  + − 0 1, Esc; loading and failed states with "Try again"; a modal dialog with the focus kept inside and given back to
+  the opener; reduced motion fades; in the phone layout swipes, a swipe down to close and the actions as two pills.
+  Pictures (`FileViewerPicture`) by `reference` (the `FilePreviewSource`), `url` or `readUrl`. The pure parts are
+  exported (`fileViewerKeyActionOf`, `FILE_VIEWER_KEY_ACTIONS`, `fileViewerFitScaleOf`, `nextFileViewerZoomStepOf`, …;
+  web README › "The files of the own message and the file viewer").
+- **Added (web): "Download" and "Show in Files" as the app's hooks:** `AgentsEnvironment.downloadFile` and
+  `showFileInFiles` (`AgentsFileTarget`: `reference`, `name`, `agentSpaceKey`; `canDownloadFile`, `downloadFile`,
+  `canShowFileInFiles`, `showFileInFiles`). Without them the viewer shows neither; a picture without a reference never.
+- **Changed (web): one viewer.** `ImageGallery`'s enlarge opens the file viewer (its test id stays
+  `<testId>-lightbox`; the old lightbox and its styles are gone); a picture of a `DriveFiles` block whose store has no
+  canvas opens it (`drive-files-widget-open-viewer`, read through the store's `readFileContent`) instead of a new tab;
+  `openImageGallery` without the app's own `openImageGallery` opens it over the page (`openFileViewerOverPage`) instead
+  of the start image in a new tab. An app's own lightbox still wins.
+- **Added (web): the files of the own message under the design language.** `AttachedFilesStrip` keeps its API; while
+  `data-agents-design-language` is set on `body` or the root element (`useAgentsDesignLanguage`,
+  `isAgentsDesignLanguageOn`, `AGENTS_DESIGN_LANGUAGE_ATTRIBUTE`: the markup switch of the same opt-in the stylesheet
+  reads) it draws the picture block (`AttachedFilesGallery`: one picture 4:3 or a portrait 3:4, two, three, four, "+N"
+  from five) with file tiles (`AttachedFileTile`, type mark and facts) in the message, and 64 px tiles
+  (`AttachedFilesComposerTiles`: remove, progress line, a refused upload's red line and retry) in the composer. New
+  optional props `onRetryUpload`, `onOpenPicture`, `onOpenFile`, `canOpenFile`, `messageId`. A picture opens the file
+  viewer; a file the canvas of its store's opener (`registerDriveFileCanvasOpener`) anchored on the owner's message.
+  Without the attribute the chips are unchanged. The layout is exported (`attachedFilesGalleryLayoutOf`,
+  `attachedFileTypeMarkOf`, `splitAttachedFilesIntoPicturesAndFiles`, …).
+- **Added (web): the message id for the widgets of the owner's message.** `ConversationMessageUser` takes `messageId`
+  (the message list passes it) and hands it to every widget of the message, as an assistant reply's widgets get theirs.
+- **Fixed (web): a drive file canvas an attached file opened restores after a reload.** A canvas kind opened by
+  `DriveFiles` counts `AttachedFiles` as an opener too (`DRIVE_FILE_CANVAS_OPENER_WIDGET_NAMES`,
+  `withDriveFileCanvasOpenerWidgetNames`); a `turn` canvas anchored on an owner's message lasts until the next owner
+  message.
+- **Added (web): `size` and `modifiedAt` on `AttachedFile`** (optional: a whole number of bytes; an offsetless UTC
+  `Y-m-d H:i:s` or ISO date-time), read from the block when valid and shown in the file tile's facts. The composer
+  writes them when it knows them; the server passes the block's fields on as they are (no server change).
+- **Added (web): the icon names `chevronLeft`, `zoomIn`, `zoomOut`** (the default draws each). **Breaking for a host
+  `Icon` that maps every `AgentsIconName` exhaustively:** it maps the three; `chevronLeft` must point left.
+- **Added (web): the optional roles `--agents-viewer-veil`** (default 90 % of `--agents-neutral-900`),
+  **`--agents-accent-on-dark`** (default `--agents-fg-on-dark`) and **`--agents-file-viewer-layer`** (default 1100).
+- **Added (web):** text keys of the viewer and the tiles in `i18n-keys.json` ("Show in Files", "Fit", "Zoom in",
+  "Loading picture …", "%count% picture", …).
+- **Host adoption (files and viewer):** drop a host copy of the picture block, the file tiles, the composer tiles and the
+  picture viewer and render `AttachedFilesStrip` (or the package's `AttachedFiles` widget); set `downloadFile` and
+  `showFileInFiles`; set `data-agents-design-language` where the design language is on (one attribute for styles and
+  markup); map `chevronLeft`, `zoomIn`, `zoomOut` in your `Icon`; map your veil, on-dark accent and viewer layer to
+  the three roles; translate the new keys of `i18n-keys.json`; a host whose own widget opened a drive file canvas from
+  the own message with a page anchor can rely on the message anchor and the restore now.
+
 ## 0.35.1
 
 - **Added (web): `ResizableSplitHandle` takes `testId`** (its `data-testid`, default `resizable-split-handle` as

@@ -202,6 +202,9 @@ A host with a design language of its own sets the design-language roles (web REA
 | `--agents-plan-running-row-fg`, `-radius` | the running step row's text colour and corner, only below `data-agents-design-language` | inherited colour, 12 px |
 | `--agents-own-message-fill`, `--agents-own-message-shadow` | the own message on a phone (`phoneLayout`): its glass fill and shadow (blur `--agents-control-blur`) | the bubble colour above; no shadow |
 | `--agents-sheet-surface`, `--agents-sheet-shadow`, `--agents-sheet-veil` | the phone layout's bottom sheet (`AgentSheet`) and its veil | the surface; a soft shadow; a 32 % dark veil |
+| `--agents-viewer-veil` | the file viewer's veil (`FileViewer`) and the gap around its focus rings | 90 % of `--agents-neutral-900` |
+| `--agents-accent-on-dark` | the focus ring of the file viewer's controls on the veil | `--agents-fg-on-dark` |
+| `--agents-file-viewer-layer` | the file viewer's `z-index`, above the host's own windows | 1100 (the phone sheets are 1000) |
 
 The setup progress stepper is the host's node (`progressStepperSlot`); the package draws none and has no role for it.
 
@@ -221,7 +224,8 @@ wrapper; a host that renders widgets outside `ConversationMarkdown` but inside `
 A host's own `Icon` (`AgentsEnvironment.components.Icon`) receives every name of `AGENTS_ICON_NAMES` (`AgentsIconName`,
 `/provider`); the package default draws each. A release that adds a name is breaking for a host whose replacement maps
 every name exhaustively (`Record<AgentsIconName, …>`): it no longer compiles until it maps the new name (0.23.0:
-`folder`, the chip of an attached folder). A replacement with a fallback for unknown names (or one that wraps
+`folder`, the chip of an attached folder; 0.36.0: `chevronLeft`, `zoomIn`, `zoomOut` of the file viewer — `chevronLeft`
+must draw a left-pointing chevron, not a host caret of another direction). A replacement with a fallback for unknown names (or one that wraps
 `DEFAULT_AGENTS_COMPONENTS.Icon`) needs nothing.
 
 ## Files pasted into the chat input

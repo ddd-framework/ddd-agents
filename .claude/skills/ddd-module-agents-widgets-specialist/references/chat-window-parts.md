@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: the debug gate · model picker · context fill · side pane · admin settings · resizable split · panel at the start of the window · compact trace view menu · composer attachments · the chat on a phone
+Contents: the debug gate · model picker · context fill · side pane · admin settings · resizable split · panel at the start of the window · compact trace view menu · composer attachments · the files of the own message and the file viewer · the chat on a phone
 
 The parts around the chat that every host with an agent window needs and would otherwise build itself: the model
 picker, the context fill of the composer with its breakdown dialog, the side pane beside the chat, the panel at the
@@ -334,6 +334,42 @@ const onInputFilesPasted = useComposerFilePaste(uploadFiles, writesAllowed, (nam
   items are gone after the handler — and without that callback its files go to `onFiles`.
 - `useComposerFilePaste(onFiles, isEnabled, onFolderPasted?)`: pasted files go to `onFiles`; a pasted folder arrives by
   its name only and goes to `onFolderPasted(names)`.
+
+## The files of the own message and the file viewer — `AttachedFilesStrip`, `FileViewer`
+
+A host that drew the own message's files and a picture viewer of its own drops both: the package draws them, and the
+host only answers its two actions and maps the new icons and roles.
+
+```ts
+setAgentsEnvironment({
+  downloadFile: ({ reference, name, agentSpaceKey }) => downloadOriginal(reference, name, agentSpaceKey), // rejects on failure
+  showFileInFiles: ({ reference, agentSpaceKey }) => openFilesScreenAt(reference, agentSpaceKey),         // false keeps the viewer open
+});
+document.body.toggleAttribute("data-agents-design-language", isDesignLanguageOn); // styles AND markup
+```
+
+| Part | What |
+|---|---|
+| `AttachedFilesStrip` | unchanged API (`files`, `uploads`, `onRemove`, `onDismissUpload`, `inComposer`, `testId`), new optional `onRetryUpload`, `onOpenPicture`, `onOpenFile`, `canOpenFile`, `messageId`. Without the design language the chips as before; with it the picture block and file tiles in the message (`AttachedFilesGallery`, `AttachedFileTile`) and 64 px tiles in the composer (`AttachedFilesComposerTiles`) |
+| Opening | a picture: the package's `FileViewer` at that picture (unless `onOpenPicture`); a file: the canvas of its store's opener (`registerDriveFileCanvasOpener`, store = the reference's source) anchored on the owner's message, restored after a reload (`DRIVE_FILE_CANVAS_OPENER_WIDGET_NAMES`); a folder or a file of a store without an opener: no button |
+| `FileViewer` | pictures (`FileViewerPicture`: `reference`, `url` or `readUrl`), `startIndex`, `onClose`; `onDownload` / `onShowInFiles` replace the app's hooks; `agentSpaceKey`; `testId` (default `file-viewer`, parts `-image`, `-previous`, `-next`, `-zoom-in`, `-zoom-out`, `-zoom-fit`, `-zoom-level`, `-full-screen`, `-download`, `-show-in-files`, `-close`, `-thumbnail-<n>`, `-map`, `-loading`, `-failed`, `-retry`, `-phone-download`, `-phone-show-in-files`) |
+| Routed to it | `ImageGallery`'s enlarge, the pictures of `DriveFiles` without a canvas of their store, `openImageGallery` without the app's own lightbox |
+| Markup switch | `useAgentsDesignLanguage()` / `isAgentsDesignLanguageOn()`: `data-agents-design-language` on `body` or the root element |
+| Message id | every widget of the owner's message receives `messageId` (`ConversationMessageUser`'s `messageId`, passed by the message list) |
+
+Viewer behaviour: zoom fit / 100 / 200 / 400 % by + and −, the wheel and a pinch at the pointer, a double tap between
+fit and 100 %, a mini map while zoomed; ← → (pan while zoomed), PageUp / PageDown, Home / End, 0 (fit), 1 (100 %),
+Esc; a modal dialog named by the file, Tab kept inside, its keys stopped before the page, the focus back on the
+opener; "Loading picture …" and "The picture cannot be loaded right now." with "Try again"; reduced motion fades. In
+the phone layout swipes change the picture, a swipe down closes, the actions are two pills at the bottom. The viewer
+claims no phone layer: it opens above an open canvas or sheet (`--agents-file-viewer-layer`, default 1100) and leaves
+them open beneath it.
+
+Host duties: map the icon names `chevronLeft`, `zoomIn`, `zoomOut` in an `Icon` replacement (`chevronLeft` must point
+left); set `--agents-viewer-veil`, `--agents-accent-on-dark` and, above windows of its own, `--agents-file-viewer-layer`
+(interaction contracts › design roles); translate the new keys of `i18n-keys.json` (`usedIn`
+`src/widgets/FileViewer/…`, `src/widgets/AttachedFilesConversationWidget/…`). The composer writes `size` and
+`modifiedAt` into an `AttachedFile` when it knows them; the server passes the block's fields on unread.
 
 ## The chat on a phone — `phoneLayout`, `AgentSheet`, `AgentSidePaneSheet`
 
