@@ -289,6 +289,13 @@ their keys with their contexts.
 - An `Icon` replacement receives every name of `AGENTS_ICON_NAMES` (`AgentsIconName`, root and `/provider`). A release
   that adds a name breaks a replacement that maps every name exhaustively (`Record<AgentsIconName, …>`) until it maps
   the new one (0.23.0: `folder`); a fallback for unknown names, or `DEFAULT_AGENTS_COMPONENTS.Icon`, needs nothing.
+- The form controls (`Checkbox`, `TextInput`, `TextArea`, `RadioGroup`, `Select`, `Tabs`, `DateInput`) take an optional
+  `size` (`AgentsControlSize`: `default` | `compact`) and `className`. `compact` is the dense form of a settings pane:
+  fields 32 px high, segments (a `Tabs` tab) 28 px, text 13 px; the package's own controls draw it with their
+  `--compact` class (`agents-select--compact`, `agents-tabs--compact`, …) and put `className` on their root. The admin
+  settings tab (`AgentAdminSettingsPane`) passes `compact` itself. A host binding maps it to its library's small size —
+  e.g. `size={props.size === "compact" ? "sm" : "md"}` on its select, its segmented control's small size, `text-[13px]`
+  — and passes `className` to its root; a binding that ignores both still works (the control keeps its usual size).
 
 ## Drive file cards (`DriveFiles`)
 

@@ -428,10 +428,10 @@ const DefaultTrendDelta = (props: AgentsTrendDeltaProps) => {
 };
 
 const DefaultCheckbox = (props: AgentsCheckboxProps) => {
-  const { checked, disabled, label, translate, onChange, testId } = props;
+  const { checked, disabled, label, translate, onChange, testId, size, className } = props;
   const translatedLabel = useTranslatedText(typeof label === "string" ? label : undefined, translate);
   return (
-    <label className="agents-checkbox" data-testid={testId}>
+    <label className={classNames("agents-checkbox", size === "compact" && "agents-checkbox--compact", className)} data-testid={testId}>
       <input type="checkbox" checked={checked ?? false} disabled={disabled} onChange={onChange} />
       {typeof label === "string" ? translatedLabel : label}
     </label>
@@ -439,10 +439,10 @@ const DefaultCheckbox = (props: AgentsCheckboxProps) => {
 };
 
 const DefaultTextInput = (props: AgentsTextInputProps) => {
-  const { id, value, type = "text", label, placeholder, maxLength, onChange, testId } = props;
+  const { id, value, type = "text", label, placeholder, maxLength, onChange, testId, size, className } = props;
   const translatedLabel = useTranslatedText(label);
   return (
-    <label className="agents-text-input">
+    <label className={classNames("agents-text-input", size === "compact" && "agents-text-input--compact", className)}>
       {translatedLabel ? <span className="agents-text-input__label">{translatedLabel}</span> : null}
       <input
         id={id}
@@ -458,10 +458,10 @@ const DefaultTextInput = (props: AgentsTextInputProps) => {
 };
 
 const DefaultTextArea = (props: AgentsTextAreaProps) => {
-  const { id, value, label, placeholder, maxLength, rows, minRows, showsCounter, autoFocus, onChange, testId } = props;
+  const { id, value, label, placeholder, maxLength, rows, minRows, showsCounter, autoFocus, onChange, testId, size, className } = props;
   const translatedLabel = useTranslatedText(label);
   return (
-    <label className="agents-text-area">
+    <label className={classNames("agents-text-area", size === "compact" && "agents-text-area--compact", className)}>
       {translatedLabel ? <span className="agents-text-area__label">{translatedLabel}</span> : null}
       <textarea
         id={id}
@@ -506,11 +506,11 @@ const toIsoDay = (timestamp: number | undefined): string | undefined => {
 };
 
 const DefaultDateInput = (props: AgentsDateInputProps) => {
-  const { value, minDate, maxDate, onChange } = props;
+  const { value, minDate, maxDate, onChange, size, className } = props;
   return (
     <input
       type="date"
-      className="agents-date-input"
+      className={classNames("agents-date-input", size === "compact" && "agents-date-input--compact", className)}
       value={toIsoDay(value) ?? ""}
       min={toIsoDay(minDate)}
       max={toIsoDay(maxDate)}
@@ -523,9 +523,12 @@ const DefaultDateInput = (props: AgentsDateInputProps) => {
 };
 
 const DefaultRadioGroup = (props: AgentsRadioGroupProps) => {
-  const { name, value, options, direction = "column", onChange } = props;
+  const { name, value, options, direction = "column", onChange, size, className } = props;
   return (
-    <div className="agents-radio-group" style={{ display: "flex", flexDirection: direction }}>
+    <div
+      className={classNames("agents-radio-group", size === "compact" && "agents-radio-group--compact", className)}
+      style={{ display: "flex", flexDirection: direction }}
+    >
       {options.map((option) => (
         <label key={option.value} className="agents-radio-group__option">
           <input
@@ -544,11 +547,11 @@ const DefaultRadioGroup = (props: AgentsRadioGroupProps) => {
 };
 
 const DefaultSelect = (props: AgentsSelectProps) => {
-  const { id, value, options, placeholder, onChange, testId } = props;
+  const { id, value, options, placeholder, onChange, testId, size, className } = props;
   return (
     <select
       id={id}
-      className="agents-select"
+      className={classNames("agents-select", size === "compact" && "agents-select--compact", className)}
       value={value}
       data-testid={testId}
       onChange={(event) => onChange(event.target.value)}
@@ -568,9 +571,9 @@ const DefaultSelect = (props: AgentsSelectProps) => {
 };
 
 const DefaultTabs = (props: AgentsTabsProps) => {
-  const { options, value, onChange, ariaLabel } = props;
+  const { options, value, onChange, ariaLabel, size, className } = props;
   return (
-    <div role="tablist" aria-label={ariaLabel} className="agents-tabs">
+    <div role="tablist" aria-label={ariaLabel} className={classNames("agents-tabs", size === "compact" && "agents-tabs--compact", className)}>
       {options
         .filter((option) => !option.disabled)
         .map((option) => (

@@ -31,6 +31,12 @@
   `middleEllipsisPartsOf`, `MIDDLE_ELLIPSIS_KEPT_END_LENGTH`; the optional roles `--agents-own-message-fill`,
   `--agents-own-message-shadow`, `--agents-sheet-surface`, `--agents-sheet-shadow`, `--agents-sheet-veil`; text keys
   for the sheets, the canvas head and the attachment rows (`i18n-keys.json`).
+- **Added (web): a density for the bound form controls.** `Checkbox`, `TextInput`, `TextArea`, `RadioGroup`,
+  `Select`, `Tabs` and `DateInput` take an optional `size` (`AgentsControlSize`: `default` | `compact`) and
+  `className`; the default controls draw `compact` (fields 32 px, segments 28 px, text 13 px) with a `--compact` class
+  and put `className` on their root. The admin settings tab passes `compact` itself. A host binding maps `compact` to
+  its library's small size and passes `className` on; a binding that ignores both keeps working, so a host no longer
+  styles its library's internals by role to make the tab dense.
 - **Host adoption:** set `phoneLayout: {}` (or your breakpoint); build the "…" sheet of your top row with `AgentSheet`
   and open the details with `AgentSidePaneSheet` (your view tab with `onClose`); render history and search with
   `AgentWindowSidePanel` (`kind`, `foot` for "New chat"); report a canvas body's caption and actions; pass

@@ -193,6 +193,14 @@ export interface AgentsTrendDeltaProps {
   format?: (magnitude: number) => string;
 }
 
+/**
+ * The density of a form control the chat renders through the host's binding (`Checkbox`, `TextInput`, `TextArea`,
+ * `RadioGroup`, `Select`, `Tabs`, `DateInput`). `default` (or no value) is the control as it always was; `compact` is
+ * the dense form of a settings pane: fields 32 px high, segments 28 px, text 13 px. A binding maps `compact` to its
+ * library's small size; a binding that ignores the prop keeps working (the control is then drawn at its usual size).
+ */
+export type AgentsControlSize = "default" | "compact";
+
 export interface AgentsCheckboxProps {
   checked?: boolean;
   disabled?: boolean;
@@ -202,6 +210,10 @@ export interface AgentsCheckboxProps {
   breaksLongWords?: boolean;
   onChange?: () => void;
   testId?: string;
+  /** The control's density (`AgentsControlSize`); default `default`. */
+  size?: AgentsControlSize;
+  /** A class of the caller on the control's outermost element (the binding decides where; the default puts it on its root). */
+  className?: string;
 }
 
 export interface AgentsTextInputProps {
@@ -214,6 +226,10 @@ export interface AgentsTextInputProps {
   maxLength?: number;
   onChange?: (text: string) => void;
   testId?: string;
+  /** The control's density (`AgentsControlSize`); default `default`. */
+  size?: AgentsControlSize;
+  /** A class of the caller on the control's outermost element (the binding decides where; the default puts it on its root). */
+  className?: string;
 }
 
 export interface AgentsTextAreaProps {
@@ -230,6 +246,10 @@ export interface AgentsTextAreaProps {
   autoFocus?: boolean;
   onChange?: (text: string) => void;
   testId?: string;
+  /** The control's density (`AgentsControlSize`); default `default`. */
+  size?: AgentsControlSize;
+  /** A class of the caller on the control's outermost element (the binding decides where; the default puts it on its root). */
+  className?: string;
 }
 
 export interface AgentsRangeSliderProps {
@@ -251,6 +271,10 @@ export interface AgentsDateInputProps {
   /** The date pattern locale, e.g. `de_DE`. */
   locale: string;
   onChange?: (value: number | null | undefined) => void;
+  /** The control's density (`AgentsControlSize`); default `default`. */
+  size?: AgentsControlSize;
+  /** A class of the caller on the control's outermost element (the binding decides where; the default puts it on its root). */
+  className?: string;
 }
 
 export interface AgentsChoiceOption {
@@ -265,6 +289,10 @@ export interface AgentsRadioGroupProps {
   options: AgentsChoiceOption[];
   direction?: "row" | "column";
   onChange: (value: string) => void;
+  /** The control's density (`AgentsControlSize`); default `default`. */
+  size?: AgentsControlSize;
+  /** A class of the caller on the control's outermost element (the binding decides where; the default puts it on its root). */
+  className?: string;
 }
 
 export interface AgentsSelectOption {
@@ -282,6 +310,10 @@ export interface AgentsSelectProps {
   placeholder?: string;
   onChange: (value: string) => void;
   testId?: string;
+  /** The control's density (`AgentsControlSize`); default `default`. */
+  size?: AgentsControlSize;
+  /** A class of the caller on the control's outermost element (the binding decides where; the default puts it on its root). */
+  className?: string;
 }
 
 export interface AgentsTabsOption extends AgentsChoiceOption {
@@ -294,6 +326,10 @@ export interface AgentsTabsProps {
   value?: string;
   onChange: (value: string) => void;
   ariaLabel?: string;
+  /** The control's density (`AgentsControlSize`); default `default`. */
+  size?: AgentsControlSize;
+  /** A class of the caller on the control's outermost element (the binding decides where; the default puts it on its root). */
+  className?: string;
 }
 
 export type AgentsStatusBadgeStatus = "neutral" | "info" | "success" | "warning" | "danger";

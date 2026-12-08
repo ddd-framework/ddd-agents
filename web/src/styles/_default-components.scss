@@ -852,6 +852,35 @@ $agents-status-tones: (
   box-shadow: 0 1px $x0_25 color-mix(in srgb, var(--agents-shadow) 12%, transparent);
 }
 
+// The compact density of the form controls (`size: "compact"`, `AgentsControlSize`): the dense form of a settings pane —
+// fields 32 px high, segments 28 px, text 13 px. A host binding maps `compact` to its library's small size the same way.
+.agents-text-input--compact input,
+.agents-text-area--compact textarea,
+.agents-select--compact,
+.agents-date-input--compact {
+  min-height: 2rem;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.8125rem;
+}
+
+.agents-text-input--compact input,
+.agents-select--compact,
+.agents-date-input--compact {
+  height: 2rem;
+}
+
+.agents-checkbox--compact,
+.agents-radio-group--compact .agents-radio-group__option {
+  font-size: 0.8125rem;
+}
+
+.agents-tabs--compact .agents-tabs__tab {
+  min-height: 1.75rem;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
 // ── Controls inside a widget ────────────────────────────────────────────────────────────────────────────────────────
 // A control inside a widget (the widget host's wrapper `data-agents-widget-root`, a widget surface `data-surface-level`)
 // sits on the card ground: the host's control roles where it sets them (`--agents-control-tint`, `-tint-hover`,

@@ -254,6 +254,7 @@ export const AgentAdminSettingsPane = (props: AgentAdminSettingsPaneProps) => {
         {shownDisplaySettings.map((setting) => (
           <Checkbox
             key={setting.name}
+            size="compact"
             checked={settings[setting.name] === true}
             label={translateText(setting.label)}
             translate={false}
@@ -284,6 +285,7 @@ export const AgentAdminSettingsPane = (props: AgentAdminSettingsPaneProps) => {
           <div className={styles.row} data-testid="agent-admin-settings-row-modelName">
             <span className={styles.rowLabel}>{translateText("Model")}</span>
             <Select
+              size="compact"
               value={settings.modelName}
               options={modelOptions}
               onChange={(value) => change("modelName", value)}
@@ -294,6 +296,7 @@ export const AgentAdminSettingsPane = (props: AgentAdminSettingsPaneProps) => {
         ) : null}
         {isShown("budgetBypass") ? (
           <Checkbox
+            size="compact"
             checked={settings.budgetBypass}
             label={translateText("Lift the budget")}
             translate={false}
@@ -311,9 +314,10 @@ export const AgentAdminSettingsPane = (props: AgentAdminSettingsPaneProps) => {
             <fieldset key={row.name} className={styles.row} disabled={isLocked} data-testid={`agent-admin-settings-row-${row.name}`}>
               <legend className={styles.rowLabel}>{translateText(row.label)}</legend>
               {row.usesSelect ? (
-                <Select value={value} options={options} onChange={onChange} testId={`agent-admin-settings-${row.name}`} />
+                <Select size="compact" value={value} options={options} onChange={onChange} testId={`agent-admin-settings-${row.name}`} />
               ) : (
                 <Tabs
+                  size="compact"
                   options={options.map((option) => ({ ...option, testId: `agent-admin-settings-${row.name}-${option.value}` }))}
                   value={value}
                   onChange={onChange}
@@ -335,6 +339,7 @@ export const AgentAdminSettingsPane = (props: AgentAdminSettingsPaneProps) => {
         })}
         {isShown("decisionModelOff") ? (
           <Checkbox
+            size="compact"
             checked={settings.decisionModelOff}
             label={translateText("Decision layer off")}
             translate={false}

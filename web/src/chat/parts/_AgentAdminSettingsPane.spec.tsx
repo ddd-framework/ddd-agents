@@ -213,6 +213,17 @@ describe("the admin tab of the side pane", () => {
     expect(getAgentAdminSettings().showTokens).toBe(false);
   });
 
+  it("draws its fields, segments and checkboxes compact (the binding's `size`)", async () => {
+    render(<AgentAdminSettingsPane conversationId={7} client={createClient()} />);
+    await screen.findByText("site: on · row: — · resolved: on");
+    const pane = screen.getByTestId("agent-admin-settings");
+    expect(pane.querySelector(".agents-select:not(.agents-select--compact)")).toBeNull();
+    expect(pane.querySelector(".agents-tabs:not(.agents-tabs--compact)")).toBeNull();
+    expect(pane.querySelector(".agents-checkbox:not(.agents-checkbox--compact)")).toBeNull();
+    expect(pane.querySelectorAll(".agents-tabs--compact").length).toBeGreaterThan(0);
+    expect(pane.querySelectorAll(".agents-checkbox--compact").length).toBeGreaterThan(0);
+  });
+
   it("says when a conversation does not exist yet or the server sent no decision layer", async () => {
     const client = createClient(null);
     const { unmount } = render(<AgentAdminSettingsPane conversationId={null} client={client} />);

@@ -242,7 +242,9 @@ const tabs = agentSidePaneTabsOf(content, canSeeDebug, canSeeAdmin); // `admin` 
   `src/chat/ResizableSplit/ResizableSplitHandle.tsx` for the split handle's default name `Resize`. The package ships
   English only (no translations of other languages); a host adds its own to its dictionary.
 - **Look.** The controls are the package's components (`Checkbox`, `Tabs` as the segments, `Select`), so a host's
-  component set applies; below `data-agents-design-language` the fields are flat on `--agents-control-tint` without an
+  component set applies; the tab passes them `size: "compact"` (`AgentsControlSize`; fields 32 px, segments 28 px, text
+  13 px), which a host binding maps to its library's small size (the form controls also take `className`; a binding
+  that ignores both keeps its usual size, nothing breaks); below `data-agents-design-language` the fields are flat on `--agents-control-tint` without an
   edge (`--agents-control-edge`), the segments' selected value takes `--agents-selected`, the reset pill
   `--agents-control-fill` / `-edge` / `-shadow` / `-blur` (`agent-admin-settings.module.scss`).
 - **Opening it.** The side pane's tab is the host's state (`tab`, `onTabChange`): a host's "Admin" pill sets `admin`.

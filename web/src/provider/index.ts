@@ -97,6 +97,7 @@ export type {
   AgentsSplitViewProps,
   AgentsTrendDeltaProps,
   AgentsCheckboxProps,
+  AgentsControlSize,
   AgentsTextInputProps,
   AgentsTextAreaProps,
   AgentsRangeSliderProps,
