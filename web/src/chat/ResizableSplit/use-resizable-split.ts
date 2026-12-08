@@ -65,7 +65,10 @@ export interface ResizableSplitSeparatorProps {
 export interface ResizableSplit {
   /** The width set (px), null = the default layout. */
   width: number | null;
-  /** The width shown: the set one, else `defaultWidth`, else null. */
+  /**
+   * The width shown: the set one, else `defaultWidth`, else null — clamped to the limits of this render (a width
+   * remembered on a wider window shows at the widest the window allows now). `width` keeps the set value itself.
+   */
   shownWidth: number | null;
   /** Sets a width (clamped to the limits) or null for the default. */
   setWidth: (width: number | null) => void;
@@ -158,8 +161,17 @@ export const useResizableSplit = (options: UseResizableSplitOptions): ResizableS
   );
   const resetWidth = useCallback(() => setWidth(null), [setWidth]);
 
-  const shownWidth = width ?? options.defaultWidth ?? null;
-  const readShownWidthNow = (): number => shownWidth ?? latest.current.measureWidth?.() ?? readLimits().min;
+  // What is shown is clamped to the limits now, on every read: a width remembered on a wider window (or a default wider
+  // than the window) shows, reports and starts a drag at the widest the window allows. The kept value stays as it was
+  // until the reader changes the width, so it returns when the window grows again.
+  const { min: renderMin, max: renderMax } = readLimits();
+  const unclampedShownWidth = width ?? options.defaultWidth ?? null;
+  const shownWidth = unclampedShownWidth === null ? null : clampResizableSplitWidth(unclampedShownWidth, renderMin, renderMax);
+  const readShownWidthNow = (): number => {
+    const { min, max } = readLimits();
+    const unclamped = width ?? latest.current.defaultWidth ?? latest.current.measureWidth?.() ?? null;
+    return unclamped === null ? min : clampResizableSplitWidth(unclamped, min, max);
+  };
 
   // a drag that is cut off (unmount) leaves no listener behind
   const stopDragRef = useRef<(() => void) | null>(null);
@@ -219,7 +231,6 @@ export const useResizableSplit = (options: UseResizableSplitOptions): ResizableS
     setWidth(next);
   };
 
-  const { min, max } = readLimits();
   return {
     width,
     shownWidth,
@@ -231,8 +242,8 @@ export const useResizableSplit = (options: UseResizableSplitOptions): ResizableS
       ref: separatorRef,
       role: "separator",
       "aria-orientation": "vertical",
-      "aria-valuemin": Math.round(min),
-      "aria-valuemax": Math.round(max),
+      "aria-valuemin": Math.round(renderMin),
+      "aria-valuemax": Math.round(renderMax),
       "aria-valuenow": shownWidth === null ? undefined : Math.round(shownWidth),
       "aria-disabled": disabled || undefined,
       tabIndex: disabled ? -1 : 0,

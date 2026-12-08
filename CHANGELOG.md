@@ -37,6 +37,11 @@
   and put `className` on their root. The admin settings tab passes `compact` itself. A host binding maps `compact` to
   its library's small size and passes `className` on; a binding that ignores both keeps working, so a host no longer
   styles its library's internals by role to make the tab dense.
+- **Fixed (web): `useResizableSplit` clamps a remembered width to the limits of the moment.** After the window got
+  narrower than when the width was saved, `aria-valuenow` reported the stored value out of range and a drag started
+  from it, so its first pixels moved nothing. `shownWidth`, the ARIA value and the start of a drag or a key move are now
+  clamped on every read (`clampResizableSplitWidth`); the stored value stays unclamped until the reader changes the
+  width, so it returns when the window grows again (`width` still reports it).
 - **Host adoption:** set `phoneLayout: {}` (or your breakpoint); build the "…" sheet of your top row with `AgentSheet`
   and open the details with `AgentSidePaneSheet` (your view tab with `onClose`); render history and search with
   `AgentWindowSidePanel` (`kind`, `foot` for "New chat"); report a canvas body's caption and actions; pass

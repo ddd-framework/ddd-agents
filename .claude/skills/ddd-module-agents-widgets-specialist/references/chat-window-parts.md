@@ -281,6 +281,11 @@ const split = useResizableSplit({
   defaultWidth: hasCanvas ? 640 : 380,
 });
 ```
+- **Clamped on every read:** `shownWidth`, `aria-valuenow`, the start of a drag and of a key move are clamped to the
+  limits of that moment (`clampResizableSplitWidth`). A width remembered on a wider window shows at the widest the
+  window allows now, and the first pixels of a drag move the edge; the stored value stays as it was until the reader
+  changes the width, so it returns when the window grows again (`width` reports the kept value, `shownWidth` the shown
+  one).
 - `ResizableSplit`: `width` (null = default), `shownWidth`, `setWidth` (clamped, rounded:
   `clampResizableSplitWidth(width, min, max)`), `resetWidth`, `readLimits`, `isDragging`, `separatorProps`
   (`ResizableSplitSeparatorProps`, spread on a host's own element if it does not use the handle).

@@ -235,6 +235,41 @@ describe("useResizableSplit with ResizableSplitHandle", () => {
     expect(storage.getItem("example.split.card")).toBe("340");
   });
 
+  it("clamps a remembered width to the window's limits now, and keeps the stored value until the reader changes it", () => {
+    storage.setItem("example.split", "640");
+    const { rerender } = render(<Column storageKey="example.split" maxWidth={450} />);
+    // the window got narrower since the width was saved: shown, reported and dragged from the widest allowed now
+    expect(separator().getAttribute("aria-valuenow")).toBe("450");
+    expect(screen.getByTestId("column").style.width).toBe("450px");
+    expect(storage.getItem("example.split")).toBe("640");
+    // the window grows again: the remembered width returns
+    rerender(<Column storageKey="example.split" maxWidth={800} />);
+    expect(separator().getAttribute("aria-valuenow")).toBe("640");
+    rerender(<Column storageKey="example.split" maxWidth={450} />);
+    act(() => {
+      fireEvent.pointerDown(separator(), { button: 0, clientX: 1000, pointerId: 1 });
+    });
+    // the first pixels of a drag move the edge (its start is the clamped 450, not the stored 640)
+    act(() => {
+      separator().dispatchEvent(new MouseEvent("pointermove", { clientX: 990, bubbles: true }));
+    });
+    expect(separator().getAttribute("aria-valuenow")).toBe("440");
+    expect(storage.getItem("example.split")).toBe("440");
+    act(() => {
+      separator().dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+    });
+  });
+
+  it("a key moves from the clamped width; a default wider than the window shows clamped", () => {
+    storage.setItem("example.split", "640");
+    render(<Column storageKey="example.split" maxWidth={450} keyStepPx={10} />);
+    fireEvent.keyDown(separator(), { key: "ArrowLeft" });
+    expect(separator().getAttribute("aria-valuenow")).toBe("440");
+    cleanup();
+    render(<Column defaultWidth={900} maxWidth={() => 480} />);
+    expect(separator().getAttribute("aria-valuenow")).toBe("480");
+  });
+
   it("does nothing while disabled", () => {
     render(<Column disabled />);
     expect(separator().getAttribute("aria-disabled")).toBe("true");
