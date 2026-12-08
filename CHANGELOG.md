@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.37.0
 
 - **Added (web): the file viewer, `FileViewer`** (`/widgets`): every picture of the package over the whole page on a
   dark veil — the head with name, "2 of 4", zoom, full screen, "Download", "Show in Files" and close; the stage with
