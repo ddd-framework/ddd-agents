@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.34.0
 
 - **Added: approvals in the Slack thread.** A stored step of a chat conversation (owner's click) gets an approval card
   in its thread, posted by the bot under the turn's answer (`AgentConnectionChatStepCardsService`): what happens (target
