@@ -224,6 +224,15 @@ shared cache), takes it once after the chat replies, marks the waiting chat thre
 and injects `ModelSwitchConversationSignalSource::MODEL_SWITCH_CONTINUE`. The signal names the rest as the agent's own
 note, never the owner's words; a turn with an untrusted read schedules none.
 
+Telling the model: `getConversationModel` (`AgentModelInfoMCPPackage`, package id `agent.model.info`, READ, no
+arguments, bound to `Agent.Model` beside the switch) names the model of the message that called it
+(`AIConversationMessage::$aiModelName`) and the model of a pending switch (the root conversation's
+`AIConversation::$aiModelNameOverride`), each as the picker list's display name, else the catalog name; with no
+recorded model it tells the agent to say it cannot tell. It reveals the model's name only (no key, endpoint or
+provider setting). It is available to everyone: where `mayAccountSwitchConversationModel()` refuses, `Agent.Model`
+keeps this package alone, the skill's switch passage is gated out (`ifToolOffered: switchConversationModel`) and its
+routing texts come from `whenToolsNotOffered`.
+
 ## Schema, transport, settings, hooks
 
 - **Schema (host DDL; the code runs before it):** `AgentConnectionAddresses` gains `watchCooldownMinutes`,

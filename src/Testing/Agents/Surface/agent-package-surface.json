@@ -5,6 +5,7 @@
         "Agent.TaskRunReports",
         "Agent.Conversations",
         "Agent.Images",
+        "Agent.Model",
         "Agent.UI",
         "Agent.Widgets",
         "System.Health",
@@ -61,6 +62,20 @@
             ],
             "packages": [
                 "AgentMandatesMCPPackage"
+            ]
+        },
+        "Agent.Model": {
+            "isLoadable": true,
+            "decisionCriteria": "#c8c313f5a9db (123 characters)",
+            "description": "Tells which language model answers in this conversation. The model cannot be switched here.",
+            "instruction": "#e32d2658168e (383 characters)",
+            "name": "Agent.Model",
+            "shortDescription": "tell which language model answers in this conversation",
+            "toolNames": [
+                "getConversationModel"
+            ],
+            "packages": [
+                "AgentModelInfoMCPPackage"
             ]
         },
         "Agent.TaskRunReports": {
@@ -555,6 +570,41 @@
                             "mandateId": "#819e6b27bbf3 (87 characters)"
                         },
                         "rest": "#666e5dbafb89 (173 characters)"
+                    }
+                }
+            }
+        },
+        "AgentModelInfoMCPPackage": {
+            "packageId": "agent.model.info",
+            "description": "Tell which language model answers in this conversation.",
+            "tools": {
+                "getConversationModel": {
+                    "annotations": {
+                        "idempotentHint": true,
+                        "readOnlyHint": true
+                    },
+                    "description": "#93409771be45 (244 characters)",
+                    "effect": {
+                        "effect": "READ",
+                        "resultIsReusedWithinTurn": true
+                    },
+                    "returnsUntrustedContent": true,
+                    "summary": "Tell which language model answers in this conversation (now and after a pending switch).",
+                    "title": "getConversationModel",
+                    "parameters": [],
+                    "inputSchemaWithoutParameters": "#ffb7e0efa6fa (237 characters)",
+                    "declarations": {
+                        "MCPToolEffect": [
+                            "READ"
+                        ],
+                        "MCPToolSummary": [
+                            "Tell which language model answers in this conversation (now and after a pending switch)."
+                        ]
+                    },
+                    "wire": {
+                        "description": "#93409771be45 (244 characters)",
+                        "parameters": [],
+                        "rest": "#f97233484608 (166 characters)"
                     }
                 }
             }

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Added: the agent tells which model answers.** New tool `getConversationModel` (`AgentModelInfoMCPPackage`,
+  package id `agent.model.info`, READ, no arguments), bound to `Agent.Model` beside `switchConversationModel`. It names
+  the model of the message that called it and the model of a pending switch (the root conversation's
+  `aiModelNameOverride`), as the picker list's display name, else the catalog name; with no recorded model the agent
+  says it cannot tell instead of guessing. Only the model's name is revealed, no key, endpoint or provider setting.
+  The package is available to everyone, so `Agent.Model` is now offered also where nobody may switch (the package
+  default, `AgentConversationModelSwitchesService::mayAccountSwitchConversationModel()`): there the skill keeps the
+  info package alone, its switch passage is gated out (`ifToolOffered: switchConversationModel`) and its routing
+  texts come from `whenToolsNotOffered`. The skill's `decisionCriteria` and description now also cover "which model
+  are you". Hosts with their own `config/app/AI/skillPackages.php` add `AgentModelInfoMCPPackage::class` to their
+  `Agent.Model` entry (or bind `Agent.Model` to it alone).
+
 ## 0.33.1
 
 - **Added (web): design-language roles, round 2.** Further optional custom properties for a host with a design
