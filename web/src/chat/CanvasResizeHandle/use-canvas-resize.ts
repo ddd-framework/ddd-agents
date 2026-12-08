@@ -1,9 +1,10 @@
-import { KeyboardEvent, PointerEvent as ReactPointerEvent, RefObject, useEffect, useRef, useState } from "react";
+import { PointerEvent as ReactPointerEvent, RefObject, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   CANVAS_MIN_WIDTH_PX,
   CHAT_COLUMN_MIN_WIDTH_PX,
 } from "../../renderer/canvas/canvas-behaviours";
+import { useResizableSplit } from "../ResizableSplit/use-resizable-split";
 
 const KEY_STEP_PX = 24;
 const NEAR_PX = 40;
@@ -59,7 +60,8 @@ interface UseCanvasResizeOptions {
 /**
  * The canvas's left edge drags. The edge follows the pointer through a CSS variable on the split's root (no render per
  * move); the width is committed once on release. Pulled `CLOSE_PULL_PX` past the narrowest and held, the tab arms and
- * release closes the canvas.
+ * release closes the canvas. Keyboard (arrows, Home, End), the separator's ARIA values and the double-click reset are
+ * `useResizableSplit`'s; the drag is the canvas's own (the edge follows a CSS variable, the pull past the narrowest).
  */
 export const useCanvasResize = (options: UseCanvasResizeOptions) => {
   const { rootRef, inset, width, onWidthChange, onClose } = options;
@@ -233,41 +235,26 @@ export const useCanvasResize = (options: UseCanvasResizeOptions) => {
     handle.addEventListener("pointercancel", finish);
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    const { min, max } = canvasWidthLimits(rootWidth(), inset, chatColumnMinWidthPx);
-    const next =
-      event.key === "ArrowLeft"
-        ? currentWidth() + KEY_STEP_PX
-        : event.key === "ArrowRight"
-          ? currentWidth() - KEY_STEP_PX
-          : event.key === "Home"
-            ? max
-            : event.key === "End"
-              ? min
-              : null;
-    if (next === null) return;
-    event.preventDefault();
-    onWidthChange(clampCanvasWidth(next, rootWidth(), inset, chatColumnMinWidthPx));
-  };
+  const split = useResizableSplit({
+    width,
+    onWidthChange,
+    minWidth: () => canvasWidthLimits(rootWidth(), latest.current.inset, latest.current.chatColumnMinWidthPx).min,
+    maxWidth: () => canvasWidthLimits(rootWidth(), latest.current.inset, latest.current.chatColumnMinWidthPx).max,
+    edge: "start",
+    keyStepPx: KEY_STEP_PX,
+    measureWidth: currentWidth,
+  });
 
   const tab: CanvasResizeTab = isArmed ? "armed" : isDragging ? "drag" : isHovered ? "hover" : "idle";
-  const { min, max } = canvasWidthLimits(rootWidth(), inset, chatColumnMinWidthPx);
   return {
     tab,
     tabX,
     handleProps: {
+      ...split.separatorProps,
       ref: handleRef,
-      role: "separator",
-      "aria-orientation": "vertical" as const,
-      "aria-valuemin": min,
-      "aria-valuemax": Math.round(max),
-      "aria-valuenow": width ?? undefined,
-      tabIndex: 0,
       onPointerDown: startDrag,
       onPointerEnter: () => setIsHovered(true),
       onPointerLeave: () => setIsHovered(false),
-      onKeyDown,
-      onDoubleClick: () => onWidthChange(null),
     },
   };
 };

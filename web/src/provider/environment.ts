@@ -128,6 +128,12 @@ export interface AgentsCanvasLayout {
   /** The "Re-open canvas" control over the chat of a narrow viewport. Default true. */
   showsNarrowReopenControl?: boolean;
   /**
+   * The package's resize handle on the edge of a split canvas (`CanvasResizeHandle`). Default true; a host that draws
+   * its own handle (`useResizableSplit`, `ResizableSplitHandle`) sets false. Without the handle the divider toggle
+   * shows again where `showsDividerToggle` allows it.
+   */
+  showsResizeHandle?: boolean;
+  /**
    * The narrowest the chat column gets beside an open canvas, in px: the default split and every pull of the edge stop
    * there. Default `CHAT_COLUMN_MIN_WIDTH_PX`.
    */

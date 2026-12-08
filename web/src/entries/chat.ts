@@ -193,6 +193,16 @@ export {
   type AgentAdminTurnClosingSetting,
   type AgentAdminYesNoSetting,
 } from "../chat/parts/agent-admin-settings";
+export { ResizableSplitHandle, type ResizableSplitHandleProps } from "../chat/ResizableSplit/ResizableSplitHandle";
+export {
+  RESIZABLE_SPLIT_KEY_STEP_PX,
+  clampResizableSplitWidth,
+  useResizableSplit,
+  type ResizableSplit,
+  type ResizableSplitLimit,
+  type ResizableSplitSeparatorProps,
+  type UseResizableSplitOptions,
+} from "../chat/ResizableSplit/use-resizable-split";
 export {
   AgentWindowSidePanel,
   type AgentWindowSidePanelProps,

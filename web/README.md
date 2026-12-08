@@ -418,6 +418,7 @@ defaults are the package's chrome, so a host without the setting sees no change)
 | `showsCloseButton` | `true` | the canvas pane's own "Close canvas" button; `false` leaves closing to the host (a tab's ×). A canvas with `titleBesideCloseButton` keeps its title row; without a title the row is gone |
 | `showsDividerToggle` | `true` | the round canvas toggle on the divider (where the chat enables it) |
 | `showsNarrowReopenControl` | `true` | the "Re-open canvas" control over a narrow chat |
+| `showsResizeHandle` | `true` | the package's resize handle on the edge of a split canvas; `false` for a host that draws its own (`useResizableSplit`, `ResizableSplitHandle`); the divider toggle shows again where `showsDividerToggle` allows it |
 | `chatColumnMinWidthPx` | `CHAT_COLUMN_MIN_WIDTH_PX` (360) | the narrowest chat beside the canvas: caps the default split (`min(<percent>%, calc(100% - <px>))`) and every pull of the resize handle |
 | `boxedInsetPx` | `CANVAS_BOXED_INSET_PX` (8) | the inset of the boxed side-split canvas (`--agents-canvas-inset`, the handle sits on that edge) |
 | `paneSurface` | `"card"` | `"none"`: the pane paints no surface, radius or padding of its own (the host's card does); its title row keeps a 12 px inset |
@@ -723,6 +724,7 @@ keys and its icons a prop. Debug parts (the context ring, the context tab) follo
 | Side pane | `useAgentSidePaneContent`, `agentSidePaneTabsOf`, `agentSidePaneTabIdsOf`, `agentSidePaneCountsOf`, `AgentSidePaneTabs` (`extraTabs`, `labels`), `AgentSidePaneBody` (`renderTab`, `canSeeAdminSettings`, `adminSettings`) | the conversation's trace loader; `renderContext` for the breakdown (`AgentChatContextPanel`) |
 | Admin settings (the side pane's `admin` tab) | `AgentAdminSettingsPane` (`models`, `hiddenSettings`, `extraSections`, `decisionLayer`, `refreshKey`); the store `useAgentAdminSettings`, `getAgentAdminSettings`, `updateAgentAdminSettings`, `resetAgentAdminSettings`, `normalizeAgentAdminSettings`, `agentAdminDriveOverridesOf`, `countAgentAdminActiveOverrides`, `DEFAULT_AGENT_ADMIN_SETTINGS`, `AGENT_ADMIN_SETTING_CHOICES`, `AGENT_ADMIN_SETTINGS_STORAGE_KEY` | localStorage of the browser; `getConversationMetadata` (decision layer), `getSelectableModels` or the host's `models` |
 | Window panel | `AgentWindowSidePanel` | the host's search and results |
+| Resizable split | `useResizableSplit` (`UseResizableSplitOptions`, `ResizableSplit`, `ResizableSplitSeparatorProps`, `ResizableSplitLimit`), `ResizableSplitHandle` (`ResizableSplitHandleProps`), `clampResizableSplitWidth`, `RESIZABLE_SPLIT_KEY_STEP_PX` | any width the host passes in (or the hook keeps, optionally remembered per `storageKey`) |
 | Compact trace view menu | `TraceViewModeMenu` | `traceViewModesOfPolicy(policy)` |
 | Attach button, drop, paste | `ComposerAttachButton` (`items`, `onClick`), `ComposerDropHint`, `useComposerFileDrop`, `useComposerFilePaste`, `dropCarriesFolder` | the host's upload |
 

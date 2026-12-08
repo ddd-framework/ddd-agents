@@ -37,6 +37,18 @@
   line); without it the override offers the customer's picker list. To keep what admins stored, read your old
   localStorage entry once and hand it to `updateAgentAdminSettings(normalizeAgentAdminSettings(old))` (same field names;
   rename a `budgetOverride` field to `budgetBypass`). Display toggles now default on, "What the model saw" included.
+- **Added (web): `useResizableSplit` and `ResizableSplitHandle`** (`/chat`): a vertical separator that drives any width
+  the host passes in (or keeps itself), with `minWidth` / `maxWidth`, the arrows and Home / End, `role="separator"` with
+  `aria-valuenow` / `-min` / `-max` and `aria-orientation`, a double click back to the default, and optionally the width
+  remembered per `storageKey` in localStorage (guarded). Also `clampResizableSplitWidth`, `RESIZABLE_SPLIT_KEY_STEP_PX`
+  and the types `UseResizableSplitOptions`, `ResizableSplit`, `ResizableSplitSeparatorProps`, `ResizableSplitLimit`,
+  `ResizableSplitHandleProps`. The package's canvas handle uses the same hook for its keys, ARIA values and reset (its
+  drag, rubber band and pull-to-close are unchanged).
+- **Added (web): `AgentsCanvasLayout.showsResizeHandle`** (default true): `false` switches the package's handle on the
+  edge of a split canvas off; the divider toggle then shows again where `showsDividerToggle` allows it.
+- **Action (host with its own handle):** a host that built its own resize handle and hid the package's with CSS can drop
+  both: set `canvasLayout.showsResizeHandle: false` (or keep the package's) and build any other handle with
+  `useResizableSplit` + `ResizableSplitHandle`.
 - **Not in the package:** an admin list of all agent-eligible models (the package's model route is the customer's
   picker list) and the request snapshot switch of a start (`storeRequestSnapshot`) stay the host's.
 

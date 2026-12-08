@@ -871,6 +871,8 @@
       "MESSAGE_TIME_PAUSE_MS",
       "PHONE_CALL_LIFECYCLE_SIGNAL_SOURCES",
       "QueuedMessageChip",
+      "RESIZABLE_SPLIT_KEY_STEP_PX",
+      "ResizableSplitHandle",
       "RunStatusLine",
       "RunningBackgroundJobLines",
       "RunningBackgroundJobsContext",
@@ -923,6 +925,7 @@
       "buildTaskPlanItems",
       "buildTaskPlanTree",
       "canSeeAgentDebugPartsOfPolicy",
+      "clampResizableSplitWidth",
       "clampTraceViewMode",
       "collectTraceBackgroundTasks",
       "collectTraceChangedRecords",
@@ -1016,6 +1019,7 @@
       "useMessageTimeFormat",
       "useOptionalAgentsChatStore",
       "useOptionalAgentsConversationClient",
+      "useResizableSplit",
       "useRunningBackgroundJobs",
       "useTraceFormat"
     ],
@@ -1128,6 +1132,10 @@
       "MessageTimesMode",
       "PastedFiles",
       "QueuedMessageChipProps",
+      "ResizableSplit",
+      "ResizableSplitHandleProps",
+      "ResizableSplitLimit",
+      "ResizableSplitSeparatorProps",
       "ResolvedAgentChatActivityTiming",
       "RunStatusLineProps",
       "RunningBackgroundJobLinesProps",
@@ -1207,6 +1215,7 @@
       "UnifiedDiffLine",
       "UseConversationTracesOptions",
       "UseConversationTurnTraceOptions",
+      "UseResizableSplitOptions",
       "WidgetDetailProps"
     ]
   },

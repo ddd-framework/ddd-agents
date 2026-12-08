@@ -292,7 +292,8 @@ export const ConversationView = (props: ConversationViewProps) => {
   const pulledCanvasWidth = pulledCanvas?.canvasId === lastCanvasIdRef.current ? pulledCanvas.width : null;
   const setPulledCanvasWidth = (width: number | null) =>
     setPulledCanvas(width !== null && lastCanvasIdRef.current ? { canvasId: lastCanvasIdRef.current, width } : null);
-  const canvasResizable = canvasBehaviour?.layout === "split" && canvasViable && !props.isCompact;
+  // the host may draw its own handle (`AgentsCanvasLayout.showsResizeHandle`)
+  const canvasResizable = canvasBehaviour?.layout === "split" && canvasViable && !props.isCompact && canvasLayout.showsResizeHandle;
   const splitViewRootStyle = {
     "--agents-canvas-width-set":
       pulledCanvasWidth === null

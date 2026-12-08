@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: the debug gate · model picker · context fill · side pane · admin settings · panel at the start of the window · compact trace view menu · composer attachments
+Contents: the debug gate · model picker · context fill · side pane · admin settings · resizable split · panel at the start of the window · compact trace view menu · composer attachments
 
 The parts around the chat that every host with an agent window needs and would otherwise build itself: the model
 picker, the context fill of the composer with its breakdown dialog, the side pane beside the chat, the panel at the
@@ -236,6 +236,38 @@ const tabs = agentSidePaneTabsOf(content, canSeeDebug, canSeeAdmin); // `admin` 
   edge (`--agents-control-edge`), the segments' selected value takes `--agents-selected`, the reset pill
   `--agents-control-fill` / `-edge` / `-shadow` / `-blur` (`agent-admin-settings.module.scss`).
 - **Opening it.** The side pane's tab is the host's state (`tab`, `onTabChange`): a host's "Admin" pill sets `admin`.
+
+## Resizable split — `useResizableSplit`, `ResizableSplitHandle`
+
+A separator that drives any width the host passes in, with or without a canvas (a history column, the side pane).
+The package's canvas edge (`CanvasResizeHandle`) uses the same hook for its keys, ARIA values and reset; its drag stays
+its own (the edge follows a CSS variable, a pull past the narrowest closes the canvas).
+
+```tsx
+const split = useResizableSplit({ minWidth: 280, maxWidth: () => window.innerWidth / 2, defaultWidth: 360, storageKey: "app.sidePane.width", edge: "start" });
+<ResizableSplitHandle split={split} label={t("Resize the side pane")} />
+<aside style={{ width: split.shownWidth ?? 360 }}>…</aside>
+```
+
+- `UseResizableSplitOptions`: `width` + `onWidthChange` (the host keeps the width; leave `width` out and the hook keeps
+  it), `defaultWidth` (what a reset returns to and the separator reports while no width is set), `minWidth`,
+  `maxWidth` (`ResizableSplitLimit`: a number or a function read when needed; a maximum below the minimum counts as
+  the minimum), `edge` (`end` default: the handle on the part's right edge; `start`: on its left edge, the part grows to
+  the left), `keyStepPx` (default `RESIZABLE_SPLIT_KEY_STEP_PX`, 24), `measureWidth` (the shown width when neither width
+  is known), `storageKey` (remembered in localStorage per key while the hook keeps the width; every access in
+  try/catch, a stored value that is no positive number is ignored, the reset removes it), `disabled`.
+- `ResizableSplit`: `width` (null = default), `shownWidth`, `setWidth` (clamped, rounded:
+  `clampResizableSplitWidth(width, min, max)`), `resetWidth`, `readLimits`, `isDragging`, `separatorProps`
+  (`ResizableSplitSeparatorProps`, spread on a host's own element if it does not use the handle).
+- The separator: `role="separator"`, `aria-orientation="vertical"`, `aria-valuemin` / `-max` / `-now`, focusable;
+  arrows move the edge the way they point (on a `start` edge left widens), Home moves it to the start side, End to the
+  end side; a double click resets to the default (`onWidthChange(null)`); a pointer drag follows the pointer, committed
+  per move.
+- `ResizableSplitHandle` (`ResizableSplitHandleProps`: `split`, `label` — default the text key "Resize" —,
+  `className`, `style`): a strip of `--agents-resizable-split-handle-width` (12 px) with a bar that shows on hover,
+  focus and drag. The host places it on the edge (in flow between the two parts, or absolutely).
+- The package's canvas handle off: `AgentsEnvironment.canvasLayout.showsResizeHandle: false` (interaction contracts ›
+  "A canvas inside a host's frame"); without it the divider toggle shows again where `showsDividerToggle` allows.
 
 ## Panel at the start of the window — `AgentWindowSidePanel`
 

@@ -77,6 +77,7 @@ describe("resolveCanvasLayout", () => {
       showsCloseButton: true,
       showsDividerToggle: true,
       showsNarrowReopenControl: true,
+      showsResizeHandle: true,
       chatColumnMinWidthPx: CHAT_COLUMN_MIN_WIDTH_PX,
       boxedInsetPx: CANVAS_BOXED_INSET_PX,
       paneSurface: "card",
@@ -214,6 +215,18 @@ describe("ConversationView under canvasLayout", () => {
     const rootStyle = (container.firstElementChild as HTMLElement).style;
     expect(rootStyle.getPropertyValue("--agents-canvas-width-set")).toMatch(/^min\(\d+%, calc\(100% - 440px\)\)$/);
     expect(rootStyle.getPropertyValue("--agents-canvas-inset")).toBe("12px");
+  });
+
+  test("a split canvas gets the package's resize handle unless the host switches it off (its own handle)", async () => {
+    registerExampleCanvases();
+    const { lastProps } = await renderView({}, FILE_CANVAS_ID);
+    expect(screen.getByRole("separator").getAttribute("aria-orientation")).toBe("vertical");
+    expect(lastProps()?.sideToggle).toBeUndefined();
+    cleanup();
+    const withoutHandle = await renderView({ canvasLayout: { showsResizeHandle: false } }, FILE_CANVAS_ID);
+    expect(screen.queryByRole("separator")).toBeNull();
+    // without the handle the divider toggle is back
+    expect(withoutHandle.lastProps()?.sideToggle).toBeDefined();
   });
 
   test("the body's name reaches the SplitView as sideLabel", async () => {

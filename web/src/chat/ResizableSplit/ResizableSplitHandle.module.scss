@@ -1,0 +1,50 @@
+// The grab strip of `ResizableSplitHandle`: transparent until hover, focus or drag, then a thin bar in the middle.
+.handle {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  width: var(--agents-resizable-split-handle-width, 0.75rem);
+  cursor: col-resize;
+  touch-action: none;
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  &[aria-disabled="true"] {
+    cursor: default;
+  }
+}
+
+.bar {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0.25rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  background: var(--agents-fg-light);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  transition: opacity 160ms ease;
+}
+
+.handle:hover .bar,
+.handle[data-dragging="true"] .bar {
+  opacity: 0.6;
+}
+
+.handle:focus-visible .bar {
+  background: var(--agents-fg-cta);
+  opacity: 1;
+}
+
+.handle[aria-disabled="true"] .bar {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    transition-duration: 0s;
+  }
+}

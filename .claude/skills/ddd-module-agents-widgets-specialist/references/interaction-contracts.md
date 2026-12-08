@@ -166,7 +166,7 @@ A widget that acts on mount without checking justDelivered acts again on every r
 A canvas body names itself for the host's tab or head with `useCanvasLabel(label)` (`/renderer`; `null` while loading):
 the chat passes it to the host's `SplitView` as `sideLabel`. A host that draws its own card, tabs and close control
 switches the package's canvas chrome off with `AgentsEnvironment.canvasLayout` (`showsCloseButton`,
-`showsDividerToggle`, `showsNarrowReopenControl`, `chatColumnMinWidthPx`, `boxedInsetPx`, `paneSurface: "none"`;
+`showsDividerToggle`, `showsNarrowReopenControl`, `showsResizeHandle`, `chatColumnMinWidthPx`, `boxedInsetPx`, `paneSurface: "none"`;
 table in the package's web README, "A host that frames the canvas itself"). Trap: never hide package chrome by CSS on
 the hashed `agents_…` class names.
 
