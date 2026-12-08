@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.38.1
 
 - **Added: whether the agent asks before a write and before a delete, per place of a connected drive.** Every root of
   the drives answer (`AdminAgentConnectionDriveRootsGetResponseDto`, all drive routes) carries the read-only facts
