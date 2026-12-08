@@ -197,7 +197,7 @@ A host with a design language of its own sets the design-language roles (web REA
 | `--agents-card-radius` | top-level widget frames (`WidgetSurface` elevated, a kit node's own tile, entity mention card, canvas launcher) | 16 px |
 | `--agents-control-blur` | the backdrop filter (a whole `backdrop-filter` value) of the level switch's track, only below `data-agents-design-language`; there the track also takes `--agents-control-fill` (after `--agents-view-modes-track`) and `--agents-control-shadow` | `none`; today's track, no shadow |
 | `--agents-own-message-radius` | the corner of the own message of the agent chat (`theme="dark"`) | 20 px |
-| `--agents-chat-message-gap` | the rows of the message list and the lines of a turn's trace; set, the trace's margin drops to 0 | 24 px between rows; trace lines 8 px (compact 6), trace margin 6 px (compact 4) |
+| `--agents-chat-message-gap` | the rows of the message list and the lines of a turn's trace; set, the trace's margin drops to 0 | 24 px between rows; 8 px between trace lines (compact 6), trace margin 6 px (compact 4) |
 | `--agents-plan-running-row-fill`, `-edge` | the running step row of the work plan: fill and 1 px inset line (`transparent` = no line); the marks keep `--agents-plan-running` | 10 % CTA tint, 35 % CTA line |
 | `--agents-plan-running-row-fg`, `-radius` | the running step row's text colour and corner, only below `data-agents-design-language` | inherited colour, 12 px |
 
