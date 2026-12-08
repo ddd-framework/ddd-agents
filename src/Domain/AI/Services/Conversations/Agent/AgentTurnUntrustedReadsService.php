@@ -10,7 +10,10 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ChatConnectionConversationSignalSource;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolContentTrust;
+use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
+use Throwable;
 
 /**
  * What third parties wrote that the agent read in the turn of a call — the "untrusted read" the write gate after an
@@ -19,7 +22,8 @@ use DDD\Infrastructure\Services\Service;
  * - the untrusted tools whose calls completed in the current owner turn;
  * - the signals that carry third-party text ({@see isUntrustedReadSignalSource()}: a chat message read along in a
  *   Slack thread, `CHAT_MESSAGE_READ`) appended since the owner turn BEFORE the current one, so a message another person
- *   wrote between two turns of the owner taints the owner's next turn (it never counted as a tool call of that turn).
+ *   wrote between two turns of the owner taints the owner's next turn (it never counted as a tool call of that turn);
+ *   a delegated sub-task also reads those of its root conversation's current owner turn.
  */
 class AgentTurnUntrustedReadsService extends Service
 {
@@ -81,17 +85,88 @@ class AgentTurnUntrustedReadsService extends Service
 
     /**
      * The labels of the signals with third-party text appended since the owner turn before the current one (read along
-     * between the two turns or during the current one); empty when there are none.
+     * between the two turns or during the current one); empty when there are none. A delegated sub-task (a call whose
+     * conversation is not its root) also counts the signals of its root conversation's current owner turn: the task
+     * text the parent wrote may come from them, so the child never starts untainted
+     * ({@see findUntrustedSignalLabelsOfRootConversation()}).
      *
      * @return string[]
      */
     public function findUntrustedSignalLabelsOfCall(AgentToolCallProvenance $agentToolCallProvenance): array
     {
+        $signalLabels = [];
         $conversationMessages = $this->findLoadedMessagesOfCall($agentToolCallProvenance);
-        if ($conversationMessages === null) {
-            return [];
+        if ($conversationMessages !== null) {
+            $signalLabels = $this->findUntrustedSignalLabelsOfTurn($conversationMessages, $this->findTurnStartIndex($agentToolCallProvenance));
         }
-        $previousOwnerTurnIndex = $this->findPreviousOwnerTurnIndex($conversationMessages, $this->findTurnStartIndex($agentToolCallProvenance));
+        if (static::isDelegatedCall($agentToolCallProvenance)) {
+            $signalLabels = [...$signalLabels, ...$this->findUntrustedSignalLabelsOfRootConversation((int)$agentToolCallProvenance->rootConversationId)];
+        }
+        return array_values(array_unique($signalLabels));
+    }
+
+    /** Whether the call runs in a delegated sub-task: its conversation is not the root conversation the owner talks to */
+    public static function isDelegatedCall(AgentToolCallProvenance $agentToolCallProvenance): bool
+    {
+        return $agentToolCallProvenance->conversationId !== null && $agentToolCallProvenance->rootConversationId !== null
+            && (int)$agentToolCallProvenance->conversationId !== (int)$agentToolCallProvenance->rootConversationId;
+    }
+
+    /**
+     * The signals with third-party text of the root conversation's current owner turn (its newest owner text) and of
+     * the time since the owner turn before it. A root that cannot be read counts as tainted: a sub-task never gains a
+     * yes-free step from a failed read.
+     *
+     * @return string[]
+     */
+    protected function findUntrustedSignalLabelsOfRootConversation(int $rootConversationId): array
+    {
+        $rootMessages = $this->findMessagesOfRootConversation($rootConversationId);
+        if ($rootMessages === null) {
+            return [static::ROOT_CONVERSATION_UNREADABLE_LABEL];
+        }
+        $newestOwnerTextIndex = -1;
+        foreach ($rootMessages->getElements() as $rootMessage) {
+            if ($rootMessage->isOwnerText() && isset($rootMessage->indexInConversation)) {
+                $newestOwnerTextIndex = max($newestOwnerTextIndex, (int)$rootMessage->indexInConversation);
+            }
+        }
+        return $this->findUntrustedSignalLabelsOfTurn($rootMessages, $newestOwnerTextIndex);
+    }
+
+    /** @var string The name of a root conversation that could not be read, in a refusal or a consent line */
+    public const string ROOT_CONVERSATION_UNREADABLE_LABEL = 'the delegating conversation (not readable)';
+
+    /** @var int The newest messages of a root conversation read for its signals */
+    public const int ROOT_CONVERSATION_MESSAGES_READ = 200;
+
+    /** The newest messages of the root conversation, read without the caller's rights; null when it cannot be read */
+    protected function findMessagesOfRootConversation(int $rootConversationId): ?AIConversationMessages
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $rootConversation = AIConversation::getService()->find($rootConversationId, false);
+            if (!$rootConversation instanceof AIConversation) {
+                return null;
+            }
+            /** @var AIConversationMessagesService $aIConversationMessagesService */
+            $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+            return $aIConversationMessagesService->findNewestMessages($rootConversation, static::ROOT_CONVERSATION_MESSAGES_READ);
+        } catch (Throwable) {
+            return null;
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+    }
+
+    /**
+     * The labels of the untrusted signals after the owner turn before `$turnStartIndex`
+     *
+     * @return string[]
+     */
+    protected function findUntrustedSignalLabelsOfTurn(AIConversationMessages $conversationMessages, int $turnStartIndex): array
+    {
+        $previousOwnerTurnIndex = $this->findPreviousOwnerTurnIndex($conversationMessages, $turnStartIndex);
         $signalLabels = [];
         foreach ($conversationMessages->getElements() as $conversationMessage) {
             if (($conversationMessage->indexInConversation ?? -1) <= $previousOwnerTurnIndex) {

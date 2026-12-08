@@ -51,6 +51,7 @@ use DDD\Tests\Agents\Support\Connections\SlackColleagueEndRecordingInboundServic
 use DDD\Tests\Agents\Support\Connections\SlackColleagueInMemoryConnectsService;
 use DDD\Tests\Agents\Support\Connections\SlackColleagueFlaggingScreeningService;
 use DDD\Tests\Agents\Support\Connections\SlackColleagueScreeningProbeInboundService;
+use DDD\Tests\Agents\Support\Connections\SlackColleagueRootMessagesUntrustedReadsService;
 use DDD\Tests\Agents\Support\Connections\SlackColleagueRecordingFileFlowPolicyService;
 use DDD\Tests\Agents\Support\Connections\SlackColleagueFixtureFileSourcesService;
 use DDD\Tests\Agents\Support\Connections\SlackColleagueOriginCountingConnectionsService;
@@ -147,6 +148,28 @@ class AgentConnectionSlackColleagueTest extends IntegrationTestCase
         $executorMethod = new ReflectionMethod(\DDD\Presentation\Mcp\Services\MCPToolExecutorService::class, 'findUntrustedReadToolNamesOfCurrentTurn');
         $executor = DDDService::instance()->getService(\DDD\Presentation\Mcp\Services\MCPToolExecutorService::class);
         self::assertSame([AgentTurnUntrustedReadsService::CHAT_READ_ALONG_LABEL], $executorMethod->invoke($executor, $taintedProvenance), 'the write gate after an untrusted read applies');
+    }
+
+    public function testADelegatedSubTaskInheritsTheReadAlongTaintOfItsRootConversation(): void
+    {
+        $agentTurnUntrustedReadsService = new SlackColleagueRootMessagesUntrustedReadsService();
+        $childProvenance = $this->buildProvenance(withReadAlong: false);
+        $childProvenance->conversationId = 9001;
+        $childProvenance->rootConversationId = 700;
+
+        $agentTurnUntrustedReadsService->rootMessages = $this->buildProvenance(withReadAlong: true)->conversationMessages;
+        self::assertSame([AgentTurnUntrustedReadsService::CHAT_READ_ALONG_LABEL], $agentTurnUntrustedReadsService->findUntrustedReadsOfCall($childProvenance), 'the parent\'s task text may come from the message read along');
+        self::assertSame([700], $agentTurnUntrustedReadsService->readRootConversationIds);
+
+        $agentTurnUntrustedReadsService->rootMessages = $this->buildProvenance(withReadAlong: false, withOldReadAlong: true)->conversationMessages;
+        self::assertSame([], $agentTurnUntrustedReadsService->findUntrustedReadsOfCall($childProvenance), 'a root whose current turn read nothing along');
+
+        $agentTurnUntrustedReadsService->rootMessages = null;
+        self::assertSame([AgentTurnUntrustedReadsService::ROOT_CONVERSATION_UNREADABLE_LABEL], $agentTurnUntrustedReadsService->findUntrustedReadsOfCall($childProvenance), 'an unreadable root counts as tainted');
+
+        $agentTurnUntrustedReadsService->readRootConversationIds = [];
+        $agentTurnUntrustedReadsService->findUntrustedReadsOfCall($this->buildProvenance(withReadAlong: false));
+        self::assertSame([], $agentTurnUntrustedReadsService->readRootConversationIds, 'a call of the root conversation itself reads no other conversation');
     }
 
     public function testAReadAlongMessageIsScreenedAndAFlaggedOneIsReplaced(): void
