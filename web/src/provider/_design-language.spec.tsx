@@ -147,3 +147,45 @@ describe("the design language of one surface", () => {
     }
   });
 });
+
+describe("the observer of the attribute", () => {
+  it("is one for the whole page, however many parts read, and goes with the last of them", () => {
+    const NativeMutationObserver = globalThis.MutationObserver;
+    let createdObservers = 0;
+    let disconnectedObservers = 0;
+    class CountingMutationObserver extends NativeMutationObserver {
+      constructor(callback: MutationCallback) {
+        super(callback);
+        createdObservers++;
+      }
+      override disconnect(): void {
+        disconnectedObservers++;
+        super.disconnect();
+      }
+    }
+    vi.stubGlobal("MutationObserver", CountingMutationObserver);
+    const ScopedReader = () => {
+      const { isOn, ref } = useScopedAgentsDesignLanguage();
+      return <span ref={ref}>{isOn ? "on" : "off"}</span>;
+    };
+    try {
+      const { unmount } = render(
+        <>
+          <DesignLanguageProbe />
+          <DesignLanguageProbe />
+          <ScopedReader />
+          <ScopedReader />
+        </>,
+      );
+      expect(createdObservers).toBe(1);
+      expect(disconnectedObservers).toBe(0);
+      unmount();
+      expect(disconnectedObservers).toBe(1);
+      render(<DesignLanguageProbe />);
+      expect(createdObservers).toBe(2);
+    } finally {
+      cleanup();
+      vi.unstubAllGlobals();
+    }
+  });
+});
