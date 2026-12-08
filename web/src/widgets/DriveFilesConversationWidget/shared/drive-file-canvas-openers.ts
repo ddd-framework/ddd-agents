@@ -1,5 +1,5 @@
 import { isCanvasId } from "../../../renderer/canvas/canvas-behaviours";
-import { type CanvasAnchor, type CanvasIdentity, messageAnchor } from "../../../renderer/canvas/canvas-state";
+import { type CanvasAnchor, type CanvasIdentity, messageAnchor, pageAnchor } from "../../../renderer/canvas/canvas-state";
 import type { DriveFileCard } from "./drive-files";
 
 /**
@@ -112,19 +112,29 @@ export interface DriveFileCanvasTarget extends CanvasIdentity {
  * message), whose opener is found by {@link driveFileStoreOfReference}. `null` when there is no opener, the opener has no
  * canvas for this entry, the canvas it names is not declared (its kind was never registered) or the block does not
  * know its message yet (a reply still streaming) — the row then keeps its former actions.
+ *
+ * `pageAnchorAgentSpaceKey` (optional) is the fallback for a message that is not stored yet (the owner's message right
+ * after sending): without a message id the canvas is anchored on the page of that agent space instead (`pageAnchor`),
+ * as a page-opened canvas — the body loads the file by the reference its instance id carries. Without it, or with a
+ * key that is no positive integer, a missing message id still answers `null`.
  */
 export const driveFileCanvasTargetOf = (
   store: string | null,
   card: DriveFileCard,
   messageId: string | number | undefined,
+  pageAnchorAgentSpaceKey?: number,
 ): DriveFileCanvasTarget | null => {
   const opener = store === null ? readDriveFileCanvasOpenerOfReference(card.reference) : readDriveFileCanvasOpener(store);
   if (opener === null) return null;
   const numericMessageId = messageId === undefined ? Number.NaN : Number(messageId);
-  if (!Number.isInteger(numericMessageId) || numericMessageId <= 0) return null;
+  const hasMessage = Number.isInteger(numericMessageId) && numericMessageId > 0;
+  const hasPageFallback =
+    pageAnchorAgentSpaceKey !== undefined && Number.isInteger(pageAnchorAgentSpaceKey) && pageAnchorAgentSpaceKey > 0;
+  if (!hasMessage && !hasPageFallback) return null;
   const identity = opener(card);
   if (identity === null || !isCanvasId(identity.canvasId) || identity.instanceId === "") return null;
-  return { canvasId: identity.canvasId, instanceId: identity.instanceId, anchor: messageAnchor(numericMessageId) };
+  const anchor = hasMessage ? messageAnchor(numericMessageId) : pageAnchor(pageAnchorAgentSpaceKey!);
+  return { canvasId: identity.canvasId, instanceId: identity.instanceId, anchor };
 };
 
 /**

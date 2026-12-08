@@ -4,7 +4,7 @@ import { useScopedAgentsDesignLanguage } from "../../provider/design-language";
 import { translateText } from "../../provider/environment";
 import { useState } from "react";
 import { useConversationWidgetContext } from "../../renderer/ConversationWidgetCallbacksContext";
-import { useFilePictureUrl } from "../_shared/file-preview-source";
+import { useFilePictureUrl, useFilePreviewAgentSpaceKey } from "../_shared/file-preview-source";
 import { driveFileCanvasTargetOf } from "../DriveFilesConversationWidget/shared/drive-file-canvas-openers";
 import { FileViewer } from "../FileViewer/FileViewer";
 import { type AttachedFile, type AttachedFilesStatusLine, type AttachedFileUpload, attachedFileUploadProgressOf } from "./attached-files";
@@ -69,8 +69,10 @@ export interface AttachedFilesStripProps {
    * The message the files belong to: a file the default opens shows in the canvas of its store's opener
    * (`registerDriveFileCanvasOpener`; the store is found from the reference: the opener under its source, `drive` of
    * `drive/812`, else the store the source is mapped to — `driveFileStoreOfReference`), anchored on this
-   * message, so the canvas restores after a reload. Without it (a reply still streaming, the composer) a file opens
-   * nothing by default.
+   * message, so the canvas restores after a reload. Without it (an owner's message not stored yet) the canvas is
+   * anchored on the page of the chat's agent space instead (the chat's `chatAgentSpaceKey`, else the active one;
+   * `driveFileCanvasTargetOf`'s page fallback): the file opens by its reference alone, and the pointer restores like a
+   * page-opened canvas. Without an agent space either, a file opens nothing by default.
    */
   messageId?: string | number;
   testId?: string;
@@ -78,14 +80,16 @@ export interface AttachedFilesStripProps {
 
 /**
  * What a click on the message's files opens when the host passes nothing: a picture the file viewer over the page at
- * it, a file the canvas of its store's opener (only where the chat has a canvas and the message is known).
+ * it, a file the canvas of its store's opener (only where the chat has a canvas), anchored on the message, or on the
+ * page of the chat's agent space while the message is not stored yet.
  */
 const useDefaultAttachedFileOpening = (files: AttachedFile[], messageId: string | number | undefined) => {
   const { openCanvas, hostHasCanvasSurface } = useConversationWidgetContext();
+  const agentSpaceKey = useFilePreviewAgentSpaceKey();
   const [viewerStartIndex, setViewerStartIndex] = useState<number | null>(null);
   const canvasTargetOf = (file: AttachedFile) =>
     hostHasCanvasSurface
-      ? driveFileCanvasTargetOf(null, { reference: file.reference, name: file.name, isFolder: file.isFolder === true }, messageId)
+      ? driveFileCanvasTargetOf(null, { reference: file.reference, name: file.name, isFolder: file.isFolder === true }, messageId, agentSpaceKey)
       : null;
   const openFileInCanvas = (file: AttachedFile) => {
     const canvasTarget = canvasTargetOf(file);

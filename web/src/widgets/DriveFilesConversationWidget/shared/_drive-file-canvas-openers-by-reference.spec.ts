@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { registerCanvasKind, unregisterCanvasKind } from "../../../renderer/canvas/canvas-kinds";
-import { canvasInstanceIdForReference, messageAnchor } from "../../../renderer/canvas/canvas-state";
+import { canvasInstanceIdForReference, messageAnchor, pageAnchor } from "../../../renderer/canvas/canvas-state";
 import {
   type DriveFileCanvasOpener,
   driveFileCanvasTargetOf,
@@ -99,5 +99,20 @@ describe("driveFileCanvasTargetOf", () => {
     registerDriveFileCanvasOpener("drive", openerOfCanvas("driveFile"));
     expect(driveFileCanvasTargetOf("workspace", { reference: "drive/90", name: "plan.pdf" }, 7)).toBeNull();
     expect(driveFileCanvasTargetOf("drive", { reference: "drive/90", name: "plan.pdf" }, 7)).not.toBeNull();
+  });
+
+  it("anchors on the page of the given agent space while the message has no id, and prefers the message", () => {
+    registerExampleCanvas("driveFile");
+    registerDriveFileCanvasOpener("drive", openerOfCanvas("driveFile"));
+    const card = { reference: "drive/90", name: "plan.pdf" };
+    expect(driveFileCanvasTargetOf(null, card, undefined, 3)).toEqual({
+      canvasId: "driveFile",
+      instanceId: canvasInstanceIdForReference("driveFile", "drive/90"),
+      anchor: pageAnchor(3),
+    });
+    expect(driveFileCanvasTargetOf(null, card, 7, 3)?.anchor).toEqual(messageAnchor(7));
+    expect(driveFileCanvasTargetOf(null, card, undefined)).toBeNull();
+    expect(driveFileCanvasTargetOf(null, card, undefined, 0)).toBeNull();
+    expect(driveFileCanvasTargetOf(null, card, undefined, 2.5)).toBeNull();
   });
 });

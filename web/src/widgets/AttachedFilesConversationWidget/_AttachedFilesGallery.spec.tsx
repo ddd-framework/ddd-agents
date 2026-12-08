@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AGENTS_DESIGN_LANGUAGE_ATTRIBUTE } from "../../provider/design-language";
 import { registerCanvasKind, unregisterCanvasKind } from "../../renderer/canvas/canvas-kinds";
-import { canvasInstanceIdForReference, messageAnchor } from "../../renderer/canvas/canvas-state";
+import { canvasInstanceIdForReference, messageAnchor, pageAnchor } from "../../renderer/canvas/canvas-state";
 import { StandaloneConversationWidgetProvider } from "../../renderer/ConversationWidgetCallbacksContext";
 import { type FilePreviewSource, registerFilePreviewSource, unregisterFilePreviewSource } from "../_shared/file-preview-source";
 import {
@@ -235,10 +235,50 @@ describe("AttachedFilesStrip — the design language switches the markup", () =>
     expect(openCanvas).not.toHaveBeenCalled();
   });
 
-  it("opens no file without the message's id", () => {
+  it("opens a file of a message not stored yet on the page of the chat's agent space", () => {
     document.body.setAttribute(AGENTS_DESIGN_LANGUAGE_ATTRIBUTE, "");
+    registerCanvasKind({
+      canvasId: "exampleDriveFile",
+      behaviour: { lifetime: "pinned", layout: "split", narrowViewport: "overlay", fullBleed: false },
+      body: () => null,
+      openedByWidgets: ["DriveFiles"],
+    });
+    registerDriveFileCanvasOpener("drive", (card) => ({
+      canvasId: "exampleDriveFile",
+      instanceId: canvasInstanceIdForReference("exampleDriveFile", card.reference),
+    }));
+    const openCanvas = vi.fn();
+    render(
+      inChat(<AttachedFilesStrip files={[{ reference: "drive/90", name: "plan.pdf", isImage: false }]} />, {
+        hostHasCanvasSurface: true,
+        openCanvas,
+      }),
+    );
+    fireEvent.click(screen.getByTestId("attached-files-widget-file"));
+    expect(openCanvas).toHaveBeenCalledWith({
+      canvasId: "exampleDriveFile",
+      instanceId: canvasInstanceIdForReference("exampleDriveFile", "drive/90"),
+      anchor: pageAnchor(3),
+      origin: "widgetClick",
+      justDelivered: false,
+    });
+  });
+
+  it("opens no file without the message's id and without an agent space", () => {
+    document.body.setAttribute(AGENTS_DESIGN_LANGUAGE_ATTRIBUTE, "");
+    registerCanvasKind({
+      canvasId: "exampleDriveFile",
+      behaviour: { lifetime: "pinned", layout: "split", narrowViewport: "overlay", fullBleed: false },
+      body: () => null,
+      openedByWidgets: ["DriveFiles"],
+    });
     registerDriveFileCanvasOpener("drive", () => ({ canvasId: "exampleDriveFile", instanceId: "exampleDriveFile:reference:drive/90" }));
-    render(inChat(<AttachedFilesStrip files={[{ reference: "drive/90", name: "plan.pdf", isImage: false }]} />, { hostHasCanvasSurface: true }));
+    render(
+      inChat(<AttachedFilesStrip files={[{ reference: "drive/90", name: "plan.pdf", isImage: false }]} />, {
+        hostHasCanvasSurface: true,
+        chatAgentSpaceKey: undefined,
+      }),
+    );
     expect(screen.getByTestId("attached-files-widget-file").tagName).toBe("SPAN");
   });
 
