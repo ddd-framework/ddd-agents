@@ -21,7 +21,6 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Messages\OwnerDevice;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ChatConnectionConversationSignalSource;
-use DDD\Domain\AI\Entities\MCPPackages\ToolResultInjectionScreeningOutcome;
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultUntrustedSegments;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionExpiredException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
@@ -31,7 +30,6 @@ use DDD\Domain\AI\Services\Connections\AgentConnectionAccess;
 use DDD\Domain\AI\Services\Connections\AgentConnectionChatLinksService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionChatPostFilesService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionChatSchemaService;
-use DDD\Domain\AI\Services\Connections\AgentConnectionConnectsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionInboundService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperation;
 use DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService;
@@ -41,12 +39,6 @@ use DDD\Domain\AI\Services\Conversations\Agent\AgentConversationModelSwitchConti
 use DDD\Domain\AI\Services\Conversations\Agent\AgentTurnUntrustedReadsService;
 use DDD\Domain\AI\Services\Conversations\AgentToolResultScreeningService;
 use DDD\Domain\Common\Entities\Files\Sources\FileAudience;
-use DDD\Domain\Common\Entities\Files\Sources\FileContent;
-use DDD\Domain\Common\Entities\Files\Sources\FileFacts;
-use DDD\Domain\Common\Entities\Files\Sources\FileFamily;
-use DDD\Domain\Common\Entities\Files\Sources\FileFlowDecision;
-use DDD\Domain\Common\Entities\Files\Sources\FileFlowTarget;
-use DDD\Domain\Common\Entities\Files\Sources\FileReference;
 use DDD\Domain\Common\Services\Files\FileFlowPolicyService;
 use DDD\Domain\Common\Services\Files\FileSourcesService;
 use DDD\Presentation\Mcp\Client\Agents\AgentFilesMCPPackage;
@@ -55,6 +47,15 @@ use DDD\Infrastructure\Services\DDDService;
 use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionsService;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
 use ReflectionMethod;
+use DDD\Tests\Agents\Support\Connections\SlackColleagueEndRecordingInboundService;
+use DDD\Tests\Agents\Support\Connections\SlackColleagueInMemoryConnectsService;
+use DDD\Tests\Agents\Support\Connections\SlackColleagueFlaggingScreeningService;
+use DDD\Tests\Agents\Support\Connections\SlackColleagueScreeningProbeInboundService;
+use DDD\Tests\Agents\Support\Connections\SlackColleagueRecordingFileFlowPolicyService;
+use DDD\Tests\Agents\Support\Connections\SlackColleagueFixtureFileSourcesService;
+use DDD\Tests\Agents\Support\Connections\SlackColleagueOriginCountingConnectionsService;
+use DDD\Tests\Agents\Support\Connections\SlackColleagueMissingSchemaService;
+use DDD\Tests\Agents\Support\Connections\SlackColleagueErrorCountingConnectionsService;
 
 /**
  * The Slack colleague mode (plan 06) after the review of 0.33: the space guard of a channel, the agent's own chat
@@ -387,164 +388,5 @@ class AgentConnectionSlackColleagueTest extends IntegrationTestCase
         $agentConnectionOperation->stepArguments->chatPost = $chatPost;
         $agentConnectionOperation->isAnswerInOwnChatThread = true;
         return $agentConnectionOperation;
-    }
-}
-
-/** Records which channels' running conversations end, without a database */
-class SlackColleagueEndRecordingInboundService extends AgentConnectionInboundService
-{
-    /** @var string[] */
-    public array $endedChannelIds = [];
-
-    public function endRunningThreadsOfChannel(AgentConnection $agentConnection, string $channelId): int
-    {
-        $this->endedChannelIds[] = $channelId;
-        return 1;
-    }
-}
-
-/** Stores an address in memory and asks the in-memory membership */
-class SlackColleagueInMemoryConnectsService extends AgentConnectionConnectsService
-{
-    public function upsertAddress(
-        AgentConnection $agentConnection,
-        string $externalAddress,
-        ?string $displayName,
-        string $behaviour,
-        string $postingUse,
-        string $audience,
-        ?string $requiredAccountRight,
-        ?string $purposeName,
-        int $watchCooldownMinutes = AgentConnectionAddress::DEFAULT_WATCH_COOLDOWN_MINUTES,
-        bool $answersWithoutMention = true,
-        ?int $agentSpaceId = null,
-        ?int $settingAccountId = null
-    ): AgentConnectionAddress {
-        return parent::upsertAddress($agentConnection, $externalAddress, $displayName, $behaviour, $postingUse, $audience, $requiredAccountRight, $purposeName, $watchCooldownMinutes, $answersWithoutMention, $agentSpaceId, $settingAccountId);
-    }
-
-    protected function persistAddress(AgentConnectionAddress $agentConnectionAddress): void
-    {
-    }
-}
-
-/** The screening of a read-along text: flags every text and counts the questions */
-class SlackColleagueFlaggingScreeningService extends AgentToolResultScreeningService
-{
-    public int $calls = 0;
-
-    public function __construct()
-    {
-    }
-
-    public function findScreeningOutcomeOfMarkedTextForConversation(string $toolName, string $markedText, ?AIConversation $conversation): ToolResultInjectionScreeningOutcome
-    {
-        $this->calls++;
-        $screeningOutcome = new ToolResultInjectionScreeningOutcome();
-        $screeningOutcome->chunkCount = 1;
-        $screeningOutcome->answeredChunkCount = 1;
-        $screeningOutcome->highestInjectionProbability = 0.99;
-        return $screeningOutcome;
-    }
-}
-
-/** The inbound service's screening of a read-along text under a given site mode */
-class SlackColleagueScreeningProbeInboundService extends AgentConnectionInboundService
-{
-    public string $siteMode = AgentDecisionModelSettings::MODE_OFF;
-
-    public function screen(string $signalText, AIConversation $conversation): string
-    {
-        return $this->screenReadAlongSignalText($signalText, $conversation);
-    }
-
-    protected function findReadAlongScreeningSiteMode(AIConversation $conversation): string
-    {
-        return $this->siteMode;
-    }
-}
-
-/** The application's flow rule: records every target; refuses when told to */
-class SlackColleagueRecordingFileFlowPolicyService extends FileFlowPolicyService
-{
-    public bool $refuses = false;
-
-    /** @var FileFlowTarget[] */
-    public array $targets = [];
-
-    public function decideFileFlow(FileFacts $fileFacts, FileFlowTarget $fileFlowTarget): FileFlowDecision
-    {
-        $this->targets[] = $fileFlowTarget;
-        return $this->refuses ? FileFlowDecision::refuse('not for this channel.') : FileFlowDecision::allow();
-    }
-}
-
-/** One picture `images/901`, readable */
-class SlackColleagueFixtureFileSourcesService extends FileSourcesService
-{
-    public function findFileReference(string $text): ?FileReference
-    {
-        return $text === 'images/901' ? new FileReference('images', '901') : null;
-    }
-
-    public function requireFileFacts(FileReference $fileReference): FileFacts
-    {
-        $fileFacts = new FileFacts();
-        $fileFacts->fileReference = $fileReference;
-        $fileFacts->name = 'sponsor.png';
-        $fileFacts->contentType = 'image/png';
-        $fileFacts->family = FileFamily::IMAGE;
-        $fileFacts->sizeBytes = 3;
-        return $fileFacts;
-    }
-
-    public function readFileContent(FileReference $fileReference, int $maxBytes, ?int $maxSourcePixels = null): FileContent
-    {
-        return FileContent::fromFactsAndContent($this->requireFileFacts($fileReference), 'abc');
-    }
-}
-
-/** Every reach of a chat turn runs on its own chat connection; the lookups are counted */
-class SlackColleagueOriginCountingConnectionsService extends InMemoryAgentConnectionsService
-{
-    public int $originLookups = 0;
-
-    public function isOriginChatConnectionOfConversation(AgentConnection $agentConnection, int $accountId, int $aIConversationId): bool
-    {
-        $this->originLookups++;
-        return true;
-    }
-}
-
-/** A database whose thread table lacks the new columns */
-class SlackColleagueMissingSchemaService extends AgentConnectionChatSchemaService
-{
-    protected function probeTable(string $tableName, array $columnNames): ?string
-    {
-        return str_contains($tableName, 'Threads') ? 'a column of AgentConnectionThreads is missing' : null;
-    }
-}
-
-/** Counts the errors that would pause a connection, without a database */
-class SlackColleagueErrorCountingConnectionsService extends InMemoryAgentConnectionsService
-{
-    /** @var string[] */
-    public array $countedErrors = [];
-
-    /** @var string[] */
-    public array $expiredReasons = [];
-
-    public function recordProviderError(AgentConnection $agentConnection, string $errorText): void
-    {
-        $this->countedErrors[] = $errorText;
-    }
-
-    public function markExpired(AgentConnection $agentConnection, string $reason): void
-    {
-        $this->expiredReasons[] = $reason;
-    }
-
-    protected function logInternalProviderCallFailure(AgentConnection $agentConnection, \Throwable $callFailure, string $context, string $consequence = ''): void
-    {
     }
 }
