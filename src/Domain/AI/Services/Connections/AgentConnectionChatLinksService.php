@@ -8,7 +8,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Infrastructure\Services\Service;
 
 /**
- * Which Markdown links of a chat post keep their label (plan 06, links). A label hides where a link goes, so in a chat
+ * Which Markdown links of a chat post keep their label. A label hides where a link goes, so in a chat
  * a label is kept only for a URL a person or a tool result showed: a URL an owner message or a stored tool result of
  * the conversation holds. A link the model built (`[Rechnung](https://elsewhere.example/…)`) is posted as the raw URL
  * ({@see \DDD\Domain\AI\Services\Connections\Adapters\Slack\SlackAgentConnectionAdapter::escapeTextAsMrkdwn()}). A host

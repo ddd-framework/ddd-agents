@@ -202,7 +202,7 @@ export interface AgentConnectionChatConversationViewProps {
 }
 
 /**
- * One chat conversation, traceable (RB AV-22): the head (what it is about, where, the space, who started it, the state
+ * One chat conversation, traceable: the head (what it is about, where, the space, who started it, the state
  * with its end, the model and since when, "In Slack"); a transcript filter (everything, answers, read silently, files,
  * corrections) and the people with the numbers; the transcript with a mark per message (mention, meant for the agent
  * sure / unsure, read silently, file taken, correction, the agent's answer with whose rights and which model), the model

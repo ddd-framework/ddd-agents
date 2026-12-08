@@ -73,7 +73,7 @@ export interface AgentConnectionChatConversationsTabProps {
 }
 
 /**
- * Every chat conversation of the agent's Slack bot (RB AV-20): search over what it is about, the channel and the person;
+ * Every chat conversation of the agent's Slack bot: search over what it is about, the channel and the person;
  * filters channel, kind, state, person, model and time range (the server filters, the search is the browser's); the
  * head numbers of the listed conversations (running, today, answers today, read silently, "not for you", cost today);
  * the table, newest first, a row opens the conversation. Running conversations refresh every half minute.

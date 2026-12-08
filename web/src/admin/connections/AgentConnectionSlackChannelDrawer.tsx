@@ -179,7 +179,7 @@ export interface AgentConnectionSlackChannelDrawerProps {
 }
 
 /**
- * Releases a channel of the bot's workspace or changes a release (`POST connections/{id}/addresses`, RB AV-17 / AV-18). A
+ * Releases a channel of the bot's workspace or changes a release (`POST connections/{id}/addresses`). A
  * new release starts with the channel: search over the workspace's channels; only a channel the bot is in can be
  * picked, a released one is greyed out, one without the bot says how to invite it. Then the form: what the agent does
  * there (three cards: only when asked, reads along once addressed, always reads along), the cooldown of "reads along

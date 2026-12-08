@@ -25,7 +25,7 @@ use DDD\Presentation\Base\Router\Routes\Get;
 use Throwable;
 
 /**
- * The chat conversations of a connection (plan 06, Admin): the list with filters and head numbers, the conversations of
+ * The chat conversations of a connection: the list with filters and head numbers, the conversations of
  * one channel, one conversation with a marker per message and a trace per turn. Mounted beside
  * {@see AdminAgentConnectionsTrait} (its access checks): the rights are those of the connection's detail.
  *

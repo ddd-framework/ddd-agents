@@ -105,8 +105,8 @@ const LogTab = ({ connection }: { connection: AgentConnectionSummary }) => {
  * The agent's Slack connection opened from the list: header with status and "Pause" / "Resume"
  * (`POST connections/{id}/settings` `paused`), and the tabs Overview · Channels · Conversations · Linked accounts · Log
  * with their counts. The channels and the people come from the bot's workspace (`GET connections/{id}/slack/channels`,
- * `…/slack/users`); the conversations from `GET connections/{id}/chatConversations` (RB AV-20); overview and log from
- * the connection's detail. A channel's conversations (RB AV-21) and one conversation (RB AV-22) open in place of the
+ * `…/slack/users`); the conversations from `GET connections/{id}/chatConversations`; overview and log from
+ * the connection's detail. A channel's conversations and one conversation open in place of the
  * tabs, with a trail back.
  */
 export const AgentConnectionSlackDetail = ({ connection, tab: hostTab, onTabChange, chatView: hostChatView, onChatViewChange, onBack }: AgentConnectionSlackDetailProps) => {

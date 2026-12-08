@@ -13,7 +13,7 @@ use Doctrine\DBAL\Exception\InvalidFieldNameException;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 
 /**
- * Whether the database holds what the chat conversations (plan 06, the colleague mode of 0.33) read on every inbound
+ * Whether the database holds what the chat conversations (the colleague mode of 0.33) read on every inbound
  * event: the new columns of `AgentConnectionAddresses` and `AgentConnectionThreads` and the table
  * `AgentConnectionThreadMessages`. The code may run before its DDL (a deploy before the schema): then every entity read
  * of an address or a thread fails with an unknown column, so the inbound handling asks first

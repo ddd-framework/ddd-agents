@@ -54,7 +54,7 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Throwable;
 
 /**
- * What happens with a verified inbound event of a system chat connection (mode 2), plan 06 (Slack conversations):
+ * What happens with a verified inbound event of a system chat connection (mode 2), the Slack colleague mode:
  * 1. a repeated delivery (the provider's event id; a Slack message and its app_mention share one) is dropped;
  * 2. the author is resolved to an account through its link, or linked once by the provider's verified e-mail when
  *    the application finds exactly one account for it ({@see findAccountIdByVerifiedEmail()}); an unlinked author who
@@ -137,7 +137,7 @@ class AgentConnectionInboundService
     }
 
     /**
-     * Routing of a message (plan 06, Flow 2–3). See the class comment.
+     * Routing of a message. See the class comment.
      */
     protected function handleChannelMessage(AgentConnection $agentConnection, AgentConnectionInbound $inbound, ?int $accountId): string
     {

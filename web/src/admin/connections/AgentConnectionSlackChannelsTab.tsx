@@ -81,7 +81,7 @@ export interface AgentConnectionSlackChannelsTabProps {
 const NO_CHANNEL_CHAT_QUERY: NonNullable<AgentConnectionsApi["useAgentConnectionChatConversationsQuery"]> = () => ({ isLoading: false, isFetching: false, isSuccess: false, isError: false, refetch: () => undefined });
 
 /**
- * The channels of the agent's Slack bot (RB AV-16): the released ones as a table (channel with private mark and
+ * The channels of the agent's Slack bot: the released ones as a table (channel with private mark and
  * members, what the bot does there with its cooldown, what it posts on its own, who reads along, its conversations
  * (running, how many, threads), last activity, "Conversations" and edit); below them the channels the bot is in but
  * that are not released yet, each with "Release", and how to invite the bot into another one (`/invite @<bot>`). The

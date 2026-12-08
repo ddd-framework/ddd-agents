@@ -21,7 +21,7 @@ use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
 
 /**
- * Decides whether a chat message that does not mention the agent is meant for it (plan 06, Flow 3): one cheap call of
+ * Decides whether a chat message that does not mention the agent is meant for it: one cheap call of
  * the decision model ({@see ArgusAgentChatAddressedDecision}) over the recent transcript of the channel, corrections
  * included. Without an answer (breaker open, timeout, budget, an unusable answer) the fallback rule decides
  * ({@see AgentConnectionChatAddressedVerdict::fromFallbackRule()}). The call is billed to the writing person's account

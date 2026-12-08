@@ -117,7 +117,7 @@ export interface AgentConnectionChatChannelViewProps {
 }
 
 /**
- * The conversations of one channel (RB AV-21): the channel's head ("Open in Slack", "Settings" opens its release), the
+ * The conversations of one channel: the channel's head ("Open in Slack", "Settings" opens its release), the
  * rule the agent follows there (behaviour with cooldown, what it posts on its own, who reads along) with today's
  * timeline (done conversations, the running one, its cooldown), then today's conversations and the earlier ones, threads
  * indented under their channel. Refreshes every half minute.

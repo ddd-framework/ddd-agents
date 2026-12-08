@@ -31,7 +31,7 @@ use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
 
 /**
- * The admin's view of the chat conversations of a connection (plan 06, Admin): the list with filters and head numbers,
+ * The admin's view of the chat conversations of a connection: the list with filters and head numbers,
  * the conversations of one channel, and one conversation with its messages (marker per message) and a trace per turn.
  * System reads: the caller has checked that the account may read the connection.
  */

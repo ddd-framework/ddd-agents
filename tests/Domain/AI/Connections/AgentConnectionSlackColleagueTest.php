@@ -59,7 +59,7 @@ use DDD\Tests\Agents\Support\Connections\SlackColleagueMissingSchemaService;
 use DDD\Tests\Agents\Support\Connections\SlackColleagueErrorCountingConnectionsService;
 
 /**
- * The Slack colleague mode (plan 06) after the review of 0.33: the space guard of a channel, the agent's own chat
+ * The Slack colleague mode after the review of 0.33: the space guard of a channel, the agent's own chat
  * thread (a text answer without a yes, never files, never after third-party text), read-along messages as untrusted
  * reads (B1: the write gate, the screening, no continuation of a model switch), the flow rule for files into a channel
  * (B2), the conversation's own chat connection (looked up only for a chat turn), the schema check before the DDL, the
