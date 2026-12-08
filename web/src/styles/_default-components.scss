@@ -473,6 +473,30 @@ $agents-icon-line-drawings: (
   }
 }
 
+// A button inside a widget: see "Controls inside a widget" below.
+:where([data-agents-widget-root], [data-surface-level]) {
+  .agents-button:focus-visible {
+    box-shadow: var(--agents-focus-ring, #{$agents-focus-ring});
+  }
+
+  .agents-button--default {
+    background: var(--agents-control-tint, var(--agents-bg-surface));
+    box-shadow: inset 0 0 0 1px var(--agents-control-edge, var(--agents-brd-gl));
+
+    &:hover:not(:disabled) {
+      background: var(--agents-control-tint-hover, var(--agents-bg-var));
+    }
+  }
+
+  .agents-button--muted {
+    background: var(--agents-control-tint, color-mix(in srgb, var(--agents-fg) 6%, transparent));
+
+    &:hover:not(:disabled) {
+      background: var(--agents-control-tint-hover, color-mix(in srgb, var(--agents-fg) 10%, transparent));
+    }
+  }
+}
+
 .agents-button--shimmer {
   // the primary action (send, retry, submit): the host's action fill where it sets one (`--agents-primary-action-bg`,
   // its text `--agents-primary-action-fg`, its hover `--agents-primary-action-hover-bg`), else the shimmer gradient
@@ -826,6 +850,49 @@ $agents-status-tones: (
   background: var(--agents-bg-surface);
   color: var(--agents-fg);
   box-shadow: 0 1px $x0_25 color-mix(in srgb, var(--agents-shadow) 12%, transparent);
+}
+
+// ── Controls inside a widget ────────────────────────────────────────────────────────────────────────────────────────
+// A control inside a widget (the widget host's wrapper `data-agents-widget-root`, a widget surface `data-surface-level`)
+// sits on the card ground: the host's control roles where it sets them (`--agents-control-tint`, `-tint-hover`,
+// `--agents-control-edge`, `--agents-selected`, `-fg`, `--agents-focus-ring`), else the package's look. Unset, every value
+// below is the one of the rule it restates; `:where()` keeps the specificity of those rules, so these win by order only.
+// The buttons' part sits right after the variants, before the modifiers (`--pressed`, `--on-dark`, `--inverted`, …),
+// which keep winning by order.
+
+:where([data-agents-widget-root], [data-surface-level]) {
+  .agents-text-input input,
+  .agents-text-area textarea,
+  .agents-select,
+  .agents-date-input {
+    border-color: var(--agents-control-edge, var(--agents-brd-gl));
+    background: var(--agents-control-tint, var(--agents-bg-surface));
+
+    &:focus {
+      border-color: var(--agents-fg-cta);
+      box-shadow: var(
+        --agents-focus-ring,
+        0 0 0 #{$agents-focus-glow-spread} color-mix(in srgb, var(--agents-fg-cta) 18%, transparent)
+      );
+    }
+
+    &:disabled {
+      background: var(--agents-bg-var);
+    }
+  }
+
+  .agents-tabs {
+    background: var(--agents-control-tint, var(--agents-bg-var));
+  }
+
+  .agents-tabs__tab:focus-visible {
+    box-shadow: var(--agents-focus-ring, #{$agents-focus-ring});
+  }
+
+  .agents-tabs__tab--selected {
+    background: var(--agents-selected, var(--agents-bg-surface));
+    color: var(--agents-selected-fg, var(--agents-fg));
+  }
 }
 
 // ── Split view ──────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -15,7 +15,7 @@
 .elevated {
   background: var(--agents-bg-surface);
   box-shadow: $chat-surface-shadow;
-  border-radius: $card-radius;
+  border-radius: $chat-surface-radius;
   padding: $card-padding;
 }
 

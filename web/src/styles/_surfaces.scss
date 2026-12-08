@@ -27,6 +27,11 @@ $card-shadow:
 // Popovers, tooltips and controls over media keep `$card-shadow`.
 $chat-surface-shadow: var(--agents-card-shadow, #{$card-shadow});
 
+// The corner of a top-level widget frame on the chat (WidgetSurface, a rich kit node's own tile, the entity mention card,
+// the canvas launcher): the host's frame radius where it sets one (`--agents-card-radius`), else THE card radius.
+// Nested tiles, compact frames and chips keep theirs.
+$chat-surface-radius: var(--agents-card-radius, #{$card-radius});
+
 // Muted icon buttons floating over a photo or card edge: a soft halo that keeps them legible on light and dark media.
 $floating-button-shadow:
   0 0 $x0_5 0 color-mix(in srgb, var(--agents-shadow) 8%, transparent),

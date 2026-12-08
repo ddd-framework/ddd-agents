@@ -183,6 +183,22 @@ or DOM shape checks them.
 A host restyles the chat through the optional `--agents-*` design roles (web README › Stylesheet and theme, "Design
 roles"), never by overriding module class names (they carry a build hash).
 
+A host with a design language of its own sets the design-language roles (web README › Stylesheet and theme,
+"Design-language roles"); the package never defines them, so each part below keeps today's value while a role is unset
+(`web/src/styles/_design-language-roles.spec.ts` compares every fallback with the value before the role):
+
+| Role | Part | Unset |
+|---|---|---|
+| `--agents-selected`, `--agents-selected-fg` | the own message of the agent chat (`theme="dark"`), the chosen `QuickReplies` pill, a selected `MultiChoice` tile (ring in the same colour), a widget's selected tab | `--agents-chat-user-bubble-background` / `-text`; the CTA fill / surface text; the 8 % CTA tint with CTA ring and label; surface / `--agents-fg` |
+| `--agents-control-fill`, `-fill-hover`, `--agents-control-shadow` | the answer pills and option tiles on the chat | `--agents-bg-surface`; pill no shadow, tile the card shadow |
+| `--agents-control-edge` | the pill's border, a widget's default button edge and field border (`transparent` = no line) | `--agents-brd-gl`, pill hover `--agents-fg-cta` |
+| `--agents-control-tint`, `-tint-hover` | default and muted buttons, fields and the tab track inside `[data-agents-widget-root]` or `[data-surface-level]` | surface / `--agents-bg-var`; 6 % / 10 % of `--agents-fg`; surface; `--agents-bg-var` |
+| `--agents-focus-ring`, `--agents-focus-outline` | the focus of pills, tiles and widget controls (the host sets the outline `none` with a ring) | today's outline or ring |
+| `--agents-card-radius` | top-level widget frames (`WidgetSurface` elevated, a kit node's own tile, entity mention card, canvas launcher) | 16 px |
+
+The frame shadow stays `--agents-card-shadow`. A role that names a host variable resolves where it is set: re-point the
+role on the same element where the host re-points its own variable.
+
 Every widget of a reply sits in the widget host's wrapper `[data-agents-widget-root]`. The list rules of the reply's
 Markdown (`.agents-markdown` ul/ol/li: markers, indent, margins) skip that subtree (`:not(:where([data-agents-widget-root] *))`,
 same specificity as before) and apply again to Markdown a widget renders itself (`:where([data-agents-widget-root]) .agents-markdown`):

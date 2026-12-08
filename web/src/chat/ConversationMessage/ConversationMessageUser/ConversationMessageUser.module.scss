@@ -26,8 +26,10 @@
   background-color: var(--agents-bg, white);
 }
 
+// The agent chat's own message (`theme="dark"`): the host's selected step where it sets one (`--agents-selected`, its
+// text `--agents-selected-fg` in the component), else the bubble colour. Radius 20, no line, in both.
 .darkBubble {
-  background-color: var(--agents-chat-user-bubble-background);
+  background-color: var(--agents-selected, var(--agents-chat-user-bubble-background));
   padding: 1.25 * $x1 $x2;
   border-radius: $x2_5;
 }

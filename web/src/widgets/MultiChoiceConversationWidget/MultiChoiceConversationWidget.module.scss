@@ -20,17 +20,35 @@
 }
 
 // Option tile on the chat: the GlobalStateComponent root is the elevated card surface and draws the hover tint;
-// the checkbox-role element inside owns click, keyboard focus and the padding.
+// the checkbox-role element inside owns click, keyboard focus and the padding. A control on the chat: the host's control
+// roles where it sets them (`--agents-control-fill`, `--agents-control-shadow`; selected `--agents-selected`, `-fg`;
+// focus `--agents-focus-ring`, `--agents-focus-outline`), else the package's look — unset, every value is today's.
 .option {
   border-radius: $card-radius;
-  box-shadow: $chat-surface-shadow;
-  background: var(--agents-bg-surface);
+  box-shadow: var(--agents-control-shadow, #{$chat-surface-shadow});
+  background: var(--agents-control-fill, var(--agents-bg-surface));
 }
 
-// Selected = a light CTA tint plus a hairline inset ring, no border and no padding change.
+// Selected = a light CTA tint plus a hairline inset ring, no border and no padding change. With the host's selected fill
+// the ring takes the same colour (no line).
 .optionSelected {
-  background: color-mix(in srgb, var(--agents-fg-cta) 8%, var(--agents-bg-surface));
-  box-shadow: inset 0 0 0 $x0_125 var(--agents-fg-cta), $chat-surface-shadow;
+  background: var(--agents-selected, color-mix(in srgb, var(--agents-fg-cta) 8%, var(--agents-bg-surface)));
+  box-shadow:
+    inset 0 0 0 $x0_125 var(--agents-selected, var(--agents-fg-cta)),
+    var(--agents-control-shadow, #{$chat-surface-shadow});
+}
+
+// The host's focus ring around the whole tile (the root clips its children, so the ring sits on the root).
+.option:has(.optionControl:focus-visible) {
+  box-shadow: var(--agents-focus-ring, var(--agents-control-shadow, #{$chat-surface-shadow}));
+}
+
+.optionSelected:has(.optionControl:focus-visible) {
+  box-shadow: var(
+    --agents-focus-ring,
+    inset 0 0 0 $x0_125 var(--agents-selected, var(--agents-fg-cta)),
+    var(--agents-control-shadow, #{$chat-surface-shadow})
+  );
 }
 
 .optionControl {
@@ -43,7 +61,7 @@
 
   // Inset: the card root clips overflow, an outside outline would be cut off.
   &:focus-visible {
-    outline: $x0_25 solid var(--agents-fg-cta);
+    outline: var(--agents-focus-outline, #{$x0_25} solid var(--agents-fg-cta));
     outline-offset: -$x0_25;
     border-radius: $card-radius;
   }
@@ -62,7 +80,7 @@
 }
 
 .optionLabelSelected {
-  color: var(--agents-fg-cta);
+  color: var(--agents-selected-fg, var(--agents-fg-cta));
 }
 
 .footer {

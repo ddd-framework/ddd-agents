@@ -17,23 +17,29 @@
   }
 }
 
+// An answer pill is a control on the chat: the host's control roles where it sets them (`--agents-control-fill`,
+// `-fill-hover`, `-shadow`, `-edge`; chosen `--agents-selected`, `-fg`; focus `--agents-focus-ring`,
+// `--agents-focus-outline`), else the package's look. Unset, every value below is the one the pill had without them.
 .pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--agents-brd-gl);
+  border: 1px solid var(--agents-control-edge, var(--agents-brd-gl));
   border-radius: $x4;
   padding: calc($x1 / 2) $x2;
-  background: var(--agents-bg-surface);
+  background: var(--agents-control-fill, var(--agents-bg-surface));
+  box-shadow: var(--agents-control-shadow, none);
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    border-color: var(--agents-fg-cta);
+    border-color: var(--agents-control-edge, var(--agents-fg-cta));
+    background: var(--agents-control-fill-hover, var(--agents-control-fill, var(--agents-bg-surface)));
   }
 
   &:focus-visible {
-    outline: 2px solid var(--agents-fg-cta);
+    outline: var(--agents-focus-outline, 2px solid var(--agents-fg-cta));
     outline-offset: 2px;
+    box-shadow: var(--agents-focus-ring, var(--agents-control-shadow, none));
   }
 
   &:disabled {
@@ -43,8 +49,13 @@
 }
 
 .pillChosen {
-  border-color: var(--agents-fg-cta);
-  background: var(--agents-fg-cta);
+  border-color: var(--agents-selected, var(--agents-fg-cta));
+  background: var(--agents-selected, var(--agents-fg-cta));
+
+  &:hover:not(:disabled) {
+    border-color: var(--agents-selected, var(--agents-fg-cta));
+    background: var(--agents-selected, var(--agents-fg-cta));
+  }
 
   &:disabled {
     // The chosen pill stays fully legible while its send is in flight — only the others dim.
@@ -52,7 +63,7 @@
   }
 
   .pillLabel {
-    color: var(--agents-bg-surface);
+    color: var(--agents-selected-fg, var(--agents-bg-surface));
   }
 }
 

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Added (web): design-language roles.** A host with a design language of its own restyles four package parts
+  through optional custom properties: `--agents-selected` / `--agents-selected-fg` (the own message of the agent chat,
+  the chosen `QuickReplies` pill, a selected `MultiChoice` tile, a widget's selected tab), `--agents-control-fill` /
+  `-fill-hover` / `--agents-control-shadow` (the answer pills and option tiles on the chat), `--agents-control-edge`,
+  `--agents-control-tint` / `-tint-hover` (buttons, fields and tab tracks inside a widget), `--agents-focus-ring` /
+  `--agents-focus-outline`, and `--agents-card-radius` (top-level widget frames; the frame shadow stays
+  `--agents-card-shadow`). The package defines none of them: unset, every part keeps exactly today's value (a spec
+  compares each fallback). Table: web README › Stylesheet and theme, "Design-language roles".
 - **Fixed (web): every package widget has preview fixtures or a named exclusion.** A new spec
   (`src/preview/_widget-preview-fixture-coverage.spec.ts`) fails when a registered package widget has no
   `*.preview-fixtures.json` and no exclusion with its reason, when an exclusion names an unregistered widget or one that

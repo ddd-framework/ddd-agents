@@ -47,7 +47,7 @@ export const ConversationMessageUser = (props: ConversationMessageUserProps) => 
     theme === "light"
       ? "var(--agents-fg)"
       : theme === "dark"
-        ? "var(--agents-chat-user-bubble-text)"
+        ? "var(--agents-selected-fg, var(--agents-chat-user-bubble-text))"
         : "var(--agents-fg-on-accent)";
 
   const bubble = (

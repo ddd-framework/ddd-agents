@@ -10,7 +10,7 @@
   min-width: 0;
   max-width: 80%;
   padding: $x1 $x1_5 $x1 $x1;
-  border-radius: $card-radius;
+  border-radius: $chat-surface-radius;
   background: var(--agents-bg-surface);
   box-shadow: $chat-surface-shadow;
 }
