@@ -33,6 +33,8 @@ const DESIGN_LANGUAGE_ROLES = [
   "viewer-veil",
   "accent-on-dark",
   "file-viewer-layer",
+  "composer-tiles-gap",
+  "composer-tiles-padding",
 ] as const;
 
 const SOURCE_ROOT = path.resolve(__dirname, "..");
@@ -357,6 +359,16 @@ describe("the design-language roles, unset", () => {
     expect(listRuleProperties(compile(path.join(SOURCE_ROOT, file)).css, ".viewModes")).toEqual([
       "display", "gap", "height", "padding", "border-radius", "box-sizing", "background",
     ]);
+  });
+
+  test("leave the room of the composer's tiles as it was", () => {
+    const file = "widgets/AttachedFilesConversationWidget/AttachedFilesGallery.module.scss";
+    const raw = compile(path.join(SOURCE_ROOT, file)).css.replace(/\s+/g, " ");
+    expect(readDeclaration(raw, ".composerTiles", "gap")).toBe("var(--agents-composer-tiles-gap, 10px)");
+    expect(readDeclaration(raw, ".composerTiles", "padding")).toBe("var(--agents-composer-tiles-padding, 0.5rem 0.5rem 0)");
+    const css = compileWithRolesUnset(file);
+    expect(readDeclaration(css, ".composerTiles", "gap")).toBe("10px");
+    expect(readDeclaration(css, ".composerTiles", "padding")).toBe("0.5rem 0.5rem 0");
   });
 
   test("leave the corner of the own message as it was", () => {

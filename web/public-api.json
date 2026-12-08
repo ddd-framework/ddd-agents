@@ -408,6 +408,7 @@
   },
   "./widgets": {
     "values": [
+      "ATTACHED_FILES_COMPOSER_TILES_SLOT",
       "ATTACHED_FILES_GALLERY_SHAPES",
       "ATTACHED_FILES_GALLERY_TILES_MAX",
       "ATTACHED_FILES_MAX",
@@ -474,6 +475,7 @@
       "WidgetText",
       "WritingDraftConversationWidget",
       "attachedFileTypeMarkOf",
+      "attachedFileUploadPreviewUrlOf",
       "attachedFileUploadProgressOf",
       "attachedFilesGalleryLayoutOf",
       "attachedFilesGalleryTileVariantOf",
@@ -511,6 +513,7 @@
       "nodeIdOfReference",
       "normalizeSearchHitExcerpt",
       "openFileViewerOverPage",
+      "orderAttachedFilesComposerTiles",
       "parseDriveDateTimeMs",
       "parseDriveFilesPayload",
       "parseImageGalleryPayload",
@@ -557,6 +560,9 @@
       "AttachedFileTypeMark",
       "AttachedFileTypeMarkTone",
       "AttachedFileUpload",
+      "AttachedFilesComposerOrder",
+      "AttachedFilesComposerSlot",
+      "AttachedFilesComposerTile",
       "AttachedFilesComposerTilesProps",
       "AttachedFilesGalleryLayout",
       "AttachedFilesGalleryProps",

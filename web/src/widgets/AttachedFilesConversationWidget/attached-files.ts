@@ -49,7 +49,34 @@ export interface AttachedFileUpload {
   canRetry?: boolean;
   /** The tile's test id (its parts `-remove-button`, `-retry-button`, …). Default `<testId>-upload`. */
   testId?: string;
+  /**
+   * The host's preview of a picture being uploaded (e.g. an object URL of the picked file, `URL.createObjectURL`): the
+   * composer tile shows it as its thumbnail instead of the type mark. A URL the host owns, drawn only as the `src` of
+   * an `<img>` (never as markup); `blob:`, `data:image/…`, `https:`, `http:` and a path on the page's own origin are
+   * taken, anything else is left out (`attachedFileUploadPreviewUrlOf`). A picture that does not load falls back to
+   * the type mark. The host revokes an object URL when it no longer needs it.
+   */
+  previewUrl?: string;
+  /**
+   * The reference of the file this upload becomes (`drive/812`), once the host knows it: when the upload is gone and
+   * that file is among the files, the file takes the upload's place in the composer
+   * (`orderAttachedFilesComposerTiles`). Without it an upload that is gone hands its place to a new file of its name.
+   */
+  fileReference?: string;
 }
+
+const UPLOAD_PREVIEW_URL_PATTERN = /^(?:blob:|data:image\/|https:\/\/|http:\/\/|\/(?!\/))/i;
+
+/**
+ * An upload's `previewUrl` when it is one the composer draws (`blob:`, `data:image/…`, `https:`, `http:`, or a path
+ * on the page's own origin starting with a single `/`), else `null`.
+ */
+export const attachedFileUploadPreviewUrlOf = (upload: AttachedFileUpload): string | null => {
+  const previewUrl = upload.previewUrl;
+  if (typeof previewUrl !== "string") return null;
+  const trimmedPreviewUrl = previewUrl.trim();
+  return UPLOAD_PREVIEW_URL_PATTERN.test(trimmedPreviewUrl) ? trimmedPreviewUrl : null;
+};
 
 /**
  * How far a running upload is, from 0 to 1: its `progress`, else `sentBytes` of `totalBytes`; `null` when not known

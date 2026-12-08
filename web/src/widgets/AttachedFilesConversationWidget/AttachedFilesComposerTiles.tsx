@@ -1,10 +1,17 @@
-import type { Ref } from "react";
+import { type Ref, useRef, useState } from "react";
 import { useAgentsOwnerSettings } from "../../provider/AgentsProvider";
 import { Button, Icon, LoadingSpinner, Text } from "../../provider/components";
 import { classNames } from "../../provider/class-names";
 import { translateText } from "../../provider/environment";
 import { useFilePictureUrl } from "../_shared/file-preview-source";
-import { type AttachedFile, type AttachedFilesStatusLine, type AttachedFileUpload, attachedFileUploadProgressOf } from "./attached-files";
+import {
+  type AttachedFile,
+  type AttachedFilesStatusLine,
+  type AttachedFileUpload,
+  attachedFileUploadPreviewUrlOf,
+  attachedFileUploadProgressOf,
+} from "./attached-files";
+import { type AttachedFilesComposerSlot, orderAttachedFilesComposerTiles } from "./attached-files-composer-order";
 import { attachedFileTypeMarkOf } from "./attached-files-gallery-layout";
 import styles from "./AttachedFilesGallery.module.scss";
 
@@ -12,6 +19,8 @@ interface AttachedFilesComposerTileProps {
   name: string;
   /** A picture's reference: the tile shows the picture; null: the type mark (or the folder). */
   pictureReference: string | null;
+  /** The host's preview of a running or refused upload (`AttachedFileUpload.previewUrl`, checked): drawn as its picture. */
+  previewUrl: string | null;
   isFolder: boolean;
   /** The state in one sentence: the tooltip and the hidden text of the tile. */
   stateText: string;
@@ -21,6 +30,8 @@ interface AttachedFilesComposerTileProps {
   isFailed: boolean;
   onRemove?: () => void;
   onRetry?: () => void;
+  /** The tile's key for the host (`data-key`): the file's reference or the upload's key. */
+  dataKey: string;
   testId: string;
 }
 
@@ -31,18 +42,29 @@ interface AttachedFilesComposerTileProps {
  * again, a retry button in the middle. The state is the tile's tooltip and its hidden text.
  */
 const AttachedFilesComposerTile = (props: AttachedFilesComposerTileProps) => {
-  const { name, pictureReference, isFolder, stateText, isUploading, progress, isFailed, onRemove, onRetry, testId } = props;
+  const { name, pictureReference, previewUrl, isFolder, stateText, isUploading, progress, isFailed, onRemove, onRetry, dataKey, testId } = props;
   const picture = useFilePictureUrl(pictureReference, "THUMBNAIL");
+  const [failedPreviewUrl, setFailedPreviewUrl] = useState<string | null>(null);
+  const shownPreviewUrl = previewUrl !== null && previewUrl !== failedPreviewUrl ? previewUrl : null;
   const typeMark = attachedFileTypeMarkOf({ name, isFolder });
   return (
     <li
       className={classNames(styles.composerTile, isFailed && styles.composerTileFailed, isUploading && styles.composerTileBusy)}
       title={`${name} · ${stateText}`}
       data-testid={testId}
+      data-key={dataKey}
     >
       <span className={styles.composerTilePreview} aria-hidden>
         {pictureReference !== null && picture.url !== null ? (
           <img src={picture.url} alt="" draggable={false} />
+        ) : shownPreviewUrl !== null ? (
+          <img
+            src={shownPreviewUrl}
+            alt=""
+            draggable={false}
+            data-testid={`${testId}-preview`}
+            onError={() => setFailedPreviewUrl(shownPreviewUrl)}
+          />
         ) : isFolder ? (
           <Icon name="folder" pixelSize={22} />
         ) : (
@@ -158,47 +180,64 @@ export const useUploadingStateText = () => {
   };
 };
 
+/** The `data-slot` of the composer's list of tiles (`AttachedFilesComposerTiles`), for a host's own rules. */
+export const ATTACHED_FILES_COMPOSER_TILES_SLOT = "attached-files-composer-tiles";
+
 /**
- * The composer's files under the design language: 64 px tiles in one wrapping row, 10 px apart, uploads after files,
- * and below them the host's state line when it passes one.
+ * The composer's files under the design language: 64 px tiles in one wrapping row (`data-slot`
+ * {@link ATTACHED_FILES_COMPOSER_TILES_SLOT}; gap `--agents-composer-tiles-gap`, default 10 px; padding
+ * `--agents-composer-tiles-padding`, default 8 px 8 px 0), files and uploads in ONE order — each tile keeps its place
+ * and a finished upload's file takes the upload's place (`orderAttachedFilesComposerTiles`) — each tile with
+ * `data-key` (the file's reference or the upload's key), and below them the host's state line when it passes one.
  */
 export const AttachedFilesComposerTiles = (props: AttachedFilesComposerTilesProps) => {
   const { files, uploads, onRemove, onDismissUpload, onRetryUpload, onCancelUpload, statusLine, testIdOfFile, testId, rootRef } = props;
   const uploadingStateTextOf = useUploadingStateText();
+  const slotsRef = useRef<AttachedFilesComposerSlot[]>([]);
+  const order = orderAttachedFilesComposerTiles(slotsRef.current, files, uploads);
+  slotsRef.current = order.slots;
   return (
     <>
-      <ul ref={rootRef} className={styles.composerTiles} data-testid={testId}>
-        {files.map((file) => (
-          <AttachedFilesComposerTile
-            key={file.reference}
-            name={file.name}
-            pictureReference={file.isImage && file.isFolder !== true ? file.reference : null}
-            isFolder={file.isFolder === true}
-            stateText={translateText("Ready")}
-            isUploading={false}
-            progress={null}
-            isFailed={false}
-            onRemove={onRemove ? () => onRemove(file.reference) : undefined}
-            testId={testIdOfFile?.(file) || `${testId}-file`}
-          />
-        ))}
-        {uploads.map((upload) => {
-          const isUploading = upload.state === "uploading";
-          const progress = attachedFileUploadProgressOf(upload);
-          const removeUpload = isUploading ? onCancelUpload : onDismissUpload;
+      <ul ref={rootRef} className={styles.composerTiles} data-testid={testId} data-slot={ATTACHED_FILES_COMPOSER_TILES_SLOT}>
+        {order.tiles.map((tile) => {
+          if (tile.kind === "upload") {
+            const { upload } = tile;
+            const isUploading = upload.state === "uploading";
+            const progress = attachedFileUploadProgressOf(upload);
+            const removeUpload = isUploading ? onCancelUpload : onDismissUpload;
+            return (
+              <AttachedFilesComposerTile
+                key={`upload:${upload.key}`}
+                name={upload.name}
+                pictureReference={null}
+                previewUrl={attachedFileUploadPreviewUrlOf(upload)}
+                isFolder={false}
+                stateText={upload.state === "uploading" ? uploadingStateTextOf(progress) : upload.state.failed}
+                isUploading={isUploading}
+                progress={progress}
+                isFailed={!isUploading}
+                onRemove={removeUpload ? () => removeUpload(upload.key) : undefined}
+                onRetry={!isUploading && upload.canRetry !== false && onRetryUpload ? () => onRetryUpload(upload.key) : undefined}
+                dataKey={upload.key}
+                testId={upload.testId || `${testId}-upload`}
+              />
+            );
+          }
+          const { file } = tile;
           return (
             <AttachedFilesComposerTile
-              key={upload.key}
-              name={upload.name}
-              pictureReference={null}
-              isFolder={false}
-              stateText={upload.state === "uploading" ? uploadingStateTextOf(progress) : upload.state.failed}
-              isUploading={isUploading}
-              progress={progress}
-              isFailed={!isUploading}
-              onRemove={removeUpload ? () => removeUpload(upload.key) : undefined}
-              onRetry={!isUploading && upload.canRetry !== false && onRetryUpload ? () => onRetryUpload(upload.key) : undefined}
-              testId={upload.testId || `${testId}-upload`}
+              key={`file:${file.reference}`}
+              name={file.name}
+              pictureReference={file.isImage && file.isFolder !== true ? file.reference : null}
+              previewUrl={null}
+              isFolder={file.isFolder === true}
+              stateText={translateText("Ready")}
+              isUploading={false}
+              progress={null}
+              isFailed={false}
+              onRemove={onRemove ? () => onRemove(file.reference) : undefined}
+              dataKey={file.reference}
+              testId={testIdOfFile?.(file) || `${testId}-file`}
             />
           );
         })}

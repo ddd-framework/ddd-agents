@@ -148,11 +148,19 @@ export {
   type AttachedFilesGalleryProps,
 } from "../widgets/AttachedFilesConversationWidget/AttachedFilesGallery";
 export {
+  ATTACHED_FILES_COMPOSER_TILES_SLOT,
   AttachedFilesComposerTiles,
   type AttachedFilesComposerTilesProps,
   AttachedFilesStatusLineView,
   type AttachedFilesStatusLineViewProps,
 } from "../widgets/AttachedFilesConversationWidget/AttachedFilesComposerTiles";
+// One order of the composer's files and uploads: a tile keeps its place, a finished upload's file takes the upload's.
+export {
+  type AttachedFilesComposerOrder,
+  type AttachedFilesComposerSlot,
+  type AttachedFilesComposerTile,
+  orderAttachedFilesComposerTiles,
+} from "../widgets/AttachedFilesConversationWidget/attached-files-composer-order";
 export {
   ATTACHED_FILE_TYPE_MARK_TONES,
   ATTACHED_FILES_GALLERY_SHAPES,
@@ -207,6 +215,7 @@ export {
 export {
   ATTACHED_FILES_MAX,
   ATTACHED_FILES_WIDGET_TYPE,
+  attachedFileUploadPreviewUrlOf,
   attachedFileUploadProgressOf,
   buildAttachedFilesComposerWidget,
   readAttachedFiles,

@@ -293,12 +293,13 @@
 
 // ── Composer tiles ──────────────────────────────────────────────────────────────────────────────────────────────────
 
+// The list carries `data-slot="attached-files-composer-tiles"`; a host sets its room through the two optional roles.
 .composerTiles {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--agents-composer-tiles-gap, 10px);
   margin: 0;
-  padding: $x1 $x1 0;
+  padding: var(--agents-composer-tiles-padding, #{$x1 $x1 0});
   list-style: none;
 }
 

@@ -170,7 +170,13 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
     <>
       <div ref={designLanguageRef} className={classNames(styles.strip, inComposer && styles.stripInComposer)} data-testid={testId}>
         {files.map((file) => (
-          <div key={file.reference} className={styles.chip} title={file.reference} data-testid={testIdOfFile?.(file) || `${testId}-file`}>
+          <div
+            key={file.reference}
+            className={styles.chip}
+            title={file.reference}
+            data-testid={testIdOfFile?.(file) || `${testId}-file`}
+            data-key={file.reference}
+          >
             <AttachedFileThumb file={file} />
             <Text role="help" translate={false} ellipsis className={styles.name}>
               {file.name}
@@ -188,7 +194,7 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
           </div>
         ))}
         {uploads.map((upload) => (
-          <div key={upload.key} className={styles.chip} data-testid={upload.testId || `${testId}-upload`}>
+          <div key={upload.key} className={styles.chip} data-testid={upload.testId || `${testId}-upload`} data-key={upload.key}>
             <span className={styles.thumb} aria-hidden>
               <Icon name={upload.state === "uploading" ? "clock" : "exclamation"} pixelSize={18} />
             </span>
