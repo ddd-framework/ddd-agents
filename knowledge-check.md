@@ -1,103 +1,81 @@
-# Knowledge check 0.33.2
+# Knowledge check 0.34.0
 
-Version: 0.33.2
-Since: v0.33.1
+Version: 0.34.0
+Since: v0.33.2
 
-A patch release. The agent can tell which language model answers: the new tool `getConversationModel`
-(`AgentModelInfoMCPPackage`, package id `agent.model.info`, READ) is bound to `Agent.Model` beside the switch and is
-available to everyone, so the skill is now offered also where nobody may switch; there it keeps the info package
-alone and its texts promise no switch. The Slack connection screens show translated labels instead of raw server
-values and English server prose (log operations and outcomes, the last error by its new kind, the missing-tables
-callout).
+A minor release. A stored step of a Slack conversation (the owner's click) gets an approval card in its thread: a
+button, or the linked owner's strict whole-message yes or no while exactly one step of their conversation is open,
+answers the same stored step the admin card runs (`AgentStepConfirmationsService::execute()` / `discard()`). The card
+is stored on the step under the key `chatCard` of the `targetText` JSON column (no DDL). Settings and wording come from
+`adapters.<PROVIDER>.stepApproval`; the package default words and wording are English.
 
 ## Changelog entries
 
-- **Added: the agent tells which model answers** — the skill file `config/app/AI/Skills/Agent/Model.md` (section
-  "Which model answers", the switch passage under `ifToolOffered: switchConversationModel`, a `whenToolsNotOffered`
-  variant of the routing texts); skill `ddd-module-agents-tools-specialist` › references/slack-colleague-mode.md, "The
-  model switch" (the tool, what it reads and reveals, the offer where nobody may switch) and its task table row; skill
-  `ddd-module-agents-skills-and-purposes-specialist` › references/catalog-binding-overrides-and-lint.md (the package
-  default binding of `Agent.Model`, the skill name constants); the pinned surface
-  `src/Testing/Agents/Surface/agent-package-surface.json`; the test
-  `tests/Presentation/Mcp/Agents/AgentModelInfoMCPPackageTest.php`.
-- **Fixed (web): the Slack connection screens are translated throughout** — skill `ddd-module-agents-tools-specialist`
-  › references/agent-connections.md, "Provider errors and the auto-pause" (the paragraph "The last error on the
-  screens": the kinds and how they are derived); skill `ddd-module-agents-specialist` › references/admin-views.md (the
-  Slack detail's labels and details); web README › "The Slack bot's channels and people"; `web/src/i18n-keys.json`;
-  the tests `tests/Domain/AI/Entities/Connections/AgentConnectionLastErrorKindTest.php`,
-  `web/src/admin/connections/_agent-connection-format.spec.ts` (the label maps against the server constants, the
-  fallbacks), `_AgentConnectionSlackDetail.spec.tsx` (no raw value or server prose in the log and the overview),
-  `_AgentConnectionChatScreens.spec.tsx`, `_AgentConnectionsPanel.spec.tsx`.
+- **Added: approvals in the Slack thread** — skill `ddd-module-agents-tools-specialist` ›
+  references/slack-colleague-mode.md, "The approval card in the thread" (what the card shows, buttons and token, the
+  click, the text answer and its rules, the answer through the owner's port, the step's own gates, who and where,
+  settings, the Slack app's host step) and "Posts into the own thread" (the old sentence "Slack shows no button for the
+  step card" replaced); skill `ddd-module-agents-decisions-and-guards-specialist` › references/owner-consent.md,
+  "Confirmation by the owner's click (chat)" (pointer); the tests
+  `tests/Domain/AI/Connections/AgentConnectionSlackStepCardTest.php` (doubles `tests/Support/Connections/SlackStepCard*`);
+  web: `agent-connection-chat.ts` labels and `_agent-connection-chat.spec.ts`, `web/src/i18n-keys.json`.
+- **Added: settings, card storage, preview kind, adapter calls, trace markers** — the same reference, section "The
+  approval card in the thread".
+- **Action (host, Slack)** and **Action (host)** — the same reference, "Slack app (host step)" and "Settings".
+- **Host note (routing double)** — changelog only (a test double of a host).
 
 ## New symbols
 
-- `AgentModelInfoMCPPackage` (with its tool `getConversationModel`): named in slack-colleague-mode.md and the
-  binding reference.
-- `AgentConnection::getLastErrorKind()`, the eight `AgentConnection::LAST_ERROR_KIND_*` constants and
-  `AgentConnectionSummaryDto::$lastErrorKind`: named in agent-connections.md.
-- web: the label maps and helpers in `agent-connection-format.ts` (`AGENT_CONNECTION_OPERATION_LABEL`,
-  `AGENT_CONNECTION_OUTCOME_LABEL`, `AGENT_CONNECTION_LAST_ERROR_SUMMARY`, `agentConnectionOperationLabelOf`, …) are
-  internal (not exported by an entry); `public-api.json` unchanged. `AgentConnectionSummary.lastErrorKind` is a new
-  optional field of an exported type.
+- `AgentConnectionChatStepCardsService` (with `postCardsOfOpenSteps()`, `answerCardButton()`, `answerStepByText()`,
+  `beforeStepAnswer()`, `afterStepAnsweredInAdmin()`, `updateCardToOutcome()`, `buildCardMrkdwn()`,
+  `buildOutcomeMrkdwn()`, `buildCardButtons()`, `findRefusalLineOfStep()`, `isPostedAfter()`),
+  `AgentConnectionStepApprovalSettings`, `AgentStepChatCard`, `AgentStepConfirmation::$chatCard`,
+  `DBAgentStepConfirmation::TARGET_TEXT_CHAT_CARD_KEY`, `AgentStepPreview::KIND_CHAT_POST`,
+  `AgentConnectionChatPost::buildStepPreviewData()`, `AgentConnectionAdapterSettings::$stepApproval` /
+  `getStepApprovalSettings()`, `SlackAgentConnectionAdapter::postStepCard()` / `postEphemeralLine()` /
+  `buildStepCardBlocks()`, `AgentConnectionThreadMessage::MARKER_STEP_CARD` / `MARKER_STEP_APPROVED` /
+  `MARKER_STEP_CANCELLED` / `DECIDED_BY_BUTTON` / `DECIDED_BY_TEXT`: named in slack-colleague-mode.md.
+- web: `AGENT_CONNECTION_CHAT_STEP_ANSWER_VIA_LABEL`, `isAgentConnectionChatAgentMessage` (internal to the connections
+  screens); the union types `AgentConnectionChatMarker` / `AgentConnectionChatDecidedBy` gain values.
 
 Removed symbols: none.
 
+## Ingest review (the session that landed the change)
+
+The change came as a host handoff and was reviewed as an ingest (security-relevant: approvals from Slack).
+
+- **Delivery authenticity.** `block_actions` reach the core only through `AgentConnectionInboundDispatchService::acceptDelivery()`
+  → `SlackAgentConnectionAdapter::verifyAndParseDelivery()`: signing secret and time window checked before the body is
+  read (unchanged, shared with the events); Socket Mode only outside production. The connection is the one of the
+  payload's `team.id`; the clicker is the linked account of the signed `user.id`.
+- **Token.** A random 32-hex nonce stored on the step (no signature, so no own HMAC format; the signed-tokens standard
+  lists stored random approval tokens as out of its scope), compared with `hash_equals`, valid only on its own card
+  message of its connection and channel. Single use and expiry come from the step: the port's conditional update from
+  OPEN, `requireStepOfOwner()` expiring an old step.
+- **Fixed in the ingest:** package default yes/no words were English and German (now English, hosts set their own);
+  an outcome line named an unlinked account by its number (now `ownerLabel`); file names on the card were not escaped
+  for text-direction and invisible characters (now `UnsafeNameCharacters`); a text yes was not bound to the card's
+  thread nor to being written after the card (now both, fail-closed); a host channel name in a test. Added tests:
+  signed delivery (forged, missing, changed body, old), foreign workspace, second click and a yes after the click,
+  a lost race, edits and the bot's own messages, a yes before the card or in another thread, markup and bidi in names.
+
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Done by a session that did not build the change, against the net diff `v0.33.1..HEAD` (423113ad, e65c8ae4, 448f871c),
-the changelog, the skills and references named above and the web README.
-
-- **The tool.** `getConversationModel` takes no argument; everything it reads comes from the server-built
-  `AgentToolCallProvenance`: the calling message's `aiModelName` and, through `rootConversationId`, the root
-  conversation's `aiModelNameOverride` (`AIConversation::getService()->find()`, read rights applied, the same lookup as
-  `switchConversationModel`). The model cannot name another conversation, so it reads only the conversation it runs
-  in. It reveals the picker list's display name or the catalog name, nothing of key, endpoint or provider settings
-  (`describeModelName()` reads only `name` / `displayName` of `getSelectableModels()`). No host, bot or person names
-  in the new texts (the German examples of `Model.md` follow the existing ones).
-- **Agent.Model offered by default.** Safe for the package default: the switch package keeps its `isAvailable()`, the
-  switch passage is behind `ifToolOffered: switchConversationModel`, the routing texts have a `whenToolsNotOffered`
-  variant. For a host with its own `skillPackages.php` (replaced whole, never merged) the changelog said only "hosts
-  add"; the pass moved it to an explicit **Action** entry naming what happens until a host does it (below, open point).
-  Every account now sees the model's name, also in a Slack channel with an EXTERNAL audience; a host that must not
-  name its model unbinds the package.
-- **`getLastErrorKind()`.** Null for a missing or blank text (no exception: `(string)($this->lastErrorText ?? '')`),
-  status before text, unknown text → `PROVIDER_ERROR`; the merged text is the one `AgentConnectionConnectsService`
-  writes. The kinds are `AgentConnection::LAST_ERROR_KIND_*` constants; the DTO field is nullable with a default and the
-  web type optional; the web maps cover every server constant (`AgentConnectionAction::OPERATION_*` 17, `OUTCOME_*` 5,
-  kinds 8, held by `_agent-connection-format.spec.ts`), each with a generic fallback, so no raw value is rendered.
-- **i18n.** `pnpm build` runs `i18n-keys.mjs --check`: `web/src/i18n-keys.json` matches the sources. Every new text is
-  asked with a context (`agent-connection-operation`, `-outcome`, `-last-error`, `agent-connection-chat`), the bundle key
-  being `<text>__<context>` (web README); the admin screens of this change show no raw server value or server prose
-  any more (the remaining `lastErrorText` of `ConnectionStatusRow` is the chat widget, open point below).
-- **Fixed in the pass:** the changelog's host action (above); the docblock of `AgentConnection::getLabel()` had been
-  left above `getLastErrorKind()`'s, now back on its method (comment only).
-- **Not covered by a test:** the tool's "not recorded" answer and the root lookup of a delegated sub-task (the code
-  path copies `AgentModelMCPPackage::findRootConversation()`).
+Pending.
 
 ## Runs
 
-- phpunit, full suite: 9882 tests, 0 failures, 0 errors (369 skipped, deprecations and notices as before); the red
-  `DeveloperSkillFormatTest` case of the build run is green after 448f871c.
-- web: `pnpm typecheck` clean; `pnpm test` 316 files, 2825 tests passed; `pnpm build` with the i18n and package checks
-  OK (`public-api.json` unchanged).
-- `ddd-knowledge-check release --since v0.33.1 --dir .`: 11 new symbols, all named; 6424 symbols and 247 links
-  consistent, 0 findings; the only complaint is the version (`composer.json` still 0.33.1 until the release bump).
-
-## Fixed after the pass
-
-- The section "Which model answers" of `Model.md` is gated with `ifToolOffered: getConversationModel`: a host that keeps
-  its old `Agent.Model` binding gets "say you do not know the model" instead of a call to a tool it does not offer.
+- phpunit, full suite: 9908 tests, 0 failures, 0 errors (369 skipped, deprecations and notices as before).
+- web: `pnpm typecheck` clean; `pnpm test` 316 files, 2826 tests passed; `pnpm build` with the i18n and package checks
+  OK.
+- `ddd-knowledge-check check --dir .`: 17 new symbols, all named; 6460 symbols and 247 links consistent, 0 findings.
 
 ## Open points
 
-- The kind of the last error is read from the provider's words for the codes the package knows; a new provider code
-  falls into PROVIDER_ERROR (generic summary) until it is added to `AgentConnection::getLastErrorKind()`.
-- The chat widget ConnectionStatus (`ConnectionStatusRow`) still prints `lastErrorText` of the conversation contract;
-  it is no admin screen and was left as it is.
-- `AISkill::getPackageClassesBySkillName()` keeps the binding with `isAvailable()` applied once per process. Not new in
-  this release: the per-process cache dates from the memory store (`withoutUnavailablePackages()`), and it depends on
-  the account since 0.33.0, when `AgentModelMCPPackage::isAvailable()` began to ask
-  `mayAuthenticatedAccountSwitchConversationModel()`. What 0.33.2 changes is only what the first turn of a long-running
-  worker decides for the process: before, whether `Agent.Model` existed at all; now, whether its switch tool and
-  passage are shown (the info tool is always there, and the switch tool checks the account again on every call). Web
-  requests are unaffected (one process state per request). Not fixed in this release.
+- A list (bundle) that gains a step after its card was posted keeps the old card: its click is refused (409, the list
+  changed) and the owner answers in the admin.
+- An answer in the admin marks the conversation's Slack threads as owing an answer before the port is asked; a refused
+  admin answer leaves that mark, so the next settled turn of that conversation also posts into its thread.
+- A whole-message yes is a weaker signal than a click (a yes meant for a colleague in the same thread while exactly one
+  step waits). The rules bind it to the owner, the thread, the time after the card and one open step; a host that
+  wants clicks only sets `textAnswersEnabled` false.
