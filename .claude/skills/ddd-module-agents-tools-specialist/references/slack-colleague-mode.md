@@ -169,7 +169,8 @@ removals and every other target keep the approval: the step is stored for the ow
 A turn of a chat conversation that stores a step for the owner's click (`AgentStepConfirmation`, the consent step's
 `byButtonInChat`; skill `ddd-module-agents-decisions-and-guards-specialist`, owner-consent) gets one card per open step
 in its thread, posted by the bot after the turn's answer (`AgentConnectionChatStepCardsService::postCardsOfOpenSteps()`,
-called by `AgentConnectionThreadRepliesService::postNewAnswers()`; Slack only, `SlackAgentConnectionAdapter::postStepCard()`):
+called by `AgentConnectionThreadRepliesService::postNewAnswers()`; Slack only, `SlackAgentConnectionAdapter::postStepCard()`, Block Kit by
+`SlackAgentConnectionAdapter::buildStepCardBlocks()`):
 
 - **What it shows** (`AgentConnectionChatStepCardsService::buildCardMrkdwn()`, built and escaped by the core): the title
   of the action (`AgentConnectionStepApprovalSettings::findActionOfTool()`: POST for `postToolNames`, REMOVE for a DELETE
@@ -189,31 +190,42 @@ called by `AgentConnectionThreadRepliesService::postNewAnswers()`; Slack only, `
   (`AgentConnectionChatStepCardsService::findRefusalLineOfStep()`).
 - **A plain-text yes or no** (`AgentConnectionChatStepCardsService::answerStepByText()`, asked first in
   `handleChannelMessage()` for a linked author): only the author's own running conversation of this thread, only while
-  EXACTLY ONE step of it is open and its card is in this channel, only a whole message that is one of `yesWords` /
-  `noWords` (`AgentConnectionStepApprovalSettings::matchAnswer()`: lower case, single spaces, no closing `.`/`!`; never
-  the classifier), never with files. Several open steps: the person is asked (ephemeral) to use the buttons. Anyone
+  EXACTLY ONE step of it is open and its card is in this channel and this thread, only a message posted after the card
+  (`AgentConnectionChatStepCardsService::isPostedAfter()`, fail-closed), only a whole message that is one of `yesWords` /
+  `noWords` (`AgentConnectionStepApprovalSettings::matchAnswer()`: lower case, single spaces, no closing `.`/`!`; no
+  other normalisation, so markup, emoji, invisible characters and look-alike letters never match; never the
+  classifier), never with files. Edits (the subtype message_changed) and the bot's own messages are never read. Several open steps: the person is asked (ephemeral) to use the buttons. Anyone
   else's yes, and every read-along message, is routed as a normal message.
 - **The answer** goes through the owner's port (`AgentStepConfirmationsService::execute()` / `discard()`, under the
   owner's account): the SAME stored step the admin card runs, once; the outcome signal resumes the waiting turn, the
   answer itself starts no turn. The thread owes the resumed turn's answer first
   (`AgentConnectionChatStepCardsService::beforeStepAnswer()`, also before an answer in the admin). The card is updated
   in place (`chat.update`): the buttons give way to "Approved by @X (button|text|in the admin)" /
-  "Cancelled by …" (`AgentConnectionChatStepCardsService::buildOutcomeMrkdwn()`, `updateCardToOutcome()`;
+  "Cancelled by …" (an account without a linked chat user is `ownerLabel`, never its number) (`AgentConnectionChatStepCardsService::buildOutcomeMrkdwn()`, `updateCardToOutcome()`;
   `afterStepAnsweredInAdmin()` from `AgentConversationStepConfirmationsTrait`). The trace row is
-  `AgentConnectionThreadMessage::MARKER_STEP_APPROVED` / `MARKER_STEP_CANCELLED`, decided by
-  `AgentConnectionThreadMessage::DECIDED_BY_BUTTON` / `DECIDED_BY_TEXT` (the admin's conversation view shows
+  `AgentConnectionThreadMessage::MARKER_STEP_APPROVED` / `AgentConnectionThreadMessage::MARKER_STEP_CANCELLED`, decided
+  by `AgentConnectionThreadMessage::DECIDED_BY_BUTTON` / `AgentConnectionThreadMessage::DECIDED_BY_TEXT` (the admin's conversation view shows
   "approved in Slack (text)" with the person).
 - **The step's own gates stay**: a turn with read-along text needs the click for every outward step; the flow rule of
   files is asked again right before the upload.
-- **Settings** `adapters.SLACK.stepApproval` (`AgentConnectionStepApprovalSettings`, `AgentConnectionAdapterSettings::getStepApprovalSettings()`):
-  `cardsEnabled`, `textAnswersEnabled`, `yesWords`, `noWords` (input words; the default holds English and German),
+- **Settings** `adapters.SLACK.stepApproval` (`AgentConnectionAdapterSettings::$stepApproval`, an
+  `AgentConnectionStepApprovalSettings`; `AgentConnectionAdapterSettings::getStepApprovalSettings()` gives the defaults
+  when it is not set):
+  `cardsEnabled`, `textAnswersEnabled`, `yesWords`, `noWords` (input words; the package default is English, a host
+  sets the words of its own language),
   `postToolNames`, and the wording (package default English, neutral): `postTitle`, `removeTitle`, `approveTitle`,
   `postButton`, `removeButton`, `approveButton`, `cancelButton`, `whereLabel`, `inThreadSuffix`, `textLabel`,
   `filesLabel`, `stepsLabel`, `answerHint`, `approvedLine`, `failedLine`, `cancelledLine` (`%1$s` who, `%2$s` how),
-  `viaButton`, `viaText`, `viaAdmin`, `notYoursLine`, `expiredLine`, `closedLine`, `unknownLine`, `refusedLine`,
+  `viaButton`, `viaText`, `viaAdmin`, `ownerLabel`, `notYoursLine`, `expiredLine`, `closedLine`, `unknownLine`, `refusedLine`,
   `severalOpenLine`.
-- **Slack app:** interactivity on (Socket Mode delivers `block_actions`; with the Events API the Interactivity Request
-  URL points at the inbound route), scope chat:write (also `chat.postEphemeral` and `chat.update`).
+- **Who and where:** a click is read only from a delivery signed with the app's signing secret inside the time window
+  (`SlackAgentConnectionAdapter::verifyAndParseDelivery()`, the same check as the events; Socket Mode only outside
+  production), and only for the connection of its workspace (`team.id`); the clicker is the linked account of the
+  signed `user.id`, the card is found by the connection, its channel and its message, the token is compared in constant
+  time. One answer wins: the port's conditional update from OPEN; a second click or a later yes answers only the clicker.
+- **Slack app (host step):** Interactivity on, with the Request URL on the same inbound route as the Events API (the
+  deliveries are signed with the same signing secret); with Socket Mode (outside production) the socket delivers
+  `block_actions`. Scope chat:write (also `chat.postEphemeral` and `chat.update`).
 
 ## The conversation's own chat connection
 
@@ -338,4 +350,5 @@ The text of a DIRECT conversation is shown to its own person only. The service i
 lookup, schema check, links), `AgentConnectionSlackColleagueRulesTest` (delivery parsing, behaviours, cooldown,
 classifier, stand-down, mrkdwn, upload guard, file names, model switch), `AgentConnectionChatReplyTextTest` (the
 `{preCallMessage}` token), `AgentConnectionSlackStepCardTest` (the card, the click, the text answer, foreign and expired
-clicks). Doubles in `tests/Support/Connections/SlackColleague*`.
+clicks, the signed delivery, a foreign workspace, replay and race, edits and the bot's messages, a yes before the card or
+in another thread, escaping of names and text). Doubles in `tests/Support/Connections/SlackColleague*`.

@@ -8,16 +8,22 @@
   a random token, never an id (`approval:<token>:APPROVE|REJECT`). A click, or the owner's plain-text yes or no in the
   thread, answers the SAME stored step through `AgentStepConfirmationsService::execute()` / `discard()`; the outcome
   resumes the waiting turn, whose answer goes into the thread. The text answer is deterministic: only the linked owner's
-  own conversation of the thread, exactly one open step with its card in the channel, a whole message of
-  `stepApproval.yesWords` / `noWords`; several open steps ask for the buttons; anyone else's yes and read-along text are
-  normal messages. A foreign, expired, closed or unknown click answers only the clicker (`chat.postEphemeral`) and
-  changes nothing. The card is updated to its outcome (`chat.update`), also after an answer in the admin.
+  own conversation of the thread, exactly one open step with its card in this channel and thread, a message posted
+  after the card, a whole message of `stepApproval.yesWords` / `noWords` (edits and the bot's messages never count);
+  several open steps ask for the buttons; anyone else's yes and read-along text are normal messages. A foreign, expired, closed or unknown click answers only the clicker (`chat.postEphemeral`) and
+  changes nothing. The card is updated to its outcome (`chat.update`), also after an answer in the admin; it names the
+  linked chat user, else `ownerLabel`, never an account number. File names on the card show text-direction and
+  invisible characters escaped (`UnsafeNameCharacters`).
 - **Added:** settings `adapters.<PROVIDER>.stepApproval` (`AgentConnectionStepApprovalSettings`: switches, words,
-  wording; default English), `AgentStepConfirmation::$chatCard` (`AgentStepChatCard`, stored under the key `chatCard`
-  of the `targetText` JSON column, no DDL), the step preview kind `AgentStepPreview::KIND_CHAT_POST` (written by
+  wording; words and wording English by default), `AgentStepConfirmation::$chatCard` (`AgentStepChatCard`, stored under
+  the key `chatCard` of the `targetText` JSON column, no DDL), the step preview kind `AgentStepPreview::KIND_CHAT_POST` (written by
   `postChatMessage`), `SlackAgentConnectionAdapter::postStepCard()` / `postEphemeralLine()`, the chat trace markers
   `STEP_CARD`, `STEP_APPROVED`, `STEP_CANCELLED` with `decidedBy` `BUTTON` / `TEXT` (shown by the admin's conversation
   view as "approved in Slack (text)").
+- **Action (host, Slack):** turn on Interactivity in the Slack app with the Request URL on the inbound route of the
+  Events API (the clicks are signed with the same signing secret); Socket Mode delivers them without a setting.
+- **Action (host):** a host whose people answer in another language sets `adapters.SLACK.stepApproval.yesWords` /
+  `noWords` (the package default is English) and the wording of the card (`postTitle`, `postButton`, … `ownerLabel`).
 - **Host note:** a routing double of `AgentConnectionInboundService` that runs `handleChannelMessage()` without a
   database overrides `getChatStepCardsService()` (the text answer reads the conversation's open steps).
 
