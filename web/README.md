@@ -270,9 +270,9 @@ their keys with their contexts.
 ## Links, entities and default components
 
 - `AgentsEnvironment.onNavigate(href, event)` decides where every package link goes — Markdown links, sources, kit links
-  and the links opened by code (a video's watch page, an `openUrl` action, a gallery image without a lightbox). Return
-  `true` when the host navigated (an in-app route), `false` for the default new tab. `AgentsLink` and
-  `useAgentsLinkNavigation()` give a host's own widget the same behaviour.
+  and the links opened by code (a video's watch page, an `openUrl` action, a gallery image when neither the app's
+  lightbox nor the file viewer can open it). Return `true` when the host navigated (an in-app route), `false` for the
+  default new tab. `AgentsLink` and `useAgentsLinkNavigation()` give a host's own widget the same behaviour.
 - `AgentsEnvironment.reconnectConnection(target)` (an `AgentsConnectionReconnectTarget`: `connectionId`, `provider`,
   `status`) starts the app's consent flow (or the resume of a paused connection) for the "Reconnect" of
   `ConnectionStatus` and of a dimmed connection list; resolve `true` once the flow completed, return nothing when it
@@ -288,7 +288,7 @@ their keys with their contexts.
   `MarkdownLink` (`/renderer`) is the chat's link component, which a `Markdown` replacement receives as `components.a`.
 - An `Icon` replacement receives every name of `AGENTS_ICON_NAMES` (`AgentsIconName`, root and `/provider`). A release
   that adds a name breaks a replacement that maps every name exhaustively (`Record<AgentsIconName, …>`) until it maps
-  the new one (0.23.0: `folder`; since 0.36.0 `chevronLeft`, `zoomIn`, `zoomOut` of the file viewer — map
+  the new one (0.23.0: `folder`; 0.37.0: `chevronLeft`, `zoomIn`, `zoomOut` of the file viewer — map
   `chevronLeft` to a glyph that points left, never to a host's caret whose direction differs); a fallback for unknown
   names, or `DEFAULT_AGENTS_COMPONENTS.Icon`, needs nothing.
 - The form controls (`Checkbox`, `TextInput`, `TextArea`, `RadioGroup`, `Select`, `Tabs`, `DateInput`) take an optional

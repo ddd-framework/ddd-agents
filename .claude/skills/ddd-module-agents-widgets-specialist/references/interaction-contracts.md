@@ -224,7 +224,7 @@ wrapper; a host that renders widgets outside `ConversationMarkdown` but inside `
 A host's own `Icon` (`AgentsEnvironment.components.Icon`) receives every name of `AGENTS_ICON_NAMES` (`AgentsIconName`,
 `/provider`); the package default draws each. A release that adds a name is breaking for a host whose replacement maps
 every name exhaustively (`Record<AgentsIconName, …>`): it no longer compiles until it maps the new name (0.23.0:
-`folder`, the chip of an attached folder; 0.36.0: `chevronLeft`, `zoomIn`, `zoomOut` of the file viewer — `chevronLeft`
+`folder`, the chip of an attached folder; 0.37.0: `chevronLeft`, `zoomIn`, `zoomOut` of the file viewer — `chevronLeft`
 must draw a left-pointing chevron, not a host caret of another direction). A replacement with a fallback for unknown names (or one that wraps
 `DEFAULT_AGENTS_COMPONENTS.Icon`) needs nothing.
 

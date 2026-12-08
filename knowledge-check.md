@@ -1,115 +1,184 @@
-# Knowledge check 0.36.1
+# Knowledge check 0.37.0
 
-Version: 0.36.1
-Since: v0.36.0
+Version: 0.37.0
+Since: v0.36.1
 
-A patch release: a step stored for the owner's click that expires unclicked is told to the agent at the next turn
-start (one signal that owes no work), the step result scopes "do not call again" to the time the step waits, and a
-repeat of a step in the same owner turn writes no second widget. No DDL.
+A minor release (0.x: breaking for a host `Icon` that maps every name exhaustively): the package's file viewer
+(`FileViewer`) for every picture, with "Download" and "Show in Files" as the app's hooks; the own message's picture
+block and file tiles under the design language; `messageId` for the widgets of the owner's message; `size` and
+`modifiedAt` on `AttachedFile`; the drive file canvas an attached file opened restores after a reload. Web only, no
+DDL; one PHP docblock.
 
 ## Changelog entries
 
-- **Fixed: an expired step left the agent stuck on its old answer.** A step stored for the owner's click (`byButtonInChat`) that expired unclicked left the model with only the step's result "NOT DONE YET … do not call this tool again for it": it kept telling the owner that the step waits in its widget (no longer clickable) and called no tool, also after the application let the write run without consent. Now `AgentStepConfirmationsService` is a turn-start listener (`beforeTurnStarts()`): before the first model call of a turn it expires the open steps past their expiry and tells the expired steps not told yet in ONE signal (`StepConfirmationConversationSignalSource::STEP_CONFIRMATIONS_ENDED`, `SIGNAL_STEPS_ENDED`, one line per step, at most `MAXIMUM_STEPS_PER_ENDED_SIGNAL`): nothing was done, the widgets can no longer be clicked, call the tool again when the owner still wants the step (it then runs directly or shows a new widget). The signal owes no work: it never starts or wakes a turn. A told step carries `EXPIRED_AND_TOLD_TEXT` as its outcome; only steps whose tool call is in the turn's rows are told. Expired rows written before (no outcome) are told once at their conversation's next turn. The turn start costs one indexed read of the open and the untold expired steps; a told step is not read again. No DDL. — skill `ddd-module-agents-decisions-and-guards-specialist` › references/owner-consent.md, "When a step ends without running: the agent is told at the next turn" (listener, signal, told once, only steps in the turn's rows, old rows, cost); SKILL.md task table (owner consent row) and description ("a step card expired or shows twice", this pass); skill `ddd-module-agents-widgets-specialist` › references/signal-sources.md and SKILL.md (`StepConfirmationConversationSignalSource` beside the other sources).
-- **Fixed: the step's result scopes "do not call again" to the time it waits** (`OwnerConsentVerdict::CALL_AGAIN_WHILE_WAITING_TEXT`, also in `copyFiles`): once told that the step expired, the model calls the tool again. — skill `ddd-module-agents-decisions-and-guards-specialist` › references/owner-consent.md, "The owner's click" (`CALL_AGAIN_WHILE_WAITING_TEXT`); the `copyFiles` text in `AgentFilesMCPPackage` follows the same rule.
-- **Fixed: a step called again in the same owner turn showed a second widget.** The same tool with the same arguments, while the step stored earlier in the turn is still open, stores nothing and writes no widget; the tool answers "nothing new was stored … still waits … in the widget of step #N" (`OwnerConsentVerdict::$isRepeatOfStepStoredInThisTurn`, `AgentStepConfirmationsService::isOpenStepAskedEarlierInTheSameOwnerTurn()`). The open step was reused before, but its widget was written again for every repeat. In a later owner turn the step still gets its widget again. — skill `ddd-module-agents-decisions-and-guards-specialist` › references/owner-consent.md, "The owner's click" (the repeat rule, `isOpenStepAskedEarlierInTheSameOwnerTurn()`, `$isRepeatOfStepStoredInThisTurn`, how the turn is read); SKILL.md task table ("the same step called twice in one turn shows two widgets").
-- **Host notes:** nothing to adopt. Stored steps keep their status when a setting changes (`AI.drives.outwardWritesNeedConsent`, `byButtonInChat`); an open step stays clickable until it expires. A drive tool that wants the writes of one turn on one widget sets the mount's bundle key (`OwnerConsentRequest::withBundleKey()` with `AgentDriveMount::buildWriteBundleKey()`); without it every write of a series is a widget of its own. A host that reads the analysis transcript sees the new signal as `WAITING STEPS ENDED`. — skill `ddd-module-agents-decisions-and-guards-specialist` › references/owner-consent.md, "When a step ends without running" (a setting change changes no stored step) and "Bundles: several steps of one turn on one card" (`withBundleKey()`, `AgentDriveMount::buildWriteBundleKey()`, the keys the package sets); skill `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md (the drive bundle key); the analysis label is the enum's `getAnalysisTranscriptLabel()`.
+- **Added (web): the file viewer, `FileViewer`** (`/widgets`): every picture of the package over the whole page on a dark veil — the head with name, "2 of 4", zoom, full screen, "Download", "Show in Files" and close; the stage with round arrows; the thumbnails. Zoom fit / 100 / 200 / 400 % by + and −, the wheel and a pinch at the pointer, a double tap between fit and 100 %, a mini map while zoomed; keys ← → (pan while zoomed), PageUp / PageDown, Home / End, + − 0 1, Esc; loading and failed states with "Try again"; a modal dialog with the focus kept inside and given back to the opener; reduced motion fades; in the phone layout swipes, a swipe down to close and the actions as two pills. Pictures (`FileViewerPicture`) by `reference` (the `FilePreviewSource`), `url` or `readUrl`. The pure parts are exported (`fileViewerKeyActionOf`, `FILE_VIEWER_KEY_ACTIONS`, `fileViewerFitScaleOf`, `nextFileViewerZoomStepOf`, …; web README › "The files of the own message and the file viewer"). — skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "The files of the own message and the file viewer" (parts, test ids, viewer behaviour, layer); web README › "The files of the own message and the file viewer" (zoom, keys, picture reading, every exported pure part); SKILL.md task table (chat-window parts row) and description ("file viewer", "the picture viewer").
+- **Added (web): "Download" and "Show in Files" as the app's hooks:** `AgentsEnvironment.downloadFile` and `showFileInFiles` (`AgentsFileTarget`: `reference`, `name`, `agentSpaceKey`; `canDownloadFile`, `downloadFile`, `canShowFileInFiles`, `showFileInFiles`). Without them the viewer shows neither; a picture without a reference never. — web README › "The files of the own message and the file viewer" (the `setAgentsEnvironment` example, `AgentsFileTarget`, `canDownloadFile()`, `downloadFile()`, `canShowFileInFiles()`, `showFileInFiles()`, `onDownload` / `onShowInFiles`); skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "The files of the own message and the file viewer" (the host example; false keeps the viewer open).
+- **Changed (web): one viewer.** `ImageGallery`'s enlarge opens the file viewer (its test id stays `<testId>-lightbox`; the old lightbox and its styles are gone); a picture of a `DriveFiles` block whose store has no canvas opens it (`drive-files-widget-open-viewer`, read through the store's `readFileContent`) instead of a new tab; `openImageGallery` without the app's own `openImageGallery` opens it over the page (`openFileViewerOverPage`) instead of the start image in a new tab. An app's own lightbox still wins. — web README › "The files of the own message and the file viewer" (the four entry points, `openFileViewerOverPage`, `closeFileViewerOverPage`, `fileViewerPicturesOfGalleryImages`, the app's lightbox wins); skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "The files of the own message and the file viewer", "Routed to it"; web README › "Links, entities and default components" (`onNavigate` gets a gallery image only when neither lightbox nor viewer can open it; rewritten in this pass), the `AgentsEnvironment.openImageGallery` docblock.
+- **Added (web): the files of the own message under the design language.** `AttachedFilesStrip` keeps its API; while `data-agents-design-language` is set on `body` or the root element (`useAgentsDesignLanguage`, `isAgentsDesignLanguageOn`, `AGENTS_DESIGN_LANGUAGE_ATTRIBUTE`: the markup switch of the same opt-in the stylesheet reads) it draws the picture block (`AttachedFilesGallery`: one picture 4:3 or a portrait 3:4, two, three, four, "+N" from five) with file tiles (`AttachedFileTile`, type mark and facts) in the message, and 64 px tiles (`AttachedFilesComposerTiles`: remove, progress line, a refused upload's red line and retry) in the composer. New optional props `onRetryUpload`, `onOpenPicture`, `onOpenFile`, `canOpenFile`, `messageId`. A picture opens the file viewer; a file the canvas of its store's opener (`registerDriveFileCanvasOpener`) anchored on the owner's message. Without the attribute the chips are unchanged. The layout is exported (`attachedFilesGalleryLayoutOf`, `attachedFileTypeMarkOf`, `splitAttachedFilesIntoPicturesAndFiles`, …). — web README › "The files of the own message and the file viewer", "The design language switches the markup" (`useAgentsDesignLanguage()`, `isAgentsDesignLanguageOn()`, `AGENTS_DESIGN_LANGUAGE_ATTRIBUTE`, the picture block shapes, file tiles, composer tiles, test ids, the opening defaults); skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "The files of the own message and the file viewer" (the `AttachedFilesStrip` row: old API unchanged, new optional props; "Markup switch").
+- **Added (web): the message id for the widgets of the owner's message.** `ConversationMessageUser` takes `messageId` (the message list passes it) and hands it to every widget of the message, as an assistant reply's widgets get theirs. — web README › "The files of the own message and the file viewer" (`messageId` reaches every widget of the owner's message); skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "The files of the own message and the file viewer", "Message id".
+- **Fixed (web): a drive file canvas an attached file opened restores after a reload.** A canvas kind opened by `DriveFiles` counts `AttachedFiles` as an opener too (`DRIVE_FILE_CANVAS_OPENER_WIDGET_NAMES`, `withDriveFileCanvasOpenerWidgetNames`); a `turn` canvas anchored on an owner's message lasts until the next owner message. — web README › "The files of the own message and the file viewer" (`DRIVE_FILE_CANVAS_OPENER_WIDGET_NAMES`, `withDriveFileCanvasOpenerWidgetNames`, the turn canvas anchored on an owner's message); skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "The files of the own message and the file viewer", "Opening".
+- **Added (web): `size` and `modifiedAt` on `AttachedFile`** (optional: a whole number of bytes; an offsetless UTC `Y-m-d H:i:s` or ISO date-time), read from the block when valid and shown in the file tile's facts. The composer writes them when it knows them; the server passes the block's fields on as they are (no server change). — web README › "The files of the own message and the file viewer" (the facts kind · size · day of `AttachedFileTile`); skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "The files of the own message and the file viewer" (host duties: the composer writes them, the server passes them on); the `AttachedFilesConversationWidget::$files` docblock.
+- **Added (web): the icon names `chevronLeft`, `zoomIn`, `zoomOut`** (the default draws each). **Breaking for a host `Icon` that maps every `AgentsIconName` exhaustively:** it maps the three; `chevronLeft` must point left. — skill `ddd-module-agents-widgets-specialist` › references/interaction-contracts.md, the icon paragraph (0.37.0: the three names, `chevronLeft` points left; fixed from "0.36.0" in this pass); web README › "Links, entities and default components" (the `Icon` replacement, same fix); skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "The files of the own message and the file viewer", "Host duties".
+- **Added (web): the optional roles `--agents-viewer-veil`** (default 90 % of `--agents-neutral-900`), **`--agents-accent-on-dark`** (default `--agents-fg-on-dark`) and **`--agents-file-viewer-layer`** (default 1100). — skill `ddd-module-agents-widgets-specialist` › references/interaction-contracts.md, design roles table (the three rows); web README › "Stylesheet and theme", design-language roles table; `_design-language-roles.spec.ts` lists the three roles.
+- **Added (web):** text keys of the viewer and the tiles in `i18n-keys.json` ("Show in Files", "Fit", "Zoom in", "Loading picture …", "%count% picture", …). — skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "The files of the own message and the file viewer", "Host duties" (translate the new keys, their `usedIn`); web README › "Texts and translations" (the `i18n-keys.json` contract, unchanged).
+- **Host adoption (files and viewer):** drop a host copy of the picture block, the file tiles, the composer tiles and the picture viewer and render `AttachedFilesStrip` (or the package's `AttachedFiles` widget); set `downloadFile` and `showFileInFiles`; set `data-agents-design-language` where the design language is on (one attribute for styles and markup); map `chevronLeft`, `zoomIn`, `zoomOut` in your `Icon`; map your veil, on-dark accent and viewer layer to the three roles; translate the new keys of `i18n-keys.json`; a host whose own widget opened a drive file canvas from the own message with a page anchor can rely on the message anchor and the restore now. — skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "The files of the own message and the file viewer" (the host example and "Host duties": hooks, attribute, icons, roles, keys, the message anchor of a drive file canvas); web README › "The files of the own message and the file viewer".
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentStepConfirmationsService::ENDED_STEP_LINE` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmationsService::EXPIRED_AND_TOLD_TEXT` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmationsService::MAXIMUM_STEPS_PER_ENDED_SIGNAL` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmationsService::SIGNAL_STEPS_ENDED` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmationsService::getEndedStepsSignalSource()` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `AgentStepConfirmationsService::isOpenStepAskedEarlierInTheSameOwnerTurn()` | src/Domain/AI/Services/Conversations/Agent/AgentStepConfirmationsService.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `OwnerConsentVerdict::$isRepeatOfStepStoredInThisTurn` | src/Domain/AI/Entities/Conversations/Agent/Decisions/OwnerConsent/OwnerConsentVerdict.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `OwnerConsentVerdict::CALL_AGAIN_WHILE_WAITING_TEXT` | src/Domain/AI/Entities/Conversations/Agent/Decisions/OwnerConsent/OwnerConsentVerdict.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
-| `StepConfirmationConversationSignalSource` | src/Domain/AI/Entities/Conversations/SignalSources/StepConfirmationConversationSignalSource.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md |
+| `AGENTS_DESIGN_LANGUAGE_ATTRIBUTE` | web/public-api.json | web/README.md |
+| `ATTACHED_FILES_GALLERY_SHAPES` | web/public-api.json | web/README.md |
+| `ATTACHED_FILES_GALLERY_TILES_MAX` | web/public-api.json | web/README.md |
+| `ATTACHED_FILE_TYPE_MARK_TONES` | web/public-api.json | web/README.md |
+| `AgentsFileTarget` | web/public-api.json | web/README.md |
+| `AttachedFileTile` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `AttachedFileTileProps` | web/public-api.json | left out: *Props |
+| `AttachedFileTypeMark` | web/public-api.json | web/README.md |
+| `AttachedFileTypeMarkTone` | web/public-api.json | web/README.md |
+| `AttachedFilesComposerTiles` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `AttachedFilesComposerTilesProps` | web/public-api.json | left out: *Props |
+| `AttachedFilesGallery` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `AttachedFilesGalleryLayout` | web/public-api.json | web/README.md |
+| `AttachedFilesGalleryProps` | web/public-api.json | left out: *Props |
+| `AttachedFilesGalleryShape` | web/public-api.json | web/README.md |
+| `AttachedFilesSplit` | web/public-api.json | web/README.md |
+| `AttachedFilesStripProps` | web/public-api.json | web/README.md |
+| `DRIVE_FILE_CANVAS_OPENER_WIDGET_NAMES` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `FILE_VIEWER_KEY_ACTIONS` | web/public-api.json | web/README.md |
+| `FILE_VIEWER_KEY_PAN_STEP_PX` | web/public-api.json | web/README.md |
+| `FILE_VIEWER_MAX_SCALE` | web/public-api.json | web/README.md |
+| `FILE_VIEWER_ZOOM_STEPS` | web/public-api.json | web/README.md |
+| `FileViewer` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/SKILL.md |
+| `FileViewerFrame` | web/public-api.json | web/README.md |
+| `FileViewerKeyAction` | web/public-api.json | web/README.md |
+| `FileViewerPicture` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `FileViewerPoint` | web/public-api.json | web/README.md |
+| `FileViewerProps` | web/public-api.json | left out: *Props |
+| `FileViewerSize` | web/public-api.json | web/README.md |
+| `attachedFileTypeMarkOf` | web/public-api.json | web/README.md |
+| `attachedFilesGalleryLayoutOf` | web/public-api.json | web/README.md |
+| `attachedFilesGalleryTileVariantOf` | web/public-api.json | web/README.md |
+| `canDownloadFile` | web/public-api.json | web/README.md |
+| `canShowFileInFiles` | web/public-api.json | web/README.md |
+| `clampFileViewerOffset` | web/public-api.json | web/README.md |
+| `clampFileViewerScale` | web/public-api.json | web/README.md |
+| `closeFileViewerOverPage` | web/public-api.json | web/README.md |
+| `downloadFile` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/SKILL.md |
+| `fileViewerFitScaleOf` | web/public-api.json | web/README.md |
+| `fileViewerKeyActionOf` | web/public-api.json | web/README.md |
+| `fileViewerOffsetAfterZoomAt` | web/public-api.json | web/README.md |
+| `fileViewerPictureKeyOf` | web/public-api.json | web/README.md |
+| `fileViewerPicturesOfGalleryImages` | web/public-api.json | web/README.md |
+| `fileViewerScaleAfterWheel` | web/public-api.json | web/README.md |
+| `fileViewerVisibleFrameOf` | web/public-api.json | web/README.md |
+| `fileViewerZoomPercentOf` | web/public-api.json | web/README.md |
+| `isAgentsDesignLanguageOn` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `isFileViewerPictureUrl` | web/public-api.json | web/README.md |
+| `isFileViewerZoomedIn` | web/public-api.json | web/README.md |
+| `nextFileViewerZoomStepOf` | web/public-api.json | web/README.md |
+| `openFileViewerOverPage` | web/public-api.json | web/README.md |
+| `previousFileViewerZoomStepOf` | web/public-api.json | web/README.md |
+| `showFileInFiles` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/SKILL.md |
+| `splitAttachedFilesIntoPicturesAndFiles` | web/public-api.json | web/README.md |
+| `useAgentsDesignLanguage` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/SKILL.md |
+| `useFileViewerPictureUrl` | web/public-api.json | web/README.md |
+| `withDriveFileCanvasOpenerWidgetNames` | web/public-api.json | web/README.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.36.0..HEAD`).
+Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.36.1..HEAD`).
 
 - Skills new or updated, their `description` triggers: no new skill.
-  - `ddd-module-agents-decisions-and-guards-specialist`: the description routed "waits for a click" but named neither
-    an expired step card nor a card shown twice. This pass adds the trigger "a step card expired or shows twice" and
-    "stored steps and bundles" under owner consent; to stay within the limit it drops "typed" and
-    `untrustedContent.php` (named in the body) and says "a final text bounces": 1,022 characters, double-quoted, no
-    `#`. The task table row of owner consent names both symptoms (with the change).
-  - `ddd-module-agents-widgets-specialist`: the signal-sources row and signal-sources.md name the new enum (with the
-    change); the description needs no change (signal sources are already a trigger).
-- References and READMEs updated: owner-consent.md ("The owner's click": the scoped text, the same-turn repeat; the
-  new section "When a step ends without running: the agent is told at the next turn"; this pass adds the cost row),
-  signal-sources.md. No README names the step texts.
-- Stale knowledge removed: owner-consent.md said the model "must not … call the tool again" without a time limit;
-  rewritten with the change to "while the step waits". No other skill, reference or README of this package says "do
-  not call again" for a step (the hit in injection-defence.md is about a removed tool result, not a step). No text
-  says that a step expires or changes when `outwardWritesNeedConsent` or `byButtonInChat` changes; owner-consent.md
-  now says the opposite. host-duties.md (the reaper expires open steps) still holds: the turn start expires as well,
-  documented in owner-consent.md. No symbol renamed or removed.
-- `CHANGELOG.md`: the branch had written the four entries into the released `## 0.36.0` section; this pass moves
-  them under `## Unreleased` (0.36.0 is as tagged again) and adds the cost of the turn-start read.
-- Standards (`ddd-standards`): no token, signed link, HMAC, secret, env variable or setting added; the text constants
-  are model-facing wording, not configuration. The signal goes through the existing `injectSignal()` with a typed
-  signal source (the folder convention of `ConversationSignalSources`), not an own message format. Told-once uses a
-  compare-and-set on the existing `resultExcerpt` column (no new column, code before schema not needed). The signal
-  line carries the step's `targetLine`, built by the package's own tools from their arguments as before; no new sink
-  of foreign input.
+  - `ddd-module-agents-widgets-specialist`: the change added the viewer to the chat-window parts row of the task table
+    but not to the description, which stood at 1,024 characters. This pass names "file viewer" among the chat-window
+    parts and "binds a chat-window part or the picture viewer" in "Use when"; to stay within the limit it drops
+    "compact controls" (in the body), shortens "WIDGET_TYPE names" and "the chat on a phone" and says "reading the
+    owner's click": 1,017 characters, double-quoted, no `#`.
+- References and READMEs updated: chat-window-parts.md (new section, contents line), interaction-contracts.md (roles,
+  icons), web README (new section "The files of the own message and the file viewer", the `Icon` note, the roles
+  table, `registerFilePreviewSource`'s `PREVIEW` comment), with the change. This pass: the icon notes in
+  interaction-contracts.md and the web README named the names "0.36.0" (released without them): now 0.37.0; the
+  `onNavigate` paragraph of the web README and its `AgentsEnvironment` docblock still said that a gallery image without
+  a lightbox opens in a new tab: now only when neither the app's lightbox nor the file viewer can open it; the viewer's
+  "keys never reach the page" now says keys and clicks (the fix below).
+- Stale knowledge removed: the old `ImageGalleryLightbox` and its styles are gone from code; no skill, reference or
+  README names it (the kept test id `<testId>-lightbox` is documented as kept). No text says any more that
+  `openImageGallery` opens the start image in a new tab by default (the docblock, the README and `onNavigate` now name
+  the viewer; the new tab stays as the fallback without a document). The kit's media docblocks ("the app's image
+  lightbox") still hold: they call `openImageGallery`, which an app may still route to its own lightbox.
+  `AttachedFileUpload` moved to `attached-files.ts` and is re-exported from `AttachedFilesStrip`: no import path
+  changed. No other symbol renamed or removed.
+- `CHANGELOG.md`: every entry under `## Unreleased`; the `openImageGallery` change is named ("Changed (web): one
+  viewer … instead of the start image in a new tab"), the icon addition as **Breaking for a host `Icon` that maps
+  every `AgentsIconName` exhaustively** with what to change: a 0.x minor, so 0.37.0.
+- Standards (`ddd-standards`, untrusted input): the viewer puts an address into an `<img>` only through
+  `isFileViewerPictureUrl` (`^(https?:|blob:|data:image/(png|jpe?g|gif|webp|avif);)`, case-insensitive, after trim):
+  applied to `url`, `thumbnailUrl` and what `readUrl` resolves; `javascript:`, `vbscript:`, `file:`, protocol-relative,
+  `data:image/svg+xml` and `data:text/html` are refused (the stage shows "The picture cannot be loaded right now.").
+  Checked in code and now pinned by `_file-viewer-picture.spec.ts` (this pass). A picture read by reference goes
+  through the host's `FilePreviewSource` as before. `openImageGallery`'s images (composed views, model-shaped data)
+  now reach the same check instead of `window.open`. "Download" and "Show in Files" hand a reference, never a URL, to
+  the app's hooks (no own token, signed link or secret). File names are rendered as text (`translate={false}`), not
+  HTML. `size` / `modifiedAt` are validated on read (safe integer ≥ 0, a parsable date-time).
 - Trigger questions (a fresh session picks the right skill):
-  - "The agent says the steps wait in cards that are expired and will not call the tool again" →
-    `ddd-module-agents-decisions-and-guards-specialist` ("waits for a click, a step card expired") → owner-consent.md,
-    "When a step ends without running": the turn start tells it (`STEP_CONFIRMATIONS_ENDED`); since 0.36.1 the step
-    result says "while it waits".
-  - "The same confirmation card appears twice in one answer" → the same skill ("shows twice") → owner-consent.md,
-    "The owner's click": a repeat in the same owner turn stores nothing and writes no widget; in a later turn the card
-    is shown again on purpose.
-  - "How do I bundle many folder creations into one card?" → the same skill ("stored steps and bundles") →
-    owner-consent.md, "Bundles": `OwnerConsentRequest::withBundleKey()` with `AgentDriveMount::buildWriteBundleKey()`;
-    `ddd-module-agents-tools-specialist` (drive store ports) points to the same key in agent-files-and-connected-drives.md.
-  - "What is the WAITING STEPS ENDED line in the analysis transcript?" → `ddd-module-agents-widgets-specialist`
-    (signal sources) → signal-sources.md → owner-consent.md.
+  - "Where do I wire Download and Show in Files for the picture viewer?" → `ddd-module-agents-widgets-specialist`
+    ("file viewer", "binds a chat-window part or the picture viewer") → chat-window-parts.md, "The files of the own
+    message and the file viewer": `AgentsEnvironment.downloadFile`, `showFileInFiles`.
+  - "Our own message shows chips but the design shows a picture block — how do we switch?" → the same skill (takes the
+    host's look, chat-window parts) → the same section, "Markup switch": `data-agents-design-language` on `body`;
+    `AttachedFilesStrip` under `useAgentsDesignLanguage`.
+  - "After the update our Icon replacement no longer compiles (chevronLeft missing)" → the same skill (takes the host's
+    look) → interaction-contracts.md, the icon paragraph: map `chevronLeft`, `zoomIn`, `zoomOut`.
+  - "The picture viewer opens under our app's modal" → the same skill → interaction-contracts.md, design roles:
+    `--agents-file-viewer-layer` (default 1100, above the sheets' 1000 and the canvas' 900).
+  - "openImageGallery used to open a new tab, now an overlay appears" → the same skill ("the picture viewer") → web
+    README › "The files of the own message and the file viewer": set `AgentsEnvironment.openImageGallery` for an own
+    lightbox.
 
 ## Review of the diff (this pass)
 
-- **Cost of the turn-start listener: fixed in this pass.** `beforeTurnStarts()` runs once per `generateAgentReply()`
-  (every turn entry: chat, worker resume, schedule runs, the eval runner, the text turns of a voice conversation), not
-  per model call; a delegation child and a transient conversation return before any query. It is one read on the
-  index (`aiConversationId`, `status`) plus one UPDATE per step to expire or tell. The read loaded every EXPIRED step
-  of the conversation on every turn, the told ones included, so it grew with the conversation's history; it now reads
-  only OPEN steps and EXPIRED steps without an outcome (`fix(consent): the turn start no longer reads steps it already
-  told`, test `testATurnStartNoLongerReadsAToldStep`).
-- **Signal once per step: holds.** The mark is a compare-and-set (`status = EXPIRED` and no outcome) before the
-  signal; two concurrent turn starts cannot both claim a step; a failed signal write takes the mark back (the
-  listener's throw is logged by `AIConversationTurnStartListenersService`, the turn runs on). Tested: a second turn
-  start returns false.
-- **Tool call not in the loaded rows: safe.** Such a step is skipped (no signal, no mark, no error); with no rows
-  loaded at all every untold step is told. Tested with a legacy row whose tool call was compacted away.
-- **Duplicate detection: limited to the same owner turn.** In order: the bundle turn key (the owner message that
-  started the call), the index of the step's tool call row against the newest owner turn start of the loaded rows,
-  else the creation times of the step and of the call's source message. The same tool call retried and a step this
-  call stored are no repeat; a later owner turn shows the card again (tested). Where the turn cannot be read the
-  fallbacks err toward "no repeat" (the old behaviour: a second card), except that loaded rows without any owner row
-  (a run conversation of a schedule) count every earlier open step with the same tool and arguments as this turn's:
-  no second card there, which is what a run that has its own conversation wants.
-- **Old rows: told once.** An EXPIRED row written before 0.36.1 has no outcome and is told at the next turn of its
-  conversation when its tool call is still in the context tail (tested). No DDL.
+- **Icons: breaking, named, minor.** `AGENTS_ICON_NAMES` gains `chevronLeft`, `zoomIn`, `zoomOut`; a host
+  `Record<AgentsIconName, …>` stops compiling. The changelog marks it **Breaking** with the adoption step; for a 0.x
+  package that makes 0.37.0 a minor, as planned. The docs named the wrong version (0.36.0): fixed in this pass.
+- **Focus trap and Escape: hold.** The root takes the focus on open and gives it back to the opener (when still
+  connected). Tab and Shift+Tab cycle over the laid-out controls (hidden phone pills skipped). `onKeyDown` stops every
+  key first: React's propagation (the viewer is a portal inside a sheet, a canvas or a message, whose own Escape and
+  Tab handlers are React handlers) and the native bubbling from `body` to `document` (the `document` listeners of
+  `useDismissableLayer`, `AgentChatContextDialog`, `Popover`); tested for `document`. A capture listener of a host on
+  `window` still sees the key (out of the package's reach).
+- **Clicks through the portal: fixed in this pass.** React carries a portal's events up the component tree: a tap on
+  the picture or the veil reached the message row's `onClick` behind it and toggled its tapped time (touch devices with
+  message times), and any opener with an `onClick` heard every click in the viewer. The root now stops click
+  propagation (`fix(web): a click in the file viewer no longer reaches the component that opened it`, test "keeps its
+  clicks from the component that opened it", red without the fix). Pointer-down still bubbles, so an open menu of the
+  page closes as before.
+- **Layer: holds.** The viewer is portalled to `body` at `z-index: var(--agents-file-viewer-layer, 1100)`, above the
+  canvas (900) and the sheets (1000); the canvas and sheets stay open beneath it.
+- **URL validation: holds** (see Standards); added the missing unit test.
+- **Old `AttachedFilesStrip` props: hold.** `files`, `uploads`, `onRemove`, `onDismissUpload`, `inComposer`, `testId`
+  keep their meaning; without the attribute the chip markup is unchanged; `AttachedFileUpload` is re-exported. The
+  default opening reads `useConversationWidgetContext()`, whose default context works outside a chat (the composer
+  slot).
+- **`openImageGallery`: named.** The changelog says it now opens the viewer over the page instead of a new tab; an
+  app's own `openImageGallery` still wins; without a document or when the viewer module fails to load, the old new tab.
+- **Hard-coded colours: none outside role fallbacks.** The stylesheets read `--agents-*` roles; the only literal is
+  `#000` as the fallback of `--agents-neutral-900` inside `color-mix`, the pattern the sheets use. The old lightbox's
+  `#fff` texts are gone; the viewer draws its text with `--agents-fg-on-dark`. The roles spec covers the three new
+  roles (unset, nothing changes).
 
 ## Runs
 
-- `vendor/bin/phpunit` (package suite, after the fix): 9,987 tests green (380 database tests skipped without a
-  driver); the flaky voice delegation test passed. The skill tests rerun green after the description change (347).
-- Integration `tests/Integration/Conversations/StepConfirmations` (persistence touched): MariaDB 23 tests green,
-  PostgreSQL 23 tests green, on a throwaway compose project stopped afterwards.
-- `ddd-knowledge-check release --since v0.36.0 --dir .`: 9 new symbols, 9 named, 0 left out, 0 not named;
-  consistency 0 findings; only complaint the version (`composer.json` names 0.36.0 until the release bump).
+- `npm run typecheck`: green. `npm test` (web): 339 files, 2,988 tests green (with the two new tests).
+- `npm run build`: green; `public-api.json` and `i18n-keys.json` unchanged by the build.
+- `vendor/bin/phpunit`: 9,987 tests green (380 database tests skipped without a driver; the skill tests with the new
+  description included); the flaky voice delegation test passed.
+- `ddd-knowledge-check release --since v0.36.1 --dir .`: 57 new symbols, 53 named, 4 left out (`*Props`), 0 not named;
+  consistency 6,630 symbols and 247 links, 0 findings; only complaint the version (`composer.json` names 0.36.1 until
+  the release bump).
 
 ## Open points
 
-- A step whose tool call left the turn's rows (compacted away) is never told and is read at every turn start of its
-  conversation; the number is bounded by the conversation's expired steps. Marking such steps told without a signal
-  would end the read; left as is (documented in owner-consent.md).
-- A repeat answers `isStepConfirmationShownInChat: true` even when the first call's widget could not be written.
-- `AgentLiveVoiceSessionDelegationTest::testASecondDelegationIsQueuedAndStartedOnceTheFirstAnswerIsHandedOver` stays
-  flaky; unrelated (no voice change).
+- The viewer's stop of key and click propagation also stops them at `document` for a host's own bubbling listeners
+  while it is open; intended for a modal, worth a line if a host reports it.
+- `http:` picture addresses are accepted (mixed content is the browser's call); a stricter host passes `readUrl`.

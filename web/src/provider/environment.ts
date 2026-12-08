@@ -267,8 +267,8 @@ export interface AgentsEnvironment {
   escapePlainTextForText?: (text: string) => string;
   /**
    * Decides where a link of the package goes — every anchor (Markdown links, sources, kit links) and every link the
-   * package opens by code (a video's watch page, an `openUrl` action, a gallery image without a lightbox). `event` is
-   * the click, null when there is none. Return true when the host navigated itself (an in-app route; the package then
+   * package opens by code (a video's watch page, an `openUrl` action, a gallery image when neither the app's lightbox
+   * nor the file viewer can open it). `event` is the click, null when there is none. Return true when the host navigated itself (an in-app route; the package then
    * does nothing), false to let the package open the link in a new tab. Default: every link opens in a new tab.
    */
   onNavigate?: (href: string, event: MouseEvent | null) => boolean;
