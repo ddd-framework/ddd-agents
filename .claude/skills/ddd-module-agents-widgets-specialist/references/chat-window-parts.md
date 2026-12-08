@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: the debug gate · model picker · context fill · side pane · panel at the start of the window · compact trace view menu · composer attachments
+Contents: the debug gate · model picker · context fill · side pane · admin settings · panel at the start of the window · compact trace view menu · composer attachments
 
 The parts around the chat that every host with an agent window needs and would otherwise build itself: the model
 picker, the context fill of the composer with its breakdown dialog, the side pane beside the chat, the panel at the
@@ -163,7 +163,7 @@ const shownTab = tabIds.includes(tab) ? tab : tabIds[0];
   over them). `agentSidePaneTabIdsOf(tabs, extraTabs)` is the order on offer, for the host's selection fallback.
   `AgentSidePaneBody` draws a tab that is no built-in one with `renderTab(tabId)`.
 - `labels` (`AgentSidePaneTabLabels`): the host's label per built-in tab, shown as it comes; a tab without one keeps
-  its text key (`Background`, `Work plan`, `Changes`, `Context`) through the host's texts.
+  its text key (`Background`, `Work plan`, `Changes`, `Context`, `Settings`) through the host's texts.
   `agentSidePaneTabLabelOf(tab, labels)` answers the label a tab shows.
 
 `useAgentSidePaneContent` reads through the conversation's shared trace loader at the level the chat's turn traces
@@ -171,8 +171,71 @@ read (`STEPS` or `DEBUG`), so it costs no read of its own; it answers `AgentSide
 `plan` (the work plan with "Last updated in turn N"; a plan item scrolls to its step, or `onSelectPlanItem`), `changes`
 (the records the tool calls changed, before → after, and the files of each turn with their diff; the whole diff through
 `host.loadFullDiff` or the client's `getFileChangeDiff`) and `context` (debug only: the fill and the host's
-`renderContext`). Host bindings: `host` (`TraceHostBindings`: links, entity chips, mounts, sandbox route, viewer),
+`renderContext`), and `admin` (the admin settings below, only with `canSeeAdminSettings`). Host bindings: `host` (`TraceHostBindings`: links, entity chips, mounts, sandbox route, viewer),
 `describeRecord`, `buildStepHref`, `onOpenTask`, `onOpenFileInViewer(fileChange, turnMessageId)`.
+
+## Admin settings — the side pane's `admin` tab, `AgentAdminSettingsPane`
+
+The conversation admin settings an operator needs beside the chat, as a built-in tab `admin` (label "Settings") of the
+side pane. Hidden by default: the host says who may see it.
+
+```tsx
+const canSeeAdmin = viewerIsOperatingAdmin; // the host's answer, e.g. an admin or an admin acting as the customer
+const tabs = agentSidePaneTabsOf(content, canSeeDebug, canSeeAdmin); // `admin` last
+<AgentSidePaneTabs tabs={tabs} tab={tab} onTabChange={setTab} counts={agentSidePaneCountsOf(content)} />
+<AgentSidePaneBody conversationId={id} content={content} tab={tab} canSeeAdminSettings={canSeeAdmin}
+  adminSettings={{ models: adminModels, hiddenSettings: ["budgetBypass"], extraSections: [{ id: "console", title: t("Console"), content: <ConsoleLink />, position: 0 }] }} />
+// the host's "Admin" pill opens the pane on the tab: the tab is the host's state
+<button onClick={() => { openSidePane(); setTab("admin"); }}>Admin {countAgentAdminActiveOverrides(useAgentAdminSettings()) || ""}</button>
+```
+
+- **What it holds.** "Show in the trace": `showToolCalls`, `showDelegations` (sub-agents), `showTokens`, `showCost`,
+  `showRequestSnapshot` ("What the model saw"), all on by default; `ConversationTurnTrace` reads them (rendering only).
+  "Overrides": `modelName` ("Agent default" + the models), `budgetBypass`, the decision rows
+  `decisionModelReplyLanguage`, `decisionModelSkillPreload`, `decisionModelTurnClosing` (`deterministicCounter`,
+  `decisionModel`, `counterThenDecisionModel`, `off`), `decisionModelReasoningEffort` (`off`, `low`, `medium`, `high`),
+  `decisionModelStallRecovery`, `planDynamicsAskDecisionModel`, `planDynamicsModelReceivesVerdict` (`yes`, `no`), all
+  `inherit` by default, and the kill switch `decisionModelOff`; "Reset the overrides". "Decision layer": the mode, the
+  kill switch and the effort baseline of the shown conversation; under each row its resolved line, a row the
+  environment switched off is disabled ("Switched off in the environment; this row cannot lift it."), the verdict row
+  while the decision model is not asked.
+- **Where the overrides go.** `AgentChatController` reads the settings at every send and passes
+  `agentAdminDriveOverridesOf(getAgentAdminSettings())` as `adminDriveOverrides` of `startConversation` /
+  `postMessage` (`ConversationAdminDriveOverrides`); `inherit` sends nothing, `budgetBypass` and `decisionModelOff`
+  only their ON (switching them off again is an admin-console action), an override model wins over the picker's. The
+  HTTP binding sends them as the query parameters of `AIConversationStartWithMessagePostRequestDto` /
+  `AIConversationPostMessagePostRequestDto`. The server is the lock: `AIConversationAgentService::driveConversation()`
+  applies the rows (`AIConversationsService::applyAdminRunSettingsOverride()`), the budget lift
+  (`AIConversationDriveRequest::decideBudgetBypass()`) and a model off the customer's picker list only while an admin
+  operates the session (`AuthService::isCurrentSessionAdmin()`); a customer's values are dropped.
+- **The store.** One per page, kept in `localStorage` under `AGENT_ADMIN_SETTINGS_STORAGE_KEY`; every access in
+  try/catch, without storage (private window, blocked site data, server render) it lives in memory. A stored value
+  that is no value of its row reads as the row's default (`normalizeAgentAdminSettings`), so old and foreign data never
+  break the chat. Read reactively with `useAgentAdminSettings()`, at action time with `getAgentAdminSettings()`; write
+  with `updateAgentAdminSettings(changes)`, `resetAgentAdminSettings(names?)`. Another tab of the same origin updates
+  through the `storage` event. Types: `AgentAdminSettings` (the record), `AgentAdminSettingName` (its keys), the row
+  values `AgentAdminOnOffSetting`, `AgentAdminYesNoSetting`, `AgentAdminTurnClosingSetting`,
+  `AgentAdminReasoningEffortSetting`. `countAgentAdminActiveOverrides()` is the number beside the tab (the host's `counts.admin`
+  wins) and on a host's pill.
+- **The decision layer.** `AgentAdminSettingsPane` reads `getConversationMetadata(conversationId)` once per
+  conversation and `refreshKey` ("Read again" reads it now); the read of an operating admin carries
+  `AgentsConversation.decisionLayer` (`ConversationDecisionLayerStatus`, the server's `AgentDecisionLayerStatus`).
+  A host that has it passes `decisionLayer` and no read is made; null: "The server sent no decision layer".
+- **Host override points** (`adminSettings` of `AgentSidePaneBody`, or the props of `AgentAdminSettingsPane` used on
+  its own, `AgentAdminSettingsPaneProps`): `models` (`AgentAdminSettingsModel`: `name`, `label`, `description` shown under the
+  picked model, e.g. tier · score · price · speed) — default the client's `getSelectableModels` (the customer list;
+  the package has no admin list of eligible models, so a host that offers any eligible model passes its own);
+  `hiddenSettings` (`AgentAdminSettingsHiddenName`: a setting name or `decisionLayer`; a hidden setting is set back to
+  its default, so what the tab does not show is not sent); `extraSections` (`AgentAdminSettingsSection`: `id`,
+  `title`, `content`, `position` among `display`, `overrides`, `decisionLayer` — `AgentAdminSettingsSectionId`);
+  `client` (`AgentAdminSettingsClient`), `decisionLayer`, `refreshKey`, `className`. Labels: the tab's through
+  `labels.admin`, every text of the tab a package text key (`Settings`, `Show in the trace`, `Overrides`, `Reply
+  language`, …) through the host's `AgentsEnvironment.texts`.
+- **Look.** The controls are the package's components (`Checkbox`, `Tabs` as the segments, `Select`), so a host's
+  component set applies; below `data-agents-design-language` the fields are flat on `--agents-control-tint` without an
+  edge (`--agents-control-edge`), the segments' selected value takes `--agents-selected`, the reset pill
+  `--agents-control-fill` / `-edge` / `-shadow` / `-blur` (`agent-admin-settings.module.scss`).
+- **Opening it.** The side pane's tab is the host's state (`tab`, `onTabChange`): a host's "Admin" pill sets `admin`.
 
 ## Panel at the start of the window — `AgentWindowSidePanel`
 

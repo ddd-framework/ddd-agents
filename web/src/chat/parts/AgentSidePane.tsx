@@ -22,12 +22,17 @@ import {
 import { focusTraceStep } from "../trace/trace-step-focus";
 import type { TraceFileChange, TraceHostBindings } from "../trace/trace-types";
 import { useConversationTraces } from "../trace/use-conversation-trace";
+import { countAgentAdminActiveOverrides, useAgentAdminSettings } from "./agent-admin-settings";
+import { AgentAdminSettingsPane, type AgentAdminSettingsPaneProps } from "./AgentAdminSettingsPane";
 import { resolveCanSeeAgentDebugParts } from "./agent-debug-parts";
 import styles from "./chat-parts.module.scss";
 import type { LatestContextFill } from "./use-latest-context-fill";
 
-/** The tabs of the side pane, in their order. */
-export type AgentSidePaneTab = "tasks" | "plan" | "changes" | "context";
+/**
+ * The tabs of the side pane, in their order. `admin` ("Settings") holds the admin settings of the chat; it is offered
+ * only when the host says the reader may see it.
+ */
+export type AgentSidePaneTab = "tasks" | "plan" | "changes" | "context" | "admin";
 
 /** What the side pane shows of the conversation, read from its trace. */
 export interface AgentSidePaneContent {
@@ -73,12 +78,16 @@ export const useAgentSidePaneContent = (
   }, [trace.turns]);
 };
 
-/** The tabs that have something to show, in their order (tasks, plan, changes, context). */
-export const agentSidePaneTabsOf = (content: AgentSidePaneContent, hasContext: boolean): AgentSidePaneTab[] => [
+/**
+ * The tabs that have something to show, in their order (tasks, plan, changes, context), and the `admin` tab last when
+ * `canSeeAdminSettings` (the host's answer; default false: hidden).
+ */
+export const agentSidePaneTabsOf = (content: AgentSidePaneContent, hasContext: boolean, canSeeAdminSettings = false): AgentSidePaneTab[] => [
   ...(content.tasks.length > 0 ? (["tasks"] as const) : []),
   ...(content.plan !== null ? (["plan"] as const) : []),
   ...(content.changeCount > 0 || content.changedRecords.length > 0 ? (["changes"] as const) : []),
   ...(hasContext ? (["context"] as const) : []),
+  ...(canSeeAdminSettings ? (["admin"] as const) : []),
 ];
 
 /** The numbers beside the tabs: the changes the conversation made, the background tasks still running. */
@@ -104,6 +113,7 @@ const TAB_LABELS: Readonly<Record<AgentSidePaneTab, () => string>> = {
   plan: () => translateText("Work plan"),
   changes: () => translateText("Changes"),
   context: () => translateText("Context"),
+  admin: () => translateText("Settings"),
 };
 
 /** The host's labels of the built-in tabs, shown as they come (`tasks: "Aufgaben"`); a tab without one keeps its text key. */
@@ -164,6 +174,8 @@ export interface AgentSidePaneTabsProps<TTab extends string = never> {
  */
 export const AgentSidePaneTabs = <TTab extends string = never>(props: AgentSidePaneTabsProps<TTab>) => {
   const { tabs, tab, onTabChange, counts, extraTabs = [], labels, className } = props;
+  // the `admin` tab counts the active overrides unless the host gives a number
+  const activeOverrideCount = countAgentAdminActiveOverrides(useAgentAdminSettings());
   const tabIds = agentSidePaneTabIdsOf(tabs, extraTabs);
   if (tabIds.length === 0) return null;
   const extraTabsById = new Map<string, AgentSidePaneHostTab<TTab>>(extraTabs.map((extraTab) => [extraTab.id, extraTab]));
@@ -171,7 +183,9 @@ export const AgentSidePaneTabs = <TTab extends string = never>(props: AgentSideP
     <div className={classNames(styles.tabs, className)} role="tablist" data-testid="agent-side-pane-tabs">
       {tabIds.map((offeredTab) => {
         const extraTab = extraTabsById.get(offeredTab);
-        const count = extraTab ? extraTab.count : counts?.[offeredTab as AgentSidePaneTab];
+        const count = extraTab
+          ? extraTab.count
+          : (counts?.[offeredTab as AgentSidePaneTab] ?? (offeredTab === "admin" && activeOverrideCount > 0 ? activeOverrideCount : undefined));
         return (
           <button
             key={offeredTab}
@@ -193,7 +207,7 @@ export const AgentSidePaneTabs = <TTab extends string = never>(props: AgentSideP
   );
 };
 
-const BUILT_IN_TABS: ReadonlySet<string> = new Set<AgentSidePaneTab>(["tasks", "plan", "changes", "context"]);
+const BUILT_IN_TABS: ReadonlySet<string> = new Set<AgentSidePaneTab>(["tasks", "plan", "changes", "context", "admin"]);
 
 export interface AgentSidePaneBodyProps {
   conversationId: number;
@@ -227,12 +241,20 @@ export interface AgentSidePaneBodyProps {
   /** The host's debug gate; default the rule of `traceViewPolicy`. Without it the context tab shows nothing. */
   canSeeAgentDebugParts?: boolean;
   traceViewPolicy?: ConversationTraceViewPolicy | null;
+  /** The host's answer whether the reader may see the `admin` tab ("Settings"); default false: the tab shows nothing. */
+  canSeeAdminSettings?: boolean;
+  /**
+   * The host's settings of the `admin` tab: `models` (the model override's list), `hiddenSettings`, `extraSections`,
+   * `decisionLayer`, `refreshKey` (`AgentAdminSettingsPaneProps`).
+   */
+  adminSettings?: Omit<AgentAdminSettingsPaneProps, "conversationId">;
 }
 
 /**
  * One tab of the side pane beside the chat: what runs in the background (sub-agents, commands), the task plan as it
- * stands, what the conversation changed (records, and the files of each turn with the diff of the chosen one) and, for
- * a reader who may see the debug parts, what fills the model's context at its newest call.
+ * stands, what the conversation changed (records, and the files of each turn with the diff of the chosen one), for
+ * a reader who may see the debug parts what fills the model's context at its newest call, and for a reader the host
+ * lets see them the admin settings (`admin`, `AgentAdminSettingsPane`).
  */
 export const AgentSidePaneBody = (props: AgentSidePaneBodyProps) => {
   const { conversationId, content, tab, host, describeRecord, buildStepHref, onOpenTask, onOpenFileInViewer, onSelectPlanItem } = props;
@@ -241,6 +263,10 @@ export const AgentSidePaneBody = (props: AgentSidePaneBodyProps) => {
   const canSeeDebugParts = resolveCanSeeAgentDebugParts(props.canSeeAgentDebugParts, props.traceViewPolicy);
   const getFileChangeDiff = client?.getFileChangeDiff;
   if (!BUILT_IN_TABS.has(tab)) return <>{props.renderTab?.(tab) ?? null}</>;
+  if (tab === "admin") {
+    if (props.canSeeAdminSettings !== true) return null;
+    return <AgentAdminSettingsPane conversationId={conversationId > 0 ? conversationId : null} {...props.adminSettings} />;
+  }
   const loadFullDiff =
     host?.loadFullDiff ??
     (getFileChangeDiff

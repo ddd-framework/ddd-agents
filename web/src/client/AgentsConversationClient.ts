@@ -2,6 +2,7 @@ import type { AccountRealtimeRead } from "../ui/account-realtime";
 import type { ClientToolAnswer } from "../ui/client-tools";
 import type {
   AgentsConversation,
+  ConversationAdminDriveOverrides,
   ChangedConversationMessages,
   ChangedMessagesRequest,
   ConversationActivity,
@@ -90,6 +91,8 @@ export interface AgentsConversationClient {
    * speaks first); `entryPointKey` reopens the recent conversation of that entry point instead of starting an
    * identical one; `model` is a name from `getSelectableModels`; `subject` binds the NEW conversation to a record
    * (the agent then reads what the record is in every call; a reopened conversation keeps its own subject).
+   * `adminDriveOverrides` are the admin settings of the side pane (`ConversationAdminDriveOverrides`); the server
+   * honours them only for an operating admin. A binding that cannot send them leaves them out.
    */
   startConversation: (request: {
     agentSpaceKey: number;
@@ -99,6 +102,7 @@ export interface AgentsConversationClient {
     model?: string;
     attachments?: ConversationAttachmentReference[];
     subject?: ConversationSubject;
+    adminDriveOverrides?: ConversationAdminDriveOverrides;
   }) => Promise<StartedConversation>;
 
   /**
@@ -127,10 +131,18 @@ export interface AgentsConversationClient {
    */
   startPurpose?: (request: PurposeStartRequest) => Promise<StartedPurposeConversation>;
 
-  /** Post the owner's message. Allowed while a turn runs: the server answers it in the next turn. */
+  /**
+   * Post the owner's message. Allowed while a turn runs: the server answers it in the next turn. `adminDriveOverrides`
+   * as with {@link startConversation}.
+   */
   postMessage: (
     conversationId: number,
-    message: { text: string; model?: string; attachments?: ConversationAttachmentReference[] },
+    message: {
+      text: string;
+      model?: string;
+      attachments?: ConversationAttachmentReference[];
+      adminDriveOverrides?: ConversationAdminDriveOverrides;
+    },
   ) => Promise<PostedMessage>;
 
   /** Inject a model-visible, owner-invisible signal (a widget click) and let the agent take a turn on it. */

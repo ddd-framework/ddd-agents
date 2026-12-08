@@ -17,6 +17,7 @@ import { readTaskPlanCountsOfStep } from "./task-plan-counts";
 import { MIN_SHOWN_TURN_DURATION_MS, selectVisibleTraceSteps, ToolStepGroup } from "./ToolStepGroup";
 import { describeStepCount } from "./trace-counts";
 import { useTraceFormat } from "./trace-format";
+import { useAgentAdminSettings, type AgentAdminSettings } from "../parts/agent-admin-settings";
 import type { TraceFileChange, TraceHostBindings, TraceViewMode } from "./trace-types";
 import { TurnMetaLine } from "./TurnMetaLine";
 import { useConversationTurnTrace } from "./use-conversation-trace";
@@ -85,6 +86,28 @@ const findNewestTaskPlanStep = (steps: ConversationTraceStep[]): ConversationTra
     if (steps[position].kind === "TASK_PLAN" && steps[position].taskPlanItemCount !== null) return steps[position];
   }
   return null;
+};
+
+/**
+ * The steps the admin settings let the trace show: without `showToolCalls` no tool call, without `showDelegations` no
+ * sub-agent. Every other step stays.
+ */
+const selectTraceStepsOfAdminSettings = (steps: ConversationTraceStep[], settings: Pick<AgentAdminSettings, "showToolCalls" | "showDelegations">): ConversationTraceStep[] =>
+  settings.showToolCalls && settings.showDelegations
+    ? steps
+    : steps.filter((step) => (settings.showToolCalls || step.kind !== "TOOL_CALL") && (settings.showDelegations || step.kind !== "SUB_AGENT"));
+
+/** The figures of a turn the admin settings let the meta line show: tokens and cost only when shown. */
+const hideTotalsOfAdminSettings = (
+  totals: ConversationTurnTraceData["totals"],
+  settings: Pick<AgentAdminSettings, "showTokens" | "showCost">,
+): ConversationTurnTraceData["totals"] => {
+  if (settings.showTokens && settings.showCost) return totals;
+  return {
+    ...totals,
+    ...(settings.showTokens ? {} : { inputTokens: null, outputTokens: null, cachedInputTokens: null, cachePercent: null, newestModelCallInputTokens: null }),
+    ...(settings.showCost ? {} : { costInUsd: null }),
+  };
 };
 
 /** What a running turn spent so far, summed over its model calls (the turn's own totals come with its end). */
@@ -159,13 +182,14 @@ const ConversationTurnTraceBody = (props: ConversationTurnTraceProps) => {
     host,
     isDebugAllowed = false,
     pollIntervalMs,
-    onOpenContext,
     buildAnalysisHref,
     taskPlan,
     conversationRevision,
     className,
   } = props;
   const format = useTraceFormat();
+  const adminSettings = useAgentAdminSettings();
+  const onOpenContext = adminSettings.showRequestSnapshot ? props.onOpenContext : undefined;
   const isLive = phase === "live";
   const shownViewMode: TraceViewMode = viewMode === "verbose" && !isDebugAllowed ? "normal" : viewMode;
   const isVerbose = shownViewMode === "verbose";
@@ -203,7 +227,8 @@ const ConversationTurnTraceBody = (props: ConversationTurnTraceProps) => {
       : undefined;
     return {
       ...host,
-      openModelCallContext: host?.openModelCallContext ?? onOpenContext,
+      // the admin settings may hide what the model was sent
+      openModelCallContext: adminSettings.showRequestSnapshot ? (host?.openModelCallContext ?? onOpenContext) : undefined,
       loadFullDiff: host?.loadFullDiff ?? loadFullDiffOfClient,
       renderChildTrace:
         host?.renderChildTrace ??
@@ -218,12 +243,12 @@ const ConversationTurnTraceBody = (props: ConversationTurnTraceProps) => {
           />
         )),
     };
-  }, [host, onOpenContext, getFileChangeDiff, getTurnTraces, shownViewMode, isCompact, pollIntervalMs]);
+  }, [host, onOpenContext, adminSettings.showRequestSnapshot, getFileChangeDiff, getTurnTraces, shownViewMode, isCompact, pollIntervalMs]);
 
   if (turn === null && !isLive) return null;
 
-  const steps = turn?.steps ?? [];
-  const totals = turn?.totals ?? null;
+  const steps = selectTraceStepsOfAdminSettings(turn?.steps ?? [], adminSettings);
+  const totals = turn === null ? null : hideTotalsOfAdminSettings(turn.totals, adminSettings);
   const readerSteps = selectVisibleTraceSteps(steps, "normal");
   const handleStop = stopTurn
     ? async () => {
@@ -238,7 +263,11 @@ const ConversationTurnTraceBody = (props: ConversationTurnTraceProps) => {
       }
     : undefined;
 
-  const spent = turn !== null && isVerbose ? sumModelCalls(turn) : { tokens: null, costInUsd: null };
+  const spentOfCalls = turn !== null && isVerbose ? sumModelCalls(turn) : { tokens: null, costInUsd: null };
+  const spent = {
+    tokens: adminSettings.showTokens ? spentOfCalls.tokens : null,
+    costInUsd: adminSettings.showCost ? spentOfCalls.costInUsd : null,
+  };
   const statusLine = isLive ? (
     <RunStatusLine
       startedAt={turn?.startedAt ?? firstSeenLiveAt.current}

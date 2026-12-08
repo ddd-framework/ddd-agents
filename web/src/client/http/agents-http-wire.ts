@@ -163,6 +163,8 @@ export interface WireConversationResponse {
   aiConversation?: WireConversation | null;
   /** `AgentTraceViewPolicy`: which trace levels the reader may see (`AIConversationGetResponseDto`). */
   traceViewPolicy?: unknown;
+  /** `AgentDecisionLayerStatus`: only while a validated admin operates the session (`AIConversationGetResponseDto`). */
+  decisionLayer?: unknown;
 }
 
 /** `AIConversationStartWithMessagePostResponseDto`. */

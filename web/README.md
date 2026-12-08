@@ -77,6 +77,16 @@ body first (`AI_BUDGET_REACHED`, `RATE_LIMIT_EXCEEDED`, `CONVERSATION_CLOSED`), 
 (`Wire…`) and the mappers (`mapWireConversation`, `mapWireConversationMessage`, …) are exported for a binding of its own
 over the same routes.
 
+**Admin drive overrides and the decision layer.** `startConversation` and `postMessage` take
+`adminDriveOverrides` (`ConversationAdminDriveOverrides`: `aiModelName`, `budgetBypass`, `decisionModelSkillPreload`,
+`decisionModelTurnClosing`, `decisionModelOff`, `decisionModelReasoningEffort`, `decisionModelStallRecovery`,
+`decisionModelReplyLanguage`, `planDynamicsAskDecisionModel`, `planDynamicsModelReceivesVerdict`); the HTTP binding
+sends each as the query parameter of the same name, an override model over the request's `model`. The chat fills them
+from the admin settings of the side pane (`getAgentAdminSettings()`, `agentAdminDriveOverridesOf()`); the server
+honours them only while a validated admin operates the session and ignores them for everybody else. The conversation
+read of an operating admin carries the decision layer: `AgentsConversation.decisionLayer`
+(`ConversationDecisionLayerStatus`, mapped by `mapWireDecisionLayerStatus`).
+
 **Background jobs.** The activity answer carries `ConversationActivity.runningBackgroundJobs`: the jobs of the
 conversation whose end is not reported yet, oldest first, whatever the turn (`ConversationBackgroundJob`: id, kind,
 label, state, live status and note, start, deadline, due time; states `CONVERSATION_BACKGROUND_JOB_STATES`, live
@@ -710,7 +720,8 @@ keys and its icons a prop. Debug parts (the context ring, the context tab) follo
 |---|---|---|
 | Model picker | `AgentModelPicker` | `getSelectableModels`, `changeConversationModel` (`hasModelChangeRoute`); full `displayName`s; list prices and the factor against the default from the application's entry fields |
 | Context fill | `useLatestContextFill`, `AgentContextFillRing`; `AgentChatContextDialog`, `AgentChatContextPanel` (the chat's look, no admin UI); `AgentContextDialog`, `AgentContextPanels` in `/admin` | `getMessageContextComposition` (DEBUG read; its `breakdown` feeds the chat's dialog), or any `AgentContextReads` as `api` |
-| Side pane | `useAgentSidePaneContent`, `agentSidePaneTabsOf`, `agentSidePaneTabIdsOf`, `agentSidePaneCountsOf`, `AgentSidePaneTabs` (`extraTabs`, `labels`), `AgentSidePaneBody` (`renderTab`) | the conversation's trace loader; `renderContext` for the breakdown (`AgentChatContextPanel`) |
+| Side pane | `useAgentSidePaneContent`, `agentSidePaneTabsOf`, `agentSidePaneTabIdsOf`, `agentSidePaneCountsOf`, `AgentSidePaneTabs` (`extraTabs`, `labels`), `AgentSidePaneBody` (`renderTab`, `canSeeAdminSettings`, `adminSettings`) | the conversation's trace loader; `renderContext` for the breakdown (`AgentChatContextPanel`) |
+| Admin settings (the side pane's `admin` tab) | `AgentAdminSettingsPane` (`models`, `hiddenSettings`, `extraSections`, `decisionLayer`, `refreshKey`); the store `useAgentAdminSettings`, `getAgentAdminSettings`, `updateAgentAdminSettings`, `resetAgentAdminSettings`, `normalizeAgentAdminSettings`, `agentAdminDriveOverridesOf`, `countAgentAdminActiveOverrides`, `DEFAULT_AGENT_ADMIN_SETTINGS`, `AGENT_ADMIN_SETTING_CHOICES`, `AGENT_ADMIN_SETTINGS_STORAGE_KEY` | localStorage of the browser; `getConversationMetadata` (decision layer), `getSelectableModels` or the host's `models` |
 | Window panel | `AgentWindowSidePanel` | the host's search and results |
 | Compact trace view menu | `TraceViewModeMenu` | `traceViewModesOfPolicy(policy)` |
 | Attach button, drop, paste | `ComposerAttachButton` (`items`, `onClick`), `ComposerDropHint`, `useComposerFileDrop`, `useComposerFilePaste`, `dropCarriesFolder` | the host's upload |

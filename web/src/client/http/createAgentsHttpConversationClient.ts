@@ -11,6 +11,7 @@ import {
   type ChangedConversationMessages,
   type ChangedMessagesRequest,
   type ConversationActivity,
+  type ConversationAdminDriveOverrides,
   type ConversationAttachmentReference,
   type ConversationBackgroundJobStop,
   type ConversationStepConfirmation,
@@ -58,6 +59,7 @@ import {
   mapWireConversationConnections,
   mapWireBoundConversationSubject,
   mapWireConversation,
+  mapWireDecisionLayerStatus,
   mapWireConversationActivity,
   mapWireConversationMessage,
   mapWireConversationRunState,
@@ -184,6 +186,19 @@ interface HttpRequest {
   body?: unknown;
 }
 
+/**
+ * The query of a drive (a start, a posted message): the model, and the admin overrides as the module's query
+ * parameters. An override model wins over the request's; a field left out is not sent (the conversation keeps its row).
+ */
+const buildDriveQuery = (model: string | undefined, adminDriveOverrides: ConversationAdminDriveOverrides | undefined): QueryParameters => {
+  const query: QueryParameters = { aiModelName: model };
+  if (!adminDriveOverrides) return query;
+  for (const [name, value] of Object.entries(adminDriveOverrides)) {
+    if (typeof value === "string" ? value !== "" : typeof value === "boolean") query[name] = value;
+  }
+  return query;
+};
+
 /** A filter value as the query-options grammar writes it: quoted. */
 const quoteFilterValue = (value: number | string): string => `'${String(value).replace(/'/g, "\\'")}'`;
 
@@ -212,6 +227,9 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
     // who may see which trace level: only the open read carries it
     const traceViewPolicy = mapWireTraceViewPolicy(response.traceViewPolicy);
     if (traceViewPolicy !== null) conversation.traceViewPolicy = traceViewPolicy;
+    // the decision layer: only an operating admin's read carries it
+    const decisionLayer = mapWireDecisionLayerStatus(response.decisionLayer);
+    if (decisionLayer !== null) conversation.decisionLayer = decisionLayer;
     return conversation;
   };
 
@@ -463,7 +481,7 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       operation: "startConversation",
       method: "POST",
       path: buildStartPath(request.agentSpaceKey),
-      query: { aiModelName: request.model },
+      query: buildDriveQuery(request.model, request.adminDriveOverrides),
       body: {
         aiConversationMessage: { message: composeAttachmentMessageText(request.text, request.attachments) },
         ...(request.startSignalText ? { signalText: request.startSignalText } : {}),
@@ -510,13 +528,13 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
 
   postMessage = async (
     conversationId: number,
-    message: { text: string; model?: string; attachments?: ConversationAttachmentReference[] },
+    message: Parameters<AgentsConversationClient["postMessage"]>[1],
   ): Promise<PostedMessage> => {
     const response = await this.request<WireConversationResponse>({
       operation: "postMessage",
       method: "POST",
       path: `/${conversationId}/postMessage`,
-      query: { aiModelName: message.model },
+      query: buildDriveQuery(message.model, message.adminDriveOverrides),
       body: {
         aiConversationMessage: { message: composeAttachmentMessageText(message.text, message.attachments) },
         ...this.readClientContextBody("postMessage"),

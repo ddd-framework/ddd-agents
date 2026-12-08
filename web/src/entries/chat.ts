@@ -167,6 +167,33 @@ export {
   type AgentSidePaneTabsProps,
 } from "../chat/parts/AgentSidePane";
 export {
+  AgentAdminSettingsPane,
+  type AgentAdminSettingsClient,
+  type AgentAdminSettingsHiddenName,
+  type AgentAdminSettingsModel,
+  type AgentAdminSettingsPaneProps,
+  type AgentAdminSettingsSection,
+  type AgentAdminSettingsSectionId,
+} from "../chat/parts/AgentAdminSettingsPane";
+export {
+  AGENT_ADMIN_SETTINGS_STORAGE_KEY,
+  AGENT_ADMIN_SETTING_CHOICES,
+  DEFAULT_AGENT_ADMIN_SETTINGS,
+  agentAdminDriveOverridesOf,
+  countAgentAdminActiveOverrides,
+  getAgentAdminSettings,
+  normalizeAgentAdminSettings,
+  resetAgentAdminSettings,
+  updateAgentAdminSettings,
+  useAgentAdminSettings,
+  type AgentAdminOnOffSetting,
+  type AgentAdminReasoningEffortSetting,
+  type AgentAdminSettingName,
+  type AgentAdminSettings,
+  type AgentAdminTurnClosingSetting,
+  type AgentAdminYesNoSetting,
+} from "../chat/parts/agent-admin-settings";
+export {
   AgentWindowSidePanel,
   type AgentWindowSidePanelProps,
   type AgentWindowSidePanelSearch,

@@ -125,10 +125,84 @@ export interface AgentsConversation {
    * Absent when the read does not carry it.
    */
   modelName?: string | null;
+  /**
+   * generic — the decision layer as an operator sees it for this conversation (`AgentDecisionLayerStatus`): the read
+   * carries it only while a validated admin operates the session. Absent for everybody else and from an older server.
+   */
+  decisionLayer?: ConversationDecisionLayerStatus | null;
   /** app extension — the prompt extension of the host application's older AI-Extensions chat */
   promptExtensionId?: number | null;
   /** app extension — the category of that prompt extension (its colour and product name in the conversation list) */
   promptExtensionCategory?: { alias: string | null; name: string | null } | null;
+}
+
+/**
+ * The decision layer of one conversation as the admin settings show it (`AgentDecisionLayerStatus`, read-only): per
+ * row the resolved line (`site: on · row: off · resolved: off · set by 7 at …`) and whether the environment switched
+ * the site off (the row cannot lift it then). A field the server does not send is null / false.
+ */
+export interface ConversationDecisionLayerStatus {
+  /** generic — the global mode of the committed config (`off`, `shadow`, `on`, `cohort`) */
+  globalMode: string | null;
+  /** generic — the kill switch of the conversation is set (every decision site off) */
+  decisionModelOff: boolean;
+  /** generic */
+  skillPreloadResolvedLine: string | null;
+  /** generic */
+  skillPreloadToggleDisabled: boolean;
+  /** generic */
+  turnClosingResolvedLine: string | null;
+  /** generic */
+  turnClosingToggleDisabled: boolean;
+  /** generic */
+  reasoningEffortResolvedLine: string | null;
+  /** generic — the effort a turn is sent with when nothing turn-specific raises it, in one line */
+  reasoningEffortBaselineLine: string | null;
+  /** generic */
+  reasoningEffortToggleDisabled: boolean;
+  /** generic */
+  stallRecoveryResolvedLine: string | null;
+  /** generic */
+  stallRecoveryToggleDisabled: boolean;
+  /** generic */
+  replyLanguageResolvedLine: string | null;
+  /** generic */
+  replyLanguageToggleDisabled: boolean;
+  /** generic */
+  planDynamicsResolvedLine: string | null;
+  /** generic */
+  planDynamicsToggleDisabled: boolean;
+  /** generic — resolved: the decision model is asked the plan question (the "model receives the verdict" row is inert without it) */
+  planDynamicsAskDecisionModel: boolean;
+}
+
+/**
+ * The admin overrides a drive (a start or a posted message) carries as query parameters of the module's routes
+ * (`AIConversationStartWithMessagePostRequestDto`, `AIConversationPostMessagePostRequestDto`). The server honours them
+ * only while a validated admin operates the session and ignores them for everybody else. A field left out keeps what
+ * the conversation has (`inherit`).
+ */
+export interface ConversationAdminDriveOverrides {
+  /** generic — the model of the turn; an admin may name any agent-eligible model, it wins over the request's `model` */
+  aiModelName?: string;
+  /** generic — lifts the account's budget for the conversation (only `true` is sent) */
+  budgetBypass?: boolean;
+  /** generic */
+  decisionModelSkillPreload?: "on" | "off";
+  /** generic */
+  decisionModelTurnClosing?: "off" | "deterministicCounter" | "decisionModel" | "counterThenDecisionModel";
+  /** generic — the kill switch: every decision site off for the conversation (only `true` is sent) */
+  decisionModelOff?: boolean;
+  /** generic — a pinned effort floor; `off` = the model's configured effort without a decision */
+  decisionModelReasoningEffort?: "off" | "low" | "medium" | "high";
+  /** generic */
+  decisionModelStallRecovery?: "on" | "off";
+  /** generic */
+  decisionModelReplyLanguage?: "on" | "off";
+  /** generic */
+  planDynamicsAskDecisionModel?: "yes" | "no";
+  /** generic */
+  planDynamicsModelReceivesVerdict?: "yes" | "no";
 }
 
 /**

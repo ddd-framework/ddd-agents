@@ -1,4 +1,5 @@
 import {
+  type ConversationDecisionLayerStatus,
   AGENTS_CLIENT_CONTEXT_LIMITS,
   AgentsClientError,
   CONVERSATION_BACKGROUND_JOB_LIVE_STATUSES,
@@ -128,6 +129,39 @@ const mapWireProgressStep = (wireStep: WireCustomerProgressStep): ConversationPr
 });
 
 /** An `AIConversation` as the contract's conversation. */
+/**
+ * The decision layer of a conversation read (`AIConversationGetResponseDto.decisionLayer`, `AgentDecisionLayerStatus`):
+ * null when the read carries none (only an operating admin gets it) or it is no object.
+ */
+export const mapWireDecisionLayerStatus = (wireStatus: unknown): ConversationDecisionLayerStatus | null => {
+  if (wireStatus === null || typeof wireStatus !== "object" || Array.isArray(wireStatus)) return null;
+  const status = wireStatus as Record<string, unknown>;
+  const readLine = (name: string): string | null => {
+    const value = status[name];
+    return typeof value === "string" && value !== "" ? value : null;
+  };
+  // a toggle the server does not name reads as enabled: the server is the lock
+  const readFlag = (name: string): boolean => status[name] === true;
+  return {
+    globalMode: readLine("globalMode"),
+    decisionModelOff: readFlag("decisionModelOff"),
+    skillPreloadResolvedLine: readLine("skillPreloadResolvedLine"),
+    skillPreloadToggleDisabled: readFlag("skillPreloadToggleDisabled"),
+    turnClosingResolvedLine: readLine("turnClosingResolvedLine"),
+    turnClosingToggleDisabled: readFlag("turnClosingToggleDisabled"),
+    reasoningEffortResolvedLine: readLine("reasoningEffortResolvedLine"),
+    reasoningEffortBaselineLine: readLine("reasoningEffortBaselineLine"),
+    reasoningEffortToggleDisabled: readFlag("reasoningEffortToggleDisabled"),
+    stallRecoveryResolvedLine: readLine("stallRecoveryResolvedLine"),
+    stallRecoveryToggleDisabled: readFlag("stallRecoveryToggleDisabled"),
+    replyLanguageResolvedLine: readLine("replyLanguageResolvedLine"),
+    replyLanguageToggleDisabled: readFlag("replyLanguageToggleDisabled"),
+    planDynamicsResolvedLine: readLine("planDynamicsResolvedLine"),
+    planDynamicsToggleDisabled: readFlag("planDynamicsToggleDisabled"),
+    planDynamicsAskDecisionModel: readFlag("planDynamicsAskDecisionModel"),
+  };
+};
+
 export const mapWireConversation = (wireConversation: WireConversation): AgentsConversation => {
   const conversation: AgentsConversation = {
     id: wireConversation.id ?? 0,

@@ -1,0 +1,122 @@
+// The `admin` tab of the side pane ("Settings"): sections of toggles, segments and selects. The controls are the
+// package's components (`Checkbox`, `Tabs`, `Select`), so a host's component set and its roles apply; below the
+// design-language opt-in the fields are flat and tinted, the segments take the selected role.
+@use "../trace/trace-mixins" as *;
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  gap: px(20);
+  min-width: 0;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: px(10);
+  min-width: 0;
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.toggles {
+  display: flex;
+  flex-direction: column;
+  gap: px(6);
+}
+
+.note {
+  margin: 0;
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  line-height: 1.4;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: px(6);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  &:disabled {
+    opacity: 0.6;
+  }
+
+  > :global(.agents-select) {
+    width: 100%;
+  }
+}
+
+.rowLabel {
+  padding: 0;
+  color: var(--agents-fg);
+  font-size: px(13);
+  font-weight: 500;
+}
+
+.line {
+  color: var(--agents-fg-light);
+  font-size: px(12);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: px(4);
+}
+
+.resetButton {
+  @include plain-button;
+  @include focus-ring;
+  align-self: flex-start;
+  height: px(28);
+  padding: 0 px(12);
+  border: 1px solid var(--agents-brd-gl);
+  border-radius: 999px;
+  background: var(--agents-bg-surface);
+  color: var(--agents-fg);
+  font-size: px(12);
+
+  &:hover {
+    background: var(--agents-bg-hover-primary);
+  }
+}
+
+// Below the design-language opt-in: flat tinted fields without an edge, segments on the control tint with the
+// selected role, the pill a glass control (fill, edge, blur of the host's roles).
+:where([data-agents-design-language]) {
+  .row > :global(.agents-select) {
+    border-color: var(--agents-control-edge, transparent);
+    background: var(--agents-control-tint, var(--agents-bg-var));
+  }
+
+  .row :global(.agents-tabs) {
+    background: var(--agents-control-tint, var(--agents-bg-var));
+  }
+
+  .row :global(.agents-tabs__tab--selected) {
+    background: var(--agents-selected, var(--agents-bg-surface));
+    color: var(--agents-selected-fg, var(--agents-fg));
+  }
+
+  .resetButton {
+    border-color: var(--agents-control-edge, var(--agents-brd-gl));
+    background: var(--agents-control-fill, var(--agents-bg-surface));
+    box-shadow: var(--agents-control-shadow, none);
+    backdrop-filter: var(--agents-control-blur, none);
+  }
+}

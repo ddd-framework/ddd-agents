@@ -3094,6 +3094,15 @@
       ]
     },
     {
+      "key": "Agent default",
+      "defaultText": "Agent default",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
+      ]
+    },
+    {
       "key": "Agent skills",
       "defaultText": "Agent skills",
       "placeholders": [],
@@ -6459,6 +6468,7 @@
       "defaultText": "Cost",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-connection-chat",
         "agent-conversation-column",
         "agent-conversation-fact",
@@ -6475,7 +6485,8 @@
         "src/admin/conversations/DelegationPanel.tsx",
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/quality/AgentQualityEvalRunScreen.tsx",
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
       ]
     },
     {
@@ -6572,6 +6583,15 @@
       ],
       "usedIn": [
         "src/admin/quality/AgentQualityScreen.tsx"
+      ]
+    },
+    {
+      "key": "Counter, then decision model",
+      "defaultText": "Counter, then decision model",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
       ]
     },
     {
@@ -6889,12 +6909,31 @@
       ]
     },
     {
+      "key": "Decision layer",
+      "defaultText": "Decision layer",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
+      ]
+    },
+    {
+      "key": "Decision layer off",
+      "defaultText": "Decision layer off",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
+      ]
+    },
+    {
       "key": "Decision model",
       "defaultText": "Decision model",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/control-panel/SettingsTab.tsx"
+        "src/admin/control-panel/SettingsTab.tsx",
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
       ]
     },
     {
@@ -7134,6 +7173,15 @@
         "src/admin/blocks/DetailModal.tsx",
         "src/admin/connections/AgentConnectionSlackDetail.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Deterministic counter",
+      "defaultText": "Deterministic counter",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
       ]
     },
     {
@@ -9084,10 +9132,12 @@
       "defaultText": "High",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-effort"
       ],
       "usedIn": [
         "src/admin/control-panel/SettingsTab.tsx",
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/chat/trace/trace-format.ts"
       ]
     },
@@ -9293,6 +9343,15 @@
       ],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
+      ]
+    },
+    {
+      "key": "Inherit",
+      "defaultText": "Inherit",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
       ]
     },
     {
@@ -9836,6 +9895,15 @@
       ]
     },
     {
+      "key": "Lift the budget",
+      "defaultText": "Lift the budget",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
+      ]
+    },
+    {
       "key": "Lift the budget for this turn",
       "defaultText": "Lift the budget for this turn",
       "placeholders": [],
@@ -10336,10 +10404,12 @@
       "defaultText": "Low",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-effort"
       ],
       "usedIn": [
         "src/admin/control-panel/SettingsTab.tsx",
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/chat/trace/trace-format.ts"
       ]
     },
@@ -10488,10 +10558,12 @@
       "defaultText": "Medium",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-effort"
       ],
       "usedIn": [
         "src/admin/control-panel/SettingsTab.tsx",
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/chat/trace/trace-format.ts"
       ]
     },
@@ -10720,6 +10792,17 @@
       ]
     },
     {
+      "key": "Mode: %mode%",
+      "defaultText": "Mode: %mode%",
+      "placeholders": [
+        "mode"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
+      ]
+    },
+    {
       "key": "Model",
       "defaultText": "Model",
       "placeholders": [],
@@ -10745,6 +10828,7 @@
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/admin/quality/AgentQualityEvalRunScreen.tsx",
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/chat/trace/SubAgentStepGroup.tsx"
       ]
     },
@@ -11287,6 +11371,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/kit/components/data/TableValue/TableValue.tsx"
       ]
     },
@@ -12407,6 +12492,15 @@
       ]
     },
     {
+      "key": "Not asked: the model receives nothing.",
+      "defaultText": "Not asked: the model receives nothing.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
+      ]
+    },
+    {
       "key": "Not captured",
       "defaultText": "Not captured",
       "placeholders": [],
@@ -12499,6 +12593,15 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionChatChannelView.tsx"
+      ]
+    },
+    {
+      "key": "Not resolved for this conversation",
+      "defaultText": "Not resolved for this conversation",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
       ]
     },
     {
@@ -12700,6 +12803,7 @@
       "usedIn": [
         "src/admin/connections/agent-connection-format.ts",
         "src/admin/control-panel/SettingsTab.tsx",
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
@@ -12748,10 +12852,12 @@
       "defaultText": "On",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-setting-value"
       ],
       "usedIn": [
-        "src/admin/control-panel/SettingsTab.tsx"
+        "src/admin/control-panel/SettingsTab.tsx",
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
       ]
     },
     {
@@ -13423,6 +13529,15 @@
       ]
     },
     {
+      "key": "Overrides",
+      "defaultText": "Overrides",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
+      ]
+    },
+    {
       "key": "Overview",
       "defaultText": "Overview",
       "placeholders": [],
@@ -14005,6 +14120,24 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "Plan: ask the decision model",
+      "defaultText": "Plan: ask the decision model",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
+      ]
+    },
+    {
+      "key": "Plan: the model receives the verdict",
+      "defaultText": "Plan: the model receives the verdict",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
       ]
     },
     {
@@ -14726,6 +14859,15 @@
       ]
     },
     {
+      "key": "Read again",
+      "defaultText": "Read again",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
+      ]
+    },
+    {
       "key": "Read and write with approval",
       "defaultText": "Read and write with approval",
       "placeholders": [],
@@ -14835,6 +14977,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/chat/trace/trace-labels.ts"
       ]
     },
@@ -15448,6 +15591,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/chat/trace/trace-labels.ts"
       ]
     },
@@ -15554,6 +15698,15 @@
       ]
     },
     {
+      "key": "Reset the overrides",
+      "defaultText": "Reset the overrides",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
+      ]
+    },
+    {
       "key": "Resize canvas",
       "defaultText": "Resize canvas",
       "placeholders": [],
@@ -15578,6 +15731,15 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
+      ]
+    },
+    {
+      "key": "Resolved once the conversation exists",
+      "defaultText": "Resolved once the conversation exists",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
       ]
     },
     {
@@ -16817,6 +16979,15 @@
       ]
     },
     {
+      "key": "Sent with every message from this browser; the server applies them only to an admin.",
+      "defaultText": "Sent with every message from this browser; the server applies them only to an admin.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
+      ]
+    },
+    {
       "key": "Sets run settings on conversation #%id% without writing a message. They count from its next turn and stay on the conversation.",
       "defaultText": "Sets run settings on conversation #%id% without writing a message. They count from its next turn and stay on the conversation.",
       "placeholders": [
@@ -16839,6 +17010,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionChatChannelView.tsx",
         "src/admin/control-panel/AgentControlPanelScreen.tsx",
+        "src/chat/parts/AgentSidePane.tsx",
         "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx",
         "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx"
       ]
@@ -17167,6 +17339,15 @@
       "contexts": [],
       "usedIn": [
         "src/renderer/WindowedWidget/WindowedWidget.tsx"
+      ]
+    },
+    {
+      "key": "Show in the trace",
+      "defaultText": "Show in the trace",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
       ]
     },
     {
@@ -17565,6 +17746,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/chat/trace/trace-labels.ts"
       ]
     },
@@ -17881,6 +18063,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/chat/trace/trace-labels.ts"
       ]
     },
@@ -18412,6 +18595,7 @@
       "defaultText": "Sub-agents",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-conversation-segment",
         "agent-debug-switch",
         "agent-delegation-total"
@@ -18419,7 +18603,8 @@
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/admin/conversations/DelegationPanel.tsx",
-        "src/admin/conversations/debug-switches.ts"
+        "src/admin/conversations/debug-switches.ts",
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
       ]
     },
     {
@@ -18546,6 +18731,15 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/CurrencyConverterConversationWidget/CurrencyConverterWidget/CurrencyConverterWidget.tsx"
+      ]
+    },
+    {
+      "key": "Switched off in the environment; this row cannot lift it.",
+      "defaultText": "Switched off in the environment; this row cannot lift it.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
       ]
     },
     {
@@ -19709,6 +19903,15 @@
       ]
     },
     {
+      "key": "The kill switch of this conversation is set.",
+      "defaultText": "The kill switch of this conversation is set.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
+      ]
+    },
+    {
       "key": "The largest responses of this tool in the period, in characters.",
       "defaultText": "The largest responses of this tool in the period, in characters.",
       "placeholders": [],
@@ -20478,6 +20681,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/ConnectDialogs.tsx"
+      ]
+    },
+    {
+      "key": "The server sent no decision layer for this conversation.",
+      "defaultText": "The server sent no decision layer for this conversation.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx"
       ]
     },
     {
@@ -21926,6 +22138,7 @@
         "src/admin/control-panel/StatisticsTab.tsx",
         "src/admin/conversations/DelegationPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/chat/trace/SubAgentStepGroup.tsx"
       ]
     },
@@ -22087,6 +22300,7 @@
       "defaultText": "Tool calls",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-context",
         "agent-debug-switch",
         "agent-eval"
@@ -22094,6 +22308,7 @@
       "usedIn": [
         "src/admin/conversations/debug-switches.ts",
         "src/admin/quality/AgentQualityEvalRunScreen.tsx",
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/context-composition/context-composition-grouping.ts"
       ]
     },
@@ -22543,6 +22758,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/chat/trace/trace-labels.ts"
       ]
     },
@@ -23561,6 +23777,7 @@
         "src/admin/context/AgentContextDialog.tsx",
         "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/RequestsPanel.tsx",
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/chat/parts/AgentChatContextDialog.tsx",
         "src/chat/trace/TurnMetaLine.tsx"
       ]
@@ -24258,6 +24475,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/kit/components/data/TableValue/TableValue.tsx"
       ]
     },

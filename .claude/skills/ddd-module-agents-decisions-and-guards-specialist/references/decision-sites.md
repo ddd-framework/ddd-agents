@@ -331,6 +331,11 @@ The rows are written on two paths:
   `decisionModelStallRecovery`, `decisionModelReplyLanguage`, `planDynamicsAskDecisionModel`,
   `planDynamicsModelReceivesVerdict`, and three wire settings; it answers null when all are null), or with
   `newInstance()` and its properties.
+- **From the web chat.** The start and the posted message of the customer routes take the same rows as query
+  parameters (`AIConversationStartWithMessagePostRequestDto`, `AIConversationPostMessagePostRequestDto`) and hand them
+  to `driveConversation()`; the web package's side pane fills them from its admin settings tab
+  (`@mgamadeus/ddd-agents/chat` › `AgentAdminSettingsPane`, `ConversationAdminDriveOverrides`). A customer's values are
+  dropped there, as above.
 
 Switch one site off for an existing conversation, from a host endpoint or console command run by an administrator:
 

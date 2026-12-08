@@ -1,5 +1,45 @@
 # Changelog
 
+## Unreleased
+
+- **Added (web): the conversation admin settings as a built-in tab of the side pane.** `AgentSidePaneTab` gains
+  `admin` (label "Settings", text key), offered last by `agentSidePaneTabsOf(content, hasContext, canSeeAdminSettings)`
+  and drawn by `AgentSidePaneBody` only with `canSeeAdminSettings` (default false: hidden). Its body is
+  `AgentAdminSettingsPane` (also usable on its own): display toggles for the trace (`showToolCalls`,
+  `showDelegations`, `showTokens`, `showCost`, `showRequestSnapshot` = "What the model saw", read by
+  `ConversationTurnTrace`), drive overrides (model, budget lift, reply language, skill preload, turn closing,
+  reasoning effort, stall recovery, the two plan-dynamics rows, the kill switch) and the decision layer of the shown
+  conversation (resolved line per row, rows the environment switched off disabled). The tab shows the number of
+  active overrides.
+- **Added (web):** the per-browser store `useAgentAdminSettings`, `getAgentAdminSettings`, `updateAgentAdminSettings`,
+  `resetAgentAdminSettings`, `normalizeAgentAdminSettings`, `agentAdminDriveOverridesOf`,
+  `countAgentAdminActiveOverrides`, `DEFAULT_AGENT_ADMIN_SETTINGS`, `AGENT_ADMIN_SETTING_CHOICES`,
+  `AGENT_ADMIN_SETTINGS_STORAGE_KEY` (localStorage, every access guarded; without storage it works in memory; an
+  unknown or broken stored value reads as `inherit` / the default). Host override points of the tab (`adminSettings` of
+  `AgentSidePaneBody`): `models` (the model override's list; default the client's `getSelectableModels`),
+  `hiddenSettings` (a hidden setting is set back to its default and not sent), `extraSections` (placed by
+  `position`), `decisionLayer`, `refreshKey`; labels through the host's texts and `labels.admin`.
+- **Added (web): the chat's drive carries the overrides.** `startConversation` and `postMessage` of the client port
+  take `adminDriveOverrides` (`ConversationAdminDriveOverrides`); `AgentChatController` fills them from the store at
+  every send, the HTTP binding sends them as the query parameters the module's start and post DTOs already read (an
+  override model wins over the picker's; `inherit` sends nothing). The server keeps the lock: the rows, the budget lift
+  and a model off the customer's list apply only while an admin operates the session. The conversation read maps the
+  decision layer an operating admin's read carries: `AgentsConversation.decisionLayer`
+  (`ConversationDecisionLayerStatus`, `mapWireDecisionLayerStatus` in `/client`).
+- **Tests (PHP):** the start and post DTOs hand every value the chat sends to the run-settings override, and a
+  non-admin's override is dropped before anything is written (`AdminDriveOverridesOfTheChatTest`).
+- **Action (host with its own settings popover):** drop the popover and its store; pass `canSeeAdminSettings` (your
+  admin rule) to `agentSidePaneTabsOf(…, …, canSeeAdminSettings)` and `AgentSidePaneBody`, and let the "Admin" pill
+  open the side pane with `setTab("admin")` (its badge: `countAgentAdminActiveOverrides(useAgentAdminSettings())`). A
+  host that sent the overrides itself (through `extraRequestParameters` or its own binding) stops doing so: the
+  package's drive sends them now, a second copy of the same parameter would be appended. Pass your admin list of
+  eligible models as `adminSettings.models` (`AgentAdminSettingsModel`: `name`, `label`, `description` for the metrics
+  line); without it the override offers the customer's picker list. To keep what admins stored, read your old
+  localStorage entry once and hand it to `updateAgentAdminSettings(normalizeAgentAdminSettings(old))` (same field names;
+  rename a `budgetOverride` field to `budgetBypass`). Display toggles now default on, "What the model saw" included.
+- **Not in the package:** an admin list of all agent-eligible models (the package's model route is the customer's
+  picker list) and the request snapshot switch of a start (`storeRequestSnapshot`) stay the host's.
+
 ## 0.34.1
 
 - **Fixed: history cards without a title.** Many root conversations never got a display summary. Causes found and

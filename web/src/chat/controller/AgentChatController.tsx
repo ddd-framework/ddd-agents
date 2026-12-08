@@ -58,6 +58,7 @@ import {
   CanvasViabilityContext,
   ElementWidthCanvasViability,
 } from "../../widgets/CanvasLauncherWidget/use-canvas-viable";
+import { agentAdminDriveOverridesOf, getAgentAdminSettings } from "../parts/agent-admin-settings";
 
 /** What the host's activity components get: the turn's state and the paced lines of the activity ticker. */
 export interface AgentChatActivityProps {
@@ -538,6 +539,8 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
       // The canvas model's SEND boundary: a turn canvas ends, a pinned one stays.
       chatStore.dispatch({ type: "canvasResetForNewTurn" });
       const model = sendModelSource?.readModelForNextSend();
+      // the admin settings of the side pane (the server honours them only for an operating admin)
+      const adminDriveOverrides = agentAdminDriveOverridesOf(getAgentAdminSettings()) ?? undefined;
       // The optimistic bubble shows the text the server stores (attachments as the binding writes them).
       const sentMessageText = client.composeSentMessageText
         ? client.composeSentMessageText(message, attachments)
@@ -553,7 +556,7 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
         const postConversationId = conversation.id;
         chatStore.dispatch({ type: "messagePostRequested", message: { message: sentMessageText, role: "USER" } });
         client
-          .postMessage(postConversationId, { text: message, model, attachments })
+          .postMessage(postConversationId, { text: message, model, attachments, adminDriveOverrides })
           .then((posted) =>
             chatStore.dispatch({ type: "messagePostReceived", conversationId: postConversationId, posted }),
           )
@@ -569,7 +572,7 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
       chatStore.dispatch({ type: "startRequested", message: { message: sentMessageText, role: "USER" } });
       const startToken = chatStore.getState().pendingStartToken as number;
       client
-        .startConversation({ agentSpaceKey, text: message, startSignalText, entryPointKey, model, attachments })
+        .startConversation({ agentSpaceKey, text: message, startSignalText, entryPointKey, model, attachments, adminDriveOverrides })
         .then((started) => {
           const isAnswerOfPendingStart = chatStore.getState().pendingStartToken === startToken;
           chatStore.dispatch({ type: "startReceived", startToken, started });
