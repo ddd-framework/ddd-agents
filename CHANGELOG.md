@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.36.0
+## Unreleased
 
 - **Fixed: an expired step left the agent stuck on its old answer.** A step stored for the owner's click
   (`byButtonInChat`) that expired unclicked left the model with only the step's result "NOT DONE YET … do not call this
@@ -13,7 +13,8 @@
   again when the owner still wants the step (it then runs directly or shows a new widget). The signal owes no work: it
   never starts or wakes a turn. A told step carries `EXPIRED_AND_TOLD_TEXT` as its outcome; only steps whose tool call
   is in the turn's rows are told. Expired rows written before (no outcome) are told once at their conversation's next
-  turn. No DDL.
+  turn. The turn start costs one indexed read of the open and the untold expired steps; a told step is not read again.
+  No DDL.
 - **Fixed: the step's result scopes "do not call again" to the time it waits**
   (`OwnerConsentVerdict::CALL_AGAIN_WHILE_WAITING_TEXT`, also in `copyFiles`): once told that the step expired, the
   model calls the tool again.
@@ -27,6 +28,8 @@
   tool that wants the writes of one turn on one widget sets the mount's bundle key
   (`OwnerConsentRequest::withBundleKey()` with `AgentDriveMount::buildWriteBundleKey()`); without it every write of a
   series is a widget of its own. A host that reads the analysis transcript sees the new signal as `WAITING STEPS ENDED`.
+
+## 0.36.0
 
 - **Added: a FILES level per place of a connected drive.** Every drive root (`AgentConnectionDriveRoot`, a folder,
   shared drive or rule root) may carry its own level in the new nullable column `filesLevel`: `READ` (the agent reads,
