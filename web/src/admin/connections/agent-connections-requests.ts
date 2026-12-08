@@ -19,6 +19,7 @@ import type {
   AgentConnectionDriveRootReleaseArg,
   AgentConnectionDriveRootReleaseRevokeArg,
   AgentConnectionDriveRootReleasesArg,
+  AgentConnectionDriveRootFilesLevelArg,
   AgentConnectionDriveRootRevokeArg,
   AgentConnectionDriveRootsArg,
   AgentConnectionIdArg,
@@ -131,6 +132,8 @@ export const buildAgentConnectionsRequests = (apiPrefix: string) => {
     revokeDriveRootRelease: ({ driveRootReleaseId }: AgentConnectionDriveRootReleaseRevokeArg): AgentConnectionsRequest => post(`${prefix}/driveRootReleases/${encodeURIComponent(String(driveRootReleaseId))}/revoke`),
     restrictDriveRoot: ({ driveRootId }: AgentConnectionDriveRootRevokeArg): AgentConnectionsRequest => post(driveRootUrl(driveRootId, "restrict")),
     followConnectionWithDriveRoot: ({ driveRootId }: AgentConnectionDriveRootRevokeArg): AgentConnectionsRequest => post(driveRootUrl(driveRootId, "followConnection")),
+    // null is sent: the place is as its connection again
+    setDriveRootFilesLevel: ({ driveRootId, filesLevel }: AgentConnectionDriveRootFilesLevelArg): AgentConnectionsRequest => post(driveRootUrl(driveRootId, "filesLevel"), { filesLevel }),
   };
 };
 

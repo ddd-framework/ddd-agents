@@ -80,6 +80,11 @@ describe("buildAgentConnectionsRequests", () => {
     expect(requests.restrictDriveRoot({ driveRootId: 31 })).toEqual({ url: "/api/admin/agent-connections/driveRoots/31/restrict", method: "POST" });
     expect(requests.followConnectionWithDriveRoot({ driveRootId: 31 })).toEqual({ url: "/api/admin/agent-connections/driveRoots/31/followConnection", method: "POST" });
   });
+
+  it("sets the level of a place and sends null for as the connection", () => {
+    expect(requests.setDriveRootFilesLevel({ driveRootId: 31, filesLevel: "READ" })).toEqual({ url: "/api/admin/agent-connections/driveRoots/31/filesLevel", method: "POST", body: { filesLevel: "READ" } });
+    expect(requests.setDriveRootFilesLevel({ driveRootId: 31, filesLevel: null })).toEqual({ url: "/api/admin/agent-connections/driveRoots/31/filesLevel", method: "POST", body: { filesLevel: null } });
+  });
 });
 
 describe("agentConnectionsEndpointDefinitions", () => {
@@ -101,7 +106,7 @@ describe("agentConnectionsEndpointDefinitions", () => {
       "adminUiAgentConnectionSlackUsers",
       "adminUiAgentConnections",
     ].sort());
-    expect(Object.keys(definitions)).toHaveLength(37);
+    expect(Object.keys(definitions)).toHaveLength(38);
   });
 
   it("refreshes the roots and the connection after every write on a root, the reads carry the roots' tag", () => {

@@ -1,7 +1,7 @@
 import { ConfirmContext, type ConfirmOptions } from "@mgamadeus/ddd-admin-ui/logic";
 import { TooltipProvider } from "@mgamadeus/ddd-admin-ui/primitives";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createStaticAgentConnectionsApi, type StaticAgentConnectionsData } from "./agent-connections-api";
 import type { AgentConnectionDriveItemsArg, AgentConnectionDriveRootsResponse, AgentConnectionSummary } from "./agent-connections-types";
 import { AgentConnectionsPanel, type AgentConnectionsPanelProps } from "./AgentConnectionsPanel";
@@ -475,5 +475,72 @@ describe("picker", () => {
     expect(isDisabled(refused)).toBe(true);
     expect(refused.getAttribute("title")).toBe("Releasing it needs the manager role of the shared drive.");
     expect(isDisabled(within(itemOf("folder-p")).getByRole("button", { name: "Release" }))).toBe(false);
+  });
+});
+
+describe("level of a place", () => {
+  beforeAll(() => {
+    // the select's list scrolls its chosen option into view; jsdom has no layout
+    Element.prototype.scrollIntoView ??= vi.fn();
+    Element.prototype.hasPointerCapture ??= vi.fn(() => false);
+    Element.prototype.releasePointerCapture ??= vi.fn();
+  });
+
+  const withLevels = (connectionFilesLevel: string) => () =>
+    driveAnswer({
+      connectionFilesLevel,
+      placeFilesLevelsAvailable: true,
+      driveRoots: {
+        elements: [
+          { id: 31, agentConnectionId: 1, itemId: "drive-a", itemName: "Marketing", rootKind: "SHARED_DRIVE", releaseWay: "PERSON_ROOT", status: "ACTIVE", filesLevel: "READ", effectiveFilesLevel: "READ" },
+          { id: 32, agentConnectionId: 1, itemId: "folder-b", itemName: "Projects", rootKind: "FOLDER", releaseWay: "PERSON_ROOT", status: "ACTIVE", filesLevel: null, effectiveFilesLevel: connectionFilesLevel },
+          { id: 35, agentConnectionId: 1, itemId: "folder-e", itemName: "Gone", rootKind: "FOLDER", releaseWay: "PICKER", status: "LOST", revokedAt: "2026-11-21 10:00:00" },
+        ],
+      },
+    });
+
+  const placeLevelOf = (driveRootId: number): HTMLElement => within(rowOf(driveRootId)).getByTestId("agent-connection-drive-place-level");
+
+  it("shows the level and the effective level of every active place, none for an ended one", () => {
+    renderDrawer({ data: { driveRoots: withLevels("DELETE_WITH_APPROVAL") } });
+    expect(placeLevelOf(31).dataset.filesLevel).toBe("READ");
+    expect(placeLevelOf(32).dataset.filesLevel).toBe("INHERIT");
+    expect(within(placeLevelOf(32)).getByTestId("agent-connection-drive-place-effective-level").textContent).toContain("Ada works here at: Delete with approval");
+    expect(within(rowOf(35)).queryByTestId("agent-connection-drive-place-level")).toBeNull();
+  });
+
+  it("offers as the connection and the levels up to the connection's, and stores the choice", async () => {
+    const setDriveRootFilesLevel = vi.fn(() => withLevels("WRITE_WITH_APPROVAL")());
+    renderDrawer({ data: { driveRoots: withLevels("WRITE_WITH_APPROVAL"), setDriveRootFilesLevel } });
+    fireEvent.click(within(placeLevelOf(32)).getByRole("combobox", { name: "Files here" }));
+    const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
+    expect(options).toEqual(["As the connection", "Read only", "Write with consent"]);
+    fireEvent.click(screen.getByRole("option", { name: "Write with consent" }));
+    await waitFor(() => expect(setDriveRootFilesLevel).toHaveBeenCalledWith({ driveRootId: 32, filesLevel: "WRITE_WITH_APPROVAL" }));
+  });
+
+  it("sends null for as the connection", async () => {
+    const setDriveRootFilesLevel = vi.fn(() => withLevels("SEND_BY_RULE")());
+    renderDrawer({ data: { driveRoots: withLevels("SEND_BY_RULE"), setDriveRootFilesLevel } });
+    fireEvent.click(within(placeLevelOf(31)).getByRole("combobox", { name: "Files here" }));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["As the connection", "Read only", "Write with consent", "Write without consent"]);
+    fireEvent.click(screen.getByRole("option", { name: "As the connection" }));
+    await waitFor(() => expect(setDriveRootFilesLevel).toHaveBeenCalledWith({ driveRootId: 31, filesLevel: null }));
+  });
+
+  it("shows the level without a control to whoever does not manage the connection or without write access", () => {
+    renderDrawer({ connections: [ofAColleague], connectionId: 4, data: { driveRoots: withLevels("SEND_BY_RULE") } });
+    expect(within(placeLevelOf(31)).queryByRole("combobox")).toBeNull();
+    expect(within(placeLevelOf(31)).getByText("Read only")).toBeTruthy();
+  });
+
+  it("switches the control off without write access", () => {
+    renderDrawer({ writesAllowed: false, data: { driveRoots: withLevels("SEND_BY_RULE") } });
+    expect(isDisabled(within(placeLevelOf(31)).getByRole("combobox", { name: "Files here" }))).toBe(true);
+  });
+
+  it("shows nothing before the database has the place levels", () => {
+    renderDrawer({ data: { driveRoots: () => driveAnswer({ connectionFilesLevel: "SEND_BY_RULE", placeFilesLevelsAvailable: false }) } });
+    expect(document.querySelector('[data-testid="agent-connection-drive-place-level"]')).toBeNull();
   });
 });

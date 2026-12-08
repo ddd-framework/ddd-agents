@@ -1,7 +1,7 @@
 import { m } from "@mgamadeus/ddd-admin-ui/i18n";
 import { defineStatusMap } from "@mgamadeus/ddd-admin-ui/logic";
 import { CircleCheck, CircleDashed, CircleMinus, CircleSlash } from "lucide-react";
-import { type AgentConnectionsViewer, canManageAgentConnection, hasAgentConnectionDriveAccess } from "./agent-connection-format";
+import { AGENT_CONNECTION_LEVELS, type AgentConnectionsViewer, agentConnectionLevelRank, canManageAgentConnection, hasAgentConnectionDriveAccess } from "./agent-connection-format";
 import type {
   AgentConnectionDriveItem,
   AgentConnectionDriveItemsSection,
@@ -12,6 +12,7 @@ import type {
   AgentConnectionDriveRootRelease,
   AgentConnectionSummary,
 } from "./agent-connections-types";
+import type { AgentConnectionDrivePlaceFilesLevel, AgentConnectionDriveRootsResponse } from "./agent-connections-types";
 
 /** The translation context of the drive texts that are single words. */
 export const AGENT_CONNECTION_DRIVE_CONTEXT = "agent-connection-drive";
@@ -260,3 +261,43 @@ export const agentConnectionDriveReleaseTargetsOf = <TConnection extends AgentCo
       hasAgentConnectionDriveAccess(connection),
   );
 };
+
+/** The levels a place of a connected drive may take, read only first; "as the connection" is the absence of one. */
+export const AGENT_CONNECTION_DRIVE_PLACE_FILES_LEVELS: readonly AgentConnectionDrivePlaceFilesLevel[] = ["READ", "WRITE_WITH_APPROVAL", "SEND_BY_RULE"];
+
+/** The choice of the level control that stands for "as the connection" (the request sends null). */
+export const AGENT_CONNECTION_DRIVE_PLACE_FILES_LEVEL_INHERIT = "INHERIT";
+
+/** The name of a place level in the control (English key, translated in the drive context). */
+export const AGENT_CONNECTION_DRIVE_PLACE_FILES_LEVEL_LABEL: Readonly<Record<AgentConnectionDrivePlaceFilesLevel | typeof AGENT_CONNECTION_DRIVE_PLACE_FILES_LEVEL_INHERIT, string>> = {
+  INHERIT: m("As the connection", { context: "agent-connection-drive" }),
+  READ: m("Read only", { context: "agent-connection-drive" }),
+  WRITE_WITH_APPROVAL: m("Write with consent", { context: "agent-connection-drive" }),
+  SEND_BY_RULE: m("Write without consent", { context: "agent-connection-drive" }),
+};
+
+/** True for a value the place level control offers as a level. */
+export const isAgentConnectionDrivePlaceFilesLevel = (value: string): value is AgentConnectionDrivePlaceFilesLevel => AGENT_CONNECTION_DRIVE_PLACE_FILES_LEVELS.some((level) => level === value);
+
+/**
+ * The place levels the server accepts under the connection's FILES level: never above it (`SEND_BY_RULE` only for a
+ * connection at `SEND_BY_RULE`, `WRITE_WITH_APPROVAL` from `WRITE_WITH_APPROVAL` up, `READ` from `READ` up; none at `OFF`).
+ */
+export const agentConnectionDrivePlaceFilesLevelsUnder = (connectionFilesLevel: string | null | undefined): AgentConnectionDrivePlaceFilesLevel[] => {
+  const connectionLevel = AGENT_CONNECTION_LEVELS.find((level) => level === connectionFilesLevel) ?? "OFF";
+  return AGENT_CONNECTION_DRIVE_PLACE_FILES_LEVELS.filter((level) => agentConnectionLevelRank(level) <= agentConnectionLevelRank(connectionLevel));
+};
+
+/** The value of the level control for one place: its level, or the inherit choice for none. */
+export const agentConnectionDrivePlaceFilesLevelChoiceOf = (root: Pick<AgentConnectionDriveRoot, "filesLevel">): string =>
+  root.filesLevel != null && isAgentConnectionDrivePlaceFilesLevel(root.filesLevel) ? root.filesLevel : AGENT_CONNECTION_DRIVE_PLACE_FILES_LEVEL_INHERIT;
+
+/**
+ * Whether the level of a place can be changed here: an active root of a connection the viewer manages, once the
+ * database has the column (`placeFilesLevelsAvailable`).
+ */
+export const canSetAgentConnectionDrivePlaceFilesLevel = (
+  root: Pick<AgentConnectionDriveRoot, "id" | "status">,
+  canManage: boolean,
+  response: Pick<AgentConnectionDriveRootsResponse, "placeFilesLevelsAvailable"> | null | undefined,
+): boolean => canManage && root.status === "ACTIVE" && agentConnectionDriveRootIdOf(root) !== null && response?.placeFilesLevelsAvailable === true;

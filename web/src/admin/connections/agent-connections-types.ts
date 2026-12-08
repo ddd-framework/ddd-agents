@@ -388,8 +388,19 @@ export interface AgentConnectionDriveRoot {
   section?: AgentConnectionDriveRootSection | (string & {}) | null;
   /** Offsetless UTC (`Y-m-d H:i:s`): when the provider last confirmed the root; null = not known (since 0.25.0). */
   lastCheckedAt?: string | null;
+  /**
+   * The FILES level of the place (`AgentConnectionDrivePlaceFilesLevel`); null or absent = as the connection. The agent
+   * reads there at `READ`, writes (a delete included) only after a yes at `WRITE_WITH_APPROVAL`, writes without a yes at
+   * `SEND_BY_RULE` while the connection's own level is `SEND_BY_RULE`.
+   */
+  filesLevel?: AgentConnectionDrivePlaceFilesLevel | (string & {}) | null;
+  /** The level the agent works with in the place: the lower of its own level and the connection's FILES level. */
+  effectiveFilesLevel?: string | null;
   changeHistory?: AdminWireChangeHistory | null;
 }
+
+/** The levels a place of a connected drive may take; null = as the connection. */
+export type AgentConnectionDrivePlaceFilesLevel = "READ" | "WRITE_WITH_APPROVAL" | "SEND_BY_RULE";
 
 /** What an active rule root stands for now (`AgentConnectionDriveRootRuleResolution`). */
 export interface AgentConnectionDriveRootRuleResolution {
@@ -481,6 +492,10 @@ export interface AgentConnectionDriveRootsResponse {
   myDriveRootShareableAgentSpaceIds?: number[] | null;
   /** The filters the item search of this connection applies (`AgentConnectionDriveSearchFilterName`); a filter not listed is refused. */
   supportedSearchFilters?: string[] | null;
+  /** The connection's own FILES level (`OFF` without one): a place level is never above it. */
+  connectionFilesLevel?: string | null;
+  /** False until the database has the column of the place levels: every place is as its connection, a change answers 409. */
+  placeFilesLevelsAvailable?: boolean | null;
   note?: string | null;
 }
 
@@ -582,6 +597,12 @@ export interface AgentConnectionReleaseToAgentArg extends AgentConnectionIdArg {
 /** `POST /driveRoots/{driveRootId}/revoke`, `/restrict` and `/followConnection`. */
 export interface AgentConnectionDriveRootRevokeArg {
   driveRootId: number;
+}
+
+/** `POST /driveRoots/{driveRootId}/filesLevel`: the level of one place; null = as the connection. */
+export interface AgentConnectionDriveRootFilesLevelArg {
+  driveRootId: number;
+  filesLevel: AgentConnectionDrivePlaceFilesLevel | null;
 }
 
 /**

@@ -32,6 +32,7 @@ import type {
   AgentConnectionDriveRootReleaseArg,
   AgentConnectionDriveRootReleaseRevokeArg,
   AgentConnectionDriveRootReleasesArg,
+  AgentConnectionDriveRootFilesLevelArg,
   AgentConnectionDriveRootRevokeArg,
   AgentConnectionDriveRootsArg,
   AgentConnectionDriveRootsResponse,
@@ -123,6 +124,11 @@ export interface AgentConnectionsApi {
   /** `POST /driveRoots/{driveRootId}/followConnection`: the root follows the connection's sharing again. */
   useFollowAgentConnectionSharingWithDriveRootMutation: ApiMutationHook<AgentConnectionDriveRootRevokeArg, AgentConnectionDriveRootsResponse>;
   /**
+   * `POST /driveRoots/{driveRootId}/filesLevel`: the FILES level of one place, null = as the connection. Optional for an
+   * api object a host builds itself: without it the drives screen shows each place's level without the control.
+   */
+  useSetAgentConnectionDriveRootFilesLevelMutation?: ApiMutationHook<AgentConnectionDriveRootFilesLevelArg, AgentConnectionDriveRootsResponse>;
+  /**
    * `GET /connections/{connectionId}/slack/channels?refresh`: the channels of the bot's workspace with the releases
    * (since 0.32.0). Optional for an api object a host builds itself, like the four below: without them the Slack
    * connection offers no channel screen.
@@ -205,6 +211,7 @@ export const agentConnectionsEndpointDefinitions = (apiPrefix: string) => {
     adminUiAgentConnectionRevokeDriveRootRelease: { kind: "mutation", request: requests.revokeDriveRootRelease, invalidatesTags: [DRIVES, DETAIL] },
     adminUiAgentConnectionRestrictDriveRoot: { kind: "mutation", request: requests.restrictDriveRoot, invalidatesTags: [DRIVES, DETAIL] },
     adminUiAgentConnectionFollowConnectionWithDriveRoot: { kind: "mutation", request: requests.followConnectionWithDriveRoot, invalidatesTags: [DRIVES, DETAIL] },
+    adminUiAgentConnectionSetDriveRootFilesLevel: { kind: "mutation", request: requests.setDriveRootFilesLevel, invalidatesTags: [DRIVES] },
   } as const satisfies Record<string, InjectedEndpointDefinition<never>>;
 };
 
@@ -243,6 +250,7 @@ export const createAgentConnectionsApi = ({ baseApi, apiPrefix }: CreateAgentCon
     useRevokeAgentConnectionDriveRootReleaseMutation: hookOf("adminUiAgentConnectionRevokeDriveRootRelease") as AgentConnectionsApi["useRevokeAgentConnectionDriveRootReleaseMutation"],
     useRestrictAgentConnectionDriveRootMutation: hookOf("adminUiAgentConnectionRestrictDriveRoot") as AgentConnectionsApi["useRestrictAgentConnectionDriveRootMutation"],
     useFollowAgentConnectionSharingWithDriveRootMutation: hookOf("adminUiAgentConnectionFollowConnectionWithDriveRoot") as AgentConnectionsApi["useFollowAgentConnectionSharingWithDriveRootMutation"],
+    useSetAgentConnectionDriveRootFilesLevelMutation: hookOf("adminUiAgentConnectionSetDriveRootFilesLevel") as NonNullable<AgentConnectionsApi["useSetAgentConnectionDriveRootFilesLevelMutation"]>,
     useAgentConnectionSlackChannelsQuery: hookOf("adminUiAgentConnectionSlackChannels") as NonNullable<AgentConnectionsApi["useAgentConnectionSlackChannelsQuery"]>,
     useAgentConnectionSlackUsersQuery: hookOf("adminUiAgentConnectionSlackUsers") as NonNullable<AgentConnectionsApi["useAgentConnectionSlackUsersQuery"]>,
     useAgentConnectionAddressChoicesQuery: hookOf("adminUiAgentConnectionAddressChoices") as NonNullable<AgentConnectionsApi["useAgentConnectionAddressChoicesQuery"]>,
@@ -279,6 +287,7 @@ export interface StaticAgentConnectionsData {
   revokeDriveRootRelease?: (arg: AgentConnectionDriveRootReleaseRevokeArg) => Answer<AgentConnectionDriveRootsResponse>;
   restrictDriveRoot?: (arg: AgentConnectionDriveRootRevokeArg) => Answer<AgentConnectionDriveRootsResponse>;
   followConnectionWithDriveRoot?: (arg: AgentConnectionDriveRootRevokeArg) => Answer<AgentConnectionDriveRootsResponse>;
+  setDriveRootFilesLevel?: (arg: AgentConnectionDriveRootFilesLevelArg) => Answer<AgentConnectionDriveRootsResponse>;
   driveItems?: (arg: AgentConnectionDriveItemsArg) => AgentConnectionDriveRootsResponse | StaticQueryFailure | undefined;
   addDriveRoot?: (arg: AgentConnectionDriveRootAddArg) => Answer<AgentConnectionDriveRootsResponse>;
   removeDriveRoot?: (arg: AgentConnectionDriveRootItemArg) => Answer<AgentConnectionDriveRootsResponse>;
@@ -329,6 +338,7 @@ export const createStaticAgentConnectionsApi = (data: StaticAgentConnectionsData
   useRevokeAgentConnectionDriveRootReleaseMutation: staticMutationHook((arg) => data.revokeDriveRootRelease?.(arg) ?? {}),
   useRestrictAgentConnectionDriveRootMutation: staticMutationHook((arg) => data.restrictDriveRoot?.(arg) ?? {}),
   useFollowAgentConnectionSharingWithDriveRootMutation: staticMutationHook((arg) => data.followConnectionWithDriveRoot?.(arg) ?? {}),
+  useSetAgentConnectionDriveRootFilesLevelMutation: staticMutationHook((arg) => data.setDriveRootFilesLevel?.(arg) ?? {}),
   useAgentConnectionSlackChannelsQuery: staticQueryHook((arg) => data.slackChannels?.(arg)),
   useAgentConnectionSlackUsersQuery: staticQueryHook((arg) => data.slackUsers?.(arg)),
   useAgentConnectionAddressChoicesQuery: staticQueryHook((arg) => data.addressChoices?.(arg)),

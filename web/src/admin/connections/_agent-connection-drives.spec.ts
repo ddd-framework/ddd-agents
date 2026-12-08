@@ -11,6 +11,9 @@ import {
   agentConnectionDriveRootIdOf,
   agentConnectionDriveRootSpaceStateOf,
   agentConnectionDriveSearchQueryOf,
+  agentConnectionDrivePlaceFilesLevelChoiceOf,
+  agentConnectionDrivePlaceFilesLevelsUnder,
+  canSetAgentConnectionDrivePlaceFilesLevel,
   attachableAgentConnectionDriveItemsOf,
   canReleaseAgentConnectionDriveItemToAgent,
   canRevokeAgentConnectionDriveRootRelease,
@@ -240,5 +243,31 @@ describe("groups of roots", () => {
   it("leaves a group without roots out", () => {
     expect(agentConnectionDriveRootGroupsOf([root({ rootKind: "FOLDER" })]).map((group) => group.kind)).toEqual(["FOLDER"]);
     expect(agentConnectionDriveRootGroupsOf([])).toEqual([]);
+  });
+});
+
+describe("place levels", () => {
+  it("offers no level above the connection's", () => {
+    expect(agentConnectionDrivePlaceFilesLevelsUnder("OFF")).toEqual([]);
+    expect(agentConnectionDrivePlaceFilesLevelsUnder(null)).toEqual([]);
+    expect(agentConnectionDrivePlaceFilesLevelsUnder("READ")).toEqual(["READ"]);
+    expect(agentConnectionDrivePlaceFilesLevelsUnder("DRAFT")).toEqual(["READ"]);
+    expect(agentConnectionDrivePlaceFilesLevelsUnder("DELETE_WITH_APPROVAL")).toEqual(["READ", "WRITE_WITH_APPROVAL"]);
+    expect(agentConnectionDrivePlaceFilesLevelsUnder("SEND_BY_RULE")).toEqual(["READ", "WRITE_WITH_APPROVAL", "SEND_BY_RULE"]);
+  });
+
+  it("reads a place without a known level as the connection", () => {
+    expect(agentConnectionDrivePlaceFilesLevelChoiceOf({ filesLevel: null })).toBe("INHERIT");
+    expect(agentConnectionDrivePlaceFilesLevelChoiceOf({ filesLevel: "DRAFT" })).toBe("INHERIT");
+    expect(agentConnectionDrivePlaceFilesLevelChoiceOf({ filesLevel: "WRITE_WITH_APPROVAL" })).toBe("WRITE_WITH_APPROVAL");
+  });
+
+  it("changes a level only on an active place of a managed connection once the database has the column", () => {
+    const active = { id: 31, status: "ACTIVE" };
+    expect(canSetAgentConnectionDrivePlaceFilesLevel(active, true, { placeFilesLevelsAvailable: true })).toBe(true);
+    expect(canSetAgentConnectionDrivePlaceFilesLevel(active, false, { placeFilesLevelsAvailable: true })).toBe(false);
+    expect(canSetAgentConnectionDrivePlaceFilesLevel(active, true, { placeFilesLevelsAvailable: false })).toBe(false);
+    expect(canSetAgentConnectionDrivePlaceFilesLevel(active, true, undefined)).toBe(false);
+    expect(canSetAgentConnectionDrivePlaceFilesLevel({ id: 31, status: "REVOKED" }, true, { placeFilesLevelsAvailable: true })).toBe(false);
   });
 });

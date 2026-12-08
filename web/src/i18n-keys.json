@@ -324,6 +324,20 @@
       ]
     },
     {
+      "key": "%agentName% works here at: %level%",
+      "defaultText": "%agentName% works here at: %level%",
+      "placeholders": [
+        "agentName",
+        "level"
+      ],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDrivePlaceLevel.tsx"
+      ]
+    },
+    {
       "key": "%agentName%'s suggestion (%level%) is already covered.",
       "defaultText": "%agentName%'s suggestion (%level%) is already covered.",
       "placeholders": [
@@ -3773,6 +3787,17 @@
       "usedIn": [
         "src/admin/context/ContextCompositionPanel.tsx",
         "src/chat/parts/AgentChatContextDialog.tsx"
+      ]
+    },
+    {
+      "key": "As the connection",
+      "defaultText": "As the connection",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-drives.ts"
       ]
     },
     {
@@ -8465,6 +8490,17 @@
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
         "src/admin/conversations/SandboxPanel.tsx",
         "src/widgets/_shared/connections/connection-values.ts"
+      ]
+    },
+    {
+      "key": "Files here",
+      "defaultText": "Files here",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDrivePlaceLevel.tsx"
       ]
     },
     {
@@ -14962,6 +14998,7 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveRootSpaces.tsx",
+        "src/admin/connections/agent-connection-drives.ts",
         "src/widgets/_shared/connections/connection-values.ts"
       ]
     },
@@ -20024,6 +20061,15 @@
       ]
     },
     {
+      "key": "The level of the place could not be changed",
+      "defaultText": "The level of the place could not be changed",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDrivePlaceLevel.tsx"
+      ]
+    },
+    {
       "key": "The link could not be removed",
       "defaultText": "The link could not be removed",
       "placeholders": [],
@@ -24502,6 +24548,28 @@
       ]
     },
     {
+      "key": "Write with consent",
+      "defaultText": "Write with consent",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-drives.ts"
+      ]
+    },
+    {
+      "key": "Write without consent",
+      "defaultText": "Write without consent",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-drive"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-drives.ts"
+      ]
+    },
+    {
       "key": "Writes a message into conversation #%id% and runs the agent's turn.",
       "defaultText": "Writes a message into conversation #%id% and runs the agent's turn.",
       "placeholders": [
@@ -28496,6 +28564,18 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+      ]
+    },
+    {
+      "key": "“%name%”: %level%",
+      "defaultText": "“%name%”: %level%",
+      "placeholders": [
+        "level",
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionDrivePlaceLevel.tsx"
       ]
     },
     {

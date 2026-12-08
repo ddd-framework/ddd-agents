@@ -40,6 +40,7 @@ import {
   agentConnectionDriveLabelOf,
   agentConnectionDriveReleaseTargetsOf,
   agentConnectionDriveRootActionsOf,
+  canSetAgentConnectionDrivePlaceFilesLevel,
   agentConnectionDriveRootAttachWayOf,
   agentConnectionDriveRootGroupsOf,
   agentConnectionDriveRootIdOf,
@@ -53,6 +54,7 @@ import {
 import { agentConnectionNameOf, canManageAgentConnection } from "./agent-connection-format";
 import { agentConnectionDriveRootDomId } from "./agent-connection-oauth";
 import { useAgentConnectionsContext } from "./agent-connections-context";
+import { AgentConnectionDrivePlaceLevel } from "./AgentConnectionDrivePlaceLevel";
 import { AgentConnectionDriveRootSpaces, type AgentConnectionDriveSpaces } from "./AgentConnectionDriveRootSpaces";
 import type {
   AgentConnectionDriveItem,
@@ -903,6 +905,13 @@ export const AgentConnectionDrivesDrawer = ({
                               </div>
                             )}
                             {isRule && <DriveRuleRootDetails root={root} resolution={agentConnectionDriveRuleResolutionOf(query.currentData, root)} />}
+                            {root.status === "ACTIVE" && query.currentData?.placeFilesLevelsAvailable === true && (
+                              <AgentConnectionDrivePlaceLevel
+                                root={root}
+                                connectionFilesLevel={query.currentData.connectionFilesLevel}
+                                canChange={canSetAgentConnectionDrivePlaceFilesLevel(root, canManage, query.currentData)}
+                              />
+                            )}
                             {!isRule && root.status === "ACTIVE" && connection !== null && actions !== null && <AgentConnectionDriveRootSpaces root={root} connection={connection} actions={actions} spaces={spaces} />}
                           </li>
                         );
