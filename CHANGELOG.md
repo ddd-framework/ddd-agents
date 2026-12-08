@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.35.0
 
 - **Added (web): the conversation admin settings as a built-in tab of the side pane.** `AgentSidePaneTab` gains
   `admin` (label "Settings", text key), offered last by `agentSidePaneTabsOf(content, hasContext, canSeeAdminSettings)`
