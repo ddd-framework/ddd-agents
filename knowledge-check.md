@@ -1,111 +1,106 @@
-# Knowledge check 0.38.0
+# Knowledge check 0.38.1
 
-Version: 0.38.0
-Since: v0.37.0
+Version: 0.38.1
+Since: v0.38.0
 
-A minor release (0.x: breaking in behaviour): a place's FILES level of a connected drive binds a person's writes too
-(`runPersonStep()` refuses in a READ place with 403, `AgentConnectionPlaceReadOnlyException`), with helpers for a screen
-that hides the write actions; a mount's outward-write decision made by its store is kept, so a connected-drive place at
-`SEND_BY_RULE` reads `rw`. No DDL (the column `filesLevel` exists since the place levels; before it nothing changes).
+A patch release: read-only facts `writesNeedConsent` / `deletesNeedConsent` per root of the drive answers, computed by
+the outward gate's own level functions (the levels part of `runOutwardStep()` moved into
+`AgentConnectionDrivePlaceLevel`, no behaviour change), and the drives drawer naming them.
 
 ## Changelog entries
 
-- **Changed (behaviour): a place's FILES level now binds a person's writes too.** `AgentConnectionOperationsService::runPersonStep()` (a person's upload, new folder, copy into, rename, move, trash or replaced content through a screen or a drive package) checks the level of the place the write touches (item and target folder, the strictest wins), as the agent's gate does: a place set to `READ` refuses with **403** (`AgentConnectionPlaceReadOnlyException`, a `ForbiddenException` with `reasonCode` `PLACE_READ_ONLY` and `agentConnectionDriveRootId`; the message names the place and the connection; audited as `REFUSED_BY_GUARD`), the connection's owner included. `WRITE_WITH_APPROVAL` and `SEND_BY_RULE` let a person's write through without a consent step; no level inherits. Before, a person's write checked only the connection's level and went through in a read-only place. Before the column `filesLevel` exists, or while no place has a level, nothing changes and no adapter is built (`AgentConnectionDrivePlaceLevelsService::hasPlaceWithOwnFilesLevel()`). **Hosts and client packages:** hide the write actions (upload, new folder, copy into, rename, move, trash) in a read-only place, and show a 403 with `reasonCode` `PLACE_READ_ONLY` as the refusal it is. — skill `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md, "The level of a place" ("The gate of a person": 403, `reasonCode`, `agentConnectionDriveRootId`, `AgentConnectionOperationsService::PLACE_READ_ONLY_FOR_PERSON`, the owner included, `hasPlaceWithOwnFilesLevel()`; the READ row of the table names the person, added in this pass; "Writes through a mount of another package" names `runPersonStep()`, this pass); references/agent-connections.md (connected drives, the place paragraph); SKILL.md (connected drives paragraph); web `agent-connections-types.ts` (`filesLevel` docblock, this pass). The CHANGELOG entry names it breaking (marked in this pass) and the host duty (hide write actions, show a 403 `PLACE_READ_ONLY`).
-- **Added: the level a person works with in a place**, for a screen that hides write actions: `AgentConnectionDrivePlaceLevelsService::findPersonFilesLevelOfItem()` (READ in a read-only place, else the person's level) and `findPlaceFilesLevelOfItem()`; for a client that holds the place's level itself `AgentConnectionDriveRoot::personCeilingOfPlaceFilesLevel()` and `AgentConnectionDrivePlaceLevel::findPersonFilesLevelUnder()`. — skill `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md, "The level of a place", "Hiding the write actions of a read-only place" (all four, with the `lowerLevel()` formula); SKILL.md (`findPersonFilesLevelOfItem()`).
-- **Fixed: a mount's outward-write decision made by its store is kept.** `AgentDriveStoresService` no longer overwrites `AgentDriveMount::$isOutwardWriteConsentRequired` that a store set (true or false) with `AI.drives.outwardWritesNeedConsent`; the setting and the hook `isOutwardWriteConsentRequired()` only fill a mount left null. A connected-drive place at `SEND_BY_RULE` is now described to the model as `rw`, as its writes run, not as "write with consent". — skill `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md, "Writes into an outward-visible space" (a decision the store made is kept, the connected-drive place at `SEND_BY_RULE` mounted with false); SKILL.md (file store paragraph: "unless its store set `isOutwardWriteConsentRequired` false itself (kept)"); skill `ddd-module-agents-decisions-and-guards-specialist` › references/owner-consent.md, "Writes into an outward-visible drive space" (rewritten in this pass: the store's own decision kept, connected-drive writes decided by the gate and the place level); `AgentDriveMount` docblocks.
+- **Added: whether the agent asks before a write and before a delete, per place of a connected drive.** Every root of the drives answer (`AdminAgentConnectionDriveRootsGetResponseDto`, all drive routes) carries the read-only facts `writesNeedConsent` and `deletesNeedConsent` (`AgentConnectionDriveRoot`, never stored; `true` asks, `false` runs without a yes, `null` = the agent does not make that step there). They tell apart two places that both show "write without asking": a place left as a `SEND_BY_RULE` connection still asks before a delete (trash), a place set to `SEND_BY_RULE` does not. Computed by the outward gate's own function (`AgentConnectionDrivePlaceLevel::findConsentNeedOfFileStepUnder()` on `levelsRequireConsentForStep()` and `placeDecidesWithoutConsentUnder()`, which `AgentConnectionOperationsService::runOutwardStep()` now calls for the levels part of its decision); no behaviour changes. Before the column `filesLevel` exists every root reads as its connection. Web: the types (`AgentConnectionDriveRoot`) and the drives drawer, which names the difference beside the effective level ("Ada writes without asking, asks before deleting"; new text keys in the context `agent-connection-drive`). → `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md, "The level of a place" (bullet "Whether the agent asks there", with the connection × place table); the web types carry the docblocks.
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentConnectionDrivePlaceLevel::findPersonFilesLevelUnder()` | src/Domain/AI/Entities/Connections/AgentConnectionDrivePlaceLevel.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionDrivePlaceLevelsService::findPersonFilesLevelOfItem()` | src/Domain/AI/Services/Connections/AgentConnectionDrivePlaceLevelsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
-| `AgentConnectionDrivePlaceLevelsService::findPlaceFilesLevelOfItem()` | src/Domain/AI/Services/Connections/AgentConnectionDrivePlaceLevelsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionDrivePlaceLevelsService::hasPlaceWithOwnFilesLevel()` | src/Domain/AI/Services/Connections/AgentConnectionDrivePlaceLevelsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionDriveRoot::personCeilingOfPlaceFilesLevel()` | src/Domain/AI/Entities/Connections/AgentConnectionDriveRoot.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionOperationsService::PLACE_READ_ONLY_FOR_PERSON` | src/Domain/AI/Services/Connections/AgentConnectionOperationsService.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionPlaceReadOnlyException` | src/Domain/AI/Exceptions/Connections/AgentConnectionPlaceReadOnlyException.php | .claude/skills/ddd-module-agents-tools-specialist/SKILL.md |
+| `AgentConnectionDrivePlaceLevel::findConsentNeedOfFileStepUnder()` | src/Domain/AI/Entities/Connections/AgentConnectionDrivePlaceLevel.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentConnectionDrivePlaceLevel::levelsRequireConsentForStep()` | src/Domain/AI/Entities/Connections/AgentConnectionDrivePlaceLevel.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentConnectionDrivePlaceLevel::placeDecidesWithoutConsentUnder()` | src/Domain/AI/Entities/Connections/AgentConnectionDrivePlaceLevel.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentConnectionDriveRoot::$deletesNeedConsent` | src/Domain/AI/Entities/Connections/AgentConnectionDriveRoot.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentConnectionDriveRoot::$writesNeedConsent` | src/Domain/AI/Entities/Connections/AgentConnectionDriveRoot.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.37.0..HEAD`).
+Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.38.0..HEAD`).
 
 - Skills new or updated, their `description` triggers: no new skill. `ddd-module-agents-tools-specialist` already
-  names "connected drives (… roots and their FILES level, mounts)" and "a drive folder read-only"; it stands at the
-  1,024-character limit, so nothing was added. The other descriptions do not touch place levels or mounts.
-- References and READMEs updated: with the change agent-files-and-connected-drives.md ("Writes into an
-  outward-visible space", "The level of a place": the gate of a person, hiding the write actions), agent-connections.md,
-  the tools SKILL.md. This pass: the READ row of the place table (a person's write refused too), "Writes through a
-  mount of another package" (`runPersonStep()`, the store sets the mount from the place's level), owner-consent.md of
-  `ddd-module-agents-decisions-and-guards-specialist` (it said connected drives are "unaffected" by the outward-write
-  decision without saying that their store decides and is kept), the web `filesLevel` docblock (it described only the
-  agent).
-- Stale knowledge removed: searched skills, references, READMEs, web sources and docblocks for "person steps
-  untouched", "reads and person steps", "mounted read-only", place levels for the agent only. The two hits (the agent
-  gate bullet that excluded person steps, the "connected drives are mounted read-only" sentence) were already rewritten
-  with the change; the place table's READ row, the web docblock and owner-consent.md were the remaining agent-only
-  wordings (fixed above). No symbol renamed or removed; `findPlaceFilesLevelOfOperation()` keeps its signature.
-- `CHANGELOG.md`: every entry under `## Unreleased`; the person gate now reads **Changed (behaviour, breaking)** (this
-  pass) and says what a host and a client package must do: hide upload, new folder, copy into, rename, move and trash
-  in a read-only place and show a 403 with `reasonCode` `PLACE_READ_ONLY` as a refusal. A 0.x minor, so 0.38.0.
-- Standards (`ddd-standards`): the refusal is the framework's `ForbiddenException` (403 JSON through the kernel's
-  exception listener, no own error format); the place name and the connection label are provider and user text and go
-  through `UnsafeNameCharacters::escapeUnsafeNameCharacters()` before message and audit; no token, signed link, secret
-  or setting added; the outward-write decision keeps the existing setting `AI.drives.outwardWritesNeedConsent` (config,
-  no env variable).
+  names "connected drives (… roots and their FILES level …)" and "a drive folder read-only"; it stands at the
+  1,024-character limit, so nothing was added. No other description touches place levels.
+- References and READMEs updated: with the change agent-files-and-connected-drives.md ("Whether the agent asks there":
+  the facts, the connection × place table, the gate functions, the drawer texts). This pass: agent-connections.md
+  said "A rule never covers a removal" and "a removal always waits for a yes" without the exception a drive place at
+  `SEND_BY_RULE` makes (since 0.36.0; it is what `deletesNeedConsent` false shows) — both now name it and link the
+  place level. No web README names the drawer's lines; the web types carry docblocks.
+- Stale knowledge removed: searched skills, references, READMEs and docblocks for `needsConsentForWrites`,
+  `allowsWritesWithoutConsent`, "removal always", "always asks", the place table rows. The VO methods stay (still
+  used by the person gate and the store), the place table (`SEND_BY_RULE`: "writes, a trash included, without a yes")
+  agrees with the new table; the two agent-connections.md sentences were the only contradiction (fixed above). No
+  symbol renamed or removed.
+- `CHANGELOG.md`: one entry under `## Unreleased`, accurate (no behaviour change, verified below). A patch, so 0.38.1.
+- Standards (`ddd-standards`): read-only computed properties on an existing answer, no token, signed link, secret,
+  setting or env variable, no foreign input handled; the web texts go through `t()` with keys in `i18n-keys.json`
+  (`i18n-keys.mjs --check` green in the build). Nothing to send back.
 - Trigger questions (a fresh session picks the right skill):
-  - "After the update a person's upload into a connected-drive folder answers 403 PLACE_READ_ONLY — why, and how do we
-    hide the button?" → `ddd-module-agents-tools-specialist` ("connected drives … roots and their FILES level", "a
-    drive folder read-only") → agent-files-and-connected-drives.md, "The level of a place": the gate of a person;
-    `findPersonFilesLevelOfItem()` / `AgentConnectionDriveRoot::personCeilingOfPlaceFilesLevel()`. (A host session
-    with the drive client package may open `ddd-module-clouddrive-specialist` first, "a drive call answers 4xx"; that
-    package owns the screen and links here.)
-  - "Our connected drive place is set to write without consent, but the agent's state line says write with consent" →
-    `ddd-module-agents-tools-specialist` ("connected drives", "mounts") → "Writes into an outward-visible space": the
-    store's own `isOutwardWriteConsentRequired` false is kept since 0.38.0; or `ddd-module-agents-decisions-and-guards-specialist`
-    › owner-consent.md, which points there.
+  - "The screen shows 'write without asking' for two folders, but in one the agent still asks before a delete — why?"
+    → `ddd-module-agents-tools-specialist` ("connected drives … roots and their FILES level") →
+    agent-files-and-connected-drives.md, "Whether the agent asks there": a place left as a `SEND_BY_RULE` connection
+    keeps the connection's rule (a removal asks, `deletesNeedConsent` true); a place set to `SEND_BY_RULE` trashes
+    without a yes (false). Store `SEND_BY_RULE` on the place to stop the delete asking.
+  - "What does `writesNeedConsent: null` mean in the drives answer?" → same skill and section: the agent does not
+    write there at all (a `READ` place or an unknown stored value, the connection below `WRITE_WITH_APPROVAL`, a root
+    not active); the drawer shows no consent line then. (A host session with the drive client package may open
+    `ddd-module-clouddrive-specialist` first; it links the connected-drive places here.)
 
 ## Review of the diff (this pass)
 
-- **The connection's owner is refused too in a READ place: intended and documented.** The changelog, the reference and
-  the test (`testTheStricterPlaceOfItemAndTargetDecidesAPersonsMove`, owner's reach) say so; the message tells where
-  the level is changed (the owner changes the place in the drive settings), so the owner is never stuck.
-- **No extra cost before the column or without levels: holds.** `findPlaceFilesLevelOfOperation()` asks
-  `hasPlaceWithOwnFilesLevel()` before it builds an adapter; before the DDL the schema verdict (cached complete, a
-  missing one rechecked per process after 60 s) answers false, without levels one roots query and no provider read
-  (`testBeforeTheColumnExistsAPersonsWriteRunsAsBefore`). The agent's gate got the same early exit (before, it built the
-  adapter first). With a level set the roots are queried twice per write (once in the early check, once in the
-  strictest-place walk): a small database read, no provider call; left as an open point.
-- **403 JSON: holds.** `AgentConnectionPlaceReadOnlyException` is a `ForbiddenException` (code 403); the kernel's
-  exception listener answers `toJSON()` with the code, and the public `reasonCode` and `agentConnectionDriveRootId`
-  are in that JSON — pinned in this pass (`testTheRefusalReachesAScreenAs403JsonWithItsReasonCode`). The package has no
-  controller that runs a person step; the drive client package calls `runPersonStep()` (upload, new folder, copy,
-  rename, move, trash, replace content) and does not catch the exception around those calls; where it walks folders
-  for a copy it turns a `ForbiddenException` of a read into a refused line, as before.
-- **Nested places: the stricter one wins, both ways.** Pinned in this pass (`testNestedPlacesTheStricterOneDecidesAPersonsWrite`:
-  an outer READ over an inner without consent and the reverse both refuse, naming the READ root; two writable levels
-  let it through).
-- **The store's consent decision is kept both ways: holds.** `applyOutwardWriteConsentDecision()` returns early on a
-  non-null value; `testADecisionTheStoreMadeIsKeptSoTheStateLineMatchesThePlace` covers false under the default true and
-  true under the setting false, `testTheHookIsNotAskedForAMountTheStoreDecided` the hook. The drive client package's
-  external store sets false only for a READ_WRITE mount (a place at `SEND_BY_RULE`).
-- No defect found that needed a `fix:` commit; the two tests are one `test:` commit.
+- **The gate's decision is unchanged: verified case by case.** Old (v0.38.0): A `place?->needsConsentForWrites()`
+  (place = `WRITE_WITH_APPROVAL`) → ask; B `place?->allowsWritesWithoutConsent() && level === SEND_BY_RULE` → ask only
+  on an untrusted read; C `level !== SEND_BY_RULE || removal || untrusted || chat file needing consent || !ruleCovered`.
+  New: A' `levelsRequireConsentForStep()` = (place `WRITE_WITH_APPROVAL`) → true; else (place `SEND_BY_RULE` and level
+  `SEND_BY_RULE`) → false; else `level !== SEND_BY_RULE || removal`. B' `placeDecidesWithoutConsentUnder()` = the same
+  condition as B. C' `untrusted || chat file || !ruleCovered`. Place `WRITE_WITH_APPROVAL` (any level): A = A' → ask.
+  Place and level `SEND_BY_RULE`: A' false, B' = B → untrusted only. Every other case (no place level, place
+  `SEND_BY_RULE` under a lower level; `READ` / unknown is refused earlier by `requirePlaceAllowsWrites()`): A' ∨ C' =
+  C, with the same evaluation order (levels, then untrusted, then chat file, then rule), so no signal lookup runs that
+  did not run before. `$drivePlaceLevel === null` ↔ `$placeFilesLevel === null` (the VO's `filesLevel` is a non-null
+  string). Connection levels below SEND_BY_RULE always ask (A' true) as before through C. Covered by the 70
+  data-set test `AgentConnectionDrivePlaceConsentFactsTest` (every connection level × place level × column present or
+  not, against the real `runOutwardStep()` with the level refusal of `requireLevel()`) and the unchanged gate tests.
+- **The facts match the gate's place lookup:** `findDecidingPlaceFilesLevelOfRoot()` returns null before the DDL and
+  for a root without a level, an unknown stored value as `READ` (fail closed), as `findPlaceFilesLevelOfItemIds()`
+  does; inactive roots get null. The facts use the connection's level, not a space release's lower ceiling —
+  documented ("a release to a space may lower the level there").
+- **The builder's note (point 5): no gap, and unchanged by this patch.** Under a place at `SEND_BY_RULE` and a
+  connection at `SEND_BY_RULE` the gate skips `isCoveredByRule()` and the chat-file check (branch B, introduced with
+  place levels in 0.36.0 and identical through 0.38.0; this patch only moved its condition into a function). Both
+  skipped checks are vacuous for every step that can reach that branch: a place level exists only for a FILES write
+  (`findPlaceFilesLevelOfOperation()` returns null for every other capability and for reads), and no FILES step ever
+  carries recipients (recipients are set only by the mail, calendar and chat tool packages and from a stored mail
+  draft or event of an approval) or a `chatPost`. For a FILES step without recipients `areAllRecipientsInternal()` is
+  true, so `isCoveredByRule()` is always true and the chat check always false: branch C would decide exactly as B
+  does. No outward step reaching people can reach branch B. Residual, theoretical: a host's own tool that built a
+  FILES operation with recipients would skip the rule check there; hardening (keep the rule and chat checks in B) is an
+  open point, not a defect of this release.
+- **Web:** the drawer shows the line only when `writesNeedConsent` is not null, so an older server (no facts) and a
+  read-only place show nothing; two specs pin it. Five text keys with context `agent-connection-drive`.
+- No defect found that needed a `fix:` commit.
 
 ## Runs
 
-- `vendor/bin/phpunit`: 9,996 tests green (380 database tests skipped without a driver; the flaky voice delegation test
-  passed).
+- `vendor/bin/phpunit`: 10,069 tests green (380 database tests skipped without a driver; the flaky voice delegation
+  test passed).
 - Connection integration tests (`--testsuite integration --filter AgentConnection`, own compose project and ports,
   stopped afterwards): MariaDB 8 tests green, PostgreSQL 8 tests green.
-- `ddd-knowledge-check release --since v0.37.0 --dir .`: 7 new symbols, 7 named, 0 left out, 0 not named; consistency
-  6,639 symbols and 247 links, 0 findings; only complaint the version (`composer.json` names 0.37.0 until the release
-  bump).
+- Web: typecheck green; vitest 339 files, 2,990 tests green; build green (i18n-keys check, package check).
+- `ddd-knowledge-check release --since v0.38.0 --dir .`: 5 new symbols, 5 named, 0 left out, 0 not named;
+  consistency 6,645 symbols and 247 links, 0 findings; only complaint the version (`composer.json` names 0.38.0 until
+  the release bump).
 
 ## Open points
 
-- With a place level set, a write queries the connection's roots twice (`hasPlaceWithOwnFilesLevel()` and the walk);
-  one read could serve both.
-- A host session with the drive client package may route a `PLACE_READ_ONLY` question to that package's skill first;
-  its knowledge should name the code and link the place levels here on its next release.
-- The drive client package ingests an upload (blob, scan) before `runPersonStep()` refuses it in a read-only place;
-  the blob is discarded (`finally`), but a pre-check with `findPersonFilesLevelOfItem()` would spare the work.
+- Hardening for host extensions: branch B of `runOutwardStep()` could keep `isCoveredByRule()` and the chat-file check
+  (vacuous for the package's own FILES steps), so a FILES operation that ever carries recipients cannot skip the rule.
+- The facts describe the connection's own level; where a space's release ceiling is lower, the agent in that space
+  may ask (or be refused) where the fact says it writes without asking (documented on the property).

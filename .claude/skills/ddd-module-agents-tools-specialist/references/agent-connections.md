@@ -97,7 +97,10 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   file (same path) and keeps that sentence.
 - **Levels** (one ordered enum): OFF, READ, DRAFT, WRITE_WITH_APPROVAL, DELETE_WITH_APPROVAL, SEND_WITH_APPROVAL,
   SEND_BY_RULE; `AgentConnectionPermission::levelNeededFor()` maps an operation. A rule never covers a removal
-  (`REMOVING_OPERATIONS`: a delete, and a merge, which deletes its donor).
+  (`REMOVING_OPERATIONS`: a delete, and a merge, which deletes its donor); the one exception is a place of a connected
+  drive set to `SEND_BY_RULE` under a connection at `SEND_BY_RULE`, which trashes without a yes
+  ([agent-files-and-connected-drives.md](agent-files-and-connected-drives.md), "The level of a place";
+  `AgentConnectionDrivePlaceLevel::levelsRequireConsentForStep()`).
 - **Reach.** The owner of a mode-1 connection; anyone else only through an active release to an agent space the
   application says the account belongs to (`isAccountMemberOfAgentSpace()`, fail closed; the list of usable
   connections and the access of one connection ask the bulk hook `findMemberAgentSpaceIds()` once for every released
@@ -610,7 +613,8 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
 - **A hook that answers SEND_BY_RULE** (on a connection at that level) removes the yes for what a rule covers, also in
   the shared space and unattended: a step without recipients (a file write, an own event) or with internal recipients
   only (`internalEmailDomains`, the connection's own address, an INTERNAL chat channel) runs at once
-  (`AgentConnectionOperationsService::runOutwardStep()`, `isCoveredByRule()`); a removal always waits for a yes. Lift
+  (`AgentConnectionOperationsService::runOutwardStep()`, `isCoveredByRule()`); a removal waits for a yes (except in a
+  drive place set to `SEND_BY_RULE`, see Levels). Lift
   to WRITE_WITH_APPROVAL or SEND_WITH_APPROVAL to keep a person's yes on every write.
 - **The package's screens** still say "for reading only" in the sharing dialog (web texts); a host that lifts shares
   says so in its own words. `listConnections` and `explainLowerLevel()` read the stored ceiling and need no change.
