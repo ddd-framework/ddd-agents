@@ -481,11 +481,11 @@ The composer's tiles are ONE ordered list (`orderAttachedFilesComposerTiles`, `A
 `AttachedFilesComposerSlot`, `AttachedFilesComposerOrder`): a tile keeps the place it first appeared at, and a file
 takes the place of the upload it came from, so a tile no longer jumps when its upload finishes. The upload names the
 file it becomes with `fileReference` (the reference, once the host knows it); without it, a new file of the gone
-upload's name takes the place. New tiles go to the end, new files before new uploads (a first render is files, then
+upload's name takes the place (an upload that named its file never takes another by the name). New tiles go to the end, new files before new uploads (a first render is files, then
 uploads, as before). An upload's `previewUrl` (the host's own URL, e.g. `URL.createObjectURL(file)` of a picked
 picture) is the tile's thumbnail instead of the type mark: drawn only as the `src` of an `<img>`, never as markup, and
-only for `blob:`, `data:image/…`, `https:`, `http:` or a same-origin path (`attachedFileUploadPreviewUrlOf`); a picture
-that fails to load falls back to the type mark; the host revokes its object URL. Every tile and chip carries `data-key`
+only for `blob:`, `data:image/…`, `https:`, `http:` or a same-origin path (`/…`, not `//` or `/\`, no tab or line
+break inside; `attachedFileUploadPreviewUrlOf`); a picture that fails to load falls back to the type mark; the host revokes its object URL. Every tile and chip carries `data-key`
 (the file's reference or the upload's key), so a host can move the focus after a removal
 (`list.querySelector('[data-key="u2"] button')`); the list carries `data-slot="attached-files-composer-tiles"`, its
 room is the roles `--agents-composer-tiles-padding` and `--agents-composer-tiles-gap` (design-language roles below).

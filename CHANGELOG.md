@@ -5,13 +5,14 @@
 - **Changed (web): the composer's files and uploads are one ordered list.** `AttachedFilesComposerTiles` drew the
   stored files before the uploads, so a tile jumped when its upload finished. Each tile now keeps the place it first
   appeared at, and a file takes the place of the upload it came from: the file named by the upload's new optional
-  `fileReference`, else a new file of the gone upload's name (`orderAttachedFilesComposerTiles`,
-  `AttachedFilesComposerTile`, `AttachedFilesComposerSlot`, `AttachedFilesComposerOrder`). New tiles go to the end, new
-  files before new uploads, so a first render is unchanged. The chips without the design language keep their order.
+  `fileReference`, else (an upload that named no file) a new file of the gone upload's name
+  (`orderAttachedFilesComposerTiles`, `AttachedFilesComposerTile`, `AttachedFilesComposerSlot`,
+  `AttachedFilesComposerOrder`). New tiles go to the end, new files before new uploads, so a first render is unchanged. The chips without the design language keep their order.
 - **Added (web): `AttachedFileUpload.previewUrl`,** the host's preview of a picture upload (e.g. an object URL): the
   composer tile's thumbnail instead of the type mark. Drawn only as the `src` of an `<img>`, only for `blob:`,
-  `data:image/…`, `https:`, `http:` or a same-origin path (`attachedFileUploadPreviewUrlOf`); a picture that does not
-  load falls back to the type mark.
+  `data:image/…`, `https:`, `http:` or a same-origin path (`/…`, never `//`, `/\` or a tab or line break inside,
+  which a browser reads as another origin; `attachedFileUploadPreviewUrlOf`); a picture that does not load falls back
+  to the type mark.
 - **Added (web): `data-key` on every composer tile and chip** (the file's reference or the upload's key), e.g. for the
   host to move the focus after a removal.
 - **Added (web): `data-slot="attached-files-composer-tiles"` on the composer's tile list**

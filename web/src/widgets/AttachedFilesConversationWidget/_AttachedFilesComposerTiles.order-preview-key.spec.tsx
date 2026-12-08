@@ -32,6 +32,9 @@ describe("attachedFileUploadPreviewUrlOf", () => {
     ["javascript:alert(1)", null],
     ["data:text/html,<b>x</b>", null],
     ["//other.example/p.jpg", null],
+    ["/\\other.example/p.jpg", null],
+    ["/\t/other.example/p.jpg", null],
+    ["/pre\nviews/7.jpg", null],
     ["<img src=x>", null],
     ["", null],
   ])("takes %s as %s", (previewUrl, expected) => {

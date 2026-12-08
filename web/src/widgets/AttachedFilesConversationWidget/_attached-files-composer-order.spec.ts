@@ -51,6 +51,19 @@ describe("orderAttachedFilesComposerTiles", () => {
     expect(keysOf(swapped.slots)).toEqual(["file:drive/1", "file:drive/2"]);
   });
 
+  it("never gives a file by its name to an upload that named another file", () => {
+    const first = orderAttachedFilesComposerTiles(
+      [],
+      [file("drive/5", "other.pdf")],
+      [uploading("u1", "same.jpg", { fileReference: "drive/1" }), uploading("u2", "same.jpg")],
+    );
+    expect(keysOf(first.slots)).toEqual(["file:drive/5", "upload:u1", "upload:u2"]);
+    const reordered = [first.slots[1]!, first.slots[0]!, first.slots[2]!];
+    // both uploads are gone, only the second one's file is there yet: it takes the second one's place, not the first's
+    const second = orderAttachedFilesComposerTiles(reordered, [file("drive/5", "other.pdf"), file("drive/2", "same.jpg")], []);
+    expect(keysOf(second.slots)).toEqual(["file:drive/5", "file:drive/2"]);
+  });
+
   it("keeps the places of the others when a tile is removed, and adds new tiles at the end", () => {
     const first = orderAttachedFilesComposerTiles([], [file("drive/1", "a.pdf"), file("drive/2", "b.pdf")], [uploading("u1", "c.pdf")]);
     const second = orderAttachedFilesComposerTiles(first.slots, [file("drive/2", "b.pdf"), file("drive/3", "d.pdf")], [

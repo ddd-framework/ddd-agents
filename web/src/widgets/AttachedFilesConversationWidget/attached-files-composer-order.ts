@@ -38,7 +38,7 @@ const slotOfTile = (tile: AttachedFilesComposerTile): AttachedFilesComposerSlot 
  * The composer's files and uploads as ONE ordered list: every tile keeps the place it first appeared at, and a file
  * takes the place of the upload it came from, so a tile does not jump when its upload finishes. A file is the
  * upload's when the upload carried its reference (`AttachedFileUpload.fileReference`) in an earlier render, else when
- * an upload that is gone now had the file's name. New tiles go to the end: new files before new uploads (the first
+ * an upload that is gone now and named no file had the file's name. New tiles go to the end: new files before new uploads (the first
  * render therefore draws files, then uploads, as before). Pure: `previousSlots` is what the last call returned
  * (empty on the first).
  */
@@ -67,8 +67,9 @@ export const orderAttachedFilesComposerTiles = (
       newFileReferences.delete(fileReference);
     }
   }
+  // An upload that named its file never takes another by the name: two uploads of one name keep their own files.
   for (const index of goneUploadIndexes) {
-    if (fileReferenceOfGoneUploadIndex.has(index)) continue;
+    if (fileReferenceOfGoneUploadIndex.has(index) || previousSlots[index]!.fileReference !== undefined) continue;
     const name = previousSlots[index]!.name;
     const sameNamedReference = [...newFileReferences].find((reference) => fileByReference.get(reference)!.name === name);
     if (sameNamedReference !== undefined) {

@@ -65,16 +65,20 @@ export interface AttachedFileUpload {
   fileReference?: string;
 }
 
-const UPLOAD_PREVIEW_URL_PATTERN = /^(?:blob:|data:image\/|https:\/\/|http:\/\/|\/(?!\/))/i;
+const UPLOAD_PREVIEW_URL_PATTERN = /^(?:blob:|data:image\/|https:\/\/|http:\/\/|\/(?![/\\]))/i;
+/** Characters the URL parser drops inside a URL: `/\t/host` would become `//host`, another origin. */
+const URL_PARSER_STRIPPED_CHARACTERS = /[\t\n\r]/;
 
 /**
  * An upload's `previewUrl` when it is one the composer draws (`blob:`, `data:image/…`, `https:`, `http:`, or a path
- * on the page's own origin starting with a single `/`), else `null`.
+ * on the page's own origin: one `/` not followed by `/` or `\`, which a browser reads as `//`), else `null`; a URL
+ * with a tab or line break inside (the browser drops them, `/\t/host` would reach another origin) is left out.
  */
 export const attachedFileUploadPreviewUrlOf = (upload: AttachedFileUpload): string | null => {
   const previewUrl = upload.previewUrl;
   if (typeof previewUrl !== "string") return null;
   const trimmedPreviewUrl = previewUrl.trim();
+  if (URL_PARSER_STRIPPED_CHARACTERS.test(trimmedPreviewUrl)) return null;
   return UPLOAD_PREVIEW_URL_PATTERN.test(trimmedPreviewUrl) ? trimmedPreviewUrl : null;
 };
 
