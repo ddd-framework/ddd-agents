@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.33.0
 
 - **Action (hosts with agent connections): the DDL of the colleague mode.** New columns on `AgentConnectionAddresses`
   (`watchCooldownMinutes`, `answersWithoutMention`, `agentSpaceId`) and `AgentConnectionThreads` (`scope`,
