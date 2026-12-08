@@ -90,6 +90,9 @@ describe("agentConnectionsEndpointDefinitions", () => {
       "adminUiAgentConnection",
       "adminUiAgentConnectionApprovals",
       "adminUiAgentConnectionAddressChoices",
+      "adminUiAgentConnectionChatChannelConversations",
+      "adminUiAgentConnectionChatConversation",
+      "adminUiAgentConnectionChatConversations",
       "adminUiAgentConnectionDriveItems",
       "adminUiAgentConnectionDriveRootReleases",
       "adminUiAgentConnectionDriveRoots",
@@ -98,7 +101,7 @@ describe("agentConnectionsEndpointDefinitions", () => {
       "adminUiAgentConnectionSlackUsers",
       "adminUiAgentConnections",
     ].sort());
-    expect(Object.keys(definitions)).toHaveLength(34);
+    expect(Object.keys(definitions)).toHaveLength(37);
   });
 
   it("refreshes the roots and the connection after every write on a root, the reads carry the roots' tag", () => {

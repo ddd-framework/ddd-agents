@@ -11,6 +11,8 @@ use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPost;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThread;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionThreadMessage;
+use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Listeners\Conversations\AIConversationSettledOwnerTurnListener;
@@ -22,7 +24,9 @@ use Throwable;
 
 /**
  * The answer goes where the message was written: after a settled turn of a conversation whose
- * thread owes an answer, the agent's new text messages are posted into that thread, in order, once. A turn started
+ * thread owes an answer, the agent's new text messages are posted into that thread (a THREAD conversation) or the
+ * channel's top level (CHANNEL, DIRECT), in order, once. Each post restarts the WATCH cooldown, counts on the row and
+ * reaches the other running conversations of the same thread as a silent read. A turn started
  * from the application's own chat leaves the thread alone ({@see AgentConnectionThread::$answerOwed} is set only by an
  * inbound message). Widgets cannot be shown in a chat: the text is posted as it is.
  */
@@ -79,10 +83,16 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
             }
             $chatPost = AgentConnectionChatPost::newInstance();
             $chatPost->channelId = (string)$agentConnectionThread->externalChannelId;
-            $chatPost->threadId = $agentConnectionThread->externalThreadId;
+            // a THREAD conversation answers in its thread; a CHANNEL or DIRECT one at the top level
+            $chatPost->threadId = $agentConnectionThread->externalThreadId ?? null;
             $chatPost->text = mb_strlen($text) > static::MAXIMUM_POST_CHARACTERS ? mb_substr($text, 0, static::MAXIMUM_POST_CHARACTERS) . ' […]' : $text;
+            // a link keeps its label only for a URL the owner or a tool result showed
+            if (AgentConnectionChatLinksService::hasMarkdownHttpLink($chatPost->text)) {
+                $chatPost->labelledLinkUrls = $this->getChatLinksService()->findLabelledLinkUrlsOfText($chatPost->text, $this->findMessagesShowingUrls($conversation));
+            }
             try {
-                $chatAdapter->postChatMessage($chatPost);
+                $sendResult = $chatAdapter->postChatMessage($chatPost);
+                $this->recordAgentPost($agentConnection, $agentConnectionThread, $chatPost, $sendResult->externalId !== '' ? $sendResult->externalId : null);
             } catch (Throwable $postFailure) {
                 // recorded on the connection (a revoked or expired grant sets its status); the answer stays owed and is
                 // posted after the next settled turn
@@ -99,6 +109,60 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
             );
             $agentConnectionThread->postedUpToMessageIndex = $postedUpToIndex;
         }
+    }
+
+    /**
+     * After a post: the row's counters and the start of the WATCH cooldown, the post as a message of the transcript
+     * (the classifier reads it), and the post as a silent read in the other running conversations of the same
+     * external thread (the other people's conversations know what the agent said).
+     */
+    protected function recordAgentPost(AgentConnection $agentConnection, AgentConnectionThread $agentConnectionThread, AgentConnectionChatPost $chatPost, ?string $postedMessageId): void
+    {
+        $postedAt = new DateTime();
+        $this->updateThread(
+            'SET thread.answersPosted = thread.answersPosted + 1, thread.lastAgentActivityAt = :postedAt WHERE thread.id = :threadId',
+            ['postedAt' => $postedAt, 'threadId' => (int)$agentConnectionThread->id]
+        );
+        $agentConnectionThread->lastAgentActivityAt = $postedAt;
+        /** @var AgentConnectionThreadMessagesService $agentConnectionThreadMessagesService */
+        $agentConnectionThreadMessagesService = DDDService::instance()->getService(AgentConnectionThreadMessagesService::class);
+        /** @var AgentConnectionInboundService $agentConnectionInboundService */
+        $agentConnectionInboundService = DDDService::instance()->getService(AgentConnectionInboundService::class);
+        $runningThreads = $agentConnectionInboundService->findRunningThreadsOfExternalThread(
+            $agentConnection,
+            (string)$agentConnectionThread->externalChannelId,
+            $agentConnectionThread->externalThreadId ?? null,
+            $agentConnectionThread->getEffectiveScope()
+        );
+        $channelLabel = $agentConnectionInboundService->buildChannelLabel(
+            $agentConnectionInboundService->findAddressOfChannel($agentConnection, (string)$agentConnectionThread->externalChannelId),
+            (string)$agentConnectionThread->externalChannelId
+        );
+        foreach ([$agentConnectionThread, ...$runningThreads->getElements()] as $index => $readingThread) {
+            if ($index > 0 && (int)$readingThread->id === (int)$agentConnectionThread->id) {
+                continue;
+            }
+            $agentPostMessage = AgentConnectionThreadMessage::newInstance();
+            $agentPostMessage->agentConnectionId = (int)$agentConnection->id;
+            $agentPostMessage->agentConnectionThreadId = (int)$readingThread->id;
+            $agentPostMessage->aiConversationId = (int)$readingThread->aiConversationId;
+            $agentPostMessage->externalMessageId = $postedMessageId;
+            $agentPostMessage->marker = $index === 0 ? AgentConnectionThreadMessage::MARKER_AGENT_POST : AgentConnectionThreadMessage::MARKER_READ_SILENT;
+            $agentPostMessage->text = $chatPost->text;
+            $agentPostMessage->postedAt = $postedAt;
+            $agentConnectionThreadMessagesService->persistMessage($agentPostMessage);
+            if ($index > 0 && !$readingThread->isEnded()) {
+                $this->injectAgentPostIntoOtherConversation((int)$readingThread->aiConversationId, AgentConnectionInboundService::buildSilentSignalText($agentPostMessage, $channelLabel));
+            }
+        }
+    }
+
+    /** The agent's post as a read-along signal of another person's conversation, screened like any read-along text */
+    protected function injectAgentPostIntoOtherConversation(int $aiConversationId, string $signalText): void
+    {
+        /** @var AgentConnectionInboundService $agentConnectionInboundService */
+        $agentConnectionInboundService = DDDService::instance()->getService(AgentConnectionInboundService::class);
+        $agentConnectionInboundService->injectReadAlongSignal($aiConversationId, $signalText);
     }
 
     /**
@@ -144,12 +208,58 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
         return $chatAdapter instanceof ChatAgentConnectionAdapter ? $chatAdapter : null;
     }
 
+    /** @var int The newest messages read for the URLs an owner message or a tool result showed */
+    public const int MESSAGES_READ_FOR_SHOWN_URLS = 200;
+
+    /** The messages whose owner texts and tool results name the URLs a post may label: the loaded set, else the newest */
+    protected function findMessagesShowingUrls(AIConversation $conversation): AIConversationMessages
+    {
+        if (isset($conversation->messages) && $conversation->messages instanceof AIConversationMessages) {
+            return $conversation->messages;
+        }
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        return $aIConversationMessagesService->findNewestMessages($conversation, static::MESSAGES_READ_FOR_SHOWN_URLS);
+    }
+
+    protected function getChatLinksService(): AgentConnectionChatLinksService
+    {
+        /** @var AgentConnectionChatLinksService $agentConnectionChatLinksService */
+        $agentConnectionChatLinksService = DDDService::instance()->getService(AgentConnectionChatLinksService::class);
+        return $agentConnectionChatLinksService;
+    }
+
     /** The newest messages of the conversation the answers are taken from */
     protected function findNewestMessagesOfConversation(AIConversation $conversation): AIConversationMessages
     {
         /** @var AIConversationMessagesService $aIConversationMessagesService */
         $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
         return $aIConversationMessagesService->findNewestMessages($conversation, 40);
+    }
+
+    /**
+     * Marks chat threads as owing an answer again (the continuation of a model switch answers there as well).
+     *
+     * @param int[] $agentConnectionThreadIds
+     */
+    public function markThreadsOwingAnswer(array $agentConnectionThreadIds): void
+    {
+        foreach ($agentConnectionThreadIds as $agentConnectionThreadId) {
+            $this->updateThread('SET thread.answerOwed = :owed WHERE thread.id = :threadId', ['owed' => true, 'threadId' => (int)$agentConnectionThreadId]);
+        }
+    }
+
+    /** @return int[] the chat threads of the conversation that wait for the running turn's answer */
+    public function findThreadIdsOwingAnswer(int $conversationId): array
+    {
+        if (!AgentConnectionsConfiguration::current()->isEnabled()) {
+            return [];
+        }
+        $threadIds = [];
+        foreach ($this->findThreadsOwingAnswer($conversationId)->getElements() as $agentConnectionThread) {
+            $threadIds[] = (int)$agentConnectionThread->id;
+        }
+        return $threadIds;
     }
 
     protected function markAnswerOwedAgain(AgentConnectionThread $agentConnectionThread): void

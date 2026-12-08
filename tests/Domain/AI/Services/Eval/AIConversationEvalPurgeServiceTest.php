@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Eval;
 
+use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionThreadMessageModel;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionThreadModel;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionApprovalRequestModel;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionActionModel;
@@ -289,6 +290,7 @@ class AIConversationEvalPurgeServiceTest extends UnitTestCase
         $connectionColumns = [
             DBAgentConnectionActionModel::getTableName() . '.aiConversationId',
             DBAgentConnectionApprovalRequestModel::getTableName() . '.aiConversationId',
+            DBAgentConnectionThreadMessageModel::getTableName() . '.aiConversationId',
             DBAgentConnectionThreadModel::getTableName() . '.aiConversationId',
         ];
         $labelsWhileOff = $service->buildPurgeSteps()->getStepKeys();
@@ -299,7 +301,7 @@ class AIConversationEvalPurgeServiceTest extends UnitTestCase
 
         $service->agentConnectionsEnabled = true;
         $labelsWhileOn = $service->buildPurgeSteps()->getStepKeys();
-        self::assertCount(count($labelsWhileOff) + 3, $labelsWhileOn);
+        self::assertCount(count($labelsWhileOff) + 4, $labelsWhileOn);
         foreach ($connectionColumns as $connectionColumn) {
             self::assertContains('delete:' . $connectionColumn, $labelsWhileOn);
             self::assertArrayNotHasKey($connectionColumn, $service->getColumnsNotPurged());

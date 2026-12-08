@@ -19,6 +19,11 @@ import type {
   AgentConnectionApprovalAnswerArg,
   AgentConnectionApprovalsArg,
   AgentConnectionApprovalsResponse,
+  AgentConnectionChatChannelConversationsArg,
+  AgentConnectionChatConversationArg,
+  AgentConnectionChatConversationResponse,
+  AgentConnectionChatConversationsArg,
+  AgentConnectionChatConversationsResponse,
   AgentConnectionDetailResponse,
   AgentConnectionDriveItemsArg,
   AgentConnectionDriveItemsSearchArg,
@@ -46,7 +51,7 @@ import type {
   AgentConnectionsResponse,
 } from "./agent-connections-types";
 
-/** The cache tag type of the connection operations (ids `LIST`, `DETAIL`, `DRIVES`, `APPROVALS`, `SLACK`). */
+/** The cache tag type of the connection operations (ids `LIST`, `DETAIL`, `DRIVES`, `APPROVALS`, `SLACK`, `CHAT`). */
 export const AGENT_CONNECTIONS_TAG = "AdminUiAgentConnections";
 
 /**
@@ -131,6 +136,16 @@ export interface AgentConnectionsApi {
   useRemoveAgentConnectionAddressMutation?: ApiMutationHook<AgentConnectionAddressRemoveArg, AgentConnectionDetailResponse>;
   /** `POST /connections/{connectionId}/accountLinks/remove`: unlinks a chat user (since 0.32.0). */
   useUnlinkAgentConnectionAccountMutation?: ApiMutationHook<AgentConnectionAccountLinkRemoveArg, AgentConnectionDetailResponse>;
+  /**
+   * `GET /connections/{connectionId}/chatConversations?channelId&scope&state&accountId&aiModelName&from&to&limit`: the
+   * chat conversations of a connection with head numbers (`AdminAgentConnectionChatConversationsTrait`). Optional like
+   * the two below: without them the Slack connection offers no conversation screens.
+   */
+  useAgentConnectionChatConversationsQuery?: ApiQueryHook<AgentConnectionChatConversationsArg, AgentConnectionChatConversationsResponse>;
+  /** `GET /connections/{connectionId}/chatChannels/{channelId}/conversations?limit`: one channel's conversations and threads. */
+  useAgentConnectionChatChannelConversationsQuery?: ApiQueryHook<AgentConnectionChatChannelConversationsArg, AgentConnectionChatConversationsResponse>;
+  /** `GET /connections/{connectionId}/chatConversations/{conversationId}`: messages with markers and a trace per turn. */
+  useAgentConnectionChatConversationQuery?: ApiQueryHook<AgentConnectionChatConversationArg, AgentConnectionChatConversationResponse>;
 }
 
 export interface CreateAgentConnectionsApiOptions {
@@ -147,6 +162,7 @@ const DETAIL = { type: AGENT_CONNECTIONS_TAG, id: "DETAIL" } as const;
 const DRIVES = { type: AGENT_CONNECTIONS_TAG, id: "DRIVES" } as const;
 const APPROVALS = { type: AGENT_CONNECTIONS_TAG, id: "APPROVALS" } as const;
 const SLACK = { type: AGENT_CONNECTIONS_TAG, id: "SLACK" } as const;
+const CHAT = { type: AGENT_CONNECTIONS_TAG, id: "CHAT" } as const;
 
 /** The operations as injected. A write on a connection refreshes the list and every open detail; a drive write the roots. */
 export const agentConnectionsEndpointDefinitions = (apiPrefix: string) => {
@@ -162,13 +178,16 @@ export const agentConnectionsEndpointDefinitions = (apiPrefix: string) => {
     adminUiAgentConnectionStartOAuth: { kind: "mutation", request: requests.startOAuth, invalidatesTags: [LIST] },
     adminUiAgentConnectionConnectImap: { kind: "mutation", request: requests.connectImap, invalidatesTags: [LIST] },
     adminUiAgentConnectionConnectSlack: { kind: "mutation", request: requests.connectSlack, invalidatesTags: [LIST] },
-    adminUiAgentConnectionUpsertAddress: { kind: "mutation", request: requests.upsertAddress, invalidatesTags: [LIST, DETAIL, SLACK] },
+    adminUiAgentConnectionUpsertAddress: { kind: "mutation", request: requests.upsertAddress, invalidatesTags: [LIST, DETAIL, SLACK, CHAT] },
     adminUiAgentConnectionLinkAccount: { kind: "mutation", request: requests.linkAccount, invalidatesTags: [DETAIL, SLACK] },
     adminUiAgentConnectionRemoveAddress: { kind: "mutation", request: requests.removeAddress, invalidatesTags: [LIST, DETAIL, SLACK] },
     adminUiAgentConnectionUnlinkAccount: { kind: "mutation", request: requests.unlinkAccount, invalidatesTags: [DETAIL, SLACK] },
     adminUiAgentConnectionSlackChannels: { kind: "query", request: requests.slackChannels, providesTags: [SLACK] },
     adminUiAgentConnectionSlackUsers: { kind: "query", request: requests.slackUsers, providesTags: [SLACK] },
     adminUiAgentConnectionAddressChoices: { kind: "query", request: requests.addressChoices, providesTags: [DETAIL] },
+    adminUiAgentConnectionChatConversations: { kind: "query", request: requests.chatConversations, providesTags: [CHAT] },
+    adminUiAgentConnectionChatChannelConversations: { kind: "query", request: requests.chatChannelConversations, providesTags: [CHAT] },
+    adminUiAgentConnectionChatConversation: { kind: "query", request: requests.chatConversation, providesTags: [CHAT] },
     adminUiAgentConnectionApprovals: { kind: "query", request: requests.approvals, providesTags: [APPROVALS] },
     adminUiAgentConnectionAnswerApproval: { kind: "mutation", request: requests.answerApproval, invalidatesTags: [APPROVALS, DETAIL] },
     adminUiAgentConnectionDriveRoots: { kind: "query", request: requests.driveRoots, providesTags: [DRIVES] },
@@ -229,6 +248,9 @@ export const createAgentConnectionsApi = ({ baseApi, apiPrefix }: CreateAgentCon
     useAgentConnectionAddressChoicesQuery: hookOf("adminUiAgentConnectionAddressChoices") as NonNullable<AgentConnectionsApi["useAgentConnectionAddressChoicesQuery"]>,
     useRemoveAgentConnectionAddressMutation: hookOf("adminUiAgentConnectionRemoveAddress") as NonNullable<AgentConnectionsApi["useRemoveAgentConnectionAddressMutation"]>,
     useUnlinkAgentConnectionAccountMutation: hookOf("adminUiAgentConnectionUnlinkAccount") as NonNullable<AgentConnectionsApi["useUnlinkAgentConnectionAccountMutation"]>,
+    useAgentConnectionChatConversationsQuery: hookOf("adminUiAgentConnectionChatConversations") as NonNullable<AgentConnectionsApi["useAgentConnectionChatConversationsQuery"]>,
+    useAgentConnectionChatChannelConversationsQuery: hookOf("adminUiAgentConnectionChatChannelConversations") as NonNullable<AgentConnectionsApi["useAgentConnectionChatChannelConversationsQuery"]>,
+    useAgentConnectionChatConversationQuery: hookOf("adminUiAgentConnectionChatConversation") as NonNullable<AgentConnectionsApi["useAgentConnectionChatConversationQuery"]>,
   }));
 
 type Answer<TResponse> = TResponse | Promise<TResponse>;
@@ -269,6 +291,9 @@ export interface StaticAgentConnectionsData {
   addressChoices?: (arg: AgentConnectionIdArg) => AgentConnectionAddressChoicesResponse | StaticQueryFailure | undefined;
   removeAddress?: (arg: AgentConnectionAddressRemoveArg) => Answer<AgentConnectionDetailResponse>;
   unlinkAccount?: (arg: AgentConnectionAccountLinkRemoveArg) => Answer<AgentConnectionDetailResponse>;
+  chatConversations?: (arg: AgentConnectionChatConversationsArg) => AgentConnectionChatConversationsResponse | StaticQueryFailure | undefined;
+  chatChannelConversations?: (arg: AgentConnectionChatChannelConversationsArg) => AgentConnectionChatConversationsResponse | StaticQueryFailure | undefined;
+  chatConversation?: (arg: AgentConnectionChatConversationArg) => AgentConnectionChatConversationResponse | StaticQueryFailure | undefined;
 }
 
 const EMPTY_DETAIL = (connectionId: number): AgentConnectionDetailResponse => ({ connection: { connectionId } });
@@ -309,4 +334,7 @@ export const createStaticAgentConnectionsApi = (data: StaticAgentConnectionsData
   useAgentConnectionAddressChoicesQuery: staticQueryHook((arg) => data.addressChoices?.(arg)),
   useRemoveAgentConnectionAddressMutation: staticMutationHook((arg) => data.removeAddress?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
   useUnlinkAgentConnectionAccountMutation: staticMutationHook((arg) => data.unlinkAccount?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
+  useAgentConnectionChatConversationsQuery: staticQueryHook((arg) => data.chatConversations?.(arg)),
+  useAgentConnectionChatChannelConversationsQuery: staticQueryHook((arg) => data.chatChannelConversations?.(arg)),
+  useAgentConnectionChatConversationQuery: staticQueryHook((arg) => data.chatConversation?.(arg)),
 });

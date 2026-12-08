@@ -27,6 +27,20 @@ export interface AgentConnectionsTexts {
   slackNamePlaceholder?: string;
   /** The placeholder of the mail address of an IMAP/SMTP mailbox. */
   imapAddressPlaceholder?: string;
+  /** The name of the shared space a channel's conversations may work in (the channel form, the conversation head). Default "The shared space". */
+  sharedAgentSpaceName?: string;
+}
+
+/**
+ * The host's bindings of the chat conversation screens of a Slack connection: where an agent conversation opens, and a
+ * model's name in words. Both optional: without the first the conversation offers no link to its run, without the
+ * second the stored model name reads without its provider prefix.
+ */
+export interface AgentConnectionsChatBindings {
+  /** The host's route of one agent conversation (its inspect screen); `null` = no link. */
+  buildConversationHref?: (aiConversationId: number) => string | null;
+  /** A model's name in words (`OPENAI.GPT6_LUNA` → "GPT-6 Luna"); `null` = the package's fallback. */
+  describeModelName?: (modelName: string) => string | null;
 }
 
 /** What every part of the connections panel reads: the api, the viewer, the rights, the host's texts, marks and adapters. */
@@ -41,6 +55,8 @@ export interface AgentConnectionsContextValue {
   oauth: AgentConnectionsOAuthAdapter | null;
   /** The surface a connect started here is stored with (`PendingAgentConnect.surface`). */
   surface: string;
+  /** The host's bindings of the chat conversation screens; empty when it gives none. */
+  chat: AgentConnectionsChatBindings;
 }
 
 const AgentConnectionsContext = createContext<AgentConnectionsContextValue | null>(null);
@@ -62,17 +78,21 @@ export const resolveAgentConnectionsTexts = (texts: AgentConnectionsTexts | unde
     slackBotDescription: texts?.slackBotDescription ?? t("A connection of %agentName% itself, for the shared space. The bot token is set on the server.", { replacements: { agentName } }),
     slackNamePlaceholder: texts?.slackNamePlaceholder ?? "Slack",
     imapAddressPlaceholder: texts?.imapAddressPlaceholder ?? "info@example.com",
+    sharedAgentSpaceName: texts?.sharedAgentSpaceName ?? t("The shared space", { context: "agent-connection-space" }),
   };
 };
 
-export interface AgentConnectionsProviderProps extends Omit<AgentConnectionsContextValue, "texts" | "logos"> {
+export interface AgentConnectionsProviderProps extends Omit<AgentConnectionsContextValue, "texts" | "logos" | "chat"> {
   texts?: AgentConnectionsTexts;
   logos?: AgentConnectionLogos;
+  chat?: AgentConnectionsChatBindings;
   children: ReactNode;
 }
 
+const NO_CHAT_BINDINGS: AgentConnectionsChatBindings = {};
+
 /** Hands the panel's api, rights, texts, marks and adapters to its parts. */
-export const AgentConnectionsProvider = ({ api, writesAllowed, viewer, sharedAgentSpaceId, texts, logos, oauth, surface, children }: AgentConnectionsProviderProps) => {
+export const AgentConnectionsProvider = ({ api, writesAllowed, viewer, sharedAgentSpaceId, texts, logos, oauth, surface, chat = NO_CHAT_BINDINGS, children }: AgentConnectionsProviderProps) => {
   const { t } = useTranslate();
   const { accountId, mayManageSystemConnections } = viewer;
   const value = useMemo<AgentConnectionsContextValue>(
@@ -85,8 +105,9 @@ export const AgentConnectionsProvider = ({ api, writesAllowed, viewer, sharedAge
       logos: mergeAgentConnectionLogos(logos),
       oauth,
       surface,
+      chat,
     }),
-    [api, writesAllowed, accountId, mayManageSystemConnections, sharedAgentSpaceId, texts, logos, oauth, surface, t],
+    [api, writesAllowed, accountId, mayManageSystemConnections, sharedAgentSpaceId, texts, logos, oauth, surface, chat, t],
   );
   return <AgentConnectionsContext.Provider value={value}>{children}</AgentConnectionsContext.Provider>;
 };

@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Services\Eval;
 use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\DBAgentBackgroundJobModel;
 use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\ToolCalls\DBAgentBackgroundToolCallModel;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
+use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionThreadMessageModel;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionThreadModel;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionApprovalRequestModel;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionActionModel;
@@ -300,7 +301,8 @@ class AIConversationEvalPurgeService extends Service
     }
 
     /**
-     * The AgentConnections tables that point at a conversation: the audit, the approval requests, the chat threads
+     * The AgentConnections tables that point at a conversation: the audit, the approval requests, the chat messages of
+     * the chat threads (before their threads), the chat threads
      *
      * @return string[]
      */
@@ -309,6 +311,7 @@ class AIConversationEvalPurgeService extends Service
         return [
             (string)DBAgentConnectionActionModel::getTableName(),
             (string)DBAgentConnectionApprovalRequestModel::getTableName(),
+            (string)DBAgentConnectionThreadMessageModel::getTableName(),
             (string)DBAgentConnectionThreadModel::getTableName(),
         ];
     }

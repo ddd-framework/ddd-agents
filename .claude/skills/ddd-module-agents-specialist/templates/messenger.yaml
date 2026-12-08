@@ -91,3 +91,4 @@ framework:
       # 'DDD\Domain\AI\MessageHandlers\Voice\AgentVoiceRingDeadlineMessage': voice_ring_deadline
       # Only with an inbound adapter of AgentConnections (Slack): AgentConnectionsMessengerTransports::ROUTING_BY_MESSAGE_CLASS
       # 'DDD\Domain\AI\MessageHandlers\Connections\AgentConnectionInboundMessage': agent_connections_inbound
+      # 'DDD\Domain\AI\MessageHandlers\Connections\AgentConnectionThreadTurnMessage': agent_connections_inbound

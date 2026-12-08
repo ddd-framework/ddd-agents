@@ -17,6 +17,13 @@ class AgentConnectionChatPostRequestDto extends RequestDto
     /** @var string|null Reply into this thread */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $threadId = null;
-    #[Parameter(in: Parameter::BODY, required: true)]
+    /** @var string The message; with files it is the comment above them (may be empty then) */
+    #[Parameter(in: Parameter::BODY, required: false)]
     public string $text = '';
+    /**
+     * @var string[] Files posted with the message, all in ONE message (at most 10): each a file reference (drive/812,
+     * images/901, chatfile/…) or a path of the own drive
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public array $files = [];
 }

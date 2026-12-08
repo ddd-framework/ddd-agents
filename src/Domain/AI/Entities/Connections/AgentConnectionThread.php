@@ -21,21 +21,32 @@ use DDD\Infrastructure\Validation\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\Length;
 
 /**
- * One external thread (a Slack thread, a mail's reference chain) is one conversation. Unique per
- * connection, channel and thread, so a repeated event never opens a second conversation.
+ * One external conversation: a Slack channel (scope CHANNEL, {@see $externalThreadId} null), a Slack thread (THREAD), a
+ * direct message (DIRECT) or a mail's reference chain, with the agent conversation it runs in. Each row belongs to the
+ * person who wrote ({@see $openedByAccountId}): every turn runs with that person's rights, so several people in one
+ * Slack thread have a row each, and what the agent reads silently goes into every running row of the thread.
+ * Unique per connection, channel, thread, space, person and open state ({@see $openKey}): a repeated event never opens
+ * a second conversation, an ended one stays for the trace.
  *
  * @property AgentConnectionThreads $parent
  * @method AgentConnectionThreads getParent()
  * @method static AgentConnectionThreadsService getService()
  */
 #[QueryOptions]
-#[DatabaseIndex(DatabaseIndex::TYPE_UNIQUE, ['agentConnectionId', 'externalChannelId', 'externalThreadId'])]
+#[DatabaseIndex(DatabaseIndex::TYPE_UNIQUE, ['agentConnectionId', 'externalChannelId', 'externalThreadId', 'agentSpaceKey', 'openedByAccountId', 'openKey'])]
+#[DatabaseIndex(DatabaseIndex::TYPE_INDEX, ['agentConnectionId', 'externalChannelId', 'endedAt'])]
 #[DatabaseIndex(DatabaseIndex::TYPE_INDEX, ['aiConversationId'])]
 #[LazyLoadRepo(LazyLoadRepo::DB, DBAgentConnectionThread::class)]
 class AgentConnectionThread extends Entity
 {
     use ChangeHistoryTrait, QueryOptionsTrait;
 
+    /** @var string A channel's own conversation (top-level messages) */
+    public const string SCOPE_CHANNEL = 'CHANNEL';
+    /** @var string A thread of a channel */
+    public const string SCOPE_THREAD = 'THREAD';
+    /** @var string A direct message with the agent */
+    public const string SCOPE_DIRECT = 'DIRECT';
 
     public ?int $agentConnectionId = null;
 
@@ -66,8 +77,80 @@ class AgentConnectionThread extends Entity
     /** @var bool A turn of this thread waits for its answer to be posted back */
     public bool $answerOwed = false;
 
+    /** @var string CHANNEL, THREAD or DIRECT; rows of older versions are THREAD (or DIRECT, {@see getEffectiveScope()}) */
+    #[Length(max: 16)]
+    #[Choice(choices: [self::SCOPE_CHANNEL, self::SCOPE_THREAD, self::SCOPE_DIRECT])]
+    public string $scope = self::SCOPE_THREAD;
+
+    /** @var int|null The space the conversation works in (copied from the conversation when the row is opened) */
+    public ?int $agentSpaceId = null;
+
+    /** @var int The space as a key of the unique index: the space id, 0 without one */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public int $agentSpaceKey = 0;
+
+    /** @var DateTime|null The agent's last own post or the last mention of it: the start of a WATCH cooldown */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?DateTime $lastAgentActivityAt = null;
+
+    /** @var DateTime|null When the conversation ended (cooled down, or replaced); null while it runs */
+    public ?DateTime $endedAt = null;
+
+    /** @var int 0 while the row runs; the row's id once it ended, so a new row of the same thread can open */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public int $openKey = 0;
+
+    /** @var int The external messages the conversation read (with or without a turn) */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public int $messagesRead = 0;
+
+    /** @var int The answers the agent posted into the external conversation */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public int $answersPosted = 0;
+
+    /** @var int The files the conversation took */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public int $filesTaken = 0;
+
+    /** @var int The messages that told the agent a message was not meant for it */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public int $corrections = 0;
+
+    /** The scope as it acts: an older row of a direct message is DIRECT */
+    public function getEffectiveScope(): string
+    {
+        if (($this->readByOwnerOnly ?? false) === true) {
+            return self::SCOPE_DIRECT;
+        }
+        return $this->scope ?? self::SCOPE_THREAD;
+    }
+
+    public function isEnded(): bool
+    {
+        return ($this->endedAt ?? null) !== null;
+    }
+
+    /**
+     * Whether a WATCH conversation still reads its channel at `$now`: it runs and the agent's last post or mention lies
+     * less than `$cooldownMinutes` back (no activity yet: the row's last inbound counts).
+     */
+    public function isWithinWatchCooldown(DateTime $now, int $cooldownMinutes): bool
+    {
+        if ($this->isEnded()) {
+            return false;
+        }
+        $lastActivity = $this->lastAgentActivityAt ?? ($this->lastInboundAt ?? null);
+        if (!$lastActivity instanceof DateTime) {
+            return false;
+        }
+        return $now->getTimestamp() - $lastActivity->getTimestamp() < $cooldownMinutes * 60;
+    }
+
     public function uniqueKey(): string
     {
-        return static::uniqueKeyStatic(($this->agentConnectionId ?? 0) . '_' . $this->externalChannelId . '_' . $this->externalThreadId);
+        if (isset($this->id)) {
+            return static::uniqueKeyStatic($this->id);
+        }
+        return static::uniqueKeyStatic(($this->agentConnectionId ?? 0) . '_' . $this->externalChannelId . '_' . $this->externalThreadId . '_' . ($this->openedByAccountId ?? 0) . '_' . ($this->agentSpaceKey ?? 0));
     }
 }

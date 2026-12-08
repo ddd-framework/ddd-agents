@@ -78,6 +78,10 @@ class AISkill extends Entity
     // (AI.toolCallImageStore retention): `viewEarlierToolImage` attaches one again from the picture store.
     public const string AGENT_IMAGES = 'Agent.Images';
 
+    // The language model of the conversation, switched in words when the owner asks ("nimm Opus"):
+    // `switchConversationModel`. Offered only to accounts that may pick the model.
+    public const string AGENT_MODEL = 'Agent.Model';
+
     // The agent's window onto the LIVE web: search, page reads, fast-model readings. The page screenshots are the
     // sibling `Agent.Web.Pages` of `mgamadeus/ddd-agent-browser`; a host with that package names it as a sub-skill in
     // its own copy of this skill file (the package's file names no skill of a package it does not require).

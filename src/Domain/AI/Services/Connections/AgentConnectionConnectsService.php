@@ -391,15 +391,37 @@ class AgentConnectionConnectsService
         }
     }
 
-    /** Adds or changes a channel of a system chat connection (its behaviour and what the agent posts there) */
-    public function upsertAddress(AgentConnection $agentConnection, string $externalAddress, ?string $displayName, string $behaviour, string $postingUse, string $audience, ?string $requiredAccountRight, ?string $purposeName): AgentConnectionAddress
-    {
+    /**
+     * Adds or changes a channel of a system chat connection: its behaviour (READ_WHEN_ASKED, WATCH, ALWAYS), the WATCH
+     * cooldown, whether the agent answers without a mention, what it posts there, and the space its conversations work
+     * in. The caller has checked that the account may manage the connection. Refused: ALWAYS or a space for an EXTERNAL
+     * channel, a space the setting account is no member of ({@see AgentConnectionsService::isAccountMemberOfAgentSpace()}).
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function upsertAddress(
+        AgentConnection $agentConnection,
+        string $externalAddress,
+        ?string $displayName,
+        string $behaviour,
+        string $postingUse,
+        string $audience,
+        ?string $requiredAccountRight,
+        ?string $purposeName,
+        int $watchCooldownMinutes = AgentConnectionAddress::DEFAULT_WATCH_COOLDOWN_MINUTES,
+        bool $answersWithoutMention = true,
+        ?int $agentSpaceId = null,
+        ?int $settingAccountId = null
+    ): AgentConnectionAddress {
         $agentConnectionAddress = null;
         foreach ($agentConnection->addresses?->getElements() ?? [] as $existingAddress) {
             if ($existingAddress->externalAddress === $externalAddress) {
                 $agentConnectionAddress = $existingAddress;
             }
         }
+        // what the running conversations of the channel were opened with: a change of the space or the audience ends them
+        $previousAgentSpaceId = isset($agentConnectionAddress->id) ? $agentConnectionAddress->findEffectiveAgentSpaceId() : null;
+        $previousAudience = isset($agentConnectionAddress->id) ? ($agentConnectionAddress->audience ?? AgentConnectionAddress::AUDIENCE_INTERNAL) : null;
         $agentConnectionAddress ??= AgentConnectionAddress::newInstance();
         $agentConnectionAddress->agentConnectionId = (int)$agentConnection->id;
         $agentConnectionAddress->externalAddress = $externalAddress;
@@ -409,13 +431,44 @@ class AgentConnectionConnectsService
         $agentConnectionAddress->audience = $audience;
         $agentConnectionAddress->requiredAccountRight = $requiredAccountRight;
         $agentConnectionAddress->purposeName = $purposeName;
+        $agentConnectionAddress->watchCooldownMinutes = $watchCooldownMinutes;
+        $agentConnectionAddress->answersWithoutMention = $answersWithoutMention;
+        $agentConnectionAddress->agentSpaceId = $agentSpaceId !== null && $agentSpaceId > 0 ? $agentSpaceId : null;
+        $invalidSettingsReason = $agentConnectionAddress->findInvalidSettingsReason();
+        if ($invalidSettingsReason !== null) {
+            throw new AgentConnectionRefusedException($invalidSettingsReason);
+        }
+        if ($agentConnectionAddress->agentSpaceId !== null
+            && ($settingAccountId === null || !$this->getAgentConnectionsService()->isAccountMemberOfAgentSpace($settingAccountId, $agentConnectionAddress->agentSpaceId))) {
+            throw new AgentConnectionRefusedException('Only a member of the agent space can let a channel work in it.');
+        }
+        $this->persistAddress($agentConnectionAddress);
+        // a running conversation keeps the space and the readers it was opened with: when the channel's space or audience
+        // changes, its running rows end and the next message opens new ones with the new settings
+        if ($previousAudience !== null
+            && ($previousAgentSpaceId !== $agentConnectionAddress->findEffectiveAgentSpaceId() || $previousAudience !== $agentConnectionAddress->audience)
+        ) {
+            $this->getInboundService()->endRunningThreadsOfChannel($agentConnection, $externalAddress);
+        }
+        return $agentConnectionAddress;
+    }
+
+    /** Writes the address (the caller checked the rights to the connection) */
+    protected function persistAddress(AgentConnectionAddress $agentConnectionAddress): void
+    {
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             $agentConnectionAddress->update();
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
-        return $agentConnectionAddress;
+    }
+
+    protected function getInboundService(): AgentConnectionInboundService
+    {
+        /** @var AgentConnectionInboundService $agentConnectionInboundService */
+        $agentConnectionInboundService = DDDService::instance()->getService(AgentConnectionInboundService::class);
+        return $agentConnectionInboundService;
     }
 
     /**
@@ -433,6 +486,8 @@ class AgentConnectionConnectsService
                 continue;
             }
             $this->deleteAddressIgnoringRights($agentConnectionAddress);
+            // the channel's running conversations end with its release
+            $this->getInboundService()->endRunningThreadsOfChannel($agentConnection, $externalAddress);
             $this->getActionsService()->recordAdministration($agentConnection, AgentConnectionAction::OPERATION_SETTINGS, $actingAccountId, 'removed the release of channel ' . $externalAddress);
             return $agentConnectionAddress;
         }

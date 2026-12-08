@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\Widgets\StepProposalConversationWidget;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 
 /**
@@ -56,6 +57,12 @@ class AgentConnectionOperation
 
     /** @var int|null The permission row of an approved order that covers this step (set by the gate, written to the audit) */
     public ?int $coveringMandateId = null;
+
+    /**
+     * @var bool The post is the agent's answer in the chat thread its conversation runs in (the person asked there, e.g.
+     * "poste mir die Bilder hier"): it goes out like the agent's text answer there, without an approval; limits hold
+     */
+    public bool $isAnswerInOwnChatThread = false;
     /** @var AgentConnectionReach|null The reach the step is checked with when it is set (a person's request); else the call's */
     public ?AgentConnectionReach $reach = null;
     /**
@@ -122,7 +129,12 @@ class AgentConnectionOperation
             return $this->reach;
         }
         if ($this->callProvenance === null) {
-            return AgentConnectionReach::inSpace($this->agentSpaceId);
+            $agentConnectionReach = AgentConnectionReach::inSpace($this->agentSpaceId);
+            // a step approved after a chat turn (Slack) runs on the conversation's own chat connection like its turn did
+            if ($this->approvedRequestId !== null && $this->capability === AgentConnectionPermission::CAPABILITY_CHAT) {
+                $agentConnectionReach->originChatConversationId = $this->originConversationId;
+            }
+            return $agentConnectionReach;
         }
         return AgentConnectionReach::ofCall($this->callProvenance);
     }

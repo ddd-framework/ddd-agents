@@ -1,4 +1,4 @@
-import type { AgentConnectionCapability, AgentConnectionLevel } from "./agent-connections-types";
+import type { AgentConnectionCapability, AgentConnectionLevel, AgentConnectionSlackChatView } from "./agent-connections-types";
 import { isAgentConnectionCapability, isAgentConnectionLevel } from "./agent-connection-values";
 
 /**
@@ -202,3 +202,42 @@ export const readAgentConnectionReconnectRequest = (parameters: Pick<URLSearchPa
 
 /** The DOM id of a root's row in the drive roots of a connection (the target of the deep link). */
 export const agentConnectionDriveRootDomId = (connectionId: number, driveRootId: number | string): string => `connection-${connectionId}-drive-root-${driveRootId}`;
+
+/**
+ * The search parameters of the deep link into the agent's Slack connection: `slack=<id>` opens it in place of the list,
+ * `slackTab` names its tab, `slackChannel=<channel id>` the conversations of one channel, `slackConversation=<id>` one
+ * conversation (`agentConnectionThreadId`; it wins over a channel).
+ */
+export const AGENT_CONNECTION_SLACK_LINK_PARAMETERS = ["slack", "slackTab", "slackChannel", "slackConversation"] as const;
+
+/** Where the agent's Slack connection is open: the connection, its tab, a channel's or one conversation. */
+export interface AgentConnectionSlackLocation {
+  connectionId: number;
+  /** The tab as written (the host checks it with `isAgentConnectionSlackTab`); `null` = the view's own. */
+  tab: string | null;
+  chatView: AgentConnectionSlackChatView | null;
+}
+
+/** The query string (without `?`) of a Slack location: `slack=<id>[&slackTab=…][&slackChannel=…|&slackConversation=…]`. */
+export const buildAgentConnectionSlackSearch = ({ connectionId, tab, chatView }: AgentConnectionSlackLocation): string => {
+  const parameters = new URLSearchParams({ slack: String(connectionId) });
+  if (tab !== null && tab !== "") parameters.set("slackTab", tab);
+  if (chatView?.kind === "channel") parameters.set("slackChannel", chatView.channelId);
+  if (chatView?.kind === "conversation") parameters.set("slackConversation", String(chatView.conversationId));
+  return parameters.toString();
+};
+
+/** The Slack location of an address, `null` without a valid `slack` id; a channel id must look like a Slack id. */
+export const readAgentConnectionSlackLocation = (parameters: Pick<URLSearchParams, "get">): AgentConnectionSlackLocation | null => {
+  const slack = parameters.get("slack");
+  if (slack === null || !/^\d+$/.test(slack)) return null;
+  const conversation = parameters.get("slackConversation");
+  const channel = parameters.get("slackChannel");
+  const chatView: AgentConnectionSlackChatView | null =
+    conversation !== null && /^\d+$/.test(conversation)
+      ? { kind: "conversation", conversationId: Number(conversation) }
+      : channel !== null && /^[A-Za-z0-9]{1,64}$/.test(channel)
+        ? { kind: "channel", channelId: channel }
+        : null;
+  return { connectionId: Number(slack), tab: parameters.get("slackTab"), chatView };
+};

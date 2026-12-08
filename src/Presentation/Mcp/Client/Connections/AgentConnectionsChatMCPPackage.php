@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Mcp\Client\Connections;
 
+use DDD\Domain\AI\Services\Connections\AgentConnectionAccess;
+use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionToolOperation;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsAccountRights;
@@ -20,6 +22,10 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\AgentConnectionChatPostFilesService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionChatLinksService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionChatPostRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionChatThreadRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionResultMcpResponseDto;
@@ -70,14 +76,16 @@ class AgentConnectionsChatMCPPackage extends AgentConnectionsBaseMCPPackage
     /**
      * POSTS a message into a channel (or a thread). Into the team's own channels by rule or with a yes, as the
      * connection's level says. `channelId` is the channel's id from `listConnections` (`chatChannels`); a released
-     * channel's exact name is resolved to its id.
+     * channel's exact name is resolved to its id. `files` posts files in the SAME message (up to 10; drive/<id>,
+     * images/<id>, chatfile/… or a path of the own drive): the text is the comment above them.
      *
      * @example {"channelId": "C0123456", "text": "Bericht: …"}
+     * @example {"channelId": "C0123456", "threadId": "1732700000.123456", "text": "Die Sponsorenbilder", "files": ["images/901", "images/902"]}
      */
     #[MCPTool]
     #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_SEND)]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, isOutwardAction: true)]
-    #[MCPToolSummary('Post a message into a chat channel or thread of a connected workspace.')]
+    #[MCPToolSummary('Post a message, optionally with files (several in one message), into a chat channel or thread of a connected workspace.')]
     public function postChatMessage(AgentConnectionChatPostRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {
         $agentConnection = $this->resolveConnection($callProvenance, $requestDto->connection);
@@ -86,6 +94,12 @@ class AgentConnectionsChatMCPPackage extends AgentConnectionsBaseMCPPackage
         $chatPost->channelId = $channelId;
         $chatPost->threadId = $requestDto->threadId;
         $chatPost->text = $requestDto->text;
+        /** @var AgentConnectionChatPostFilesService $agentConnectionChatPostFilesService */
+        $agentConnectionChatPostFilesService = DDDService::instance()->getService(AgentConnectionChatPostFilesService::class);
+        $chatPost->files = $agentConnectionChatPostFilesService->resolvePostFiles($requestDto->files, $callProvenance, $agentConnection, $channelId);
+        if (trim($chatPost->text) === '' && !$chatPost->hasFiles()) {
+            throw new AgentConnectionRefusedException('postChatMessage needs a text or files.');
+        }
         $agentConnectionOperation = $this->createOperation($agentConnection, AgentConnectionAction::OPERATION_SEND, 'postChatMessage', $callProvenance);
         $agentConnectionOperation->recipients = [$channelId];
         // the card and the consent line name the channel as a person reads it (#support); the id stays the target
@@ -94,11 +108,29 @@ class AgentConnectionsChatMCPPackage extends AgentConnectionsBaseMCPPackage
         $agentConnectionOperation->approvalSummary = 'Post into ' . $channelLabel;
         $agentConnectionOperation->approvalContent = $chatPost->describeForApproval();
         $agentConnectionOperation->stepArguments->chatPost = $chatPost;
+        // only a turn that came in through a chat connection runs in a chat thread (no lookup for any other call)
+        $conversationId = $callProvenance->rootConversationId ?? $callProvenance->conversationId;
+        $agentConnectionOperation->isAnswerInOwnChatThread = $conversationId !== null && AgentConnectionOperationsService::isChatConnectionCall($callProvenance)
+            && $this->getAgentConnectionsService()->isOwnChatThreadOfConversation(
+                $agentConnection, (int)$conversationId, $this->findActingAccountId($callProvenance), $channelId, $requestDto->threadId
+            );
+        // links: a label only for a URL the owner or a tool result showed (the rest is posted as the raw URL)
+        $chatPost->labelledLinkUrls = $this->getChatLinksService()->findLabelledLinkUrlsOfText($chatPost->text, $callProvenance->conversationMessages ?? null);
         $responseDto = $this->newResponse($agentConnection);
         $responseDto->sendResult = $this->getOperationsService()->runOutwardStep($agentConnectionOperation);
         $channelNameResolvedNote = static::buildChannelNameResolvedNote($requestDto->channelId, $channelId);
-        $responseDto->note = 'Posted.' . ($channelNameResolvedNote !== null ? ' ' . $channelNameResolvedNote : '');
+        $responseDto->note = ($chatPost->hasFiles() ? sprintf('Posted with %d file(s) in one message.', $chatPost->files->count()) : 'Posted.') . ($channelNameResolvedNote !== null ? ' ' . $channelNameResolvedNote : '');
+        if ($agentConnectionOperation->isAnswerInOwnChatThread && !$chatPost->hasFiles()) {
+            $responseDto->note .= ' This is the chat thread you talk in: your closing text of this turn is posted there too, so do not repeat this post; add only what is new (a link, a next step), or one short line.';
+        }
         return $responseDto;
+    }
+
+    protected function getChatLinksService(): AgentConnectionChatLinksService
+    {
+        /** @var AgentConnectionChatLinksService $agentConnectionChatLinksService */
+        $agentConnectionChatLinksService = DDDService::instance()->getService(AgentConnectionChatLinksService::class);
+        return $agentConnectionChatLinksService;
     }
 
     /**
@@ -156,7 +188,28 @@ class AgentConnectionsChatMCPPackage extends AgentConnectionsBaseMCPPackage
             $this->requireConnectionGatesBeforeBoundary($agentConnection, $callProvenance);
             return [];
         }
-        return array_values(array_map('strval', $allowedChannelIds));
+        $allowedChannelIds = array_values(array_map('strval', $allowedChannelIds));
+        // reached only as the conversation's own chat connection (no release to its space): only the channel the
+        // conversation runs in, so nothing of another channel reaches the readers of this one
+        $originChannelIds = $this->findOriginOnlyChannelIds($agentConnection, $callProvenance);
+        if ($originChannelIds !== null) {
+            return array_values(array_intersect($allowedChannelIds, $originChannelIds));
+        }
+        return $allowedChannelIds;
+    }
+
+    /** @return string[]|null the channels of the conversation when the connection is reached only as its own chat connection, else null */
+    protected function findOriginOnlyChannelIds(AgentConnection $agentConnection, AgentToolCallProvenance $callProvenance): ?array
+    {
+        $agentConnectionReach = AgentConnectionReach::ofCall($callProvenance);
+        if ($agentConnectionReach->aIConversationId === null) {
+            return null;
+        }
+        $agentConnectionAccess = $this->getAgentConnectionsService()->getAccessOfAccount($agentConnection, $this->findActingAccountId($callProvenance), $agentConnectionReach, AgentConnectionPermission::CAPABILITY_CHAT);
+        if ($agentConnectionAccess?->kind !== AgentConnectionAccess::KIND_ORIGIN_CHAT) {
+            return null;
+        }
+        return $this->getAgentConnectionsService()->findOriginChannelIdsOfConversation($agentConnection, $agentConnectionReach->aIConversationId);
     }
 
     /**

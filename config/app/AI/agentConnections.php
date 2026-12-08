@@ -83,6 +83,8 @@ return [
             'inboundMode' => 'EVENTS_API',
             // the one fixed line an unknown Slack user gets; no model call
             'unknownUserLine' => 'Hi! I only talk to linked team members. Please ask an admin to link your Slack user.',
+            // the one fixed line a linked author gets once per hour when inboundRunsPerSenderPerHour is reached
+            'hourlyLimitLine' => 'That is a lot of questions this hour. I will answer again in a while.',
         ],
         // the test double of evals and unit tests; never reaches a provider
         'FAKE' => [

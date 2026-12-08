@@ -132,6 +132,12 @@ export interface AgentConnectionAddress {
   postingUse?: string | null;
   requiredAccountRight?: string | null;
   purposeName?: string | null;
+  /** WATCH: minutes after the agent's last own post or mention during which it keeps reading. */
+  watchCooldownMinutes?: number | null;
+  /** WATCH / ALWAYS: the agent may answer a message without a mention when it is clearly meant for it. */
+  answersWithoutMention?: boolean | null;
+  /** The agent space the channel's conversations work in; INTERNAL channels only, `null` = none. */
+  agentSpaceId?: number | null;
 }
 
 export interface AgentConnectionAccountLink {
@@ -266,6 +272,12 @@ export interface AgentConnectionAddressArg extends AgentConnectionIdArg {
   audience?: string;
   requiredAccountRight?: string | null;
   purposeName?: string | null;
+  /** WATCH: the cooldown in minutes (the server's default 60). */
+  watchCooldownMinutes?: number;
+  /** WATCH / ALWAYS: answers without a mention when a message is clearly meant for the agent. */
+  answersWithoutMention?: boolean;
+  /** The agent space of the channel's conversations; INTERNAL only, set only by a member; `null` = none. */
+  agentSpaceId?: number | null;
 }
 
 /** `POST /connections/{connectionId}/accountLinks`. */
@@ -568,10 +580,17 @@ export interface AgentConnectionDriveRootRevokeArg {
   driveRootId: number;
 }
 
-/** What the agent does in a released channel (`AgentConnectionAddress::BEHAVIOUR_*`). */
-export type AgentConnectionAddressBehaviour = "READ_WHEN_ASKED" | "ANSWER_MENTIONS" | "MAY_POST";
+/**
+ * What the agent does in a released channel (`AgentConnectionAddress::BEHAVIOUR_*`): reads only when asked,
+ * watches after a mention until the cooldown ends, or always reads along. Rows of older versions store
+ * `ANSWER_MENTIONS` / `MAY_POST` ({@link AgentConnectionAddressLegacyBehaviour}); they act as `WATCH`.
+ */
+export type AgentConnectionAddressBehaviour = "READ_WHEN_ASKED" | "WATCH" | "ALWAYS";
 
-/** What the agent posts to a channel on its own (`AgentConnectionAddress::USE_*`); only with `MAY_POST`, else `NONE`. */
+/** The behaviours stored before the Slack colleague mode; the server reads them as `WATCH`. */
+export type AgentConnectionAddressLegacyBehaviour = "ANSWER_MENTIONS" | "MAY_POST";
+
+/** What the agent posts to a channel on its own (`AgentConnectionAddress::USE_*`); independent of the behaviour. */
 export type AgentConnectionAddressPostingUse = "NONE" | "REPORTS" | "APPROVALS" | "ESCALATIONS";
 
 /** Whose messages the agent answers in a channel: the team only, or people of another organisation too. */
@@ -681,3 +700,160 @@ export interface AgentConnectionAddressRemoveArg extends AgentConnectionIdArg {
 export interface AgentConnectionAccountLinkRemoveArg extends AgentConnectionIdArg {
   externalUserId: string;
 }
+
+/** A chat conversation's kind (`AgentConnectionThread::SCOPE_*`): the channel's own, a thread, a direct message. */
+export type AgentConnectionChatScope = "CHANNEL" | "THREAD" | "DIRECT";
+
+/** A chat conversation's state: runs, ended after the cooldown (or the thread went quiet), lasting (an ALWAYS channel). */
+export type AgentConnectionChatState = "RUNNING" | "ENDED" | "LASTING";
+
+/** How the agent handled one chat message (`AgentConnectionThreadMessage::MARKER_*`). */
+export type AgentConnectionChatMarker = "MENTION" | "ADDRESSED_SURE" | "ADDRESSED_UNSURE" | "READ_SILENT" | "FILE_TAKEN" | "CORRECTION" | "AGENT_POST";
+
+/** What decided it (`AgentConnectionThreadMessage::DECIDED_BY_*`). */
+export type AgentConnectionChatDecidedBy = "MENTION" | "CLASSIFIER" | "FALLBACK" | "SETTINGS" | "STAND_DOWN";
+
+/** One chat conversation of a connection (`AgentConnectionChatConversationSummary`). Times offsetless UTC. */
+export interface AgentConnectionChatConversationSummary {
+  /** The conversation row: the id of the detail route. */
+  agentConnectionThreadId: number;
+  /** The agent conversation behind it. */
+  aiConversationId: number;
+  channelId: string;
+  /** `#name` of a named channel. */
+  channelLabel?: string | null;
+  externalThreadId?: string | null;
+  scope: AgentConnectionChatScope | (string & {});
+  state: AgentConnectionChatState | (string & {});
+  /** The person the conversation belongs to (every turn runs with this account's rights). */
+  accountId?: number | null;
+  /** The person's name as the chat shows it (newest message); plain text. */
+  authorName?: string | null;
+  /** The opening message's text, capped; plain text; absent for another person's direct message. */
+  title?: string | null;
+  /** The space; only for those who may manage the connection. */
+  agentSpaceId?: number | null;
+  /** The model of the newest answer (`OPENAI.GPT6_LUNA`). */
+  aiModelName?: string | null;
+  openedAt?: string | null;
+  lastInboundAt?: string | null;
+  lastAgentActivityAt?: string | null;
+  endedAt?: string | null;
+  messagesRead?: number;
+  answersPosted?: number;
+  filesTaken?: number;
+  corrections?: number;
+  costInUSD?: number;
+}
+
+/** The head numbers over the listed conversations; "today" from midnight (`AgentConnectionChatConversationMetrics`). */
+export interface AgentConnectionChatConversationMetrics {
+  running?: number;
+  today?: number;
+  answersToday?: number;
+  silentlyReadToday?: number;
+  correctionsToday?: number;
+  costTodayInUSD?: number;
+}
+
+/** A file posted with a chat message (`AgentConnectionChatFile`); the name is the poster's: plain text. */
+export interface AgentConnectionChatFile {
+  fileId?: string;
+  name?: string;
+  declaredContentType?: string | null;
+  declaredSizeBytes?: number | null;
+  /** Where the conversation stored it (`drive/<id>`); `null` = read from the chat on demand. */
+  driveReference?: string | null;
+}
+
+/** One chat message a conversation read (`AgentConnectionThreadMessage`); text and names are untrusted plain text. */
+export interface AgentConnectionChatMessage {
+  id?: number | string | null;
+  agentConnectionThreadId?: number | null;
+  aiConversationId?: number | null;
+  externalMessageId?: string | null;
+  authorExternalUserId?: string | null;
+  authorName?: string | null;
+  authorAccountId?: number | null;
+  marker?: AgentConnectionChatMarker | (string & {}) | null;
+  decidedBy?: AgentConnectionChatDecidedBy | (string & {}) | null;
+  /** The classifier's probability that the message is meant for the agent. */
+  addressedProbability?: number | null;
+  triggersTurn?: boolean | null;
+  /** The index of the conversation row the message became (a turn's owner row or the silent signal). */
+  conversationMessageIndex?: number | null;
+  /** Hidden for another person's direct message. */
+  text?: string | null;
+  files?: AdminWireSet<AgentConnectionChatFile> | null;
+  /** The chat's link to the message. */
+  permalink?: string | null;
+  postedAt?: string | null;
+  changeHistory?: AdminWireChangeHistory | null;
+}
+
+/** One turn of a chat conversation (`AgentConnectionChatTurnTrace`). */
+export interface AgentConnectionChatTurnTrace {
+  /** The index of the turn's owner row: the `conversationMessageIndex` of the messages that started it. */
+  ownerMessageIndex: number;
+  /** The marker of the message that started it, `APPLICATION` for a turn started in the application. */
+  trigger?: AgentConnectionChatMarker | "APPLICATION" | (string & {});
+  decidedBy?: AgentConnectionChatDecidedBy | (string & {}) | "";
+  addressedProbability?: number | null;
+  /** The account whose rights the turn ran with. */
+  rightsAccountId?: number | null;
+  /** The models the turn's steps ran on, in order. */
+  aiModelNames?: string[];
+  /** The tools the turn called, in order. */
+  toolNames?: string[];
+  startedAt?: string | null;
+  durationSeconds?: number | null;
+  costInUSD?: number;
+  /** The chat's link to the message that started it. */
+  permalink?: string | null;
+  /** How many chat messages the turn took. */
+  messageCount?: number;
+}
+
+/** `GET /connections/{connectionId}/chatConversations` and `…/chatChannels/{channelId}/conversations`. */
+export interface AgentConnectionChatConversationsResponse {
+  conversations?: AdminWireSet<AgentConnectionChatConversationSummary> | null;
+  metrics?: AgentConnectionChatConversationMetrics | null;
+}
+
+/** `GET /connections/{connectionId}/chatConversations/{conversationId}`. */
+export interface AgentConnectionChatConversationResponse {
+  conversation: AgentConnectionChatConversationSummary;
+  /** Oldest first, each with its marker. */
+  messages?: AdminWireSet<AgentConnectionChatMessage> | null;
+  turns?: AdminWireSet<AgentConnectionChatTurnTrace> | null;
+}
+
+/** The filters of `GET /connections/{connectionId}/chatConversations`; each sent only with a value. */
+export interface AgentConnectionChatConversationsArg extends AgentConnectionIdArg {
+  channelId?: string | null;
+  scope?: AgentConnectionChatScope | null;
+  state?: AgentConnectionChatState | null;
+  accountId?: number | null;
+  aiModelName?: string | null;
+  /** From this time (ISO 8601). */
+  from?: string | null;
+  /** Until this time (ISO 8601). */
+  to?: string | null;
+  /** Default 100 on the server. */
+  limit?: number | null;
+}
+
+/** `GET /connections/{connectionId}/chatChannels/{channelId}/conversations`. */
+export interface AgentConnectionChatChannelConversationsArg extends AgentConnectionIdArg {
+  channelId: string;
+  limit?: number | null;
+}
+
+/** `GET /connections/{connectionId}/chatConversations/{conversationId}`. */
+export interface AgentConnectionChatConversationArg extends AgentConnectionIdArg {
+  /** `agentConnectionThreadId` of the list. */
+  conversationId: number;
+}
+
+/** What opens in place of the tabs of a Slack connection: the conversations of one channel, or one conversation (`agentConnectionThreadId`). */
+export type AgentConnectionSlackChatView = { kind: "channel"; channelId: string } | { kind: "conversation"; conversationId: number };

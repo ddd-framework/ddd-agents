@@ -48,6 +48,36 @@ class DBAgentConnectionThreadModel extends DoctrineModel
 	#[ORM\Column(type: 'boolean')]
 	public ?bool $answerOwed = false;
 
+	#[ORM\Column(type: 'string')]
+	public ?string $scope = 'THREAD';
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $agentSpaceId;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $agentSpaceKey = 0;
+
+	#[ORM\Column(type: 'datetime')]
+	public ?DateTime $lastAgentActivityAt;
+
+	#[ORM\Column(type: 'datetime')]
+	public ?DateTime $endedAt;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $openKey = 0;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $messagesRead = 0;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $answersPosted = 0;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $filesTaken = 0;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $corrections = 0;
+
 	#[ORM\Id]
 	#[ORM\GeneratedValue]
 	#[ORM\Column(type: 'integer')]

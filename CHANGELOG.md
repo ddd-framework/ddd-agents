@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+- **Action (hosts with Slack connections): DDL before the code.** New columns on `AgentConnectionAddresses`
+  (`watchCooldownMinutes`, `answersWithoutMention`, `agentSpaceId`) and `AgentConnectionThreads` (`scope`,
+  `agentSpaceId`, `agentSpaceKey`, `lastAgentActivityAt`, `endedAt`, `openKey`, `messagesRead`, `answersPosted`,
+  `filesTaken`, `corrections`), new table `AgentConnectionThreadMessages`. Until they exist the inbound handling
+  answers `chat schema not applied: …` and handles no event (`AgentConnectionChatSchemaService`). Route
+  `AgentConnectionThreadTurnMessage` (commented line in the messenger template).
+- **Added (connections): the agent as a colleague in Slack channels.** Per channel a behaviour (when asked, watch with
+  a cooldown, always), an audience (INTERNAL / EXTERNAL) and an optional explicit agent space (INTERNAL only, writer
+  must be a member); one conversation per writer, messages of others read along silently, an addressed-classifier
+  decision (`ArgusAgentChatAddressedDecision`) for messages without a mention, files into and out of the chat, a model
+  switch with a continuation (`switchConversationModel`, skill `Agent.Model`), the conversations screen with metrics in
+  the connection's time zone.
+- **Security (connections):** a message read along since the owner's previous turn counts as an untrusted read
+  (`AgentTurnUntrustedReadsService`): the write gate after an untrusted read holds, every outward step of such a turn
+  waits for the owner's yes and no model-switch continuation is scheduled from it. A read-along text is screened like a
+  tool result (site `toolResultInjection`) and replaced when flagged. A text answer into the conversation's own thread
+  goes without a yes; files, posts elsewhere and delegated posts keep the approval. Files into a channel ask the
+  application's `FileFlowPolicyService` (target `forStore('chat', INTERNAL|SHARED, '#channel')`) when the post is built
+  and again before the upload. A Markdown link keeps its label in Slack only for a host path or a URL an owner message
+  or a tool result showed. `showFiles` names the masked file name as link text, the path only in the target.
+- **Changed (connections):** a change of a channel's space or audience, and its release taken back, ends the
+  channel's running conversations (`AgentConnectionInboundService::endRunningThreadsOfChannel()`); an ended row is no
+  longer the conversation's own thread. The conversation's own chat connection is looked up only for a chat turn
+  (`AgentConnectionReach::$originChatConversationId`) and only for the CHAT capability. A failed lookup that only adds
+  to a message (author name, permalink; `AgentConnectionsService::recordLookupFailure()`) no longer counts towards the
+  pause of the connection: a message deleted right after it was written paused the bot.
+
 ## 0.32.1
 
 - **Added (web): design-language roles.** A host with a design language of its own restyles four package parts

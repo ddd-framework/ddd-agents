@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  agentConnectionAddressSettingsProblemOf,
   agentConnectionChannelsOverviewOf,
+  agentConnectionEffectiveBehaviourOf,
+  agentConnectionWatchCooldownOf,
   agentConnectionPostingChannelsOf,
   agentConnectionPostingUseFor,
   agentConnectionSlackChannelLabel,
@@ -17,10 +20,22 @@ import type { AgentConnectionSlackChannel } from "./agent-connections-types";
 const channel = (further: Partial<AgentConnectionSlackChannel>): AgentConnectionSlackChannel => ({ channelId: "C1", name: "support", ...further });
 
 describe("the channel rules of a Slack connection", () => {
-  it("lets the agent post on its own only where it may post", () => {
-    expect(agentConnectionPostingUseFor("MAY_POST", "REPORTS")).toBe("REPORTS");
-    expect(agentConnectionPostingUseFor("ANSWER_MENTIONS", "REPORTS")).toBe("NONE");
-    expect(agentConnectionPostingUseFor("READ_WHEN_ASKED", "ESCALATIONS")).toBe("NONE");
+  it("keeps the posting use whatever the behaviour, and reads the behaviours of older versions as WATCH", () => {
+    expect(agentConnectionPostingUseFor("READ_WHEN_ASKED", "ESCALATIONS")).toBe("ESCALATIONS");
+    expect(agentConnectionPostingUseFor("ALWAYS", "REPORTS")).toBe("REPORTS");
+    expect(agentConnectionEffectiveBehaviourOf("MAY_POST")).toBe("WATCH");
+    expect(agentConnectionEffectiveBehaviourOf("ANSWER_MENTIONS")).toBe("WATCH");
+    expect(agentConnectionEffectiveBehaviourOf(null)).toBe("WATCH");
+    expect(agentConnectionEffectiveBehaviourOf("ALWAYS")).toBe("ALWAYS");
+  });
+
+  it("reads the cooldown with its default and refuses ALWAYS and a space for external people", () => {
+    expect(agentConnectionWatchCooldownOf(null)).toBe(60);
+    expect(agentConnectionWatchCooldownOf({ watchCooldownMinutes: 0 })).toBe(1);
+    expect(agentConnectionWatchCooldownOf({ watchCooldownMinutes: 240 })).toBe(240);
+    expect(agentConnectionAddressSettingsProblemOf({ behaviour: "ALWAYS", audience: "EXTERNAL", agentSpaceId: null })).toBe("ALWAYS_EXTERNAL");
+    expect(agentConnectionAddressSettingsProblemOf({ behaviour: "WATCH", audience: "EXTERNAL", agentSpaceId: 5 })).toBe("SPACE_EXTERNAL");
+    expect(agentConnectionAddressSettingsProblemOf({ behaviour: "ALWAYS", audience: "INTERNAL", agentSpaceId: 5 })).toBeNull();
   });
 
   it("groups the channels: released, the bot is in them, the bot is missing; archived ones only when released", () => {
@@ -78,6 +93,14 @@ describe("the requests of the Slack routes", () => {
     expect(requests.slackChannels({ connectionId: 9, refresh: true })).toEqual({ url: "/api/admin/agent-connections/connections/9/slack/channels?refresh=1" });
     expect(requests.slackUsers({ connectionId: 9, refresh: true })).toEqual({ url: "/api/admin/agent-connections/connections/9/slack/users?refresh=1" });
     expect(requests.addressChoices({ connectionId: 9 })).toEqual({ url: "/api/admin/agent-connections/connections/9/addressChoices" });
+  });
+
+  it("reads the chat conversations with the filters that have a value", () => {
+    expect(requests.chatConversations({ connectionId: 9, channelId: "C1", scope: "THREAD", state: null, accountId: 4, aiModelName: "", from: "2026-12-01T00:00:00.000Z", limit: 200 })).toEqual({
+      url: "/api/admin/agent-connections/connections/9/chatConversations?channelId=C1&scope=THREAD&accountId=4&from=2026-12-01T00%3A00%3A00.000Z&limit=200",
+    });
+    expect(requests.chatChannelConversations({ connectionId: 9, channelId: "C1" })).toEqual({ url: "/api/admin/agent-connections/connections/9/chatChannels/C1/conversations" });
+    expect(requests.chatConversation({ connectionId: 9, conversationId: 35 })).toEqual({ url: "/api/admin/agent-connections/connections/9/chatConversations/35" });
   });
 
   it("takes a release back and unlinks a person with a POST", () => {

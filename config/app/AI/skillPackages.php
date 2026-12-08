@@ -7,6 +7,7 @@ use DDD\Presentation\Mcp\Client\Agents\AgentConversationsMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentGoalBlueprintMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentGoalsMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentImagesMCPPackage;
+use DDD\Presentation\Mcp\Client\Agents\AgentModelMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentMandatesMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentMemoryMCPPackage;
 use DDD\Presentation\Mcp\Client\Agents\AgentTaskRunReportsMCPPackage;
@@ -49,6 +50,9 @@ return [
     AISkill::AGENT_GOALS => [AgentGoalsMCPPackage::class, AgentGoalBlueprintMCPPackage::class],
     // offered only while the picture store keeps pictures and their retention is on (AgentImagesMCPPackage::isAvailable())
     AISkill::AGENT_IMAGES => [AgentImagesMCPPackage::class],
+    // the model of the conversation switched in words, only on the owner's explicit request; offered only to accounts
+    // that may pick the model (AgentConversationModelSwitchesService::mayAccountSwitchConversationModel())
+    AISkill::AGENT_MODEL => [AgentModelMCPPackage::class],
     // offered only while the web research is switched on (AI.webSearch) and its capability has an endpoint
     AISkill::AGENT_WEB_SEARCH => [AgentWebSearchMCPPackage::class],
     // AgentConnections (switched off unless AI.agentConnections.enabled; each package hides itself otherwise)

@@ -46,6 +46,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionUnsafeNameException;
 use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\Slack\SlackAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ContactsAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\FilesAgentConnectionAdapter;
@@ -56,6 +57,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\AI\Entities\Evals\OutboundRecipients\EvalRunOutboundScope;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentTurnUntrustedReadsService;
 use DDD\Domain\AI\Entities\Mandates\AgentMandate;
 use DDD\Domain\AI\Entities\Mandates\AgentMandateStep;
 use DDD\Domain\AI\Entities\Mandates\AgentMandateStepDecision;
@@ -204,9 +206,19 @@ class AgentConnectionOperationsService
         if ($scheduleStepDecision->isNotCovered()) {
             return $this->openApprovalRequestAndWait($agentConnectionOperation, $target);
         }
-        // a removal (a delete, a merge that deletes its donor) always needs a yes; a rule covers sends and writes towards internal targets only
+        // the TEXT answer into the chat thread the conversation runs in: the person asked there, the agent's text answer
+        // goes there without a yes as well (a Slack thread has no button for the admin's step card) — never files, and
+        // never in a turn that read what third parties wrote ({@see mayPostIntoOwnChatThreadWithoutApproval()})
+        if ($this->mayPostIntoOwnChatThreadWithoutApproval($agentConnectionOperation)) {
+            return $this->callProvider($agentConnectionOperation, AgentConnectionProviderCall::of($this, 'executeStep', $agentConnectionOperation), $target);
+        }
+        // a removal (a delete, a merge that deletes its donor) always needs a yes; a rule covers sends and writes towards
+        // internal targets only; a turn that read chat messages of other people along needs a yes for every outward step
+        // (their text could have asked for it: it never was the owner's order)
         $needsApproval = $level !== AgentConnectionPermission::LEVEL_SEND_BY_RULE
             || in_array($agentConnectionOperation->operation, AgentConnectionPermission::REMOVING_OPERATIONS, true)
+            || $this->findUntrustedSignalLabelsOfOperation($agentConnectionOperation) !== []
+            || ($agentConnectionOperation->stepArguments->chatPost?->hasFileRequiringOwnerConsent() ?? false)
             || !$this->isCoveredByRule($agentConnectionOperation);
         if (!$needsApproval) {
             $sendResult = $this->callProvider($agentConnectionOperation, AgentConnectionProviderCall::of($this, 'executeStep', $agentConnectionOperation), $target);
@@ -249,6 +261,41 @@ class AgentConnectionOperationsService
         $ownerConsentsService->markConsentUsed($agentConnectionOperation->callProvenance, $ownerConsentReservation);
         $this->showMailPreview($agentConnectionOperation, MailDraftPreviewConversationWidget::STATUS_SENT);
         return $sendResult;
+    }
+
+    /**
+     * Whether a chat post goes into the chat thread its conversation runs in without a yes: only a TEXT post (a post
+     * with files keeps its approval), only from the conversation itself (not from a sub-agent, whose task text the
+     * model wrote), and only when the turn read nothing third parties wrote — no untrusted tool result of the turn and
+     * no chat message of another person read along since the previous owner turn
+     * ({@see AgentTurnUntrustedReadsService::findUntrustedReadsOfCall()}).
+     */
+    public function mayPostIntoOwnChatThreadWithoutApproval(AgentConnectionOperation $agentConnectionOperation): bool
+    {
+        $callProvenance = $agentConnectionOperation->callProvenance;
+        if (!$agentConnectionOperation->isAnswerInOwnChatThread || $agentConnectionOperation->operation !== AgentConnectionAction::OPERATION_SEND
+            || $callProvenance === null || ($agentConnectionOperation->stepArguments->chatPost?->hasFiles() ?? false)
+        ) {
+            return false;
+        }
+        if ($callProvenance->conversationId !== null && $callProvenance->rootConversationId !== null && $callProvenance->conversationId !== $callProvenance->rootConversationId) {
+            return false;
+        }
+        return !$this->getTurnUntrustedReadsService()->hasUntrustedReadInTurnOfCall($callProvenance);
+    }
+
+    /** @return string[] the signals with third-party text the operation's turn read along ({@see AgentTurnUntrustedReadsService}) */
+    protected function findUntrustedSignalLabelsOfOperation(AgentConnectionOperation $agentConnectionOperation): array
+    {
+        $callProvenance = $agentConnectionOperation->callProvenance;
+        return $callProvenance !== null ? $this->getTurnUntrustedReadsService()->findUntrustedSignalLabelsOfCall($callProvenance) : [];
+    }
+
+    protected function getTurnUntrustedReadsService(): AgentTurnUntrustedReadsService
+    {
+        /** @var AgentTurnUntrustedReadsService $agentTurnUntrustedReadsService */
+        $agentTurnUntrustedReadsService = DDDService::instance()->getService(AgentTurnUntrustedReadsService::class);
+        return $agentTurnUntrustedReadsService;
     }
 
     /**
@@ -435,6 +482,11 @@ class AgentConnectionOperationsService
             $stepKey === 'CONTACTS:MERGE' && $adapter instanceof ContactsAgentConnectionAdapter => DDDService::instance()->getService(AgentConnectionContactMergesService::class)->executeMerge($agentConnectionOperation, $adapter),
             $stepKey === 'CONTACTS:DELETE' && $adapter instanceof ContactsAgentConnectionAdapter => $adapter->deleteContact((string)$stepArguments->contactId),
             $stepKey === 'FILES:CREATE' && $adapter instanceof FilesAgentConnectionAdapter => $adapter->createTextFile((string)$stepArguments->fileName, (string)$stepArguments->fileText, $stepArguments->parentFolderId),
+            // a post with files: one message through the provider's file upload, the bytes read right now from their sources
+            $stepKey === 'CHAT:SEND' && $stepArguments->chatPost !== null && $stepArguments->chatPost->hasFiles() && $adapter instanceof SlackAgentConnectionAdapter
+                => DDDService::instance()->getService(AgentConnectionChatPostFilesService::class)->postWithFiles($adapter, $stepArguments->chatPost, $agentConnectionOperation->agentConnection),
+            $stepKey === 'CHAT:SEND' && $stepArguments->chatPost !== null && $stepArguments->chatPost->hasFiles()
+                => throw new AgentConnectionRefusedException("The connection \"{$agentConnectionOperation->agentConnection->getLabel()}\" cannot post files."),
             $stepKey === 'CHAT:SEND' && $adapter instanceof ChatAgentConnectionAdapter && $stepArguments->chatPost !== null => $adapter->postChatMessage($stepArguments->chatPost),
             default => throw new AgentConnectionRefusedException("The connection \"{$agentConnectionOperation->agentConnection->getLabel()}\" cannot do $stepKey."),
         };

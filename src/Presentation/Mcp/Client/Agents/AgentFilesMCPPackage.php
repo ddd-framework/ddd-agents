@@ -60,6 +60,7 @@ use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveDocumentMcpResponseDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveDocumentPagesViewRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentDriveDocumentReadRequestDto;
@@ -598,6 +599,17 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
         // the result states only what happened; what the model does next is the platform note: inside the result the
         // tool-result screening read "write one short line …" as an instruction aimed at an AI and removed the result
         $agentDriveFilesMcpResponseDto->note = $widgetNotes !== [] ? self::SHOW_FILES_NOT_WRITTEN_LINE : self::SHOW_FILES_SHOWN_LINE;
+        // where the application's own screen opens each file: the link for a chat that shows no cards (Slack); only the
+        // masked file name is the link text, the path is only in the link's target
+        $openLinkLines = [];
+        foreach ($shownFiles->getElements() as $shownFile) {
+            if ($shownFile->openLink !== null) {
+                $openLinkLines[] = '- [' . static::buildOpenLinkText($shownFile->name) . '](' . $shownFile->openLink . ')';
+            }
+        }
+        if ($openLinkLines !== []) {
+            $agentDriveFilesMcpResponseDto->note .= "\nOpen links (the application's drive screen):\n" . implode("\n", $openLinkLines);
+        }
         if ($widgetNotes === []) {
             $agentDriveFilesMcpResponseDto->addGuidanceLine(self::SHOW_FILES_GUIDANCE_LINE);
         }
@@ -1715,5 +1727,16 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
     public function buildNotFoundLine(string $argument): string
     {
         return $argument . ': not found';
+    }
+
+    /**
+     * The text of a file's open link: the file name without its folders, unsafe characters escaped, the characters
+     * that would end a Markdown label replaced; never the path or the reference (the target carries those)
+     */
+    public static function buildOpenLinkText(string $fileName): string
+    {
+        $plainName = trim(basename(str_replace('\\', '/', $fileName)));
+        $plainName = UnsafeNameCharacters::escapeUnsafeNameCharacters($plainName !== '' ? $plainName : 'file');
+        return mb_substr(str_replace(['[', ']', '(', ')', '|', "\n"], ['(', ')', '(', ')', '/', ' '], $plainName), 0, 120);
     }
 }

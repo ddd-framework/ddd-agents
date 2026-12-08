@@ -105,10 +105,11 @@ describe("the Slack connection's channels", () => {
     const releasedRow = within(document.querySelector<HTMLElement>('tr[data-channel-id="C1"]')!);
     expect(releasedRow.getByText("#support")).toBeTruthy();
     expect(releasedRow.getByText("12 members")).toBeTruthy();
-    expect(releasedRow.getByText("Answers and posts")).toBeTruthy();
+    // a release of an older version (MAY_POST) acts as WATCH with the default cooldown
+    expect(releasedRow.getByText("Reads along once addressed")).toBeTruthy();
+    expect(releasedRow.getByText("· 1 h")).toBeTruthy();
     expect(releasedRow.getByText("Reports")).toBeTruthy();
-    expect(releasedRow.getByText("Only our team")).toBeTruthy();
-    expect(releasedRow.getByText("All linked admins")).toBeTruthy();
+    expect(releasedRow.getByText("Internal")).toBeTruthy();
 
     const joined = within(screen.getByTestId("agent-connection-slack-joined"));
     expect(joined.getByText("#finance")).toBeTruthy();
@@ -120,7 +121,7 @@ describe("the Slack connection's channels", () => {
     expect(screen.queryByTestId("agent-connection-slack-detail")).toBeNull();
   });
 
-  it("releases a channel the bot is in, never one without it, and posts nothing unless it may post", async () => {
+  it("releases a channel the bot is in, never one without it, with the whole release: behaviour, cooldown, mention, posting, space", async () => {
     const upsertAddress = vi.fn((_arg: AgentConnectionAddressArg) => detailOf() as never);
     renderPanel(apiOf({ upsertAddress }));
     openChannels();
@@ -132,11 +133,12 @@ describe("the Slack connection's channels", () => {
     expect((within(pickerRowOf("C1")).getByRole("radio") as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.click(within(pickerRowOf("G3")).getByRole("radio"));
-    // "Answers when mentioned" is the default: the posting cards are off
-    expect((screen.getByRole("radio", { name: /^Reports/ }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("radio", { name: /^Answers and posts/ }));
+    // WATCH is the default: the cooldown shows; posting is independent of the behaviour
+    expect(screen.getByRole("radiogroup", { name: "Cooldown" })).toBeTruthy();
+    expect((screen.getByRole("radio", { name: /^Reports/ }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("radio", { name: "4 h" }));
     fireEvent.click(screen.getByRole("radio", { name: /^Reports/ }));
-    fireEvent.click(screen.getByRole("radio", { name: /^Answers when mentioned/ }));
+    fireEvent.click(screen.getByRole("switch"));
     fireEvent.click(screen.getByTestId("agent-connection-slack-channel-save"));
 
     await waitFor(() => expect(upsertAddress).toHaveBeenCalledTimes(1));
@@ -144,12 +146,35 @@ describe("the Slack connection's channels", () => {
       connectionId: 9,
       externalAddress: "G3",
       displayName: "#finance",
-      behaviour: "ANSWER_MENTIONS",
-      postingUse: "NONE",
+      behaviour: "WATCH",
+      postingUse: "REPORTS",
       audience: "INTERNAL",
       requiredAccountRight: null,
       purposeName: null,
+      watchCooldownMinutes: 240,
+      answersWithoutMention: false,
+      agentSpaceId: null,
     });
+  });
+
+  it("reads always only with the team alone, without a cooldown, and warns when the channel works in the space", async () => {
+    const upsertAddress = vi.fn((_arg: AgentConnectionAddressArg) => detailOf() as never);
+    renderPanel(apiOf({ upsertAddress }));
+    openChannels();
+    fireEvent.click(screen.getByRole("button", { name: "Edit #support" }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Always reads along/ }));
+    expect(screen.queryByRole("radiogroup", { name: "Cooldown" })).toBeNull();
+    expect(screen.queryByText("Everyone in the channel sees what helper takes from the space")).toBeNull();
+
+    // external people: no ALWAYS (it falls back to WATCH), no space
+    fireEvent.click(screen.getByRole("radio", { name: "Also external people" }));
+    expect((screen.getByRole("radio", { name: /^Always reads along/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("radio", { name: /^Reads along once addressed/ }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Only our team" }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Always reads along/ }));
+    fireEvent.click(screen.getByTestId("agent-connection-slack-channel-save"));
+    await waitFor(() => expect(upsertAddress).toHaveBeenCalledTimes(1));
+    expect(upsertAddress.mock.calls[0]?.[0]).toMatchObject({ externalAddress: "C1", behaviour: "ALWAYS", postingUse: "REPORTS", audience: "INTERNAL", watchCooldownMinutes: 60, answersWithoutMention: true, agentSpaceId: null });
   });
 
   it("edits a release with a report preview and takes it back", async () => {

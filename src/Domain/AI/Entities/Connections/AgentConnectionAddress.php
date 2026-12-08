@@ -42,12 +42,32 @@ class AgentConnectionAddress extends Entity
     public const string AUDIENCE_INTERNAL = 'INTERNAL';
     public const string AUDIENCE_EXTERNAL = 'EXTERNAL';
 
-    /** @var string The agent reads the channel only when asked */
+    /** @var string The agent reads a message only when it is mentioned or a reply answers one of its posts */
     public const string BEHAVIOUR_READ_WHEN_ASKED = 'READ_WHEN_ASKED';
-    /** @var string The agent answers mentions of linked accounts */
+    /**
+     * @var string A mention or a reply to the agent opens a conversation; while it runs (until
+     * {@see $watchCooldownMinutes} after the agent's last own post or mention) the agent reads every message and answers
+     * when it is addressed; afterwards the conversation ends and the next mention starts a new one
+     */
+    public const string BEHAVIOUR_WATCH = 'WATCH';
+    /** @var string The agent reads every message of the channel and stays in the same conversation */
+    public const string BEHAVIOUR_ALWAYS = 'ALWAYS';
+    /** @var string Stored by versions before 0.33: read as {@see BEHAVIOUR_WATCH} ({@see getEffectiveBehaviour()}) */
     public const string BEHAVIOUR_ANSWER_MENTIONS = 'ANSWER_MENTIONS';
-    /** @var string The agent answers mentions and may post there on its own */
+    /** @var string Stored by versions before 0.33: read as {@see BEHAVIOUR_WATCH} ({@see getEffectiveBehaviour()}) */
     public const string BEHAVIOUR_MAY_POST = 'MAY_POST';
+
+    /** @var string[] The behaviours a channel is set to now */
+    public const array CURRENT_BEHAVIOURS = [self::BEHAVIOUR_READ_WHEN_ASKED, self::BEHAVIOUR_WATCH, self::BEHAVIOUR_ALWAYS];
+
+    /** @var int The default of {@see $watchCooldownMinutes} */
+    public const int DEFAULT_WATCH_COOLDOWN_MINUTES = 60;
+
+    /** @var string The refusal of ALWAYS in a channel shared with another organisation */
+    public const string ALWAYS_REFUSED_FOR_EXTERNAL = 'A channel shared with another organisation (EXTERNAL) cannot be read always; use WATCH or READ_WHEN_ASKED.';
+
+    /** @var string The refusal of a space for a channel shared with another organisation */
+    public const string AGENT_SPACE_REFUSED_FOR_EXTERNAL = 'A channel shared with another organisation (EXTERNAL) cannot work in an agent space: its readers are not the space\'s members.';
 
     public const string USE_NONE = 'NONE';
     /** @var string Approval requests of unattended runs are posted here */
@@ -80,8 +100,23 @@ class AgentConnectionAddress extends Entity
     public string $audience = self::AUDIENCE_INTERNAL;
 
     #[Length(max: 32)]
-    #[Choice(choices: [self::BEHAVIOUR_READ_WHEN_ASKED, self::BEHAVIOUR_ANSWER_MENTIONS, self::BEHAVIOUR_MAY_POST])]
-    public string $behaviour = self::BEHAVIOUR_ANSWER_MENTIONS;
+    #[Choice(choices: [self::BEHAVIOUR_READ_WHEN_ASKED, self::BEHAVIOUR_WATCH, self::BEHAVIOUR_ALWAYS, self::BEHAVIOUR_ANSWER_MENTIONS, self::BEHAVIOUR_MAY_POST])]
+    public string $behaviour = self::BEHAVIOUR_WATCH;
+
+    /** @var int WATCH: minutes after the agent's last own post or mention during which it keeps reading the channel */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public int $watchCooldownMinutes = self::DEFAULT_WATCH_COOLDOWN_MINUTES;
+
+    /** @var bool WATCH / ALWAYS: the agent may answer a message that does not mention it when it is clearly meant for it */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public bool $answersWithoutMention = true;
+
+    /**
+     * @var int|null The agent space the channel's conversations work in. Set explicitly, INTERNAL channels only; a
+     * writer who is no member of the space gets a conversation without a space. Null (and every row of an older
+     * version) = no space: each turn runs with the writer's own rights only.
+     */
+    public ?int $agentSpaceId = null;
 
     /** @var string What the agent posts there on its own */
     #[Length(max: 32)]
@@ -96,26 +131,61 @@ class AgentConnectionAddress extends Entity
     #[Length(max: 128)]
     public ?string $purposeName = null;
 
-    /** Sets both together: only a channel the agent may post in (MAY_POST) keeps a posting use, every other stores NONE */
+    /**
+     * Sets both together. Since the Slack colleague mode (behaviours READ_WHEN_ASKED / WATCH / ALWAYS) posting on its
+     * own is independent of the behaviour: every behaviour keeps the posting use it is given.
+     */
     public function setBehaviourAndPostingUse(string $behaviour, string $postingUse): static
     {
         $this->behaviour = $behaviour;
-        $this->postingUse = $behaviour === self::BEHAVIOUR_MAY_POST ? $postingUse : self::USE_NONE;
+        $this->postingUse = $postingUse;
         return $this;
     }
 
-    /**
-     * The posting use that counts: only a channel the agent may post in carries one. A row with the explicit
-     * behaviour READ_WHEN_ASKED counts as NONE whatever it stores. ANSWER_MENTIONS was the default of rows written
-     * before the screens kept the two fields together (an API call that sent only the posting use stored it), so such
-     * a row keeps its stored use; since 0.32.0 a write normalises it to NONE.
-     */
+    /** The posting use that counts; independent of the behaviour (see setBehaviourAndPostingUse()) */
     public function getEffectivePostingUse(): string
     {
-        if ($this->behaviour === self::BEHAVIOUR_READ_WHEN_ASKED) {
-            return self::USE_NONE;
+        return $this->postingUse ?? self::USE_NONE;
+    }
+
+    /** The behaviour as it acts now: the values of older versions read as WATCH */
+    public function getEffectiveBehaviour(): string
+    {
+        $behaviour = $this->behaviour ?? self::BEHAVIOUR_WATCH;
+        return in_array($behaviour, self::CURRENT_BEHAVIOURS, true) ? $behaviour : self::BEHAVIOUR_WATCH;
+    }
+
+    /** The cooldown in minutes, never below one */
+    public function getWatchCooldownMinutes(): int
+    {
+        return max(1, (int)($this->watchCooldownMinutes ?? self::DEFAULT_WATCH_COOLDOWN_MINUTES));
+    }
+
+    public function isExternal(): bool
+    {
+        return ($this->audience ?? self::AUDIENCE_INTERNAL) === self::AUDIENCE_EXTERNAL;
+    }
+
+    /** The space the channel's conversations work in: only an explicit one of an INTERNAL channel */
+    public function findEffectiveAgentSpaceId(): ?int
+    {
+        $agentSpaceId = $this->agentSpaceId ?? null;
+        return $agentSpaceId !== null && $agentSpaceId > 0 && !$this->isExternal() ? (int)$agentSpaceId : null;
+    }
+
+    /** Why the settings cannot be stored; null when they can */
+    public function findInvalidSettingsReason(): ?string
+    {
+        if ($this->isExternal() && $this->getEffectiveBehaviour() === self::BEHAVIOUR_ALWAYS) {
+            return self::ALWAYS_REFUSED_FOR_EXTERNAL;
         }
-        return $this->postingUse;
+        if ($this->isExternal() && ($this->agentSpaceId ?? null) !== null) {
+            return self::AGENT_SPACE_REFUSED_FOR_EXTERNAL;
+        }
+        if (($this->watchCooldownMinutes ?? self::DEFAULT_WATCH_COOLDOWN_MINUTES) < 1 || ($this->watchCooldownMinutes ?? 0) > 10080) {
+            return 'The watch cooldown is between 1 minute and 7 days.';
+        }
+        return null;
     }
 
     public function uniqueKey(): string

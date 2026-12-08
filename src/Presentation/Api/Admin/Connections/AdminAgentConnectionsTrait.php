@@ -478,7 +478,21 @@ trait AdminAgentConnectionsTrait
     {
         $account = $this->requireConnectionsAccount();
         $agentConnection = $this->requireManageableConnection($account, $requestDto->connectionId);
-        $this->getConnectsServiceOfEndpoints()->upsertAddress($agentConnection, $requestDto->externalAddress, $requestDto->displayName, $requestDto->behaviour, $requestDto->postingUse, $requestDto->audience, $requestDto->requiredAccountRight, $requestDto->purposeName);
+        // a space for the channel's conversations: only a manager of the connection (checked above) who is a member of it
+        $this->getConnectsServiceOfEndpoints()->upsertAddress(
+            $agentConnection,
+            $requestDto->externalAddress,
+            $requestDto->displayName,
+            $requestDto->behaviour,
+            $requestDto->postingUse,
+            $requestDto->audience,
+            $requestDto->requiredAccountRight,
+            $requestDto->purposeName,
+            $requestDto->watchCooldownMinutes,
+            $requestDto->answersWithoutMention,
+            $requestDto->agentSpaceId,
+            (int)$account->id
+        );
         unset($agentConnection->addresses);
         return $this->buildDetail($agentConnection, $account);
     }

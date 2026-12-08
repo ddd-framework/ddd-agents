@@ -85,6 +85,7 @@ use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Presentation\Mcp\Dtos\JsonRpcError;
 use DDD\Presentation\Mcp\Dtos\MCPToolResponse;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentTurnUntrustedReadsService;
 use DDD\DDDBundle;
 use DDD\Domain\Base\Entities\DefaultObject;
 use DDD\Domain\Base\Entities\LlmMarkdownRenderable;
@@ -2339,11 +2340,36 @@ class MCPToolExecutorService extends Service
 
     /**
      * The untrusted tools whose calls completed in the current owner turn (after the owner message the call traces
-     * back to), in order, each once.
+     * back to), in order, each once; then the signals with third-party text appended since the previous owner turn (a
+     * chat message another person wrote in a Slack thread the conversation reads along,
+     * {@see AgentTurnUntrustedReadsService::findUntrustedSignalLabelsOfCall()}): such a message never was a tool call of
+     * the turn, yet the model read it.
      *
      * @return string[]
      */
     protected function findUntrustedReadToolNamesOfCurrentTurn(AgentToolCallProvenance $agentToolCallProvenance): array
+    {
+        return array_values(array_unique([
+            ...$this->findUntrustedReadToolCallNamesOfCurrentTurn($agentToolCallProvenance),
+            ...$this->getTurnUntrustedReadsService()->findUntrustedSignalLabelsOfCall($agentToolCallProvenance),
+        ]));
+    }
+
+    /** The service that names what third parties wrote in the turn of a call */
+    protected function getTurnUntrustedReadsService(): AgentTurnUntrustedReadsService
+    {
+        /** @var AgentTurnUntrustedReadsService $agentTurnUntrustedReadsService */
+        $agentTurnUntrustedReadsService = DDDService::instance()->getService(AgentTurnUntrustedReadsService::class);
+        return $agentTurnUntrustedReadsService;
+    }
+
+    /**
+     * The untrusted tools whose calls completed in the current owner turn (after the owner message the call traces
+     * back to), in order, each once.
+     *
+     * @return string[]
+     */
+    protected function findUntrustedReadToolCallNamesOfCurrentTurn(AgentToolCallProvenance $agentToolCallProvenance): array
     {
         $conversationMessages = $this->findLoadedMessagesOfCall($agentToolCallProvenance);
         if ($conversationMessages === null) {

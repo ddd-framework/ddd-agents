@@ -59,6 +59,9 @@ class AgentAIPromptNames
     /** The owner-consent decision behind the five tools that need the owner's personal yes — a decision-model call, cost keys only. */
     public const string APP_AI_AGENT_OWNER_CONSENT_DECISION = 'AI.Agent.OwnerConsentDecision';
 
+    /** Whether a chat message that does not mention the agent is meant for it — a decision-model call, cost keys only. */
+    public const string APP_AI_AGENT_CHAT_ADDRESSED_DECISION = 'AI.Agent.ChatAddressedDecision';
+
     /** The injection check of the current owner message at the turn start — a decision-model call, cost keys only. */
     public const string APP_AI_AGENT_OWNER_MESSAGE_INJECTION_DECISION = 'AI.Agent.OwnerMessageInjectionDecision';
 

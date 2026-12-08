@@ -44,7 +44,7 @@ import { AgentConnectionDriveScopeDialog } from "./AgentConnectionDriveScopeDial
 import { AgentConnectionDrivesDrawer } from "./AgentConnectionDrivesDrawer";
 import { AgentConnectionLevelsDrawer } from "./AgentConnectionLevelsDrawer";
 import { AgentConnectionSharingDialog } from "./AgentConnectionSharingDialog";
-import { AgentConnectionSlackDetail, type AgentConnectionSlackTab } from "./AgentConnectionSlackDetail";
+import { type AgentConnectionSlackChatView, AgentConnectionSlackDetail, type AgentConnectionSlackTab } from "./AgentConnectionSlackDetail";
 import { ConnectGoogleDialog, ConnectImapDialog, ConnectSlackDialog } from "./ConnectDialogs";
 import { type AgentConnectionLogos, ProviderMark } from "./connection-logos";
 import {
@@ -157,6 +157,16 @@ export interface AgentConnectionsPanelProps {
   /** The open tab of that view, when the host keeps it; default the view's own, starting with "channels". */
   slackTab?: AgentConnectionSlackTab;
   onSlackTabChange?: (tab: AgentConnectionSlackTab) => void;
+  /**
+   * The conversations of one channel or one conversation open in that view in place of its tabs, when the host keeps it
+   * (the URL); with it pass the callback. `null` = the tabs.
+   */
+  slackChatView?: AgentConnectionSlackChatView | null;
+  onSlackChatViewChange?: (view: AgentConnectionSlackChatView | null) => void;
+  /** The host's route of one agent conversation: the link "Whole run" of a chat conversation. */
+  buildConversationHref?: (aiConversationId: number) => string | null;
+  /** A model's name in words in the chat conversation screens; default the stored name without its provider prefix. */
+  describeModelName?: (modelName: string) => string | null;
   /** Places the parts itself (a page puts the add menu into its header). Default: stacked, the add menu above the list. */
   renderFrame?: (parts: AgentConnectionsPanelParts) => ReactNode;
   className?: string;
@@ -179,7 +189,7 @@ const LastUsedCell = ({ lastUsedAt }: { lastUsedAt: string | null | undefined })
 
 interface PanelContentProps extends Pick<
   AgentConnectionsPanelProps,
-  "scope" | "connectProviders" | "urlStateAdapter" | "displayMode" | "onDisplayModeChange" | "tableView" | "levelsRequest" | "onLevelsRequestHandled" | "reconnectRequest" | "onReconnectRequestHandled" | "driveRoots" | "selectedDrive" | "onSelectedDriveChange" | "isItemSearchAvailable" | "isSharedDrivesSectionAvailable" | "slackChannels" | "selectedSlackConnectionId" | "onSelectedSlackConnectionChange" | "slackTab" | "onSlackTabChange" | "renderFrame" | "className"
+  "scope" | "connectProviders" | "urlStateAdapter" | "displayMode" | "onDisplayModeChange" | "tableView" | "levelsRequest" | "onLevelsRequestHandled" | "reconnectRequest" | "onReconnectRequestHandled" | "driveRoots" | "selectedDrive" | "onSelectedDriveChange" | "isItemSearchAvailable" | "isSharedDrivesSectionAvailable" | "slackChannels" | "selectedSlackConnectionId" | "onSelectedSlackConnectionChange" | "slackTab" | "onSlackTabChange" | "slackChatView" | "onSlackChatViewChange" | "renderFrame" | "className"
 > {
   connections: AgentConnectionSummary[];
   channelsOverviews: AgentConnectionsResponse["channelsOverviews"];
@@ -215,6 +225,8 @@ const PanelContent = ({
   onSelectedSlackConnectionChange,
   slackTab,
   onSlackTabChange,
+  slackChatView,
+  onSlackChatViewChange,
   channelsOverviews,
   renderFrame,
   className,
@@ -583,7 +595,14 @@ const PanelContent = ({
   // the Slack bot's channels, people and log in place of the list
   const body =
     slackConnection !== null && canManage(slackConnection) ? (
-      <AgentConnectionSlackDetail connection={slackConnection} tab={slackTab} onTabChange={onSlackTabChange} onBack={() => setSelectedSlackConnectionId(null)} />
+      <AgentConnectionSlackDetail
+        connection={slackConnection}
+        tab={slackTab}
+        onTabChange={onSlackTabChange}
+        chatView={slackChatView}
+        onChatViewChange={onSlackChatViewChange}
+        onBack={() => setSelectedSlackConnectionId(null)}
+      />
     ) : (
       listBody
     );
@@ -681,12 +700,13 @@ const PanelContent = ({
  * renewed one, a consent merged into an existing connection, a refusal, a connection the server could not share),
  * wherever it is mounted, and then removes the return parameters through the adapter.
  */
-export const AgentConnectionsPanel = ({ api, accountId, writesAllowed = true, oauth = null, surface = AGENT_CONNECTIONS_PAGE_SURFACE, texts, logos, ...content }: AgentConnectionsPanelProps) => {
+export const AgentConnectionsPanel = ({ api, accountId, writesAllowed = true, oauth = null, surface = AGENT_CONNECTIONS_PAGE_SURFACE, texts, logos, buildConversationHref, describeModelName, ...content }: AgentConnectionsPanelProps) => {
   const query = api.useAgentConnectionsQuery();
+  const chat = useMemo(() => ({ buildConversationHref, describeModelName }), [buildConversationHref, describeModelName]);
   const connections = query.data?.connections ?? EMPTY_CONNECTIONS;
   const viewer = useMemo(() => ({ accountId, mayManageSystemConnections: query.data?.mayManageSystemConnections ?? false }), [accountId, query.data?.mayManageSystemConnections]);
   return (
-    <AgentConnectionsProvider api={api} writesAllowed={writesAllowed} viewer={viewer} sharedAgentSpaceId={query.data?.shareableAgentSpaceIds?.[0] ?? null} texts={texts} logos={logos} oauth={oauth} surface={surface}>
+    <AgentConnectionsProvider api={api} writesAllowed={writesAllowed} viewer={viewer} sharedAgentSpaceId={query.data?.shareableAgentSpaceIds?.[0] ?? null} texts={texts} logos={logos} oauth={oauth} surface={surface} chat={chat}>
       <PanelContent
         {...content}
         connections={connections}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Connections;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\Messages\OwnerDevice;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /**
@@ -24,6 +25,13 @@ class AgentConnectionReach
     public bool $acrossMemberSpaces = false;
 
     /**
+     * @var int|null The chat conversation (Slack) whose own chat connection this reach may use without a release
+     * ({@see AgentConnectionAccess::asOriginChat()}): set only for a call of a turn that came in through a chat
+     * connection, and for a step approved there; null for every other reach, which then never asks for chat threads
+     */
+    public ?int $originChatConversationId = null;
+
+    /**
      * @var string|null A person's request for ONE released drive root (an external space): only a release whose roots
      * hold it counts, so the level and the roots come from the same release
      */
@@ -34,6 +42,9 @@ class AgentConnectionReach
     {
         $agentConnectionReach = static::inSpace($callProvenance?->agentSpaceId);
         $agentConnectionReach->aIConversationId = $callProvenance?->conversationId ?? $callProvenance?->rootConversationId;
+        if (($callProvenance?->sourceUserMessage?->ownerDevice?->kind ?? null) === OwnerDevice::KIND_CHAT_CONNECTION) {
+            $agentConnectionReach->originChatConversationId = $agentConnectionReach->aIConversationId;
+        }
         return $agentConnectionReach;
     }
 

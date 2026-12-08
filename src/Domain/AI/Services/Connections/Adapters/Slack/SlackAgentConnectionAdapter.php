@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections\Adapters\Slack;
 
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatFile;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatFiles;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatMessage;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatUpload;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatUploads;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatFileDownload;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPost;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionInbound;
@@ -44,9 +49,10 @@ use Throwable;
  * can neither notify a channel (`<!channel>`) nor spoof a link; code fences inside quoted content are neutralised
  * ({@see fenceAsCode()}). The Web API is called only on the fixed host {@see API_BASE_URL}.
  *
- * Parsing ({@see parsePayload()}) is shared by both inbound ways: an event callback (a message in a direct message, an
- * app mention, a reply in a thread the agent is in) or a block action (a button). The bot's own messages, edits and
- * other subtypes are ignored.
+ * Parsing ({@see parsePayload()}) is shared by both inbound ways: an event callback (a direct message, an app mention,
+ * every human message of a public or private channel the bot is in, with its files) or a block action (a button).
+ * The bot's own messages, edits and other subtypes are ignored, except a broadcast thread reply and a message with
+ * files. A message and its app_mention share one delivery key, so the core reads it once.
  */
 #[Exclude]
 class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements ChatAgentConnectionAdapter, InboundAgentConnectionAdapter
@@ -91,6 +97,18 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
     /** @var string The channel kinds of the workspace reads: public and private channels, no direct messages */
     public const string WORKSPACE_CHANNEL_TYPES = 'public_channel,private_channel';
 
+    /** @var string The only host the bot token is sent to for file bytes */
+    public const string FILE_BASE_URL = 'https://files.slack.com/';
+
+    /** @var string[] The subtypes of a human message that are read (a broadcast thread reply, a message with files) */
+    public const array READ_MESSAGE_SUBTYPES = ['thread_broadcast', 'file_share'];
+
+    /** @var string[] The channel types whose messages are delivered to the core (public and private channels) */
+    public const array READ_CHANNEL_TYPES = ['channel', 'group'];
+
+    /** @var int The most files of one message that are taken */
+    public const int MAXIMUM_FILES_PER_MESSAGE = 10;
+
     protected ?HttpClient $httpClient = null;
 
     public function getCapabilities(): array
@@ -124,7 +142,7 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
 
     public function postChatMessage(AgentConnectionChatPost $chatPost): AgentConnectionSendResult
     {
-        $parameters = ['channel' => $chatPost->channelId, 'text' => static::escapeText($chatPost->text), 'unfurl_links' => false, 'unfurl_media' => false];
+        $parameters = ['channel' => $chatPost->channelId, 'text' => static::escapeTextAsMrkdwn($chatPost->text, null, $chatPost->labelledLinkUrls), 'unfurl_links' => false, 'unfurl_media' => false];
         if ($chatPost->buttons !== null && $chatPost->buttons->count() > 0) {
             $parameters['blocks'] = static::buildBlocks($chatPost);
         }
@@ -154,6 +172,66 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
         $answer = $this->callApi('conversations.info', ['channel' => $channelId], 'GET');
         $channelName = $answer['channel']['name'] ?? null;
         return is_string($channelName) && $channelName !== '' ? static::shorten($channelName, 120) : null;
+    }
+
+    /**
+     * Posts several files as ONE message (Slack's external upload, scope `files:write`): for each file
+     * files.getUploadURLExternal (name, length) and the bytes to the upload url Slack named (only on files.slack.com),
+     * then ONE files.completeUploadExternal with every file, the channel, the thread and the text as initial comment.
+     * The bytes come from the caller (the backend's file source), never from a link.
+     *
+     * @throws AgentConnectionProviderException
+     */
+    public function postChatMessageWithFiles(AgentConnectionChatPost $chatPost, AgentConnectionChatUploads $chatUploads): AgentConnectionSendResult
+    {
+        if ($chatUploads->count() === 0) {
+            return $this->postChatMessage($chatPost);
+        }
+        $completedFiles = [];
+        foreach ($chatUploads->getElements() as $chatUpload) {
+            $uploadAnswer = $this->callApi('files.getUploadURLExternal', ['filename' => $chatUpload->fileName, 'length' => $chatUpload->getSizeBytes()], 'FORM');
+            $uploadUrl = (string)($uploadAnswer['upload_url'] ?? '');
+            $fileId = (string)($uploadAnswer['file_id'] ?? '');
+            if (!static::isSlackFileUrl($uploadUrl) || $fileId === '') {
+                throw new AgentConnectionProviderException('Slack files.getUploadURLExternal named no upload url on files.slack.com.');
+            }
+            $this->sendUploadBytes($uploadUrl, $chatUpload);
+            $completedFiles[] = ['id' => $fileId, 'title' => $chatUpload->fileName];
+        }
+        $completeParameters = ['files' => json_encode($completedFiles, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'channel_id' => $chatPost->channelId];
+        if ($chatPost->threadId !== null) {
+            $completeParameters['thread_ts'] = $chatPost->threadId;
+        }
+        if (trim($chatPost->text) !== '') {
+            $completeParameters['initial_comment'] = static::escapeTextAsMrkdwn($chatPost->text, null, $chatPost->labelledLinkUrls);
+        }
+        $completeAnswer = $this->callApi('files.completeUploadExternal', $completeParameters, 'FORM');
+        $sendResult = new AgentConnectionSendResult();
+        $sendResult->externalId = (string)($completeAnswer['files'][0]['id'] ?? ($completedFiles[0]['id'] ?? ''));
+        $sendResult->channelId = $chatPost->channelId;
+        $sendResult->threadId = $chatPost->threadId;
+        foreach ($completedFiles as $completedFile) {
+            $sendResult->writtenLines[] = 'posted file ' . $completedFile['title'];
+        }
+        return $sendResult;
+    }
+
+    /** @throws AgentConnectionProviderException */
+    protected function sendUploadBytes(string $uploadUrl, AgentConnectionChatUpload $chatUpload): void
+    {
+        $httpClient = $this->httpClient ?? new HttpClient(['timeout' => 60]);
+        try {
+            $response = $httpClient->request('POST', $uploadUrl, [
+                'headers' => ['Content-Type' => 'application/octet-stream'],
+                'body' => $chatUpload->getContent(),
+                'allow_redirects' => false,
+            ]);
+        } catch (Throwable $uploadFailure) {
+            throw new AgentConnectionProviderException('Slack file upload failed: ' . mb_substr($uploadFailure->getMessage(), 0, 200), previous: $uploadFailure);
+        }
+        if ($response->getStatusCode() !== 200) {
+            throw new AgentConnectionProviderException('Slack file upload answered HTTP ' . $response->getStatusCode() . '.');
+        }
     }
 
     public function findVerifiedEmailOfUser(string $externalUserId): ?string
@@ -312,6 +390,77 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
         return str_replace(['&', '<', '>'], ['&amp;', '&lt;', '&gt;'], $text);
     }
 
+    /**
+     * Escaped text in Slack's mrkdwn: the model writes Markdown (`**bold**`, `# heading`, `[text](https://…)`), Slack
+     * shows `*bold*`, a bold line and links. Code (fenced and inline) stays as it is; only http(s) links and host paths
+     * become links. A label is kept only where it cannot hide where a link goes: a host path (`/admin/drive?…`, the open
+     * link of a drive file, becomes a full link of the application with its label) and an http(s) URL of
+     * `$labelledLinkUrls` (one an owner message or a tool result showed, {@see AgentConnectionChatPost::$labelledLinkUrls});
+     * any other `[label](https://…)` is posted as the raw URL. The escaping of {@see escapeText()} holds: nothing of the
+     * text can form a mention or a link of its own.
+     *
+     * @param string[] $labelledLinkUrls
+     */
+    public static function escapeTextAsMrkdwn(string $text, ?string $publicBaseUrl = null, array $labelledLinkUrls = []): string
+    {
+        $publicBaseUrl = rtrim($publicBaseUrl ?? AgentConnectionsConfiguration::current()->getPublicBaseUrl(), '/');
+        $parts = preg_split('/(```[\s\S]*?```|`[^`\n]+`)/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$text];
+        $converted = '';
+        foreach ($parts as $index => $part) {
+            if ($index % 2 === 1) {
+                $converted .= static::escapeText($part);
+                continue;
+            }
+            $part = static::escapeText($part);
+            $part = (string)preg_replace('/^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/mu', '*$1*', $part);
+            $part = (string)preg_replace('/\*\*(?=\S)(.+?)(?<=\S)\*\*/u', '*$1*', $part);
+            $part = (string)preg_replace('/__(?=\S)(.+?)(?<=\S)__/u', '*$1*', $part);
+            $part = (string)preg_replace('/~~(?=\S)(.+?)(?<=\S)~~/u', '~$1~', $part);
+            $converted .= static::convertMarkdownLinks($part, $publicBaseUrl, $labelledLinkUrls);
+        }
+        return $converted;
+    }
+
+    /**
+     * The Markdown links of an escaped part as Slack links ({@see escapeTextAsMrkdwn()}); `[label](url)` of any other
+     * target stays as it is.
+     *
+     * @param string[] $labelledLinkUrls
+     */
+    protected static function convertMarkdownLinks(string $part, string $publicBaseUrl, array $labelledLinkUrls): string
+    {
+        if (preg_match_all('/\[([^\]\n]+)\]\(((?:https?:\/\/|\/(?!\/))[^\s)|]+)\)/u', $part, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) < 1) {
+            return $part;
+        }
+        $converted = '';
+        $copiedUpTo = 0;
+        foreach ($matches as $match) {
+            [$wholeLink, $offset] = $match[0];
+            $converted .= substr($part, $copiedUpTo, $offset - $copiedUpTo) . static::convertMarkdownLink($match[1][0], $match[2][0], $publicBaseUrl, $labelledLinkUrls);
+            $copiedUpTo = $offset + strlen($wholeLink);
+        }
+        return $converted . substr($part, $copiedUpTo);
+    }
+
+    /**
+     * One Markdown link as a Slack link: a host path with its label (a full link when the application's public base URL
+     * is known, else the label and the path), a shown http(s) URL with its label, any other URL raw
+     *
+     * @param string[] $labelledLinkUrls
+     */
+    protected static function convertMarkdownLink(string $label, string $target, string $publicBaseUrl, array $labelledLinkUrls): string
+    {
+        $label = str_replace('|', '/', $label);
+        if (str_starts_with($target, '/')) {
+            return $publicBaseUrl !== '' ? '<' . $publicBaseUrl . $target . '|' . $label . '>' : $label . ' (' . $target . ')';
+        }
+        // the escaped part holds `&amp;` where the model wrote `&`: compare the URL as it was written
+        if (in_array(htmlspecialchars_decode($target, ENT_NOQUOTES), $labelledLinkUrls, true) || in_array($target, $labelledLinkUrls, true)) {
+            return '<' . $target . '|' . $label . '>';
+        }
+        return '<' . $target . '>';
+    }
+
     /** Quoted content as a code block that cannot be closed from inside (its own fences are broken up) */
     public static function fenceAsCode(string $content): string
     {
@@ -416,7 +565,7 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             $inbounds->add($ignoredInbound);
             return $inbounds;
         }
-        $event = $payload['event'] ?? [];
+        $event = is_array($payload['event'] ?? null) ? $payload['event'] : [];
         $eventType = (string)($event['type'] ?? '');
         $inbound = new AgentConnectionInbound();
         $inbound->providerEventId = (string)($payload['event_id'] ?? '');
@@ -434,16 +583,28 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             $inbounds->add($inbound);
             return $inbounds;
         }
+        $inbound->channelType = isset($event['channel_type']) ? (string)$event['channel_type'] : null;
         $inbound->messageId = $event['ts'] ?? null;
+        $inbound->postedAtTimestamp = isset($event['ts']) ? (string)$event['ts'] : null;
         $inbound->threadId = $event['thread_ts'] ?? ($event['ts'] ?? null);
+        $inbound->isThreadReply = isset($event['thread_ts']) && (string)$event['thread_ts'] !== (string)($event['ts'] ?? '');
         // `user` is an object on some events (team_join, user_change): no user id of a message then
         $inbound->externalUserId = is_string($event['user'] ?? null) ? $event['user'] : null;
-        $inbound->text = is_string($event['text'] ?? null) ? $event['text'] : '';
-        if (isset($event['bot_id']) || (isset($event['subtype']) && $event['subtype'] !== 'thread_broadcast') || $inbound->externalUserId === null) {
+        $inbound->agentUserId = static::findAgentUserIdOfPayload($payload);
+        $inbound->authorName = static::findAuthorNameOfEvent($event);
+        $rawText = is_string($event['text'] ?? null) ? $event['text'] : '';
+        $inbound->text = $rawText;
+        // a message and its app_mention arrive as two events with two ids: one delivery key per message, the first wins
+        $inbound->providerEventId = ($inbound->channelId !== null && $inbound->messageId !== null && in_array($eventType, ['message', 'app_mention'], true))
+            ? 'message:' . $inbound->channelId . ':' . $inbound->messageId
+            : (string)($payload['event_id'] ?? '');
+        $subtype = isset($event['subtype']) ? (string)$event['subtype'] : null;
+        if (isset($event['bot_id']) || ($subtype !== null && !in_array($subtype, static::READ_MESSAGE_SUBTYPES, true)) || $inbound->externalUserId === null
+            || ($inbound->agentUserId !== null && $inbound->externalUserId === $inbound->agentUserId)) {
             $inbound->kind = AgentConnectionInbound::KIND_IGNORED;
-            if (isset($event['bot_id'])) {
+            if (isset($event['bot_id']) || ($inbound->agentUserId !== null && $inbound->externalUserId === $inbound->agentUserId)) {
                 $inbound->ignoredReason = AgentConnectionInbound::IGNORED_BOT_MESSAGE;
-            } elseif (isset($event['subtype']) && $event['subtype'] !== 'thread_broadcast') {
+            } elseif ($subtype !== null && !in_array($subtype, static::READ_MESSAGE_SUBTYPES, true)) {
                 $inbound->ignoredReason = AgentConnectionInbound::IGNORED_SUBTYPE;
                 $inbound->providerEventType = $eventType . ':' . (is_string($event['subtype']) ? $event['subtype'] : 'unknown');
             } else {
@@ -452,19 +613,27 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             $inbounds->add($inbound);
             return $inbounds;
         }
-        if ($eventType === 'app_mention') {
-            $inbound->kind = AgentConnectionInbound::KIND_MENTION;
-        } elseif ($eventType === 'message' && ($event['channel_type'] ?? '') === 'im') {
+        $inbound->mentionsAgent = $eventType === 'app_mention'
+            || ($inbound->agentUserId !== null && str_contains($rawText, '<@' . $inbound->agentUserId . '>'));
+        $inbound->repliesToAgent = $inbound->isThreadReply && $inbound->agentUserId !== null
+            && (string)($event['parent_user_id'] ?? '') === $inbound->agentUserId;
+        $inbound->files = static::buildChatFilesOfEvent($event);
+        if ($eventType === 'message' && $inbound->channelType === 'im') {
             $inbound->kind = AgentConnectionInbound::KIND_DIRECT_MESSAGE;
-        } elseif ($eventType === 'message' && isset($event['thread_ts'])) {
-            // a reply in a thread; the core decides whether the thread belongs to a conversation
+        } elseif ($inbound->mentionsAgent) {
+            $inbound->kind = AgentConnectionInbound::KIND_MENTION;
+        } elseif ($eventType === 'message' && in_array($inbound->channelType, static::READ_CHANNEL_TYPES, true)) {
+            // every human message of a channel; the core decides whether a conversation reads it
+            $inbound->kind = AgentConnectionInbound::KIND_MESSAGE;
+        } elseif ($eventType === 'message' && $inbound->channelType === null && isset($event['thread_ts'])) {
+            // a thread reply of a delivery without channel_type (older fixtures)
             $inbound->kind = AgentConnectionInbound::KIND_MESSAGE;
         } else {
             $inbound->kind = AgentConnectionInbound::KIND_IGNORED;
             $inbound->ignoredReason = AgentConnectionInbound::IGNORED_EVENT_TYPE_NOT_HANDLED;
         }
         // the mention of the bot itself is no content
-        $inbound->text = trim((string)preg_replace('/<@[A-Z0-9]+>/', '', $inbound->text));
+        $inbound->text = trim((string)preg_replace('/<@' . ($inbound->agentUserId !== null ? preg_quote($inbound->agentUserId, '/') : '[A-Z0-9]+') . '>/', '', $rawText));
         $inbounds->add($inbound);
         return $inbounds;
     }
@@ -478,6 +647,128 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
         $inbound->ignoredReason = $ignoredReason;
         $inbound->externalAccountId = $externalAccountId;
         return $inbound;
+    }
+
+    /** The agent's own user id: the bot authorization of the delivery (Events API and Socket Mode carry it) */
+    public static function findAgentUserIdOfPayload(array $payload): ?string
+    {
+        foreach (is_array($payload['authorizations'] ?? null) ? $payload['authorizations'] : [] as $authorization) {
+            if (is_array($authorization) && ($authorization['is_bot'] ?? false) && is_string($authorization['user_id'] ?? null) && $authorization['user_id'] !== '') {
+                return $authorization['user_id'];
+            }
+        }
+        return null;
+    }
+
+    /** The author's name a message event carries (`user_profile`), else null (read later through users.info) */
+    public static function findAuthorNameOfEvent(array $event): ?string
+    {
+        $userProfile = is_array($event['user_profile'] ?? null) ? $event['user_profile'] : [];
+        foreach (['display_name', 'real_name', 'name'] as $nameKey) {
+            $name = $userProfile[$nameKey] ?? null;
+            if (is_string($name) && trim($name) !== '') {
+                return mb_substr(trim($name), 0, 120);
+            }
+        }
+        return null;
+    }
+
+    /** The files of a message event (`files[]`): id, name, declared type and size, the private url; null without files */
+    public static function buildChatFilesOfEvent(array $event): ?AgentConnectionChatFiles
+    {
+        $slackFiles = is_array($event['files'] ?? null) ? $event['files'] : [];
+        if ($slackFiles === []) {
+            return null;
+        }
+        $chatFiles = new AgentConnectionChatFiles();
+        foreach (array_slice($slackFiles, 0, static::MAXIMUM_FILES_PER_MESSAGE) as $slackFile) {
+            if (!is_array($slackFile) || !is_string($slackFile['id'] ?? null) || !preg_match('/^[A-Z0-9]{5,32}$/', $slackFile['id'])) {
+                continue;
+            }
+            $chatFile = new AgentConnectionChatFile();
+            $chatFile->fileId = $slackFile['id'];
+            $chatFile->name = mb_substr((string)($slackFile['name'] ?? ($slackFile['title'] ?? $slackFile['id'])), 0, 255);
+            $chatFile->declaredContentType = isset($slackFile['mimetype']) ? mb_substr((string)$slackFile['mimetype'], 0, 128) : null;
+            $chatFile->declaredSizeBytes = isset($slackFile['size']) && is_numeric($slackFile['size']) ? (int)$slackFile['size'] : null;
+            $privateUrl = (string)($slackFile['url_private_download'] ?? ($slackFile['url_private'] ?? ''));
+            $chatFile->privateUrl = static::isSlackFileUrl($privateUrl) ? $privateUrl : null;
+            $chatFiles->add($chatFile);
+        }
+        return $chatFiles->count() > 0 ? $chatFiles : null;
+    }
+
+    /** Only Slack's own file host is ever fetched with the bot token */
+    public static function isSlackFileUrl(string $url): bool
+    {
+        return str_starts_with($url, static::FILE_BASE_URL);
+    }
+
+    /**
+     * The bytes of a file posted in the workspace, read with the bot token (`files:read`): files.info for the
+     * current private url and size, the size checked against `$maxBytes` before and after the download. Only Slack's
+     * file host is called; the declared type is never used (the caller measures the bytes).
+     *
+     * @throws AgentConnectionProviderException
+     * @throws AgentConnectionRefusedException when the file is larger than `$maxBytes`
+     */
+    public function downloadChatFile(string $fileId, int $maxBytes): AgentConnectionChatFileDownload
+    {
+        $answer = $this->callApi('files.info', ['file' => $fileId], 'GET');
+        $slackFile = is_array($answer['file'] ?? null) ? $answer['file'] : [];
+        $declaredSize = isset($slackFile['size']) && is_numeric($slackFile['size']) ? (int)$slackFile['size'] : null;
+        if ($declaredSize !== null && $declaredSize > $maxBytes) {
+            throw new AgentConnectionRefusedException(sprintf('The file is larger than %d bytes.', $maxBytes));
+        }
+        $privateUrl = (string)($slackFile['url_private_download'] ?? ($slackFile['url_private'] ?? ''));
+        if (!static::isSlackFileUrl($privateUrl)) {
+            throw new AgentConnectionProviderException('Slack files.info named no file url on files.slack.com.');
+        }
+        $httpClient = $this->httpClient ?? new HttpClient(['timeout' => 30]);
+        try {
+            $response = $httpClient->request('GET', $privateUrl, [
+                'headers' => ['Authorization' => 'Bearer ' . (string)$this->readSecrets()->get('token')],
+                'allow_redirects' => false,
+                'stream' => true,
+            ]);
+            $body = $response->getBody();
+            $content = '';
+            while (!$body->eof()) {
+                $content .= $body->read(65536);
+                if (strlen($content) > $maxBytes) {
+                    throw new AgentConnectionRefusedException(sprintf('The file is larger than %d bytes.', $maxBytes));
+                }
+            }
+        } catch (AgentConnectionRefusedException $tooLarge) {
+            throw $tooLarge;
+        } catch (Throwable $downloadFailure) {
+            throw new AgentConnectionProviderException('Slack file download failed: ' . mb_substr($downloadFailure->getMessage(), 0, 200), previous: $downloadFailure);
+        }
+        if ($response->getStatusCode() !== 200) {
+            throw new AgentConnectionProviderException('Slack file download answered HTTP ' . $response->getStatusCode() . '.');
+        }
+        return AgentConnectionChatFileDownload::fromNameAndContent((string)($slackFile['name'] ?? $fileId), $content);
+    }
+
+    /** The link to one message (chat.getPermalink); null when Slack names none */
+    public function findPermalink(string $channelId, string $messageId): ?string
+    {
+        $answer = $this->callApi('chat.getPermalink', ['channel' => $channelId, 'message_ts' => $messageId], 'GET');
+        $permalink = $answer['permalink'] ?? null;
+        return is_string($permalink) && str_starts_with($permalink, 'https://') ? mb_substr($permalink, 0, 512) : null;
+    }
+
+    /** The name a person shows in the workspace (users.info): display name, else real name; null when Slack names none */
+    public function findDisplayNameOfUser(string $externalUserId): ?string
+    {
+        $answer = $this->callApi('users.info', ['user' => $externalUserId], 'GET');
+        $user = is_array($answer['user'] ?? null) ? $answer['user'] : [];
+        $profile = is_array($user['profile'] ?? null) ? $user['profile'] : [];
+        foreach ([$profile['display_name'] ?? null, $profile['real_name'] ?? null, $user['real_name'] ?? null, $user['name'] ?? null] as $name) {
+            if (is_string($name) && trim($name) !== '') {
+                return mb_substr(trim($name), 0, 120);
+            }
+        }
+        return null;
     }
 
     /** @return array<int, array<string, mixed>> Block Kit: the text and one actions block with the buttons */
@@ -497,7 +788,7 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             $elements[] = $element;
         }
         return [
-            ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => mb_substr(static::escapeText($chatPost->text), 0, 3000)]],
+            ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => mb_substr(static::escapeTextAsMrkdwn($chatPost->text, null, $chatPost->labelledLinkUrls), 0, 3000)]],
             ['type' => 'actions', 'elements' => $elements],
         ];
     }
@@ -517,6 +808,10 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             $options = ['headers' => ['Authorization' => 'Bearer ' . $token]];
             if ($httpMethod === 'GET') {
                 $options['query'] = $parameters;
+            } elseif ($httpMethod === 'FORM') {
+                // the file upload methods take form fields, not JSON
+                $options['form_params'] = $parameters;
+                $httpMethod = 'POST';
             } else {
                 $options['json'] = $parameters;
             }

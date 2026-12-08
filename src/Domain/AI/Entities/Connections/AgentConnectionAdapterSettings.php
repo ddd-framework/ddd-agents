@@ -28,6 +28,8 @@ class AgentConnectionAdapterSettings extends ValueObject
     public string $inboundMode = 'EVENTS_API';
     /** @var string The one fixed line an unlinked chat user gets (no model call) */
     public string $unknownUserLine = 'I only answer linked team members.';
+    /** @var string The fixed line a linked author gets once per hour when the hourly turn limit is reached (no model call) */
+    public string $hourlyLimitLine = 'That is a lot of questions this hour. I will answer again in a while.';
     /** @var bool Whether the bot answers in channels the connection does not name (default: no) */
     public bool $answerInUnnamedChannels = false;
     /** @var string[] The authserv-ids of the mailbox's own receiving servers (IMAP): only their Authentication-Results prove a sender; empty = no sender is proven */
@@ -48,6 +50,9 @@ class AgentConnectionAdapterSettings extends ValueObject
         $adapterSettings->inboundMode = (string)($configuredSettings['inboundMode'] ?? 'EVENTS_API');
         if (isset($configuredSettings['unknownUserLine'])) {
             $adapterSettings->unknownUserLine = (string)$configuredSettings['unknownUserLine'];
+        }
+        if (isset($configuredSettings['hourlyLimitLine'])) {
+            $adapterSettings->hourlyLimitLine = (string)$configuredSettings['hourlyLimitLine'];
         }
         $adapterSettings->answerInUnnamedChannels = (bool)($configuredSettings['answerInUnnamedChannels'] ?? false);
         $adapterSettings->trustedAuthenticationServerIds = array_values(array_map('strval', (array)($configuredSettings['trustedAuthenticationServerIds'] ?? [])));

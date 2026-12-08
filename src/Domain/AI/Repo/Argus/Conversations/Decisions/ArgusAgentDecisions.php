@@ -40,6 +40,7 @@ class ArgusAgentDecisions extends ObjectSet
         ArgusAgentOwnerMessageInjectionDecision::class,
         ArgusAgentToolResultInjectionDecision::class,
         ArgusAgentOwnerConsentDecision::class,
+        ArgusAgentChatAddressedDecision::class,
     ];
 
     /** @var string One id per container load — stamped on the request events and the decision records of its children. */

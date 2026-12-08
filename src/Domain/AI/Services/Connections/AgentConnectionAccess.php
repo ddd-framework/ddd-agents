@@ -21,6 +21,8 @@ class AgentConnectionAccess
 {
     public const string KIND_OWNER = 'OWNER';
     public const string KIND_RELEASE = 'RELEASE';
+    /** A chat conversation (Slack) reaching the connection it runs on: only the CHAT capability, never more */
+    public const string KIND_ORIGIN_CHAT = 'ORIGIN_CHAT';
 
     public string $kind = self::KIND_OWNER;
     public ?AgentConnectionRelease $agentConnectionRelease = null;
@@ -38,9 +40,22 @@ class AgentConnectionAccess
         return $agentConnectionAccess;
     }
 
-    /** The ceiling of a capability for this reach: none for the owner, the release's per-capability ceiling else */
+    public static function asOriginChat(): static
+    {
+        $agentConnectionAccess = new static();
+        $agentConnectionAccess->kind = self::KIND_ORIGIN_CHAT;
+        return $agentConnectionAccess;
+    }
+
+    /**
+     * The ceiling of a capability for this reach: none for the owner, the release's per-capability ceiling for a
+     * release, and for the conversation's own chat connection only CHAT (every other capability OFF)
+     */
     public function getCeiling(string $capability): string
     {
+        if ($this->kind === self::KIND_ORIGIN_CHAT) {
+            return $capability === AgentConnectionPermission::CAPABILITY_CHAT ? AgentConnectionPermission::LEVEL_SEND_BY_RULE : AgentConnectionPermission::LEVEL_OFF;
+        }
         return $this->agentConnectionRelease === null ? AgentConnectionPermission::LEVEL_SEND_BY_RULE : $this->agentConnectionRelease->getCeilingOfCapability($capability);
     }
 

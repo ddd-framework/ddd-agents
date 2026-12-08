@@ -37,7 +37,16 @@ class DBAgentConnectionAddressModel extends DoctrineModel
 	public ?string $audience = 'INTERNAL';
 
 	#[ORM\Column(type: 'string')]
-	public ?string $behaviour = 'ANSWER_MENTIONS';
+	public ?string $behaviour = 'WATCH';
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $watchCooldownMinutes = 60;
+
+	#[ORM\Column(type: 'boolean')]
+	public ?bool $answersWithoutMention = true;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $agentSpaceId;
 
 	#[ORM\Column(type: 'string')]
 	public ?string $postingUse = 'NONE';

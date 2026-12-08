@@ -6,6 +6,7 @@ namespace DDD\Tests\Agents\Presentation\Api\Admin\Connections;
 
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSlackWorkspaceRead;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAccountLink;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAccountLinks;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionActions;
@@ -127,9 +128,18 @@ class AdminAgentConnectionSlackTraitTest extends IntegrationTestCase
             {
             }
 
+            /** @var string[] The channels whose running conversations were ended */
+            public array $endedChannelIds = [];
+
             protected function deleteAccountLinkIgnoringRights(AgentConnectionAccountLink $agentConnectionAccountLink): void
             {
                 $this->connectionsOfTest->accountLinks->remove($agentConnectionAccountLink);
+            }
+
+            public function endRunningThreadsOfChannel(AgentConnection $agentConnection, string $channelId): int
+            {
+                $this->endedChannelIds[] = $channelId;
+                return 0;
             }
         });
         $this->controller = new AdminAgentConnectionSlackFixtureController();
@@ -246,6 +256,7 @@ class AdminAgentConnectionSlackTraitTest extends IntegrationTestCase
 
         self::assertSame(['C9'], array_map(static fn (AgentConnectionAddress $agentConnectionAddress): string => (string)$agentConnectionAddress->externalAddress, $responseDto->addresses->getElements()));
         self::assertStringContainsString('removed the release of channel C1', (string)$this->actionsService->lastRecordedAction()?->outcomeText);
+        self::assertSame(['C1'], DDDService::instance()->getService(AgentConnectionInboundService::class)->endedChannelIds, 'the running conversations of the channel end with its release');
 
         $this->expectException(NotFoundException::class);
         $this->controller->removeAgentConnectionAddress($requestDto);
@@ -382,13 +393,13 @@ class AdminAgentConnectionSlackTraitTest extends IntegrationTestCase
         self::assertNull($memberDetail->accountLinks, 'nor which chat user is which account');
     }
 
-    public function testAPostingUseCountsOnlyWhereTheAgentMayPost(): void
+    public function testAPostingUseCountsWhateverTheBehaviour(): void
     {
         $this->addAddress('C5', '#quiet', AgentConnectionAddress::BEHAVIOUR_READ_WHEN_ASKED, AgentConnectionAddress::USE_APPROVALS);
         $this->addAddress('C6', '#legacy', AgentConnectionAddress::BEHAVIOUR_ANSWER_MENTIONS, AgentConnectionAddress::USE_ESCALATIONS);
         $agentConnectionChannelsOverview = AgentConnectionChannelsOverview::ofAddresses(self::CONNECTION_ID, $this->agentConnectionsService->addresses);
         $postingChannelIds = array_map(static fn (AgentConnectionAddress $agentConnectionAddress): string => (string)$agentConnectionAddress->externalAddress, $agentConnectionChannelsOverview->postingChannels->getElements());
-        $this->assertSame(['C1', 'C6'], array_values($postingChannelIds), 'READ_WHEN_ASKED posts nothing; a legacy ANSWER_MENTIONS row keeps its stored use');
+        $this->assertSame(['C1', 'C5', 'C6'], array_values($postingChannelIds), 'since 0.33 the posting use is independent of the behaviour: READ_WHEN_ASKED and a legacy ANSWER_MENTIONS row keep their stored use');
     }
 
     public function testAnUnlinkTheHostRefusesIsForbidden(): void

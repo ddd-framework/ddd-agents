@@ -80,4 +80,32 @@ class AgentConnectionInbound extends ValueObject
     public ?string $workspaceChange = null;
     /** @var int|null KIND_WORKSPACE_CHANGE: when it happened (unix seconds; Slack's `event_time`) */
     public ?int $occurredAt = null;
+    /** @var string|null The provider's kind of the channel (Slack: channel, group, im, mpim) */
+    public ?string $channelType = null;
+    /** @var bool The message is a reply inside a thread (not the thread's first message) */
+    public bool $isThreadReply = false;
+    /** @var bool The text mentions the agent (also when the provider delivered it as a plain message) */
+    public bool $mentionsAgent = false;
+    /** @var bool A thread reply whose thread starts with a post of the agent */
+    public bool $repliesToAgent = false;
+    /** @var string|null The agent's own user id in the workspace, as the delivery names it */
+    public ?string $agentUserId = null;
+    /** @var string|null The author's name as the delivery shows it (untrusted) */
+    public ?string $authorName = null;
+    /** @var string|null The provider's time of the message (Slack `ts`, seconds with a fraction) */
+    public ?string $postedAtTimestamp = null;
+    /** @var AgentConnectionChatFiles|null The files posted with the message */
+    public ?AgentConnectionChatFiles $files = null;
+
+    /** Whether the message addresses the agent by itself: a mention, a reply to its post, a direct message */
+    public function isAddressedByItself(): bool
+    {
+        return $this->kind === self::KIND_MENTION || $this->kind === self::KIND_DIRECT_MESSAGE || $this->mentionsAgent || $this->repliesToAgent;
+    }
+
+    /** The external thread key of the message: the thread's id inside a thread, null for a top-level channel message */
+    public function findExternalThreadKey(): ?string
+    {
+        return $this->isThreadReply ? $this->threadId : null;
+    }
 }

@@ -9,6 +9,9 @@ import type {
   AgentConnectionAddressRemoveArg,
   AgentConnectionApprovalAnswerArg,
   AgentConnectionApprovalsArg,
+  AgentConnectionChatChannelConversationsArg,
+  AgentConnectionChatConversationArg,
+  AgentConnectionChatConversationsArg,
   AgentConnectionDriveItemsArg,
   AgentConnectionDriveItemsSearchArg,
   AgentConnectionDriveRootAddArg,
@@ -78,6 +81,16 @@ export const buildAgentConnectionsRequests = (apiPrefix: string) => {
     slackChannels: ({ connectionId, refresh }: AgentConnectionSlackWorkspaceArg): AgentConnectionsRequest => ({ url: `${connectionUrl(connectionId, "slack/channels")}${agentConnectionsQueryStringOf({ refresh: refresh === true ? 1 : undefined })}` }),
     slackUsers: ({ connectionId, refresh }: AgentConnectionSlackWorkspaceArg): AgentConnectionsRequest => ({ url: `${connectionUrl(connectionId, "slack/users")}${agentConnectionsQueryStringOf({ refresh: refresh === true ? 1 : undefined })}` }),
     addressChoices: ({ connectionId }: AgentConnectionIdArg): AgentConnectionsRequest => ({ url: connectionUrl(connectionId, "addressChoices") }),
+    // the chat conversations of a connection: every filter sent only with a value
+    chatConversations: ({ connectionId, channelId, scope, state, accountId, aiModelName, from, to, limit }: AgentConnectionChatConversationsArg): AgentConnectionsRequest => ({
+      url: `${connectionUrl(connectionId, "chatConversations")}${agentConnectionsQueryStringOf({ channelId, scope, state, accountId, aiModelName, from, to, limit })}`,
+    }),
+    chatChannelConversations: ({ connectionId, channelId, limit }: AgentConnectionChatChannelConversationsArg): AgentConnectionsRequest => ({
+      url: `${connectionUrl(connectionId, `chatChannels/${encodeURIComponent(channelId)}/conversations`)}${agentConnectionsQueryStringOf({ limit })}`,
+    }),
+    chatConversation: ({ connectionId, conversationId }: AgentConnectionChatConversationArg): AgentConnectionsRequest => ({
+      url: connectionUrl(connectionId, `chatConversations/${encodeURIComponent(String(conversationId))}`),
+    }),
     approvals: (arg: AgentConnectionApprovalsArg | void): AgentConnectionsRequest => ({ url: `${prefix}/approvals${agentConnectionsQueryStringOf({ includeAnswered: arg?.includeAnswered === true ? 1 : undefined })}` }),
     answerApproval: ({ approvalRequestId, option }: AgentConnectionApprovalAnswerArg): AgentConnectionsRequest => post(`${prefix}/approvals/${encodeURIComponent(String(approvalRequestId))}/answer`, { option }),
     driveRoots: ({ connectionId, includeRevoked }: AgentConnectionDriveRootsArg): AgentConnectionsRequest => ({

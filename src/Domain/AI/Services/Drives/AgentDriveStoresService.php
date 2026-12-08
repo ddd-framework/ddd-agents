@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Drives;
 
+use DDD\Domain\AI\Services\Connections\AgentConnectionChatFileSourceService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionMailAttachmentFileSourceService;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Drives\AgentDriveFiles;
@@ -18,6 +19,7 @@ use DDD\Domain\Common\Services\Files\FileSourcesService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Libs\Config;
+use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
@@ -135,7 +137,8 @@ class AgentDriveStoresService extends Service
     /**
      * True when the application registered a file source besides the drive's own (`drive/<id>` is a drive store's);
      * the package's mail attachments (`mail/<id>`) count only while a mailbox can be connected
-     * ({@see AgentConnectionMailAttachmentFileSourceService::isAvailable()})
+     * ({@see AgentConnectionMailAttachmentFileSourceService::isAvailable()}), the chat files (`chatfile/<id>`) only while
+     * AgentConnections is on
      */
     public function hasFileSources(): bool
     {
@@ -144,6 +147,9 @@ class AgentDriveStoresService extends Service
                 continue;
             }
             if ($sourceName === AgentConnectionMailAttachmentFileSourceService::SOURCE_NAME && !AgentConnectionMailAttachmentFileSourceService::isAvailable()) {
+                continue;
+            }
+            if ($sourceName === AgentConnectionChatFileSourceService::SOURCE_NAME && !AgentConnectionChatFileSourceService::isAvailable()) {
                 continue;
             }
             return true;
@@ -206,6 +212,25 @@ class AgentDriveStoresService extends Service
             $agentDriveMounts->addOmissionNote($omissionNote);
         }
         return $agentDriveMounts;
+    }
+
+    /**
+     * The reason for a chat conversation (Slack) without a drive: its channel has no space set, so nothing is saved,
+     * linked or posted from a drive there; empty for any other conversation
+     */
+    protected function buildChatChannelWithoutSpaceLine(?AgentToolCallProvenance $callProvenance): string
+    {
+        $conversationId = $callProvenance?->rootConversationId ?? $callProvenance?->conversationId;
+        if ($conversationId === null || ($callProvenance->agentSpaceId ?? null) !== null) {
+            return '';
+        }
+        /** @var AgentConnectionsService $agentConnectionsService */
+        $agentConnectionsService = DDDService::instance()->getService(AgentConnectionsService::class);
+        if (!$agentConnectionsService->isSharedChatThread((int)$conversationId)) {
+            return '';
+        }
+        return ' This chat channel has no space set, so it has no drive: no file can be saved, linked or posted from a'
+            . ' drive here. Tell the person that an admin sets the space of the channel in the connection settings.';
     }
 
     /**
@@ -375,9 +400,10 @@ class AgentDriveStoresService extends Service
         $agentDrivePath->agentDriveMount = $agentDriveMounts->findOwnDrive();
         if ($agentDrivePath->agentDriveMount === null) {
             throw new BadRequestException(sprintf(
-                '"%s": this conversation has no own drive. Mounted: %s.',
+                '"%s": this conversation has no own drive. Mounted: %s.%s',
                 $argument,
-                $this->buildMountNameList($agentDriveMounts)
+                $this->buildMountNameList($agentDriveMounts),
+                $this->buildChatChannelWithoutSpaceLine($callProvenance)
             ));
         }
         $agentDrivePath->pathInMount = $normalizedArgument;

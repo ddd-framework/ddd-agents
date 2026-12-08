@@ -29,7 +29,7 @@ class ConnectionsInboundTransportInTheHostTemplatesTest extends TestCase
         $uncommentedTemplate = (string)preg_replace(static::INBOUND_LINE_PATTERN, '$1$2', (string)file_get_contents(static::MESSENGER_TEMPLATE), -1, $uncommentedCount);
         $messengerConfiguration = Yaml::parse($uncommentedTemplate)['framework']['messenger'];
 
-        static::assertSame(2, $uncommentedCount);
+        static::assertSame(3, $uncommentedCount);
         $transportNames = array_keys($messengerConfiguration['transports']);
         sort($transportNames);
         $expectedTransportNames = [...AgentMessengerTransports::ALL, ...AgentConnectionsMessengerTransports::ALL];

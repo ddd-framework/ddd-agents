@@ -13,6 +13,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityLevels;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMainMark;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionMainMarks;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionReleaseModel;
+use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionThreadModel;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissions;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddresses;
 use DDD\Domain\Base\Repo\DB\DBEntitySet;
@@ -148,6 +149,14 @@ class AgentConnectionsService extends EntitiesService
             $queryBuilder = $repository::createQueryBuilder(true);
             $reachCondition = "($alias.accountId = :accountId AND $alias.ownership = :accountGranted)";
             $queryBuilder->setParameter('accountId', $accountId)->setParameter('accountGranted', AgentConnection::OWNERSHIP_ACCOUNT_GRANTED);
+            if ($agentConnectionReach->originChatConversationId !== null) {
+                // a chat conversation (Slack) reaches the connection it runs on, without a space: the agent reads and
+                // posts where the person wrote to it (its own thread, its files). Only the account whose conversation
+                // it is; the connection's capability levels still apply, no other connection of a space comes along
+                $reachCondition .= " OR $alias.id IN (SELECT originThread.agentConnectionId FROM " . DBAgentConnectionThreadModel::class
+                    . ' originThread WHERE originThread.aiConversationId = :originConversationId AND originThread.openedByAccountId = :accountId)';
+                $queryBuilder->setParameter('originConversationId', $agentConnectionReach->originChatConversationId);
+            }
             if ($memberAgentSpaceIds !== []) {
                 $reachCondition .= " OR $alias.id IN (SELECT memberRelease.agentConnectionId FROM " . DBAgentConnectionReleaseModel::class
                     . ' memberRelease WHERE memberRelease.agentSpaceId IN (:memberAgentSpaceIds) AND memberRelease.revokedAt IS NULL)';
@@ -215,7 +224,90 @@ class AgentConnectionsService extends EntitiesService
                 $bestAccess = $candidateAccess;
             }
         }
+        // the conversation's own chat connection: asked only for a reach of a chat turn (never a database read for any
+        // other call), only where nothing else reaches and only for the CHAT capability (the access gives nothing else)
+        if ($bestAccess === null && $agentConnectionReach->originChatConversationId !== null && !$agentConnectionReach->acrossMemberSpaces
+            && ($capability === null || $capability === AgentConnectionPermission::CAPABILITY_CHAT)
+            && $this->isOriginChatConnectionOfConversation($agentConnection, $accountId, $agentConnectionReach->originChatConversationId)) {
+            return AgentConnectionAccess::asOriginChat();
+        }
         return $bestAccess;
+    }
+
+    /**
+     * Whether channel and thread are where the conversation of `$accountId` runs now: a running (not ended) THREAD row
+     * with this thread, a running CHANNEL or DIRECT row with this channel and no thread (top level). An ended row (cooled
+     * down, its channel's space or audience changed) is no longer the conversation's own thread.
+     */
+    public function isOwnChatThreadOfConversation(AgentConnection $agentConnection, int $aIConversationId, int $accountId, string $channelId, ?string $threadId): bool
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentConnectionThreads::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.aiConversationId = :conversationId")->setParameter('conversationId', $aIConversationId)
+                ->andWhere("$alias.agentConnectionId = :agentConnectionId")->setParameter('agentConnectionId', (int)$agentConnection->id)
+                ->andWhere("$alias.openedByAccountId = :accountId")->setParameter('accountId', $accountId)
+                ->andWhere("$alias.externalChannelId = :channelId")->setParameter('channelId', $channelId)
+                ->andWhere("$alias.endedAt IS NULL");
+            foreach ($repository->find($queryBuilder, false)?->getElements() ?? [] as $agentConnectionThread) {
+                $rowThreadId = $agentConnectionThread->externalThreadId;
+                if ($rowThreadId === null ? ($threadId === null || $threadId === '') : $rowThreadId === $threadId) {
+                    return true;
+                }
+            }
+            return false;
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+    }
+
+    /** @return string[] the channels the conversation runs in on this connection (its chat thread rows) */
+    public function findOriginChannelIdsOfConversation(AgentConnection $agentConnection, int $aIConversationId): array
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentConnectionThreads::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.aiConversationId = :conversationId")->setParameter('conversationId', $aIConversationId)
+                ->andWhere("$alias.agentConnectionId = :agentConnectionId")->setParameter('agentConnectionId', (int)$agentConnection->id);
+            $channelIds = [];
+            foreach ($repository->find($queryBuilder, false)?->getElements() ?? [] as $agentConnectionThread) {
+                if ($agentConnectionThread->externalChannelId !== null) {
+                    $channelIds[$agentConnectionThread->externalChannelId] = $agentConnectionThread->externalChannelId;
+                }
+            }
+            return array_values($channelIds);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+    }
+
+    /**
+     * Whether the conversation of `$accountId` runs on this chat connection (a Slack thread, channel or direct
+     * conversation the account opened): the agent then reads and posts there with the CHAT capability, without a space
+     * ({@see AgentConnectionAccess::asOriginChat()})
+     */
+    public function isOriginChatConnectionOfConversation(AgentConnection $agentConnection, int $accountId, int $aIConversationId): bool
+    {
+        if (!isset($agentConnection->id)) {
+            return false;
+        }
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentConnectionThreads::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->select("COUNT($alias.id)")
+                ->andWhere("$alias.aiConversationId = :conversationId")->setParameter('conversationId', $aIConversationId)
+                ->andWhere("$alias.agentConnectionId = :agentConnectionId")->setParameter('agentConnectionId', (int)$agentConnection->id)
+                ->andWhere("$alias.openedByAccountId = :accountId")->setParameter('accountId', $accountId);
+            return (int)$queryBuilder->getQuery()->getSingleScalarResult() > 0;
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
     }
 
     /**
@@ -1591,6 +1683,25 @@ class AgentConnectionsService extends EntitiesService
     }
 
     /**
+     * A failed lookup of one item that only adds to a message (the author's name, a message's permalink): a revoked or
+     * expired grant marks the connection as for every call; any other failure is logged and never counted towards the
+     * pause, since the item may be gone on the provider's side (a message deleted right after it was written answers
+     * Slack's `message_not_found`) and the message is handled without it.
+     */
+    public function recordLookupFailure(AgentConnection $agentConnection, Throwable $lookupFailure, string $context): string
+    {
+        for ($current = $lookupFailure; $current !== null; $current = $current->getPrevious()) {
+            if ($current instanceof AgentConnectionGrantRevokedException || $current instanceof OauthTokenRefreshRefusedException
+                || $current instanceof AgentConnectionExpiredException
+            ) {
+                return $this->recordProviderCallFailure($agentConnection, $lookupFailure, $context);
+            }
+        }
+        $this->logInternalProviderCallFailure($agentConnection, $lookupFailure, $context, 'not counted against the connection (a lookup that only adds to a message)');
+        return static::FAILURE_OUTCOME_NOT_COUNTED;
+    }
+
+    /**
      * Whether a failed provider call failed on our own side (never counted against the connection), decided by type
      * along the exception chain, never by the message. Our types only, listed one by one:
      * {@see AgentConnectionInternalFailureException} (the token refresh lock held by another call, a cap of our client
@@ -1632,7 +1743,7 @@ class AgentConnectionsService extends EntitiesService
     ];
 
     /** A failure of our own around a provider call: logged, never counted against the connection */
-    protected function logInternalProviderCallFailure(AgentConnection $agentConnection, Throwable $callFailure, string $context): void
+    protected function logInternalProviderCallFailure(AgentConnection $agentConnection, Throwable $callFailure, string $context, string $consequence = 'not counted against the connection (a failure on our side)'): void
     {
         try {
             /** @var IssuesLogService $issuesLogService */
@@ -1640,7 +1751,7 @@ class AgentConnectionsService extends EntitiesService
             $issuesLogService->logThrowable($callFailure, LogLevel::WARNING, [
                 'agentConnectionId' => (int)$agentConnection->id,
                 'context' => $context,
-                'consequence' => 'not counted against the connection (a failure on our side)',
+                'consequence' => $consequence,
             ]);
         } catch (Throwable) {
             error_log('AgentConnectionsService: connection ' . (int)$agentConnection->id . ' ' . $context . ': ' . $callFailure->getMessage());

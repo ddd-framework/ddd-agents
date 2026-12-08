@@ -373,8 +373,19 @@
       ]
     },
     {
-      "key": "%botName% is in these channels, not released yet",
-      "defaultText": "%botName% is in these channels, not released yet",
+      "key": "%botName% is in, but not released",
+      "defaultText": "%botName% is in, but not released",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
+      "key": "%botName% is like a colleague in released channels: addressed, it answers; otherwise it reads along and stays silent. In every other channel it reads nothing. To release a channel, %botName% has to be a member there:",
+      "defaultText": "%botName% is like a colleague in released channels: addressed, it answers; otherwise it reads along and stays silent. In every other channel it reads nothing. To release a channel, %botName% has to be a member there:",
       "placeholders": [
         "botName"
       ],
@@ -392,6 +403,45 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "%botName% never answers here and does not read along.",
+      "defaultText": "%botName% never answers here and does not read along.",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx"
+      ]
+    },
+    {
+      "key": "%botName% never answers here and does not read along. In the admin you can ask %botName% to read the channel.",
+      "defaultText": "%botName% never answers here and does not read along. In the admin you can ask %botName% to read the channel.",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
+      "key": "%botName% never posts here on its own.",
+      "defaultText": "%botName% never posts here on its own.",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
       ]
     },
     {
@@ -416,6 +466,43 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "%botName% reads every message and stays in one lasting conversation. A thread with %botName% is a conversation of its own.",
+      "defaultText": "%botName% reads every message and stays in one lasting conversation. A thread with %botName% is a conversation of its own.",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx"
+      ]
+    },
+    {
+      "key": "%botName% reads every message and stays in the same lasting conversation of this channel.",
+      "defaultText": "%botName% reads every message and stays in the same lasting conversation of this channel.",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
+      "key": "%botName% reads nothing here and does not answer",
+      "defaultText": "%botName% reads nothing here and does not answer",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
     },
     {
@@ -476,6 +563,20 @@
       ]
     },
     {
+      "key": "%count% answers",
+      "defaultText": "%count% answers",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
+        "src/admin/connections/AgentConnectionChatParts.tsx"
+      ]
+    },
+    {
       "key": "%count% attendee",
       "defaultText": "%count% attendee",
       "defaultTextOther": "%count% attendees",
@@ -527,6 +628,19 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/SubAgentStepGroup.tsx"
+      ]
+    },
+    {
+      "key": "%count% channel conversations",
+      "defaultText": "%count% channel conversations",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx"
       ]
     },
     {
@@ -639,6 +753,19 @@
       ]
     },
     {
+      "key": "%count% conversations",
+      "defaultText": "%count% conversations",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
       "key": "%count% conversations matched",
       "defaultText": "%count% conversations matched",
       "placeholders": [
@@ -739,9 +866,12 @@
         "count"
       ],
       "contexts": [
+        "agent-connection-chat",
         "other"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
+        "src/admin/connections/AgentConnectionChatParts.tsx",
         "src/chat/trace/trace-counts.ts"
       ]
     },
@@ -807,6 +937,7 @@
       ],
       "contexts": [],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx",
         "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
     },
@@ -985,6 +1116,20 @@
       ],
       "usedIn": [
         "src/chat/parts/AgentChatContextDialog.tsx"
+      ]
+    },
+    {
+      "key": "%count% read",
+      "defaultText": "%count% read",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
+        "src/admin/connections/AgentConnectionChatParts.tsx"
       ]
     },
     {
@@ -1177,6 +1322,21 @@
       ],
       "usedIn": [
         "src/admin/conversations/AgentConversationDetailScreen.tsx"
+      ]
+    },
+    {
+      "key": "%count% threads",
+      "defaultText": "%count% threads",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "agent-connection-chat",
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
     },
     {
@@ -1460,6 +1620,34 @@
       ]
     },
     {
+      "key": "%minutes% min",
+      "defaultText": "%minutes% min",
+      "placeholders": [
+        "minutes"
+      ],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "%minutes% min %seconds% s",
+      "defaultText": "%minutes% min %seconds% s",
+      "placeholders": [
+        "minutes",
+        "seconds"
+      ],
+      "contexts": [
+        "agent-connection-chat-duration"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatParts.tsx"
+      ]
+    },
+    {
       "key": "%move%, by rule, not asked",
       "defaultText": "%move%, by rule, not asked",
       "placeholders": [
@@ -1678,6 +1866,19 @@
       ]
     },
     {
+      "key": "%seconds% s",
+      "defaultText": "%seconds% s",
+      "placeholders": [
+        "seconds"
+      ],
+      "contexts": [
+        "agent-connection-chat-duration"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatParts.tsx"
+      ]
+    },
+    {
       "key": "%share% of the cap",
       "defaultText": "%share% of the cap",
       "placeholders": [
@@ -1858,6 +2059,18 @@
       ]
     },
     {
+      "key": "1 answer",
+      "defaultText": "1 answer",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
+        "src/admin/connections/AgentConnectionChatParts.tsx"
+      ]
+    },
+    {
       "key": "1 channel",
       "defaultText": "1 channel",
       "placeholders": [],
@@ -1866,6 +2079,39 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionCard.tsx"
+      ]
+    },
+    {
+      "key": "1 channel conversation",
+      "defaultText": "1 channel conversation",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx"
+      ]
+    },
+    {
+      "key": "1 conversation",
+      "defaultText": "1 conversation",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
+      "key": "1 day",
+      "defaultText": "1 day",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
       ]
     },
     {
@@ -1878,12 +2124,35 @@
       ]
     },
     {
+      "key": "1 file",
+      "defaultText": "1 file",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
+        "src/admin/connections/AgentConnectionChatParts.tsx"
+      ]
+    },
+    {
       "key": "1 file from the drive",
       "defaultText": "1 file from the drive",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "1 h",
+      "defaultText": "1 h",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
       ]
     },
     {
@@ -1896,6 +2165,19 @@
       ]
     },
     {
+      "key": "1 thread",
+      "defaultText": "1 thread",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat",
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
       "key": "14 days",
       "defaultText": "14 days",
       "placeholders": [],
@@ -1904,6 +2186,17 @@
       ],
       "usedIn": [
         "src/admin/period/AdminPeriodControl.tsx"
+      ]
+    },
+    {
+      "key": "15 min",
+      "defaultText": "15 min",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
       ]
     },
     {
@@ -1923,12 +2216,25 @@
       "placeholders": [],
       "contexts": [
         "admin-period",
+        "agent-connection-chat-range",
         "agent-conversation-metric-period",
         "agent-conversation-period"
       ],
       "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts",
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/admin/period/AdminPeriodControl.tsx"
+      ]
+    },
+    {
+      "key": "4 h",
+      "defaultText": "4 h",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
       ]
     },
     {
@@ -1937,10 +2243,12 @@
       "placeholders": [],
       "contexts": [
         "admin-period",
+        "agent-connection-chat-range",
         "agent-conversation-metric-period",
         "agent-conversation-period"
       ],
       "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts",
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/admin/period/AdminPeriodControl.tsx"
       ]
@@ -1954,6 +2262,30 @@
       ],
       "usedIn": [
         "src/admin/period/AdminPeriodControl.tsx"
+      ]
+    },
+    {
+      "key": "@ mention",
+      "defaultText": "@ mention",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-marker"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
+      "key": "@%agentName% mention",
+      "defaultText": "@%agentName% mention",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-chat-trigger"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
       ]
     },
     {
@@ -1972,6 +2304,28 @@
       "contexts": [],
       "usedIn": [
         "src/admin/quality/AgentQualityScreen.tsx"
+      ]
+    },
+    {
+      "key": "A channel with external people cannot be read always.",
+      "defaultText": "A channel with external people cannot be read always.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "A channel with external people cannot work in a space.",
+      "defaultText": "A channel with external people cannot work in a space.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -1997,12 +2351,50 @@
       ]
     },
     {
+      "key": "A conversation starts with @%botName% or a reply to %botName% and ends %cooldown% after its last message or mention.",
+      "defaultText": "A conversation starts with @%botName% or a reply to %botName% and ends %cooldown% after its last message or mention.",
+      "placeholders": [
+        "botName",
+        "cooldown"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx"
+      ]
+    },
+    {
+      "key": "A conversation starts with @%botName% or a reply to %botName%. %botName% then reads along until the cooldown since its last message or mention has passed.",
+      "defaultText": "A conversation starts with @%botName% or a reply to %botName%. %botName% then reads along until the cooldown since its last message or mention has passed.",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
       "key": "A draft made from this turn: its prompt, and what the agent did as the expectation. Nothing was saved. Review it and keep the JSON in the fixture folder of the application.",
       "defaultText": "A draft made from this turn: its prompt, and what the agent did as the expectation. Nothing was saved. Review it and keep the JSON in the fixture folder of the application.",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/admin/quality/SaveAsEvalCaseDialog.tsx"
+      ]
+    },
+    {
+      "key": "A message in the admin",
+      "defaultText": "A message in the admin",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-trigger"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
       ]
     },
     {
@@ -2087,6 +2479,28 @@
       "contexts": [],
       "usedIn": [
         "src/admin/schedules/AgentSchedulesPanel.tsx"
+      ]
+    },
+    {
+      "key": "A thread became a conversation of its own",
+      "defaultText": "A thread became a conversation of its own",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
+      "key": "A thread in which someone addresses %botName% or answers it runs as a conversation of its own, as long as the thread lives.",
+      "defaultText": "A thread in which someone addresses %botName% or answers it runs as a conversation of its own, as long as the thread lives.",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -2399,6 +2813,7 @@
         "agent-schedule"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatParts.tsx",
         "src/admin/connections/AgentConnectionSlackAccountsTab.tsx",
         "src/admin/connections/AgentConnectionSlackChannelsTab.tsx",
         "src/admin/connections/AgentConnectionsPanel.tsx",
@@ -2617,6 +3032,17 @@
       ]
     },
     {
+      "key": "After every scheduled run: what is done and what stays open.",
+      "defaultText": "After every scheduled run: what is done and what stays open.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
       "key": "After:",
       "defaultText": "After:",
       "placeholders": [],
@@ -2735,17 +3161,6 @@
       ]
     },
     {
-      "key": "All linked admins",
-      "defaultText": "All linked admins",
-      "placeholders": [],
-      "contexts": [
-        "agent-connection-slack"
-      ],
-      "usedIn": [
-        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
-      ]
-    },
-    {
       "key": "All of My Drive of this account, new folders automatically. Shared drives and what was shared with you stay out.",
       "defaultText": "All of My Drive of this account, new folders automatically. Shared drives and what was shared with you stay out.",
       "placeholders": [],
@@ -2803,9 +3218,12 @@
       "defaultText": "All time",
       "placeholders": [],
       "contexts": [
+        "agent-connection-chat-range",
         "agent-conversation-period"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx",
+        "src/admin/connections/agent-connection-chat.ts",
         "src/admin/conversations/AgentConversationsScreen.tsx"
       ]
     },
@@ -2925,6 +3343,17 @@
       ]
     },
     {
+      "key": "Always reads along",
+      "defaultText": "Always reads along",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
       "key": "An error row or a failed tool call",
       "defaultText": "An error row or a failed tool call",
       "placeholders": [],
@@ -3035,49 +3464,20 @@
       "key": "Answers",
       "defaultText": "Answers",
       "placeholders": [],
-      "contexts": [
-        "",
-        "agent-connection-slack"
-      ],
+      "contexts": [],
       "usedIn": [
-        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
-        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx",
         "src/chat/trace/StepKindDetails.tsx"
       ]
     },
     {
-      "key": "Answers and posts",
-      "defaultText": "Answers and posts",
+      "key": "Answers only",
+      "defaultText": "Answers only",
       "placeholders": [],
       "contexts": [
-        "agent-connection-slack"
+        "agent-connection-chat-transcript"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-slack.ts"
-      ]
-    },
-    {
-      "key": "Answers in the thread when a linked admin mentions @%botName%.",
-      "defaultText": "Answers in the thread when a linked admin mentions @%botName%.",
-      "placeholders": [
-        "botName"
-      ],
-      "contexts": [
-        "agent-connection-slack"
-      ],
-      "usedIn": [
-        "src/admin/connections/agent-connection-slack.ts"
-      ]
-    },
-    {
-      "key": "Answers mentions and may also post there on its own.",
-      "defaultText": "Answers mentions and may also post there on its own.",
-      "placeholders": [],
-      "contexts": [
-        "agent-connection-slack"
-      ],
-      "usedIn": [
-        "src/admin/connections/agent-connection-slack.ts"
+        "src/admin/connections/agent-connection-chat.ts"
       ]
     },
     {
@@ -3098,17 +3498,6 @@
       "contexts": [],
       "usedIn": [
         "src/admin/quality/AgentQualityScreen.tsx"
-      ]
-    },
-    {
-      "key": "Answers when mentioned",
-      "defaultText": "Answers when mentioned",
-      "placeholders": [],
-      "contexts": [
-        "agent-connection-slack"
-      ],
-      "usedIn": [
-        "src/admin/connections/agent-connection-slack.ts"
       ]
     },
     {
@@ -3358,6 +3747,19 @@
       ]
     },
     {
+      "key": "Asks for a yes when %botName% works without you. With Yes / No buttons.",
+      "defaultText": "Asks for a yes when %botName% works without you. With Yes / No buttons.",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
       "key": "Assign",
       "defaultText": "Assign",
       "placeholders": [],
@@ -3539,6 +3941,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
+      ]
+    },
+    {
+      "key": "Back",
+      "defaultText": "Back",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
       ]
     },
     {
@@ -3874,6 +4287,33 @@
       ],
       "usedIn": [
         "src/voice/admin/AgentVoiceCallsScreen/AgentVoiceCallsScreen.tsx"
+      ]
+    },
+    {
+      "key": "Bot “%botName%” in %workspace% · system connection · space per channel",
+      "defaultText": "Bot “%botName%” in %workspace% · system connection · space per channel",
+      "placeholders": [
+        "botName",
+        "workspace"
+      ],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
+      ]
+    },
+    {
+      "key": "Bot “%botName%” · system connection · space per channel",
+      "defaultText": "Bot “%botName%” · system connection · space per channel",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
       ]
     },
     {
@@ -4505,11 +4945,25 @@
       "defaultText": "Channel",
       "placeholders": [],
       "contexts": [
+        "agent-connection-chat",
         "agent-connection-slack"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx",
         "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
-        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx",
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
+      "key": "Channel conversation",
+      "defaultText": "Channel conversation",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
       ]
     },
     {
@@ -5503,6 +5957,7 @@
       "defaultText": "Conversation",
       "placeholders": [],
       "contexts": [
+        "agent-connection-chat",
         "agent-conversation-column",
         "agent-conversation-tab",
         "agent-statistics",
@@ -5510,6 +5965,7 @@
         "agent-voice-call"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatParts.tsx",
         "src/admin/control-panel/StatisticsTab.tsx",
         "src/admin/control-panel/ToolResponseSamplesDrawer.tsx",
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
@@ -5566,6 +6022,19 @@
       ]
     },
     {
+      "key": "Conversation ended %time%",
+      "defaultText": "Conversation ended %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
       "key": "Conversation purpose directive",
       "defaultText": "Conversation purpose directive",
       "placeholders": [],
@@ -5604,15 +6073,123 @@
       ]
     },
     {
+      "key": "Conversation starts as a direct message",
+      "defaultText": "Conversation starts as a direct message",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
+      "key": "Conversation starts in %channel%",
+      "defaultText": "Conversation starts in %channel%",
+      "placeholders": [
+        "channel"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
+      "key": "Conversation starts in %channel% · %name% mentions @%agentName%",
+      "defaultText": "Conversation starts in %channel% · %name% mentions @%agentName%",
+      "placeholders": [
+        "agentName",
+        "channel",
+        "name"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
+      "key": "Conversation starts in a thread of %channel%",
+      "defaultText": "Conversation starts in a thread of %channel%",
+      "placeholders": [
+        "channel"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
+      "key": "Conversation starts in a thread of %channel% · %name% mentions @%agentName%",
+      "defaultText": "Conversation starts in a thread of %channel% · %name% mentions @%agentName%",
+      "placeholders": [
+        "agentName",
+        "channel",
+        "name"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
+      "key": "Conversation with %agentName%",
+      "defaultText": "Conversation with %agentName%",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
+        "src/admin/connections/AgentConnectionChatParts.tsx"
+      ]
+    },
+    {
       "key": "Conversations",
       "defaultText": "Conversations",
       "placeholders": [],
       "contexts": [
+        "agent-connection-chat",
+        "agent-connection-slack",
         "agent-statistics"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx",
+        "src/admin/connections/AgentConnectionSlackDetail.tsx",
         "src/admin/control-panel/SpacesTab.tsx",
         "src/admin/control-panel/StatisticsTab.tsx"
+      ]
+    },
+    {
+      "key": "Conversations belong to the space",
+      "defaultText": "Conversations belong to the space",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Conversations in %channel%",
+      "defaultText": "Conversations in %channel%",
+      "placeholders": [
+        "channel"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
     },
     {
@@ -5671,6 +6248,31 @@
       ],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
+      ]
+    },
+    {
+      "key": "Cooldown",
+      "defaultText": "Cooldown",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Cooldown runs: ends at %time% unless %agentName% writes or is mentioned before",
+      "defaultText": "Cooldown runs: ends at %time% unless %agentName% writes or is mentioned before",
+      "placeholders": [
+        "agentName",
+        "time"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
       ]
     },
     {
@@ -5817,10 +6419,22 @@
       ]
     },
     {
+      "key": "Corrections",
+      "defaultText": "Corrections",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-transcript"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
       "key": "Cost",
       "defaultText": "Cost",
       "placeholders": [],
       "contexts": [
+        "agent-connection-chat",
         "agent-conversation-column",
         "agent-conversation-fact",
         "agent-delegation",
@@ -5829,6 +6443,7 @@
         "agent-step-fact"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
         "src/admin/control-panel/StatisticsTab.tsx",
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx",
@@ -6224,9 +6839,11 @@
       "defaultText": "Decided by",
       "placeholders": [],
       "contexts": [
+        "agent-connection-chat",
         "agent-step-fact"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
         "src/admin/conversations/StepDetailDialog.tsx"
       ]
     },
@@ -6520,6 +7137,19 @@
       ]
     },
     {
+      "key": "Direct message",
+      "defaultText": "Direct message",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
+        "src/admin/connections/AgentConnectionChatParts.tsx",
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
       "key": "Direct widget",
       "defaultText": "Direct widget",
       "placeholders": [],
@@ -6799,6 +7429,7 @@
       "defaultText": "Duration",
       "placeholders": [],
       "contexts": [
+        "agent-connection-chat",
         "agent-delegation",
         "agent-eval",
         "agent-request-column",
@@ -6806,6 +7437,7 @@
         "agent-voice-call"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
         "src/admin/conversations/DelegationPanel.tsx",
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
@@ -6839,6 +7471,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionShareCapabilitiesField.tsx"
+      ]
+    },
+    {
+      "key": "Earlier",
+      "defaultText": "Earlier",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-group"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx"
       ]
     },
     {
@@ -6986,17 +7629,6 @@
       "contexts": [],
       "usedIn": [
         "src/admin/control-panel/SettingsTab.tsx"
-      ]
-    },
-    {
-      "key": "Empty: every admin whose Slack account is linked.",
-      "defaultText": "Empty: every admin whose Slack account is linked.",
-      "placeholders": [],
-      "contexts": [
-        "agent-connection-slack"
-      ],
-      "usedIn": [
-        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -7219,6 +7851,17 @@
       ]
     },
     {
+      "key": "Every answer runs with the rights of the person who is writing.",
+      "defaultText": "Every answer runs with the rights of the person who is writing.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
       "key": "Every background job of the conversation and its sub-agents, newest first.",
       "defaultText": "Every background job of the conversation and its sub-agents, newest first.",
       "placeholders": [],
@@ -7364,14 +8007,27 @@
       ]
     },
     {
+      "key": "Everyone in the channel sees what %botName% takes from the space",
+      "defaultText": "Everyone in the channel sees what %botName% takes from the space",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
       "key": "Everything",
       "defaultText": "Everything",
       "placeholders": [],
       "contexts": [
+        "agent-connection-chat-transcript",
         "agent-connection-drive-scope"
       ],
       "usedIn": [
-        "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
+        "src/admin/connections/AgentConnectionDriveScopeDialog.tsx",
+        "src/admin/connections/agent-connection-chat.ts"
       ]
     },
     {
@@ -7518,6 +8174,17 @@
       ]
     },
     {
+      "key": "External too",
+      "defaultText": "External too",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
       "key": "Facts kept beside the summary",
       "defaultText": "Facts kept beside the summary",
       "placeholders": [],
@@ -7631,11 +8298,13 @@
       "contexts": [
         "",
         "agent-connection-capability",
+        "agent-connection-chat-transcript",
         "agent-connection-drive",
         "agent-conversation-tab",
         "agent-sandbox-filter"
       ],
       "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts",
         "src/admin/connections/agent-connection-drives.ts",
         "src/admin/connections/agent-connection-format.ts",
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
@@ -8280,6 +8949,17 @@
       ]
     },
     {
+      "key": "Handled",
+      "defaultText": "Handled",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
       "key": "Has attachments",
       "defaultText": "Has attachments",
       "placeholders": [],
@@ -8488,6 +9168,17 @@
       ]
     },
     {
+      "key": "In Slack",
+      "defaultText": "In Slack",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
       "key": "In progress",
       "defaultText": "In progress",
       "placeholders": [],
@@ -8633,6 +9324,17 @@
       ]
     },
     {
+      "key": "Internal",
+      "defaultText": "Internal",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
       "key": "Invalid arguments",
       "defaultText": "Invalid arguments",
       "placeholders": [],
@@ -8659,17 +9361,6 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/StepKindDetails.tsx"
-      ]
-    },
-    {
-      "key": "Invite %botName% into it first:",
-      "defaultText": "Invite %botName% into it first:",
-      "placeholders": [
-        "botName"
-      ],
-      "contexts": [],
-      "usedIn": [
-        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
     },
     {
@@ -8826,11 +9517,14 @@
       "defaultText": "Kind",
       "placeholders": [],
       "contexts": [
+        "agent-connection-chat",
         "agent-connection-drive-search",
         "agent-space",
         "agent-step-fact"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx",
+        "src/admin/connections/AgentConnectionChatParts.tsx",
         "src/admin/connections/AgentConnectionDriveSearchFilters.tsx",
         "src/admin/control-panel/SpacesTab.tsx",
         "src/admin/conversations/StepDetailDialog.tsx"
@@ -8866,6 +9560,17 @@
       "usedIn": [
         "src/admin/control-panel/StatisticsTab.tsx",
         "src/admin/control-panel/ToolResponseSamplesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Last",
+      "defaultText": "Last",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatParts.tsx"
       ]
     },
     {
@@ -9316,6 +10021,29 @@
       ]
     },
     {
+      "key": "Loading conversation",
+      "defaultText": "Loading conversation",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
+      "key": "Loading conversations",
+      "defaultText": "Loading conversations",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx",
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
+      ]
+    },
+    {
       "key": "Loading older messages…",
       "defaultText": "Loading older messages…",
       "placeholders": [],
@@ -9655,6 +10383,43 @@
       ]
     },
     {
+      "key": "Meant for %agentName%",
+      "defaultText": "Meant for %agentName%",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
+      "key": "Meant for %agentName% (sure)",
+      "defaultText": "Meant for %agentName% (sure)",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-chat-trigger"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
+      "key": "Measured from %botName%’s last message or the last mention. Then the conversation ends; the next mention starts a new one.",
+      "defaultText": "Measured from %botName%’s last message or the last mention. Then the conversation ends; the next mention starts a new one.",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
       "key": "Medium",
       "defaultText": "Medium",
       "placeholders": [],
@@ -9772,6 +10537,17 @@
       ]
     },
     {
+      "key": "Message in Slack",
+      "defaultText": "Message in Slack",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
       "key": "Message of the main agent",
       "defaultText": "Message of the main agent",
       "placeholders": [],
@@ -9794,10 +10570,23 @@
       "defaultText": "Messages",
       "placeholders": [],
       "contexts": [
+        "agent-connection-chat",
         "agent-statistics"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatParts.tsx",
         "src/admin/control-panel/StatisticsTab.tsx"
+      ]
+    },
+    {
+      "key": "Messages taken",
+      "defaultText": "Messages taken",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
       ]
     },
     {
@@ -9836,17 +10625,6 @@
       ]
     },
     {
-      "key": "Missing a channel?",
-      "defaultText": "Missing a channel?",
-      "placeholders": [],
-      "contexts": [
-        "agent-connection-slack"
-      ],
-      "usedIn": [
-        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
-      ]
-    },
-    {
       "key": "Mobile",
       "defaultText": "Mobile",
       "placeholders": [],
@@ -9872,6 +10650,7 @@
       "placeholders": [],
       "contexts": [
         "",
+        "agent-connection-chat",
         "agent-conversation-fact",
         "agent-conversation-filter",
         "agent-delegation",
@@ -9881,6 +10660,9 @@
         "agent-step-fact"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx",
+        "src/admin/connections/AgentConnectionChatParts.tsx",
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/admin/conversations/ConversationActions.tsx",
@@ -9991,6 +10773,20 @@
       ]
     },
     {
+      "key": "Model: %from% → %to%",
+      "defaultText": "Model: %from% → %to%",
+      "placeholders": [
+        "from",
+        "to"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
       "key": "Model: %model%",
       "defaultText": "Model: %model%",
       "placeholders": [
@@ -10006,9 +10802,11 @@
       "defaultText": "Models",
       "placeholders": [],
       "contexts": [
+        "agent-connection-chat",
         "agent-conversation-export"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx"
       ]
     },
@@ -10620,6 +11418,17 @@
       ]
     },
     {
+      "key": "No conversation in this channel yet.",
+      "defaultText": "No conversation in this channel yet.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx"
+      ]
+    },
+    {
       "key": "No conversation in this period.",
       "defaultText": "No conversation in this period.",
       "placeholders": [],
@@ -10630,12 +11439,34 @@
       ]
     },
     {
+      "key": "No conversation in this range yet.",
+      "defaultText": "No conversation in this range yet.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
+      ]
+    },
+    {
       "key": "No conversation matches the search and the filters.",
       "defaultText": "No conversation matches the search and the filters.",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
+      ]
+    },
+    {
+      "key": "No conversation matches.",
+      "defaultText": "No conversation matches.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
       ]
     },
     {
@@ -11124,6 +11955,17 @@
       ]
     },
     {
+      "key": "No space",
+      "defaultText": "No space",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
       "key": "No space uses “%name%” any more, the spaces the connection is shared with included. The owner’s own use stays as it is.",
       "defaultText": "No space uses “%name%” any more, the spaces the connection is shared with included. The owner’s own use stays as it is.",
       "placeholders": [
@@ -11283,6 +12125,19 @@
       "usedIn": [
         "src/admin/control-panel/StatisticsTab.tsx",
         "src/admin/quality/AgentQualityScreen.tsx"
+      ]
+    },
+    {
+      "key": "No turn ran: %agentName% read the message and stayed silent.",
+      "defaultText": "No turn ran: %agentName% read the message and stayed silent.",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
       ]
     },
     {
@@ -11519,6 +12374,17 @@
       ]
     },
     {
+      "key": "Not possible with “Also external people”.",
+      "defaultText": "Not possible with “Also external people”.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
       "key": "Not readable",
       "defaultText": "Not readable",
       "placeholders": [],
@@ -11547,6 +12413,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/quality/AgentQualityScreen.tsx"
+      ]
+    },
+    {
+      "key": "Not released",
+      "defaultText": "Not released",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx"
       ]
     },
     {
@@ -11664,6 +12541,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/trace-labels.ts"
+      ]
+    },
+    {
+      "key": "Nothing to show with this filter.",
+      "defaultText": "Nothing to show with this filter.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
       ]
     },
     {
@@ -11928,6 +12816,17 @@
       ]
     },
     {
+      "key": "Only when asked",
+      "defaultText": "Only when asked",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-slack.ts"
+      ]
+    },
+    {
       "key": "Only while the connection is visible to you alone (“%label%”).",
       "defaultText": "Only while the connection is visible to you alone (“%label%”).",
       "placeholders": [
@@ -11958,17 +12857,6 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
-      ]
-    },
-    {
-      "key": "Only with “Answers and posts”.",
-      "defaultText": "Only with “Answers and posts”.",
-      "placeholders": [],
-      "contexts": [
-        "agent-connection-slack"
-      ],
-      "usedIn": [
-        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -12034,6 +12922,17 @@
       ]
     },
     {
+      "key": "Open conversation",
+      "defaultText": "Open conversation",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatParts.tsx"
+      ]
+    },
+    {
       "key": "Open conversation #%id%",
       "defaultText": "Open conversation #%id%",
       "placeholders": [
@@ -12042,6 +12941,18 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/SubAgentStepGroup.tsx"
+      ]
+    },
+    {
+      "key": "Open in Slack",
+      "defaultText": "Open in Slack",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx",
+        "src/admin/connections/AgentConnectionChatParts.tsx"
       ]
     },
     {
@@ -12699,6 +13610,17 @@
       ]
     },
     {
+      "key": "People",
+      "defaultText": "People",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatParts.tsx"
+      ]
+    },
+    {
       "key": "Period",
       "defaultText": "Period",
       "placeholders": [],
@@ -12750,6 +13672,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionsPanel.tsx"
+      ]
+    },
+    {
+      "key": "Person",
+      "defaultText": "Person",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
       ]
     },
     {
@@ -13068,14 +14001,14 @@
       ]
     },
     {
-      "key": "Posts nothing on its own.",
-      "defaultText": "Posts nothing on its own.",
+      "key": "Posts nothing on its own",
+      "defaultText": "Posts nothing on its own",
       "placeholders": [],
       "contexts": [
-        "agent-connection-slack"
+        "agent-connection-chat"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-slack.ts"
+        "src/admin/connections/AgentConnectionChatChannelView.tsx"
       ]
     },
     {
@@ -13088,6 +14021,19 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
         "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+      ]
+    },
+    {
+      "key": "Posts: %use%",
+      "defaultText": "Posts: %use%",
+      "placeholders": [
+        "use"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx"
       ]
     },
     {
@@ -13576,6 +14522,17 @@
       ]
     },
     {
+      "key": "Range",
+      "defaultText": "Range",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
+      ]
+    },
+    {
       "key": "Rate of %rateDate%",
       "defaultText": "Rate of %rateDate%",
       "placeholders": [
@@ -13695,12 +14652,34 @@
       ]
     },
     {
+      "key": "Read silently",
+      "defaultText": "Read silently",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-transcript"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
       "key": "Read this mail thread",
       "defaultText": "Read this mail thread",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/widgets/MailMessagesConversationWidget/MailMessageRow/MailMessageRow.tsx"
+      ]
+    },
+    {
+      "key": "Read without answering",
+      "defaultText": "Read without answering",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
       ]
     },
     {
@@ -13722,19 +14701,19 @@
       ]
     },
     {
-      "key": "Reads only when asked",
-      "defaultText": "Reads only when asked",
+      "key": "Reads along",
+      "defaultText": "Reads along",
       "placeholders": [],
       "contexts": [
         "agent-connection-slack"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-slack.ts"
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
     },
     {
-      "key": "Reads the channel when someone asks for it elsewhere. Never writes there.",
-      "defaultText": "Reads the channel when someone asks for it elsewhere. Never writes there.",
+      "key": "Reads along once addressed",
+      "defaultText": "Reads along once addressed",
       "placeholders": [],
       "contexts": [
         "agent-connection-slack"
@@ -14065,6 +15044,17 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionSlackDetail.tsx"
+      ]
+    },
+    {
+      "key": "Released drives, mails and earlier conversations of %space%. Choose it only when the channel holds members of %space% alone. Not possible with “Also external people”.",
+      "defaultText": "Released drives, mails and earlier conversations of %space%. Choose it only when the channel holds members of %space% alone. Not possible with “Also external people”.",
+      "placeholders": [
+        "space"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -14422,14 +15412,14 @@
       ]
     },
     {
-      "key": "Requests to approve a step, with buttons.",
-      "defaultText": "Requests to approve a step, with buttons.",
+      "key": "Reset filters",
+      "defaultText": "Reset filters",
       "placeholders": [],
       "contexts": [
-        "agent-connection-slack"
+        "agent-connection-chat"
       ],
       "usedIn": [
-        "src/admin/connections/agent-connection-slack.ts"
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
       ]
     },
     {
@@ -14507,17 +15497,6 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/ToolStepGroup.tsx"
-      ]
-    },
-    {
-      "key": "Results of scheduled runs.",
-      "defaultText": "Results of scheduled runs.",
-      "placeholders": [],
-      "contexts": [
-        "agent-connection-slack"
-      ],
-      "usedIn": [
-        "src/admin/connections/agent-connection-slack.ts"
       ]
     },
     {
@@ -14607,17 +15586,6 @@
       ]
     },
     {
-      "key": "Right",
-      "defaultText": "Right",
-      "placeholders": [],
-      "contexts": [
-        "agent-connection-slack"
-      ],
-      "usedIn": [
-        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
-      ]
-    },
-    {
       "key": "Right: change in percent",
       "defaultText": "Right: change in percent",
       "placeholders": [],
@@ -14633,6 +15601,17 @@
       "contexts": [],
       "usedIn": [
         "src/kit/components/data/Chart.composed.tsx"
+      ]
+    },
+    {
+      "key": "Rights",
+      "defaultText": "Rights",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
       ]
     },
     {
@@ -15351,6 +16330,17 @@
       ]
     },
     {
+      "key": "Search in conversations",
+      "defaultText": "Search in conversations",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
+      ]
+    },
+    {
       "key": "Search people",
       "defaultText": "Search people",
       "placeholders": [],
@@ -15697,9 +16687,11 @@
       "placeholders": [],
       "contexts": [
         "",
+        "agent-connection-chat",
         "agent-control-tab"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx",
         "src/admin/control-panel/AgentControlPanelScreen.tsx",
         "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx",
         "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx"
@@ -15920,6 +16912,17 @@
       ]
     },
     {
+      "key": "Show all",
+      "defaultText": "Show all",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx"
+      ]
+    },
+    {
       "key": "Show all %count%",
       "defaultText": "Show all %count%",
       "placeholders": [
@@ -15996,6 +16999,17 @@
       "contexts": [],
       "usedIn": [
         "src/renderer/WindowedWidget/WindowedWidget.tsx"
+      ]
+    },
+    {
+      "key": "Show in the transcript",
+      "defaultText": "Show in the transcript",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
       ]
     },
     {
@@ -16628,8 +17642,23 @@
       ],
       "contexts": [],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
         "src/admin/connections/AgentConnectionDriveRootSpaces.tsx",
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
         "src/admin/schedules/AgentSchedulesPanel.tsx"
+      ]
+    },
+    {
+      "key": "Space %name%",
+      "defaultText": "Space %name%",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
       ]
     },
     {
@@ -16641,6 +17670,17 @@
       ],
       "usedIn": [
         "src/admin/control-panel/AgentControlPanelScreen.tsx"
+      ]
+    },
+    {
+      "key": "Speaks up without @%botName% too",
+      "defaultText": "Speaks up without @%botName% too",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -16807,9 +17847,12 @@
       "placeholders": [],
       "contexts": [
         "",
+        "agent-connection-chat",
         "agent-step-fact"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx",
+        "src/admin/connections/AgentConnectionChatParts.tsx",
         "src/admin/connections/AgentConnectionsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx"
@@ -17404,6 +18447,19 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveRootSpaces.tsx"
+      ]
+    },
+    {
+      "key": "Taken as meant for %agentName% (unsure)",
+      "defaultText": "Taken as meant for %agentName% (unsure)",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-chat-trigger"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
       ]
     },
     {
@@ -18046,6 +19102,17 @@
       ]
     },
     {
+      "key": "The conversation could not be loaded",
+      "defaultText": "The conversation could not be loaded",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
       "key": "The conversation could not be loaded.",
       "defaultText": "The conversation could not be loaded.",
       "placeholders": [],
@@ -18101,12 +19168,35 @@
       ]
     },
     {
+      "key": "The conversations could not be loaded",
+      "defaultText": "The conversations could not be loaded",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx",
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
+      ]
+    },
+    {
       "key": "The conversations could not be loaded.",
       "defaultText": "The conversations could not be loaded.",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
+      ]
+    },
+    {
+      "key": "The conversations of today on a time line",
+      "defaultText": "The conversations of today on a time line",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx"
       ]
     },
     {
@@ -18595,6 +19685,19 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/connection-parts.tsx"
+      ]
+    },
+    {
+      "key": "The newest %count% conversations; narrow the filters to see older ones.",
+      "defaultText": "The newest %count% conversations; narrow the filters to see older ones.",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
       ]
     },
     {
@@ -19203,6 +20306,17 @@
       ]
     },
     {
+      "key": "The shared space",
+      "defaultText": "The shared space",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-space"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connections-context.tsx"
+      ]
+    },
+    {
       "key": "The shares could not be read",
       "defaultText": "The shares could not be read",
       "placeholders": [],
@@ -19455,6 +20569,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/WritingDraftConversationWidget/WritingDraftWidget/WritingDraftWidget.tsx"
+      ]
+    },
+    {
+      "key": "The text of a direct message is only shown to its person.",
+      "defaultText": "The text of a direct message is only shown to its person.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
       ]
     },
     {
@@ -20181,6 +21306,17 @@
       ]
     },
     {
+      "key": "This server does not list the conversations yet.",
+      "defaultText": "This server does not list the conversations yet.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
+      ]
+    },
+    {
       "key": "This step cannot be confirmed here.",
       "defaultText": "This step cannot be confirmed here.",
       "placeholders": [],
@@ -20303,6 +21439,39 @@
       "usedIn": [
         "src/chat/trace/ThinkingBlock.tsx",
         "src/chat/trace/ToolStepGroup.tsx"
+      ]
+    },
+    {
+      "key": "Thread",
+      "defaultText": "Thread",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
+      "key": "Thread conversation",
+      "defaultText": "Thread conversation",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
+      "key": "Threads are conversations of their own",
+      "defaultText": "Threads are conversations of their own",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -20456,9 +21625,13 @@
       "placeholders": [],
       "contexts": [
         "",
+        "agent-connection-chat-group",
+        "agent-connection-chat-range",
         "agent-conversation-period"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx",
+        "src/admin/connections/agent-connection-chat.ts",
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/chat/ConversationMessageList/message-times.ts"
       ]
@@ -20796,9 +21969,11 @@
       "defaultText": "Tools",
       "placeholders": [],
       "contexts": [
+        "agent-connection-chat",
         "skill-catalog"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
       ]
     },
@@ -20884,6 +22059,17 @@
       ]
     },
     {
+      "key": "Trace",
+      "defaultText": "Trace",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
       "key": "Trace of %name%",
       "defaultText": "Trace of %name%",
       "placeholders": [
@@ -20904,6 +22090,34 @@
       ]
     },
     {
+      "key": "Trace · answer of %name%, %time%",
+      "defaultText": "Trace · answer of %name%, %time%",
+      "placeholders": [
+        "name",
+        "time"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
+      "key": "Trace · message of %name%, %time%",
+      "defaultText": "Trace · message of %name%, %time%",
+      "placeholders": [
+        "name",
+        "time"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
       "key": "Tree",
       "defaultText": "Tree",
       "placeholders": [],
@@ -20913,6 +22127,17 @@
       "usedIn": [
         "src/admin/context/SentPayloadPanel.tsx",
         "src/admin/skills/ToolSchemaDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Triggered by",
+      "defaultText": "Triggered by",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
       ]
     },
     {
@@ -21918,6 +23143,7 @@
       ],
       "contexts": [],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx",
         "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx",
         "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
       ]
@@ -22120,14 +23346,14 @@
       ]
     },
     {
-      "key": "Where %botName% answers and posts.",
-      "defaultText": "Where %botName% answers and posts.",
+      "key": "When a message is clearly meant for %botName% (“%botName%, can you …”). Someone says “that was not for you”: %botName% accepts it and stays silent.",
+      "defaultText": "When a message is clearly meant for %botName% (“%botName%, can you …”). Someone says “that was not for you”: %botName% accepts it and stays silent.",
       "placeholders": [
         "botName"
       ],
       "contexts": [],
       "usedIn": [
-        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx"
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -22158,12 +23384,34 @@
       ]
     },
     {
+      "key": "Where you are",
+      "defaultText": "Where you are",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackDetail.tsx"
+      ]
+    },
+    {
       "key": "Which account should I use?",
       "defaultText": "Which account should I use?",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
         "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Who reads along",
+      "defaultText": "Who reads along",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-slack"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -22226,6 +23474,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ConversationTurns.tsx"
+      ]
+    },
+    {
+      "key": "Whole run",
+      "defaultText": "Whole run",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
       ]
     },
     {
@@ -22393,6 +23652,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/connections/AgentConnectionDrivesDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Without a space %botName% uses only the rights of the person who is writing: no connections of a space and no earlier conversations of a space.",
+      "defaultText": "Without a space %botName% uses only the rights of the person who is writing: no connections of a space and no earlier conversations of a space.",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
       ]
     },
     {
@@ -23091,6 +24361,17 @@
       ]
     },
     {
+      "key": "all",
+      "defaultText": "all",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-filter"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
+      ]
+    },
+    {
       "key": "all time",
       "defaultText": "all time",
       "placeholders": [],
@@ -23178,6 +24459,17 @@
       ]
     },
     {
+      "key": "answer without being addressed",
+      "defaultText": "answer without being addressed",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
       "key": "answered",
       "defaultText": "answered",
       "placeholders": [],
@@ -23187,6 +24479,17 @@
       "usedIn": [
         "src/admin/conversations/RequestsPanel.tsx",
         "src/chat/trace/ToolStepDetail.tsx"
+      ]
+    },
+    {
+      "key": "answers today",
+      "defaultText": "answers today",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-metric"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
       ]
     },
     {
@@ -23503,6 +24806,52 @@
       ]
     },
     {
+      "key": "conversations today",
+      "defaultText": "conversations today",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-metric"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
+      ]
+    },
+    {
+      "key": "cooldown until %time%",
+      "defaultText": "cooldown until %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx"
+      ]
+    },
+    {
+      "key": "correction",
+      "defaultText": "correction",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-marker"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
+      "key": "cost today",
+      "defaultText": "cost today",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-metric"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
+      ]
+    },
+    {
       "key": "covered since %date%",
       "defaultText": "covered since %date%",
       "placeholders": [
@@ -23704,6 +25053,45 @@
       ]
     },
     {
+      "key": "ended",
+      "defaultText": "ended",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-note",
+        "agent-connection-chat-state"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx",
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
+      "key": "ends %time%",
+      "defaultText": "ends %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
+      "key": "ends %time% without a new mention",
+      "defaultText": "ends %time% without a new mention",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
+      ]
+    },
+    {
       "key": "error rows",
       "defaultText": "error rows",
       "placeholders": [],
@@ -23816,6 +25204,17 @@
       "usedIn": [
         "src/admin/conversations/step-descriptions.ts",
         "src/chat/trace/StepKindDetails.tsx"
+      ]
+    },
+    {
+      "key": "file taken",
+      "defaultText": "file taken",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-marker"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
       ]
     },
     {
@@ -23942,6 +25341,17 @@
       ]
     },
     {
+      "key": "in a thread",
+      "defaultText": "in a thread",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatParts.tsx"
+      ]
+    },
+    {
       "key": "in the background",
       "defaultText": "in the background",
       "placeholders": [],
@@ -23997,6 +25407,17 @@
       ],
       "usedIn": [
         "src/admin/conversations/BackgroundJobsPanel.tsx"
+      ]
+    },
+    {
+      "key": "lasting",
+      "defaultText": "lasting",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-state"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
       ]
     },
     {
@@ -24095,6 +25516,19 @@
       ],
       "usedIn": [
         "src/admin/conversations/ConversationActions.tsx"
+      ]
+    },
+    {
+      "key": "meant for %agentName% · sure",
+      "defaultText": "meant for %agentName% · sure",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-chat-marker"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
       ]
     },
     {
@@ -24336,6 +25770,32 @@
       ]
     },
     {
+      "key": "not meant for %agentName% (sure)",
+      "defaultText": "not meant for %agentName% (sure)",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
+      "key": "not meant for %agentName% (unsure)",
+      "defaultText": "not meant for %agentName% (unsure)",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
       "key": "not offered",
       "defaultText": "not offered",
       "placeholders": [],
@@ -24461,6 +25921,19 @@
       ]
     },
     {
+      "key": "on the turn of %name%",
+      "defaultText": "on the turn of %name%",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
       "key": "on, as configured",
       "defaultText": "on, as configured",
       "placeholders": [],
@@ -24469,6 +25942,17 @@
       ],
       "usedIn": [
         "src/admin/conversations/ConversationActions.tsx"
+      ]
+    },
+    {
+      "key": "one conversation for the channel",
+      "defaultText": "one conversation for the channel",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
       ]
     },
     {
@@ -24516,9 +26000,11 @@
       "defaultText": "open",
       "placeholders": [],
       "contexts": [
+        "agent-connection-chat",
         "agent-delegation-batch"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx",
         "src/admin/conversations/DelegationPanel.tsx"
       ]
     },
@@ -24622,6 +26108,28 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/DelegationPanel.tsx"
+      ]
+    },
+    {
+      "key": "read along silently",
+      "defaultText": "read along silently",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-metric"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
+      ]
+    },
+    {
+      "key": "read along · silent",
+      "defaultText": "read along · silent",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-marker"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
       ]
     },
     {
@@ -24782,6 +26290,33 @@
       ]
     },
     {
+      "key": "rights of %name%",
+      "defaultText": "rights of %name%",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
+      "key": "rights of %name% · %model%",
+      "defaultText": "rights of %name% · %model%",
+      "placeholders": [
+        "model",
+        "name"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
       "key": "rings in %time%",
       "defaultText": "rings in %time%",
       "placeholders": [
@@ -24832,10 +26367,13 @@
       "placeholders": [],
       "contexts": [
         "",
+        "agent-connection-chat-state",
         "agent-step-state",
         "agent-sub-agent-state"
       ],
       "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelsTab.tsx",
+        "src/admin/connections/agent-connection-chat.ts",
         "src/admin/conversations/DelegationPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/chat/trace/TerminalBlock.tsx"
@@ -24850,6 +26388,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/SubAgentStepGroup.tsx"
+      ]
+    },
+    {
+      "key": "running now",
+      "defaultText": "running now",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-metric"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
       ]
     },
     {
@@ -24953,6 +26502,20 @@
       ]
     },
     {
+      "key": "since %time%",
+      "defaultText": "since %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatChannelView.tsx",
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
       "key": "skipped",
       "defaultText": "skipped",
       "placeholders": [],
@@ -24981,6 +26544,33 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/ConversationTurns.tsx"
+      ]
+    },
+    {
+      "key": "started %time%",
+      "defaultText": "started %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
+      ]
+    },
+    {
+      "key": "started %time% by %name%",
+      "defaultText": "started %time% by %name%",
+      "placeholders": [
+        "name",
+        "time"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationView.tsx"
       ]
     },
     {
@@ -25144,6 +26734,19 @@
       ]
     },
     {
+      "key": "taken as meant for %agentName% · unsure",
+      "defaultText": "taken as meant for %agentName% · unsure",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-chat-marker"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
       "key": "taken up in this turn",
       "defaultText": "taken up in this turn",
       "placeholders": [],
@@ -25180,6 +26783,52 @@
       ]
     },
     {
+      "key": "the channel's settings",
+      "defaultText": "the channel's settings",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-decided-by"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
+      "key": "the check whether it is meant for %agentName%",
+      "defaultText": "the check whether it is meant for %agentName%",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [
+        "agent-connection-chat-decided-by"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
+      "key": "the fallback rule (the check did not answer)",
+      "defaultText": "the fallback rule (the check did not answer)",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-decided-by"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
+      "key": "the mention",
+      "defaultText": "the mention",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-decided-by"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
       "key": "the model's effective context",
       "defaultText": "the model's effective context",
       "placeholders": [],
@@ -25213,6 +26862,28 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
+      "key": "the request to keep out",
+      "defaultText": "the request to keep out",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-decided-by"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
+      "key": "the thread lives",
+      "defaultText": "the thread lives",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
       ]
     },
     {
@@ -25525,6 +27196,19 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "yesterday, %time%",
+      "defaultText": "yesterday, %time%",
+      "placeholders": [
+        "time"
+      ],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatParts.tsx"
       ]
     },
     {
@@ -26130,6 +27814,17 @@
       ]
     },
     {
+      "key": "“Also external people” (Slack Connect, guests): %botName% names no internal data, “Always reads along” is off.",
+      "defaultText": "“Also external people” (Slack Connect, guests): %botName% names no internal data, “Always reads along” is off.",
+      "placeholders": [
+        "botName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionSlackChannelDrawer.tsx"
+      ]
+    },
+    {
       "key": "“Everything” keeps the connection yours alone.",
       "defaultText": "“Everything” keeps the connection yours alone.",
       "placeholders": [],
@@ -26149,6 +27844,28 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
+      ]
+    },
+    {
+      "key": "“Not for you”",
+      "defaultText": "“Not for you”",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-trigger"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
+      "key": "“not for you”",
+      "defaultText": "“not for you”",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-metric"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
       ]
     },
     {

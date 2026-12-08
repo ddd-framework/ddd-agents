@@ -1,8 +1,9 @@
 import { FormActions, FormDrawer, FormErrors } from "@mgamadeus/ddd-admin-ui/form";
 import { useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { type FormSubmitError, notify, toFormSubmitError, useConfirm } from "@mgamadeus/ddd-admin-ui/logic";
-import { Button, cn, Input, Label, SegmentedControl, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@mgamadeus/ddd-admin-ui/primitives";
-import { Check, Copy, Lock, Search, Trash2 } from "lucide-react";
+import { StatusCallout } from "@mgamadeus/ddd-admin-ui/page";
+import { Button, cn, Input, Label, SegmentedControl, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch } from "@mgamadeus/ddd-admin-ui/primitives";
+import { Check, Copy, Lock, Reply, Search, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { wireElementsOf } from "../wire/admin-wire";
 import {
@@ -12,13 +13,15 @@ import {
   AGENT_CONNECTION_ADDRESS_BEHAVIOURS,
   AGENT_CONNECTION_ADDRESS_POSTING_TEXT,
   AGENT_CONNECTION_ADDRESS_POSTING_USES,
-  agentConnectionPostingUseFor,
+  AGENT_CONNECTION_DEFAULT_WATCH_COOLDOWN_MINUTES,
+  AGENT_CONNECTION_WATCH_COOLDOWN_CHOICES,
+  agentConnectionAddressSettingsProblemOf,
+  agentConnectionEffectiveBehaviourOf,
   agentConnectionSlackChannelLabel,
   agentConnectionSlackInviteCommand,
+  agentConnectionWatchCooldownOf,
   filterAgentConnectionSlackChannels,
-  isAgentConnectionAddressBehaviour,
   isAgentConnectionAddressPostingUse,
-  isAgentConnectionPostingAllowed,
   isAgentConnectionSlackChannelPickable,
 } from "./agent-connection-slack";
 import { useAgentConnectionsContext } from "./agent-connections-context";
@@ -35,6 +38,9 @@ import type {
 
 /** The value of "no choice" in a select (an empty value is not allowed there). */
 const NO_CHOICE = "__none__";
+
+/** The value of the cooldown choice that keeps a stored cooldown the form does not offer. */
+const cooldownValueOf = (minutes: number): string => String(minutes);
 
 /** Stands in for the choices query of an api object without it: no host choices, only "none". */
 const NO_CHOICES_QUERY = (_arg: AgentConnectionIdArg, _options?: { skip?: boolean }): { currentData: AgentConnectionAddressChoicesResponse | undefined } => ({ currentData: undefined });
@@ -115,6 +121,29 @@ const FieldBlock = ({ label, hint, children, labelId }: { label: string; hint?: 
   </div>
 );
 
+/** The form's values as one comparable string: a release is changed once it differs from its opening. */
+const formValuesKeyOf = (values: {
+  behaviour: AgentConnectionAddressBehaviour;
+  watchCooldownMinutes: number;
+  answersWithoutMention: boolean;
+  agentSpaceId: number | null;
+  postingUse: AgentConnectionAddressPostingUse;
+  audience: AgentConnectionAddressAudience;
+  requiredAccountRight: string;
+  purposeName: string;
+}): string => JSON.stringify(values);
+
+/** A switch with its title and one line under it. */
+const ToggleRow = ({ id, checked, onCheckedChange, disabled, title, hint }: { id: string; checked: boolean; onCheckedChange: (checked: boolean) => void; disabled?: boolean; title: string; hint: string }) => (
+  <div className="flex items-start gap-3">
+    <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} className="mt-0.5" />
+    <label htmlFor={id} className="flex min-w-0 flex-col gap-0.5">
+      <span className="text-sm font-semibold">{title}</span>
+      <span className="text-xs text-muted-foreground">{hint}</span>
+    </label>
+  </div>
+);
+
 /** A static picture of a report post, under a channel that gets reports. */
 const ReportPreview = ({ botName }: { botName: string }) => {
   const { t } = useTranslate();
@@ -150,18 +179,24 @@ export interface AgentConnectionSlackChannelDrawerProps {
 }
 
 /**
- * Releases a channel of the bot's workspace or changes a release (`POST connections/{id}/addresses`). A new release
- * starts with the channel: search over the workspace's channels; only a channel the bot is in can be picked, a released
- * one is greyed out, one without the bot says how to invite it. Then the form: what the agent does there (three
- * cards), what it posts on its own (four cards, only with "Answers and posts", else nothing), whose messages it answers,
- * the account right a linked admin needs there (the host's choices; none = every linked admin) and how new
- * conversations start (the host's purposes; none = the admin's own chat). Editing adds a preview of a report and
- * "Remove release" (`POST connections/{id}/addresses/remove`).
+ * Releases a channel of the bot's workspace or changes a release (`POST connections/{id}/addresses`, RB AV-17 / AV-18). A
+ * new release starts with the channel: search over the workspace's channels; only a channel the bot is in can be
+ * picked, a released one is greyed out, one without the bot says how to invite it. Then the form: what the agent does
+ * there (three cards: only when asked, reads along once addressed, always reads along), the cooldown of "reads along
+ * once addressed", whether it speaks up without a mention, that threads are conversations of their own, what it posts on
+ * its own (four cards, independent of the behaviour), who reads along (only the team or external people too: no
+ * "always" and no space then), the account right a linked admin needs there (the host's choices; none = every linked
+ * admin), the space the channel's conversations belong to (the shared space or none, only with the team alone, with a
+ * warning what everyone in the channel then sees) and how new conversations start (the host's purposes; none = the
+ * admin's own chat). Editing adds a preview of a report and "Remove release" (`POST connections/{id}/addresses/remove`).
+ * The whole release is sent on every save.
  */
 export const AgentConnectionSlackChannelDrawer = ({ connection, channels, botName, address, initialChannelId = null, onClose }: AgentConnectionSlackChannelDrawerProps) => {
   const { t } = useTranslate();
   const confirm = useConfirm();
-  const { api, writesAllowed } = useAgentConnectionsContext();
+  const { api, writesAllowed, sharedAgentSpaceId, texts, viewer } = useAgentConnectionsContext();
+  // only a manager of the system connections chooses the space; everyone else keeps what is stored
+  const maySetSpace = viewer.mayManageSystemConnections;
   const idPrefix = useId();
   const connectionId = connection?.connectionId;
   const isEditing = address !== null;
@@ -174,12 +209,16 @@ export const AgentConnectionSlackChannelDrawer = ({ connection, channels, botNam
 
   const [channelId, setChannelId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
-  const [behaviour, setBehaviour] = useState<AgentConnectionAddressBehaviour>("ANSWER_MENTIONS");
+  const [behaviour, setBehaviour] = useState<AgentConnectionAddressBehaviour>("WATCH");
+  const [watchCooldownMinutes, setWatchCooldownMinutes] = useState(AGENT_CONNECTION_DEFAULT_WATCH_COOLDOWN_MINUTES);
+  const [answersWithoutMention, setAnswersWithoutMention] = useState(true);
+  const [agentSpaceId, setAgentSpaceId] = useState<number | null>(null);
   const [postingUse, setPostingUse] = useState<AgentConnectionAddressPostingUse>("NONE");
   const [audience, setAudience] = useState<AgentConnectionAddressAudience>("INTERNAL");
   const [requiredAccountRight, setRequiredAccountRight] = useState("");
   const [purposeName, setPurposeName] = useState("");
   const [submitError, setSubmitError] = useState<FormSubmitError | null>(null);
+  const [openedValues, setOpenedValues] = useState<string | null>(null);
 
   // a new opening starts from the release (or the form's defaults)
   const openKey = connection === null ? null : `${connectionId}:${address?.externalAddress ?? ""}:${initialChannelId ?? ""}`;
@@ -187,12 +226,29 @@ export const AgentConnectionSlackChannelDrawer = ({ connection, channels, botNam
     if (openKey === null) return;
     setChannelId(address?.externalAddress ?? initialChannelId);
     setSearchTerm("");
-    setBehaviour(isAgentConnectionAddressBehaviour(address?.behaviour) ? address.behaviour : "ANSWER_MENTIONS");
+    setBehaviour(address !== null ? agentConnectionEffectiveBehaviourOf(address.behaviour) : "WATCH");
+    setWatchCooldownMinutes(agentConnectionWatchCooldownOf(address));
+    setAnswersWithoutMention(address?.answersWithoutMention !== false);
+    setAgentSpaceId(address?.agentSpaceId ?? null);
     setPostingUse(isAgentConnectionAddressPostingUse(address?.postingUse) ? address.postingUse : "NONE");
     setAudience(address?.audience === "EXTERNAL" ? "EXTERNAL" : "INTERNAL");
     setRequiredAccountRight(address?.requiredAccountRight ?? "");
     setPurposeName(address?.purposeName ?? "");
     setSubmitError(null);
+    setOpenedValues(
+      address !== null
+        ? formValuesKeyOf({
+            behaviour: agentConnectionEffectiveBehaviourOf(address.behaviour),
+            watchCooldownMinutes: agentConnectionWatchCooldownOf(address),
+            answersWithoutMention: address.answersWithoutMention !== false,
+            agentSpaceId: address.agentSpaceId ?? null,
+            postingUse: isAgentConnectionAddressPostingUse(address.postingUse) ? address.postingUse : "NONE",
+            audience: address.audience === "EXTERNAL" ? "EXTERNAL" : "INTERNAL",
+            requiredAccountRight: address.requiredAccountRight ?? "",
+            purposeName: address.purposeName ?? "",
+          })
+        : null,
+    );
     // the opening decides; the address object of a later render is the same release
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openKey]);
@@ -200,14 +256,25 @@ export const AgentConnectionSlackChannelDrawer = ({ connection, channels, botNam
   const channel = channels.find((candidate) => candidate.channelId === channelId) ?? null;
   const channelName = channel?.name ?? address?.displayName ?? channelId ?? "";
   const shownChannels = useMemo(() => filterAgentConnectionSlackChannels(channels, searchTerm).filter((candidate) => candidate.isArchived !== true), [channels, searchTerm]);
-  const postingAllowed = isAgentConnectionPostingAllowed(behaviour);
-  const savedPostingUse = agentConnectionPostingUseFor(behaviour, postingUse);
+  const isExternal = audience === "EXTERNAL";
+  const settingsProblem = agentConnectionAddressSettingsProblemOf({ behaviour, audience, agentSpaceId });
+  const cooldownIsOffered = AGENT_CONNECTION_WATCH_COOLDOWN_CHOICES.some((choice) => choice.minutes === watchCooldownMinutes);
+  const spaceIsKnown = agentSpaceId === null || agentSpaceId === sharedAgentSpaceId;
+  const spaceNameOf = (id: number) => (id === sharedAgentSpaceId ? texts.sharedAgentSpaceName : t("Space #%id%", { replacements: { id } }));
+  const changeAudience = (next: AgentConnectionAddressAudience) => {
+    setAudience(next);
+    // a channel with external people never reads always and never works in a space
+    if (next === "EXTERNAL") {
+      if (behaviour === "ALWAYS") setBehaviour("WATCH");
+      setAgentSpaceId(null);
+    }
+  };
   const isPending = upsertState.isLoading || removeState.isLoading;
   const rightIsKnown = requiredAccountRight === "" || rightChoices.some((choice) => choice.value === requiredAccountRight);
   const purposeIsKnown = purposeName === "" || purposeChoices.some((choice) => choice.value === purposeName);
 
   const handleSubmit = async () => {
-    if (!writesAllowed || connectionId === undefined || channelId === null) return;
+    if (!writesAllowed || connectionId === undefined || channelId === null || settingsProblem !== null) return;
     setSubmitError(null);
     try {
       await upsertAddress({
@@ -215,10 +282,13 @@ export const AgentConnectionSlackChannelDrawer = ({ connection, channels, botNam
         externalAddress: channelId,
         displayName: agentConnectionSlackChannelLabel(channelName),
         behaviour,
-        postingUse: savedPostingUse,
+        postingUse,
         audience,
         requiredAccountRight: requiredAccountRight === "" ? null : requiredAccountRight,
         purposeName: purposeName === "" ? null : purposeName,
+        watchCooldownMinutes,
+        answersWithoutMention,
+        agentSpaceId: isExternal ? null : agentSpaceId,
       }).unwrap();
       notify.success(isEditing ? t("Channel saved", { context: "agent-connection-slack" }) : t("Channel released", { context: "agent-connection-slack" }));
       onClose();
@@ -320,6 +390,7 @@ export const AgentConnectionSlackChannelDrawer = ({ connection, channels, botNam
               <ChoiceCard
                 key={candidate}
                 checked={behaviour === candidate}
+                disabled={candidate === "ALWAYS" && isExternal}
                 label={t(AGENT_CONNECTION_ADDRESS_BEHAVIOUR_TEXT[candidate].label, { context: "agent-connection-slack" })}
                 hint={t(AGENT_CONNECTION_ADDRESS_BEHAVIOUR_TEXT[candidate].hint, { context: "agent-connection-slack", replacements: { botName } })}
                 onSelect={() => setBehaviour(candidate)}
@@ -327,54 +398,139 @@ export const AgentConnectionSlackChannelDrawer = ({ connection, channels, botNam
             ))}
           </div>
         </FieldBlock>
-        <FieldBlock
-          label={t("Posts on its own", { context: "agent-connection-slack" })}
-          labelId={`${idPrefix}-posting`}
-          hint={postingAllowed ? undefined : t("Only with “Answers and posts”.", { context: "agent-connection-slack" })}
-        >
+        {behaviour === "WATCH" && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2" role="group" aria-labelledby={`${idPrefix}-cooldown`}>
+            <Label id={`${idPrefix}-cooldown`}>{t("Cooldown", { context: "agent-connection-slack" })}</Label>
+            <SegmentedControl
+              aria-label={t("Cooldown", { context: "agent-connection-slack" })}
+              translate={false}
+              value={cooldownValueOf(watchCooldownMinutes)}
+              onValueChange={(value) => setWatchCooldownMinutes(Number(value))}
+              options={[
+                ...AGENT_CONNECTION_WATCH_COOLDOWN_CHOICES.map((choice) => ({ value: cooldownValueOf(choice.minutes), label: t(choice.label, { context: "agent-connection-slack" }) })),
+                ...(cooldownIsOffered ? [] : [{ value: cooldownValueOf(watchCooldownMinutes), label: t("%minutes% min", { context: "agent-connection-slack", replacements: { minutes: watchCooldownMinutes } }) }]),
+              ]}
+            />
+            <p className="basis-full text-xs text-muted-foreground">
+              {t("Measured from %botName%’s last message or the last mention. Then the conversation ends; the next mention starts a new one.", { replacements: { botName } })}
+            </p>
+          </div>
+        )}
+        {behaviour !== "READ_WHEN_ASKED" && (
+          <ToggleRow
+            id={`${idPrefix}-without-mention`}
+            checked={answersWithoutMention}
+            onCheckedChange={setAnswersWithoutMention}
+            title={t("Speaks up without @%botName% too", { replacements: { botName } })}
+            hint={t("When a message is clearly meant for %botName% (“%botName%, can you …”). Someone says “that was not for you”: %botName% accepts it and stays silent.", { replacements: { botName } })}
+          />
+        )}
+        <StatusCallout
+          tone="info"
+          size="compact"
+          icon={Reply}
+          title={t("Threads are conversations of their own", { context: "agent-connection-slack" })}
+          description={t("A thread in which someone addresses %botName% or answers it runs as a conversation of its own, as long as the thread lives.", { replacements: { botName } })}
+        />
+        <FieldBlock label={t("Posts on its own", { context: "agent-connection-slack" })} labelId={`${idPrefix}-posting`}>
           <div role="radiogroup" aria-labelledby={`${idPrefix}-posting`} className="grid gap-2 sm:grid-cols-2">
             {AGENT_CONNECTION_ADDRESS_POSTING_USES.map((candidate) => (
               <ChoiceCard
                 key={candidate}
-                checked={savedPostingUse === candidate}
-                disabled={!postingAllowed}
+                checked={postingUse === candidate}
                 label={t(AGENT_CONNECTION_ADDRESS_POSTING_TEXT[candidate].label, { context: "agent-connection-slack" })}
-                hint={t(AGENT_CONNECTION_ADDRESS_POSTING_TEXT[candidate].hint, { context: "agent-connection-slack" })}
+                hint={t(AGENT_CONNECTION_ADDRESS_POSTING_TEXT[candidate].hint, { context: "agent-connection-slack", replacements: { botName } })}
                 onSelect={() => setPostingUse(candidate)}
               />
             ))}
           </div>
         </FieldBlock>
-        {isEditing && savedPostingUse === "REPORTS" && <ReportPreview botName={botName} />}
-        <FieldBlock label={t("Answers", { context: "agent-connection-slack" })} labelId={`${idPrefix}-audience`}>
-          <SegmentedControl
-            aria-label={t("Answers", { context: "agent-connection-slack" })}
-            translate={false}
-            value={audience}
-            onValueChange={setAudience}
-            options={AGENT_CONNECTION_ADDRESS_AUDIENCES.map((candidate) => ({ value: candidate, label: t(AGENT_CONNECTION_ADDRESS_AUDIENCE_LABEL[candidate], { context: "agent-connection-slack" }) }))}
+        {isEditing && postingUse === "REPORTS" && <ReportPreview botName={botName} />}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FieldBlock
+            label={t("Who reads along", { context: "agent-connection-slack" })}
+            labelId={`${idPrefix}-audience`}
+            hint={t("“Also external people” (Slack Connect, guests): %botName% names no internal data, “Always reads along” is off.", { replacements: { botName } })}
+          >
+            <SegmentedControl
+              aria-label={t("Who reads along", { context: "agent-connection-slack" })}
+              translate={false}
+              value={audience}
+              onValueChange={changeAudience}
+              options={AGENT_CONNECTION_ADDRESS_AUDIENCES.map((candidate) => ({ value: candidate, label: t(AGENT_CONNECTION_ADDRESS_AUDIENCE_LABEL[candidate], { context: "agent-connection-slack" }) }))}
+            />
+          </FieldBlock>
+          <FieldBlock
+            label={t("Answers only admins with the right", { context: "agent-connection-slack" })}
+            labelId={`${idPrefix}-right`}
+            hint={t("Every answer runs with the rights of the person who is writing.", { context: "agent-connection-slack" })}
+          >
+            <Select value={requiredAccountRight === "" ? NO_CHOICE : requiredAccountRight} onValueChange={(value) => setRequiredAccountRight(value === NO_CHOICE ? "" : value)}>
+              <SelectTrigger className="w-full" aria-labelledby={`${idPrefix}-right`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_CHOICE}>{t("Every linked admin", { context: "agent-connection-slack" })}</SelectItem>
+                {rightChoices.map((choice) => (
+                  <SelectItem key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </SelectItem>
+                ))}
+                {!rightIsKnown && <SelectItem value={requiredAccountRight}>{requiredAccountRight}</SelectItem>}
+              </SelectContent>
+            </Select>
+          </FieldBlock>
+        </div>
+        {maySetSpace && (
+          <FieldBlock
+            label={t("Conversations belong to the space", { context: "agent-connection-slack" })}
+            labelId={`${idPrefix}-space`}
+            hint={
+              agentSpaceId === null
+                ? isExternal
+                  ? t("Not possible with “Also external people”.", { context: "agent-connection-slack" })
+                  : t("Without a space %botName% uses only the rights of the person who is writing: no connections of a space and no earlier conversations of a space.", { replacements: { botName } })
+                : undefined
+            }
+          >
+            <Select
+              value={agentSpaceId === null ? NO_CHOICE : String(agentSpaceId)}
+              onValueChange={(value) => setAgentSpaceId(value === NO_CHOICE ? null : Number(value))}
+              disabled={isExternal || (sharedAgentSpaceId === null && agentSpaceId === null)}
+            >
+              <SelectTrigger className="w-full" aria-labelledby={`${idPrefix}-space`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_CHOICE}>{t("No space", { context: "agent-connection-slack" })}</SelectItem>
+                {sharedAgentSpaceId !== null && <SelectItem value={String(sharedAgentSpaceId)}>{texts.sharedAgentSpaceName}</SelectItem>}
+                {!spaceIsKnown && agentSpaceId !== null && <SelectItem value={String(agentSpaceId)}>{spaceNameOf(agentSpaceId)}</SelectItem>}
+              </SelectContent>
+            </Select>
+            {agentSpaceId !== null && !isExternal && (
+              <StatusCallout
+                tone="warning"
+                size="compact"
+                title={t("Everyone in the channel sees what %botName% takes from the space", { replacements: { botName } })}
+                description={t(
+                  "Released drives, mails and earlier conversations of %space%. Choose it only when the channel holds members of %space% alone. Not possible with “Also external people”.",
+                  { replacements: { space: spaceNameOf(agentSpaceId) } },
+                )}
+              />
+            )}
+          </FieldBlock>
+        )}
+        {settingsProblem !== null && (
+          <StatusCallout
+            tone="warning"
+            size="compact"
+            title={
+              settingsProblem === "ALWAYS_EXTERNAL"
+                ? t("A channel with external people cannot be read always.", { context: "agent-connection-slack" })
+                : t("A channel with external people cannot work in a space.", { context: "agent-connection-slack" })
+            }
           />
-        </FieldBlock>
-        <FieldBlock
-          label={t("Answers only admins with the right", { context: "agent-connection-slack" })}
-          labelId={`${idPrefix}-right`}
-          hint={t("Empty: every admin whose Slack account is linked.", { context: "agent-connection-slack" })}
-        >
-          <Select value={requiredAccountRight === "" ? NO_CHOICE : requiredAccountRight} onValueChange={(value) => setRequiredAccountRight(value === NO_CHOICE ? "" : value)}>
-            <SelectTrigger className="w-full" aria-labelledby={`${idPrefix}-right`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NO_CHOICE}>{t("Every linked admin", { context: "agent-connection-slack" })}</SelectItem>
-              {rightChoices.map((choice) => (
-                <SelectItem key={choice.value} value={choice.value}>
-                  {choice.label}
-                </SelectItem>
-              ))}
-              {!rightIsKnown && <SelectItem value={requiredAccountRight}>{requiredAccountRight}</SelectItem>}
-            </SelectContent>
-          </Select>
-        </FieldBlock>
+        )}
         <FieldBlock
           label={t("New conversations from this channel start as", { context: "agent-connection-slack" })}
           labelId={`${idPrefix}-purpose`}
@@ -396,14 +552,18 @@ export const AgentConnectionSlackChannelDrawer = ({ connection, channels, botNam
           </Select>
         </FieldBlock>
         <FormActions
-          isDirty={!isEditing || channelId !== null}
+          isDirty={
+            isEditing
+              ? formValuesKeyOf({ behaviour, watchCooldownMinutes, answersWithoutMention, agentSpaceId, postingUse, audience, requiredAccountRight, purposeName }) !== openedValues
+              : channelId !== null
+          }
           secondary={
             <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
               {t("Cancel")}
             </Button>
           }
           primary={
-            <Button type="submit" disabled={!writesAllowed || channelId === null || isPending} data-testid="agent-connection-slack-channel-save">
+            <Button type="submit" disabled={!writesAllowed || channelId === null || isPending || settingsProblem !== null} data-testid="agent-connection-slack-channel-save">
               {isPending ? t("Saving…") : isEditing ? t("Save") : t("Release channel", { context: "agent-connection-slack" })}
             </Button>
           }

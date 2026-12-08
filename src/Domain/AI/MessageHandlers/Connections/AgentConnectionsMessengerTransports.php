@@ -15,5 +15,6 @@ class AgentConnectionsMessengerTransports
     /** @var array<class-string, string> message class => transport, for the application's messenger.yaml */
     public const array ROUTING_BY_MESSAGE_CLASS = [
         AgentConnectionInboundMessage::class => self::INBOUND,
+        AgentConnectionThreadTurnMessage::class => self::INBOUND,
     ];
 }
