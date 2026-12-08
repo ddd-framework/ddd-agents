@@ -63,6 +63,40 @@ describe("the admin drive overrides over HTTP", () => {
     expect([...requestedUrls[1].searchParams.keys()]).toEqual([]);
   });
 
+  test("a host's extra parameter of the same name replaces the package's: each parameter is sent once", async () => {
+    const requestedUrls: URL[] = [];
+    const fetchFunction = vi.fn(async (input: RequestInfo | URL) => {
+      requestedUrls.push(new URL(String(input), "https://host.test"));
+      return new Response(JSON.stringify({ aiConversation: { id: 7, messages: { elements: [] } } }), { status: 200 });
+    });
+    const client = createAgentsHttpConversationClient({
+      baseUrl: "/api/agents/conversations",
+      fetch: fetchFunction as unknown as typeof fetch,
+      polling: false,
+      extraRequestParameters: (operation) => (operation === "postMessage" ? { decisionModelStallRecovery: "on" } : {}),
+    });
+    await client.postMessage(7, { text: "Hello", adminDriveOverrides: { decisionModelStallRecovery: "off", decisionModelOff: true } });
+    expect(requestedUrls[0].searchParams.getAll("decisionModelStallRecovery")).toEqual(["on"]);
+    expect(requestedUrls[0].searchParams.getAll("decisionModelOff")).toEqual(["true"]);
+  });
+
+  test("a host's extra parameter of the same name replaces the package's: each parameter is sent once", async () => {
+    const requestedUrls: URL[] = [];
+    const fetchFunction = vi.fn(async (input: RequestInfo | URL) => {
+      requestedUrls.push(new URL(String(input), "https://host.test"));
+      return new Response(JSON.stringify({ aiConversation: { id: 7, messages: { elements: [] } } }), { status: 200 });
+    });
+    const client = createAgentsHttpConversationClient({
+      baseUrl: "/api/agents/conversations",
+      fetch: fetchFunction as unknown as typeof fetch,
+      polling: false,
+      extraRequestParameters: (operation) => (operation === "postMessage" ? { decisionModelStallRecovery: "on" } : {}),
+    });
+    await client.postMessage(7, { text: "Hello", adminDriveOverrides: { decisionModelStallRecovery: "off", decisionModelOff: true } });
+    expect(requestedUrls[0].searchParams.getAll("decisionModelStallRecovery")).toEqual(["on"]);
+    expect(requestedUrls[0].searchParams.getAll("decisionModelOff")).toEqual(["true"]);
+  });
+
   test("the conversation read maps the decision layer an admin's read carries, and none for anybody else", async () => {
     const { client } = buildClient([
       {
