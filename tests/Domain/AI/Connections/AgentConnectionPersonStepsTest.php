@@ -289,6 +289,49 @@ class AgentConnectionPersonStepsTest extends UnitTestCase
         self::assertSame(0, FakeAgentConnectionAdapter::countRecordedSteps(), 'nothing reached the provider');
     }
 
+    public function testTheRefusalReachesAScreenAs403JsonWithItsReasonCode(): void
+    {
+        $this->setPlaces(['root-a' => AgentConnectionPermission::LEVEL_READ]);
+        try {
+            $this->operationsService->runPersonStep($this->buildCreateFolderStep(self::MEMBER_ACCOUNT_ID, 'root-a', 'sub-a', 'Drafts'));
+            self::fail('the place root-a is set to read only');
+        } catch (AgentConnectionPlaceReadOnlyException $placeReadOnly) {
+            // the kernel's exception listener answers with the exception's code and its JSON
+            self::assertSame(403, $placeReadOnly->getCode());
+            $refusalJson = json_decode($placeReadOnly->toJSON(), true);
+            self::assertSame('PLACE_READ_ONLY', $refusalJson['reasonCode'] ?? null);
+            self::assertSame(1, $refusalJson['agentConnectionDriveRootId'] ?? null);
+        }
+    }
+
+    public function testNestedPlacesTheStricterOneDecidesAPersonsWrite(): void
+    {
+        // root-a lies inside root-b: a write in sub-a touches both places
+        $nestedChains = [
+            'root-b' => ['root-b', 'my-drive'],
+            'root-a' => ['root-a', 'root-b', 'my-drive'],
+            'sub-a' => ['sub-a', 'root-a', 'root-b', 'my-drive'],
+        ];
+        foreach ([
+            'outer read only' => [AgentConnectionPermission::LEVEL_SEND_BY_RULE, AgentConnectionPermission::LEVEL_READ],
+            'inner read only' => [AgentConnectionPermission::LEVEL_READ, AgentConnectionPermission::LEVEL_SEND_BY_RULE],
+        ] as $case => [$innerLevel, $outerLevel]) {
+            $this->setPlaces(['root-a' => $innerLevel, 'root-b' => $outerLevel]);
+            $this->operationsService->drivePlaceLevelsService->fixtureChainDriveScopeService->chainsByItemId = $nestedChains;
+            try {
+                $this->operationsService->runPersonStep($this->buildCreateFolderStep(self::MEMBER_ACCOUNT_ID, 'root-a', 'sub-a', 'Drafts'));
+                self::fail($case . ': the read-only place of the two wins');
+            } catch (AgentConnectionPlaceReadOnlyException $placeReadOnly) {
+                self::assertSame($innerLevel === AgentConnectionPermission::LEVEL_READ ? 1 : 2, $placeReadOnly->agentConnectionDriveRootId, $case);
+            }
+        }
+        self::assertSame(0, FakeAgentConnectionAdapter::countRecordedSteps(), 'nothing reached the provider');
+
+        $this->setPlaces(['root-a' => AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL, 'root-b' => AgentConnectionPermission::LEVEL_SEND_BY_RULE]);
+        $this->operationsService->drivePlaceLevelsService->fixtureChainDriveScopeService->chainsByItemId = $nestedChains;
+        self::assertNotNull($this->operationsService->runPersonStep($this->buildCreateFolderStep(self::MEMBER_ACCOUNT_ID, 'root-a', 'sub-a', 'Drafts'))->externalId);
+    }
+
     public function testTheStricterPlaceOfItemAndTargetDecidesAPersonsMove(): void
     {
         // the item lies in a place with consent, the target in a read-only place: the move is refused (owner's reach)
