@@ -140,8 +140,23 @@ class AgentVoiceCallsServiceTest extends AgentVoiceIntegrationTestCase
         $this->agentVoiceCallsService->persistCallEnd($this->buildRingingOutboundCall(8, 31), AgentVoiceCall::END_REASON_FAILED);
 
         static::assertSame([[7, AgentVoiceCall::END_REASON_FAILED], [8, AgentVoiceCall::END_REASON_FAILED]], $this->callStore->getArgumentsOf('markCallEnded'));
-        static::assertSame([31], $this->conversationsService->foundConversationIds);
+        static::assertSame([31], $this->conversationsService->foundConversationIds, 'a call nobody answered asks for no summary');
         static::assertSame([], $this->messagesService->insertedRows);
+        static::assertSame([], $this->conversationsService->summaryRequests);
+    }
+
+    /**
+     * A call's sentences are written by its session worker, never by a settled chat turn: the end of an answered call
+     * asks for the display summary of its conversation (async), so the call's history card gets a title.
+     */
+    public function testTheEndOfAnAnsweredCallAsksForTheDisplaySummaryOfItsConversation(): void
+    {
+        $agentVoiceCall = $this->buildCall(7, 30, AgentVoiceCall::DIRECTION_INBOUND);
+        $agentVoiceCall->startedAt = DateTime::fromTimestamp(time() - 60);
+
+        static::assertTrue($this->agentVoiceCallsService->endCallNow($agentVoiceCall, AgentVoiceCall::END_REASON_COMPLETED));
+
+        static::assertSame([['conversationId' => 30, 'async' => true]], $this->conversationsService->summaryRequests);
     }
 
     public function testTheAnsweredCallIsStampedAndMarkedStartedInItsConversation(): void

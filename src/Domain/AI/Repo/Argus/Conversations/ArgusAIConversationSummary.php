@@ -28,6 +28,7 @@ use DDD\Domain\Base\Entities\DefaultObject;
 use DDD\Domain\Base\Entities\LazyLoad\LazyLoad;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use ReflectionException;
+use Throwable;
 
 /**
  * @method AIConversation|AIConversationMessage getParent()
@@ -88,15 +89,24 @@ class ArgusAIConversationSummary extends AIConversationSummary
     }
 
     /**
+     * @var string The value of `{%SUMMARY_LANGUAGE%}` when no interface language of the user is known: the summary
+     * follows the language the conversation is written in.
+     */
+    public const string SUMMARY_LANGUAGE_OF_THE_CONVERSATION = 'the CONVERSATION\'S language (the language the customer wrote in)';
+
+    /**
      * The summary prompt with what the conversation's space contributes: the billing entity of the call and the
      * context segment in the summary's own shape. {@see AgentSpacesService} is asked for every conversation — one
-     * without a space gets its account-level answer (by default: the account is billed, no context segment).
+     * without a space gets its account-level answer (by default: the account is billed, no context segment). The
+     * language of title, text and outcome is the user's interface language ({@see buildSummaryLanguageInstruction()}).
      */
     public function getAIPromptWithParametersApplied(): AIPrompt
     {
         $prompt = $this->getAIPrompt();
         $conversation = $this->getParent();
+        $prompt->setParameter('SUMMARY_LANGUAGE', self::SUMMARY_LANGUAGE_OF_THE_CONVERSATION);
         if ($conversation instanceof AIConversation) {
+            $prompt->setParameter('SUMMARY_LANGUAGE', $this->buildSummaryLanguageInstruction($conversation));
             /** @var AgentSpacesService $agentSpacesService */
             $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
             $billingEntity = $agentSpacesService->findBillingEntityOfConversation($conversation);
@@ -110,6 +120,31 @@ class ArgusAIConversationSummary extends AIConversationSummary
             }
         }
         return $prompt;
+    }
+
+    /**
+     * The language the summary is written in, as the prompt's `{%SUMMARY_LANGUAGE%}`: the interface language of the
+     * conversation's user ({@see AgentSpacesService::findKnownUserLanguageCode()}) — a history list shows its cards in
+     * the reader's language, whatever language the conversation's first messages were written in. Only when no
+     * interface language is known: the conversation's own language. A failing lookup counts as unknown (the summary
+     * is never lost to it).
+     *
+     * @param AIConversation $conversation
+     * @return string
+     */
+    public function buildSummaryLanguageInstruction(AIConversation $conversation): string
+    {
+        try {
+            /** @var AgentSpacesService $agentSpacesService */
+            $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
+            $userLanguageCode = $agentSpacesService->findKnownUserLanguageCode($conversation);
+        } catch (Throwable) {
+            $userLanguageCode = null;
+        }
+        if ($userLanguageCode === null) {
+            return self::SUMMARY_LANGUAGE_OF_THE_CONVERSATION;
+        }
+        return 'the language with the code "' . $userLanguageCode . '" (the language of the customer\'s interface; translate when the conversation is written in another language)';
     }
 
     public function getUserContent(): string|array

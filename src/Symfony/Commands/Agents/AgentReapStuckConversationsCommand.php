@@ -7,7 +7,10 @@ namespace DDD\Symfony\Commands\Agents;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
+use DDD\Domain\AI\Entities\Conversations\Summaries\AIConversationSummaryBackfillScope;
 use DDD\Domain\AI\MessageHandlers\AIConversationResumeMessage;
+use DDD\Domain\AI\MessageHandlers\AIConversationSummarizeMessage;
+use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobNotificationsService;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
@@ -46,7 +49,8 @@ use Throwable;
  * channel is switched on; an application adds the sessions of its own channels); the settle pass over idle purposed
  * conversations whose goal is reached; settled batches whose parent never folded the result; sub-agent runs that
  * ended without their notification; the background jobs ({@see runBackgroundJobsPass()}: lost checks, deadlines of
- * providers that report themselves, lost reports); the steps waiting for the owner's click (expired, interrupted runs).
+ * providers that report themselves, lost reports); the steps waiting for the owner's click (expired, interrupted runs);
+ * the conversations still without a display summary ({@see runMissingDisplaySummariesPass()}).
  * A pass that fails is reported and the next one runs.
  *
  * Every resume carries the conversation's OWN account, so the worker restores the right rights context: the command
@@ -77,6 +81,21 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
      * path again — long enough that a turn's own settle (which runs the same path) had its chance.
      */
     public const int PURPOSE_SETTLE_QUIET_SECONDS = 600;
+
+    /**
+     * @var int A conversation without a display summary must be this old before the missing-summary pass asks for one
+     * — long enough that the settle of its own turn (which asks first) had its chance.
+     */
+    public const int MISSING_SUMMARY_QUIET_SECONDS = 600;
+
+    /** @var int The missing-summary pass looks at the conversations created within this many seconds (two days) */
+    public const int MISSING_SUMMARY_LOOKBACK_SECONDS = 172800;
+
+    /** @var int The missing-summary pass asks for at most this many summaries per run */
+    public const int MISSING_SUMMARY_BATCH_LIMIT = 50;
+
+    /** @var int The display summaries requested in the current run */
+    protected int $requestedSummaryCount = 0;
 
     /** @var string Seconds without a heartbeat before a non-terminal conversation counts as hung */
     public const string OPTION_HUNG_AFTER = 'hung-after';
@@ -168,6 +187,7 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
         $this->notifyUnreportedSubAgentRunEnds($aIConversationDelegationBatchesService, $aIConversationsService, $output);
         $this->runBackgroundJobsPass($output);
         $this->runStepConfirmationsSweepPass($output);
+        $this->runMissingDisplaySummariesPass($aIConversationsService, $output);
 
         $output->writeln(sprintf(
             'Reaper: dispatched %d resume(s); stuck=%d, timed-out batches=%d, settled-unfolded=%d, expired=%d.',
@@ -423,6 +443,63 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
                 $output->writeln("<error>Reaper: failed to re-fire parent {$settledUnfoldedParentId}: {$reapError->getMessage()}</error>");
             }
         }
+    }
+
+    /**
+     * The conversations of the last {@see MISSING_SUMMARY_LOOKBACK_SECONDS} that a history list shows without a title:
+     * root conversations with owner or assistant text, no summary, older than {@see MISSING_SUMMARY_QUIET_SECONDS}
+     * ({@see AIConversationsService::findConversationIdsForDisplaySummaryBackfill()}). The settle of a turn asks for the
+     * summary first; this pass catches what still did not land (a lost summarize message, a turn that ended in a path
+     * that asks for none). Each request is dispatched as the account of its conversation; the worker writes the
+     * model's summary or, when the model gives none, the fallback title — either way the conversation leaves the
+     * candidates, so a conversation is asked for at most once per run and never for ever. At most
+     * {@see MISSING_SUMMARY_BATCH_LIMIT} per run, newest first. A failing request is reported and the next one runs.
+     *
+     * @param AIConversationsService $aIConversationsService
+     * @param OutputInterface $output
+     * @return void
+     */
+    protected function runMissingDisplaySummariesPass(AIConversationsService $aIConversationsService, OutputInterface $output): void
+    {
+        $this->requestedSummaryCount = 0;
+        try {
+            $aIConversationSummaryBackfillScope = AIConversationSummaryBackfillScope::newInstance();
+            $aIConversationSummaryBackfillScope->limit = self::MISSING_SUMMARY_BATCH_LIMIT;
+            $aIConversationSummaryBackfillScope->createdFrom = DateTime::fromTimestamp(time() - self::MISSING_SUMMARY_LOOKBACK_SECONDS);
+            $aIConversationSummaryBackfillScope->createdUntil = DateTime::fromTimestamp(time() - self::MISSING_SUMMARY_QUIET_SECONDS);
+            $conversationIdsWithoutSummary = $aIConversationsService->findConversationIdsForDisplaySummaryBackfill($aIConversationSummaryBackfillScope);
+        } catch (Throwable $reapError) {
+            $output->writeln("<error>Reaper: missing-summary sweep failed: {$reapError->getMessage()}</error>");
+            return;
+        }
+        foreach ($conversationIdsWithoutSummary as $conversationIdWithoutSummary) {
+            try {
+                $conversationWithoutSummary = $aIConversationsService->find($conversationIdWithoutSummary);
+                if (!$this->actAsAccount($this->findAccountOfConversation($conversationWithoutSummary))) {
+                    $output->writeln("<error>Reaper: conversation {$conversationIdWithoutSummary} has no resolvable account — summary request skipped (foreign-impersonation guard)</error>");
+                    continue;
+                }
+                $this->dispatchDisplaySummaryOfConversation((int)$conversationIdWithoutSummary);
+                $this->requestedSummaryCount++;
+            } catch (Throwable $reapError) {
+                $output->writeln("<error>Reaper: failed to request the summary of conversation {$conversationIdWithoutSummary}: {$reapError->getMessage()}</error>");
+            }
+        }
+        if ($this->requestedSummaryCount > 0) {
+            $output->writeln("Reaper: requested {$this->requestedSummaryCount} missing display summar" . ($this->requestedSummaryCount === 1 ? 'y' : 'ies'));
+        }
+    }
+
+    /**
+     * Dispatches the display summary of `$conversationId` ({@see AIConversationSummarizeMessage}); it carries the
+     * account authenticated now.
+     *
+     * @param int $conversationId
+     * @return void
+     */
+    protected function dispatchDisplaySummaryOfConversation(int $conversationId): void
+    {
+        (new AIConversationSummarizeMessage($conversationId))->dispatch();
     }
 
     /**

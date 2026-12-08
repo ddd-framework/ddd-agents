@@ -310,7 +310,16 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // A DELEGATION child never spawns children — the inline child path already ran without
             // threads, the async path offered `delegate`; one level of delegation everywhere (grandchildren escaped the
             // parent batch's timeout / cancellation and every run-associated activity count).
-            $invocationReply = $this->runConversationLoop($agentRun, $conversation, !$conversation->isDelegation(), $transientMessageIds, $aiModelName, $consoleStream, $emitRealtimeSignal, $asyncDelegations, $runToken);
+            try {
+                $invocationReply = $this->runConversationLoop($agentRun, $conversation, !$conversation->isDelegation(), $transientMessageIds, $aiModelName, $consoleStream, $emitRealtimeSignal, $asyncDelegations, $runToken);
+            } catch (Throwable $turnError) {
+                // A turn that failed (a provider error, a budget refusal, a crash in a tool) still leaves the owner's
+                // message in the history: its card gets a title like any settled turn, then the error goes on.
+                if ($sideWorkEnabled) {
+                    $this->refreshDisplaySummaryWhenStale($conversation, $compactAsync);
+                }
+                throw $turnError;
+            }
             // the release of a worker turn reads why the loop stopped (a turn that ended waiting for its sub-agents)
             $agentRun->lastLoopStopReason = $invocationReply->loopStopReason;
             // After the turn, compact if the conversation crossed its (per-conversation or global) threshold.
@@ -342,14 +351,8 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // Stale uses SINGLE-level `isset` internally (lazy-safe — never fires the Argus generator; the NESTED form
             // `isset(->summary->title)` WOULD, the bug we must not reintroduce). Async on the HTTP/admin path, sync on
             // CLI/eval. Never on a delegation child.
-            if ($sideWorkEnabled && !$invocationReply->yielded && !$conversation->isDelegation() && $conversation->isDisplaySummaryStale()) {
-                try {
-                    /** @var AIConversationsService $aIConversationsService */
-                    $aIConversationsService = AIConversation::getService();
-                    $aIConversationsService->generateAndPersistSummary($conversation, async: $compactAsync);
-                } catch (\Throwable) {
-                    // best-effort: a missing display summary never breaks the reply
-                }
+            if ($sideWorkEnabled && !$invocationReply->yielded) {
+                $this->refreshDisplaySummaryWhenStale($conversation, $compactAsync);
             }
             return $conversation;
         } finally {
@@ -357,6 +360,31 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             if (isset($conversation->id)) {
                 $aIConversationsService->addOverheadCostsToConversation((int)$conversation->id, $replyOverheadBookedCosts);
             }
+        }
+    }
+
+    /**
+     * Refreshes the display summary of a root conversation whose summary is stale ({@see AIConversation::isDisplaySummaryStale()}:
+     * none yet, or messages past its marker) — async on the worker path, inline on the CLI and eval path. Never on a
+     * delegation child (no history card). Best-effort: a missing display summary never breaks the reply, and the
+     * reaper's sweep ({@see \DDD\Symfony\Commands\Agents\AgentReapStuckConversationsCommand}) catches a summary that
+     * still did not land.
+     *
+     * @param AIConversation $conversation
+     * @param bool $async true = dispatch the summarize message, false = generate it now
+     * @return void
+     */
+    protected function refreshDisplaySummaryWhenStale(AIConversation $conversation, bool $async): void
+    {
+        try {
+            if ($conversation->isDelegation() || !$conversation->isDisplaySummaryStale()) {
+                return;
+            }
+            /** @var AIConversationsService $aIConversationsService */
+            $aIConversationsService = AIConversation::getService();
+            $aIConversationsService->generateAndPersistSummary($conversation, async: $async);
+        } catch (Throwable) {
+            // best-effort: a missing display summary never breaks the reply
         }
     }
 

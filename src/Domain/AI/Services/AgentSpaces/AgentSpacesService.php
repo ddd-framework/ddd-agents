@@ -338,14 +338,33 @@ class AgentSpacesService extends EntitiesService
      */
     public function resolveUserLanguageCode(AIConversation $conversation): string
     {
+        return $this->findKnownUserLanguageCode($conversation) ?? DatabaseTranslation::getDefaultLanguageCode();
+    }
+
+    /**
+     * The interface language of the conversation's user when something states it: the language the conversation
+     * confirmed (working state), else the language of its space ({@see AgentSpace::findLanguageCode()}). Null when
+     * neither does — {@see resolveUserLanguageCode()} then falls back to the application's default language, and the
+     * display summary to the language the conversation is written in. The override point of an application that
+     * keeps the interface language elsewhere (on the account, in a setting of its own): both readers follow it.
+     *
+     * @param AIConversation $conversation
+     * @return string|null a language code, or null when no language is known
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findKnownUserLanguageCode(AIConversation $conversation): ?string
+    {
         $agentWorkingState = $conversation->getAgentWorkingState();
         $confirmedLanguageCode = $agentWorkingState !== null ? $agentWorkingState->interfaceLanguageConfirmedCode : null;
-        if ($confirmedLanguageCode !== null) {
+        if ($confirmedLanguageCode !== null && $confirmedLanguageCode !== '') {
             return $confirmedLanguageCode;
         }
         $agentSpace = $conversation->agentSpace ?? null;
         $agentSpaceLanguageCode = $agentSpace !== null ? $agentSpace->findLanguageCode() : null;
-        return $agentSpaceLanguageCode ?? DatabaseTranslation::getDefaultLanguageCode();
+        return $agentSpaceLanguageCode !== null && trim($agentSpaceLanguageCode) !== '' ? $agentSpaceLanguageCode : null;
     }
 
     /**

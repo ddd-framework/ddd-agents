@@ -51,6 +51,7 @@ registers its cron line. Every row that names no package command is a duty of th
 | Inspect or diagnose one conversation | package commands: `app:agent:inspect` (header, summary, transcript, request snapshots) and one per part (`app:agent:diagnose`, `app:agent:validate-conversation`, `app:agent:cache-diff`) | needed to debug | `ddd-module-agents-observability-specialist` (the inspect template) |
 | Run one tool call in a child process | a package command (`AgentExecuteToolCallCommand`, `app:agent:execute-tool-call`, hidden); off until the host names its console script in `agentToolCallChildProcess.php` (calls run inline) | optional | `ddd-module-agents-tools-specialist` |
 | Strip the debug payloads of old request snapshots (`removeDebugPayloadsFromRequestSnapshots()`); rewrite legacy loaded-capability rows (`compactLoadedCapabilities()`); repair and complete embeddings | package commands (`app:agent:request-snapshot-debug-payloads-strip`, `app:agent:loaded-capabilities-compact`, `app:agent:repair-zero-embeddings`, `app:agent:backfill-message-embeddings`); the host adds a cron line for each it wants on a schedule | optional maintenance (the message table keeps the debug payloads otherwise) | the optional duties; `ddd-module-agents-observability-specialist` (snapshots), `ddd-module-agents-context-specialist` (capability rows, embeddings) |
+| Write the display summaries old conversations never got (`AIConversationsService::findConversationIdsForDisplaySummaryBackfill()` + `generateAndPersistSummary()`) | a package command (`app:agent:backfill-conversation-summaries`) | once after updating from a release before the reaper's missing-summary pass; afterwards on demand | the optional duties |
 | Stamp the environment on old conversations (`backfillEnvironmentOnUnstampedConversations()`) | a package command (`app:agent:backfill-conversation-environment`) | needed once, when a host starts running several environments on one database | the optional duties |
 | Prefetch the situation of spaces whose schedule fires soon (`findAgentSpacesWithRunDueBetween()`) | selector exists, no caller | optional | `ddd-module-agents-autonomy-specialist` (the selector), `ddd-module-agents-context-specialist` (what the situational context is, `DDD\Domain\AI\Services\Conversations\Situations\AgentSituationalContextService`) |
 | Regenerate the Doctrine models after every Composer install and update (a host with `DATABASE_TABLE_PREFIX` or `tableNames`) | the generation command exists, no package declares a Composer script | mandatory for a host with a table prefix or own table names | [installation.md](installation.md), [tables-and-persisted-names.md](tables-and-persisted-names.md) |
@@ -371,6 +372,12 @@ The package ships no React component for the two widgets (the npm package render
 - **Repair and complete the embeddings.** `app:agent:repair-zero-embeddings` re-embeds the embeddings that
   hold the zero vector (dry run unless `--apply`); `app:agent:backfill-message-embeddings` embeds the
   messages that have no embedding row. Both are optional.
+- **Write the missing display summaries once.** History cards without a title are root conversations whose summary never
+  landed. Run `app:agent:backfill-conversation-summaries --dry-run` (counts and ids), then without it (inline, prints the
+  cost) or with `--async` (the summarize workers of `ai_conversation_compaction`); narrow by `--agentSpaceId` (or the
+  space options the host's `AgentSpacesService::getConsoleScopeOptions()` declares for its own work context, e.g. a
+  location), `--accountId`, `--conversationIds`, `--limit`. A title edited by hand is never touched; `--force-full-rebuild`
+  regenerates every other summary in scope. New misses are caught by the reaper's missing-summary pass.
 - **Stamp the environment on old conversations.** A host that starts running several environments on one database
   (an override of `AgentEnvironmentNamesService`) stamps the rows written before with
   `app:agent:backfill-conversation-environment`, once (`--dryRun` counts; the command calls

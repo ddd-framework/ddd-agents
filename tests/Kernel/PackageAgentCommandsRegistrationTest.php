@@ -49,6 +49,7 @@ use DDD\Symfony\Commands\Agents\AgentValidateConversationCommand;
 use DDD\Symfony\Commands\Agents\AgentVoiceSamplesGenerateCommand;
 use DDD\Symfony\Commands\Agents\AIConversationBackfillEmbeddingsCommand;
 use DDD\Symfony\Commands\Agents\AIConversationBackfillEnvironmentCommand;
+use DDD\Symfony\Commands\Agents\AIConversationBackfillSummariesCommand;
 use DDD\Symfony\Commands\Agents\AIConversationEmbeddingsRepairCommand;
 use DDD\Symfony\Commands\Agents\AIConversationScorecardsCommand;
 use DDD\Symfony\Commands\Agents\AISearchInspectCommand;
@@ -76,6 +77,7 @@ class PackageAgentCommandsRegistrationTest extends IntegrationTestCase
         'app:agent:backfill-message-embeddings' => AIConversationBackfillEmbeddingsCommand::class,
         'app:agent:repair-zero-embeddings' => AIConversationEmbeddingsRepairCommand::class,
         'app:agent:backfill-conversation-environment' => AIConversationBackfillEnvironmentCommand::class,
+        'app:agent:backfill-conversation-summaries' => AIConversationBackfillSummariesCommand::class,
         'app:agent:conversation-search-inspect' => AISearchInspectCommand::class,
         'app:agent:activity-lines' => AgentActivityLinesCommand::class,
         'app:agent:cache-diff' => AgentCacheDiffCommand::class,
@@ -169,12 +171,12 @@ class PackageAgentCommandsRegistrationTest extends IntegrationTestCase
 
         $visibleCommandNames = array_keys(self::COMMAND_CLASSES_BY_NAME);
         $visibleCommandNames = array_values(array_diff($visibleCommandNames, [self::HIDDEN_COMMAND_NAME]));
-        self::assertCount(52, $visibleCommandNames);
+        self::assertCount(53, $visibleCommandNames);
         self::assertSame([], array_values(array_diff($visibleCommandNames, $listedCommandNames)), 'every visible command is listed');
         self::assertNotContains(self::HIDDEN_COMMAND_NAME, $listedCommandNames);
         self::assertContains(self::HIDDEN_COMMAND_NAME, $hiddenCommandNames);
         $textListProcess = $this->runConsoleScript('list', '--raw');
-        self::assertSame(52, preg_match_all('/^app:(agent|mcp):\S+/m', $textListProcess->getOutput()), 'the text listing names the 52 visible commands');
+        self::assertSame(53, preg_match_all('/^app:(agent|mcp):\S+/m', $textListProcess->getOutput()), 'the text listing names the 53 visible commands');
 
         $helpProcess = $this->runConsoleScript('help', self::HIDDEN_COMMAND_NAME);
         self::assertSame(0, $helpProcess->getExitCode(), $helpProcess->getErrorOutput());

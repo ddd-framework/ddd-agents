@@ -4075,6 +4075,91 @@ class AIConversation extends Entity
         return $highestMessageIndex > ($this->summary->coveredUpToMessageIndex ?? -1);
     }
 
+    /** @var int The longest title of a fallback display summary ({@see buildFallbackDisplaySummary()}), in characters */
+    public const int FALLBACK_DISPLAY_SUMMARY_TITLE_MAX_CHARACTERS = 60;
+
+    /** @var int The longest text of a fallback display summary ({@see buildFallbackDisplaySummary()}), in characters */
+    public const int FALLBACK_DISPLAY_SUMMARY_TEXT_MAX_CHARACTERS = 200;
+
+    /**
+     * Whether there is anything for a display summary to describe: a compaction cover, or a TEXT row of the owner or
+     * of the assistant among the loaded messages. A conversation without either (opened and left, only platform
+     * signals, a call that never got a sentence) gets no summary and costs no model call; a history list leaves it out
+     * (the web client lists only conversations with a title). Pure over the loaded tree and messages — the caller
+     * loads them first, as for {@see isDisplaySummaryStale()}.
+     */
+    public function hasContentForDisplaySummary(): bool
+    {
+        if (isset($this->compactionNodes) && $this->compactionNodes->count() > 0) {
+            return true;
+        }
+        return $this->findFirstTextForFallbackDisplaySummary() !== null;
+    }
+
+    /**
+     * The summary a conversation gets when the summarizer produced nothing usable (an answer without title or text, a
+     * failed or refused model call) and none is stored yet: the opening words of the owner's first text among the
+     * loaded messages (else of the assistant's first answer), shortened to a title and a text. No model call, so it
+     * always exists for a conversation with content; it carries no {@see AIConversationSummary::$coveredUpToMessageIndex},
+     * so the conversation stays stale and the next settle (or `app:agent:backfill-conversation-summaries`) tries the
+     * model again and replaces it. Null when there is no text to take it from.
+     */
+    public function buildFallbackDisplaySummary(): ?AIConversationSummary
+    {
+        $firstText = $this->findFirstTextForFallbackDisplaySummary();
+        if ($firstText === null) {
+            return null;
+        }
+        $fallbackSummary = AIConversationSummary::newInstance();
+        $firstLine = trim((string)strtok($firstText, "\n"));
+        $fallbackSummary->title = self::shortenTextAtWordBoundary($firstLine !== '' ? $firstLine : $firstText, self::FALLBACK_DISPLAY_SUMMARY_TITLE_MAX_CHARACTERS);
+        $fallbackSummary->text = self::shortenTextAtWordBoundary($firstText, self::FALLBACK_DISPLAY_SUMMARY_TEXT_MAX_CHARACTERS);
+        $fallbackSummary->outcome = null;
+        $fallbackSummary->importance = null;
+        $fallbackSummary->coveredUpToMessageIndex = null;
+        return $fallbackSummary;
+    }
+
+    /**
+     * The text a fallback summary is taken from: the owner's first TEXT row among the loaded messages (an orchestrator's
+     * task is not the owner's words), else the assistant's first TEXT row; whitespace collapsed. Null without one.
+     */
+    protected function findFirstTextForFallbackDisplaySummary(): ?string
+    {
+        $firstAssistantText = null;
+        foreach ($this->getSortedMessages() as $message) {
+            if (($message->messageType ?? null) !== AIConversationMessage::MESSAGE_TEXT) {
+                continue;
+            }
+            $messageText = trim((string)preg_replace('/[ \t\r]+/u', ' ', (string)($message->message ?? '')));
+            if ($messageText === '') {
+                continue;
+            }
+            if ($message->isUserRoleOrOwnerAuthoredText() && !$message->isOrchestratorTaskText()) {
+                return $messageText;
+            }
+            if ($firstAssistantText === null && $message->isAssistantText()) {
+                $firstAssistantText = $messageText;
+            }
+        }
+        return $firstAssistantText;
+    }
+
+    /** `$text` cut to at most `$maximumCharacters` characters, at the last word boundary, with an ellipsis when cut. */
+    protected static function shortenTextAtWordBoundary(string $text, int $maximumCharacters): string
+    {
+        $text = trim((string)preg_replace('/\s+/u', ' ', $text));
+        if (mb_strlen($text) <= $maximumCharacters) {
+            return $text;
+        }
+        $shortenedText = mb_substr($text, 0, $maximumCharacters - 1);
+        $lastSpacePosition = mb_strrpos($shortenedText, ' ');
+        if ($lastSpacePosition !== false && $lastSpacePosition > (int)($maximumCharacters / 2)) {
+            $shortenedText = mb_substr($shortenedText, 0, $lastSpacePosition);
+        }
+        return rtrim($shortenedText, " ,.;:-") . '…';
+    }
+
     /**
      * The message index a display summary generated now covers: the newest index (on a fully compacted conversation the
      * cover edge) — but before an action call of the newest turn that is still pending or running: its ACTION line exists

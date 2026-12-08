@@ -17,7 +17,9 @@ use Throwable;
  * Worker that (re)generates one `AIConversation`'s display title + summary (async path). Thin per the
  * message-handler convention: restore auth → workspace guard → load the conversation → call the ONE service seam with
  * `async: false` → log. All work lives in {@see AIConversationsService::generateAndPersistSummary()}. Shares the
- * `ai_conversation_compaction` transport (no new worker). Best-effort: a failure just leaves the current summary.
+ * `ai_conversation_compaction` transport (no new worker). Best-effort: a failure leaves the current summary, and a
+ * conversation without one gets the fallback title of {@see AIConversationsService::persistFallbackSummaryWhenNoneIsStored()}
+ * (also when the scope refuses automation: no model call there).
  */
 #[AsMessageHandler(fromTransport: AgentMessengerTransports::COMPACTION)]
 class AIConversationSummarizeHandler extends AIDomainMessageHandler
@@ -41,6 +43,8 @@ class AIConversationSummarizeHandler extends AIDomainMessageHandler
             // the worker's own entry check — a deleted / locked scope ends as a suppressed no-op.
             if ($conversation instanceof AIConversation && $aIConversationsService->refusesAutomationForConversation($conversation, 'summarize')) {
                 $this->aiTrace('summary.suppressed', ['conversationId' => $message->aiConversationId]);
+                // no model call for a refused scope, but no empty history card either: a title from the owner's words
+                $aIConversationsService->persistFallbackSummaryWhenNoneIsStored($conversation, 'suppressed');
                 return;
             }
 

@@ -10,6 +10,9 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversations;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Entities\Conversations\Subjects\AIConversationSubject;
+use DDD\Domain\AI\Entities\Conversations\Summaries\AIConversationSummaryBackfillScope;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationSubjectBindingsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationWorkedSubjectsService;
@@ -440,6 +443,82 @@ class DBAIConversations extends DBEntitySet
             ->setParameter('ownershipConversationIds', $conversationIds)
             ->setParameter('ownershipAccountId', $accountId);
         return static::normalizePositiveIds($queryBuilder->getQuery()->getSingleColumnResult());
+    }
+
+    /**
+     * The ids of the conversations `$scope` names for a display-summary backfill, newest first: the root conversations
+     * a customer's history list shows ({@see self::restrictToCustomerVisibleConversations()}, delegation roots only),
+     * with a TEXT row of the owner or the assistant (a conversation without one has nothing to summarize), without a
+     * summary — or, with {@see AIConversationSummaryBackfillScope::$includeConversationsWithSummary}, every one whose
+     * title was not edited by hand. No rights: the caller lifts them or reads under its own.
+     *
+     * @param AIConversationSummaryBackfillScope $scope
+     * @return int[]
+     */
+    public function findConversationIdsForDisplaySummaryBackfill(AIConversationSummaryBackfillScope $scope): array
+    {
+        $conversationIds = [];
+        foreach (static::buildDisplaySummaryBackfillQueryBuilder($scope)->getQuery()->getSingleColumnResult() as $conversationId) {
+            $conversationIds[] = (int)$conversationId;
+        }
+        return $conversationIds;
+    }
+
+    /**
+     * The query of {@see findConversationIdsForDisplaySummaryBackfill()}: it selects the ids only. Pure (no database).
+     *
+     * @param AIConversationSummaryBackfillScope $scope
+     * @return DoctrineQueryBuilder
+     */
+    public static function buildDisplaySummaryBackfillQueryBuilder(AIConversationSummaryBackfillScope $scope): DoctrineQueryBuilder
+    {
+        $alias = static::getBaseModelAlias();
+        $messageModelClass = DBAIConversationMessageModel::class;
+        $queryBuilder = self::createQueryBuilder(true);
+        static::restrictToCustomerVisibleConversations($queryBuilder);
+        $queryBuilder
+            ->select("$alias.id")
+            ->andWhere("$alias.rootConversationId IS NULL")
+            ->andWhere(
+                "EXISTS (SELECT summaryBackfillTextRow.id FROM {$messageModelClass} summaryBackfillTextRow"
+                . " WHERE summaryBackfillTextRow.aiConversationId = $alias.id"
+                . ' AND summaryBackfillTextRow.messageType = :summaryBackfillTextMessageType'
+                . ' AND summaryBackfillTextRow.role IN (:summaryBackfillTextRoles))'
+            )
+            ->setParameter('summaryBackfillTextMessageType', AIConversationMessage::MESSAGE_TEXT)
+            ->setParameter('summaryBackfillTextRoles', [AIConversationMessage::ROLE_USER, AIConversationMessage::ROLE_ASSISTANT])
+            ->orderBy("$alias.id", 'DESC');
+        if ($scope->includeConversationsWithSummary) {
+            $manuallyEditedMark = "JSON_FIELD_TEXT($alias.summary, 'manuallyEdited')";
+            $queryBuilder->andWhere("($alias.summary IS NULL OR $manuallyEditedMark IS NULL OR $manuallyEditedMark <> 'true')");
+        } else {
+            $queryBuilder->andWhere("$alias.summary IS NULL");
+        }
+        if ($scope->agentSpaceId !== null) {
+            $queryBuilder->andWhere("$alias.agentSpaceId = :summaryBackfillAgentSpaceId")
+                ->setParameter('summaryBackfillAgentSpaceId', $scope->agentSpaceId);
+        }
+        if ($scope->accountId !== null) {
+            $queryBuilder->andWhere("$alias.accountId = :summaryBackfillAccountId")
+                ->setParameter('summaryBackfillAccountId', $scope->accountId);
+        }
+        $conversationIds = $scope->getNormalizedConversationIds();
+        if ($conversationIds !== []) {
+            $queryBuilder->andWhere("$alias.id IN (:summaryBackfillConversationIds)")
+                ->setParameter('summaryBackfillConversationIds', $conversationIds);
+        }
+        if ($scope->createdFrom !== null) {
+            $queryBuilder->andWhere("$alias.created >= :summaryBackfillCreatedFrom")
+                ->setParameter('summaryBackfillCreatedFrom', $scope->createdFrom->format('Y-m-d H:i:s'));
+        }
+        if ($scope->createdUntil !== null) {
+            $queryBuilder->andWhere("$alias.created <= :summaryBackfillCreatedUntil")
+                ->setParameter('summaryBackfillCreatedUntil', $scope->createdUntil->format('Y-m-d H:i:s'));
+        }
+        if ($scope->limit > 0) {
+            $queryBuilder->setMaxResults($scope->limit);
+        }
+        return $queryBuilder;
     }
 
     /**

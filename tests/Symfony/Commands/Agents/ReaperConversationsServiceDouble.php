@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Symfony\Commands\Agents;
 
+use DDD\Domain\AI\Entities\Conversations\Summaries\AIConversationSummaryBackfillScope;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\Base\Entities\Entity;
@@ -56,6 +57,18 @@ class ReaperConversationsServiceDouble extends AIConversationsService
         $this->askedWindows['stuckHungAfter'] = $hungAfterSeconds;
         $this->askedWindows['stuckReviveMaxAge'] = $reviveMaxAgeSeconds;
         return $this->stuckConversationIds;
+    }
+
+    /** @var int[] What the missing-summary query answers */
+    public array $conversationIdsWithoutDisplaySummary = [];
+
+    /** @var AIConversationSummaryBackfillScope[] The scopes the missing-summary query was asked with */
+    public array $askedSummaryBackfillScopes = [];
+
+    public function findConversationIdsForDisplaySummaryBackfill(AIConversationSummaryBackfillScope $scope): array
+    {
+        $this->askedSummaryBackfillScopes[] = $scope;
+        return $this->conversationIdsWithoutDisplaySummary;
     }
 
     public function findQuietIdlePurposedConversationIds(string $purposeName, int $quietSeconds, int $limit = self::OWED_CONVERSATIONS_BATCH_LIMIT): array

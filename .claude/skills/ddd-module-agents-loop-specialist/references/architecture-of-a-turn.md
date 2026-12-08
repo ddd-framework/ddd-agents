@@ -219,7 +219,39 @@ In `generateAgentReply()`, best-effort and never for a delegation child: compact
 (`AIConversationCompactionService::compactConversationIfDue()`, logged at error level when it fails —
 `ddd-module-agents-context-specialist`), then the display summary when stale
 (`AIConversation::isDisplaySummaryStale()` → `AIConversationsService::generateAndPersistSummary()`, async through
-`AIConversationSummarizeMessage` on the worker path). The summary writes the `summary` column alone.
+`AIConversationSummarizeMessage` on the worker path; `refreshDisplaySummaryWhenStale()`). The summary writes the
+`summary` column alone. A turn whose loop THROWS asks for the summary too, before the error goes on: the owner's
+message stays in the history and its card needs a title.
+
+The display summary, in full (`AIConversationsService::generateAndPersistSummary()`):
+
+- **Nothing to describe, no call.** A conversation without a TEXT row of the owner or the assistant and without a
+  compaction cover (`AIConversation::hasContentForDisplaySummary()`) gets no summary and costs no model call; the web
+  client lists only conversations with a title.
+- **Never an empty card after a call.** When the model answers without title or text, its call fails (provider,
+  budget) or the scope refuses automation (summarize worker), a conversation without a stored summary gets the
+  fallback title from the owner's first words (`AIConversation::buildFallbackDisplaySummary()`,
+  `AIConversationsService::persistFallbackSummaryWhenNoneIsStored()`; no model call; title at most
+  `AIConversation::FALLBACK_DISPLAY_SUMMARY_TITLE_MAX_CHARACTERS`, text at most
+  `AIConversation::FALLBACK_DISPLAY_SUMMARY_TEXT_MAX_CHARACTERS` characters). It carries no `coveredUpToMessageIndex`, so the
+  conversation stays stale and the next settle asks the model again. A stored summary and a title edited by hand are
+  never replaced by a fallback.
+- **The reader's language.** Title, text and outcome are written in the user's interface language
+  (`AgentSpacesService::findKnownUserLanguageCode()`: the language the conversation confirmed, else the space's
+  `AgentSpace::findLanguageCode()`), passed as `{%SUMMARY_LANGUAGE%}` of the prompt `AI.Conversation.Summary`
+  (`ArgusAIConversationSummary::buildSummaryLanguageInstruction()`); only when neither is known, the conversation's
+  own language (`ArgusAIConversationSummary::SUMMARY_LANGUAGE_OF_THE_CONVERSATION`). A host that keeps the interface
+  language elsewhere (on the account) overrides
+  `findKnownUserLanguageCode()`; `resolveUserLanguageCode()` follows it. A host that replaced the prompt file whole
+  writes the placeholder into its own copy.
+- **Every kind of conversation.** A chat or scheduled turn settles through this path; a voice call's sentences are
+  written by its session worker, so the end of an answered call asks for the summary
+  (`AgentVoiceCallsService::persistCallEnd()`). What still did not land is caught by the reaper's missing-summary
+  pass (`app:agent:reap`: root conversations of the last two days, older than ten minutes, with text and no summary,
+  at most 50 per run), and old rows by `app:agent:backfill-conversation-summaries` (the selection
+  `AIConversationsService::findConversationIdsForDisplaySummaryBackfill()` over an `AIConversationSummaryBackfillScope`:
+  space, account, ids, creation window, limit, rebuild). Delegation children get no
+  summary (no history card).
 
 `AIConversation::$summary` is a lazy-loaded value object of the Argus repository backed by that column: reading the
 property when no summary is stored GENERATES one with a model call. A reader that only shows the summary uses

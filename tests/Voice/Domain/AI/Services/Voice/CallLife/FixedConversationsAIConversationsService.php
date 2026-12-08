@@ -39,6 +39,14 @@ class FixedConversationsAIConversationsService extends AIConversationsService
 
     public ?Throwable $workingStateSliceFailure = null;
 
+    /** @var array<int, array{conversationId: int, async: bool}> The display-summary requests, in order (no model call) */
+    public array $summaryRequests = [];
+
+    public function generateAndPersistSummary(AIConversation $conversation, bool $async = false, bool $forceFullRebuild = false): void
+    {
+        $this->summaryRequests[] = ['conversationId' => (int)$conversation->id, 'async' => $async];
+    }
+
     public function persistAgentWorkingStateSlice(AIConversation $conversation, string ...$sliceKeys): void
     {
         if ($this->workingStateSliceFailure !== null) {

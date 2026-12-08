@@ -172,6 +172,31 @@ class AgentReapStuckConversationsCommandTest extends UnitTestCase
         self::assertStringEndsWith("Reaper: dispatched 0 resume(s); stuck=0, timed-out batches=1, settled-unfolded=0, expired=0.\n", $commandTester->getDisplay());
     }
 
+    /**
+     * The last pass asks for the display summaries that never landed: the conversations of the last two days, older
+     * than the quiet window, at most 50 — each as the account of its conversation, one without an account skipped.
+     */
+    public function testTheMissingSummaryPassAsksForEachSummaryAsTheAccountOfItsConversation(): void
+    {
+        $this->conversationsServiceDouble->conversationIdsWithoutDisplaySummary = [21, 22];
+        $this->conversationsServiceDouble->conversationsById[21] = $this->buildConversation(21, 31);
+        $this->conversationsServiceDouble->conversationsById[22] = $this->buildConversation(22, null);
+
+        $commandTester = new CommandTester($this->buildProbeCommand());
+        $beforeRun = time();
+        self::assertSame(0, $commandTester->execute([]));
+
+        self::assertSame(['channel-sessions@-', 'summary:21@31'], $this->recoveryPassLog->entries);
+        self::assertStringContainsString('Reaper: conversation 22 has no resolvable account — summary request skipped', $commandTester->getDisplay());
+        self::assertStringContainsString('Reaper: requested 1 missing display summary', $commandTester->getDisplay());
+        self::assertCount(1, $this->conversationsServiceDouble->askedSummaryBackfillScopes);
+        $askedScope = $this->conversationsServiceDouble->askedSummaryBackfillScopes[0];
+        self::assertSame(AgentReapStuckConversationsCommand::MISSING_SUMMARY_BATCH_LIMIT, $askedScope->limit);
+        self::assertFalse($askedScope->includeConversationsWithSummary);
+        self::assertEqualsWithDelta($beforeRun - AgentReapStuckConversationsCommand::MISSING_SUMMARY_QUIET_SECONDS, $askedScope->createdUntil->getTimestamp(), 5);
+        self::assertEqualsWithDelta($beforeRun - AgentReapStuckConversationsCommand::MISSING_SUMMARY_LOOKBACK_SECONDS, $askedScope->createdFrom->getTimestamp(), 5);
+    }
+
     public function testTheSettleOnlyPassTouchesNothingElse(): void
     {
         $this->scriptOneCandidateOfEveryPass();

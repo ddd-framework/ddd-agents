@@ -253,11 +253,39 @@ class AgentVoiceCallsService extends EntitiesService
         $this->startFollowUpTurnIfAgentCallWentUnanswered($agentVoiceCall);
     }
 
-    /** Records the hang-up and why it happened, and marks the call end in the call's conversation. */
+    /**
+     * Records the hang-up and why it happened, marks the call end in the call's conversation and, for an answered
+     * call, asks for the conversation's display summary: a call's sentences are written by the session worker, never by a settled chat
+     * turn, so without this request the call's history card stayed without a title.
+     */
     public function persistCallEnd(AgentVoiceCall $agentVoiceCall, string $endReason): void
     {
         $this->getCallStore()->markCallEnded($agentVoiceCall, $endReason);
         $this->persistCallLifecycleSignalMessage($agentVoiceCall, callEnded: true);
+        $this->requestDisplaySummaryOfCallConversationBestEffort($agentVoiceCall);
+    }
+
+    /**
+     * Dispatches the display summary of the call's conversation ({@see AIConversationsService::generateAndPersistSummary()},
+     * async: the summarize worker reads the transcript and skips a conversation without text or one already covered).
+     * Never throws: a summary never blocks the call teardown.
+     */
+    protected function requestDisplaySummaryOfCallConversationBestEffort(AgentVoiceCall $agentVoiceCall): void
+    {
+        // a call nobody answered has no sentences; its conversation's own turns (a follow-up) settle with a summary
+        if ($agentVoiceCall->aiConversationId === null || $agentVoiceCall->startedAt === null) {
+            return;
+        }
+        try {
+            $callConversation = $this->getConversationsService()->find((int)$agentVoiceCall->aiConversationId, false);
+            if ($callConversation instanceof AIConversation && !$callConversation->isDelegation()) {
+                $this->getConversationsService()->generateAndPersistSummary($callConversation, async: true);
+            }
+        } catch (Throwable $summaryRequestError) {
+            DDDService::instance()->getLogger()->warning(
+                'AgentVoiceCallsService: display summary request failed for call ' . $agentVoiceCall->id . ': ' . $summaryRequestError->getMessage()
+            );
+        }
     }
 
     /**

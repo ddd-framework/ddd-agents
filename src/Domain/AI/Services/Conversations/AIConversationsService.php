@@ -38,6 +38,7 @@ use DDD\Domain\AI\Entities\Conversations\CostSummaries\AIConversationToolCallTra
 use DDD\Domain\AI\Entities\Conversations\CostSummaries\AIConversationTreeCostSummaries;
 use DDD\Domain\AI\Entities\Conversations\CostSummaries\AIConversationTreeCostSummary;
 use DDD\Domain\AI\Entities\Conversations\AIConversationSummary;
+use DDD\Domain\AI\Entities\Conversations\Summaries\AIConversationSummaryBackfillScope;
 use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
@@ -2538,25 +2539,32 @@ class AIConversationsService extends EntitiesService
             $this->aiTrace('summary.skipped', ['conversationId' => $conversation->id, 'reason' => 'not_stale']);
             return; // covered to the newest message (or title manually edited) — nothing to refresh
         }
+        // Nothing to describe (no owner or assistant text, no compaction cover): no model call, no summary — the
+        // history list leaves an untitled conversation out.
+        if (!$conversation->hasContentForDisplaySummary()) {
+            $this->aiTrace('summary.skipped', ['conversationId' => $conversation->id, 'reason' => 'no_content']);
+            return;
+        }
         // Capture the marker BEFORE the model call: the summary covers what the input contained at build time.
         // On a FULLY compacted conversation (completion compaction landed) the raw tail is empty and the tail-based
         // marker would collapse to -1 — the cover edge is the true coverage there.
         $highestCoveredMessageIndex = $conversation->getDisplaySummaryCoverageIndex();
 
-        $summarizer = ArgusAIConversationSummary::newInstance();
-        // setParent takes `?DefaultObject &$parent` BY-REF — a throwaway local keeps $conversation's type (the
-        // summarizeForCompaction pattern).
-        $summarizerParent = $conversation;
-        $summarizer->setParent($summarizerParent);
-        if (!$forceFullRebuild && isset($conversation->summary)) {
-            $summarizer->previousSummary = $conversation->summary; // → incremental input over the delta slice
+        try {
+            $generatedSummary = $this->generateDisplaySummaryWithModel($conversation, $forceFullRebuild);
+        } catch (Throwable $summaryError) {
+            // a failed or refused model call (provider error, budget) never leaves the conversation without a title
+            $this->persistFallbackSummaryWhenNoneIsStored($conversation, 'model_error');
+            throw $summaryError;
         }
-        $summarizer->argusLoad(useArgusEntityCache: false, useApiACallCache: false);
-        $summaryInstance = AIConversationSummary::newInstance();
-        $generatedSummary = $summarizer->toEntity(entityInstance: $summaryInstance);
-        if (!isset($generatedSummary->title) || !isset($generatedSummary->text)) {
+        if (!isset($generatedSummary->title) || !isset($generatedSummary->text)
+            || trim((string)$generatedSummary->title) === '' || trim((string)$generatedSummary->text) === ''
+        ) {
             $this->aiTrace('summary.skipped', ['conversationId' => $conversation->id, 'reason' => 'null_summary']);
-            return; // the model produced nothing usable — keep the current summary; the next settle retries
+            // the model produced nothing usable — keep the current summary; without one, a fallback title from the
+            // owner's words (stale by design, so the next settle retries the model)
+            $this->persistFallbackSummaryWhenNoneIsStored($conversation, 'null_summary');
+            return;
         }
         $generatedSummary->coveredUpToMessageIndex = $highestCoveredMessageIndex;
         $conversation->summary = $generatedSummary;
@@ -2572,9 +2580,93 @@ class AIConversationsService extends EntitiesService
         $this->aiTrace('summary.persisted', ['conversationId' => $conversation->id]);
         // Ping the frontend over Firebase so the new title/summary shows without polling (best-effort — swallows on a
         // Firebase outage). Fires on both the async first-message path and the compaction refresh, since both land here.
-        /** @var AIConversationRealtimeSignalService $realtimeSignalService */
-        $realtimeSignalService = DDDService::instance()->getService(AIConversationRealtimeSignalService::class);
-        $realtimeSignalService->publishSummaryUpdatedSignal($conversation);
+        $this->publishSummaryUpdatedSignalBestEffort($conversation);
+    }
+
+    /**
+     * The ids of the conversations a display-summary backfill works on, newest first
+     * ({@see DBAIConversations::findConversationIdsForDisplaySummaryBackfill()}): the root conversations a history list
+     * shows that have owner or assistant text and no summary (with
+     * {@see AIConversationSummaryBackfillScope::$includeConversationsWithSummary}: every one whose title was not edited
+     * by hand), narrowed by space, account, ids, creation window and limit. Read without rights: the caller is a
+     * console run or the reaper. Each id goes on to {@see generateAndPersistSummary()}.
+     *
+     * @param AIConversationSummaryBackfillScope $scope
+     * @return int[]
+     */
+    public function findConversationIdsForDisplaySummaryBackfill(AIConversationSummaryBackfillScope $scope): array
+    {
+        /** @var DBAIConversations $aIConversationsRepository */
+        $aIConversationsRepository = $this->getEntitySetRepoClassInstance();
+        return $aIConversationsRepository->findConversationIdsForDisplaySummaryBackfill($scope);
+    }
+
+    /**
+     * One run of the display-summary model over `$conversation` (incremental over the previous summary unless
+     * `$forceFullRebuild`): what {@see ArgusAIConversationSummary} answered, possibly without title or text. The override
+     * point of the container-less unit tests.
+     *
+     * @param AIConversation $conversation the conversation with its bounded context loaded
+     * @param bool $forceFullRebuild true = the full input, the previous summary ignored
+     * @return AIConversationSummary
+     * @throws Throwable a failed model call
+     */
+    protected function generateDisplaySummaryWithModel(AIConversation $conversation, bool $forceFullRebuild): AIConversationSummary
+    {
+        $summarizer = ArgusAIConversationSummary::newInstance();
+        // setParent takes `?DefaultObject &$parent` BY-REF — a throwaway local keeps $conversation's type (the
+        // summarizeForCompaction pattern).
+        $summarizerParent = $conversation;
+        $summarizer->setParent($summarizerParent);
+        if (!$forceFullRebuild && isset($conversation->summary)) {
+            $summarizer->previousSummary = $conversation->summary; // → incremental input over the delta slice
+        }
+        $summarizer->argusLoad(useArgusEntityCache: false, useApiACallCache: false);
+        $summaryInstance = AIConversationSummary::newInstance();
+        return $summarizer->toEntity(entityInstance: $summaryInstance);
+    }
+
+    /**
+     * Stores {@see AIConversation::buildFallbackDisplaySummary()} when the conversation holds no summary yet (a stored
+     * one, also a manually edited title, is never replaced) and there is text to take it from. The fallback has no
+     * coverage marker: the conversation stays stale and the next settle asks the model again. Never throws — a
+     * fallback is best-effort and never hides the error that led to it. True when a fallback was stored.
+     *
+     * @param AIConversation $conversation
+     * @param string $reason why the model's summary is missing (the trace event's reason)
+     * @return bool
+     */
+    public function persistFallbackSummaryWhenNoneIsStored(AIConversation $conversation, string $reason): bool
+    {
+        if (!isset($conversation->id) || isset($conversation->summary)) {
+            return false;
+        }
+        try {
+            $fallbackSummary = $conversation->buildFallbackDisplaySummary();
+            if ($fallbackSummary === null) {
+                return false;
+            }
+            $conversation->summary = $fallbackSummary;
+            $this->persistSummary($conversation);
+            $this->aiTrace('summary.fallbackPersisted', ['conversationId' => $conversation->id, 'reason' => $reason]);
+            $this->publishSummaryUpdatedSignalBestEffort($conversation);
+            return true;
+        } catch (Throwable $fallbackError) {
+            $this->aiTrace('summary.fallbackFailed', ['conversationId' => $conversation->id, 'error' => $fallbackError->getMessage()]);
+            return false;
+        }
+    }
+
+    /** Pings the open views that the title changed; never throws (a dead signal never fails a summary). */
+    protected function publishSummaryUpdatedSignalBestEffort(AIConversation $conversation): void
+    {
+        try {
+            /** @var AIConversationRealtimeSignalService $realtimeSignalService */
+            $realtimeSignalService = DDDService::instance()->getService(AIConversationRealtimeSignalService::class);
+            $realtimeSignalService->publishSummaryUpdatedSignal($conversation);
+        } catch (Throwable) {
+            // the view catches up with its next read
+        }
     }
 
     /**

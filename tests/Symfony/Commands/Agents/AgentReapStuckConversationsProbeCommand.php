@@ -66,6 +66,11 @@ class AgentReapStuckConversationsProbeCommand extends AgentReapStuckConversation
         $this->recoveryPassLog->record("resume:{$conversationId}");
     }
 
+    protected function dispatchDisplaySummaryOfConversation(int $conversationId): void
+    {
+        $this->recoveryPassLog->record("summary:{$conversationId}");
+    }
+
     protected function getPurposeNamesClosedWithoutAnOwnerTurn(): array
     {
         return $this->purposeNamesClosedWithoutAnOwnerTurn;

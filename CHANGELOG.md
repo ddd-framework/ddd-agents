@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: history cards without a title.** Many root conversations never got a display summary. Causes found and
+  fixed: (1) a turn whose loop threw (provider error, budget refusal, a crash) skipped the summary refresh after the
+  loop — it now asks before the error goes on; (2) a voice call's sentences are written by its session worker, never
+  by a settled turn — the end of an answered call now asks for the summary; (3) a model answer without title or text
+  (`null_summary`), a failed summary call and a scope that refuses automation left the conversation empty for good —
+  such a conversation now gets a fallback title from the owner's first words
+  (`AIConversation::buildFallbackDisplaySummary()`, `AIConversationsService::persistFallbackSummaryWhenNoneIsStored()`;
+  no model call, no coverage marker, so the next settle asks the model again); a stored summary and a title edited by
+  hand are never replaced; (4) a lost summarize message had no recovery — the reaper (`app:agent:reap`) has a
+  missing-summary pass: root conversations of the last two days, older than ten minutes, with text and no summary, at
+  most 50 per run, each dispatched as its account (`runMissingDisplaySummariesPass()`,
+  `dispatchDisplaySummaryOfConversation()`).
+- **Changed: empty conversations get no summary.** A conversation without a text of the owner or the assistant (and
+  without a compaction cover) costs no summary call any more (`AIConversation::hasContentForDisplaySummary()`); the web
+  client already lists only conversations with a title, so it stays out of the history.
+- **Fixed: the summary language.** Title, text and outcome are written in the user's interface language, not in the
+  language of the conversation's first messages: the language the conversation confirmed, else the space's
+  (`AgentSpacesService::findKnownUserLanguageCode()`, new; `resolveUserLanguageCode()` reads it), passed as
+  `{%SUMMARY_LANGUAGE%}` of the prompt `AI.Conversation.Summary`
+  (`ArgusAIConversationSummary::buildSummaryLanguageInstruction()`); only when neither is known, the conversation's
+  language.
+- **Added: `app:agent:backfill-conversation-summaries`** (`AIConversationBackfillSummariesCommand`): writes the display
+  summary of the root conversations still without one. Scope `--agentSpaceId` (or the space options the host's
+  agent-spaces service declares, e.g. a location), `--accountId`, `--conversationIds`, `--limit` (default 100, 0 = all);
+  `--force-full-rebuild` regenerates every summary in scope except a title edited by hand; `--async` dispatches to the
+  summarize workers; `--dry-run` lists ids and counts; inline runs print the cost. Selection:
+  `AIConversationsService::findConversationIdsForDisplaySummaryBackfill()` with `AIConversationSummaryBackfillScope`.
+- **Action (host):** run `app:agent:backfill-conversation-summaries --dry-run` once, then without `--dry-run` (or with
+  `--async` while the `ai_conversation_compaction` workers run) to fill the cards of existing conversations; repeat
+  with `--limit=0` or in batches until the dry run counts 0.
+- **Action (host):** an application that keeps the interface language somewhere else than the conversation's confirmed
+  language or `AgentSpace::findLanguageCode()` (e.g. on the account) overrides
+  `AgentSpacesService::findKnownUserLanguageCode()`. An application that replaced the prompt file
+  `AI/Conversation/Summary.md` whole writes `{%SUMMARY_LANGUAGE%}` into its copy.
+
 ## 0.34.0
 
 - **Added: approvals in the Slack thread.** A stored step of a chat conversation (owner's click) gets an approval card

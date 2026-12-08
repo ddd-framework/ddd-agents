@@ -62,6 +62,7 @@ question to the space or answers "not known".
 | `findOwnerAccountOfAgentSpace()` | `AgentSpace::findOwnerAccount()`: the space's account | the space |
 | `findBillingEntityOfConversation()`, `findLoadedBillingEntityOfConversation()` | none: the account is billed | the space (`findBillingEntity()`, `findLoadedBillingEntity()`; the second never loads) |
 | `resolveUserLanguageCode()`, `resolveLocaleString()` | the confirmed language of the conversation, else the space's (`findLanguageCode()`, `findLocaleString()`), else the default language | the space |
+| `findKnownUserLanguageCode()` | the same chain without the default language: null when nothing states the interface language. The language of the display summary (the conversation's own language when null); `resolveUserLanguageCode()` reads it, so one override serves both | the space, or the host's own place of the interface language (e.g. the account) |
 | `applyAgentSpacePromptParameters()` | sets `AGENT_SPACE_ID`, `USER_LANGUAGE`, `USER_LANGUAGE_CODE`, and `AGENT_SPACE_CONTEXT` from `buildAgentSpaceContextPromptSegment()` (empty by default) | the service |
 | `buildConversationSummaryAgentSpaceContextPromptSegment()`, `buildStoredFactLines()`, `buildOwnerAddressingInstruction()`, `resolveOwnerAddressingArguments()` | none | the service |
 | `findPromptCacheRoutingKeyOfConversation()` | `agent-space-<id>`, else `agent-account-<id>` | the service; a host that sent other keys before keeps sending them, a changed key starts every prompt cache cold |
