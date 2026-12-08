@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { useAgentsOwnerSettings } from "../../provider/AgentsProvider";
 import { Button, Icon, LoadingSpinner, Text } from "../../provider/components";
 import { classNames } from "../../provider/class-names";
@@ -143,6 +144,8 @@ export interface AttachedFilesComposerTilesProps {
   /** The test id of a file's tile. Default `<testId>-file`. */
   testIdOfFile?: (file: AttachedFile) => string | undefined;
   testId: string;
+  /** A ref on the list of tiles (e.g. the ref of `useScopedAgentsDesignLanguage`). */
+  rootRef?: Ref<HTMLUListElement>;
 }
 
 /** A running upload's state for its tooltip and hidden text: "Uploading…", with the share when known ("Uploading… 42%"). */
@@ -160,11 +163,11 @@ export const useUploadingStateText = () => {
  * and below them the host's state line when it passes one.
  */
 export const AttachedFilesComposerTiles = (props: AttachedFilesComposerTilesProps) => {
-  const { files, uploads, onRemove, onDismissUpload, onRetryUpload, onCancelUpload, statusLine, testIdOfFile, testId } = props;
+  const { files, uploads, onRemove, onDismissUpload, onRetryUpload, onCancelUpload, statusLine, testIdOfFile, testId, rootRef } = props;
   const uploadingStateTextOf = useUploadingStateText();
   return (
     <>
-      <ul className={styles.composerTiles} data-testid={testId}>
+      <ul ref={rootRef} className={styles.composerTiles} data-testid={testId}>
         {files.map((file) => (
           <AttachedFilesComposerTile
             key={file.reference}

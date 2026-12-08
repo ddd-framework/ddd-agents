@@ -35,6 +35,16 @@
   line of the host's below the composer's files, e.g. a check it runs with a button; `AttachedFilesStatusLineView`).
   New text key "Uploading… %progress%". **Hosts:** nothing changes without the new fields; translate the new key.
 
+- **Added (web): the design language per surface.** The markup switch read the opt-in only on `body` and the root
+  element, so a surface that set `data-agents-design-language` on its own element got the new styles with the old
+  markup. `AgentsDesignLanguageScope` (`isOn`, a box-less wrapper that carries the attribute and tells the switch
+  through context) switches one surface; `useScopedAgentsDesignLanguage()` (`{ isOn, ref }`) reads the nearest
+  ancestor with the attribute — once when the element mounts and again only when the attribute changes (one shared
+  observer), never per render — and `isAgentsDesignLanguageOn(element)` answers for one element. `AttachedFilesStrip`
+  reads its own place; `AttachedFilesGallery` and `AttachedFilesComposerTiles` take `rootRef`.
+  `useAgentsDesignLanguage()` and `isAgentsDesignLanguageOn()` answer as before (plus an enclosing scope).
+  **Hosts:** nothing to change; a host that switched a surface by the attribute now gets the markup there too.
+
 ## 0.38.0
 
 - **Changed (behaviour, breaking): a place's FILES level now binds a person's writes too.** `AgentConnectionOperationsService::runPersonStep()`

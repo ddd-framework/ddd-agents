@@ -429,8 +429,27 @@ setAgentsEnvironment({
 
 **The design language switches the markup.** `useAgentsDesignLanguage()` (`isAgentsDesignLanguageOn()`,
 `AGENTS_DESIGN_LANGUAGE_ATTRIBUTE`; root and `/provider`) answers whether `data-agents-design-language` — the same
-opt-in the stylesheet's rules hang on — is set on `body` or the root element, and follows it. Under it
-`AttachedFilesStrip` (`AttachedFilesStripProps`, API unchanged) draws:
+opt-in the stylesheet's rules hang on — is set on `body` or the root element, and follows it. One surface switches on
+its own, the page staying as it is, in either of two ways:
+
+```tsx
+// the package's wrapper: the attribute for the stylesheet (a box-less `display: contents` element) and the markup switch by context
+<AgentsDesignLanguageScope isOn={isNewLookOn}>
+  <AgentChat … />
+</AgentsDesignLanguageScope>
+// or the attribute on the host's own element: parts read their nearest ancestor that carries it
+<section data-agents-design-language="">…</section>
+```
+
+`AgentsDesignLanguageScope` (`AgentsDesignLanguageScopeProps`: `isOn`, default true; `className`, `testId`) is read
+through context, no DOM read. For the attribute on a host's element a part uses `useScopedAgentsDesignLanguage()`
+(`AgentsScopedDesignLanguage`: `isOn` and a callback `ref` for the part's root): the ancestors are read when the element
+mounts and again only when the attribute changes somewhere in the document (one shared observer), never per render;
+before the element mounts the answer is the scope's or the page's. `isAgentsDesignLanguageOn(element)` answers the same
+for one element (the element or an ancestor; without an element the page). The attribute is an opt-in: a scope turns
+the design language on below it and cannot turn off what the page or an outer scope switched on (the stylesheet's rules
+see every ancestor too). `useAgentsDesignLanguage()` keeps its answer (scope or page) and needs no change. Under it
+`AttachedFilesStrip` (`AttachedFilesStripProps`, API unchanged; it reads its own place) draws:
 
 - in the message the picture block `AttachedFilesGallery` above the bubble: one picture 4:3 (a portrait picture 3:4,
   narrower), two side by side, three as one large and two small, four as 2 × 2, "+N" on the fourth from five
@@ -440,7 +459,7 @@ opt-in the stylesheet's rules hang on — is set on `body` or the root element, 
   `AttachedFileTile` per other file with its type mark (`attachedFileTypeMarkOf`, `AttachedFileTypeMark`,
   `ATTACHED_FILE_TYPE_MARK_TONES`, `AttachedFileTypeMarkTone`) and its facts (kind · size · day, from the optional
   `size` and `modifiedAt` of `AttachedFile`), an upload with its progress line, a refused one with its reason. Test ids
-  `<testId>-gallery`, `-image-<n>`, `-more`, `-file`, `-upload`.
+  `<testId>-gallery`, `-image-<n>`, `-more`, `-file`, `-upload`; `rootRef` puts a ref on its root.
 - in the composer (`inComposer`) 64 px tiles (`AttachedFilesComposerTiles`): the picture or the type mark, a 20 px remove
   button in a 32 px target, the upload's progress line, a refused upload's red inner line with "Try again"
   (`onRetryUpload`, new and optional), the state as tooltip and hidden text. Test ids `<testId>-file`, `-upload`, each

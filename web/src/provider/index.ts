@@ -58,11 +58,16 @@ export {
   showFileInFiles,
   translateText,
 } from "./environment";
-// The markup switch of the design-language opt-in (`data-agents-design-language` on the root element or `body`).
+// The markup switch of the design-language opt-in (`data-agents-design-language` on the root element, `body`, or the
+// element of one surface — an `AgentsDesignLanguageScope` or an ancestor read by `useScopedAgentsDesignLanguage`).
 export {
   AGENTS_DESIGN_LANGUAGE_ATTRIBUTE,
+  AgentsDesignLanguageScope,
+  type AgentsDesignLanguageScopeProps,
+  type AgentsScopedDesignLanguage,
   isAgentsDesignLanguageOn,
   useAgentsDesignLanguage,
+  useScopedAgentsDesignLanguage,
 } from "./design-language";
 export { classNames } from "./class-names";
 // The conversation client `AgentsProvider` (or an `AgentChat` with a `client`) puts in reach of its subtree.

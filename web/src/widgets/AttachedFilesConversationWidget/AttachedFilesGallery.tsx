@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type Ref, useState } from "react";
 import { useAgentsOwnerSettings } from "../../provider/AgentsProvider";
 import { Icon, Text } from "../../provider/components";
 import { classNames } from "../../provider/class-names";
@@ -197,6 +197,8 @@ export interface AttachedFilesGalleryProps {
   canOpenFile?: (file: AttachedFile) => boolean;
   /** The root's test id; the parts are `<testId>-gallery`, `-image-<n>`, `-more`, `-file`, `-upload`. */
   testId?: string;
+  /** A ref on the root element (e.g. the ref of `useScopedAgentsDesignLanguage`). */
+  rootRef?: Ref<HTMLDivElement>;
 }
 
 const EVERY_FILE_OPENS = (): boolean => true;
@@ -207,7 +209,7 @@ const EVERY_FILE_OPENS = (): boolean => true;
  * button that opens the viewer; the other files as tiles below the block, in upload order.
  */
 export const AttachedFilesGallery = (props: AttachedFilesGalleryProps) => {
-  const { files, uploads = [], onOpenPicture, onOpenFile, canOpenFile = EVERY_FILE_OPENS, testId = "attached-files-widget" } = props;
+  const { files, uploads = [], onOpenPicture, onOpenFile, canOpenFile = EVERY_FILE_OPENS, testId = "attached-files-widget", rootRef } = props;
   const [isFirstPicturePortrait, setIsFirstPicturePortrait] = useState(false);
   const { pictures, otherFiles } = splitAttachedFilesIntoPicturesAndFiles(files);
   const layout = attachedFilesGalleryLayoutOf(pictures.length, isFirstPicturePortrait);
@@ -215,7 +217,7 @@ export const AttachedFilesGallery = (props: AttachedFilesGalleryProps) => {
   if (files.length === 0 && uploads.length === 0) return null;
 
   return (
-    <div className={styles.gallery} data-testid={testId}>
+    <div ref={rootRef} className={styles.gallery} data-testid={testId}>
       {layout !== null ? (
         <div
           className={classNames(styles.block, styles[`block-${layout.shape}`])}

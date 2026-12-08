@@ -345,7 +345,8 @@ setAgentsEnvironment({
   downloadFile: ({ reference, name, agentSpaceKey }) => downloadOriginal(reference, name, agentSpaceKey), // rejects on failure
   showFileInFiles: ({ reference, agentSpaceKey }) => openFilesScreenAt(reference, agentSpaceKey),         // false keeps the viewer open
 });
-document.body.toggleAttribute("data-agents-design-language", isDesignLanguageOn); // styles AND markup
+document.body.toggleAttribute("data-agents-design-language", isDesignLanguageOn); // styles AND markup, whole page
+// or one surface only: <AgentsDesignLanguageScope isOn={isDesignLanguageOn}>…</AgentsDesignLanguageScope>
 ```
 
 | Part | What |
@@ -356,7 +357,7 @@ document.body.toggleAttribute("data-agents-design-language", isDesignLanguageOn)
 | The store of a file | one key, the reference (`driveFileStoreOfReference`): the opener registered under its source (`drive` of `drive/812`); else the store the host mapped the source to (`registerDriveFileReferenceSource("drive", "clouddrive")`); else the store that declared the source with its opener (`registerDriveFileCanvasOpener(store, opener, { referenceSources: ["drive", "external"] })`). A `DriveFiles` row keeps the block's `store`. `onOpenFile` / `canOpenFile` win over all of it |
 | `FileViewer` | pictures (`FileViewerPicture`: `reference`, `url` or `readUrl`), `startIndex`, `onClose`; `onDownload` / `onShowInFiles` replace the app's hooks; `agentSpaceKey`; `testId` (default `file-viewer`, parts `-image`, `-previous`, `-next`, `-zoom-in`, `-zoom-out`, `-zoom-fit`, `-zoom-level`, `-full-screen`, `-download`, `-show-in-files`, `-close`, `-thumbnail-<n>`, `-map`, `-loading`, `-failed`, `-retry`, `-phone-download`, `-phone-show-in-files`) |
 | Routed to it | `ImageGallery`'s enlarge, the pictures of `DriveFiles` without a canvas of their store, `openImageGallery` without the app's own lightbox |
-| Markup switch | `useAgentsDesignLanguage()` / `isAgentsDesignLanguageOn()`: `data-agents-design-language` on `body` or the root element |
+| Markup switch | `useAgentsDesignLanguage()` / `isAgentsDesignLanguageOn()`: `data-agents-design-language` on `body` or the root element, or inside an `AgentsDesignLanguageScope` (`isOn`; a box-less wrapper with the attribute, read through context). Scoped to a host's own element: `useScopedAgentsDesignLanguage()` (`{ isOn, ref }`; the nearest ancestor with the attribute, read when the element mounts and when the attribute changes, never per render) and `isAgentsDesignLanguageOn(element)`; `AttachedFilesStrip` reads its own place. A scope only turns it on: what the page switched on stays on, as for the stylesheet |
 | Message id | every widget of the owner's message receives `messageId` (`ConversationMessageUser`'s `messageId`, passed by the message list) |
 
 Viewer behaviour: zoom fit / 100 / 200 / 400 % by + and −, the wheel and a pinch at the pointer, a double tap between

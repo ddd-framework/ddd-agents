@@ -1,6 +1,6 @@
 import { Icon, Text } from "../../provider/components";
 import { classNames } from "../../provider/class-names";
-import { useAgentsDesignLanguage } from "../../provider/design-language";
+import { useScopedAgentsDesignLanguage } from "../../provider/design-language";
 import { translateText } from "../../provider/environment";
 import { useState } from "react";
 import { useConversationWidgetContext } from "../../renderer/ConversationWidgetCallbacksContext";
@@ -109,7 +109,8 @@ const useDefaultAttachedFileOpening = (files: AttachedFile[], messageId: string 
 /**
  * The attached files: in the owner's message (read-only), and in the host's composer above the text (`AgentChat`'s
  * `inputTopSlot`) with a remove button per file and the uploads still running. Without the design language as chips;
- * under it (`data-agents-design-language` on the page, `useAgentsDesignLanguage`) the message shows the picture block
+ * under it (`data-agents-design-language` on the page or on an ancestor, an `AgentsDesignLanguageScope`;
+ * `useScopedAgentsDesignLanguage`) the message shows the picture block
  * and file tiles (`AttachedFilesGallery`) and the composer 64 px tiles.
  */
 export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
@@ -129,7 +130,7 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
     messageId,
     testId = "attached-files-widget",
   } = props;
-  const isDesignLanguage = useAgentsDesignLanguage();
+  const { isOn: isDesignLanguage, ref: designLanguageRef } = useScopedAgentsDesignLanguage();
   const defaultOpening = useDefaultAttachedFileOpening(files, messageId);
   const uploadingStateTextOf = useUploadingStateText();
   if (files.length === 0 && uploads.length === 0) return null;
@@ -145,6 +146,7 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
         statusLine={statusLine}
         testIdOfFile={testIdOfFile}
         testId={testId}
+        rootRef={designLanguageRef}
       />
     );
   }
@@ -158,6 +160,7 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
           onOpenFile={onOpenFile ?? defaultOpening.onOpenFile}
           canOpenFile={canOpenFile ?? (onOpenFile ? undefined : defaultOpening.canOpenFile)}
           testId={testId}
+          rootRef={designLanguageRef}
         />
         {onOpenPicture ? null : defaultOpening.viewer}
       </>
@@ -165,7 +168,7 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
   }
   return (
     <>
-      <div className={classNames(styles.strip, inComposer && styles.stripInComposer)} data-testid={testId}>
+      <div ref={designLanguageRef} className={classNames(styles.strip, inComposer && styles.stripInComposer)} data-testid={testId}>
         {files.map((file) => (
           <div key={file.reference} className={styles.chip} title={file.reference} data-testid={testIdOfFile?.(file) || `${testId}-file`}>
             <AttachedFileThumb file={file} />

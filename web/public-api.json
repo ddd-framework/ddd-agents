@@ -4,6 +4,7 @@
       "AGENTS_DESIGN_LANGUAGE_ATTRIBUTE",
       "AGENTS_ICON_NAMES",
       "AGENTS_THEME_ATTRIBUTE_NAME",
+      "AgentsDesignLanguageScope",
       "AgentsLink",
       "AgentsProvider",
       "Button",
@@ -100,7 +101,8 @@
       "useAgentsStateDispatch",
       "useAgentsStateSelector",
       "useAgentsTexts",
-      "useOptionalAgentsConversationClient"
+      "useOptionalAgentsConversationClient",
+      "useScopedAgentsDesignLanguage"
     ],
     "types": [
       "AgentsAssistantBackgroundProps",
@@ -120,6 +122,7 @@
       "AgentsConversationSearchHit",
       "AgentsConversationSearchResultsListProps",
       "AgentsDateInputProps",
+      "AgentsDesignLanguageScopeProps",
       "AgentsEnvironment",
       "AgentsFileTarget",
       "AgentsGalleryImage",
@@ -147,6 +150,7 @@
       "AgentsRadioGroupProps",
       "AgentsRangeSliderProps",
       "AgentsSandboxLegacyAliases",
+      "AgentsScopedDesignLanguage",
       "AgentsSegment",
       "AgentsSegmentBarProps",
       "AgentsSelectOption",
@@ -1394,6 +1398,7 @@
       "AGENTS_DESIGN_LANGUAGE_ATTRIBUTE",
       "AGENTS_ICON_NAMES",
       "AGENTS_THEME_ATTRIBUTE_NAME",
+      "AgentsDesignLanguageScope",
       "AgentsLink",
       "AgentsProvider",
       "Button",
@@ -1474,7 +1479,8 @@
       "useAgentsStateDispatch",
       "useAgentsStateSelector",
       "useAgentsTexts",
-      "useOptionalAgentsConversationClient"
+      "useOptionalAgentsConversationClient",
+      "useScopedAgentsDesignLanguage"
     ],
     "types": [
       "AgentsAssistantBackgroundProps",
@@ -1494,6 +1500,7 @@
       "AgentsConversationSearchHit",
       "AgentsConversationSearchResultsListProps",
       "AgentsDateInputProps",
+      "AgentsDesignLanguageScopeProps",
       "AgentsEnvironment",
       "AgentsFileTarget",
       "AgentsGalleryImage",
@@ -1521,6 +1528,7 @@
       "AgentsRadioGroupProps",
       "AgentsRangeSliderProps",
       "AgentsSandboxLegacyAliases",
+      "AgentsScopedDesignLanguage",
       "AgentsSegment",
       "AgentsSegmentBarProps",
       "AgentsSelectOption",
