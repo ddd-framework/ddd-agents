@@ -52,6 +52,9 @@ class AgentConnectionChatPostFilesService extends Service
     /** @var int The most bytes of all files of one post together */
     public const int MAXIMUM_TOTAL_BYTES = 104857600;
 
+    /** @var string The refusal of a file the flow rule wants confirmed at the upload, not when its post was built */
+    public const string FILE_FLOW_CONSENT_NOW_REQUIRED = '%s needs a yes before it reaches this channel now: post it again, so the owner is asked.';
+
     /** @var string The store name of a chat channel as a target of the flow rule */
     public const string FILE_FLOW_STORE_NAME = 'chat';
 
@@ -123,6 +126,10 @@ class AgentConnectionChatPostFilesService extends Service
             try {
                 $fileReference = FileReference::fromString($chatPostFile->reference);
                 $fileFlowDecision = $this->requireFileFlowAllowed($this->getFileSourcesService()->requireFileFacts($fileReference), $fileFlowTarget);
+                // the rule wants a yes now that it did not want when the post was built: that post had none
+                if ($fileFlowDecision->requiresOwnerConsent && !$chatPostFile->requiresOwnerConsent) {
+                    throw new AgentConnectionRefusedException(sprintf(static::FILE_FLOW_CONSENT_NOW_REQUIRED, $chatPostFile->reference));
+                }
                 $fileContent = $this->getFileSourcesService()->readFileContent($fileReference, $this->getMaxFileBytes());
             } catch (BadRequestException|NotFoundException|ForbiddenException $refusal) {
                 throw new AgentConnectionRefusedException(sprintf('%s could not be read for the post: %s', $chatPostFile->reference, $refusal->getMessage()), previous: $refusal);

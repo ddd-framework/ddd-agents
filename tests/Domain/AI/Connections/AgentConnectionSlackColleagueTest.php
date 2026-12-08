@@ -227,6 +227,14 @@ class AgentConnectionSlackColleagueTest extends IntegrationTestCase
         $chatPost = AgentConnectionChatPost::newInstance();
         $chatPost->channelId = self::CHANNEL_ID;
         $chatPost->files = $chatPostFiles;
+        $fileFlowPolicyService->requiresOwnerConsent = true;
+        try {
+            $postFilesService->readUploads($chatPost, $postFilesService->buildFileFlowTargetOfChannel($agentConnection, self::CHANNEL_ID));
+            self::fail('a yes the rule wants only at the upload was never asked');
+        } catch (AgentConnectionRefusedException $refused) {
+            self::assertStringContainsString('images/901 needs a yes', $refused->getMessage());
+        }
+        $fileFlowPolicyService->requiresOwnerConsent = false;
         $fileFlowPolicyService->refuses = true;
         try {
             $postFilesService->readUploads($chatPost, $postFilesService->buildFileFlowTargetOfChannel($agentConnection, self::CHANNEL_ID));
