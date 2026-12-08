@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.36.1
 
 - **Fixed: an expired step left the agent stuck on its old answer.** A step stored for the owner's click
   (`byButtonInChat`) that expired unclicked left the model with only the step's result "NOT DONE YET … do not call this
