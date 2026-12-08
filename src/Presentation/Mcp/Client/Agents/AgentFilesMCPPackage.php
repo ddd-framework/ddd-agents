@@ -1623,7 +1623,9 @@ class AgentFilesMCPPackage extends MCPPackage implements ToolCallImageStore
                 'NOT DONE YET for %d target(s): %s — nothing was copied there. They are stored as ONE step (#%d) that %s; '
                 . 'they are copied only when the owner clicks it, and you then get the result as a message. The button is the question: '
                 . 'do not ask for a yes in your text (no "Shall I …?", in no language), do not show the step again and do NOT call copyFiles '
-                . 'again for these targets (neither with these arguments nor with fewer). The other targets of this call are done as listed. '
+                . 'again for these targets while the step waits for the owner\'s click (neither with these arguments nor with fewer); if you are '
+                . 'told later that it expired or no longer waits, nothing was copied and its widget can no longer be clicked: call copyFiles '
+                . 'again for them when the owner still wants the copies. The other targets of this call are done as listed. '
                 . 'Tell the owner in one short sentence, as a statement, what was copied and that the rest waits for their click.',
                 count($waitingTargetPaths),
                 $waitingTargetsLine,

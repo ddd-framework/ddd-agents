@@ -10,6 +10,8 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentSettings;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\Conversations\SignalSources\StepConfirmationConversationSignalSource;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmations;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidgetDelivery;
@@ -21,6 +23,7 @@ use DDD\Domain\AI\Repo\DB\Conversations\RecordChanges\AgentToolCallRecordChangeC
 use DDD\Domain\AI\Services\Conversations\AIConversationWorkedSubjectsService;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations\DBAgentStepConfirmationModel;
+use DDD\Domain\AI\Listeners\Conversations\AIConversationTurnStartListener;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
@@ -54,10 +57,17 @@ use Throwable;
  * the owner read it answers 409) after one all-or-nothing claim ({@see claimAllOpenSteps()}); each step runs through
  * {@see runStoredStep()} with its own outcome; one signal lists all outcomes. A discard of the head discards the list.
  *
+ * Steps that end without running while nobody clicks them (EXPIRED: the reaper's sweep, the owner's read of a step past
+ * its expiry, or the turn start itself) are told to the agent at the start of the next turn of their conversation
+ * ({@see beforeTurnStarts()}, a turn-start listener): one `STEP_CONFIRMATIONS_ENDED` signal that owes no work and wakes
+ * nothing, so the model no longer acts only on the step's old result ("do not call this tool again"). A told step
+ * carries {@see EXPIRED_AND_TOLD_TEXT} as its outcome; an EXPIRED row without an outcome (also one written before this
+ * notice existed) is told once, when its tool call is in the turn's context.
+ *
  * @method AgentStepConfirmation|null find(int|string|null $entityId, bool $useEntityRegistrCache = true)
  * @method AgentStepConfirmations findAll(?int $offset = null, $limit = null, bool $useEntityRegistrCache = true)
  */
-class AgentStepConfirmationsService extends EntitiesService
+class AgentStepConfirmationsService extends EntitiesService implements AIConversationTurnStartListener
 {
     public const string DEFAULT_ENTITY_CLASS = AgentStepConfirmation::class;
 
@@ -98,6 +108,24 @@ class AgentStepConfirmationsService extends EntitiesService
 
     /** @var string The outcome of a step whose run stopped without a result (the worker or the request died during it) */
     public const string RUN_INTERRUPTED_TEXT = 'The run of this step stopped without a result; check whether it took effect before running it again.';
+
+    /**
+     * @var string The outcome of an EXPIRED step once the agent was told ({@see beforeTurnStarts()}); an EXPIRED row
+     *     without an outcome was not told yet
+     */
+    public const string EXPIRED_AND_TOLD_TEXT = 'NOT carried out: the step expired before the owner clicked it.';
+
+    /**
+     * @var string The signal of the steps that no longer wait (`%s` = one line per step): what the model reads at the
+     *     start of the next turn instead of only the step's old result
+     */
+    public const string SIGNAL_STEPS_ENDED = 'These stored steps no longer wait for the owner\'s click, and their widgets can no longer be clicked: %s. Nothing of them was done. Never tell the owner that they wait in the chat or that they cannot be asked again. If the owner still wants one of them, call its tool again with the arguments it needs now: under the current settings it either runs directly or shows a new widget to click.';
+
+    /** @var string The line of one step in {@see SIGNAL_STEPS_ENDED}: id, tool, target, status */
+    public const string ENDED_STEP_LINE = '#%d %s (%s): %s';
+
+    /** @var int The most steps one signal of {@see SIGNAL_STEPS_ENDED} names; further ones are told at the next turn */
+    public const int MAXIMUM_STEPS_PER_ENDED_SIGNAL = 25;
 
     /**
      * Stores the step of a call that needs the owner's click and writes its widget into the chat. The same step (same
@@ -1027,6 +1055,203 @@ class AgentStepConfirmationsService extends EntitiesService
     public static function getSignalSource(): string
     {
         return AIConversationMessage::SIGNAL_SOURCE_STEP_CONFIRMATION;
+    }
+
+    /**
+     * Whether `$agentStepConfirmation` — the OPEN step {@see openForStep()} returned for this call — was stored by an
+     * EARLIER call of the same owner turn with the same tool and arguments: then the call is a repeat, stores nothing and
+     * writes no second widget (the first one is still shown and clickable). Not a repeat: a step this call stored, the
+     * same tool call retried, and the same step asked again in a later owner turn (its widget is written again there).
+     * The turn is read from the step's stored turn key (a step of a bundle), else from the row of the step's tool call
+     * in the loaded rows (at or after the newest owner turn start), else from the creation times of the step and of the
+     * owner message that started this call.
+     */
+    public function isOpenStepAskedEarlierInTheSameOwnerTurn(
+        AgentStepConfirmation $agentStepConfirmation,
+        AgentToolCallProvenance $callProvenance,
+        ?AIConversationMessages $messages = null
+    ): bool {
+        $stepToolCallId = $agentStepConfirmation->toolCallId ?? null;
+        $callToolCallId = $callProvenance->toolCallId !== null ? mb_substr($callProvenance->toolCallId, 0, 120) : null;
+        if (!$agentStepConfirmation->isOpen() || $stepToolCallId === null || $stepToolCallId === $callToolCallId) {
+            return false;
+        }
+        $turnKeyOfCall = static::findTurnKeyOfCall($callProvenance);
+        if (($agentStepConfirmation->bundleTurnKey ?? null) !== null && $turnKeyOfCall !== null) {
+            return $agentStepConfirmation->bundleTurnKey === $turnKeyOfCall;
+        }
+        $messages ??= $callProvenance->conversationMessages;
+        $stepCallMessageIndex = $messages instanceof AIConversationMessages ? static::findMessageIndexOfToolCallId($messages, $stepToolCallId) : null;
+        if ($stepCallMessageIndex !== null) {
+            return $stepCallMessageIndex >= $messages->getNewestOwnerTurnStartIndex();
+        }
+        $stepCreatedTime = $agentStepConfirmation->getCreatedTime();
+        $turnStartTime = $callProvenance->sourceUserMessage?->getCreatedTime();
+        return $stepCreatedTime !== null && $turnStartTime !== null && $stepCreatedTime >= $turnStartTime;
+    }
+
+    /** The index of the row that carries the tool call `$toolCallId` in the loaded rows; null when none does */
+    protected static function findMessageIndexOfToolCallId(AIConversationMessages $messages, string $toolCallId): ?int
+    {
+        foreach ($messages->getElements() as $message) {
+            $toolCall = $message->toolCall ?? null;
+            if ($toolCall instanceof ToolCall && ($toolCall->toolCallId ?? null) === $toolCallId && isset($message->indexInConversation)) {
+                return (int)$message->indexInConversation;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The turn start of a conversation ({@see AIConversationTurnStartListener}): its OPEN steps past their expiry become
+     * EXPIRED, and the EXPIRED steps the agent was not told about yet are told in ONE signal
+     * ({@see SIGNAL_STEPS_ENDED}, source `STEP_CONFIRMATIONS_ENDED`, owes no work), so this turn's model reads that the
+     * widgets can no longer be clicked and that it may call the tools again. Only steps whose tool call is in the
+     * turn's loaded rows (the model still reads their old result); without loaded rows every untold step. A transient
+     * conversation and a sub-agent's conversation have no steps. True when the signal was written.
+     */
+    public function beforeTurnStarts(AIConversation $conversation): bool
+    {
+        if (!isset($conversation->id) || $conversation->isDelegation()) {
+            return false;
+        }
+        $toldSteps = $this->claimUntoldExpiredStepsOfConversation($conversation);
+        if ($toldSteps->count() === 0) {
+            return false;
+        }
+        try {
+            $this->signalEndedSteps($conversation, $toldSteps);
+        } catch (Throwable $signalFailure) {
+            // not told after all: the next turn start tells them
+            $this->unmarkToldSteps($toldSteps);
+            throw $signalFailure;
+        }
+        return true;
+    }
+
+    /**
+     * The steps of the conversation to tell about now: every OPEN step past its expiry is expired first (one
+     * compare-and-set each), then every EXPIRED step without an outcome whose tool call is in the loaded rows is marked
+     * told ({@see EXPIRED_AND_TOLD_TEXT}, a compare-and-set, so two turn starts never tell one step twice), at most
+     * {@see MAXIMUM_STEPS_PER_ENDED_SIGNAL}.
+     */
+    protected function claimUntoldExpiredStepsOfConversation(AIConversation $conversation): AgentStepConfirmations
+    {
+        $toolCallIdsInContext = static::findToolCallIdsOfLoadedMessages($conversation);
+        $toldSteps = AgentStepConfirmations::newInstance();
+        foreach ($this->findOpenOrExpiredStepsOfConversation((int)$conversation->id)->getElements() as $agentStepConfirmation) {
+            if ($toldSteps->count() >= static::MAXIMUM_STEPS_PER_ENDED_SIGNAL) {
+                break;
+            }
+            if ($agentStepConfirmation->status === AgentStepConfirmation::STATUS_OPEN && $agentStepConfirmation->isExpired()) {
+                $this->claimOpen($agentStepConfirmation, AgentStepConfirmation::STATUS_EXPIRED, null);
+            }
+            if ($agentStepConfirmation->status !== AgentStepConfirmation::STATUS_EXPIRED || trim((string)($agentStepConfirmation->resultExcerpt ?? '')) !== ''
+                || ($toolCallIdsInContext !== null && !isset($toolCallIdsInContext[(string)($agentStepConfirmation->toolCallId ?? '')]))
+            ) {
+                continue;
+            }
+            if ($this->markExpiredStepTold($agentStepConfirmation)) {
+                $toldSteps->add($agentStepConfirmation);
+            }
+        }
+        return $toldSteps;
+    }
+
+    /**
+     * The tool call ids of the conversation's loaded rows, as keys; null when no rows are loaded (every untold step is
+     * told then).
+     *
+     * @return array<string, true>|null
+     */
+    protected static function findToolCallIdsOfLoadedMessages(AIConversation $conversation): ?array
+    {
+        $messages = $conversation->messages ?? null;
+        if (!$messages instanceof AIConversationMessages || $messages->count() === 0) {
+            return null;
+        }
+        $toolCallIds = [];
+        foreach ($messages->getElements() as $message) {
+            $toolCall = $message->toolCall ?? null;
+            if ($toolCall instanceof ToolCall && ($toolCall->toolCallId ?? '') !== '') {
+                $toolCallIds[(string)$toolCall->toolCallId] = true;
+            }
+        }
+        return $toolCallIds;
+    }
+
+    /** The OPEN and EXPIRED steps of a conversation, oldest first, read without rights (one indexed read) */
+    protected function findOpenOrExpiredStepsOfConversation(int $aiConversationId): AgentStepConfirmations
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentStepConfirmations::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.aiConversationId = :aiConversationId")->setParameter('aiConversationId', $aiConversationId)
+                ->andWhere("$alias.status IN (:statuses)")->setParameter('statuses', [AgentStepConfirmation::STATUS_OPEN, AgentStepConfirmation::STATUS_EXPIRED])
+                ->orderBy("$alias.id", 'ASC');
+            $agentStepConfirmations = $repository->find($queryBuilder, false);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $agentStepConfirmations instanceof AgentStepConfirmations ? $agentStepConfirmations : AgentStepConfirmations::newInstance();
+    }
+
+    /** An EXPIRED step without an outcome gets {@see EXPIRED_AND_TOLD_TEXT}; false when another process told it first */
+    protected function markExpiredStepTold(AgentStepConfirmation $agentStepConfirmation): bool
+    {
+        $updateQuery = EntityManagerFactory::getInstance()->createQuery(
+            'UPDATE ' . DBAgentStepConfirmationModel::class . ' stepConfirmation SET stepConfirmation.resultExcerpt = :resultExcerpt'
+            . ' WHERE stepConfirmation.id = :stepConfirmationId AND stepConfirmation.status = :expiredStatus'
+            . ' AND (stepConfirmation.resultExcerpt IS NULL OR stepConfirmation.resultExcerpt = :emptyText)'
+        );
+        $updateQuery->setParameters([
+            'resultExcerpt' => static::EXPIRED_AND_TOLD_TEXT, 'stepConfirmationId' => (int)$agentStepConfirmation->id,
+            'expiredStatus' => AgentStepConfirmation::STATUS_EXPIRED, 'emptyText' => '',
+        ]);
+        if ((int)$updateQuery->execute() !== 1) {
+            return false;
+        }
+        $agentStepConfirmation->resultExcerpt = static::EXPIRED_AND_TOLD_TEXT;
+        return true;
+    }
+
+    /** The told steps become untold again (the signal could not be written) */
+    protected function unmarkToldSteps(AgentStepConfirmations $toldSteps): void
+    {
+        foreach ($toldSteps->getElements() as $toldStep) {
+            $toldStep->resultExcerpt = null;
+            $toldStep->updatePartialIgnoringRights('resultExcerpt');
+        }
+    }
+
+    /** The one signal that tells the agent which steps no longer wait; written into the turn, it wakes nothing */
+    protected function signalEndedSteps(AIConversation $conversation, AgentStepConfirmations $endedSteps): void
+    {
+        $stepLines = [];
+        foreach ($endedSteps->getElements() as $endedStep) {
+            $stepLines[] = sprintf(static::ENDED_STEP_LINE, (int)$endedStep->id, $endedStep->toolName ?? '', $endedStep->targetLine ?? '', $endedStep->status);
+        }
+        /** @var AIConversationTurnSignalsService $aIConversationTurnSignalsService */
+        $aIConversationTurnSignalsService = DDDService::instance()->getService(AIConversationTurnSignalsService::class);
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $aIConversationTurnSignalsService->injectSignal(
+                $conversation,
+                sprintf(static::SIGNAL_STEPS_ENDED, implode(' · ', $stepLines)),
+                static::getEndedStepsSignalSource(),
+                resumesConversation: false
+            );
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+    }
+
+    /** The source of the signal of {@see beforeTurnStarts()}: owes no work, never wakes the conversation */
+    public static function getEndedStepsSignalSource(): string
+    {
+        return StepConfirmationConversationSignalSource::STEP_CONFIRMATIONS_ENDED->value;
     }
 
     protected function persist(AgentStepConfirmation $agentStepConfirmation): void
