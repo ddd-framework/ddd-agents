@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.35.1
 
 - **Added (web): `ResizableSplitHandle` takes `testId`** (its `data-testid`, default `resizable-split-handle` as
   before), so a page with two handles can tell them apart.
