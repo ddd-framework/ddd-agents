@@ -23,7 +23,7 @@ backend side and the wire contract between the backend and any renderer. The ent
 | Reading what was shown and answered | `ShownConversationWidgets`, `ShownConversationWidget`, `ConversationWidgetReaction`, `AnswerableConversationWidget`, `ConversationWidgetAnswer`, `FormSubmitConversationWidget`, `OwnerQuestionConversationWidget`, `OwnerQuestionPick` |
 | The widget catalog | `ConversationWidgetCatalog`, `FoundWidgetReach`, `FindWidgetsTool` |
 | The composed-view kit | everything below `Widgets/Composed/` (nodes, bindings, data sources, entity references, schema, kit spec), `ComposedViewBindingResolutionService` |
-| Signal sources | `ConversationSignalSource`, `ConversationSignalSources`, `ConversationSignalSourceDefaultAnswers`, `ConversationSignalSpeaker`, `AIConversationSignalSource`, `PhoneConversationSignalSource`, `AIConversationInjectSignalPostRequestDto` |
+| Signal sources | `ConversationSignalSource`, `ConversationSignalSources`, `ConversationSignalSourceDefaultAnswers`, `ConversationSignalSpeaker`, `AIConversationSignalSource`, `PhoneConversationSignalSource`, `StepConfirmationConversationSignalSource`, `AIConversationInjectSignalPostRequestDto` |
 | Realtime and activity | `AIConversationRealtimeSignalService`, `AgentActivityLinesService`, `ArgusAgentActivityLines`, `AgentActivityLine`, `AgentActivityTurnFeed`, the activity DTOs, `ActivityLines.md` |
 | External agents | `AIConversationTaskPushNotificationConfig`, `AIConversationTaskPushNotificationConfigsService` |
 

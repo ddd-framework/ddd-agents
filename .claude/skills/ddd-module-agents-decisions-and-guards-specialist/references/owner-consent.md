@@ -2,7 +2,7 @@
 
 **Reader:** host developer
 
-Contents: what it protects · the attribute is a marker · who is gated · what the tool must call · building the request · what the call returns and stores · the decision · the use record · what the model reads · consent and standing permissions · steps under an approved order · the owner's click · bundles of steps · the lines as text keys · checklist
+Contents: what it protects · the attribute is a marker · who is gated · what the tool must call · building the request · what the call returns and stores · the decision · the use record · what the model reads · consent and standing permissions · steps under an approved order · the owner's click · a step that ends without running · bundles of steps · the lines as text keys · checklist
 
 ## What it protects
 
@@ -234,8 +234,14 @@ reaches the decision path (no mandate or order decided it) is stored as asked �
 (`AgentToolCallProvenance::$toolPackageClass`, set by the executor), arguments and their hash
 (`AgentStepConfirmation`, table `AgentStepConfirmations`) — and the tool writes the widget `OwnerStepConfirmation`
 (tools only). The call changes nothing: `OwnerConsentVerdict::FAILURE_AWAITING_OWNER_CLICK`, the model reads "NOT DONE
-YET … waits for the owner's click" and must not ask for a yes in its text or call the tool again. The same step still
-open is reused; a newer step replaces an open step of the same tool only when it means the same target
+YET … waits for the owner's click" and must not ask for a yes in its text or call the tool again while the step waits
+(`OwnerConsentVerdict::CALL_AGAIN_WHILE_WAITING_TEXT`: once told that the step expired or no longer waits, it calls the
+tool again when the owner still wants the step). The same step still
+open is reused; a repeat of it in the same owner turn (same tool and arguments, called again by a later tool call:
+`AgentStepConfirmationsService::isOpenStepAskedEarlierInTheSameOwnerTurn()`, read from the step's bundle turn key, else
+the row of the step's tool call at or after the newest owner turn start, else the creation times) stores nothing and
+writes no second widget — the model reads "nothing new was stored … still waits … in the widget of step #N"
+(`OwnerConsentVerdict::$isRepeatOfStepStoredInThisTurn`); in a later owner turn the reused step gets its widget again. A newer step replaces an open step of the same tool only when it means the same target
 (`AgentStepConfirmation::$targetKey`, the request's `targetKey`; `AgentStepConfirmationsService::supersedeOpenOfTarget()`
 marks the older one SUPERSEDED; the database compares the key under the column's collation) — open steps on different
 records stand side by side. A tool asks
@@ -268,6 +274,28 @@ RUNNING step past `AgentStepConfirmation::RUNNING_TIMEOUT_MINUTES` (15) turns FA
 decision model (no button there); a transient eval conversation, a call without a tool call id or package keep it too.
 Hook: `isStepConfirmedByButton()`. The stored rows go with their conversation (foreign-key cascade on
 `aiConversationId`).
+
+### When a step ends without running: the agent is told at the next turn
+
+A step that expires while nobody clicks it (its `openHours` pass: the reaper's `expireOpenSteps()`, the owner's read
+of the step in `requireStepOfOwner()`, or the turn start itself) leaves the model with only the step's old result
+("do not call this tool again … waits for the owner's click"). Without more the agent keeps pointing the owner at a
+widget that can no longer be clicked. So `AgentStepConfirmationsService` is a turn-start listener
+(`AIConversationTurnStartListener`, `beforeTurnStarts()`): before the first model call of every turn of a stored root
+conversation it expires the OPEN steps past their expiry and tells the EXPIRED steps it has not told yet in ONE signal
+(`AgentStepConfirmationsService::SIGNAL_STEPS_ENDED`, one `AgentStepConfirmationsService::ENDED_STEP_LINE` per step — `#id tool (target): EXPIRED`,
+at most `AgentStepConfirmationsService::MAXIMUM_STEPS_PER_ENDED_SIGNAL` (25), the rest at the next turn): nothing was done, the widgets can no longer
+be clicked, never say they wait, call the tool again when the owner still wants the step — it then runs directly or
+shows a new widget, as the settings of the moment decide (e.g. after `AI.drives.outwardWritesNeedConsent: false`).
+
+| Rule | Where |
+|---|---|
+| The signal's source is `StepConfirmationConversationSignalSource::STEP_CONFIRMATIONS_ENDED` (`AgentStepConfirmationsService::getEndedStepsSignalSource()`): it owes no work, so it never starts, wakes or resumes a turn; it is written into the turn that starts anyway and the loop reloads the rows before the model call | `beforeTurnStarts()`, `signalEndedSteps()` |
+| Told once: the step gets `AgentStepConfirmationsService::EXPIRED_AND_TOLD_TEXT` as its outcome by a compare-and-set (`status = EXPIRED` and no outcome yet); a failed signal write takes the mark back | `markExpiredStepTold()`, `unmarkToldSteps()` |
+| Only steps whose tool call is in the turn's loaded rows are told (the model still reads their old result); with no rows loaded every untold step | `claimUntoldExpiredStepsOfConversation()` |
+| Old rows: an EXPIRED row without an outcome (written before the notice) is told once like a new one; no column, no DDL | the same |
+| Not told (the agent already knows): a step the owner discarded or ran (`STEP_CONFIRMATION` signal), a step a newer call of the same target SUPERSEDED (the agent made that call), a step that read differently at the click (signalled), a step that joined a list after the owner read it (named in the list's signal) | — |
+| Changing a setting (`outwardWritesNeedConsent`, `byButtonInChat`) changes no stored step: an open step stays clickable until it expires | — |
 
 ## Bundles: several steps of one turn on one card
 

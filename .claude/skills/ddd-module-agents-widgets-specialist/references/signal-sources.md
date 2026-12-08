@@ -20,7 +20,10 @@ loop's own signals are `ddd-module-agents-loop-specialist`.
 read through `ConversationSignalSources::tryFrom()`, which returns the case of a `DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSource` enum or null.
 The package declares its own in `AIConversationSignalSource` (with `SIGNAL_SOURCE_*` constants on
 `AIConversationMessage`) and the call sources of the voice channel in `PhoneConversationSignalSource`, in the same
-folder (what each case means and which voice service writes it: `ddd-module-agents-voice-specialist`). A host declares
+folder (what each case means and which voice service writes it: `ddd-module-agents-voice-specialist`), beside
+`ChatConnectionConversationSignalSource`, `ModelSwitchConversationSignalSource` and
+`StepConfirmationConversationSignalSource` (`STEP_CONFIRMATIONS_ENDED`: the stored steps that expired unclicked, told
+at the next turn start; owes no work — `ddd-module-agents-decisions-and-guards-specialist` › owner-consent.md). A host declares
 its own sources in its own enum; its writer passes the typed case's value.
 
 ## The questions every source answers

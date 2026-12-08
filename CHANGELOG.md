@@ -2,6 +2,32 @@
 
 ## 0.36.0
 
+- **Fixed: an expired step left the agent stuck on its old answer.** A step stored for the owner's click
+  (`byButtonInChat`) that expired unclicked left the model with only the step's result "NOT DONE YET … do not call this
+  tool again for it": it kept telling the owner that the step waits in its widget (no longer clickable) and called no
+  tool, also after the application let the write run without consent. Now `AgentStepConfirmationsService` is a
+  turn-start listener (`beforeTurnStarts()`): before the first model call of a turn it expires the open steps past
+  their expiry and tells the expired steps not told yet in ONE signal
+  (`StepConfirmationConversationSignalSource::STEP_CONFIRMATIONS_ENDED`, `SIGNAL_STEPS_ENDED`, one line per step,
+  at most `MAXIMUM_STEPS_PER_ENDED_SIGNAL`): nothing was done, the widgets can no longer be clicked, call the tool
+  again when the owner still wants the step (it then runs directly or shows a new widget). The signal owes no work: it
+  never starts or wakes a turn. A told step carries `EXPIRED_AND_TOLD_TEXT` as its outcome; only steps whose tool call
+  is in the turn's rows are told. Expired rows written before (no outcome) are told once at their conversation's next
+  turn. No DDL.
+- **Fixed: the step's result scopes "do not call again" to the time it waits**
+  (`OwnerConsentVerdict::CALL_AGAIN_WHILE_WAITING_TEXT`, also in `copyFiles`): once told that the step expired, the
+  model calls the tool again.
+- **Fixed: a step called again in the same owner turn showed a second widget.** The same tool with the same arguments,
+  while the step stored earlier in the turn is still open, stores nothing and writes no widget; the tool answers
+  "nothing new was stored … still waits … in the widget of step #N" (`OwnerConsentVerdict::$isRepeatOfStepStoredInThisTurn`,
+  `AgentStepConfirmationsService::isOpenStepAskedEarlierInTheSameOwnerTurn()`). The open step was reused before, but
+  its widget was written again for every repeat. In a later owner turn the step still gets its widget again.
+- **Host notes:** nothing to adopt. Stored steps keep their status when a setting changes
+  (`AI.drives.outwardWritesNeedConsent`, `byButtonInChat`); an open step stays clickable until it expires. A drive
+  tool that wants the writes of one turn on one widget sets the mount's bundle key
+  (`OwnerConsentRequest::withBundleKey()` with `AgentDriveMount::buildWriteBundleKey()`); without it every write of a
+  series is a widget of its own. A host that reads the analysis transcript sees the new signal as `WAITING STEPS ENDED`.
+
 - **Added: a FILES level per place of a connected drive.** Every drive root (`AgentConnectionDriveRoot`, a folder,
   shared drive or rule root) may carry its own level in the new nullable column `filesLevel`: `READ` (the agent reads,
   every write is refused with a text that names the place), `WRITE_WITH_APPROVAL` (every write, a trash included, asks
