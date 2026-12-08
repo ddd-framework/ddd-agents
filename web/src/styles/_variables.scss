@@ -103,6 +103,8 @@ $agents-light-triplets: (
   "neutral-500": #5a6270,
   "neutral-000": #ffffff,
   "neutral-900": #111827,
+  // the darkest neutral, the same in light and dark: the base of veils over the page (the file viewer's)
+  "neutral-950": #081018,
   "danger-500": map.get($agents-light-colors, "danger-500"),
 );
 
@@ -178,6 +180,7 @@ $agents-dark-triplets: (
   "neutral-500": #aab1bc,
   "neutral-000": #ffffff,
   "neutral-900": #0b0d12,
+  "neutral-950": #081018,
   "danger-500": map.get($agents-dark-colors, "danger-500"),
 );
 

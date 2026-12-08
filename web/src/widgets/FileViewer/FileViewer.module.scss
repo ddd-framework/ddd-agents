@@ -7,11 +7,12 @@
 // name and "2 of 4" in the middle of the head; no arrows, no map, no zoom buttons; "Download" and "Show in Files" as two
 // pills above the home indicator.
 //
-// Roles (all optional, neutral defaults): `--agents-viewer-veil` (the veil; default 90 % of the darkest neutral),
+// Roles (all optional, neutral defaults): `--agents-viewer-veil` (the veil; default 90 % of `--agents-neutral-950`, the
+// darkest neutral, the same in light and dark: rgba(8, 16, 24, 0.9) unless the host sets the token),
 // `--agents-accent-on-dark` (the focus ring on the veil; default the light foreground), `--agents-file-viewer-layer`
 // (the stacking level; default 1100, above the phone sheets' 1000). Light parts take `--agents-fg-on-dark`.
 
-$viewer-veil: var(--agents-viewer-veil, color-mix(in srgb, var(--agents-neutral-900, #000) 90%, transparent));
+$viewer-veil: var(--agents-viewer-veil, color-mix(in srgb, var(--agents-neutral-950, #081018) 90%, transparent));
 $viewer-control: color-mix(in srgb, var(--agents-fg-on-dark) 13%, transparent);
 $viewer-control-hover: color-mix(in srgb, var(--agents-fg-on-dark) 24%, transparent);
 $viewer-focus-ring:

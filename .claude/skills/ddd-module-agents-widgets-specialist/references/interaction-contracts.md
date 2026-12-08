@@ -202,7 +202,7 @@ A host with a design language of its own sets the design-language roles (web REA
 | `--agents-plan-running-row-fg`, `-radius` | the running step row's text colour and corner, only below `data-agents-design-language` | inherited colour, 12 px |
 | `--agents-own-message-fill`, `--agents-own-message-shadow` | the own message on a phone (`phoneLayout`): its glass fill and shadow (blur `--agents-control-blur`) | the bubble colour above; no shadow |
 | `--agents-sheet-surface`, `--agents-sheet-shadow`, `--agents-sheet-veil` | the phone layout's bottom sheet (`AgentSheet`) and its veil | the surface; a soft shadow; a 32 % dark veil |
-| `--agents-viewer-veil` | the file viewer's veil (`FileViewer`) and the gap around its focus rings | 90 % of `--agents-neutral-900` |
+| `--agents-viewer-veil` | the file viewer's veil (`FileViewer`) and the gap around its focus rings | 90 % of `--agents-neutral-950` (the darkest neutral, `#081018` in light and dark, so a host's own `--agents-neutral-900` never lightens it) |
 | `--agents-accent-on-dark` | the focus ring of the file viewer's controls on the veil | `--agents-fg-on-dark` |
 | `--agents-file-viewer-layer` | the file viewer's `z-index`, above the host's own windows | 1100 (the phone sheets are 1000) |
 

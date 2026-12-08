@@ -45,6 +45,12 @@
   `useAgentsDesignLanguage()` and `isAgentsDesignLanguageOn()` answer as before (plus an enclosing scope).
   **Hosts:** nothing to change; a host that switched a surface by the attribute now gets the markup there too.
 
+- **Changed (web): the file viewer's default veil is the design's dark veil.** The fallback of `--agents-viewer-veil`
+  was 90 % of `--agents-neutral-900`, which a host that maps the neutral scale to its own (or flips it in dark mode)
+  lightened until the page showed through. It is now 90 % of the new token `--agents-neutral-950` (`#081018` in light
+  and dark, with its triplet `--agents-neutral-950-rgb`): rgba(8, 16, 24, 0.9). **Hosts:** a host that sets
+  `--agents-viewer-veil` keeps its veil; one that wants another base sets `--agents-neutral-950`.
+
 ## 0.38.0
 
 - **Changed (behaviour, breaking): a place's FILES level now binds a person's writes too.** `AgentConnectionOperationsService::runPersonStep()`

@@ -1240,7 +1240,7 @@ direct conversation is shown to its own person only (the backend sends none to o
   | `--agents-own-message-radius` | the corner of the own message of the agent chat (`ConversationMessageUser` `theme="dark"`) | 20 px |
   | `--agents-own-message-fill`, `--agents-own-message-shadow` | the own message on a phone (`phoneLayout`): its glass fill and shadow, blurred by `--agents-control-blur` | `--agents-selected`, else the bubble colour; no shadow |
   | `--agents-sheet-surface`, `--agents-sheet-shadow`, `--agents-sheet-veil` | the bottom sheet of the phone layout (`AgentSheet`) and the veil under it | the surface; a soft shadow; a 32 % dark veil |
-  | `--agents-viewer-veil` | the veil of the file viewer (`FileViewer`) and the ring around its focused controls | 90 % of `--agents-neutral-900` |
+  | `--agents-viewer-veil` | the veil of the file viewer (`FileViewer`) and the ring around its focused controls | 90 % of `--agents-neutral-950` (the darkest neutral, `#081018` in light and dark: rgba(8, 16, 24, 0.9)) |
   | `--agents-accent-on-dark` | the focus ring of the file viewer's controls on the veil | `--agents-fg-on-dark` |
   | `--agents-file-viewer-layer` | the stacking level (`z-index`) of the file viewer, above the host's own windows | 1100 (above the sheets' 1000) |
   | `--agents-chat-message-gap` | the room between the rows of the message list (own message, a turn's trace, the answer) and between the lines of a turn's trace; set, the trace's own margin drops to 0, so every pair stands this far apart | 24 px between rows, 8 px between trace lines (compact 6 px), the trace 6 px (compact 4 px) further from its neighbours |
