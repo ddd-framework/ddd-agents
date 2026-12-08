@@ -177,7 +177,7 @@ class AgentToolResponseStatsCommand extends AgentConsoleCommand
     protected function printPackageTotals(array $toolResponseStats, int $rankingRowLimit, OutputInterface $output): void
     {
         $packageNameByToolName = [];
-        foreach (AISkill::getPackageClassesBySkillName() as $packageClasses) {
+        foreach (AISkill::getInstallationPackageClassesBySkillName() as $packageClasses) {
             foreach ($packageClasses as $packageClass) {
                 if (!class_exists($packageClass)) {
                     continue;

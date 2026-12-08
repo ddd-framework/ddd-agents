@@ -46,6 +46,10 @@
   `whenToolsNotOffered` variants of the skill files follow it. `AgentModelMCPPackage` decides through
   `AgentConversationModelSwitchesService::mayAccountSwitchConversationModel()` per account; `getConversationModel` stays
   offered to everyone. The other packages' `isAvailable()` read configuration only and keep their per-process answer.
+  What is code metadata reads the installation binding whatever account is signed in: the tool catalogs
+  (`MCPToolAttributeCatalog`, `MCPToolEffectCatalog`, built once per process — a worker whose first account was refused
+  the switch no longer loses the write effect of `switchConversationModel` for the later accounts), the widget catalog,
+  the skill-file lint, the installation check, the tool statistics, the trace's tool catalog and the eval harness.
 - **Action (host):** a host package whose `isAvailable()` depends on the signed-in account or the request moves that
   check to `isAvailableToAuthenticatedAccount()`; `isAvailable()` is read once per process.
 

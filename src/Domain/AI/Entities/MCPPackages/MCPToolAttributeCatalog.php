@@ -20,7 +20,8 @@ use ReflectionMethod;
  * of the same name, the first in catalog order is the one whose attributes are read.
  *
  * Built once per process from the `#[MCPTool]` methods of the packages every skill carries
- * ({@see AISkill::getPackageClassesBySkillName()}) — code metadata, the same in every process. This walk is the only one:
+ * ({@see AISkill::getInstallationPackageClassesBySkillName()}: every package the installation runs, whichever account is
+ * signed in when it is built) — code metadata, the same in every process. This walk is the only one:
  * {@see MCPToolEffectCatalog} builds its effects from {@see self::getToolMethodsByToolName()}. A name the catalog does not
  * know (a tool removed since the row was written) carries no attribute.
  */
@@ -113,7 +114,7 @@ class MCPToolAttributeCatalog
             return self::$toolMethodsByToolName;
         }
         $toolMethodsByToolName = [];
-        foreach (AISkill::getPackageClassesBySkillName() as $packageClasses) {
+        foreach (AISkill::getInstallationPackageClassesBySkillName() as $packageClasses) {
             foreach ($packageClasses as $packageClass) {
                 foreach ((new ReflectionClass($packageClass))->getMethods(ReflectionMethod::IS_PUBLIC) as $reflectionMethod) {
                     if ($reflectionMethod->getAttributes(MCPTool::class) !== []) {

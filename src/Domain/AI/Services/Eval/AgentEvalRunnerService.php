@@ -2332,7 +2332,7 @@ class AgentEvalRunnerService extends Service
     protected function getPackageClassesOfEverySkill(): array
     {
         $packageClasses = [];
-        foreach (AISkill::getPackageClassesBySkillName() as $packageClassesOfSkill) {
+        foreach (AISkill::getInstallationPackageClassesBySkillName() as $packageClassesOfSkill) {
             foreach ($packageClassesOfSkill as $packageClass) {
                 $packageClasses[$packageClass] = true;
             }

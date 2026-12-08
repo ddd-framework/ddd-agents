@@ -79,7 +79,7 @@ class ConversationWidgetCatalog
         $aISkillsService = DDDService::instance()->getService(AISkillsService::class);
         $skillCatalog = $aISkillsService->getCatalog();
         $packageSourceTextsBySkillName = [];
-        foreach (AISkill::getPackageClassesBySkillName() as $skillName => $packageClassNames) {
+        foreach (AISkill::getInstallationPackageClassesBySkillName() as $skillName => $packageClassNames) {
             $packageSourceText = '';
             foreach ($packageClassNames as $packageClassName) {
                 $packageSourceText .= static::readSourceTextOfClassAndItsTraits((string)$packageClassName);

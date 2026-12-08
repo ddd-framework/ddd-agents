@@ -126,7 +126,7 @@ class AgentDocumentToolsInstallationCheckService extends Service implements Agen
     /** Whether a skill of the effective binding binds the drive's document tools (the class or a subclass of it) */
     protected function areDocumentToolsBound(): bool
     {
-        foreach (AISkill::getPackageClassesBySkillName() as $packageClasses) {
+        foreach (AISkill::getInstallationPackageClassesBySkillName() as $packageClasses) {
             foreach ($packageClasses as $packageClass) {
                 if (is_a($packageClass, AgentFilesMCPPackage::class, true)) {
                     return true;

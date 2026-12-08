@@ -199,7 +199,7 @@ class AISkillFilesLintService extends Service
     {
         $configuredBinding = Config::get(AISkillsService::CONFIG_SKILL_PACKAGES);
         try {
-            $packageClassesBySkillName = AISkill::getPackageClassesBySkillName();
+            $packageClassesBySkillName = AISkill::getInstallationPackageClassesBySkillName();
         } catch (Throwable $bindingError) {
             return ['skill binding: ' . $bindingError->getMessage()];
         }
@@ -468,7 +468,7 @@ class AISkillFilesLintService extends Service
     public function findBindingProblems(): array
     {
         try {
-            $packageClassesBySkillName = AISkill::getPackageClassesBySkillName();
+            $packageClassesBySkillName = AISkill::getInstallationPackageClassesBySkillName();
         } catch (Throwable $bindingError) {
             return ['skill binding: ' . $bindingError->getMessage()];
         }

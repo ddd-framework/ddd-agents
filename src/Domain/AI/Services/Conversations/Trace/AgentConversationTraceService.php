@@ -1562,7 +1562,7 @@ class AgentConversationTraceService extends Service
             }
             if ($this->skillNamesByPackageClass === null) {
                 $skillNamesByPackageClass = [];
-                foreach (AISkill::getPackageClassesBySkillName() as $skillName => $packageClasses) {
+                foreach (AISkill::getInstallationPackageClassesBySkillName() as $skillName => $packageClasses) {
                     foreach ($packageClasses as $packageClass) {
                         $skillNamesByPackageClass[$packageClass][] = (string)$skillName;
                     }
