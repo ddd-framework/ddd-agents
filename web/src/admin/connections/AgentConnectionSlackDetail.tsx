@@ -5,7 +5,16 @@ import { Button, Card, CardContent } from "@mgamadeus/ddd-admin-ui/primitives";
 import { ArrowLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useMemo, useState } from "react";
 import { wireCreatedTimeOf, wireElementsOf } from "../wire/admin-wire";
-import { agentConnectionLevelsWithCeilingsOf, agentConnectionNameOf } from "./agent-connection-format";
+import {
+  AGENT_CONNECTION_LAST_ERROR_CONTEXT,
+  AGENT_CONNECTION_OPERATION_CONTEXT,
+  AGENT_CONNECTION_OUTCOME_CONTEXT,
+  agentConnectionLastErrorSummaryOf,
+  agentConnectionLevelsWithCeilingsOf,
+  agentConnectionNameOf,
+  agentConnectionOperationLabelOf,
+  agentConnectionOutcomeLabelOf,
+} from "./agent-connection-format";
 import { agentConnectionSlackChannelLabel } from "./agent-connection-slack";
 import { useAgentConnectionsContext } from "./agent-connections-context";
 import type { AgentConnectionSlackChannelsResponse, AgentConnectionSlackChatView, AgentConnectionSummary } from "./agent-connections-types";
@@ -74,7 +83,15 @@ const OverviewTab = ({ connection }: { connection: AgentConnectionSummary }) => 
           </dd>
         </div>
       </dl>
-      {connection.lastErrorText && <p className="text-sm text-destructive">{connection.lastErrorText}</p>}
+      {connection.lastErrorText && (
+        <div className="space-y-1 text-sm" data-testid="agent-connection-slack-last-error" data-last-error-kind={connection.lastErrorKind ?? undefined}>
+          <p className="text-destructive">{t(agentConnectionLastErrorSummaryOf(connection.lastErrorKind), { context: AGENT_CONNECTION_LAST_ERROR_CONTEXT })}</p>
+          <details className="text-xs text-muted-foreground">
+            <summary className="cursor-pointer">{t("Details", { context: "agent-connection-last-error" })}</summary>
+            <p className="mt-1 break-words">{connection.lastErrorText}</p>
+          </details>
+        </div>
+      )}
     </div>
   );
 };
@@ -93,8 +110,12 @@ const LogTab = ({ connection }: { connection: AgentConnectionSummary }) => {
           <span className="w-28 shrink-0 text-xs text-muted-foreground">
             <AgentConnectionRelativeTime value={wireCreatedTimeOf(action)} fallback="—" />
           </span>
-          <span className="font-medium">{action.operation ?? "—"}</span>
-          <span className="min-w-0 flex-1 text-muted-foreground">{action.outcomeText ?? action.outcome ?? ""}</span>
+          <span className="font-medium" data-operation={action.operation ?? undefined}>
+            {t(agentConnectionOperationLabelOf(action.operation), { context: AGENT_CONNECTION_OPERATION_CONTEXT })}
+          </span>
+          <span className="min-w-0 flex-1 text-muted-foreground" title={action.outcomeText ?? undefined} data-outcome={action.outcome ?? undefined}>
+            {t(agentConnectionOutcomeLabelOf(action.outcome), { context: AGENT_CONNECTION_OUTCOME_CONTEXT })}
+          </span>
         </li>
       ))}
     </ul>

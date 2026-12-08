@@ -194,7 +194,11 @@ export const AgentConnectionChatConversationsTab = ({ connection, onOpenConversa
         <StatusCallout
           tone="warning"
           title={t("The conversations need the database changes of this version", { context: "agent-connection-chat" })}
-          description={query.data.schemaMissingNote}
+          description={
+            <span title={query.data.schemaMissingNote}>
+              {t("Until the database changes are applied, no conversation is shown here.", { context: "agent-connection-chat" })}
+            </span>
+          }
         />
       ) : query.isError ? (
         <StatusCallout tone="warning" title={t("The conversations could not be loaded", { context: "agent-connection-chat" })} />

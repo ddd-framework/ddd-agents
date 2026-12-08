@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  AGENT_CONNECTION_LAST_ERROR_SUMMARY,
+  AGENT_CONNECTION_OPERATION_LABEL,
+  AGENT_CONNECTION_OUTCOME_LABEL,
   AGENT_CONNECTION_STATUS,
+  agentConnectionLastErrorSummaryOf,
+  agentConnectionOperationLabelOf,
+  agentConnectionOutcomeLabelOf,
   agentConnectionLevelRank,
   agentConnectionLevelsWithCeilingsOf,
   agentConnectionMainCapabilitiesIn,
@@ -168,5 +174,30 @@ describe("connection board data (0.25.0)", () => {
     expect(agentConnectionMainCapabilitiesIn(marked, 13)).toEqual(["FILES", "MAIL"]);
     expect(agentConnectionMainCapabilitiesIn(marked, 99)).toEqual([]);
     expect(agentConnectionMainCapabilitiesIn(connection({ connectionId: 4 }), 13)).toEqual([]);
+  });
+});
+
+describe("the labels of the connection log and of the last error", () => {
+  // the server's constants: AgentConnectionAction::OPERATION_* / OUTCOME_*, AgentConnection::LAST_ERROR_KIND_*
+  const SERVER_OPERATIONS = ["LIST", "SEARCH", "READ", "DRAFT", "SEND", "CREATE", "UPDATE", "DELETE", "MERGE", "LINK", "UNLINK", "CONNECT", "DISCONNECT", "INBOUND", "VISIBILITY", "SETTINGS", "APPROVAL"];
+  const SERVER_OUTCOMES = ["DONE", "REFUSED_BY_GUARD", "REFUSED_BY_LIMIT", "AWAITING_APPROVAL", "FAILED"];
+  const SERVER_LAST_ERROR_KINDS = ["GRANT_REVOKED", "EXPIRED", "MERGED", "AUTHORIZATION", "MISSING_SCOPE", "RATE_LIMITED", "ITEM_NOT_FOUND", "PROVIDER_ERROR"];
+
+  it("gives every value of the server a label of its own, never the raw value", () => {
+    expect(Object.keys(AGENT_CONNECTION_OPERATION_LABEL).sort()).toEqual([...SERVER_OPERATIONS].sort());
+    expect(Object.keys(AGENT_CONNECTION_OUTCOME_LABEL).sort()).toEqual([...SERVER_OUTCOMES].sort());
+    expect(Object.keys(AGENT_CONNECTION_LAST_ERROR_SUMMARY).sort()).toEqual([...SERVER_LAST_ERROR_KINDS].sort());
+    for (const operation of SERVER_OPERATIONS) expect(agentConnectionOperationLabelOf(operation)).not.toBe(operation);
+    for (const outcome of SERVER_OUTCOMES) expect(agentConnectionOutcomeLabelOf(outcome)).not.toBe(outcome);
+    expect(new Set(SERVER_OPERATIONS.map(agentConnectionOperationLabelOf)).size).toBe(SERVER_OPERATIONS.length);
+  });
+
+  it("falls back to a generic label for a value this web does not know", () => {
+    expect(agentConnectionOperationLabelOf("TELEPORT")).toBe("Other action");
+    expect(agentConnectionOperationLabelOf(null)).toBe("Other action");
+    expect(agentConnectionOutcomeLabelOf("SOMETHING_NEW")).toBe("Other outcome");
+    expect(agentConnectionLastErrorSummaryOf("ITEM_NOT_FOUND")).toBe("The provider did not find an item it was asked for.");
+    expect(agentConnectionLastErrorSummaryOf(undefined)).toBe("A call to the provider failed.");
+    expect(agentConnectionLastErrorSummaryOf("SOMETHING_NEW")).toBe("A call to the provider failed.");
   });
 });

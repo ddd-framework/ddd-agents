@@ -434,6 +434,17 @@ its provider, the last error, resume in the connection settings) and the Connect
 mail notice for connection states; the owner learns it when the connection is next used, and on the connection
 screens.
 
+**The last error on the screens (0.33.2).** `AgentConnection::$lastErrorText` keeps the provider's words (English,
+shortened). The connection summary (`AgentConnectionSummaryDto`, list and detail of the admin routes, `listConnections`)
+carries beside it `AgentConnectionSummaryDto::$lastErrorKind` from `AgentConnection::getLastErrorKind()`: by the status
+first (`AgentConnection::LAST_ERROR_KIND_GRANT_REVOKED`, `AgentConnection::LAST_ERROR_KIND_EXPIRED`), then by the
+provider's code in the text (`AgentConnection::LAST_ERROR_KIND_MERGED` for a row merged on a reconnect,
+`AgentConnection::LAST_ERROR_KIND_MISSING_SCOPE`, `AgentConnection::LAST_ERROR_KIND_RATE_LIMITED`,
+`AgentConnection::LAST_ERROR_KIND_AUTHORIZATION`, `AgentConnection::LAST_ERROR_KIND_ITEM_NOT_FOUND` such as Slack's
+`message_not_found`), else `AgentConnection::LAST_ERROR_KIND_PROVIDER_ERROR`; null without a stored error. Nothing is
+persisted for it (no DDL). The admin screens show a translated summary per kind (an older server without the field:
+the generic one) and the provider's text only as a detail or tooltip.
+
 ## Locks and counters of the connections (0.24.1)
 
 Two things of the connections need a cache that every web and worker process shares and that takes locks and counters:

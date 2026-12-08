@@ -216,4 +216,31 @@ describe("the Slack connection's linked accounts", () => {
     await waitFor(() => expect(unlinkAccount).toHaveBeenCalledWith({ connectionId: 9, externalUserId: "U1" }));
     expect(String(confirm.mock.calls.at(-1)?.[0].description)).toBe("helper no longer answers Ana until the account is linked again.");
   });
+
+  it("shows the log with translated operations and outcomes, the server's words only as a tooltip", () => {
+    const detail = { ...detailOf(), actions: { elements: [
+      { id: 1, operation: "SETTINGS", outcome: "DONE", outcomeText: "released channel C1", changeHistory: { createdTime: "2026-12-06 10:00:00" } },
+      { id: 2, operation: "SEND", outcome: "AWAITING_APPROVAL", outcomeText: "waiting for the owner's yes", changeHistory: { createdTime: "2026-12-06 10:01:00" } },
+      { id: 3, operation: "TELEPORT", outcome: "SOMETHING_NEW", outcomeText: "connected Slack bot to the moon", changeHistory: { createdTime: "2026-12-06 10:02:00" } },
+    ] } };
+    renderPanel(apiOf({ detail: () => detail }));
+    fireEvent.click(within(openChannels()).getByText("Log"));
+    const log = within(screen.getByTestId("agent-connection-slack-log"));
+    for (const label of ["Settings changed", "Done", "Sent", "Waiting for approval", "Other action", "Other outcome"]) expect(log.getByText(label)).toBeTruthy();
+    for (const raw of ["SETTINGS", "SEND", "TELEPORT", "DONE", "AWAITING_APPROVAL", "SOMETHING_NEW", "released channel C1", "waiting for the owner's yes", "connected Slack bot to the moon"]) {
+      expect(log.queryByText(raw)).toBeNull();
+    }
+    expect(log.getByText("Waiting for approval").getAttribute("title")).toBe("waiting for the owner's yes");
+  });
+
+  it("names the last error by its kind and keeps the provider's text as a detail", () => {
+    const failing: AgentConnectionSummary = { ...slackBot, lastErrorText: "permalink: Slack chat.getPermalink answered message_not_found.", lastErrorKind: "ITEM_NOT_FOUND" };
+    renderPanel(apiOf({ list: () => ({ connections: [failing], connectableProviders: ["SLACK"], mayManageSystemConnections: true, shareableAgentSpaceIds: [5] }), detail: () => ({ ...detailOf(), connection: failing }) }));
+    fireEvent.click(within(openChannels()).getByText("Overview"));
+    const lastError = screen.getByTestId("agent-connection-slack-last-error");
+    expect(within(lastError).getByText("The provider did not find an item it was asked for.")).toBeTruthy();
+    // the raw text only inside the closed details
+    expect(lastError.querySelector("details")?.hasAttribute("open")).toBe(false);
+    expect(lastError.querySelector("details p")?.textContent).toBe("permalink: Slack chat.getPermalink answered message_not_found.");
+  });
 });

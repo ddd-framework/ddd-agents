@@ -90,3 +90,72 @@ export const AGENT_CONNECTION_STATUS = defineStatusMap<string>(
   },
   { context: "agent-connection-status" },
 );
+
+/** Translation context of the operations of the connection log (`AgentConnectionAction::OPERATION_*`). */
+export const AGENT_CONNECTION_OPERATION_CONTEXT = "agent-connection-operation";
+
+/** What an audit row of a connection did (`AgentConnectionAction::OPERATION_*`; English key, translated with its context). */
+export const AGENT_CONNECTION_OPERATION_LABEL: Readonly<Record<string, string>> = {
+  LIST: m("Listed", { context: "agent-connection-operation" }),
+  SEARCH: m("Searched", { context: "agent-connection-operation" }),
+  READ: m("Read", { context: "agent-connection-operation" }),
+  DRAFT: m("Drafted", { context: "agent-connection-operation" }),
+  SEND: m("Sent", { context: "agent-connection-operation" }),
+  CREATE: m("Created", { context: "agent-connection-operation" }),
+  UPDATE: m("Changed", { context: "agent-connection-operation" }),
+  DELETE: m("Deleted", { context: "agent-connection-operation" }),
+  MERGE: m("Merged", { context: "agent-connection-operation" }),
+  LINK: m("Linked", { context: "agent-connection-operation" }),
+  UNLINK: m("Unlinked", { context: "agent-connection-operation" }),
+  CONNECT: m("Connected", { context: "agent-connection-operation" }),
+  DISCONNECT: m("Disconnected", { context: "agent-connection-operation" }),
+  INBOUND: m("Received", { context: "agent-connection-operation" }),
+  VISIBILITY: m("Sharing changed", { context: "agent-connection-operation" }),
+  SETTINGS: m("Settings changed", { context: "agent-connection-operation" }),
+  APPROVAL: m("Approval", { context: "agent-connection-operation" }),
+};
+
+/** The label of an operation this web does not know. */
+export const AGENT_CONNECTION_OPERATION_UNKNOWN_LABEL = m("Other action", { context: "agent-connection-operation" });
+
+/** The English key of an audit row's operation; a value this web does not know gets the generic label, never the raw value. */
+export const agentConnectionOperationLabelOf = (operation: string | null | undefined): string =>
+  AGENT_CONNECTION_OPERATION_LABEL[operation ?? ""] ?? AGENT_CONNECTION_OPERATION_UNKNOWN_LABEL;
+
+/** Translation context of the outcomes of the connection log (`AgentConnectionAction::OUTCOME_*`). */
+export const AGENT_CONNECTION_OUTCOME_CONTEXT = "agent-connection-outcome";
+
+/** How an audit row of a connection ended (`AgentConnectionAction::OUTCOME_*`; English key, translated with its context). */
+export const AGENT_CONNECTION_OUTCOME_LABEL: Readonly<Record<string, string>> = {
+  DONE: m("Done", { context: "agent-connection-outcome" }),
+  REFUSED_BY_GUARD: m("Refused by a rule", { context: "agent-connection-outcome" }),
+  REFUSED_BY_LIMIT: m("Refused: limit reached", { context: "agent-connection-outcome" }),
+  AWAITING_APPROVAL: m("Waiting for approval", { context: "agent-connection-outcome" }),
+  FAILED: m("Failed", { context: "agent-connection-outcome" }),
+};
+
+/** The label of an outcome this web does not know. */
+export const AGENT_CONNECTION_OUTCOME_UNKNOWN_LABEL = m("Other outcome", { context: "agent-connection-outcome" });
+
+/** The English key of an audit row's outcome; the server's own text (`outcomeText`) is a detail, never the label. */
+export const agentConnectionOutcomeLabelOf = (outcome: string | null | undefined): string =>
+  AGENT_CONNECTION_OUTCOME_LABEL[outcome ?? ""] ?? AGENT_CONNECTION_OUTCOME_UNKNOWN_LABEL;
+
+/** Translation context of the summaries of a connection's last error. */
+export const AGENT_CONNECTION_LAST_ERROR_CONTEXT = "agent-connection-last-error";
+
+/** A connection's last error in words, per kind (`AgentConnection::LAST_ERROR_KIND_*`; English key, translated with its context). */
+export const AGENT_CONNECTION_LAST_ERROR_SUMMARY: Readonly<Record<string, string>> = {
+  GRANT_REVOKED: m("The provider no longer accepts this connection.", { context: "agent-connection-last-error" }),
+  EXPIRED: m("The access to this account has expired.", { context: "agent-connection-last-error" }),
+  MERGED: m("This connection was merged into another connection of the same account.", { context: "agent-connection-last-error" }),
+  AUTHORIZATION: m("The provider did not accept the sign-in of this connection.", { context: "agent-connection-last-error" }),
+  MISSING_SCOPE: m("The app at the provider is missing a permission.", { context: "agent-connection-last-error" }),
+  RATE_LIMITED: m("The provider asked to wait before the next call.", { context: "agent-connection-last-error" }),
+  ITEM_NOT_FOUND: m("The provider did not find an item it was asked for.", { context: "agent-connection-last-error" }),
+  PROVIDER_ERROR: m("A call to the provider failed.", { context: "agent-connection-last-error" }),
+};
+
+/** The English key of a connection's last error: by its kind (since 0.33.2), else the generic summary (an older server). */
+export const agentConnectionLastErrorSummaryOf = (lastErrorKind: string | null | undefined): string =>
+  AGENT_CONNECTION_LAST_ERROR_SUMMARY[lastErrorKind ?? ""] ?? (AGENT_CONNECTION_LAST_ERROR_SUMMARY.PROVIDER_ERROR as string);

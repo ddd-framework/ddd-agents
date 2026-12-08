@@ -64,7 +64,13 @@ class AgentConnectionSummaryDto extends ValueObject
     public ?AgentConnectionScopeBoundaries $scopeBoundaries = null;
     /** @var bool the older per-connection default (`isDefaultForItsCapabilities`): used after the space's main connection */
     public bool $isDefault = false;
+    /** @var string|null the provider's last error as written (a detail; screens show the summary of `lastErrorKind`) */
     public ?string $lastErrorText = null;
+    /**
+     * @var string|null the kind of the last error (`AgentConnection::LAST_ERROR_KIND_*`: GRANT_REVOKED, EXPIRED, MERGED,
+     * AUTHORIZATION, MISSING_SCOPE, RATE_LIMITED, ITEM_NOT_FOUND, PROVIDER_ERROR); null without one. Since 0.33.2
+     */
+    public ?string $lastErrorKind = null;
     /** @var DateTime|null when the agent last read or wrote through the connection */
     public ?DateTime $lastUsedAt = null;
     /** @var DateTime|null when the connection was first connected (its row was created) */

@@ -77,6 +77,14 @@ const renderPanel = (chatConversations = vi.fn((_arg: AgentConnectionChatConvers
   );
 
 describe("the Slack conversations", () => {
+  it("says in words that the database changes are missing, with the server's note only as a tooltip", () => {
+    const note = "The chat conversations need the database changes of this version: missing table AgentConnectionThreadMessages";
+    renderPanel(vi.fn((_arg: AgentConnectionChatConversationsArg) => ({ ...conversations, conversations: { elements: [] }, schemaMissingNote: note })));
+    expect(screen.getByText("The conversations need the database changes of this version")).toBeTruthy();
+    expect(screen.queryByText(note)).toBeNull();
+    expect(screen.getByText("Until the database changes are applied, no conversation is shown here.").getAttribute("title")).toBe(note);
+  });
+
   it("lists every conversation with its head numbers and asks the server for the filters", () => {
     const chatConversations = vi.fn((_arg: AgentConnectionChatConversationsArg) => conversations);
     renderPanel(chatConversations);

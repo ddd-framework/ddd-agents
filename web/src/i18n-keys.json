@@ -2298,6 +2298,17 @@
       ]
     },
     {
+      "key": "A call to the provider failed.",
+      "defaultText": "A call to the provider failed.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-last-error"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
       "key": "A case is made from a stored turn: in the debug view of a conversation, “Save as eval case”.",
       "defaultText": "A case is made from a stored turn: in the debug view of a conversation, “Save as eval case”.",
       "placeholders": [],
@@ -3549,6 +3560,17 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionLevelsDrawer.tsx"
+      ]
+    },
+    {
+      "key": "Approval",
+      "defaultText": "Approval",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-operation"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
       ]
     },
     {
@@ -4884,10 +4906,12 @@
       "defaultText": "Changed",
       "placeholders": [],
       "contexts": [
-        "agent-connection-drive-search"
+        "agent-connection-drive-search",
+        "agent-connection-operation"
       ],
       "usedIn": [
-        "src/admin/connections/AgentConnectionDriveSearchFilters.tsx"
+        "src/admin/connections/AgentConnectionDriveSearchFilters.tsx",
+        "src/admin/connections/agent-connection-format.ts"
       ]
     },
     {
@@ -5534,6 +5558,7 @@
       "contexts": [
         "",
         "agent-connection-date",
+        "agent-connection-operation",
         "agent-connection-status"
       ],
       "usedIn": [
@@ -6601,12 +6626,14 @@
       "contexts": [
         "",
         "agent-connection-drive-search",
+        "agent-connection-operation",
         "agent-conversation-export",
         "agent-voice-call",
         "agent-voice-call-filter"
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveSearchFilters.tsx",
+        "src/admin/connections/agent-connection-format.ts",
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx",
         "src/voice/admin/AgentVoiceCallDetailScreen/AgentVoiceCallDetailScreen.tsx",
@@ -7045,8 +7072,12 @@
       "key": "Deleted",
       "defaultText": "Deleted",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-connection-operation"
+      ],
       "usedIn": [
+        "src/admin/connections/agent-connection-format.ts",
         "src/chat/trace/trace-format.ts"
       ]
     },
@@ -7095,9 +7126,13 @@
       "key": "Details",
       "defaultText": "Details",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-connection-last-error"
+      ],
       "usedIn": [
         "src/admin/blocks/DetailModal.tsx",
+        "src/admin/connections/AgentConnectionSlackDetail.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx"
       ]
     },
@@ -7256,6 +7291,7 @@
       "placeholders": [],
       "contexts": [
         "",
+        "agent-connection-operation",
         "agent-connection-status"
       ],
       "usedIn": [
@@ -7311,11 +7347,13 @@
       "contexts": [
         "",
         "agent-connection-drive-scope",
+        "agent-connection-outcome",
         "agent-run-state",
         "agent-schedule-status"
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx",
+        "src/admin/connections/agent-connection-format.ts",
         "src/admin/conversations/inspect-format.ts",
         "src/admin/schedules/agent-schedules-format.ts",
         "src/chat/trace/TaskPlanDrawer.tsx",
@@ -7365,6 +7403,17 @@
       "contexts": [],
       "usedIn": [
         "src/admin/quality/SaveAsEvalCaseDialog.tsx"
+      ]
+    },
+    {
+      "key": "Drafted",
+      "defaultText": "Drafted",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-operation"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
       ]
     },
     {
@@ -8200,12 +8249,14 @@
       "contexts": [
         "",
         "agent-background-job-state",
+        "agent-connection-outcome",
         "agent-eval-verdict",
         "agent-run-state",
         "agent-statistics",
         "agent-voice-call-end-reason"
       ],
       "usedIn": [
+        "src/admin/connections/agent-connection-format.ts",
         "src/admin/control-panel/StatisticsTab.tsx",
         "src/admin/control-panel/ToolResponseSamplesDrawer.tsx",
         "src/admin/conversations/BackgroundJobsPanel.tsx",
@@ -9864,10 +9915,12 @@
       "defaultText": "Linked",
       "placeholders": [],
       "contexts": [
+        "agent-connection-operation",
         "agent-connection-slack"
       ],
       "usedIn": [
-        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
+        "src/admin/connections/AgentConnectionSlackAccountsTab.tsx",
+        "src/admin/connections/agent-connection-format.ts"
       ]
     },
     {
@@ -9890,6 +9943,17 @@
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionSlackDetail.tsx"
+      ]
+    },
+    {
+      "key": "Listed",
+      "defaultText": "Listed",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-operation"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
       ]
     },
     {
@@ -10474,6 +10538,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
+      ]
+    },
+    {
+      "key": "Merged",
+      "defaultText": "Merged",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-operation"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
       ]
     },
     {
@@ -13232,6 +13307,17 @@
       ]
     },
     {
+      "key": "Other action",
+      "defaultText": "Other action",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-operation"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
       "key": "Other contacts",
       "defaultText": "Other contacts",
       "placeholders": [],
@@ -13247,6 +13333,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
+      ]
+    },
+    {
+      "key": "Other outcome",
+      "defaultText": "Other outcome",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-outcome"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
       ]
     },
     {
@@ -14620,7 +14717,8 @@
       "placeholders": [],
       "contexts": [
         "",
-        "agent-connection-level"
+        "agent-connection-level",
+        "agent-connection-operation"
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-format.ts",
@@ -14799,6 +14897,17 @@
       ]
     },
     {
+      "key": "Received",
+      "defaultText": "Received",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-operation"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
       "key": "Recent changes",
       "defaultText": "Recent changes",
       "placeholders": [],
@@ -14935,6 +15044,28 @@
       ],
       "usedIn": [
         "src/admin/quality/agent-quality-format.ts"
+      ]
+    },
+    {
+      "key": "Refused by a rule",
+      "defaultText": "Refused by a rule",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-outcome"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
+      "key": "Refused: limit reached",
+      "defaultText": "Refused: limit reached",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-outcome"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
       ]
     },
     {
@@ -16382,6 +16513,17 @@
       ]
     },
     {
+      "key": "Searched",
+      "defaultText": "Searched",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-operation"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
       "key": "Seconds",
       "defaultText": "Seconds",
       "placeholders": [],
@@ -16547,8 +16689,12 @@
       "key": "Sent",
       "defaultText": "Sent",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-connection-operation"
+      ],
       "usedIn": [
+        "src/admin/connections/agent-connection-format.ts",
         "src/kit/components/form/Form.composed.tsx",
         "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
       ]
@@ -16698,6 +16844,17 @@
       ]
     },
     {
+      "key": "Settings changed",
+      "defaultText": "Settings changed",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-operation"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
       "key": "Shared",
       "defaultText": "Shared",
       "placeholders": [],
@@ -16829,6 +16986,17 @@
         "src/admin/connections/AgentConnectionSharingDialog.tsx",
         "src/admin/connections/AgentConnectionsPanel.tsx",
         "src/admin/connections/connection-parts.tsx"
+      ]
+    },
+    {
+      "key": "Sharing changed",
+      "defaultText": "Sharing changed",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-operation"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
       ]
     },
     {
@@ -18607,6 +18775,17 @@
       ]
     },
     {
+      "key": "The access to this account has expired.",
+      "defaultText": "The access to this account has expired.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-last-error"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
       "key": "The access to this account has expired. Until you reconnect, %agentName% cannot read or write anything through it.",
       "defaultText": "The access to this account has expired. Until you reconnect, %agentName% cannot read or write anything through it.",
       "placeholders": [
@@ -18709,6 +18888,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
+      "key": "The app at the provider is missing a permission.",
+      "defaultText": "The app at the provider is missing a permission.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-last-error"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
       ]
     },
     {
@@ -19808,6 +19998,39 @@
       ]
     },
     {
+      "key": "The provider asked to wait before the next call.",
+      "defaultText": "The provider asked to wait before the next call.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-last-error"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
+      "key": "The provider did not accept the sign-in of this connection.",
+      "defaultText": "The provider did not accept the sign-in of this connection.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-last-error"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
+      "key": "The provider did not find an item it was asked for.",
+      "defaultText": "The provider did not find an item it was asked for.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-last-error"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
       "key": "The provider does not let you share this item.",
       "defaultText": "The provider does not let you share this item.",
       "placeholders": [],
@@ -19854,6 +20077,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/ExtendConnectionPermissionConversationWidget/ExtendConnectionPermissionLadder/ExtendConnectionPermissionLadder.tsx"
+      ]
+    },
+    {
+      "key": "The provider no longer accepts this connection.",
+      "defaultText": "The provider no longer accepts this connection.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-last-error"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
       ]
     },
     {
@@ -21057,6 +21291,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
+      ]
+    },
+    {
+      "key": "This connection was merged into another connection of the same account.",
+      "defaultText": "This connection was merged into another connection of the same account.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-last-error"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
       ]
     },
     {
@@ -22474,6 +22719,17 @@
       ]
     },
     {
+      "key": "Unlinked",
+      "defaultText": "Unlinked",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-operation"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-format.ts"
+      ]
+    },
+    {
       "key": "Unmute",
       "defaultText": "Unmute",
       "placeholders": [],
@@ -22489,6 +22745,17 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/MailMessagesConversationWidget/MailMessageRow/MailMessageRowContent/MailMessageRowContent.tsx"
+      ]
+    },
+    {
+      "key": "Until the database changes are applied, no conversation is shown here.",
+      "defaultText": "Until the database changes are applied, no conversation is shown here.",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
       ]
     },
     {
@@ -22953,9 +23220,11 @@
       "defaultText": "Waiting for approval",
       "placeholders": [],
       "contexts": [
+        "agent-connection-outcome",
         "agent-schedule-status"
       ],
       "usedIn": [
+        "src/admin/connections/agent-connection-format.ts",
         "src/admin/schedules/agent-schedules-format.ts"
       ]
     },

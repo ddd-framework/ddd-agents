@@ -235,7 +235,7 @@ The tile and the table row of the agent's Slack bot name its channels ("4 channe
 `AgentConnectionChannelsSummary`, from `channelsOverviews` of the list) and offer "Manage channels" (also in the
 actions menu). It opens `AgentConnectionSlackDetail` in place of the list: header with status and Pause / Resume
 (`paused` of `POST connections/{id}/settings`), the tabs Overview, Channels, Linked accounts, Log
-(`AgentConnectionSlackTab`). `AgentConnectionsPanel` props: `slackChannels` (false: no channel screens; they also need
+(`AgentConnectionSlackTab`). Every server value is shown through a translated label: the Log names each row's operation and outcome by its English key (context `agent-connection-operation` / `agent-connection-outcome`; an unknown value: "Other action" / "Other outcome"), the server's `outcomeText` only as the tooltip; the Overview and the connection card name the last error by `lastErrorKind` (context `agent-connection-last-error`), its text only as a detail (since 0.33.2). `AgentConnectionsPanel` props: `slackChannels` (false: no channel screens; they also need
 the api's optional hooks `useAgentConnectionSlackChannelsQuery` and siblings), `selectedSlackConnectionId` /
 `onSelectedSlackConnectionChange` and `slackTab` / `onSlackTabChange` (a host keeps them in the URL; a selected id not
 in the list or not manageable is reported once and dropped).

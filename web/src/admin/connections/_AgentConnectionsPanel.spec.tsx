@@ -83,7 +83,9 @@ describe("AgentConnectionsPanel", () => {
 
     const failed = within(cardOf(3));
     expect(failed.getByText("Last error")).toBeTruthy();
-    expect(failed.getByText("Login refused by the mail server")).toBeTruthy();
+    // the provider's words are the tooltip of a translated summary (an older server sends no kind: the generic one)
+    expect(failed.queryByText("Login refused by the mail server")).toBeNull();
+    expect(failed.getByText("A call to the provider failed.").getAttribute("title")).toBe("Login refused by the mail server");
     // only an OAuth provider connects again from the browser
     expect(failed.queryByRole("button", { name: "Renew access" })).toBeNull();
   });

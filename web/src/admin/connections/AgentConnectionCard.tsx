@@ -2,7 +2,7 @@ import { useTranslate } from "@mgamadeus/ddd-admin-ui/i18n";
 import { StatusCallout, StatusCalloutAction } from "@mgamadeus/ddd-admin-ui/page";
 import { Button, Card, CardContent, cn } from "@mgamadeus/ddd-admin-ui/primitives";
 import { FolderTree, Hash, RefreshCw } from "lucide-react";
-import { agentConnectionLevelsWithCeilingsOf, agentConnectionNameOf, agentConnectionProviderName } from "./agent-connection-format";
+import { AGENT_CONNECTION_LAST_ERROR_CONTEXT, agentConnectionLastErrorSummaryOf, agentConnectionLevelsWithCeilingsOf, agentConnectionNameOf, agentConnectionProviderName } from "./agent-connection-format";
 import { useAgentConnectionsContext } from "./agent-connections-context";
 import { agentConnectionPostingChannelsOf } from "./agent-connection-slack";
 import type { AgentConnectionChannelsOverview, AgentConnectionSummary } from "./agent-connections-types";
@@ -159,7 +159,7 @@ export const AgentConnectionCard = ({ connection, canManage, handlers, nameEditR
             size="compact"
             tone="destructive"
             title={t("Last error")}
-            description={connection.lastErrorText}
+            description={<span title={connection.lastErrorText}>{t(agentConnectionLastErrorSummaryOf(connection.lastErrorKind), { context: AGENT_CONNECTION_LAST_ERROR_CONTEXT })}</span>}
             actions={
               handlers.onReconnect && canManage ? (
                 <StatusCalloutAction onClick={handlers.onReconnect} disabled={!writesAllowed}>

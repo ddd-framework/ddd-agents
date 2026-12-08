@@ -74,7 +74,10 @@ export interface AgentConnectionSummary {
   scopeBoundaries?: AdminWireSet<AgentConnectionScopeBoundary> | null;
   /** The older per-connection default (`isDefaultForItsCapabilities`), used after a space's main connection. */
   isDefault?: boolean;
+  /** The provider's last error as written: a detail (tooltip); the screens show the summary of `lastErrorKind`. */
   lastErrorText?: string | null;
+  /** The kind of the last error (`GRANT_REVOKED`, `EXPIRED`, `MERGED`, `AUTHORIZATION`, `MISSING_SCOPE`, `RATE_LIMITED`, `ITEM_NOT_FOUND`, `PROVIDER_ERROR`; since 0.33.2, absent from an older server). */
+  lastErrorKind?: string | null;
   /** Offsetless UTC (`Y-m-d H:i:s`). */
   lastUsedAt?: string | null;
   connectedAt?: string | null;
@@ -160,6 +163,7 @@ export interface AgentConnectionAction {
   actingAccountId?: number | null;
   target?: string | null;
   outcome?: string | null;
+  /** The server's words on the outcome (English): a detail (tooltip); the log shows the label of `outcome`. */
   outcomeText?: string | null;
   agentConnectionApprovalRequestId?: number | null;
   providerFeeUsd?: number | null;

@@ -175,6 +175,7 @@ class AgentConnectionsOverviewMCPPackage extends AgentConnectionsBaseMCPPackage
         $summaryDto->scopeBoundaries = $agentConnection->scopeBoundaries ?? null;
         $summaryDto->isDefault = $agentConnection->isDefaultForItsCapabilities;
         $summaryDto->lastErrorText = $agentConnection->lastErrorText;
+        $summaryDto->lastErrorKind = $agentConnection->getLastErrorKind();
         $summaryDto->lastUsedAt = $agentConnection->lastUsedAt;
         $summaryDto->connectedAt = $agentConnection->changeHistory->createdTime ?? null;
         return $summaryDto;

@@ -94,6 +94,30 @@ class AgentConnection extends Entity
     /** @var string[] the statuses whose account must connect again before anything is read or sent (reconnect offered) */
     public const array RECONNECT_NEEDED_STATUSES = [self::STATUS_EXPIRED, self::STATUS_GRANT_REVOKED];
 
+    /** @var string the provider refused the renewal of the grant (status GRANT_REVOKED) */
+    public const string LAST_ERROR_KIND_GRANT_REVOKED = 'GRANT_REVOKED';
+
+    /** @var string the access ended (status EXPIRED) */
+    public const string LAST_ERROR_KIND_EXPIRED = 'EXPIRED';
+
+    /** @var string the row was merged into another connection of the same account on a reconnect */
+    public const string LAST_ERROR_KIND_MERGED = 'MERGED';
+
+    /** @var string the provider refused the sign-in or token of the connection */
+    public const string LAST_ERROR_KIND_AUTHORIZATION = 'AUTHORIZATION';
+
+    /** @var string the app at the provider lacks a permission (scope) */
+    public const string LAST_ERROR_KIND_MISSING_SCOPE = 'MISSING_SCOPE';
+
+    /** @var string the provider asked to wait */
+    public const string LAST_ERROR_KIND_RATE_LIMITED = 'RATE_LIMITED';
+
+    /** @var string the provider did not find an item (a message, a file, a channel) */
+    public const string LAST_ERROR_KIND_ITEM_NOT_FOUND = 'ITEM_NOT_FOUND';
+
+    /** @var string any other failed provider call */
+    public const string LAST_ERROR_KIND_PROVIDER_ERROR = 'PROVIDER_ERROR';
+
     /** @var string mode 1 or mode 2 */
     #[Length(max: 20)]
     #[Choice(choices: [self::OWNERSHIP_ACCOUNT_GRANTED, self::OWNERSHIP_AGENT_OWNED])]
@@ -218,6 +242,44 @@ class AgentConnection extends Entity
     }
 
     /** The label the agent and the screens show: the given name, else the external identity */
+    /**
+     * The kind of the stored last error, for a screen that shows a translated summary instead of the provider's text
+     * (`lastErrorText` stays the detail): by the status first (GRANT_REVOKED, EXPIRED), then by the words of the text
+     * (the provider's error codes such as Slack's `missing_scope`, `ratelimited`, `message_not_found`). Null without a
+     * stored error.
+     *
+     * @return string|null one of the LAST_ERROR_KIND_* constants
+     */
+    public function getLastErrorKind(): ?string
+    {
+        $lastErrorText = trim((string)($this->lastErrorText ?? ''));
+        if ($lastErrorText === '') {
+            return null;
+        }
+        if ($this->status === self::STATUS_GRANT_REVOKED) {
+            return self::LAST_ERROR_KIND_GRANT_REVOKED;
+        }
+        if ($this->status === self::STATUS_EXPIRED) {
+            return self::LAST_ERROR_KIND_EXPIRED;
+        }
+        if (str_starts_with($lastErrorText, 'merged into connection')) {
+            return self::LAST_ERROR_KIND_MERGED;
+        }
+        if (preg_match('/missing_scope|insufficient_scope/i', $lastErrorText) === 1) {
+            return self::LAST_ERROR_KIND_MISSING_SCOPE;
+        }
+        if (preg_match('/ratelimit|rate.limit|too many requests|\b429\b/i', $lastErrorText) === 1) {
+            return self::LAST_ERROR_KIND_RATE_LIMITED;
+        }
+        if (preg_match('/invalid_auth|not_authed|token_revoked|token_expired|account_inactive|invalid_grant|unauthori[sz]ed|\b401\b/i', $lastErrorText) === 1) {
+            return self::LAST_ERROR_KIND_AUTHORIZATION;
+        }
+        if (preg_match('/_not_found\b|not found|\b404\b/i', $lastErrorText) === 1) {
+            return self::LAST_ERROR_KIND_ITEM_NOT_FOUND;
+        }
+        return self::LAST_ERROR_KIND_PROVIDER_ERROR;
+    }
+
     public function getLabel(): string
     {
         return (string)($this->displayName ?: ($this->externalAddress ?: ($this->provider . ' #' . ($this->id ?? '?'))));

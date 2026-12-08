@@ -912,7 +912,10 @@ A request is `AgentConnectionsRequest` (`url` with its query string, `method`, `
 
 `AgentConnectionsPanel` opens the agent's Slack bot in place of the list ("Manage channels"): `AgentConnectionSlackDetail`
 with the tabs Overview, Channels (released channels, the ones the bot is in but not released, `/invite @<bot>`, the
-release and edit drawer `AgentConnectionSlackChannelDrawer`), Linked accounts (link to an admin, unlink) and Log. It
+release and edit drawer `AgentConnectionSlackChannelDrawer`), Linked accounts (link to an admin, unlink) and Log (each
+row's operation and outcome as translated labels, contexts `agent-connection-operation` and `agent-connection-outcome`,
+the server's words only as the tooltip; the last error of the Overview and of the connection card as a translated
+summary of `lastErrorKind`, context `agent-connection-last-error`, its text only as a detail; since 0.33.2). It
 needs the backend routes `GET connections/{id}/slack/channels`, `…/slack/users`, `…/addressChoices`,
 `POST …/addresses/remove`, `…/accountLinks/remove`; `createAgentConnectionsApi` injects them as optional hooks
 (`useAgentConnectionSlackChannelsQuery`, `useAgentConnectionSlackUsersQuery`, `useAgentConnectionAddressChoicesQuery`,

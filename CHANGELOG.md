@@ -13,6 +13,17 @@
   texts come from `whenToolsNotOffered`. The skill's `decisionCriteria` and description now also cover "which model
   are you". Hosts with their own `config/app/AI/skillPackages.php` add `AgentModelInfoMCPPackage::class` to their
   `Agent.Model` entry (or bind `Agent.Model` to it alone).
+- **Fixed (web): the Slack connection screens are translated throughout.** The Log tab of `AgentConnectionSlackDetail`
+  showed the raw operation (`SEND`, `VISIBILITY` …) and the server's English `outcomeText`; it now shows a translated
+  label per operation and outcome (contexts `agent-connection-operation`, `agent-connection-outcome`; an unknown value
+  reads "Other action" / "Other outcome"), the server's words only as the tooltip. The last error (Overview tab and
+  the connection card) showed the provider's raw text; it now shows a translated summary per kind (context
+  `agent-connection-last-error`), the text only as a detail (Overview) or tooltip (card). The callout of missing chat
+  tables shows a translated sentence, the server's note as its tooltip. Server: the connection summary carries
+  `lastErrorKind` (`AgentConnection::getLastErrorKind()`: GRANT_REVOKED, EXPIRED, MERGED, AUTHORIZATION, MISSING_SCOPE,
+  RATE_LIMITED, ITEM_NOT_FOUND, PROVIDER_ERROR), derived from the status and the stored text; `lastErrorText` stays,
+  no DDL. An older server without the field gets the generic summary. Hosts translating the admin add the new keys of
+  `i18n-keys.json` (34 keys or key contexts).
 
 ## 0.33.1
 
