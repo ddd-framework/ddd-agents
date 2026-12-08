@@ -1,19 +1,6 @@
 # Changelog
 
-## 0.38.1
-
-- **Added: whether the agent asks before a write and before a delete, per place of a connected drive.** Every root of
-  the drives answer (`AdminAgentConnectionDriveRootsGetResponseDto`, all drive routes) carries the read-only facts
-  `writesNeedConsent` and `deletesNeedConsent` (`AgentConnectionDriveRoot`, never stored; `true` asks, `false` runs
-  without a yes, `null` = the agent does not make that step there). They tell apart two places that both show "write
-  without asking": a place left as a `SEND_BY_RULE` connection still asks before a delete (trash), a place set to
-  `SEND_BY_RULE` does not. Computed by the outward gate's own function
-  (`AgentConnectionDrivePlaceLevel::findConsentNeedOfFileStepUnder()` on `levelsRequireConsentForStep()` and
-  `placeDecidesWithoutConsentUnder()`, which `AgentConnectionOperationsService::runOutwardStep()` now calls for the
-  levels part of its decision); no behaviour changes. Before the column `filesLevel` exists every root reads as its
-  connection. Web: the types (`AgentConnectionDriveRoot`) and the drives drawer, which names the difference beside the
-  effective level ("Ada writes without asking, asks before deleting"; new text keys in the context
-  `agent-connection-drive`).
+## Unreleased
 
 - **Fixed (web): the files of the owner's message open in the canvas of a store named otherwise than their
   references' source.** The default opening of `AttachedFilesStrip` looked the opener up by the reference's source
@@ -50,6 +37,21 @@
   lightened until the page showed through. It is now 90 % of the new token `--agents-neutral-950` (`#081018` in light
   and dark, with its triplet `--agents-neutral-950-rgb`): rgba(8, 16, 24, 0.9). **Hosts:** a host that sets
   `--agents-viewer-veil` keeps its veil; one that wants another base sets `--agents-neutral-950`.
+
+## 0.38.1
+
+- **Added: whether the agent asks before a write and before a delete, per place of a connected drive.** Every root of
+  the drives answer (`AdminAgentConnectionDriveRootsGetResponseDto`, all drive routes) carries the read-only facts
+  `writesNeedConsent` and `deletesNeedConsent` (`AgentConnectionDriveRoot`, never stored; `true` asks, `false` runs
+  without a yes, `null` = the agent does not make that step there). They tell apart two places that both show "write
+  without asking": a place left as a `SEND_BY_RULE` connection still asks before a delete (trash), a place set to
+  `SEND_BY_RULE` does not. Computed by the outward gate's own function
+  (`AgentConnectionDrivePlaceLevel::findConsentNeedOfFileStepUnder()` on `levelsRequireConsentForStep()` and
+  `placeDecidesWithoutConsentUnder()`, which `AgentConnectionOperationsService::runOutwardStep()` now calls for the
+  levels part of its decision); no behaviour changes. Before the column `filesLevel` exists every root reads as its
+  connection. Web: the types (`AgentConnectionDriveRoot`) and the drives drawer, which names the difference beside the
+  effective level ("Ada writes without asking, asks before deleting"; new text keys in the context
+  `agent-connection-drive`).
 
 ## 0.38.0
 
