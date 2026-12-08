@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.38.2
 
 - **Fixed (web): the files of the owner's message open in the canvas of a store named otherwise than their
   references' source.** The default opening of `AttachedFilesStrip` looked the opener up by the reference's source
