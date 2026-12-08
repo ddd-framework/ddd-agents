@@ -4,41 +4,11 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Connections;
 
-use DDD\Domain\Base\Entities\EntitySet;
-use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
-use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
-use Doctrine\ORM\Query\Expr\From;
-
 /**
  * The set repository beside {@see AgentConnectionChatSchemaRepoTrait}: a list reads only the columns the table has
- * while the DDL of 0.33 is missing. The select is narrowed before the set's own find, which adds the model's select
- * only when the query has none.
+ * while the DDL of 0.33 is missing ({@see AgentConnectionAddedColumnsRepoSetTrait}).
  */
 trait AgentConnectionChatSchemaRepoSetTrait
 {
-    public function find(
-        ?DoctrineQueryBuilder $queryBuilder = null,
-        bool $useEntityRegistrCache = true,
-        array $initiatorClasses = []
-    ): ?EntitySet {
-        /** @var AgentConnectionChatSchemaRepoTrait $baseRepoClass */
-        $baseRepoClass = static::BASE_REPO_CLASS;
-        $baseOrmModel = $baseRepoClass::BASE_ORM_MODEL;
-        $agentConnectionChatSchemaService = $baseRepoClass::getChatSchemaService();
-        if ($agentConnectionChatSchemaService->findMissingColumnsOfModel($baseOrmModel) !== []) {
-            $queryBuilder ??= EntityManagerFactory::getInstance()->createQueryBuilder();
-            $selectsModel = false;
-            foreach ($queryBuilder->getDQLPart('from') as $fromPart) {
-                /** @var From $fromPart */
-                if ($fromPart->getFrom() === $baseOrmModel) {
-                    $selectsModel = true;
-                }
-            }
-            if (!$selectsModel) {
-                $queryBuilder->addSelect($baseOrmModel::MODEL_ALIAS)->from($baseOrmModel, $baseOrmModel::MODEL_ALIAS);
-            }
-            $agentConnectionChatSchemaService->narrowSelectToStoredColumns($queryBuilder, $baseOrmModel);
-        }
-        return parent::find($queryBuilder, $useEntityRegistrCache, $initiatorClasses);
-    }
+    use AgentConnectionAddedColumnsRepoSetTrait;
 }
