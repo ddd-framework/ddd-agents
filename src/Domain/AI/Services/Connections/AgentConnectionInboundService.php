@@ -712,6 +712,10 @@ class AgentConnectionInboundService
      */
     public function endRunningThreadsOfChannel(AgentConnection $agentConnection, string $channelId): int
     {
+        // before the DDL of 0.33 a row has no end: nothing to end
+        if ($this->getChatSchemaService()->findMissingColumnsOfModel(DBAgentConnectionThreadModel::class) !== []) {
+            return 0;
+        }
         return $this->updateThreadColumns(
             'SET thread.endedAt = :endedAt, thread.openKey = thread.id WHERE thread.agentConnectionId = :agentConnectionId AND thread.externalChannelId = :channelId AND thread.endedAt IS NULL',
             ['endedAt' => new DateTime(), 'agentConnectionId' => (int)$agentConnection->id, 'channelId' => $channelId]
@@ -721,6 +725,9 @@ class AgentConnectionInboundService
     /** Ends a conversation row: the next mention opens a new one (its unique key frees with openKey = id) */
     public function endThread(AgentConnectionThread $agentConnectionThread, DateTime $endedAt): void
     {
+        if ($this->getChatSchemaService()->findMissingColumnsOfModel(DBAgentConnectionThreadModel::class) !== []) {
+            return;
+        }
         $this->updateThreadColumns(
             'SET thread.endedAt = :endedAt, thread.openKey = thread.id WHERE thread.id = :threadId AND thread.endedAt IS NULL',
             ['endedAt' => $endedAt, 'threadId' => (int)$agentConnectionThread->id]

@@ -818,6 +818,8 @@ export interface AgentConnectionChatTurnTrace {
 export interface AgentConnectionChatConversationsResponse {
   conversations?: AdminWireSet<AgentConnectionChatConversationSummary> | null;
   metrics?: AgentConnectionChatConversationMetrics | null;
+  /** Set while the backend's database lacks the chat conversations' schema (its DDL has not run): the list is empty then. */
+  schemaMissingNote?: string | null;
 }
 
 /** `GET /connections/{connectionId}/chatConversations/{conversationId}`. */

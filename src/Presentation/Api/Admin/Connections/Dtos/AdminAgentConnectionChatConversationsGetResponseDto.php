@@ -18,4 +18,11 @@ class AdminAgentConnectionChatConversationsGetResponseDto extends RestResponseDt
     /** @var AgentConnectionChatConversationMetrics The head numbers over the listed conversations */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public AgentConnectionChatConversationMetrics $metrics;
+
+    /**
+     * @var string|null Set while the database lacks the schema of the chat conversations (the DDL of 0.33 has not run):
+     * the list is empty then and this names what is missing; null otherwise
+     */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?string $schemaMissingNote = null;
 }

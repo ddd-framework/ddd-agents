@@ -47,6 +47,12 @@ class PackageTestDatabaseSchema
         static::$isCreated = true;
     }
 
+    /** The next {@see createOnce()} drops and creates every table again (a test changed the schema) */
+    public static function recreateOnNextUse(): void
+    {
+        static::$isCreated = false;
+    }
+
     /** Removes every row of every table. A transaction a failed test left open is rolled back first. */
     public static function emptyAllTables(): void
     {

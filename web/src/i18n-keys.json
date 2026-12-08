@@ -19189,6 +19189,17 @@
       ]
     },
     {
+      "key": "The conversations need the database changes of this version",
+      "defaultText": "The conversations need the database changes of this version",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat"
+      ],
+      "usedIn": [
+        "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
+      ]
+    },
+    {
       "key": "The conversations of today on a time line",
       "defaultText": "The conversations of today on a time line",
       "placeholders": [],

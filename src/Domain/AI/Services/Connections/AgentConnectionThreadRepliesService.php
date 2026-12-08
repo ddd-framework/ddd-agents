@@ -152,6 +152,12 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
      */
     protected function recordAgentPost(AgentConnection $agentConnection, AgentConnectionThread $agentConnectionThread, AgentConnectionChatPost $chatPost, ?string $postedMessageId): void
     {
+        // before the DDL of 0.33 there are no counters and no transcript: the post is all there is (as in 0.32)
+        /** @var AgentConnectionChatSchemaService $agentConnectionChatSchemaService */
+        $agentConnectionChatSchemaService = DDDService::instance()->getService(AgentConnectionChatSchemaService::class);
+        if (!$agentConnectionChatSchemaService->isChatSchemaComplete()) {
+            return;
+        }
         $postedAt = new DateTime();
         $this->updateThread(
             'SET thread.answersPosted = thread.answersPosted + 1, thread.lastAgentActivityAt = :postedAt WHERE thread.id = :threadId',

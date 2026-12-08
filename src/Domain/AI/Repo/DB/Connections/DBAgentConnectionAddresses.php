@@ -13,6 +13,8 @@ use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
  */
 class DBAgentConnectionAddresses extends DBEntitySet
 {
+    use AgentConnectionChatSchemaRepoSetTrait;
+
     public const string BASE_REPO_CLASS = DBAgentConnectionAddress::class;
     public const string BASE_ENTITY_SET_CLASS = AgentConnectionAddresses::class;
 }

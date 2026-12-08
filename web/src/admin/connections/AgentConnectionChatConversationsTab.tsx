@@ -190,7 +190,13 @@ export const AgentConnectionChatConversationsTab = ({ connection, onOpenConversa
         <MetricTile size="compact" label={t("cost today", { context: "agent-connection-chat-metric" })} value={money(metrics?.costTodayInUSD)} isLoading={query.isLoading} />
       </MetricGrid>
 
-      {query.isError ? (
+      {query.data?.schemaMissingNote ? (
+        <StatusCallout
+          tone="warning"
+          title={t("The conversations need the database changes of this version", { context: "agent-connection-chat" })}
+          description={query.data.schemaMissingNote}
+        />
+      ) : query.isError ? (
         <StatusCallout tone="warning" title={t("The conversations could not be loaded", { context: "agent-connection-chat" })} />
       ) : query.isLoading ? (
         <p className="text-sm text-muted-foreground">{t("Loading conversations", { context: "agent-connection-chat" })}</p>

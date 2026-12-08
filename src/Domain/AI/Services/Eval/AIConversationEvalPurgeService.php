@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Eval;
 
+use DDD\Domain\AI\Services\Connections\AgentConnectionChatSchemaService;
 use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\DBAgentBackgroundJobModel;
 use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\ToolCalls\DBAgentBackgroundToolCallModel;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
@@ -291,7 +292,11 @@ class AIConversationEvalPurgeService extends Service
     protected function getAgentConnectionColumnsNotPurged(): array
     {
         if ($this->areAgentConnectionTablesInUse()) {
-            return [];
+            if (!$this->isAgentConnectionThreadMessagesTableMissing()) {
+                return [];
+            }
+            return [(string)DBAgentConnectionThreadMessageModel::getTableName() . '.' . static::AGENT_CONNECTIONS_CONVERSATION_COLUMN
+                => 'the table of the chat conversations of 0.33 does not exist yet (its DDL has not run): no row is written'];
         }
         $columnsNotPurged = [];
         foreach ($this->getAgentConnectionTableNames() as $tableName) {
@@ -314,6 +319,19 @@ class AIConversationEvalPurgeService extends Service
             (string)DBAgentConnectionThreadMessageModel::getTableName(),
             (string)DBAgentConnectionThreadModel::getTableName(),
         ];
+    }
+
+    /** Whether the table of the chat messages (0.33) is still missing: the host has not run its DDL yet */
+    protected function isAgentConnectionThreadMessagesTableMissing(): bool
+    {
+        /** @var AgentConnectionChatSchemaService $agentConnectionChatSchemaService */
+        $agentConnectionChatSchemaService = DDDService::instance()->getService(AgentConnectionChatSchemaService::class);
+        try {
+            return $agentConnectionChatSchemaService->findMissingColumnsOfModel(DBAgentConnectionThreadMessageModel::class) !== [];
+        } catch (Throwable) {
+            // the database cannot be asked: the table is taken as present (its purge step reports what fails)
+            return false;
+        }
     }
 
     /** Whether AgentConnections is switched on, so its tables exist ({@see AgentConnectionsConfiguration::isEnabled()}) */
@@ -380,7 +398,11 @@ class AIConversationEvalPurgeService extends Service
         $this->addPurgeStep($moduleSteps, AIConversationEvalPurgeStep::deleteRows((string)DBAIConversationTraceEventModel::getTableName(), 'aiConversationId', $conversation));
         if ($this->areAgentConnectionTablesInUse()) {
             // AgentConnections: the audit, approval requests and chat threads of an eval conversation (FAKE connections only)
+            $threadMessagesTableIsMissing = $this->isAgentConnectionThreadMessagesTableMissing();
             foreach ($this->getAgentConnectionTableNames() as $tableName) {
+                if ($threadMessagesTableIsMissing && $tableName === (string)DBAgentConnectionThreadMessageModel::getTableName()) {
+                    continue;
+                }
                 $this->addPurgeStep($moduleSteps, AIConversationEvalPurgeStep::deleteRows($tableName, static::AGENT_CONNECTIONS_CONVERSATION_COLUMN, $conversation));
             }
         }

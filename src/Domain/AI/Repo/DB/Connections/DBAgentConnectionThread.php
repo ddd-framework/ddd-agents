@@ -19,6 +19,8 @@ use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
  */
 class DBAgentConnectionThread extends DBEntity
 {
+    use AgentConnectionChatSchemaRepoTrait;
+
     public const string BASE_ENTITY_CLASS = AgentConnectionThread::class;
     public const string BASE_ORM_MODEL = DBAgentConnectionThreadModel::class;
 

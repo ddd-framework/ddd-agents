@@ -8,7 +8,9 @@ use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThread;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatConversationFilter;
 use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatConversationSummaries;
+use DDD\Domain\AI\Entities\Connections\Chat\AgentConnectionChatConversationMetrics;
 use DDD\Domain\AI\Services\Connections\AgentConnectionChatConversationsService;
+use DDD\Domain\AI\Services\Connections\AgentConnectionChatSchemaService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
@@ -31,6 +33,10 @@ use Throwable;
  *
  * Privacy: the text of a DIRECT conversation's messages is shown to its own person only; the space of a conversation
  * to those who may manage the connection.
+ *
+ * Before the DDL of 0.33 ({@see AgentConnectionChatSchemaService}) the lists answer empty with
+ * `schemaMissingNote`, one conversation answers 404 `chat_schema_not_applied`: no conversation of the colleague mode
+ * exists before its tables.
  */
 trait AdminAgentConnectionChatConversationsTrait
 {
@@ -73,6 +79,9 @@ trait AdminAgentConnectionChatConversationsTrait
     {
         $account = $this->requireConnectionsAccount();
         $agentConnection = $this->requireReadableConnection($account, $requestDto->connectionId);
+        if ($this->findChatConversationsSchemaMissingReason() !== null) {
+            throw new NotFoundException('chat_schema_not_applied');
+        }
         $agentConnectionChatConversationsService = $this->getChatConversationsServiceOfEndpoints();
         $agentConnectionThread = $agentConnectionChatConversationsService->findThreadOfConnection($agentConnection, $requestDto->conversationId);
         if (!$agentConnectionThread instanceof AgentConnectionThread) {
@@ -100,6 +109,14 @@ trait AdminAgentConnectionChatConversationsTrait
 
     protected function buildChatConversationsResponse(Account $account, AgentConnection $agentConnection, AgentConnectionChatConversationFilter $filter): AdminAgentConnectionChatConversationsGetResponseDto
     {
+        $chatSchemaMissingReason = $this->findChatConversationsSchemaMissingReason();
+        if ($chatSchemaMissingReason !== null) {
+            $responseDto = new AdminAgentConnectionChatConversationsGetResponseDto();
+            $responseDto->conversations = new AgentConnectionChatConversationSummaries();
+            $responseDto->metrics = new AgentConnectionChatConversationMetrics();
+            $responseDto->schemaMissingNote = 'The chat conversations need the database changes of this version: ' . $chatSchemaMissingReason;
+            return $responseDto;
+        }
         $agentConnectionChatConversationsService = $this->getChatConversationsServiceOfEndpoints();
         $summaries = $agentConnectionChatConversationsService->findConversations($agentConnection, $filter);
         if (!$this->mayManageConnection($account, $agentConnection)) {
@@ -140,6 +157,14 @@ trait AdminAgentConnectionChatConversationsTrait
         } catch (Throwable $parseFailure) {
             throw new BadRequestException(sprintf('%s is no time (ISO 8601).', $parameterName), previous: $parseFailure);
         }
+    }
+
+    /** Null when the database holds the chat conversations' schema; else what is missing */
+    protected function findChatConversationsSchemaMissingReason(): ?string
+    {
+        /** @var AgentConnectionChatSchemaService $agentConnectionChatSchemaService */
+        $agentConnectionChatSchemaService = DDDService::instance()->getService(AgentConnectionChatSchemaService::class);
+        return $agentConnectionChatSchemaService->findChatSchemaMissingReason();
     }
 
     protected function getChatConversationsServiceOfEndpoints(): AgentConnectionChatConversationsService

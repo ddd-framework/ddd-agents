@@ -249,8 +249,13 @@ class AgentConnectionsService extends EntitiesService
             $queryBuilder->andWhere("$alias.aiConversationId = :conversationId")->setParameter('conversationId', $aIConversationId)
                 ->andWhere("$alias.agentConnectionId = :agentConnectionId")->setParameter('agentConnectionId', (int)$agentConnection->id)
                 ->andWhere("$alias.openedByAccountId = :accountId")->setParameter('accountId', $accountId)
-                ->andWhere("$alias.externalChannelId = :channelId")->setParameter('channelId', $channelId)
-                ->andWhere("$alias.endedAt IS NULL");
+                ->andWhere("$alias.externalChannelId = :channelId")->setParameter('channelId', $channelId);
+            // before the DDL of 0.33 a row has no end (every row runs, as in 0.32)
+            /** @var AgentConnectionChatSchemaService $agentConnectionChatSchemaService */
+            $agentConnectionChatSchemaService = DDDService::instance()->getService(AgentConnectionChatSchemaService::class);
+            if (!$agentConnectionChatSchemaService->isMissingColumnOfModel(DBAgentConnectionThreadModel::class, 'endedAt')) {
+                $queryBuilder->andWhere("$alias.endedAt IS NULL");
+            }
             foreach ($repository->find($queryBuilder, false)?->getElements() ?? [] as $agentConnectionThread) {
                 $rowThreadId = $agentConnectionThread->externalThreadId;
                 if ($rowThreadId === null ? ($threadId === null || $threadId === '') : $rowThreadId === $threadId) {
