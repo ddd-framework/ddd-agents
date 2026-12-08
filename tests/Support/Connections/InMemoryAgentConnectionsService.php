@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Support\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionAccountLinks;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddresses;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissions;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
@@ -22,6 +23,9 @@ class InMemoryAgentConnectionsService extends AgentConnectionsService
 
     /** The addresses (channels, mailboxes) of the connection under test */
     public AgentConnectionAddresses $addresses;
+
+    /** The links of chat users to accounts of the connection under test */
+    public AgentConnectionAccountLinks $accountLinks;
 
     /** @var array<int, int[]> account id => the spaces it is a member of */
     public array $memberAgentSpaceIdsByAccountId = [];
@@ -42,6 +46,12 @@ class InMemoryAgentConnectionsService extends AgentConnectionsService
         $this->releases = new AgentConnectionReleases();
         $this->permissions = new AgentConnectionPermissions();
         $this->addresses = new AgentConnectionAddresses();
+        $this->accountLinks = new AgentConnectionAccountLinks();
+    }
+
+    public function findAccountLinksOfConnection(AgentConnection $agentConnection): AgentConnectionAccountLinks
+    {
+        return $this->accountLinks;
     }
 
     public function findAddressesOfConnection(AgentConnection $agentConnection): AgentConnectionAddresses

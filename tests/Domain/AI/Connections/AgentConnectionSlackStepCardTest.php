@@ -11,11 +11,13 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPostFiles;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatFiles;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionInbound;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionAccountLink;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAdapterSettings;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepApprovalSettings;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThread;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThreadMessage;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThreads;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDroppedInbound;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepChatCard;
@@ -27,8 +29,12 @@ use DDD\Domain\AI\Services\Connections\Adapters\Slack\SlackAgentConnectionAdapte
 use DDD\Domain\AI\Services\Connections\AgentConnectionChatStepCardsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Exceptions\UnauthorizedException;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionsService;
+use DDD\Tests\Agents\Support\Connections\RecordingDroppedInboundDispatchService;
 use DDD\Tests\Agents\Support\Connections\SlackStepCardRecordingSlackAdapter;
+use DDD\Tests\Agents\Support\Connections\SlackStepCardSignedDeliveryAdapter;
 use DDD\Tests\Agents\Support\Connections\SlackStepCardRecordingStepConfirmationsService;
 use DDD\Tests\Agents\Support\Connections\SlackStepCardTestCardsService;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
@@ -161,7 +167,7 @@ class AgentConnectionSlackStepCardTest extends IntegrationTestCase
         self::assertSame('Remove this?', $stepApprovalSettings->removeTitle, 'an unset text keeps the default');
         self::assertFalse($stepApprovalSettings->textAnswersEnabled);
         self::assertSame(AgentConnectionStepApprovalSettings::ANSWER_YES, $stepApprovalSettings->matchAnswer('Jawoll!'));
-        self::assertNull($stepApprovalSettings->matchAnswer('ja'), 'the configured list replaces the default list');
+        self::assertNull($stepApprovalSettings->matchAnswer('yes'), 'the configured list replaces the default list');
         self::assertSame('Freigegeben von &lt;b&gt; (Text).', AgentConnectionChatStepCardsService::buildOutcomeMrkdwn(AgentStepConfirmation::STATUS_EXECUTED, '<b>', AgentConnectionThreadMessage::DECIDED_BY_TEXT, $stepApprovalSettings));
         self::assertSame('Freigegeben von <@U0OWNER> (Text).', AgentConnectionChatStepCardsService::buildOutcomeMrkdwn(AgentStepConfirmation::STATUS_EXECUTED, '<@U0OWNER>', AgentConnectionThreadMessage::DECIDED_BY_TEXT, $stepApprovalSettings));
     }
@@ -192,7 +198,7 @@ class AgentConnectionSlackStepCardTest extends IntegrationTestCase
         self::assertSame([['action' => 'execute', 'aiConversationId' => self::CONVERSATION_ID, 'stepConfirmationId' => 593, 'contentHash' => 'hash-593', 'accountId' => self::OWNER_ACCOUNT_ID, 'resumes' => true, 'bundleHash' => null]], $this->stepConfirmationsService->answers);
         self::assertSame([self::CONVERSATION_ID], $this->cardsService->answerOwedConversationIds, 'the thread owes the resumed turn\'s answer');
         $updateParameters = $this->slackAdapter->findParametersOfMethod('chat.update')[0];
-        self::assertSame('card-593', $updateParameters['ts'], 'the card itself is updated');
+        self::assertSame('1765000000.000593', $updateParameters['ts'], 'the card itself is updated');
         self::assertCount(2, $updateParameters['blocks'], 'the buttons are gone');
         self::assertSame('context', $updateParameters['blocks'][1]['type']);
         self::assertSame('Approved by <@U0OWNER> (button).', $updateParameters['blocks'][1]['elements'][0]['text']);
@@ -247,7 +253,7 @@ class AgentConnectionSlackStepCardTest extends IntegrationTestCase
     public function testTheOwnersPlainYesInTheThreadRunsTheOneOpenStep(): void
     {
         $this->postCardOfStep(593);
-        $outcome = $this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('Ja, posten!', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $this->buildRunningThreads());
+        $outcome = $this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('Yes please!', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $this->buildRunningThreads());
         self::assertStringContainsString('step #593 EXECUTED by text', (string)$outcome);
         self::assertSame('execute', $this->stepConfirmationsService->answers[0]['action']);
         self::assertTrue($this->stepConfirmationsService->answers[0]['resumes'], 'the outcome resumes the waiting turn like the admin click');
@@ -259,22 +265,25 @@ class AgentConnectionSlackStepCardTest extends IntegrationTestCase
     public function testThePlainNoCancels(): void
     {
         $this->postCardOfStep(593);
-        $this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('stopp', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $this->buildRunningThreads());
+        $this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('Stop.', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $this->buildRunningThreads());
         self::assertSame('discard', $this->stepConfirmationsService->answers[0]['action']);
     }
 
     public function testOnlyAWholeConfiguredWordCounts(): void
     {
         $stepApprovalSettings = AgentConnectionStepApprovalSettings::newInstance();
-        foreach (['ja' => 'YES', 'Ja!' => 'YES', 'JA,posten.' => 'YES', 'ok' => 'YES', 'passt' => 'YES', 'go' => 'YES', 'mach' => 'YES', 'nein' => 'NO', 'Abbrechen' => 'NO', 'no' => 'NO'] as $text => $answer) {
+        foreach (['yes' => 'YES', 'Yes!' => 'YES', 'YES  please.' => 'YES', 'ok' => 'YES', 'go ahead' => 'YES', 'no' => 'NO', 'Cancel' => 'NO', "don't post" => 'NO'] as $text => $answer) {
             self::assertSame($answer, $stepApprovalSettings->matchAnswer($text), $text);
         }
-        foreach (['ja, aber erst morgen', 'ok?', 'ist das ok', 'yes and also delete the rest', '', 'jaa', 'nein ja'] as $text) {
+        foreach (['yes, but tomorrow', 'ok?', 'is that ok', 'yes and also delete the rest', '', 'yess', 'no yes', '*yes*', 'yes :+1:', "yes\u{200B}", "y\u{0435}s", 'ja', 'nein'] as $text) {
             self::assertNull($stepApprovalSettings->matchAnswer($text), $text);
         }
+        $hostSettings = AgentConnectionStepApprovalSettings::fromConfiguration(['yesWords' => ['ja', 'ja, posten'], 'noWords' => ['nein']]);
+        self::assertSame('YES', $hostSettings->matchAnswer('JA,posten.'), 'a host adds the words of its language');
+        self::assertSame('NO', $hostSettings->matchAnswer('Nein!'));
 
         $this->postCardOfStep(593);
-        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('ja, aber poste es in #general', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $this->buildRunningThreads()));
+        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('yes, but post it in #general', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $this->buildRunningThreads()));
         self::assertSame([], $this->stepConfirmationsService->answers, 'a sentence is a normal message, never an answer');
     }
 
@@ -285,17 +294,17 @@ class AgentConnectionSlackStepCardTest extends IntegrationTestCase
         $otherPersonsThread = $this->buildThread(502, self::OTHER_ACCOUNT_ID, self::OTHER_CONVERSATION_ID);
         $runningThreads->add($otherPersonsThread);
 
-        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('ja', self::OTHER_SLACK_USER), self::OTHER_ACCOUNT_ID, $runningThreads), 'their own conversation has no open step');
-        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('ja', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, AgentConnectionThreads::newInstance()), 'not in the thread of the owner\'s conversation');
+        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('yes', self::OTHER_SLACK_USER), self::OTHER_ACCOUNT_ID, $runningThreads), 'their own conversation has no open step');
+        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('yes', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, AgentConnectionThreads::newInstance()), 'not in the thread of the owner\'s conversation');
         $endedThreads = $this->buildRunningThreads();
         $endedThreads->getElements()[0]->endedAt = new DateTime();
-        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('ja', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $endedThreads), 'an ended conversation reads nothing');
-        $messageWithFile = $this->buildMessage('ja', self::OWNER_SLACK_USER);
+        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('yes', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $endedThreads), 'an ended conversation reads nothing');
+        $messageWithFile = $this->buildMessage('yes', self::OWNER_SLACK_USER);
         $messageWithFile->files = new AgentConnectionChatFiles();
         $chatFile = new AgentConnectionChatFile();
         $messageWithFile->files->add($chatFile);
         self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $messageWithFile, self::OWNER_ACCOUNT_ID, $this->buildRunningThreads()), 'a message with a file is content');
-        $messageInAnotherChannel = $this->buildMessage('ja', self::OWNER_SLACK_USER);
+        $messageInAnotherChannel = $this->buildMessage('yes', self::OWNER_SLACK_USER);
         $messageInAnotherChannel->channelId = 'C0ELSEWHERE';
         self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $messageInAnotherChannel, self::OWNER_ACCOUNT_ID, $this->buildRunningThreads()), 'the card is not in that channel');
         self::assertSame([], $this->stepConfirmationsService->answers);
@@ -305,7 +314,7 @@ class AgentConnectionSlackStepCardTest extends IntegrationTestCase
     public function testAStepWithoutACardIsNeverAnsweredByText(): void
     {
         $this->cardsService->addStep($this->buildPostStep(593, ['channelId' => 'C0TARGET', 'text' => 'Hallo']));
-        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('ja', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $this->buildRunningThreads()), 'the owner never saw a card here');
+        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('yes', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $this->buildRunningThreads()), 'the owner never saw a card here');
         self::assertSame([], $this->stepConfirmationsService->answers);
     }
 
@@ -313,7 +322,7 @@ class AgentConnectionSlackStepCardTest extends IntegrationTestCase
     {
         $this->postCardOfStep(593);
         $this->postCardOfStep(594);
-        $outcome = $this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('ja', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $this->buildRunningThreads());
+        $outcome = $this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('yes', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $this->buildRunningThreads());
         self::assertStringContainsString('2 open steps', (string)$outcome);
         self::assertSame([], $this->stepConfirmationsService->answers);
         $ephemeralLine = $this->slackAdapter->findParametersOfMethod('chat.postEphemeral')[0];
@@ -325,7 +334,176 @@ class AgentConnectionSlackStepCardTest extends IntegrationTestCase
     {
         $this->cardsService->stepApprovalSettings = AgentConnectionStepApprovalSettings::fromConfiguration(['textAnswersEnabled' => false]);
         $this->postCardOfStep(593);
-        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('ja', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $this->buildRunningThreads()));
+        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('yes', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $this->buildRunningThreads()));
+    }
+
+    // --- delivery, replay, edits, escaping ---
+
+    public function testAClickIsReadOnlyFromADeliverySignedWithTheSigningSecretInsideTheWindow(): void
+    {
+        putenv(SlackStepCardSignedDeliveryAdapter::SIGNING_SECRET_ENVIRONMENT_VARIABLE . '=step-card-signing-secret');
+        try {
+            $slackAdapter = new SlackStepCardSignedDeliveryAdapter();
+            $rawBody = 'payload=' . rawurlencode((string)json_encode([
+                'type' => 'block_actions', 'trigger_id' => 'T1', 'team' => ['id' => 'TEAM'], 'user' => ['id' => self::OWNER_SLACK_USER],
+                'channel' => ['id' => self::CHANNEL_ID], 'container' => ['message_ts' => SlackStepCardRecordingSlackAdapter::CARD_TS],
+                'actions' => [['value' => 'approval:' . str_repeat('ab', 16) . ':APPROVE', 'action_ts' => '1']],
+            ]));
+            $receivedAt = new DateTime();
+            $timestamp = (string)$receivedAt->getTimestamp();
+            $headers = ['content-type' => 'application/x-www-form-urlencoded', 'x-slack-request-timestamp' => $timestamp];
+            $validSignature = 'v0=' . hash_hmac('sha256', 'v0:' . $timestamp . ':' . $rawBody, 'step-card-signing-secret');
+
+            $inbounds = $slackAdapter->verifyAndParseDelivery($headers + ['x-slack-signature' => $validSignature], $rawBody, $receivedAt);
+            self::assertSame(AgentConnectionInbound::KIND_BUTTON, $inbounds->getElements()[0]->kind, 'a signed click is read');
+
+            $refusedDeliveries = [
+                'a forged signature' => [$headers + ['x-slack-signature' => 'v0=' . hash_hmac('sha256', 'v0:' . $timestamp . ':' . $rawBody, 'another-secret')], $rawBody, $receivedAt],
+                'no signature' => [$headers, $rawBody, $receivedAt],
+                'a changed body' => [$headers + ['x-slack-signature' => $validSignature], str_replace('APPROVE', 'REJECT', $rawBody), $receivedAt],
+                'a replayed old delivery' => [$headers + ['x-slack-signature' => $validSignature], $rawBody, (clone $receivedAt)->modify('+10 minutes')],
+            ];
+            foreach ($refusedDeliveries as $case => [$deliveryHeaders, $deliveryBody, $deliveryReceivedAt]) {
+                try {
+                    $slackAdapter->verifyAndParseDelivery($deliveryHeaders, $deliveryBody, $deliveryReceivedAt);
+                    self::fail($case . ' must be refused before the payload is read');
+                } catch (UnauthorizedException) {
+                    self::addToAssertionCount(1);
+                }
+            }
+        } finally {
+            putenv(SlackStepCardSignedDeliveryAdapter::SIGNING_SECRET_ENVIRONMENT_VARIABLE);
+        }
+    }
+
+    public function testAClickFromAnotherWorkspaceReachesNoConnection(): void
+    {
+        $dispatchService = new RecordingDroppedInboundDispatchService();
+        $dispatchService->systemConnection = AgentConnection::newInstance();
+        $dispatchService->systemConnection->externalAccountId = 'T0OWN';
+
+        $dispatchService->dispatchInbounds(AgentConnection::PROVIDER_SLACK, SlackAgentConnectionAdapter::parsePayload([
+            'type' => 'block_actions', 'trigger_id' => 'T1', 'team' => ['id' => 'T0FOREIGN'], 'user' => ['id' => self::OWNER_SLACK_USER],
+            'channel' => ['id' => self::CHANNEL_ID], 'container' => ['message_ts' => SlackStepCardRecordingSlackAdapter::CARD_TS],
+            'actions' => [['value' => 'approval:' . str_repeat('ab', 16) . ':APPROVE', 'action_ts' => '1']],
+        ]));
+
+        self::assertSame(AgentConnectionDroppedInbound::REASON_NO_SYSTEM_CONNECTION, $dispatchService->getDroppedInboundsOfLastDispatch()->first()?->reason, 'the workspace must be the connection\'s own');
+    }
+
+    public function testASecondClickOrAYesAfterTheClickRunsNothingAgain(): void
+    {
+        $agentStepConfirmation = $this->postCardOfStep(593);
+        $token = $agentStepConfirmation->chatCard->token;
+
+        $this->cardsService->answerCardButton($this->buildConnection(), $this->buildClick($token, 'APPROVE', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID);
+        $this->cardsService->answerCardButton($this->buildConnection(), $this->buildClick($token, 'APPROVE', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID);
+        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('yes', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $this->buildRunningThreads()), 'no open step is left for the text');
+
+        self::assertCount(1, $this->stepConfirmationsService->answers, 'exactly one run');
+        self::assertSame('This approval is already closed (EXECUTED). Nothing changed.', $this->slackAdapter->findParametersOfMethod('chat.postEphemeral')[0]['text']);
+        self::assertCount(1, $this->slackAdapter->findParametersOfMethod('chat.update'), 'the card is updated once');
+    }
+
+    public function testAClickThatLosesTheRaceToTheOtherAnswerIsRefusedToTheClickerOnly(): void
+    {
+        $agentStepConfirmation = $this->postCardOfStep(593);
+        // the port already holds the step as answered (the text yes won the conditional update)
+        $answeredMeanwhile = clone $agentStepConfirmation;
+        $answeredMeanwhile->status = AgentStepConfirmation::STATUS_RUNNING;
+        $this->stepConfirmationsService->stepsById[593] = $answeredMeanwhile;
+
+        $outcome = $this->cardsService->answerCardButton($this->buildConnection(), $this->buildClick($agentStepConfirmation->chatCard->token, 'APPROVE', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID);
+
+        self::assertStringContainsString('answer refused', (string)$outcome);
+        self::assertSame([], $this->stepConfirmationsService->answers);
+        self::assertSame(self::OWNER_SLACK_USER, $this->slackAdapter->findParametersOfMethod('chat.postEphemeral')[0]['user']);
+        self::assertSame([], $this->slackAdapter->findParametersOfMethod('chat.update'), 'the card is left to the answer that won');
+    }
+
+    public function testAnEditedMessageAndTheBotsOwnMessageAreNeverAnAnswer(): void
+    {
+        $basePayload = ['type' => 'event_callback', 'event_id' => 'Ev9', 'team_id' => 'T0OWN', 'authorizations' => [['is_bot' => true, 'user_id' => 'U0BOT']]];
+        $editedYes = SlackAgentConnectionAdapter::parsePayload($basePayload + ['event' => [
+            'type' => 'message', 'subtype' => 'message_changed', 'channel_type' => 'channel', 'channel' => self::CHANNEL_ID, 'ts' => '1765000200.000001',
+            'message' => ['type' => 'message', 'user' => self::OWNER_SLACK_USER, 'text' => 'yes', 'ts' => '1765000100.000001', 'thread_ts' => self::THREAD_TS],
+            'user' => self::OWNER_SLACK_USER, 'text' => 'yes',
+        ]]);
+        self::assertSame(AgentConnectionInbound::KIND_IGNORED, $editedYes->getElements()[0]->kind, 'a yes edited in later is never read');
+        foreach ([['bot_id' => 'B0BOT', 'user' => 'U0BOT'], ['user' => 'U0BOT']] as $botAuthor) {
+            $botYes = SlackAgentConnectionAdapter::parsePayload($basePayload + ['event' => [
+                'type' => 'message', 'channel_type' => 'channel', 'channel' => self::CHANNEL_ID, 'ts' => '1765000100.000002', 'thread_ts' => self::THREAD_TS, 'text' => 'yes',
+            ] + $botAuthor]);
+            self::assertSame(AgentConnectionInbound::KIND_IGNORED, $botYes->getElements()[0]->kind, 'the bot never approves its own card');
+        }
+    }
+
+    public function testAYesWrittenBeforeTheCardOrInAnotherThreadIsANormalMessage(): void
+    {
+        $this->postCardOfStep(593);
+        $earlierYes = $this->buildMessage('yes', self::OWNER_SLACK_USER);
+        $earlierYes->messageId = '1765000000.000100';
+        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $earlierYes, self::OWNER_ACCOUNT_ID, $this->buildRunningThreads()), 'it answered something else');
+
+        $runningThreadsElsewhere = $this->buildRunningThreads();
+        $runningThreadsElsewhere->getElements()[0]->externalThreadId = '1765000050.000001';
+        self::assertNull($this->cardsService->answerStepByText($this->buildConnection(), $this->buildMessage('yes', self::OWNER_SLACK_USER), self::OWNER_ACCOUNT_ID, $runningThreadsElsewhere), 'the card is in another thread');
+        self::assertSame([], $this->stepConfirmationsService->answers);
+
+        self::assertTrue(AgentConnectionChatStepCardsService::isPostedAfter('1765000000.000101', '1765000000.000100'));
+        self::assertTrue(AgentConnectionChatStepCardsService::isPostedAfter('1765000001.1', '1765000000.999999'));
+        self::assertFalse(AgentConnectionChatStepCardsService::isPostedAfter('1765000000.000100', '1765000000.000100'));
+        self::assertFalse(AgentConnectionChatStepCardsService::isPostedAfter('card', '1765000000.000100'), 'anything else fails closed');
+    }
+
+    public function testNamesAndTextOfTheStepCannotFormMentionsLinksOrHiddenCharactersOnTheCard(): void
+    {
+        $agentStepConfirmation = $this->buildPostStep(596, ['channelId' => '<!channel>', 'text' => "<!here> see <https://evil.example|the invoice> <@U0ALL>", 'files' => ["drive/Invoice\u{202E}fdp.exe"]]);
+        $chatPost = new AgentConnectionChatPost();
+        $chatPost->channelId = 'C0TARGET';
+        $chatPost->files = new AgentConnectionChatPostFiles();
+        $chatPostFile = new AgentConnectionChatPostFile();
+        $chatPostFile->reference = 'drive/1';
+        $chatPostFile->name = "<!channel> `<https://evil.example|cv>`.pdf";
+        $chatPostFile->sizeBytes = 1;
+        $chatPost->files->add($chatPostFile);
+        $agentStepConfirmation->preview = AgentStepPreview::of(AgentStepPreview::KIND_CHAT_POST, $chatPost->buildStepPreviewData('#general'));
+        $bundleSteps = AgentStepConfirmations::newInstance();
+        $bundleSteps->add($agentStepConfirmation);
+
+        $cardText = AgentConnectionChatStepCardsService::buildCardMrkdwn($bundleSteps, AgentConnectionStepApprovalSettings::ACTION_POST, AgentConnectionStepApprovalSettings::newInstance(), true);
+
+        foreach (['<!', '<@', '<http', '<#'] as $markup) {
+            self::assertStringNotContainsString($markup, $cardText, $markup . ' would be Slack markup');
+        }
+        self::assertStringContainsString('&lt;!channel&gt;', $cardText, 'a channel value that is no channel id is text');
+        self::assertStringContainsString("`&lt;!channel&gt; '&lt;https://evil.example|cv&gt;'.pdf`", $cardText, 'a file name cannot leave its code span');
+
+        $agentStepConfirmation->preview = null;
+        $cardText = AgentConnectionChatStepCardsService::buildCardMrkdwn($bundleSteps, AgentConnectionStepApprovalSettings::ACTION_POST, AgentConnectionStepApprovalSettings::newInstance(), true);
+        self::assertStringContainsString('`Invoice&lt;U+202E&gt;fdp.exe`', $cardText, 'a text-direction character is shown, never applied');
+        self::assertStringNotContainsString("\u{202E}", $cardText);
+    }
+
+    public function testAnOutcomeNamesTheLinkedChatUserOrTheOwnerNeverAnAccountNumber(): void
+    {
+        /** @var InMemoryAgentConnectionsService $agentConnectionsService */
+        $agentConnectionsService = DDDService::instance()->getService(AgentConnectionsService::class);
+        self::assertSame('the owner', $this->cardsService->buildPersonLabelOfAccountForTest($this->buildConnection(), self::OWNER_ACCOUNT_ID));
+        $agentConnectionAccountLink = AgentConnectionAccountLink::newInstance();
+        $agentConnectionAccountLink->accountId = self::OWNER_ACCOUNT_ID;
+        $agentConnectionAccountLink->externalUserId = self::OWNER_SLACK_USER;
+        $agentConnectionsService->accountLinks->add($agentConnectionAccountLink);
+        self::assertSame('<@U0OWNER>', $this->cardsService->buildPersonLabelOfAccountForTest($this->buildConnection(), self::OWNER_ACCOUNT_ID));
+        self::assertSame('Approved by the owner (in the admin).', AgentConnectionChatStepCardsService::buildOutcomeMrkdwn(AgentStepConfirmation::STATUS_EXECUTED, 'the owner', AgentConnectionChatStepCardsService::VIA_ADMIN, AgentConnectionStepApprovalSettings::newInstance()));
+    }
+
+    public function testThePackageDefaultWordsAreEnglish(): void
+    {
+        $stepApprovalSettings = AgentConnectionStepApprovalSettings::newInstance();
+        foreach (['ja', 'nein', 'passt', 'los', 'abbrechen'] as $hostWord) {
+            self::assertNull($stepApprovalSettings->matchAnswer($hostWord), $hostWord . ' belongs to a host\'s configuration');
+        }
     }
 
     // --- helpers ---
@@ -336,11 +514,11 @@ class AgentConnectionSlackStepCardTest extends IntegrationTestCase
         $this->cardsService->addStep($agentStepConfirmation);
         $this->cardsService->postCardsOfOpenSteps($this->buildConversation(), $this->buildConnection(), $this->cardsService->threadsById[self::THREAD_ID], $this->slackAdapter);
         // every card of the scripted adapter has the same ts: keep each step's card findable by its own message id
-        $agentStepConfirmation->chatCard->messageId = 'card-' . $stepConfirmationId;
+        $agentStepConfirmation->chatCard->messageId = '1765000000.000' . $stepConfirmationId;
         $cardMessage = $this->cardsService->cardMessagesByMessageId[SlackStepCardRecordingSlackAdapter::CARD_TS];
         unset($this->cardsService->cardMessagesByMessageId[SlackStepCardRecordingSlackAdapter::CARD_TS]);
-        $cardMessage->externalMessageId = 'card-' . $stepConfirmationId;
-        $this->cardsService->cardMessagesByMessageId['card-' . $stepConfirmationId] = $cardMessage;
+        $cardMessage->externalMessageId = '1765000000.000' . $stepConfirmationId;
+        $this->cardsService->cardMessagesByMessageId['1765000000.000' . $stepConfirmationId] = $cardMessage;
         $this->slackAdapter->recordedCalls = [];
         return $agentStepConfirmation;
     }
@@ -348,7 +526,7 @@ class AgentConnectionSlackStepCardTest extends IntegrationTestCase
     /** @param array<string, mixed> $toolArguments */
     protected function buildPostStep(int $stepConfirmationId, array $toolArguments): AgentStepConfirmation
     {
-        return $this->buildStep($stepConfirmationId, 'postChatMessage', $toolArguments, 'Post into #int-support', 'It reaches #int-support.');
+        return $this->buildStep($stepConfirmationId, 'postChatMessage', $toolArguments, 'Post into #general', 'It reaches #general.');
     }
 
     /** @param array<string, mixed> $toolArguments */
@@ -375,7 +553,7 @@ class AgentConnectionSlackStepCardTest extends IntegrationTestCase
         $inbound = new AgentConnectionInbound();
         $inbound->kind = AgentConnectionInbound::KIND_BUTTON;
         $inbound->channelId = self::CHANNEL_ID;
-        $inbound->messageId = 'card-593';
+        $inbound->messageId = '1765000000.000593';
         foreach ($this->cardsService->stepsById as $agentStepConfirmation) {
             if (($agentStepConfirmation->chatCard ?? null)?->token === $token) {
                 $inbound->messageId = $agentStepConfirmation->chatCard->messageId;
@@ -395,7 +573,7 @@ class AgentConnectionSlackStepCardTest extends IntegrationTestCase
         $inbound->channelId = self::CHANNEL_ID;
         $inbound->threadId = self::THREAD_TS;
         $inbound->isThreadReply = true;
-        $inbound->messageId = '1765000000.000500';
+        $inbound->messageId = '1765000100.000001';
         $inbound->externalUserId = $externalUserId;
         $inbound->text = $text;
         return $inbound;

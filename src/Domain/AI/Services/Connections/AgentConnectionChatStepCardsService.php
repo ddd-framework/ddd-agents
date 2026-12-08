@@ -35,6 +35,7 @@ use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use Throwable;
 
 /**
@@ -235,8 +236,10 @@ class AgentConnectionChatStepCardsService
         $agentStepConfirmation = $openHeads[0];
         $chatCard = $agentStepConfirmation->chatCard ?? null;
         if (!$chatCard instanceof AgentStepChatCard || $chatCard->agentConnectionId !== (int)$agentConnection->id || $chatCard->channelId !== (string)$inbound->channelId
-            || (int)($agentStepConfirmation->accountId ?? 0) !== $accountId
+            || $chatCard->threadId !== ($ownThread->externalThreadId ?? null) || (int)($agentStepConfirmation->accountId ?? 0) !== $accountId
+            || !static::isPostedAfter((string)$inbound->messageId, $chatCard->messageId)
         ) {
+            // the card is in another thread, or the message was written before the card (it answers something else)
             return null;
         }
         return $this->answerStep(
@@ -248,6 +251,20 @@ class AgentConnectionChatStepCardsService
             $inbound,
             $ownThread
         );
+    }
+
+    /**
+     * Whether the chat message `$messageId` was posted after the message `$earlierMessageId` (Slack `ts`: seconds, a
+     * dot, microseconds). Fail-closed: false for anything that is not such a timestamp.
+     */
+    public static function isPostedAfter(string $messageId, string $earlierMessageId): bool
+    {
+        if (!preg_match('/^(\d{1,12})\.(\d{1,9})$/', $messageId, $messageParts) || !preg_match('/^(\d{1,12})\.(\d{1,9})$/', $earlierMessageId, $earlierParts)) {
+            return false;
+        }
+        $messageSortKey = str_pad($messageParts[1], 12, '0', STR_PAD_LEFT) . str_pad($messageParts[2], 9, '0');
+        $earlierSortKey = str_pad($earlierParts[1], 12, '0', STR_PAD_LEFT) . str_pad($earlierParts[2], 9, '0');
+        return strcmp($messageSortKey, $earlierSortKey) > 0;
     }
 
     /**
@@ -430,7 +447,8 @@ class AgentConnectionChatStepCardsService
         }
         $fileNames = [];
         foreach (static::findFileNamesOfStep($agentStepConfirmation, $toolArguments) as $fileName) {
-            $fileNames[] = '`' . str_replace('`', "'", SlackAgentConnectionAdapter::escapeText($fileName)) . '`';
+            // a name people read: text-direction and invisible characters shown as `<U+XXXX>`, nothing forms markup
+            $fileNames[] = '`' . str_replace('`', "'", SlackAgentConnectionAdapter::escapeText(UnsafeNameCharacters::escapeUnsafeNameCharacters($fileName))) . '`';
         }
         if ($fileNames !== []) {
             $stepLines[] = '*' . SlackAgentConnectionAdapter::escapeText($stepApprovalSettings->filesLabel) . ':* ' . implode(', ', $fileNames);
@@ -500,7 +518,10 @@ class AgentConnectionChatStepCardsService
         return str_replace(["\u{1}", "\u{2}"], [$safePersonLabel, SlackAgentConnectionAdapter::escapeText($viaLabel)], SlackAgentConnectionAdapter::escapeText($heldTemplate));
     }
 
-    /** The person in the outcome line of an answer in the admin: the account's chat user (`<@U…>`), else the account's number */
+    /**
+     * The person in the outcome line of an answer in the admin: the account's chat user (`<@U…>`), else the neutral
+     * {@see AgentConnectionStepApprovalSettings::$ownerLabel} (only the step's owner answers it)
+     */
     protected function buildPersonLabelOfAccount(AgentConnection $agentConnection, int $accountId): string
     {
         foreach ($this->getAgentConnectionsService()->findAccountLinksOfConnection($agentConnection)->getElements() as $agentConnectionAccountLink) {
@@ -508,8 +529,8 @@ class AgentConnectionChatStepCardsService
                 return '<@' . $agentConnectionAccountLink->externalUserId . '>';
             }
         }
-        // no chat user linked: the account's number (an e-mail address never goes into a channel)
-        return '#' . $accountId;
+        // no chat user linked: no account number and no e-mail address goes into a channel
+        return $this->getStepApprovalSettings($agentConnection)->ownerLabel;
     }
 
     /** The trace row of an answer in the chat: the owner's text or the button, no turn of its own */

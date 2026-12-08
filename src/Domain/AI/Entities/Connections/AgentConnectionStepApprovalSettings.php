@@ -43,18 +43,12 @@ class AgentConnectionStepApprovalSettings extends ValueObject
 
     /**
      * @var string[] The answers that approve, compared after {@see normalizeAnswer()} (lower case, single spaces, no
-     *     closing punctuation). Input words, not wording: the default carries English and German
+     *     closing punctuation). Input words of the host's language: the package default is English; a host adds its own
      */
-    public array $yesWords = [
-        'yes', 'yes please', 'ok', 'okay', 'go', 'go ahead', 'approve', 'post', 'post it', 'do it',
-        'ja', 'ja bitte', 'ja, posten', 'ja posten', 'ja, mach', 'mach', 'mach das', 'mach es', 'passt', 'los', 'freigeben', 'posten',
-    ];
+    public array $yesWords = ['yes', 'yes please', 'ok', 'okay', 'go', 'go ahead', 'approve', 'post', 'post it', 'do it'];
 
     /** @var string[] The answers that cancel, compared like {@see $yesWords} */
-    public array $noWords = [
-        'no', 'no thanks', 'stop', 'cancel', 'do not post', "don't post",
-        'nein', 'nein danke', 'stopp', 'abbrechen', 'nicht posten', 'lass es',
-    ];
+    public array $noWords = ['no', 'no thanks', 'stop', 'cancel', 'do not post', "don't post"];
 
     /** @var string[] Tools whose step posts into a chat: their card reads "post" */
     public array $postToolNames = ['postChatMessage'];
@@ -81,6 +75,8 @@ class AgentConnectionStepApprovalSettings extends ValueObject
     public string $viaButton = 'button';
     public string $viaText = 'text';
     public string $viaAdmin = 'in the admin';
+    /** @var string The person of an outcome line whose account has no linked chat user (never an account number or an e-mail address) */
+    public string $ownerLabel = 'the owner';
     /** @var string Only to the person who clicked: the step is not theirs */
     public string $notYoursLine = 'Only the person this conversation belongs to can answer this approval.';
     /** @var string Only to the person who clicked: the step expired */

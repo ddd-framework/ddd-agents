@@ -57,6 +57,12 @@ class SlackStepCardTestCardsService extends AgentConnectionChatStepCardsService
         $this->answerOwedConversationIds[] = $aiConversationId;
     }
 
+    /** The person an outcome line names for an answer of `$accountId` (the protected rule, for the test) */
+    public function buildPersonLabelOfAccountForTest(AgentConnection $agentConnection, int $accountId): string
+    {
+        return $this->buildPersonLabelOfAccount($agentConnection, $accountId);
+    }
+
     protected function findCardMessage(AgentConnection $agentConnection, string $channelId, string $messageId): ?AgentConnectionThreadMessage
     {
         return $this->cardMessagesByMessageId[$messageId] ?? null;
