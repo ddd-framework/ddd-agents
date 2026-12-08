@@ -25,8 +25,12 @@ use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
  *
  * - {@see setFilesLevelOfPlace()}: the one write of a place's level (the owner's route); a level above the
  *   connection's FILES level is refused (400), never clamped.
- * - {@see findPlaceFilesLevelOfOperation()}: the place that decides a file write of the agent, read by the outward gate
- *   ({@see AgentConnectionOperationsService::runOutwardStep()}).
+ * - {@see findPlaceFilesLevelOfOperation()}: the place that decides a file write, read by the outward gate of the agent
+ *   ({@see AgentConnectionOperationsService::runOutwardStep()}) and by the gate of a person's own step
+ *   ({@see AgentConnectionOperationsService::runPersonStep()}: READ refuses with 403, the other levels let the person's
+ *   write through).
+ * - {@see findPersonFilesLevelOfItem()}: the FILES level a person works with at an item or folder (READ in a read-only
+ *   place, else the person's own level), for a screen that hides the write actions of a read-only place.
  * - Before the DDL of the column every place inherits, the write answers 409
  *   ({@see AgentConnectionDriveRootSchemaService}).
  */
@@ -50,6 +54,23 @@ class AgentConnectionDrivePlaceLevelsService extends Service
     public function arePlaceFilesLevelsAvailable(): bool
     {
         return $this->getDriveRootSchemaService()->arePlaceFilesLevelsAvailable();
+    }
+
+    /**
+     * Whether a place of the connection can decide a write: the column exists and an active root carries a level of
+     * its own. False = every place inherits; a gate asks this before it builds an adapter or reads at the provider.
+     */
+    public function hasPlaceWithOwnFilesLevel(AgentConnection $agentConnection): bool
+    {
+        if (!$this->arePlaceFilesLevelsAvailable()) {
+            return false;
+        }
+        foreach ($this->findRootsOfConnection($agentConnection)->getElements() as $agentConnectionDriveRoot) {
+            if ($agentConnectionDriveRoot->isActive() && $agentConnectionDriveRoot->filesLevel !== null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -135,10 +156,50 @@ class AgentConnectionDrivePlaceLevelsService extends Service
      */
     public function findPlaceFilesLevelOfOperation(AgentConnectionOperation $agentConnectionOperation, DriveAgentConnectionAdapter $driveAdapter): ?AgentConnectionDrivePlaceLevel
     {
+        $stepArguments = $agentConnectionOperation->stepArguments;
+        return $this->findPlaceFilesLevelOfItemIds($agentConnectionOperation->agentConnection, $driveAdapter, [$stepArguments->itemId, $stepArguments->parentFolderId]);
+    }
+
+    /**
+     * The place whose level decides a write at `$itemId` (a file or a folder: the item and every folder above it), as
+     * {@see findPlaceFilesLevelOfOperation()}; null when it has no level of its own, when no root of the connection
+     * carries one (nothing is read at the provider then), and before the DDL of the column
+     *
+     * @throws AgentConnectionRefusedException the provider refuses to read the item
+     */
+    public function findPlaceFilesLevelOfItem(AgentConnection $agentConnection, DriveAgentConnectionAdapter $driveAdapter, string $itemId): ?AgentConnectionDrivePlaceLevel
+    {
+        return $this->findPlaceFilesLevelOfItemIds($agentConnection, $driveAdapter, [$itemId]);
+    }
+
+    /**
+     * The FILES level a person works with at `$itemId` (the folder a screen shows, or an item): READ when the place the
+     * item lies in is set to READ (every write of the person is refused there,
+     * {@see AgentConnectionOperationsService::runPersonStep()}), else `$personFilesLevel` unchanged (the level of the
+     * person's reach, e.g. `AgentConnectionsService::getEffectiveLevel()`; WRITE_WITH_APPROVAL and SEND_BY_RULE places
+     * let the person's write through). Never above `$personFilesLevel`; before the DDL of the column always
+     * `$personFilesLevel`. A screen hides upload, new folder, copy into, rename, move and trash below READ.
+     *
+     * @throws AgentConnectionRefusedException the provider refuses to read the item
+     */
+    public function findPersonFilesLevelOfItem(AgentConnection $agentConnection, DriveAgentConnectionAdapter $driveAdapter, string $itemId, string $personFilesLevel): string
+    {
+        $drivePlaceLevel = $this->findPlaceFilesLevelOfItem($agentConnection, $driveAdapter, $itemId);
+        return $drivePlaceLevel !== null ? $drivePlaceLevel->findPersonFilesLevelUnder($personFilesLevel) : $personFilesLevel;
+    }
+
+    /**
+     * The strictest place among the active roots that contain one of `$namedItemIds` (each with every folder above it);
+     * null as described at {@see findPlaceFilesLevelOfOperation()}
+     *
+     * @param array<int, string|null> $namedItemIds the items a write touches; null and empty entries are skipped
+     * @throws AgentConnectionRefusedException the provider refuses to read an item
+     */
+    protected function findPlaceFilesLevelOfItemIds(AgentConnection $agentConnection, DriveAgentConnectionAdapter $driveAdapter, array $namedItemIds): ?AgentConnectionDrivePlaceLevel
+    {
         if (!$this->arePlaceFilesLevelsAvailable()) {
             return null;
         }
-        $agentConnection = $agentConnectionOperation->agentConnection;
         $activeRoots = [];
         $anyRootHasLevel = false;
         foreach ($this->findRootsOfConnection($agentConnection)->getElements() as $agentConnectionDriveRoot) {
@@ -150,9 +211,8 @@ class AgentConnectionDrivePlaceLevelsService extends Service
         if (!$anyRootHasLevel) {
             return null;
         }
-        $stepArguments = $agentConnectionOperation->stepArguments;
         $touchedItemIds = [];
-        foreach ([$stepArguments->itemId, $stepArguments->parentFolderId] as $namedItemId) {
+        foreach ($namedItemIds as $namedItemId) {
             if ($namedItemId !== null && trim($namedItemId) !== '') {
                 $touchedItemIds = [...$touchedItemIds, ...$this->getDriveScopeService()->findItemAndAncestorIds($driveAdapter, $namedItemId)];
             }

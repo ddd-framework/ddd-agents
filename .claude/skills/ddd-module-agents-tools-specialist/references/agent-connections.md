@@ -371,7 +371,10 @@ range key: [Agent.Files and connected drives](agent-files-and-connected-drives.m
 Each root may carry its own FILES level (`AgentConnectionDriveRoot::$filesLevel`: read only, write with consent, write
 without consent; null = as the connection), never above the connection's: `runOutwardStep()` refuses a write in a
 read-only place, asks in a place with consent even where a rule would write, and writes without a yes in a place
-without consent while the connection is at SEND_BY_RULE (the untrusted-read guard still asks). The owner changes it
+without consent while the connection is at SEND_BY_RULE (the untrusted-read guard still asks). A person's own write
+(`runPersonStep()`, a screen or a drive package) in a read-only place is refused with 403
+(`AgentConnectionPlaceReadOnlyException`); with or without consent it goes through (the click is the yes); a screen
+hides those actions through `AgentConnectionDrivePlaceLevelsService::findPersonFilesLevelOfItem()`. The owner changes it
 with `POST /driveRoots/{driveRootId}/filesLevel`: [The level of a place](agent-files-and-connected-drives.md#the-level-of-a-place).
 
 ## Mail attachments as files (0.27.0)

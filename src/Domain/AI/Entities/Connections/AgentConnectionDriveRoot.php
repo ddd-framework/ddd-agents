@@ -249,6 +249,21 @@ class AgentConnectionDriveRoot extends Entity
     }
 
     /**
+     * The highest level a place level leaves a PERSON's own writes (a screen of the drive, the drive package): READ for
+     * READ (and an unknown stored value, fail closed); for WRITE_WITH_APPROVAL, SEND_BY_RULE and null no ceiling
+     * (SEND_BY_RULE): the person's click is the yes. A screen lowers the person's level with it
+     * (`AgentConnectionPermission::lowerLevel($personLevel, AgentConnectionDriveRoot::personCeilingOfPlaceFilesLevel($placeLevel))`)
+     * and hides every write action below a write level, as `AgentConnectionOperationsService::runPersonStep()` refuses them.
+     */
+    public static function personCeilingOfPlaceFilesLevel(?string $placeFilesLevel): string
+    {
+        return match ($placeFilesLevel) {
+            null, AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL, AgentConnectionPermission::LEVEL_SEND_BY_RULE => AgentConnectionPermission::LEVEL_SEND_BY_RULE,
+            default => AgentConnectionPermission::LEVEL_READ,
+        };
+    }
+
+    /**
      * The FILES level the agent works with in this place under the connection's own FILES level `$connectionFilesLevel`:
      * the lower of the two, never above the connection (a place READ under a connection OFF stays OFF)
      */

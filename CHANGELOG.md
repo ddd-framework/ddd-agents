@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Changed (behaviour): a place's FILES level now binds a person's writes too.** `AgentConnectionOperationsService::runPersonStep()`
+  (a person's upload, new folder, copy into, rename, move, trash or replaced content through a screen or a drive
+  package) checks the level of the place the write touches (item and target folder, the strictest wins), as the agent's
+  gate does: a place set to `READ` refuses with **403** (`AgentConnectionPlaceReadOnlyException`, a
+  `ForbiddenException` with `reasonCode` `PLACE_READ_ONLY` and `agentConnectionDriveRootId`; the message names the place
+  and the connection; audited as `REFUSED_BY_GUARD`), the connection's owner included. `WRITE_WITH_APPROVAL` and
+  `SEND_BY_RULE` let a person's write through without a consent step; no level inherits. Before, a person's write
+  checked only the connection's level and went through in a read-only place. Before the column `filesLevel` exists, or
+  while no place has a level, nothing changes and no adapter is built (`AgentConnectionDrivePlaceLevelsService::hasPlaceWithOwnFilesLevel()`).
+  **Hosts and client packages:** hide the write actions (upload, new folder, copy into, rename, move, trash) in a
+  read-only place, and show a 403 with `reasonCode` `PLACE_READ_ONLY` as the refusal it is.
+- **Added: the level a person works with in a place**, for a screen that hides write actions:
+  `AgentConnectionDrivePlaceLevelsService::findPersonFilesLevelOfItem()` (READ in a read-only place, else the person's
+  level) and `findPlaceFilesLevelOfItem()`; for a client that holds the place's level itself
+  `AgentConnectionDriveRoot::personCeilingOfPlaceFilesLevel()` and `AgentConnectionDrivePlaceLevel::findPersonFilesLevelUnder()`.
 - **Fixed: a mount's outward-write decision made by its store is kept.** `AgentDriveStoresService` no longer overwrites
   `AgentDriveMount::$isOutwardWriteConsentRequired` that a store set (true or false) with `AI.drives.outwardWritesNeedConsent`;
   the setting and the hook `isOutwardWriteConsentRequired()` only fill a mount left null. A connected-drive place at

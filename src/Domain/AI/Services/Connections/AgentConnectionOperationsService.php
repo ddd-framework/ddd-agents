@@ -40,6 +40,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionApprovalPendingException;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionPlaceReadOnlyException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionProviderException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionUnsafeNameException;
@@ -98,6 +99,12 @@ class AgentConnectionOperationsService
      *     did not happen and who changes it
      */
     public const string PLACE_READ_ONLY = 'The place "%1$s" of the connection "%2$s" is set to read only: the agent may read there, but not create, change, move or delete anything in it. Nothing was done. Its owner changes the level of the place in the drive settings of the connection.';
+
+    /**
+     * @var string The refusal of a person's write into a place set to READ (`%1$s` the place, `%2$s` the connection):
+     *     the team works with the place's level, a person included
+     */
+    public const string PLACE_READ_ONLY_FOR_PERSON = 'The place "%1$s" of the connection "%2$s" is set to read only: its files can be opened, but nothing in it can be uploaded, created, copied into, renamed, moved or deleted. Nothing was done. The owner of the connection changes the level of the place in the drive settings of the connection.';
 
     public const string APPROVAL_PENDING = 'NOT DONE YET: this step needs a person\'s approval. An approval request #%d was created with the exact content%s. Do not repeat the call: when a person approves, exactly this step is carried out and you are told here. Tell the owner it waits for approval.';
 
@@ -283,27 +290,55 @@ class AgentConnectionOperationsService
     }
 
     /**
-     * The place of a connected drive whose FILES level decides a file write of the agent
+     * The place of a connected drive whose FILES level decides a file write, of the agent and of a person
      * ({@see AgentConnectionDrivePlaceLevelsService::findPlaceFilesLevelOfOperation()}); null for every other step (a
-     * read, mail, calendar, contacts, chat, a person's own step), for a connection without a drive adapter, when no
-     * place the write touches has a level of its own, and before the DDL of the column.
+     * read, mail, calendar, contacts, chat), for a connection without a drive adapter, when no place the write touches
+     * has a level of its own, and before the DDL of the column.
      *
      * @throws AgentConnectionRefusedException the provider refuses to read the item or its folder
      */
     protected function findPlaceFilesLevelOfOperation(AgentConnectionOperation $agentConnectionOperation): ?AgentConnectionDrivePlaceLevel
     {
-        if ($agentConnectionOperation->capability !== AgentConnectionPermission::CAPABILITY_FILES || $agentConnectionOperation->isPersonStep()
+        if ($agentConnectionOperation->capability !== AgentConnectionPermission::CAPABILITY_FILES
             || in_array($agentConnectionOperation->operation, static::READ_OPERATIONS, true)
         ) {
+            return null;
+        }
+        $agentConnectionDrivePlaceLevelsService = $this->getDrivePlaceLevelsService();
+        // before the DDL of the column, or while no place has a level of its own, every place inherits: no adapter is
+        // built and nothing is read at the provider
+        if (!$agentConnectionDrivePlaceLevelsService->hasPlaceWithOwnFilesLevel($agentConnectionOperation->agentConnection)) {
             return null;
         }
         $driveAdapter = $this->findDriveAdapterOfConnection($agentConnectionOperation->agentConnection);
         if ($driveAdapter === null) {
             return null;
         }
+        return $agentConnectionDrivePlaceLevelsService->findPlaceFilesLevelOfOperation($agentConnectionOperation, $driveAdapter);
+    }
+
+    protected function getDrivePlaceLevelsService(): AgentConnectionDrivePlaceLevelsService
+    {
         /** @var AgentConnectionDrivePlaceLevelsService $agentConnectionDrivePlaceLevelsService */
         $agentConnectionDrivePlaceLevelsService = DDDService::instance()->getService(AgentConnectionDrivePlaceLevelsService::class);
-        return $agentConnectionDrivePlaceLevelsService->findPlaceFilesLevelOfOperation($agentConnectionOperation, $driveAdapter);
+        return $agentConnectionDrivePlaceLevelsService;
+    }
+
+    /**
+     * Refuses a person's file write into a place set to READ with 403 ({@see AgentConnectionPlaceReadOnlyException},
+     * audited as refused by the guard); nothing for any other place: WRITE_WITH_APPROVAL and SEND_BY_RULE let a person's
+     * write through (the person's click is the yes), no level of its own inherits the connection's.
+     *
+     * @throws AgentConnectionPlaceReadOnlyException
+     */
+    protected function requirePlaceAllowsPersonWrites(AgentConnectionOperation $agentConnectionOperation, ?AgentConnectionDrivePlaceLevel $drivePlaceLevel): void
+    {
+        if ($drivePlaceLevel === null || !$drivePlaceLevel->isReadOnly()) {
+            return;
+        }
+        $reason = UnsafeNameCharacters::escapeUnsafeNameCharacters(sprintf(static::PLACE_READ_ONLY_FOR_PERSON, $drivePlaceLevel->placeName, $agentConnectionOperation->agentConnection->getLabel()));
+        $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $this->describeTargets($agentConnectionOperation->recipients), $reason);
+        throw AgentConnectionPlaceReadOnlyException::forPlace($reason, $drivePlaceLevel->agentConnectionDriveRootId);
     }
 
     /**
@@ -494,12 +529,16 @@ class AgentConnectionOperationsService
     /**
      * Runs a write a person triggers in a management screen ({@see AgentConnectionOperation::createForPerson()}), never
      * a tool call: an operation with a call provenance, or one that is no person operation, is refused. Checked are the
-     * connection, the level the person's reach has for the capability and the stage guard; the person's click is the
-     * yes, so there is no consent step and no approval request. The send limits are the agent's: a person's step
+     * connection, the level the person's reach has for the capability, the FILES level of the place of a connected
+     * drive the write touches (its item and its target folder, the strictest wins: READ refuses with 403
+     * {@see AgentConnectionPlaceReadOnlyException}, WRITE_WITH_APPROVAL and SEND_BY_RULE let it through, none inherits;
+     * before the DDL of the column nothing is checked) and the stage guard; the person's click is the yes, so there is
+     * no consent step and no approval request. The send limits are the agent's: a person's step
      * neither counts against them ({@see AgentConnectionActionsService::countOutwardDoneSince()}) nor is stopped by
      * them. The step runs through {@see executeStep()} and is audited with the acting account and its `person.*` name.
      *
      * @throws AgentConnectionRefusedException
+     * @throws AgentConnectionPlaceReadOnlyException the place of the write is set to READ
      * @throws AgentConnectionProviderException
      */
     public function runPersonStep(AgentConnectionOperation $agentConnectionOperation): AgentConnectionSendResult
@@ -509,6 +548,9 @@ class AgentConnectionOperationsService
         }
         $this->requireUsableConnection($agentConnectionOperation);
         $this->requireLevel($agentConnectionOperation, AgentConnectionPermission::levelNeededFor($agentConnectionOperation->operation, $agentConnectionOperation->recipients !== []));
+        // the team works with the place's level: a place set to READ refuses a person's write too (an upload, a copy, a
+        // rename, a move, a trash), the other levels let it through
+        $this->requirePlaceAllowsPersonWrites($agentConnectionOperation, $this->findPlaceFilesLevelOfOperation($agentConnectionOperation));
         $this->requireStageGuard($agentConnectionOperation);
         return $this->callProvider($agentConnectionOperation, AgentConnectionProviderCall::of($this, 'executeStep', $agentConnectionOperation), $this->describeTargets($agentConnectionOperation->recipients));
     }

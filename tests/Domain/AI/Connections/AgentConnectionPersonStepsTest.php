@@ -7,6 +7,7 @@ namespace DDD\Tests\Agents\Domain\AI\Connections;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoot;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionProviderCall;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
@@ -16,6 +17,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionStepArguments;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionDriveItem;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Exceptions\Connections\AgentConnectionPlaceReadOnlyException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Services\Connections\Adapters\Fake\FakeAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\AgentConnectionAccess;
@@ -28,7 +30,9 @@ use DDD\Tests\Agents\Support\UnitTestCase;
 /**
  * A person's request in a management screen: the access is chosen per released drive root (level and roots of the
  * same release, no release disappears), and a person's write runs through the gate without a consent step and outside
- * the agent's send limits, audited under its `person.*` name. A tool call never runs that way.
+ * the agent's send limits, audited under its `person.*` name. A tool call never runs that way. The FILES level of a
+ * place applies to a person too: READ refuses a person's write with 403, WRITE_WITH_APPROVAL and SEND_BY_RULE let it
+ * through without a consent step, no level inherits, and before the column exists nothing changes.
  */
 class AgentConnectionPersonStepsTest extends UnitTestCase
 {
@@ -264,6 +268,115 @@ class AgentConnectionPersonStepsTest extends UnitTestCase
         $this->expectException(AgentConnectionRefusedException::class);
         $this->expectExceptionMessage('only at level OFF');
         $this->operationsService->runRead($strangerRead, AgentConnectionProviderCall::of($fakeAdapter, 'getDriveItem', 'file-b'));
+    }
+
+    public function testAReadOnlyPlaceRefusesAPersonsWriteWith403AndIsAudited(): void
+    {
+        $this->setPlaces(['root-a' => AgentConnectionPermission::LEVEL_READ]);
+        try {
+            $this->operationsService->runPersonStep($this->buildCreateFolderStep(self::MEMBER_ACCOUNT_ID, 'root-a', 'sub-a', 'Drafts'));
+            self::fail('the place root-a is set to read only');
+        } catch (AgentConnectionPlaceReadOnlyException $placeReadOnly) {
+            self::assertSame(403, $placeReadOnly->getCode());
+            self::assertStringContainsString('The place "Team A" of the connection "Team drive" is set to read only', $placeReadOnly->getMessage());
+            self::assertStringContainsString('Nothing was done.', $placeReadOnly->getMessage());
+            self::assertSame(AgentConnectionPlaceReadOnlyException::REASON_CODE, $placeReadOnly->reasonCode);
+            self::assertSame(1, $placeReadOnly->agentConnectionDriveRootId);
+        }
+        $auditRow = $this->operationsService->recordingActionsService->lastRecordedAction();
+        self::assertSame(AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $auditRow?->outcome);
+        self::assertSame('person.createFolder', $auditRow->toolName);
+        self::assertSame(0, FakeAgentConnectionAdapter::countRecordedSteps(), 'nothing reached the provider');
+    }
+
+    public function testTheStricterPlaceOfItemAndTargetDecidesAPersonsMove(): void
+    {
+        // the item lies in a place with consent, the target in a read-only place: the move is refused (owner's reach)
+        $this->setPlaces(['root-a' => AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL, 'root-b' => AgentConnectionPermission::LEVEL_READ]);
+        $moveIntoReadOnlyPlace = $this->buildItemStep(self::OWNER_ACCOUNT_ID, 'root-a', AgentConnectionDriveStepsService::STEP_MOVE, AgentConnectionAction::OPERATION_UPDATE, 'move', 'file-a');
+        $moveIntoReadOnlyPlace->stepArguments->parentFolderId = 'root-b';
+        try {
+            $this->operationsService->runPersonStep($moveIntoReadOnlyPlace);
+            self::fail('a move into a read-only place is a write there, also for the connection\'s owner');
+        } catch (AgentConnectionPlaceReadOnlyException $placeReadOnly) {
+            self::assertStringContainsString('"Team B"', $placeReadOnly->getMessage());
+        }
+        self::assertSame(['sub-a'], (new FakeAgentConnectionAdapter())->getDriveItem('file-a')->parentIds, 'the file stayed where it was');
+    }
+
+    public function testAPlaceWithOrWithoutConsentAndAnInheritingPlaceLetAPersonsWriteThrough(): void
+    {
+        foreach ([AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL, AgentConnectionPermission::LEVEL_SEND_BY_RULE, null] as $stepNumber => $placeLevel) {
+            $this->setPlaces(['root-a' => $placeLevel, 'root-b' => AgentConnectionPermission::LEVEL_READ]);
+            $sendResult = $this->operationsService->runPersonStep($this->buildCreateFolderStep(self::MEMBER_ACCOUNT_ID, 'root-a', 'sub-a', 'Folder ' . $stepNumber));
+            self::assertNotNull($sendResult->externalId, ($placeLevel ?? 'null') . ': the person\'s click is the yes');
+            $auditRow = $this->operationsService->recordingActionsService->lastRecordedAction();
+            self::assertSame(AgentConnectionAction::OUTCOME_DONE, $auditRow?->outcome);
+            self::assertNull($auditRow->agentConnectionApprovalRequestId, 'no approval request for a person');
+        }
+        self::assertSame(3, FakeAgentConnectionAdapter::countRecordedSteps());
+    }
+
+    public function testBeforeTheColumnExistsAPersonsWriteRunsAsBefore(): void
+    {
+        $this->setPlaces(['root-a' => AgentConnectionPermission::LEVEL_READ]);
+        $this->operationsService->drivePlaceLevelsService->isColumnPresent = false;
+
+        $sendResult = $this->operationsService->runPersonStep($this->buildCreateFolderStep(self::MEMBER_ACCOUNT_ID, 'root-a', 'sub-a', 'Drafts'));
+
+        self::assertSame('fake-new-1', $sendResult->externalId);
+        self::assertSame(AgentConnectionAction::OUTCOME_DONE, $this->operationsService->recordingActionsService->lastRecordedAction()?->outcome);
+        self::assertSame([], $this->operationsService->drivePlaceLevelsService->fixtureChainDriveScopeService->askedItemIds, 'nothing is read at the provider');
+    }
+
+    public function testTheLevelAPersonWorksWithInAPlaceForAScreen(): void
+    {
+        $this->setPlaces(['root-a' => AgentConnectionPermission::LEVEL_SEND_BY_RULE, 'root-b' => AgentConnectionPermission::LEVEL_READ]);
+        $drivePlaceLevelsService = $this->operationsService->drivePlaceLevelsService;
+        $fakeAdapter = new FakeAgentConnectionAdapter();
+        $writeLevel = AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL;
+
+        self::assertSame(AgentConnectionPermission::LEVEL_READ, $drivePlaceLevelsService->findPersonFilesLevelOfItem($this->agentConnection, $fakeAdapter, 'root-b', $writeLevel), 'a read-only place: the screen hides the writes');
+        self::assertSame($writeLevel, $drivePlaceLevelsService->findPersonFilesLevelOfItem($this->agentConnection, $fakeAdapter, 'sub-a', $writeLevel), 'without consent for the agent: the person keeps the own level');
+        self::assertSame(AgentConnectionPermission::LEVEL_OFF, $drivePlaceLevelsService->findPersonFilesLevelOfItem($this->agentConnection, $fakeAdapter, 'root-b', AgentConnectionPermission::LEVEL_OFF), 'never above the person\'s level');
+        $drivePlaceLevelsService->isColumnPresent = false;
+        self::assertSame($writeLevel, $drivePlaceLevelsService->findPersonFilesLevelOfItem($this->agentConnection, $fakeAdapter, 'root-b', $writeLevel), 'before the column every place inherits');
+
+        // the same rule for a client that holds the place's level itself
+        self::assertSame(AgentConnectionPermission::LEVEL_READ, AgentConnectionDriveRoot::personCeilingOfPlaceFilesLevel(AgentConnectionPermission::LEVEL_READ));
+        self::assertSame(AgentConnectionPermission::LEVEL_READ, AgentConnectionDriveRoot::personCeilingOfPlaceFilesLevel('SOMETHING_ELSE'), 'an unknown value fails closed');
+        foreach ([null, AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL, AgentConnectionPermission::LEVEL_SEND_BY_RULE] as $placeLevel) {
+            self::assertSame(AgentConnectionPermission::LEVEL_SEND_BY_RULE, AgentConnectionDriveRoot::personCeilingOfPlaceFilesLevel($placeLevel), ($placeLevel ?? 'null') . ' takes nothing from a person');
+        }
+    }
+
+    /**
+     * The two released roots as places of the fixture (root-a id 1, root-b id 2) with the given levels; the chains of
+     * the seeded items as the FAKE drive holds them
+     *
+     * @param array<string, string|null> $levelsByRootItemId
+     */
+    protected function setPlaces(array $levelsByRootItemId): void
+    {
+        $drivePlaceLevelsService = $this->operationsService->drivePlaceLevelsService;
+        $drivePlaceLevelsService->fixtureRoots = [];
+        foreach (['root-a' => [1, 'Team A'], 'root-b' => [2, 'Team B']] as $rootItemId => [$rootId, $rootName]) {
+            $agentConnectionDriveRoot = new AgentConnectionDriveRoot();
+            $agentConnectionDriveRoot->id = $rootId;
+            $agentConnectionDriveRoot->agentConnectionId = (int)$this->agentConnection->id;
+            $agentConnectionDriveRoot->itemId = $rootItemId;
+            $agentConnectionDriveRoot->itemName = $rootName;
+            $agentConnectionDriveRoot->status = AgentConnectionDriveRoot::STATUS_ACTIVE;
+            $agentConnectionDriveRoot->filesLevel = $levelsByRootItemId[$rootItemId] ?? null;
+            $drivePlaceLevelsService->fixtureRoots[] = $agentConnectionDriveRoot;
+        }
+        $drivePlaceLevelsService->fixtureChainDriveScopeService->chainsByItemId = [
+            'root-a' => ['root-a', 'my-drive'],
+            'sub-a' => ['sub-a', 'root-a', 'my-drive'],
+            'file-a' => ['file-a', 'sub-a', 'root-a', 'my-drive'],
+            'root-b' => ['root-b', 'my-drive'],
+            'file-b' => ['file-b', 'root-b', 'my-drive'],
+        ];
     }
 
     protected function assertRefusedAsNoPersonStep(AgentConnectionOperation $agentConnectionOperation, string $case): void

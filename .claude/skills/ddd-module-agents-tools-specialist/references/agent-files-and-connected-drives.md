@@ -135,8 +135,8 @@ with `isOutwardVisible` (`applyOutwardWriteConsentDecision()`) and store the ans
 itself is kept:** a store that sets `isOutwardWriteConsentRequired` (true or false) on its mount is never overwritten
 by the setting or the hook, which only fill a mount the store left null. A connected-drive place at `SEND_BY_RULE`
 (writes go through the connection's gate without a yes) is mounted with `false`, so the model reads `rw`, not "write
-with consent" (before, the setting's default `true` replaced it). Not decided (null, a mount a
-store built and used without the registry) asks, as before. Unaffected: an explicit `WRITE_WITH_CONSENT` mode of a
+with consent" (before, the setting's default `true` replaced it). Not decided (null, a mount a store built and used
+without the registry) asks, as before. Unaffected: an explicit `WRITE_WITH_CONSENT` mode of a
 mount, `READ_ONLY` mounts, and the writes into connected (external) drives — their mount follows the place's FILES
 level and every write goes through the connection's levels and gate (`AgentDriveTransferTarget`, `Agent.Connections.Files`).
 
@@ -558,7 +558,7 @@ connection.
   and the strictest wins: `READ`, then with consent, then a place without a level, then without consent. A move out of
   or into a read-only place is refused; nested roots take the stricter one. Null when no active root of the connection
   has a level (no provider read then), before the DDL, or when the strictest place inherits.
-- **The gate** (`AgentConnectionOperationsService::runOutwardStep()`, FILES steps that write; reads and person steps
+- **The gate of the agent** (`AgentConnectionOperationsService::runOutwardStep()`, FILES steps that write; reads
   untouched): right after the connection's level and before the stage guard and an approved request,
   `requirePlaceAllowsWrites()` refuses at `READ` (`AgentConnectionRefusedException`, 400, outcome
   `REFUSED_BY_GUARD`, `AgentConnectionOperationsService::PLACE_READ_ONLY` names place and connection; an approval request approved before the change is
@@ -567,6 +567,23 @@ connection.
   run. Without consent writes without a yes only while the connection's own level is `SEND_BY_RULE`; the untrusted-read
   guard of the turn, the stage guard, the limits and the schedule gate still apply (an untrusted read makes it ask).
   A step covered by an approved order of a schedule runs: the order is the consent given in advance.
+- **The gate of a person** (`AgentConnectionOperationsService::runPersonStep()`: the team works with the
+  place's level). A person's write through a screen or a drive package (upload, new folder, copy into, rename, move,
+  trash, replace content) is checked against the same place (item and target folder, the strictest wins), right after
+  the level of the person's reach: `READ` refuses with **403** (`AgentConnectionPlaceReadOnlyException`, a
+  `ForbiddenException`; `reasonCode` `PLACE_READ_ONLY`, `agentConnectionDriveRootId`; message
+  `AgentConnectionOperationsService::PLACE_READ_ONLY_FOR_PERSON` names place and connection; audited as
+  `REFUSED_BY_GUARD`), the connection's owner included. `WRITE_WITH_APPROVAL` and `SEND_BY_RULE` let it through without
+  a consent step (the person's click is the yes); null inherits. Before the DDL, or while no active root has a level
+  (`AgentConnectionDrivePlaceLevelsService::hasPlaceWithOwnFilesLevel()`), nothing is checked and no adapter is built.
+- **Hiding the write actions of a read-only place** (a screen of a client package): the level a person works with at a
+  folder or item is `AgentConnectionDrivePlaceLevelsService::findPersonFilesLevelOfItem($connection, $driveAdapter,
+  $itemId, $personLevel)` (READ in a read-only place, else the person's level unchanged; `AgentConnectionDrivePlaceLevelsService::findPlaceFilesLevelOfItem()`
+  gives the place itself). A client that already holds the place's level (e.g. of the root its space shows) lowers the
+  person's level with `AgentConnectionPermission::lowerLevel($personLevel,
+  AgentConnectionDriveRoot::personCeilingOfPlaceFilesLevel($placeLevel))` (`AgentConnectionDrivePlaceLevel::findPersonFilesLevelUnder()`
+  on the value object). Below a write level the screen hides upload, new folder, copy into, rename, move and trash;
+  the gate refuses them anyway.
 - **Changing it:** `POST /driveRoots/{driveRootId}/filesLevel` (`AdminAgentConnectionDrivesTrait::setAgentConnectionDriveRootFilesLevel()`,
   `AdminAgentConnectionDriveRootFilesLevelPostRequestDto`, body `filesLevel`: `READ`, `WRITE_WITH_APPROVAL`,
   `SEND_BY_RULE` or null = as the connection; trimmed, any case). Whoever manages the connection (its owner with the

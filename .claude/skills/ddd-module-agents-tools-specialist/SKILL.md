@@ -156,7 +156,7 @@ A file store module (e.g. a cloud drive) implements `DDD\Domain\AI\Services\Driv
 `AgentDriveTransferTarget` (a gated copy target), `AgentDriveNamedMountFinder` (`findNamedMountOfCall()`: a space a
 call names by `drivespaces/<name>/` but did not mount, asked by `resolveDrivePath()` before it refuses the name; the
 mount joins the call, read-only in an eval workspace unless `writableMounts` name it). A connected drive's writes (`renameFile`, `moveItem`,
-`trashDriveItem`, `createFile`) are `Agent.Connections.Files`; a module that mirrors such a drive registers
+`trashDriveItem`, `createFile`) are `Agent.Connections.Files`; a place's FILES level binds the agent's and a person's writes (READ refuses a person with 403, `AgentConnectionPlaceReadOnlyException`; a screen hides them through `findPersonFilesLevelOfItem()`); a module that mirrors such a drive registers
 `AgentConnectionDriveItemWrittenListener`. Ports, findFiles, copyFiles, roots and listeners:
 [references/agent-files-and-connected-drives.md](references/agent-files-and-connected-drives.md). The store answers under the caller's rights, hands out facts only (no content URL; at most `AgentDriveFile::$openLink`, the host screen showing the
 file, set through `setOpenLinkIfSafe()`) and copies on the server; a place it does not mount for the call goes into `AgentDriveMounts::addOmissionNote()` (given to the model as `Not mounted here: …` in the platform note of `listFiles` and of a `findFiles` without hits, e.g. a connected drive set "Only for me" in a conversation others read; a `findFiles` over every place also names each connected drive the
