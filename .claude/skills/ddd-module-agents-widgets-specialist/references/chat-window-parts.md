@@ -359,7 +359,7 @@ document.body.toggleAttribute("data-agents-design-language", isDesignLanguageOn)
 
 Viewer behaviour: zoom fit / 100 / 200 / 400 % by + and −, the wheel and a pinch at the pointer, a double tap between
 fit and 100 %, a mini map while zoomed; ← → (pan while zoomed), PageUp / PageDown, Home / End, 0 (fit), 1 (100 %),
-Esc; a modal dialog named by the file, Tab kept inside, its keys stopped before the page, the focus back on the
+Esc; a modal dialog named by the file, Tab kept inside, its keys and clicks stopped before the page, the focus back on the
 opener; "Loading picture …" and "The picture cannot be loaded right now." with "Try again"; reduced motion fades. In
 the phone layout swipes change the picture, a swipe down closes, the actions are two pills at the bottom. The viewer
 claims no phone layer: it opens above an open canvas or sheet (`--agents-file-viewer-layer`, default 1100) and leaves

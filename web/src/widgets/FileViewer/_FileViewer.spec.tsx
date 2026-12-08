@@ -92,6 +92,19 @@ describe("FileViewer — dialog and keyboard", () => {
     document.removeEventListener("keydown", onKeyDownBehind);
   });
 
+  it("keeps its clicks from the component that opened it", async () => {
+    const onClickBehind = vi.fn();
+    render(
+      <div onClick={onClickBehind}>
+        <FileViewer pictures={PICTURES} startIndex={1} onClose={vi.fn()} />
+      </div>,
+    );
+    await loadShownPicture();
+    fireEvent.click(screen.getByTestId("file-viewer-image"));
+    fireEvent.click(screen.getByTestId("file-viewer-next"));
+    expect(onClickBehind).not.toHaveBeenCalled();
+  });
+
   it("zooms with + and −, fits with 0 and shows 100 % with 1", async () => {
     const { viewer } = renderViewer();
     await loadShownPicture();

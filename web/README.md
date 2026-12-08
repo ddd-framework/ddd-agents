@@ -389,7 +389,7 @@ edges (`clampFileViewerOffset`, `clampFileViewerScale`, `fileViewerFitScaleOf`, 
 `FileViewerPoint`, `FileViewerFrame`). Keys (`fileViewerKeyActionOf`, `FILE_VIEWER_KEY_ACTIONS`, `FileViewerKeyAction`):
 ← → previous / next (while zoomed they move the picture by `FILE_VIEWER_KEY_PAN_STEP_PX`), PageUp / PageDown,
 Home / End, + − 0 1, Esc. "Loading picture …", "The picture cannot be loaded right now." with "Try again". It is a modal
-dialog named by the file; Tab stays inside, its keys never reach the page behind, the focus returns to the opener;
+dialog named by the file; Tab stays inside, its keys and clicks never reach the page behind, the focus returns to the opener;
 reduced motion fades instead of sliding. In the phone layout (`phoneLayout`) the arrows, the zoom buttons and the map
 give way to swipes, a pinch and a swipe down that closes, and the two actions sit as pills at the bottom.
 

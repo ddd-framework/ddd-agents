@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAgentsPhoneLayout } from "../../chat/phone/phone-layout";
 import { Text } from "../../provider/components";
@@ -239,6 +239,10 @@ export const FileViewer = (props: FileViewerProps) => {
     }
   };
 
+  // React carries a portal's events up its component tree, not the DOM: a click in the viewer must not reach the row,
+  // the card or the sheet that opened it (a tap would toggle a message's time behind the veil).
+  const keepClickInside = (event: MouseEvent<HTMLDivElement>) => event.stopPropagation();
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // The viewer is a portal: its keys must not reach the chat, a sheet or a canvas around the opener.
     event.stopPropagation();
@@ -340,6 +344,7 @@ export const FileViewer = (props: FileViewerProps) => {
       aria-labelledby={nameElementId}
       tabIndex={-1}
       onKeyDown={onKeyDown}
+      onClick={keepClickInside}
       data-agents-phone-layout={isPhone ? "" : undefined}
       data-testid={testId}
     >
