@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.38.3
 
 - **Changed (web): the composer's files and uploads are one ordered list.** `AttachedFilesComposerTiles` drew the
   stored files before the uploads, so a tile jumped when its upload finished. Each tile now keeps the place it first
