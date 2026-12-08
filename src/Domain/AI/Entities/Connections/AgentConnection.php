@@ -241,7 +241,6 @@ class AgentConnection extends Entity
         return in_array($this->status, self::RECONNECT_NEEDED_STATUSES, true);
     }
 
-    /** The label the agent and the screens show: the given name, else the external identity */
     /**
      * The kind of the stored last error, for a screen that shows a translated summary instead of the provider's text
      * (`lastErrorText` stays the detail): by the status first (GRANT_REVOKED, EXPIRED), then by the words of the text
@@ -280,6 +279,7 @@ class AgentConnection extends Entity
         return self::LAST_ERROR_KIND_PROVIDER_ERROR;
     }
 
+    /** The label the agent and the screens show: the given name, else the external identity */
     public function getLabel(): string
     {
         return (string)($this->displayName ?: ($this->externalAddress ?: ($this->provider . ' #' . ($this->id ?? '?'))));

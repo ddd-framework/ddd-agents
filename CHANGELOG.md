@@ -11,8 +11,13 @@
   default, `AgentConversationModelSwitchesService::mayAccountSwitchConversationModel()`): there the skill keeps the
   info package alone, its switch passage is gated out (`ifToolOffered: switchConversationModel`) and its routing
   texts come from `whenToolsNotOffered`. The skill's `decisionCriteria` and description now also cover "which model
-  are you". Hosts with their own `config/app/AI/skillPackages.php` add `AgentModelInfoMCPPackage::class` to their
-  `Agent.Model` entry (or bind `Agent.Model` to it alone).
+  are you".
+- **Action (hosts with their own `config/app/AI/skillPackages.php`):** the host's file replaces the package's whole, so
+  the new binding reaches such a host only when it adds `AgentModelInfoMCPPackage::class` to its `Agent.Model` entry
+  (or binds `Agent.Model` to it alone). Until then the skill keeps the host's old binding: where it holds only
+  `AgentModelMCPPackage`, an account that may switch gets the new skill text, whose section "Which model answers"
+  names `getConversationModel` although that tool is not offered, and an account that may not switch gets no
+  `Agent.Model` at all (as in 0.33.1). A host without an `Agent.Model` entry is unchanged.
 - **Fixed (web): the Slack connection screens are translated throughout.** The Log tab of `AgentConnectionSlackDetail`
   showed the raw operation (`SEND`, `VISIBILITY` …) and the server's English `outcomeText`; it now shows a translated
   label per operation and outcome (contexts `agent-connection-operation`, `agent-connection-outcome`; an unknown value
