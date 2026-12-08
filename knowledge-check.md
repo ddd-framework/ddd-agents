@@ -1,152 +1,76 @@
-# Knowledge check 0.35.0
+# Knowledge check 0.35.1
 
-Version: 0.35.0
-Since: v0.34.1
+Version: 0.35.1
+Since: v0.35.0
 
-A minor release of the web package, no PHP behaviour change. The conversation admin settings become a built-in `admin`
-tab of the chat's side pane (`AgentAdminSettingsPane`, a per-browser store): display toggles of the trace, drive
-overrides that every start and posted message carries (`adminDriveOverrides` as the query parameters the module's
-start and post DTOs already read; the server applies them only while an admin operates the session) and the decision
-layer of the shown conversation. `useResizableSplit` / `ResizableSplitHandle` give hosts the package's separator for any
-width; `canvasLayout.showsResizeHandle` switches the canvas handle off. No schema, no new route, no setting.
+A patch release of the web package, no PHP behaviour change. `ResizableSplitHandle` takes a `testId`;
+`useResizableSplit` follows a changed `storageKey`, so a host remembers one width per layout state (a pane without and
+with a canvas); the docs say where a host finds the text keys of the side pane's admin settings tab. No new public
+symbol, no schema, no route, no setting.
 
 ## Changelog entries
 
-- **Added (web): the conversation admin settings as a built-in tab of the side pane.** `AgentSidePaneTab` gains `admin` (label "Settings", text key), offered last by `agentSidePaneTabsOf(content, hasContext, canSeeAdminSettings)` and drawn by `AgentSidePaneBody` only with `canSeeAdminSettings` (default false: hidden). Its body is `AgentAdminSettingsPane` (also usable on its own): display toggles for the trace (`showToolCalls`, `showDelegations`, `showTokens`, `showCost`, `showRequestSnapshot` = "What the model saw", read by `ConversationTurnTrace`), drive overrides (model, budget lift, reply language, skill preload, turn closing, reasoning effort, stall recovery, the two plan-dynamics rows, the kill switch) and the decision layer of the shown conversation (resolved line per row, rows the environment switched off disabled). The tab shows the number of active overrides. — skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "Admin settings — the side pane's `admin` tab" (what it holds, opening it) and "Side pane" (`agentSidePaneTabsOf`, `labels.admin`); SKILL.md task table and description; web/README.md, chat-window parts table (Side pane, Admin settings rows).
-- **Added (web):** the per-browser store `useAgentAdminSettings`, `getAgentAdminSettings`, `updateAgentAdminSettings`, `resetAgentAdminSettings`, `normalizeAgentAdminSettings`, `agentAdminDriveOverridesOf`, `countAgentAdminActiveOverrides`, `DEFAULT_AGENT_ADMIN_SETTINGS`, `AGENT_ADMIN_SETTING_CHOICES`, `AGENT_ADMIN_SETTINGS_STORAGE_KEY` (localStorage, every access guarded; without storage it works in memory; an unknown or broken stored value reads as `inherit` / the default). Host override points of the tab (`adminSettings` of `AgentSidePaneBody`): `models` (the model override's list; default the client's `getSelectableModels`), `hiddenSettings` (a hidden setting is set back to its default and not sent), `extraSections` (placed by `position`), `decisionLayer`, `refreshKey`; labels through the host's texts and `labels.admin`. — skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "The store" and "Host override points"; web/README.md, Admin settings row.
-- **Added (web): the chat's drive carries the overrides.** `startConversation` and `postMessage` of the client port take `adminDriveOverrides` (`ConversationAdminDriveOverrides`); `AgentChatController` fills them from the store at every send, the HTTP binding sends them as the query parameters the module's start and post DTOs already read (an override model wins over the picker's; `inherit` sends nothing). The server keeps the lock: the rows, the budget lift and a model off the customer's list apply only while an admin operates the session. The conversation read maps the decision layer an operating admin's read carries: `AgentsConversation.decisionLayer` (`ConversationDecisionLayerStatus`, `mapWireDecisionLayerStatus` in `/client`). — skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "Where the overrides go" and "The decision layer"; skill `ddd-module-agents-decisions-and-guards-specialist` › references/decision-sites.md, "From the web chat"; web/README.md, "Admin drive overrides and the decision layer".
-- **Tests (PHP):** the start and post DTOs hand every value the chat sends to the run-settings override, and a non-admin's override is dropped before anything is written (`AdminDriveOverridesOfTheChatTest`). — the test itself (`tests/Presentation/Api/Agents/Conversations/AdminDriveOverridesOfTheChatTest.php`); the lock it proves is taught in chat-window-parts.md, "Where the overrides go", and decision-sites.md ("A customer's values are dropped").
-- **Action (host with its own settings popover):** drop the popover and its store; pass `canSeeAdminSettings` (your admin rule) to `agentSidePaneTabsOf(…, …, canSeeAdminSettings)` and `AgentSidePaneBody`, and let the "Admin" pill open the side pane with `setTab("admin")` (its badge: `countAgentAdminActiveOverrides(useAgentAdminSettings())`). A host that sent the overrides itself (through `extraRequestParameters` or its own binding) stops doing so: the package's drive sends them now, a second copy of the same parameter would be appended. Pass your admin list of eligible models as `adminSettings.models` (`AgentAdminSettingsModel`: `name`, `label`, `description` for the metrics line); without it the override offers the customer's picker list. To keep what admins stored, read your old localStorage entry once and hand it to `updateAgentAdminSettings(normalizeAgentAdminSettings(old))` (same field names; rename a `budgetOverride` field to `budgetBypass`). Display toggles now default on, "What the model saw" included. — skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "Admin settings" (code example: tab, body, the pill with `setTab("admin")`, `models`), "Where the overrides go" (one value per parameter name, completed in this pass) and "The store" (`normalizeAgentAdminSettings` for old data, the defaults).
-- **Added (web): `useResizableSplit` and `ResizableSplitHandle`** (`/chat`): a vertical separator that drives any width the host passes in (or keeps itself), with `minWidth` / `maxWidth`, the arrows and Home / End, `role="separator"` with `aria-valuenow` / `-min` / `-max` and `aria-orientation`, a double click back to the default, and optionally the width remembered per `storageKey` in localStorage (guarded). Also `clampResizableSplitWidth`, `RESIZABLE_SPLIT_KEY_STEP_PX` and the types `UseResizableSplitOptions`, `ResizableSplit`, `ResizableSplitSeparatorProps`, `ResizableSplitLimit`, `ResizableSplitHandleProps`. The package's canvas handle uses the same hook for its keys, ARIA values and reset (its drag, rubber band and pull-to-close are unchanged). — skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "Resizable split — `useResizableSplit`, `ResizableSplitHandle`"; web/README.md, Resizable split row.
-- **Added (web): `AgentsCanvasLayout.showsResizeHandle`** (default true): `false` switches the package's handle on the edge of a split canvas off; the divider toggle then shows again where `showsDividerToggle` allows it. — skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, last item of the resizable split section; references/interaction-contracts.md, "A canvas inside a host's frame"; web/README.md, canvasLayout table row `showsResizeHandle`.
-- **Action (host with its own handle):** a host that built its own resize handle and hid the package's with CSS can drop both: set `canvasLayout.showsResizeHandle: false` (or keep the package's) and build any other handle with `useResizableSplit` + `ResizableSplitHandle`. — skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, resizable split section; web/README.md canvasLayout row.
-- **Not in the package:** an admin list of all agent-eligible models (the package's model route is the customer's picker list) and the request snapshot switch of a start (`storeRequestSnapshot`) stay the host's. — skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "Host override points" (`models`: the package has no admin list) — `storeRequestSnapshot` of a start stays as documented in the observability skill (request snapshots).
+- **Added (web): `ResizableSplitHandle` takes `testId`** (its `data-testid`, default `resizable-split-handle` as before), so a page with two handles can tell them apart. — skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "Resizable split" (`ResizableSplitHandleProps`: `testId`); SKILL.md task table (chat-window parts row); web/README.md, Resizable split row.
+- **Changed (web): the `storageKey` of `useResizableSplit` may change.** While the hook keeps the width, a new key shows the width kept under it (none, or a stored value that is no positive number: the default, i.e. the `defaultWidth` passed for that state) and every later change writes there; each key keeps its own width, also for the page when the browser has no storage or its access throws. A drag that runs while the key changes ends there, so it does not carry the old state's width into the new key. A host remembers one width per layout state (a pane without and with a canvas) by passing one key per state. Nothing changes for a host whose key stays the same. — skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "One width per layout state" (with the code example; the drag rule added in this pass); the `storageKey` doc comment of `UseResizableSplitOptions`; SKILL.md task table; web/README.md, Resizable split row.
+- **Docs (web):** where a host finds the text keys of the side pane's admin settings tab and of the split handle: every key is in `@mgamadeus/ddd-agents/i18n-keys.json` with its English default (`usedIn` `src/chat/parts/AgentAdminSettingsPane.tsx`, `src/chat/parts/AgentSidePane.tsx`, `src/chat/ResizableSplit/ResizableSplitHandle.tsx`); the package ships English only. — skill `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md, "Translating the tab"; SKILL.md task table ("its text keys in `i18n-keys.json`", added in this pass); web/README.md, the text keys section (`i18n-keys.json`: `key`, `defaultText`, `usedIn`).
 
 ## New symbols
 
-| Symbol | Declared in | Knowledge |
-|---|---|---|
-| `AGENT_ADMIN_SETTINGS_STORAGE_KEY` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AGENT_ADMIN_SETTING_CHOICES` | web/public-api.json | web/README.md |
-| `AgentAdminOnOffSetting` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AgentAdminReasoningEffortSetting` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AgentAdminSettingName` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AgentAdminSettings` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AgentAdminSettingsClient` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AgentAdminSettingsHiddenName` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AgentAdminSettingsModel` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AgentAdminSettingsPane` | web/public-api.json | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `AgentAdminSettingsPaneProps` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AgentAdminSettingsSection` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AgentAdminSettingsSectionId` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AgentAdminTurnClosingSetting` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `AgentAdminYesNoSetting` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `ConversationAdminDriveOverrides` | web/public-api.json | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/decision-sites.md |
-| `ConversationDecisionLayerStatus` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `DEFAULT_AGENT_ADMIN_SETTINGS` | web/public-api.json | web/README.md |
-| `RESIZABLE_SPLIT_KEY_STEP_PX` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `ResizableSplit` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `ResizableSplitHandle` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/SKILL.md |
-| `ResizableSplitHandleProps` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `ResizableSplitLimit` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `ResizableSplitSeparatorProps` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `UseResizableSplitOptions` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `agentAdminDriveOverridesOf` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `clampResizableSplitWidth` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `countAgentAdminActiveOverrides` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `getAgentAdminSettings` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `mapWireDecisionLayerStatus` | web/public-api.json | web/README.md |
-| `normalizeAgentAdminSettings` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `resetAgentAdminSettings` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `updateAgentAdminSettings` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `useAgentAdminSettings` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
-| `useResizableSplit` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/SKILL.md |
+None: no public symbol is new since v0.35.0 (`testId` is a new optional prop of the existing `ResizableSplitHandleProps`).
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.34.1..HEAD`; the
-two commits were rebased onto 0.34.1, the CHANGELOG conflict resolved by hand: the `## Unreleased` block holds both
-features, 0.34.1 below it unchanged).
+Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.35.0..HEAD`).
 
 - Skills new or updated, their `description` triggers: no new skill. `ddd-module-agents-widgets-specialist`: the
-  description named only "side pane and its admin settings tab"; completed in this pass with `adminDriveOverrides`,
-  `useResizableSplit`, `canvasLayout (showsResizeHandle)` and the triggers "a host frames the canvas or resizes a pane",
-  "an admin overrides the model or decision rows in the chat" (1,022 characters, no hash character; trimmed: the fence
-  syntax and `onInputFilesPasted`, both still in the body's task table).
-- References and READMEs updated: chat-window-parts.md (admin settings, resizable split), interaction-contracts.md
-  (`showsResizeHandle`), decision-sites.md (from the web chat), web/README.md (drive overrides, canvasLayout row, parts
-  table) with the change; in this pass chat-window-parts.md ("Where the overrides go": one value per parameter name;
-  the display toggles apply in every chat of the browser) and the CHANGELOG action entry (see the review).
+  description (1,022 characters, at the limit) already names `useResizableSplit`, "admin settings tab" and "resizes a
+  pane"; left as is. Its task table row for the chat-window parts gained the text keys of the admin tab, one width per
+  layout state through `storageKey` and the handle's `testId` (this pass).
+- References and READMEs updated: chat-window-parts.md ("Translating the tab", "One width per layout state", `testId`)
+  and web/README.md (Resizable split row) with the change; in this pass chat-window-parts.md and the CHANGELOG got the
+  drag rule (see the review), SKILL.md the task table row.
 - Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): no symbol renamed or
-  removed. The side pane's tab lists (`Background`, `Work plan`, `Changes`, `Context`) carry `Settings`; no text still
-  says the side pane has four tabs or that the canvas handle has its own keyboard code. The CHANGELOG said a host's
-  `extraRequestParameters` would append a second copy of a parameter: wrong (`buildUrl` sets one value per name, the
-  host's over the package's) — corrected, with a test. Fixed a doc comment the change had moved off
-  `mapWireConversation` onto `mapWireDecisionLayerStatus`.
-- Standards (`ddd-standards`): no token, signed link or HMAC; no env variable, no setting. Browser storage holds only a
-  per-viewer convenience (display toggles, the overrides an admin picked, a split width), every access guarded; the
-  authority stays on the server (`AIConversationAgentService::driveConversation()`: rows through
-  `AIConversationsService::applyAdminRunSettingsOverride()`, budget through `AIConversationDriveRequest::decideBudgetBypass()`,
-  a model off the customer's list only for an operating admin).
-- Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "How do I show the conversation admin settings in the side pane, only for admins, with our own model list?" →
-    `ddd-module-agents-widgets-specialist` ("side pane, admin settings tab") → `canSeeAdminSettings`, `adminSettings.models`.
-  - "Our 'Admin' pill should open the settings and show how many overrides are active" → the same skill →
-    `setTab("admin")`, `countAgentAdminActiveOverrides(useAgentAdminSettings())`.
-  - "An admin wants to force the reasoning effort or switch the decision layer off for the next message from the chat —
-    what is sent and who may?" → `ddd-module-agents-widgets-specialist` ("an admin overrides the model or decision rows
-    in the chat", `adminDriveOverrides`) → chat-window-parts.md "Where the overrides go"; the server side in
-    `ddd-module-agents-decisions-and-guards-specialist` (decision-sites.md).
-  - "I need a draggable, keyboard-accessible divider for our history column" → `ddd-module-agents-widgets-specialist`
-    ("resizes a pane", `useResizableSplit`).
-  - "We draw our own canvas resize handle and hide the package's with CSS" → the same skill ("a host frames the canvas",
-    `canvasLayout (showsResizeHandle)`).
+  removed. The `storageKey` doc comment said "read once on mount" — changed with the feature to "read when the key is
+  first used". No text still says the key is read only once or that the handle's test id is fixed.
+- Standards (`ddd-standards`): no token, signed link, HMAC, env variable or setting. Browser storage holds only a
+  per-viewer convenience (a split width), every access guarded.
+- Trigger questions (a fresh session picks the right skill):
+  - "Our page has two resize handles; the e2e test cannot tell them apart" → `ddd-module-agents-widgets-specialist`
+    ("resizes a pane", `useResizableSplit`) → chat-window-parts.md, `ResizableSplitHandle` `testId`.
+  - "The right pane should remember one width without the canvas and another with it" → the same skill ("resizes a
+    pane") → chat-window-parts.md, "One width per layout state": one `storageKey` and `defaultWidth` per state.
+  - "Where do I find the texts of the admin settings tab to translate them into German?" → the same skill ("admin
+    settings tab") → chat-window-parts.md, "Translating the tab": `i18n-keys.json`, `usedIn` of the three files.
 
 ## Review of the diff (this pass)
 
-- **Non-admins' overrides are dropped server-side: yes.** The rows: `applyAdminRunSettingsOverride()` returns before any
-  write without `$adminIsOperatingSession` (`AdminDriveOverridesOfTheChatTest`). The budget lift:
-  `decideBudgetBypass()` ANDs the request's value with the admin flag. The model: `driveConversation()` takes any model
-  only for an admin, else `getCustomerSelectableAgentModels()->getModelNameIfSelectable()` (an off-list name is traced
-  and ignored).
-- **localStorage garbage falls back to the defaults: yes.** `normalizeAgentAdminSettings` keeps only known fields with a
-  valid value (a model name over 200 characters reads as the default); broken JSON, a throwing storage and no window
-  read as the defaults (specs in `_AgentAdminSettingsPane.spec.tsx`). The split width ignores a stored value that is
-  no positive number.
-- **Overrides sent twice: no.** The chat passes them once per send; `buildUrl` merges the binding's query and the host's
-  `extraRequestParameters` into one object and sets one value per name. Test added
-  (`_agents-http-admin-drive-overrides.spec.ts`, "each parameter is sent once").
-- **Keyboard and ARIA of the split handle: correct.** `role="separator"`, `aria-orientation="vertical"`,
-  `aria-valuemin` / `-max` (rounded, max never below min), `aria-valuenow` (absent while no width is known), focusable
-  (`tabIndex` -1 and `aria-disabled` while disabled), arrows by `keyStepPx` the way they point (mirrored on a `start`
-  edge), Home / End to the limits, double click resets. The canvas handle keeps its old key semantics (left widens,
-  Home = widest) and gains the rounded ARIA values. The handle gets its accessible name from `label` (default "Resize").
-- **"What the model saw" on by default: right.** The trace reads the toggles in every chat of the browser, whether the
-  host offers the tab or not; off by default would hide the link from every reader who has no tab to switch it back,
-  and an admin's pre-release trace showed it. The link stays bound only where the host or chat binds the context opener.
-- **`web/public-api.json` after the rebase:** regenerated from the build (`check-package.mjs --write-public-api`) and
-  compared: identical to the committed file (see Runs).
-- **Fixed (doc):** the `aria-orientation` line of chat-window-parts.md that failed `DeveloperSkillNamesExistTest`;
-  the orphaned `/** An AIConversation as the contract's conversation. */` comment.
+- **Key switch mid-drag: defect, fixed.** A drag captures its start width and start point at pointer down; the moves
+  wrote `startWidth + moved` under the key of the latest render. When the layout changed during the drag (the canvas
+  opens), the first further move overwrote the width kept under the new key with a width derived from the old state.
+  Fixed: a changed key ends a running drag (an effect on `storageKey`, plus a guard in the move handler for a move
+  before the effect); the old key keeps the width the drag reached, the new key shows its own. Test "ends a drag when
+  the storage key changes" (failed before the fix). `setWidth` called by the host still writes under the current key.
+- **The per-key map: no defect.** It holds one entry per key the hook was given on this page (a host passes one per
+  layout state), lives as long as the component and is not shared; a host that builds keys from unbounded values
+  (a conversation id) would grow it by one number per id, harmless.
+- **Every admin-tab text in `i18n-keys.json`: holds.** Every literal handed to `translateText` / `textKey` in
+  `AgentAdminSettingsPane.tsx` (40 keys: section titles, row labels, choice words, notes, `Mode: %mode%`), the tab label
+  `Settings` (`AgentSidePane.tsx`) and `Resize` are in the manifest with that `usedIn`; the build's `i18n-keys --check`
+  keeps it so. Not keys, as expected: the resolved lines of the decision layer and the mode value come from the server,
+  the model labels from the host or the client's model list, the titles of the host's `extraSections` from the host.
+- **Setting state during the render on a key change:** guarded (only while the stored key differs), so it settles in
+  one extra render; the ref map read in it is idempotent under a double render.
 
 ## Runs
 
 - web `npm run typecheck`: 0 errors.
-- web `npm test` (vitest): 321 files, 2856 tests, all green (a first run in parallel with phpunit timed out two unrelated
-  specs at 5 s, `_i18n-keys.spec.ts` and `_drive-files.spec.ts`; both green alone and in the full re-run).
-- web `npm run build` (clean, i18n-keys check, vite, tsc, package check): green; `check-package.mjs --write-public-api`
-  rewrote `web/public-api.json` byte-identical to the committed file — the rebase merged it correctly.
-- phpunit, full suite: 9946 tests, 0 failures, 0 errors (372 skipped; deprecations and notices as before). The first run
-  had 1 failure, `DeveloperSkillNamesExistTest`: chat-window-parts.md wrote `aria-orientation="vertical"`, read as an
-  undeclared name — reworded in this pass.
-- `ddd-knowledge-check release --since v0.34.1 --dir .`: 35 new symbols, all named; 6533 symbols and 247 links
-  consistent, 0 findings; only complaint the version (`composer.json` names 0.34.1 until the release bump).
+- web `npm test` (vitest): 321 files, 2862 tests, all green.
+- web `npm run build` (clean, i18n-keys check, vite, tsc, package check): green.
+- `ddd-knowledge-check release --since v0.35.0 --dir .`: 0 new symbols; only complaint the version (`composer.json`
+  names 0.35.0 until the release bump).
 
 ## Open points
 
-- The display toggles live per browser, not per viewer: a customer (or an admin acting as one without the tab) in a
-  browser where an admin switched a toggle off sees the filtered trace and has no control to switch it back.
-- `hiddenSettings` sets a hidden setting back only while the admin tab is mounted; a value stored before the host hid
-  it is sent until the tab is opened once (the server still applies it only for an admin).
-- The kill switch and the budget lift are sent only when on: unticking them in the tab does not clear the conversation's
-  stored value (that is an admin-console action, as documented); the decision layer section shows the stored kill switch.
+- A key switch does not call `onWidthChange` with the new key's width: a host that mirrors the width through
+  `onWidthChange` while the hook keeps it should read `shownWidth` of the returned split instead. Not documented yet;
+  no host is known to rely on it.
