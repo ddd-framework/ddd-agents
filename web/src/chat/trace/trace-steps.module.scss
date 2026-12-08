@@ -586,6 +586,15 @@ a.entityChip {
   background: var(--agents-view-modes-track, #{tint(--agents-fg, 6%)});
 }
 
+// With the design language: the rail as a control on the chat (`--agents-control-fill`, its shadow and its backdrop
+// filter `--agents-control-blur`, e.g. `blur(16px) saturate(140%)`); `--agents-view-modes-track` still wins for the fill.
+:where([data-agents-design-language]) .viewModes {
+  background: var(--agents-view-modes-track, var(--agents-control-fill, #{tint(--agents-fg, 6%)}));
+  box-shadow: var(--agents-control-shadow, none);
+  -webkit-backdrop-filter: var(--agents-control-blur, none);
+  backdrop-filter: var(--agents-control-blur, none);
+}
+
 .viewMode {
   @include plain-button;
   display: inline-flex;
@@ -621,17 +630,20 @@ a.entityChip {
 
 // ── The trace of one turn in the thread ─────────────────────────────────────────────────────────────────────────────
 
+// The trace of a turn between the owner's message and the answer: where the host sets `--agents-chat-message-gap`, its
+// lines stand that far apart and its margin drops to 0 (the list's gap is the same role), so the own message, the
+// trace's lines and the answer all keep the one gap; else 8 px between the lines and 6 px over the list's gap.
 .turnTrace {
   display: flex;
   flex-direction: column;
-  gap: px(8);
+  gap: var(--agents-chat-message-gap, #{px(8)});
   min-width: 0;
-  margin: px(6) 0;
+  margin: calc(var(--agents-chat-message-gap, #{px(30)}) - var(--agents-chat-message-gap, #{px(24)})) 0;
 }
 
 .turnTraceCompact {
-  gap: px(6);
-  margin: px(4) 0;
+  gap: var(--agents-chat-message-gap, #{px(6)});
+  margin: calc(var(--agents-chat-message-gap, #{px(28)}) - var(--agents-chat-message-gap, #{px(24)})) 0;
 }
 
 // The steps of a turn in the thread: on a surface of their own where the host sets one (`--agents-steps-surface`, with

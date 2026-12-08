@@ -195,8 +195,16 @@ A host with a design language of its own sets the design-language roles (web REA
 | `--agents-control-tint`, `-tint-hover` | default and muted buttons, fields and the tab track inside `[data-agents-widget-root]` or `[data-surface-level]` | surface / `--agents-bg-var`; 6 % / 10 % of `--agents-fg`; surface; `--agents-bg-var` |
 | `--agents-focus-ring`, `--agents-focus-outline` | the focus of pills, tiles and widget controls (the host sets the outline `none` with a ring; the ring of pills and tiles only below `data-agents-design-language`) | today's outline or ring |
 | `--agents-card-radius` | top-level widget frames (`WidgetSurface` elevated, a kit node's own tile, entity mention card, canvas launcher) | 16 px |
+| `--agents-control-blur` | the backdrop filter (a whole `backdrop-filter` value) of the level switch's track, only below `data-agents-design-language`; there the track also takes `--agents-control-fill` (after `--agents-view-modes-track`) and `--agents-control-shadow` | `none`; today's track, no shadow |
+| `--agents-own-message-radius` | the corner of the own message of the agent chat (`theme="dark"`) | 20 px |
+| `--agents-chat-message-gap` | the rows of the message list and the lines of a turn's trace; set, the trace's margin drops to 0 | 24 px between rows; trace lines 8 px (compact 6), trace margin 6 px (compact 4) |
+| `--agents-plan-running-row-fill`, `-edge` | the running step row of the work plan: fill and 1 px inset line (`transparent` = no line); the marks keep `--agents-plan-running` | 10 % CTA tint, 35 % CTA line |
+| `--agents-plan-running-row-fg`, `-radius` | the running step row's text colour and corner, only below `data-agents-design-language` | inherited colour, 12 px |
 
-Declarations a pill or tile had no value for before (pill shadow, hover fill, focus rings) sit below an ancestor with
+The setup progress stepper is the host's node (`progressStepperSlot`); the package draws none and has no role for it.
+
+Declarations a part had no value for before (pill shadow, hover fill, focus rings, the running plan row's text colour
+and corner, the level switch's shadow and backdrop filter) sit below an ancestor with
 `data-agents-design-language` (opt-in, e.g. on `body`) at the specificity of the rules they follow: without it a host's
 own `button` or surface shadow keeps showing. The frame shadow stays `--agents-card-shadow`. A role that names a host variable resolves where it is set: re-point the
 role on the same element where the host re-points its own variable.

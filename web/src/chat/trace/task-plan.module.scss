@@ -296,9 +296,18 @@
   }
 }
 
+// The running row: the host's fill and edge where it sets them (`--agents-plan-running-row-fill`,
+// `--agents-plan-running-row-edge`, `transparent` = no line), else a CTA tint with a CTA ring; its text colour and corner
+// (`--agents-plan-running-row-fg`, `--agents-plan-running-row-radius`) only below `data-agents-design-language`. The
+// marks keep `--agents-plan-running`.
 .rowRunning {
-  background: tint(--agents-fg-cta, 10%);
-  box-shadow: inset 0 0 0 1px tint(--agents-fg-cta, 35%);
+  background: var(--agents-plan-running-row-fill, #{tint(--agents-fg-cta, 10%)});
+  box-shadow: inset 0 0 0 1px var(--agents-plan-running-row-edge, #{tint(--agents-fg-cta, 35%)});
+}
+
+:where([data-agents-design-language]) .rowRunning {
+  border-radius: var(--agents-plan-running-row-radius, #{px(12)});
+  color: var(--agents-plan-running-row-fg, currentcolor);
 }
 
 .rowBlocked {

@@ -1028,9 +1028,10 @@ direct conversation is shown to its own person only (the backend sends none to o
 - **Design-language roles** (all optional, like the design roles: unset, each part keeps exactly the value it has
   without them, held by `src/styles/_design-language-roles.spec.ts`). A host with a design language of its own sets
   them, typically on `body` under its own switch; the package never defines them. Declarations a part had no value
-  for before (the answer pill's shadow, hover fill and focus ring, the option tile's focus ring) are emitted only below
-  an ancestor with `data-agents-design-language` (any value, e.g. on `body`): without it the pill and tile declare
-  nothing new, so a host's own `button` shadow or surface shadow keeps showing. The other roles need no attribute:
+  for before (the answer pill's shadow, hover fill and focus ring, the option tile's focus ring, the running plan row's
+  text colour and corner, the level switch's shadow and backdrop filter) are emitted only below an ancestor with
+  `data-agents-design-language` (any value, e.g. on `body`): without it these parts declare nothing new, so a host's
+  own `button` shadow or surface shadow keeps showing. The other roles need no attribute:
 
   | Role | What it styles | Unset |
   |---|---|---|
@@ -1041,6 +1042,16 @@ direct conversation is shown to its own person only (the backend sends none to o
   | `--agents-focus-ring` | the focus ring (a `box-shadow`) of the answer pills and the option tiles (only with `data-agents-design-language`; the tile's rule keeps the specificity of `.option`), and of buttons, tabs and fields inside a widget | pills none, tiles their shadow, buttons and tabs a 2 px surface gap with a 2 px CTA ring, fields an 18 % CTA glow |
   | `--agents-focus-outline` | the focus outline of the answer pills and option tiles; set it to `none` with `--agents-focus-ring` | `2px solid --agents-fg-cta` (pill, offset 2 px), `0.125rem solid --agents-fg-cta` inset (tile) |
   | `--agents-card-radius` | the corner of a top-level widget frame on the chat: `WidgetSurface` elevated, a rich kit node's own tile, the entity mention card, the canvas launcher cards | the card radius, 16 px; nested tiles, compact frames and chips keep theirs |
+  | `--agents-control-blur` | the backdrop filter of a control on the chat, a whole `backdrop-filter` value (`blur(16px) saturate(140%)`); today the level switch's track | `none` |
+  | `--agents-own-message-radius` | the corner of the own message of the agent chat (`ConversationMessageUser` `theme="dark"`) | 20 px |
+  | `--agents-chat-message-gap` | the room between the rows of the message list (own message, a turn's trace, the answer) and between the lines of a turn's trace; set, the trace's own margin drops to 0, so every pair stands this far apart | 24 px between rows, 8 px between trace lines (compact 6 px), the trace 6 px (compact 4 px) further from its neighbours |
+  | `--agents-plan-running-row-fill`, `--agents-plan-running-row-edge` | the running step row of the work plan (`TaskPlanPane`): its fill and its 1 px inset line (`transparent` = no line); the marks keep `--agents-plan-running` | a 10 % CTA tint, a 35 % CTA line |
+  | `--agents-plan-running-row-fg`, `--agents-plan-running-row-radius` | the running step row's text colour (the title; the number and the note keep the light foreground) and corner; only with `data-agents-design-language` | the inherited colour, 12 px |
+
+  With `data-agents-design-language` the level switch's track (`TraceViewModeSwitch`) is a control on the chat: fill
+  `--agents-view-modes-track`, else `--agents-control-fill`, else the 6 % tint; shadow `--agents-control-shadow`;
+  backdrop filter `--agents-control-blur` (each unset: today's track, no shadow, no filter). The setup progress stepper
+  is the host's own node (`progressStepperSlot`): the package draws no stepper and has no roles for it.
 
   The frame shadow of widgets and kit nodes is the existing `--agents-card-shadow`. A role that names another variable
   (`--agents-control-fill: var(--my-control-fill)`) resolves where it is set: a host that re-points its own variable on

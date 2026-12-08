@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 
 /**
  * The design-language roles a host may set (`--agents-selected`, `--agents-control-*`, `--agents-focus-*`,
- * `--agents-card-radius`; web README › Stylesheet and theme, "Design-language roles"): every part that reads one keeps,
+ * `--agents-card-radius`, `--agents-plan-running-row-*`, `--agents-chat-message-gap`, `--agents-own-message-radius`; web README › Stylesheet and theme, "Design-language roles"): every part that reads one keeps,
  * with the role unset, exactly the value it had before it read it. The spec compiles each stylesheet, replaces every
  * `var(--agents-<role>, <fallback>)` by its fallback — what the browser does while the role is unset — and compares each
  * declaration with the literal value of the package without the roles. The package itself never defines a role.
@@ -23,6 +23,13 @@ const DESIGN_LANGUAGE_ROLES = [
   "focus-ring",
   "focus-outline",
   "card-radius",
+  "plan-running-row-fill",
+  "plan-running-row-edge",
+  "plan-running-row-fg",
+  "plan-running-row-radius",
+  "chat-message-gap",
+  "control-blur",
+  "own-message-radius",
 ] as const;
 
 const SOURCE_ROOT = path.resolve(__dirname, "..");
@@ -119,6 +126,19 @@ const computeSpecificity = (selector: string): [number, number, number] => {
   total[2] += (rest.match(/(?:^|[\s>+~])[a-z][\w-]*/gi) ?? []).length + (rest.match(/::[\w-]+/g) ?? []).length;
   return total;
 };
+
+/** `calc(<a>rem - <b>rem)` evaluated to `<a-b>rem` (the margin of a turn trace, written against the message gap). */
+const evaluateRemDifferences = (value: string): string =>
+  value.replace(/calc\(\s*([\d.]+)rem\s*-\s*([\d.]+)rem\s*\)/g, (_match, minuend: string, subtrahend: string) => {
+    const difference = Math.round((Number(minuend) - Number(subtrahend)) * 10000) / 10000;
+    return `${difference}rem`;
+  });
+
+/** The `selector | property` pairs of one rule outside the opt-in scope (the rule's selector list exactly). */
+const listRuleProperties = (css: string, selector: string): string[] =>
+  listDeclarationsOutsideOptIn(css)
+    .filter((declaration) => declaration.startsWith(`${selector} | `))
+    .map((declaration) => declaration.slice(selector.length + 3));
 
 const compareSpecificity = (left: [number, number, number], right: [number, number, number]): number =>
   left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
@@ -286,6 +306,75 @@ describe("the design-language roles, unset", () => {
     expect(restatement).toBeGreaterThan(0);
     for (const modifier of ["pressed", "on-dark", "blurred", "inverted"]) {
       expect(css.indexOf(`.agents-button--${modifier} {`), modifier).toBeGreaterThan(restatement);
+    }
+  });
+  test("leave the running row of the work plan as it was", () => {
+    const file = "chat/trace/task-plan.module.scss";
+    const css = compileWithRolesUnset(file);
+    expect(readDeclaration(css, ".rowRunning", "background")).toBe("color-mix(in srgb, var(--agents-fg-cta) 10%, transparent)");
+    expect(readDeclaration(css, ".rowRunning", "box-shadow")).toBe(
+      "inset 0 0 0 1px color-mix(in srgb, var(--agents-fg-cta) 35%, transparent)",
+    );
+    // the opt-in restates the row's own corner and the inherited text colour
+    expect(readDeclaration(css, ".row", "border-radius")).toBe("0.75rem");
+    expect(readDeclaration(css, `${OPT_IN_SCOPE} .rowRunning`, "border-radius")).toBe("0.75rem");
+    expect(readDeclaration(css, `${OPT_IN_SCOPE} .rowRunning`, "color")).toBe("currentcolor");
+    // the marks keep their own role
+    expect(readDeclaration(css, ".markRunning", "box-shadow")).toBe("inset 0 0 0 2px var(--agents-plan-running, var(--agents-fg-cta))");
+    expect(listRuleProperties(compile(path.join(SOURCE_ROOT, file)).css, ".rowRunning")).toEqual(["background", "box-shadow"]);
+  });
+
+  test("leave the gaps of the message list and of a turn's trace as they were", () => {
+    const list = compileWithRolesUnset("chat/Conversation.module.scss");
+    expect(readDeclaration(list, ".chatMessages", "--chat-messages-gap")).toBe("1.5rem");
+    expect(readDeclaration(list, ".chatMessages", "gap")).toBe("var(--chat-messages-gap)");
+    const trace = compileWithRolesUnset("chat/trace/trace-steps.module.scss");
+    expect(readDeclaration(trace, ".turnTrace", "gap")).toBe("0.5rem");
+    expect(readDeclaration(trace, ".turnTraceCompact", "gap")).toBe("0.375rem");
+    // v0.33.0: `margin: 0.375rem 0` and `0.25rem 0`; written against the gap, the margin drops to 0 once a host sets it
+    expect(evaluateRemDifferences(readDeclaration(trace, ".turnTrace", "margin")!)).toBe("0.375rem 0");
+    expect(evaluateRemDifferences(readDeclaration(trace, ".turnTraceCompact", "margin")!)).toBe("0.25rem 0");
+    const rawTrace = compile(path.join(SOURCE_ROOT, "chat/trace/trace-steps.module.scss")).css.replace(/\s+/g, " ");
+    expect(readDeclaration(rawTrace, ".turnTrace", "margin")).toBe(
+      "calc(var(--agents-chat-message-gap, 1.875rem) - var(--agents-chat-message-gap, 1.5rem)) 0",
+    );
+    expect(listRuleProperties(rawTrace, ".turnTrace")).toEqual(["display", "flex-direction", "gap", "min-width", "margin"]);
+    expect(listRuleProperties(rawTrace, ".turnTraceCompact")).toEqual(["gap", "margin"]);
+  });
+
+  test("leave the level switch's track as it was, and give it the control look only below the opt-in", () => {
+    const file = "chat/trace/trace-steps.module.scss";
+    const css = compileWithRolesUnset(file);
+    const track = "var(--agents-view-modes-track, color-mix(in srgb, var(--agents-fg) 6%, transparent))";
+    expect(readDeclaration(css, ".viewModes", "background")).toBe(track);
+    expect(readDeclaration(css, `${OPT_IN_SCOPE} .viewModes`, "background")).toBe(track);
+    expect(readDeclaration(css, `${OPT_IN_SCOPE} .viewModes`, "box-shadow")).toBe("none");
+    expect(readDeclaration(css, `${OPT_IN_SCOPE} .viewModes`, "backdrop-filter")).toBe("none");
+    expect(readDeclaration(css, `${OPT_IN_SCOPE} .viewModes`, "-webkit-backdrop-filter")).toBe("none");
+    expect(listRuleProperties(compile(path.join(SOURCE_ROOT, file)).css, ".viewModes")).toEqual([
+      "display", "gap", "height", "padding", "border-radius", "box-sizing", "background",
+    ]);
+  });
+
+  test("leave the corner of the own message as it was", () => {
+    const file = "chat/ConversationMessage/ConversationMessageUser/ConversationMessageUser.module.scss";
+    const raw = compile(path.join(SOURCE_ROOT, file)).css.replace(/\s+/g, " ");
+    expect(readDeclaration(raw, ".darkBubble", "border-radius")).toBe("var(--agents-own-message-radius, 1.25rem)");
+    expect(readDeclaration(compileWithRolesUnset(file), ".darkBubble", "border-radius")).toBe("1.25rem");
+    expect(listRuleProperties(raw, ".darkBubble")).toEqual(["background-color", "padding", "border-radius"]);
+  });
+
+  test("give the opt-in rules of the plan row and the level switch no more specificity than the rules they follow", () => {
+    const followed: ReadonlyArray<readonly [string, string]> = [
+      ["chat/trace/task-plan.module.scss", ".rowRunning"],
+      ["chat/trace/trace-steps.module.scss", ".viewModes"],
+    ];
+    for (const [file, rule] of followed) {
+      const css = compile(path.join(SOURCE_ROOT, file)).css.replace(/\s+/g, " ");
+      const scopedSelector = `${OPT_IN_SCOPE} ${rule}`;
+      expect(css, scopedSelector).toContain(`${scopedSelector} {`);
+      expect(css.indexOf(`${scopedSelector} {`), scopedSelector).toBeGreaterThan(css.indexOf(`} ${rule} {`));
+      expect(compareSpecificity(computeSpecificity(scopedSelector), computeSpecificity(rule)), scopedSelector).toBe(0);
     }
   });
 });

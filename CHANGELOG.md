@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Added (web): design-language roles, round 2.** Further optional custom properties for a host with a design
+  language of its own; the package defines none of them, and unset every part keeps exactly the value of 0.33.0 (held
+  by `src/styles/_design-language-roles.spec.ts`): `--agents-plan-running-row-fill` / `-edge` (the running step row of
+  the work plan; the marks keep `--agents-plan-running`), `--agents-plan-running-row-fg` / `-radius` (its text colour
+  and corner, only below `data-agents-design-language`), `--agents-chat-message-gap` (the rows of the message list and
+  the lines of a turn's trace; set, the trace's own margin drops to 0 so every pair stands the same distance apart),
+  `--agents-own-message-radius` (the own message of the agent chat, 20 px unset) and `--agents-control-blur` (a
+  `backdrop-filter` value). With `data-agents-design-language` the level switch's track takes `--agents-control-fill`
+  (after `--agents-view-modes-track`), `--agents-control-shadow` and `--agents-control-blur`; without it the track
+  declares nothing new. The setup progress stepper is the host's own node (`progressStepperSlot`) and gets no roles.
+  Additive CSS only, no API change. Table: web README › Stylesheet and theme, "Design-language roles".
+
 ## 0.33.0
 
 - **Action (hosts with agent connections): the DDL of the colleague mode.** New columns on `AgentConnectionAddresses`

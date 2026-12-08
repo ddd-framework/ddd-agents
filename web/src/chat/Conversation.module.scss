@@ -138,9 +138,10 @@
   // Hosts can shrink the clearance under the floating header (e.g. A host compact
   // panel sets --agents-chat-top-padding); default keeps the full 168px.
   padding: var(--agents-chat-top-padding, #{$chat-top-padding}) $x3 0;
-  // Published for content a host renders into the list (renderAfterMessage): the activity history cancels it while
-  // it grows in, so the rows below never jump by it.
-  --chat-messages-gap: #{$x3};
+  // The room between two rows: the host's `--agents-chat-message-gap` where it sets one, else 24 px. Published for
+  // content a host renders into the list (renderAfterMessage): the activity history cancels it while it grows in, so
+  // the rows below never jump by it.
+  --chat-messages-gap: var(--agents-chat-message-gap, #{$x3});
   gap: var(--chat-messages-gap);
   flex-direction: column;
   z-index: 2;
