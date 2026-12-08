@@ -128,7 +128,6 @@ const mapWireProgressStep = (wireStep: WireCustomerProgressStep): ConversationPr
   status: readVocabularyValue(PROGRESS_STEP_STATUSES, wireStep.status) ?? "upcoming",
 });
 
-/** An `AIConversation` as the contract's conversation. */
 /**
  * The decision layer of a conversation read (`AIConversationGetResponseDto.decisionLayer`, `AgentDecisionLayerStatus`):
  * null when the read carries none (only an operating admin gets it) or it is no object.
@@ -162,6 +161,7 @@ export const mapWireDecisionLayerStatus = (wireStatus: unknown): ConversationDec
   };
 };
 
+/** An `AIConversation` as the contract's conversation. */
 export const mapWireConversation = (wireConversation: WireConversation): AgentsConversation => {
   const conversation: AgentsConversation = {
     id: wireConversation.id ?? 0,
