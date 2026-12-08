@@ -15,7 +15,7 @@ const testId = "image-gallery-widget";
 export const IMAGE_GALLERY_INLINE_LIMIT = 6;
 
 /**
- * `ImageGallery`: pictures of files by reference as lettered tiles, a lightbox, and the owner's pick. Inline in the
+ * `ImageGallery`: pictures of files by reference as lettered tiles, the file viewer for an enlarged one, and the owner's pick. Inline in the
  * message for a few pictures, in the canvas (`imageGallery`) for many or when the block says `display: "canvas"`.
  * The pictures come through the host's `FilePreviewSource`; the block never holds a URL.
  *

@@ -53,3 +53,19 @@ export const driveFileCanvasTargetOf = (
   if (identity === null || !isCanvasId(identity.canvasId) || identity.instanceId === "") return null;
   return { canvasId: identity.canvasId, instanceId: identity.instanceId, anchor: messageAnchor(numericMessageId) };
 };
+
+/**
+ * The widgets whose rows open a file through a store's opener: `DriveFiles` (a row) and `AttachedFiles` (a file of the
+ * owner's message). A canvas kind that names one of them as its opener (`openedByWidgets`) is opened by both, so a
+ * pointer of either restores while its anchor message still carries one of them.
+ */
+export const DRIVE_FILE_CANVAS_OPENER_WIDGET_NAMES: readonly string[] = ["DriveFiles", "AttachedFiles"];
+
+/** The opener widget names with the file-opening widgets added when one of them is among them. */
+export const withDriveFileCanvasOpenerWidgetNames = (widgetNames: Iterable<string>): Set<string> => {
+  const openers = new Set(widgetNames);
+  if (DRIVE_FILE_CANVAS_OPENER_WIDGET_NAMES.some((widgetName) => openers.has(widgetName))) {
+    for (const widgetName of DRIVE_FILE_CANVAS_OPENER_WIDGET_NAMES) openers.add(widgetName);
+  }
+  return openers;
+};

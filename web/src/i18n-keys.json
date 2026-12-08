@@ -1024,6 +1024,21 @@
       ]
     },
     {
+      "key": "%count% more picture, show",
+      "defaultText": "%count% more picture, show",
+      "defaultTextOther": "%count% more pictures, show",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "one",
+        "other"
+      ],
+      "usedIn": [
+        "src/widgets/AttachedFilesConversationWidget/AttachedFilesGallery.tsx"
+      ]
+    },
+    {
       "key": "%count% more records",
       "defaultText": "%count% more records",
       "placeholders": [
@@ -1091,6 +1106,21 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/TaskPlanDrawer.tsx"
+      ]
+    },
+    {
+      "key": "%count% picture",
+      "defaultText": "%count% picture",
+      "defaultTextOther": "%count% pictures",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "one",
+        "other"
+      ],
+      "usedIn": [
+        "src/widgets/AttachedFilesConversationWidget/AttachedFilesGallery.tsx"
       ]
     },
     {
@@ -1583,6 +1613,18 @@
       ]
     },
     {
+      "key": "%index% of %count%",
+      "defaultText": "%index% of %count%",
+      "placeholders": [
+        "count",
+        "index"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/FileViewer/FileViewerHead.tsx"
+      ]
+    },
+    {
       "key": "%input% / %output% per 1M tokens",
       "defaultText": "%input% / %output% per 1M tokens",
       "placeholders": [
@@ -1705,7 +1747,8 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
+        "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx",
+        "src/widgets/FileViewer/FileViewer.tsx"
       ]
     },
     {
@@ -1716,7 +1759,8 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
+        "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx",
+        "src/widgets/FileViewer/FileViewer.tsx"
       ]
     },
     {
@@ -1797,6 +1841,19 @@
       ],
       "usedIn": [
         "src/admin/connections/agent-connection-drive-scope.ts"
+      ]
+    },
+    {
+      "key": "%name%, picture %index% of %count%, enlarge",
+      "defaultText": "%name%, picture %index% of %count%, enlarge",
+      "placeholders": [
+        "count",
+        "index",
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/AttachedFilesConversationWidget/AttachedFilesGallery.tsx"
       ]
     },
     {
@@ -5287,7 +5344,7 @@
         "src/chat/phone/AgentSheet.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx",
         "src/voice/AgentVoiceCallBand/AgentVoiceCallBand.tsx",
-        "src/widgets/ImageGalleryConversationWidget/ImageGallery.tsx"
+        "src/widgets/FileViewer/FileViewerHead.tsx"
       ]
     },
     {
@@ -7515,6 +7572,16 @@
       ]
     },
     {
+      "key": "Download",
+      "defaultText": "Download",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/FileViewer/FileViewer.tsx",
+        "src/widgets/FileViewer/FileViewerHead.tsx"
+      ]
+    },
+    {
       "key": "Download %name%",
       "defaultText": "Download %name%",
       "placeholders": [
@@ -7877,6 +7944,15 @@
       "usedIn": [
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "Enlarge picture",
+      "defaultText": "Enlarge picture",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/AttachedFilesConversationWidget/AttachedFilesGallery.tsx"
       ]
     },
     {
@@ -8248,6 +8324,15 @@
       ],
       "usedIn": [
         "src/admin/conversations/StepDetailDialog.tsx"
+      ]
+    },
+    {
+      "key": "Exit full screen",
+      "defaultText": "Exit full screen",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/FileViewer/FileViewerHead.tsx"
       ]
     },
     {
@@ -8646,6 +8731,15 @@
       ]
     },
     {
+      "key": "Fit",
+      "defaultText": "Fit",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/FileViewer/FileViewerHead.tsx"
+      ]
+    },
+    {
       "key": "Fixture file",
       "defaultText": "Fixture file",
       "placeholders": [],
@@ -8959,6 +9053,15 @@
       "contexts": [],
       "usedIn": [
         "src/admin/conversations/SandboxPanel.tsx"
+      ]
+    },
+    {
+      "key": "Full screen",
+      "defaultText": "Full screen",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/FileViewer/FileViewerHead.tsx"
       ]
     },
     {
@@ -10286,6 +10389,15 @@
       ]
     },
     {
+      "key": "Loading picture …",
+      "defaultText": "Loading picture …",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/FileViewer/FileViewerStage.tsx"
+      ]
+    },
+    {
       "key": "Loading the context…",
       "defaultText": "Loading the context…",
       "placeholders": [],
@@ -11425,7 +11537,7 @@
       "contexts": [],
       "usedIn": [
         "src/kit/components/media/ImageGroup.composed.tsx",
-        "src/widgets/ImageGalleryConversationWidget/ImageGallery.tsx"
+        "src/widgets/FileViewer/FileViewerStage.tsx"
       ]
     },
     {
@@ -13189,6 +13301,7 @@
       ],
       "contexts": [],
       "usedIn": [
+        "src/widgets/AttachedFilesConversationWidget/AttachedFilesGallery.tsx",
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
       ]
     },
@@ -14111,6 +14224,27 @@
       ]
     },
     {
+      "key": "Picture",
+      "defaultText": "Picture",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/FileViewer/open-file-viewer-over-page.tsx"
+      ]
+    },
+    {
+      "key": "Picture %index% of %count%",
+      "defaultText": "Picture %index% of %count%",
+      "placeholders": [
+        "count",
+        "index"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/FileViewer/FileViewer.tsx"
+      ]
+    },
+    {
       "key": "Picture could not be loaded",
       "defaultText": "Picture could not be loaded",
       "placeholders": [],
@@ -14522,7 +14656,7 @@
       "contexts": [],
       "usedIn": [
         "src/kit/components/media/ImageGroup.composed.tsx",
-        "src/widgets/ImageGalleryConversationWidget/ImageGallery.tsx"
+        "src/widgets/FileViewer/FileViewerStage.tsx"
       ]
     },
     {
@@ -15074,6 +15208,15 @@
       ]
     },
     {
+      "key": "Ready",
+      "defaultText": "Ready",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/AttachedFilesConversationWidget/AttachedFilesComposerTiles.tsx"
+      ]
+    },
+    {
       "key": "Reason",
       "defaultText": "Reason",
       "placeholders": [],
@@ -15515,6 +15658,7 @@
       ],
       "contexts": [],
       "usedIn": [
+        "src/widgets/AttachedFilesConversationWidget/AttachedFilesComposerTiles.tsx",
         "src/widgets/AttachedFilesConversationWidget/AttachedFilesStrip.tsx",
         "src/widgets/ContactChangeProposalConversationWidget/ContactGroupMembersChange/ContactGroupMembersChange.tsx"
       ]
@@ -17372,6 +17516,17 @@
       ]
     },
     {
+      "key": "Show %name%",
+      "defaultText": "Show %name%",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/FileViewer/FileViewerThumbnails.tsx"
+      ]
+    },
+    {
       "key": "Show %name% in the drive",
       "defaultText": "Show %name% in the drive",
       "placeholders": [
@@ -17470,6 +17625,16 @@
       "contexts": [],
       "usedIn": [
         "src/renderer/WindowedWidget/WindowedWidget.tsx"
+      ]
+    },
+    {
+      "key": "Show in Files",
+      "defaultText": "Show in Files",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/FileViewer/FileViewer.tsx",
+        "src/widgets/FileViewer/FileViewerHead.tsx"
       ]
     },
     {
@@ -20332,6 +20497,15 @@
       ]
     },
     {
+      "key": "The picture cannot be loaded right now.",
+      "defaultText": "The picture cannot be loaded right now.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/FileViewer/FileViewerStage.tsx"
+      ]
+    },
+    {
       "key": "The provider",
       "defaultText": "The provider",
       "placeholders": [],
@@ -22814,6 +22988,17 @@
       ]
     },
     {
+      "key": "Try %name% again",
+      "defaultText": "Try %name% again",
+      "placeholders": [
+        "name"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/AttachedFilesConversationWidget/AttachedFilesComposerTiles.tsx"
+      ]
+    },
+    {
       "key": "Try again",
       "defaultText": "Try again",
       "placeholders": [],
@@ -22828,6 +23013,7 @@
         "src/voice/AgentVoiceCallBand/AgentVoiceCallBand.tsx",
         "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx",
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx",
+        "src/widgets/FileViewer/FileViewerStage.tsx",
         "src/widgets/OwnerStepConfirmationConversationWidget/OwnerStepConfirmationConversationWidget.tsx",
         "src/widgets/_shared/step-proposal/StepProposalShell.tsx"
       ]
@@ -23208,6 +23394,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/widgets/AttachedFilesConversationWidget/AttachedFilesComposerTiles.tsx",
+        "src/widgets/AttachedFilesConversationWidget/AttachedFilesGallery.tsx",
         "src/widgets/AttachedFilesConversationWidget/AttachedFilesStrip.tsx"
       ]
     },
@@ -24988,6 +25176,44 @@
       "contexts": [],
       "usedIn": [
         "src/voice/AgentVoiceCallBand/AgentVoiceCallBand.tsx"
+      ]
+    },
+    {
+      "key": "Zoom",
+      "defaultText": "Zoom",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/FileViewer/FileViewerHead.tsx"
+      ]
+    },
+    {
+      "key": "Zoom in",
+      "defaultText": "Zoom in",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/FileViewer/FileViewerHead.tsx"
+      ]
+    },
+    {
+      "key": "Zoom level %percent% %",
+      "defaultText": "Zoom level %percent% %",
+      "placeholders": [
+        "percent"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/FileViewer/FileViewer.tsx"
+      ]
+    },
+    {
+      "key": "Zoom out",
+      "defaultText": "Zoom out",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/FileViewer/FileViewerHead.tsx"
       ]
     },
     {

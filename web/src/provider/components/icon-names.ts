@@ -23,6 +23,7 @@ export const AGENTS_ICON_NAMES = [
   "caretUp",
   "check",
   "chevronDown",
+  "chevronLeft",
   "chevronRight",
   "clock",
   "close",
@@ -115,6 +116,8 @@ export const AGENTS_ICON_NAMES = [
   "warning",
   "widget",
   "wizard",
+  "zoomIn",
+  "zoomOut",
 ] as const;
 
 export type AgentsIconName = (typeof AGENTS_ICON_NAMES)[number];

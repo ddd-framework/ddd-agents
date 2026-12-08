@@ -13,6 +13,8 @@ export type ConversationMessageUserTheme = "default" | "light" | "dark" | "prima
 export interface ConversationMessageUserProps {
   text: string;
   theme?: ConversationMessageUserTheme;
+  /** The id of the message: handed to the widgets of the message (`messageId`), e.g. to anchor a canvas they open. */
+  messageId?: string | number;
   /** @deprecated Never read: a customer message looks the same in every chat. Kept so existing callers compile. */
   isGenericChat?: boolean;
 }
@@ -23,7 +25,7 @@ const isShownAboveBubble = (widget: ConversationComposerWidget): boolean =>
   "aboveBubble";
 
 export const ConversationMessageUser = (props: ConversationMessageUserProps) => {
-  const { text, theme = "default" } = props;
+  const { text, theme = "default", messageId } = props;
 
   // Pull any registered composer-widget fences out of the customer's own message text so they render as
   // read-only widgets above the prose, exactly like the assistant-side remark pipeline renders them in a reply —
@@ -52,7 +54,7 @@ export const ConversationMessageUser = (props: ConversationMessageUserProps) => 
 
   const bubble = (
     <div className={classNames(styles.message, bubbleClass)} data-testid="chat-message-user">
-      <ConversationMessageUserWidgets widgets={widgetsInsideBubble} />
+      <ConversationMessageUserWidgets widgets={widgetsInsideBubble} messageId={messageId} />
       {/* A widget-only message (e.g. images sent without text) has no prose line to render. */}
       {proseText !== "" && (
         <Text testId="conversation-message-user-text" allowNewLines translate={false} color={textColor}>
@@ -68,7 +70,7 @@ export const ConversationMessageUser = (props: ConversationMessageUserProps) => 
   // but such widgets shows no bubble at all.
   return (
     <div className={styles.messageWithWidgetsAboveBubble}>
-      <ConversationMessageUserWidgets widgets={widgetsAboveBubble} />
+      <ConversationMessageUserWidgets widgets={widgetsAboveBubble} messageId={messageId} />
       {(proseText !== "" || widgetsInsideBubble.length > 0) && bubble}
     </div>
   );

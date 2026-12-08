@@ -1,0 +1,467 @@
+@import "../../styles/spacings";
+
+// The file viewer (`FileViewer`): over the whole window on a dark veil, above the chat, its sheets and the canvas.
+// Head 72 px (name 15 / 600 light, "2 of 4" light 66 %; controls 40 px, light 13 %, a labelled control a 40 px pill),
+// the stage with 48 px round arrows 24 px from the sides, the mini map 132 × 99 at the bottom right while zoomed, the
+// thumbnail row 96 px with 56 px thumbnails 8 px apart. In the phone layout (`[data-agents-phone-layout]`): close, the
+// name and "2 of 4" in the middle of the head; no arrows, no map, no zoom buttons; "Download" and "Show in Files" as two
+// pills above the home indicator.
+//
+// Roles (all optional, neutral defaults): `--agents-viewer-veil` (the veil; default 90 % of the darkest neutral),
+// `--agents-accent-on-dark` (the focus ring on the veil; default the light foreground), `--agents-file-viewer-layer`
+// (the stacking level; default 1100, above the phone sheets' 1000). Light parts take `--agents-fg-on-dark`.
+
+$viewer-veil: var(--agents-viewer-veil, color-mix(in srgb, var(--agents-neutral-900, #000) 90%, transparent));
+$viewer-control: color-mix(in srgb, var(--agents-fg-on-dark) 13%, transparent);
+$viewer-control-hover: color-mix(in srgb, var(--agents-fg-on-dark) 24%, transparent);
+$viewer-focus-ring:
+  0 0 0 $x0_25 $viewer-veil,
+  0 0 0 $x0_5 var(--agents-accent-on-dark, var(--agents-fg-on-dark));
+
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--agents-file-viewer-layer, 1100);
+  display: flex;
+  flex-direction: column;
+  background: $viewer-veil;
+  color: var(--agents-fg-on-dark);
+  outline: none;
+  animation: file-viewer-veil-fades-in 180ms ease-out;
+
+  &,
+  & *,
+  & *::before,
+  & *::after {
+    box-sizing: border-box;
+  }
+
+  // Full screen: the browser's own backdrop is black; the veil keeps its colour.
+  &:fullscreen {
+    background: $viewer-veil;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-timing-function: linear;
+  }
+}
+
+@keyframes file-viewer-veil-fades-in {
+  from {
+    opacity: 0;
+  }
+}
+
+// ── Head ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: $x1;
+  height: $x9;
+  padding: 0 $x2_5 0 $x3;
+
+  .viewer[data-agents-phone-layout] & {
+    padding: 0 $x2;
+    padding-top: env(safe-area-inset-top, 0px);
+    height: calc(#{$x9} + env(safe-area-inset-top, 0px));
+  }
+}
+
+.title {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+
+  .viewer[data-agents-phone-layout] & {
+    order: 1;
+    align-items: center;
+    text-align: center;
+  }
+}
+
+.name {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: $x1;
+  flex: none;
+
+  .viewer[data-agents-phone-layout] & {
+    display: none;
+  }
+}
+
+.spacer {
+  flex: none;
+
+  .viewer[data-agents-phone-layout] & {
+    order: 2;
+    width: $x5;
+  }
+}
+
+.zoomGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_25;
+  height: $x5;
+  padding: 0 $x0_25;
+  border-radius: $x2_5;
+  background: $viewer-control;
+}
+
+.zoomLevel {
+  min-width: $x6 + $x0_5;
+  height: $x4 + $x0_5;
+  padding: 0 $x0_5;
+  border: none;
+  border-radius: $x2;
+  background: none;
+  color: var(--agents-fg-on-dark);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, var(--agents-fg-on-dark) 11%, transparent);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: $viewer-focus-ring;
+  }
+}
+
+.separator {
+  width: 1px;
+  height: $x3;
+  margin: 0 $x0_5;
+  background: color-mix(in srgb, var(--agents-fg-on-dark) 20%, transparent);
+}
+
+.actionFailure {
+  flex: none;
+  padding: 0 $x3 $x1;
+  text-align: center;
+}
+
+// ── Controls on the veil ────────────────────────────────────────────────────────────────────────────────────────────
+
+.button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: $x1;
+  height: $x5;
+  min-width: $x5;
+  padding: 0 $x1_5;
+  border: none;
+  border-radius: $x2_5;
+  background: $viewer-control;
+  color: var(--agents-fg-on-dark);
+  cursor: pointer;
+  transition: background 100ms ease-out;
+
+  &:hover:not(:disabled) {
+    background: $viewer-control-hover;
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: $viewer-focus-ring;
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.buttonRound {
+  width: $x5;
+  padding: 0;
+}
+
+// Inside the zoom group the group carries the fill.
+.buttonInGroup {
+  width: $x4 + $x0_5;
+  min-width: $x4 + $x0_5;
+  height: $x4 + $x0_5;
+  background: none;
+}
+
+// ── Stage ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.stageZoomed {
+  cursor: grab;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.picture {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  border-radius: $x0_5 + $x0_25;
+  box-shadow: 0 $x2_5 ($x7 + $x0_5) color-mix(in srgb, var(--agents-neutral-900, #000) 45%, transparent);
+}
+
+// Until the picture's size is known it takes no room and shows nothing.
+.pictureHidden {
+  visibility: hidden;
+}
+
+.pictureEased {
+  transition:
+    width 120ms ease-out,
+    height 120ms ease-out,
+    transform 120ms ease-out;
+}
+
+.pictureOpening {
+  animation: file-viewer-picture-opens 220ms ease-out;
+}
+
+.pictureFromNext {
+  animation: file-viewer-picture-from-next 160ms ease-out;
+}
+
+.pictureFromPrevious {
+  animation: file-viewer-picture-from-previous 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pictureEased {
+    transition: none;
+  }
+
+  .pictureOpening,
+  .pictureFromNext,
+  .pictureFromPrevious {
+    animation: file-viewer-picture-fades 160ms linear;
+  }
+}
+
+@keyframes file-viewer-picture-opens {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
+@keyframes file-viewer-picture-from-next {
+  from {
+    opacity: 0;
+    translate: $x3 0;
+  }
+}
+
+@keyframes file-viewer-picture-from-previous {
+  from {
+    opacity: 0;
+    translate: -$x3 0;
+  }
+}
+
+@keyframes file-viewer-picture-fades {
+  from {
+    opacity: 0;
+  }
+}
+
+.message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $x1_5;
+  padding: $x3;
+  color: color-mix(in srgb, var(--agents-fg-on-dark) 80%, transparent);
+  text-align: center;
+}
+
+.arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  width: $x6;
+  height: $x6;
+  border-radius: 50%;
+  translate: 0 -50%;
+  background: color-mix(in srgb, var(--agents-fg-on-dark) 16%, transparent);
+
+  &:disabled {
+    opacity: 0.3;
+  }
+
+  .viewer[data-agents-phone-layout] & {
+    display: none;
+  }
+}
+
+.arrowPrevious {
+  left: $x3;
+}
+
+.arrowNext {
+  right: $x3;
+}
+
+// ── Mini map ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.miniMap {
+  position: absolute;
+  right: $x2_5;
+  bottom: $x2_5;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 132px;
+  height: 99px;
+  border-radius: $x1;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--agents-fg-on-dark) 8%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--agents-fg-on-dark) 40%, transparent);
+  pointer-events: none;
+
+  .viewer[data-agents-phone-layout] & {
+    display: none;
+  }
+}
+
+.miniMapDrawing {
+  position: relative;
+  overflow: hidden;
+}
+
+.miniMapPicture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.miniMapFrame {
+  position: absolute;
+  border-radius: $x0_25;
+  box-shadow:
+    0 0 0 $x0_25 var(--agents-fg-on-dark),
+    0 0 0 999px color-mix(in srgb, var(--agents-neutral-900, #000) 50%, transparent);
+}
+
+// ── Thumbnails ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.thumbnails {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: $x1 * 12;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.thumbnailsTrack {
+  display: flex;
+  gap: $x1;
+  margin: 0 auto;
+  padding: $x0_5 $x3;
+}
+
+.thumbnail {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: $x7;
+  height: $x7;
+  padding: 0;
+  border: none;
+  border-radius: $x1 + $x0_25;
+  overflow: hidden;
+  background: $viewer-control;
+  color: var(--agents-fg-on-dark);
+  opacity: 0.55;
+  cursor: pointer;
+  transition: opacity 100ms ease-out;
+
+  &:hover {
+    opacity: 0.8;
+  }
+
+  &:focus-visible {
+    outline: none;
+    opacity: 1;
+    box-shadow: $viewer-focus-ring;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.thumbnailShown {
+  opacity: 1;
+  box-shadow:
+    0 0 0 $x0_25 $viewer-veil,
+    0 0 0 $x0_5 var(--agents-fg-on-dark);
+}
+
+.thumbnailPicture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+// ── Phone ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// Only in the phone layout: the head has no room for the labelled actions there.
+.phoneActions {
+  display: none;
+
+  .viewer[data-agents-phone-layout] & {
+    flex: none;
+    display: flex;
+    justify-content: center;
+    gap: $x1;
+    padding: $x1 $x2 calc(#{$x2} + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+// Read by assistive technology only: "Picture 2 of 4" and the zoom level.
+.liveRegion {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

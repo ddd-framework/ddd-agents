@@ -210,6 +210,7 @@ $agents-icon-glyphs: (
   "caretUp": "▴",
   "check": "✓",
   "chevronDown": "▾",
+  "chevronLeft": "◂",
   "chevronRight": "▸",
   "clock": "◷",
   "close": "×",
@@ -302,6 +303,8 @@ $agents-icon-glyphs: (
   "warning": "!",
   "widget": "▦",
   "wizard": "✧",
+  "zoomIn": "⊕",
+  "zoomOut": "⊖",
 );
 
 .agents-icon {
@@ -334,6 +337,7 @@ $agents-icon-glyphs: (
 $agents-icon-line-drawings: (
   "branch": "<line x1='6' x2='6' y1='3' y2='15'/><circle cx='18' cy='6' r='3'/><circle cx='6' cy='18' r='3'/><path d='M18 9a9 9 0 0 1-9 9'/>",
   "chevronDown": "<path d='m6 9 6 6 6-6'/>",
+  "chevronLeft": "<path d='m15 18-6-6 6-6'/>",
   "chevronRight": "<path d='m9 18 6-6-6-6'/>",
   "code": "<path d='m16 18 6-6-6-6'/><path d='m8 6-6 6 6 6'/>",
   "compaction": "<polyline points='4 14 10 14 10 20'/><polyline points='20 10 14 10 14 4'/><line x1='14' x2='21' y1='10' y2='3'/><line x1='3' x2='10' y1='21' y2='14'/>",
@@ -364,6 +368,8 @@ $agents-icon-line-drawings: (
   "toolWrite": "<path d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/><path d='m15 5 4 4'/>",
   "undo": "<path d='M9 14 4 9l5-5'/><path d='M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11'/>",
   "widget": "<rect width='7' height='7' x='3' y='3' rx='1'/><rect width='7' height='7' x='14' y='3' rx='1'/><rect width='7' height='7' x='14' y='14' rx='1'/><rect width='7' height='7' x='3' y='14' rx='1'/>",
+  "zoomIn": "<circle cx='11' cy='11' r='8'/><path d='m21 21-4.35-4.35'/><path d='M11 8v6'/><path d='M8 11h6'/>",
+  "zoomOut": "<circle cx='11' cy='11' r='8'/><path d='m21 21-4.35-4.35'/><path d='M8 11h6'/>",
 );
 
 // Writes `<` and `>` of an inline SVG the way a `url()` data URI needs them.

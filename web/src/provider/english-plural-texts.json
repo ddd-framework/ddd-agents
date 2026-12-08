@@ -18,5 +18,7 @@
   "The calendar %names% shows only busy times and is missing here.": "The calendars %names% show only busy times and are missing here.",
   "and %count% more item": "and %count% more items",
   "and %count% more person": "and %count% more people",
-  "and %count% more row": "and %count% more rows"
+  "and %count% more row": "and %count% more rows",
+  "%count% picture": "%count% pictures",
+  "%count% more picture, show": "%count% more pictures, show"
 }

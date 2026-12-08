@@ -1,4 +1,5 @@
 import { getAttachedFilesMax } from "../../provider/environment";
+import { parseDriveDateTimeMs } from "../DriveFilesConversationWidget/shared/drive-files";
 import type { ConversationComposerWidget } from "../../renderer/conversation-composer-widget";
 
 /**
@@ -17,6 +18,21 @@ export interface AttachedFile {
    * instead of reading it. The chip shows a folder. Absent = a file.
    */
   isFolder?: boolean;
+  /** The file's size in bytes, when the composer knew it (a whole number, 0 or more). Absent = not known. */
+  size?: number;
+  /**
+   * When the file was last changed, when the composer knew it: an offsetless UTC `Y-m-d H:i:s` or an ISO date-time.
+   * Absent = not known.
+   */
+  modifiedAt?: string;
+}
+
+/** An upload the host is still sending, or that was refused: shown after the files with its name and its state. */
+export interface AttachedFileUpload {
+  key: string;
+  name: string;
+  /** `uploading`, or the reason it failed (a sentence for the owner) */
+  state: "uploading" | { failed: string };
 }
 
 export const ATTACHED_FILES_WIDGET_TYPE = "AttachedFiles";
@@ -26,6 +42,10 @@ export const ATTACHED_FILES_MAX = 12;
 
 const FILE_REFERENCE_PATTERN = /^[a-z][a-z0-9-]{0,31}\/[A-Za-z0-9_-]{1,128}$/;
 
+/** A size the block may carry: a whole number of bytes, 0 or more. */
+const isAttachedFileSize = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
 /** Reads the files of a payload or of composer fields; a file without a valid reference is left out. */
 export const readAttachedFiles = (fields: unknown): AttachedFile[] => {
   const rawFiles = fields && typeof fields === "object" ? (fields as { files?: unknown }).files : undefined;
@@ -34,13 +54,15 @@ export const readAttachedFiles = (fields: unknown): AttachedFile[] => {
   const maxFiles = getAttachedFilesMax();
   for (const rawFile of rawFiles) {
     if (attachedFiles.length >= maxFiles || !rawFile || typeof rawFile !== "object") continue;
-    const { reference, name, isImage, isFolder } = rawFile as Record<string, unknown>;
+    const { reference, name, isImage, isFolder, size, modifiedAt } = rawFile as Record<string, unknown>;
     if (typeof reference !== "string" || !FILE_REFERENCE_PATTERN.test(reference)) continue;
     attachedFiles.push({
       reference,
       name: typeof name === "string" && name.trim() !== "" ? name.trim() : reference,
       isImage: isImage === true && isFolder !== true,
       ...(isFolder === true ? { isFolder: true } : {}),
+      ...(isAttachedFileSize(size) ? { size } : {}),
+      ...(typeof modifiedAt === "string" && parseDriveDateTimeMs(modifiedAt) !== null ? { modifiedAt: modifiedAt.trim() } : {}),
     });
   }
   return attachedFiles;

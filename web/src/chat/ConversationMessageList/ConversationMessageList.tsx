@@ -239,7 +239,7 @@ export const ConversationMessageList = ({
         taskInstructionMessageId != null && message.id === taskInstructionMessageId ? (
           <ConversationTaskInstructionDisclosure instructionText={message.message ?? ""} />
         ) : (
-          <ConversationMessageUser text={message.message ?? ""} theme={userTheme} />
+          <ConversationMessageUser text={message.message ?? ""} theme={userTheme} messageId={message.id} />
         );
     } else if (message.role === "ASSISTANT") {
       // A text-less assistant turn has nothing to show the customer, and rendering it anyway emits an empty

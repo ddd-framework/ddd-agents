@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { AgentsProvider } from "./AgentsProvider";
 import { getAgentsEnvironment, openImageGallery, setAgentsEnvironment } from "./environment";
 import { AgentsLink, useAgentsLinkNavigation } from "./link-navigation";
+import { closeFileViewerOverPage } from "../widgets/FileViewer/open-file-viewer-over-page";
 
 /**
  * The link navigation: every package link is a new-tab anchor unless the host's `onNavigate` takes the click, and a
@@ -70,14 +71,30 @@ describe("link navigation", () => {
     expect(openWindow).toHaveBeenCalledWith("https://video.test/watch", "_blank", "noopener,noreferrer");
   });
 
-  test("a gallery image without a lightbox goes through the app's onNavigate", () => {
+  test("a gallery without the app's lightbox opens in the package's file viewer, never in a tab", async () => {
     const openWindow = vi.spyOn(window, "open").mockReturnValue(null);
     const onNavigate = vi.fn(() => true);
     setAgentsEnvironment({ onNavigate });
 
-    openImageGallery([{ id: "a", url: "https://images.test/a.png" }], 0);
+    openImageGallery([{ id: "a", url: "https://images.test/a.png", name: "a.png" }, { id: "b", url: "https://images.test/b.png" }], 1);
 
-    expect(onNavigate).toHaveBeenCalledWith("https://images.test/a.png", null);
+    const viewer = await waitFor(() => screen.getByTestId("file-viewer"));
+    expect(viewer).toHaveAttribute("role", "dialog");
+    expect(screen.getByTestId("file-viewer-image")).toHaveAttribute("src", "https://images.test/b.png");
+    expect(onNavigate).not.toHaveBeenCalled();
     expect(openWindow).not.toHaveBeenCalled();
+    act(() => closeFileViewerOverPage());
+    expect(screen.queryByTestId("file-viewer")).toBeNull();
+  });
+
+  test("the app's own lightbox still takes the gallery", () => {
+    const openImageGalleryOfApp = vi.fn();
+    setAgentsEnvironment({ openImageGallery: openImageGalleryOfApp });
+    const images = [{ id: "a", url: "https://images.test/a.png" }];
+
+    openImageGallery(images, 0);
+
+    expect(openImageGalleryOfApp).toHaveBeenCalledWith(images, 0);
+    expect(screen.queryByTestId("file-viewer")).toBeNull();
   });
 });

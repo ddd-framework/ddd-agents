@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { FileViewer } from "../FileViewer/FileViewer";
+import type { FileViewerPicture } from "../FileViewer/file-viewer-picture";
 import { useAgentsOwnerSettings } from "../../provider/AgentsProvider";
 import { Button, StatusChip, Text, Tooltip } from "../../provider/components";
 import { escapePlainTextForText, getWidgetSelfHydrationKeyFieldName, translateText } from "../../provider/environment";
@@ -143,10 +145,12 @@ interface DriveFileCardRowProps {
   messageId: string | number | undefined;
   /** Reads the block's cards again: after a click found this card's URLs expired, the thumbnails are stale too. */
   onCardsExpired: () => void;
+  /** Opens this picture in the file viewer (a picture without a canvas of its store); absent for any other entry. */
+  onOpenPicture?: () => void;
 }
 
 /** One file or folder: tile, name, type · size · date (or the folder's entries), the store's state, the actions. */
-const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExpired }: DriveFileCardRowProps) => {
+const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExpired, onOpenPicture }: DriveFileCardRowProps) => {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const { openLink } = useAgentsLinkNavigation();
@@ -236,6 +240,17 @@ const DriveFileCardRow = ({ card, openCard, source, store, messageId, onCardsExp
             testId={`${TEST_ID}-open-canvas`}
           />
         </Tooltip>
+      ) : onOpenPicture !== undefined ? (
+        <Tooltip text="Open %name%" replacements={{ name }}>
+          <Button
+            variant="muted"
+            size="small"
+            icon="visibility"
+            ariaLabel={translateText("Open %name%", { name })}
+            onClick={onOpenPicture}
+            testId={`${TEST_ID}-open-viewer`}
+          />
+        </Tooltip>
       ) : !card.isFolder && openCard !== null ? (
         <Tooltip text="Open %name%" replacements={{ name: openName }}>
           <Button
@@ -304,6 +319,35 @@ const HydratedDriveFiles = ({ request, justDelivered, messageId }: HydratedDrive
   const hasData = hydration.status === "success";
   const notConnected = hydration.isError && hydration.error === DRIVE_FILE_CARDS_SOURCE_MISSING;
   const source = readDriveFileCardsSource();
+  const { hostHasCanvasSurface } = useConversationWidgetContext();
+  const [viewerStartIndex, setViewerStartIndex] = useState<number | null>(null);
+  // The pictures of the block open in the file viewer (one viewer for every picture), unless their store's canvas shows them.
+  const pictureCards = useMemo(
+    () =>
+      source === null
+        ? []
+        : (hydration.data ?? []).filter(
+            (card) =>
+              !card.isFolder &&
+              driveFileFamilyOf(card) === "IMAGE" &&
+              !(hostHasCanvasSurface && driveFileCanvasTargetOf(request.store, card, messageId) !== null),
+          ),
+    [hydration.data, source, hostHasCanvasSurface, request.store, messageId],
+  );
+  const viewerPictures = useMemo<FileViewerPicture[]>(
+    () =>
+      pictureCards.map((card) => ({
+        key: card.reference || card.path || card.name,
+        name: card.name,
+        reference: card.reference,
+        readUrl: () => {
+          if (source === null) return Promise.reject(new Error(DRIVE_FILE_CARDS_SOURCE_MISSING));
+          return source.readFileContent(card, "inline").then((content) => content.url);
+        },
+        ...(card.thumbnailUrl ? { thumbnailUrl: card.thumbnailUrl } : {}),
+      })),
+    [pictureCards, source],
+  );
 
   useReportWidgetRenderStatus(
     hydration.isError ? "failed" : !hasData ? "pending" : cards.length === 0 ? "empty" : "mounted",
@@ -376,11 +420,21 @@ const HydratedDriveFiles = ({ request, justDelivered, messageId }: HydratedDrive
                 store={request.store}
                 messageId={messageId}
                 onCardsExpired={() => hydration.refetch()}
+                onOpenPicture={pictureCards.includes(card) ? () => setViewerStartIndex(pictureCards.indexOf(card)) : undefined}
               />
             ))}
           </div>
         )}
       </div>
+      {viewerStartIndex !== null && viewerPictures.length > 0 ? (
+        <FileViewer
+          pictures={viewerPictures}
+          startIndex={viewerStartIndex}
+          onClose={() => setViewerStartIndex(null)}
+          agentSpaceKey={request.widgetSelfHydrationKey ?? undefined}
+          testId={`${TEST_ID}-viewer`}
+        />
+      ) : null}
     </WidgetSurface>
   );
 };

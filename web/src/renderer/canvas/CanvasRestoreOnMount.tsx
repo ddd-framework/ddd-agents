@@ -3,6 +3,7 @@ import type { ChatMessage } from "../../chat/chat-message";
 import { normalizeServerMessageToMarkdown } from "../../chat/normalize-server-message-to-markdown";
 import { useConversationWidgetContext } from "../ConversationWidgetCallbacksContext";
 import { conversationWidgetRegistry } from "../conversationWidgetRegistry";
+import { withDriveFileCanvasOpenerWidgetNames } from "../../widgets/DriveFilesConversationWidget/shared/drive-file-canvas-openers";
 import { canvasBehaviourOf, canvasKindOpenerWidgetNamesOf } from "./canvas-behaviours";
 import { payloadHashOfInstanceId } from "./canvas-state";
 import { StoredCanvasPointer, clearStoredCanvas, readStoredCanvas } from "./canvasStorage";
@@ -20,8 +21,9 @@ const anchorMessageCarriesCanvasWidget = (
   pointer: StoredCanvasPointer,
   anchorMessage: ChatMessage,
 ): boolean => {
-  // The openers the widget registry declares (`opensCanvases`) and those a registered canvas kind names itself.
-  const openers = new Set([
+  // The openers the widget registry declares (`opensCanvases`) and those a registered canvas kind names itself; a
+  // kind a `DriveFiles` row opens is opened by a file of an `AttachedFiles` block as well (and the other way round).
+  const openers = withDriveFileCanvasOpenerWidgetNames([
     ...conversationWidgetRegistry.widgets
       .filter((entry) => entry.opensCanvases?.includes(pointer.canvasId))
       .map((entry) => entry.name),
@@ -42,7 +44,8 @@ const anchorMessageCarriesCanvasWidget = (
  * canvas waits for the conversation's own messages and has three limits:
  *  - the anchor message must be in the loaded page — otherwise the canvas is that far back and irrelevant: the pointer
  *    is dropped, nothing is paged in;
- *  - a `turn` canvas whose anchor message is no longer the newest assistant message is not restored — its turn is over;
+ *  - a `turn` canvas whose anchor message is no longer the newest assistant message (an owner's message: no longer the
+ *    newest owner message) is not restored — its turn is over;
  *  - the anchor message must still carry a widget that opens this canvas (a stale or mangled pointer opens nothing).
  */
 export const CanvasRestoreOnMount = ({ conversationId, messages }: CanvasRestoreOnMountProps) => {
@@ -80,9 +83,12 @@ export const CanvasRestoreOnMount = ({ conversationId, messages }: CanvasRestore
 
     const anchorMessageId = pointer.anchor.messageId;
     const anchorMessage = messages.find((message) => message.id === anchorMessageId);
-    const newestAssistantMessage = [...messages].reverse().find((message) => message.role === "ASSISTANT");
+    // The turn of an owner's message (a file of its `AttachedFiles` opened the canvas) is over once a newer owner
+    // message exists; the turn of an assistant message once it is no longer the newest assistant message.
+    const anchorRole = anchorMessage?.role === "USER" ? "USER" : "ASSISTANT";
+    const newestMessageOfAnchorRole = [...messages].reverse().find((message) => message.role === anchorRole);
     const turnIsOver =
-      canvasBehaviourOf(pointer.canvasId)?.lifetime === "turn" && newestAssistantMessage?.id !== anchorMessageId;
+      canvasBehaviourOf(pointer.canvasId)?.lifetime === "turn" && newestMessageOfAnchorRole?.id !== anchorMessageId;
     if (anchorMessage === undefined || turnIsOver || !anchorMessageCarriesCanvasWidget(pointer, anchorMessage)) {
       clearStoredCanvas(conversationId);
       return;

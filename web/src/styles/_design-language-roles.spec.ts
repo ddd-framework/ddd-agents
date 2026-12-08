@@ -30,6 +30,9 @@ const DESIGN_LANGUAGE_ROLES = [
   "chat-message-gap",
   "control-blur",
   "own-message-radius",
+  "viewer-veil",
+  "accent-on-dark",
+  "file-viewer-layer",
 ] as const;
 
 const SOURCE_ROOT = path.resolve(__dirname, "..");

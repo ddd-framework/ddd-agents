@@ -1,0 +1,433 @@
+@import "../../styles/spacings";
+@import "../../styles/surfaces";
+
+// The files of the own message and of the composer under the design language (`AttachedFilesStrip` while
+// `useAgentsDesignLanguage()`). Colours are the package's roles; the control roles (`--agents-control-fill`,
+// `-fill-hover`, `-shadow`, `-tint`, `-blur`, `--agents-focus-ring`, `--agents-card-shadow`) fall back to the plain look.
+//
+// Picture block: 360 px wide (on a narrow window min(280 px, 78 %)), radius 16 outside, 3 px gaps, the card shadow,
+// no border; a single portrait picture 3:4 and 190 px wide. File tile: 52 px high, radius 14, the type mark 36 px
+// radius 10, the name on one line with the facts under it, at most 280 px wide. Composer tile: 64 px, radius 12, the
+// remove button 20 px at the top right in a 32 px target, 10 px between tiles.
+
+.gallery {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: $x1;
+  width: 100%;
+}
+
+.block {
+  display: grid;
+  flex: none;
+  gap: 3px;
+  width: min(360px, 100%);
+  border-radius: var(--agents-card-radius, #{$card-radius});
+  overflow: hidden;
+  box-shadow: var(--agents-card-shadow, #{$card-shadow});
+
+  @media (max-width: 640px) {
+    width: min(280px, 78%);
+  }
+}
+
+.block-one {
+  aspect-ratio: 4 / 3;
+}
+
+.block-onePortrait {
+  aspect-ratio: 3 / 4;
+  width: min(190px, 100%);
+
+  @media (max-width: 640px) {
+    width: min(152px, 60%);
+  }
+}
+
+.block-two {
+  grid-template-columns: 1fr 1fr;
+  aspect-ratio: 2 / 1;
+}
+
+.block-three {
+  grid-template-columns: 2fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  aspect-ratio: 3 / 2;
+
+  > :first-child {
+    grid-row: 1 / 3;
+  }
+}
+
+.block-four {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  aspect-ratio: 4 / 3;
+}
+
+// ── Picture tile ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  overflow: hidden;
+  background: var(--agents-bg-var);
+}
+
+.tileButton {
+  cursor: zoom-in;
+  transition: filter 100ms ease-out;
+
+  &:hover {
+    filter: brightness(0.93);
+  }
+
+  &:active {
+    filter: brightness(0.88);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--agents-fg-cta);
+    outline-offset: -2px;
+    box-shadow: inset 0 0 0 $x0_5 color-mix(in srgb, var(--agents-bg-surface) 92%, transparent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+// While the picture is read: the tinted cell, no spinner.
+.tileLoading {
+  background: var(--agents-control-tint, var(--agents-bg-var));
+}
+
+.tilePicture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.tileFailed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $x0_5;
+  height: 100%;
+  min-width: 0;
+  padding: $x1;
+  color: var(--agents-fg-light);
+
+  > * {
+    max-width: 100%;
+  }
+}
+
+// The zoom mark: shown while the pointer rests on the tile or the tile has the keyboard focus.
+.zoomMark {
+  position: absolute;
+  top: $x1;
+  right: $x1;
+  display: grid;
+  place-items: center;
+  width: $x4;
+  height: $x4;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--agents-bg-surface) 86%, transparent);
+  box-shadow: var(--agents-control-shadow, none);
+  color: var(--agents-fg);
+  opacity: 0;
+  transition: opacity 100ms ease-out;
+
+  .tileButton:hover &,
+  .tileButton:focus-visible & {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+// "+N" on the last tile: the count over the darkened picture.
+.more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--agents-neutral-900, #000) 58%, transparent);
+}
+
+// ── File tile ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+.fileTile {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: $x1 + $x0_25;
+  height: 52px;
+  max-width: 280px;
+  min-width: 0;
+  padding: 0 $x2 0 $x1;
+  border: none;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--agents-control-fill, var(--agents-bg-surface));
+  box-shadow: var(--agents-control-shadow, 0 0 0 1px var(--agents-brd-gl));
+  backdrop-filter: var(--agents-control-blur, none);
+  color: var(--agents-fg);
+  font: inherit;
+  text-align: left;
+}
+
+.fileTileButton {
+  cursor: pointer;
+  transition: background 100ms ease-out;
+
+  &:hover {
+    background: var(--agents-control-fill-hover, var(--agents-bg-var));
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--agents-focus-ring, 0 0 0 2px var(--agents-fg-cta));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.fileTileRefused {
+  box-shadow:
+    var(--agents-control-shadow, 0 0 0 0 transparent),
+    inset 0 0 0 1.5px color-mix(in srgb, var(--agents-danger-500) 55%, transparent);
+}
+
+.typeMark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.typeMark-danger {
+  background: color-mix(in srgb, var(--agents-danger-500) 12%, transparent);
+  color: var(--agents-danger-900);
+}
+
+.typeMark-ok {
+  background: color-mix(in srgb, var(--agents-success-500) 12%, transparent);
+  color: var(--agents-success-900);
+}
+
+.typeMark-accent {
+  background: color-mix(in srgb, var(--agents-fg-cta) 10%, transparent);
+  color: var(--agents-fg-cta);
+}
+
+.typeMark-neutral {
+  background: var(--agents-control-tint, var(--agents-bg-var));
+  color: var(--agents-fg-light);
+}
+
+.fileText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 12rem;
+}
+
+// The upload's progress: no percentage is known, so the line runs while the file is sent.
+.progress {
+  position: relative;
+  height: 3px;
+  margin-top: $x0_25;
+  border-radius: $x0_25;
+  background: var(--agents-control-tint, var(--agents-bg-var));
+  overflow: hidden;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 40%;
+    border-radius: inherit;
+    background: var(--agents-fg-cta);
+    animation: attached-file-progress 1.2s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      width: 100%;
+      animation: none;
+      opacity: 0.5;
+    }
+  }
+}
+
+@keyframes attached-file-progress {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+// ── Composer tiles ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+.composerTiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: $x1 $x1 0;
+  list-style: none;
+}
+
+.composerTile {
+  position: relative;
+  flex: none;
+  width: $x8;
+  height: $x8;
+  border-radius: $card-radius-compact;
+  background: var(--agents-control-tint, var(--agents-bg-var));
+}
+
+.composerTilePreview {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+  color: var(--agents-fg-light);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.composerTileBusy .composerTilePreview {
+  opacity: 0.7;
+}
+
+.composerTileFailed {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--agents-danger-500) 55%, transparent);
+
+  .composerTilePreview {
+    opacity: 0.55;
+  }
+}
+
+.composerTileProgress {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  left: 6px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: $x0_25;
+  background: color-mix(in srgb, var(--agents-fg-cta) 18%, transparent);
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 40%;
+    border-radius: inherit;
+    background: var(--agents-fg-cta);
+    animation: attached-file-progress 1.2s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      width: 100%;
+      animation: none;
+      opacity: 0.5;
+    }
+  }
+}
+
+.composerTileRetry {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: $x4;
+  height: $x4;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  translate: -50% -50%;
+  background: var(--agents-bg-surface);
+  box-shadow: var(--agents-control-shadow, 0 0 0 1px var(--agents-brd-gl));
+  color: var(--agents-fg);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--agents-focus-ring, 0 0 0 2px var(--agents-fg-cta));
+  }
+}
+
+// 20 px visible; the transparent ring brings the hit area to 32 px.
+.composerTileRemove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--agents-fg);
+  color: var(--agents-bg-surface);
+  cursor: pointer;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--agents-focus-ring, 0 0 0 2px var(--agents-fg-cta));
+  }
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

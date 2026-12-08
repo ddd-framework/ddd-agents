@@ -18,6 +18,7 @@ export {
   type AgentsEnvironment,
   type AgentsConnectionPermissionTarget,
   type AgentsGalleryImage,
+  type AgentsFileTarget,
   type AgentsConnectionReconnectTarget,
   type AgentsMapsLoaderState,
   type AgentsOwnerSettings,
@@ -30,7 +31,10 @@ export {
   appendAnotherAgentSpaceToOwnerText,
   buildUnnamedAgentSpaceLabel,
   buildWidgetOfAnotherAgentSpaceExplanation,
+  canDownloadFile,
   canOpenConnectionSettings,
+  canShowFileInFiles,
+  downloadFile,
   canReconnectConnection,
   DEFAULT_AGENTS_TEXTS,
   DEFAULT_WIDGET_IMAGE_CAPTURE_READ_PATH_PREFIX,
@@ -51,8 +55,15 @@ export {
   reportRunningTurn,
   reportWidgetCrash,
   setAgentsEnvironment,
+  showFileInFiles,
   translateText,
 } from "./environment";
+// The markup switch of the design-language opt-in (`data-agents-design-language` on the root element or `body`).
+export {
+  AGENTS_DESIGN_LANGUAGE_ATTRIBUTE,
+  isAgentsDesignLanguageOn,
+  useAgentsDesignLanguage,
+} from "./design-language";
 export { classNames } from "./class-names";
 // The conversation client `AgentsProvider` (or an `AgentChat` with a `client`) puts in reach of its subtree.
 export {

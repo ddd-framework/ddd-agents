@@ -45,6 +45,22 @@ export interface AgentsGalleryImage {
 }
 
 /**
+ * A file the package's file viewer hands to the app (`AgentsEnvironment.downloadFile`, `showFileInFiles`): a file named
+ * by reference, as the blocks name it.
+ */
+export interface AgentsFileTarget {
+  /** `<source>/<id>` (`drive/812`), never a URL. */
+  reference: string;
+  /** The name the file is shown and saved under. */
+  name: string;
+  /**
+   * The key of the agent space of the conversation the file is shown in (as `FilePreviewReadContext.agentSpaceKey`);
+   * absent when none is known.
+   */
+  agentSpaceKey?: number;
+}
+
+/**
  * An action the package dispatches into the state store. The index signature is the shape of redux 5's
  * `UnknownAction`, so a host store that registers the package's reducers keeps the action type react-redux 9 expects.
  */
@@ -261,8 +277,23 @@ export interface AgentsEnvironment {
    * `entityDetail` canvas. Return true when the host opened it, false to open the canvas. Default: the canvas.
    */
   onOpenEntity?: (target: OpenEntityActionTarget) => boolean;
-  /** Opens the images in the app's lightbox, starting at `startIndex`. Default: the start image in a new tab. */
+  /**
+   * Opens the images in the app's lightbox, starting at `startIndex`. Default: the package's file viewer over the page
+   * (`FileViewer`); without a document, the start image in a new tab.
+   */
   openImageGallery?: (images: AgentsGalleryImage[], startIndex: number) => void;
+  /**
+   * Saves a file of the file viewer ("Download" in its head): the app reads the original under the viewer's rights and
+   * hands it to the browser. Rejects when it could not; the app tells the owner itself. Default: none — the viewer
+   * shows no "Download".
+   */
+  downloadFile?: (target: AgentsFileTarget) => Promise<void> | void;
+  /**
+   * Shows a file of the file viewer in the app's own file screen ("Show in Files": the folder it lies in). Resolve or
+   * return anything but false once the app navigated (the viewer then closes); false keeps the viewer open. Default:
+   * none — the viewer shows no "Show in Files".
+   */
+  showFileInFiles?: (target: AgentsFileTarget) => Promise<boolean | void> | boolean | void;
   /**
    * Starts a NEW conversation in the owner's personal agent space whose first message is `ownerText`, and shows it (the
    * `ContinueInPersonalSpace` widget's button: a request that only a connection of the owner alone may answer, asked in
@@ -411,16 +442,54 @@ export const translateText = (key: string, replacements?: Record<string, string 
 export const escapePlainTextForText = (text: string): string =>
   appEnvironment.escapePlainTextForText ? appEnvironment.escapePlainTextForText(text) : text;
 
-/** Opens an image gallery over the page (`AgentsEnvironment.openImageGallery`). */
+/** The package's default of `openImageGallery` without a document: the start image in a new tab (or the host's route). */
+const openStartImageInNewTab = (images: AgentsGalleryImage[], startIndex: number): void => {
+  const startImage = images[startIndex];
+  if (!startImage) return;
+  if (appEnvironment.onNavigate?.(startImage.url, null) === true) return;
+  window.open(startImage.url, "_blank", "noopener,noreferrer");
+};
+
+/**
+ * Opens an image gallery over the page: the app's lightbox (`AgentsEnvironment.openImageGallery`), else the package's
+ * file viewer (`FileViewer`, loaded on first use), else — without a document or when the viewer cannot load — the start
+ * image in a new tab.
+ */
 export const openImageGallery = (images: AgentsGalleryImage[], startIndex: number): void => {
   if (appEnvironment.openImageGallery) {
     appEnvironment.openImageGallery(images, startIndex);
     return;
   }
-  const startImage = images[startIndex];
-  if (!startImage) return;
-  if (appEnvironment.onNavigate?.(startImage.url, null) === true) return;
-  window.open(startImage.url, "_blank", "noopener,noreferrer");
+  if (!images[startIndex]) return;
+  if (typeof document === "undefined") {
+    openStartImageInNewTab(images, startIndex);
+    return;
+  }
+  void import("../widgets/FileViewer/open-file-viewer-over-page")
+    .then((viewerModule) => viewerModule.openImagesInFileViewerOverPage(images, startIndex))
+    .catch(() => openStartImageInNewTab(images, startIndex));
+};
+
+/** Whether the app can save a file of the file viewer (`AgentsEnvironment.downloadFile`). */
+export const canDownloadFile = (): boolean => appEnvironment.downloadFile !== undefined;
+
+/** Saves a file through the app (`AgentsEnvironment.downloadFile`); rejects when the app could not, false when it cannot. */
+export const downloadFile = async (target: AgentsFileTarget): Promise<boolean> => {
+  if (!appEnvironment.downloadFile) return false;
+  await appEnvironment.downloadFile(target);
+  return true;
+};
+
+/** Whether the app can show a file in its file screen (`AgentsEnvironment.showFileInFiles`). */
+export const canShowFileInFiles = (): boolean => appEnvironment.showFileInFiles !== undefined;
+
+/**
+ * Shows a file in the app's file screen (`AgentsEnvironment.showFileInFiles`): true once the app navigated, false when
+ * it answered false or cannot; rejects when the app's call failed.
+ */
+export const showFileInFiles = async (target: AgentsFileTarget): Promise<boolean> => {
+  if (!appEnvironment.showFileInFiles) return false;
+  return (await appEnvironment.showFileInFiles(target)) !== false;
 };
 
 /** Whether the app can start a conversation in the owner's personal space (`AgentsEnvironment.startConversationInPersonalSpace`). */

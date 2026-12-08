@@ -1,11 +1,11 @@
-import { createPortal } from "react-dom";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Button, Icon, Text } from "../../provider/components";
 import { classNames } from "../../provider/class-names";
 import { textKey } from "../../provider/text-key";
 import { translateText } from "../../provider/environment";
 import { useConversationWidgetContext } from "../../renderer/ConversationWidgetCallbacksContext";
 import { DonePill } from "../_shared/DonePill";
+import { FileViewer } from "../FileViewer/FileViewer";
 import { useFilePictureUrl } from "../_shared/file-preview-source";
 import {
   buildImageGalleryDeclineSentence,
@@ -101,103 +101,9 @@ const ImageGalleryTile = ({
   );
 };
 
-/** The lightbox: one picture large (PREVIEW), previous / next, Escape closes. */
-const ImageGalleryLightbox = ({
-  files,
-  position,
-  onPosition,
-  onClose,
-  testId,
-}: {
-  files: ImageGalleryFile[];
-  position: number;
-  onPosition: (position: number) => void;
-  onClose: () => void;
-  testId: string;
-}) => {
-  const file = files[position];
-  const picture = useFilePictureUrl(file.reference, "PREVIEW");
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const closeLabel = translateText("Close");
-  const previousLabel = translateText("Previous picture");
-  const nextLabel = translateText("Next picture");
-  useEffect(() => {
-    dialogRef.current?.focus();
-  }, []);
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") onClose();
-    if (event.key === "ArrowLeft" && position > 0) onPosition(position - 1);
-    if (event.key === "ArrowRight" && position < files.length - 1) onPosition(position + 1);
-  };
-  return createPortal(
-    <div
-      ref={dialogRef}
-      className={styles.lightbox}
-      role="dialog"
-      aria-modal="true"
-      aria-label={file.label ?? file.reference}
-      tabIndex={-1}
-      onKeyDown={onKeyDown}
-      onClick={onClose}
-      data-testid={`${testId}-lightbox`}
-    >
-      <div className={styles.lightboxFrame} onClick={(event) => event.stopPropagation()}>
-        {picture.url !== null ? (
-          <img src={picture.url} alt={file.label ?? file.reference} />
-        ) : (
-          <span className={styles.lightboxState}>
-            {picture.status === "loading" ? (
-              <span className={styles.pictureLoading} />
-            ) : (
-              <Text role="body" color="#fff">
-                Picture could not be loaded
-              </Text>
-            )}
-          </span>
-        )}
-        <div className={styles.lightboxBar}>
-          <span className={styles.lightboxLetter}>{file.letter}</span>
-          <Text role="help" color="#fff" translate={false} ellipsis>
-            {[file.label, file.caption].filter(Boolean).join(" · ") || file.reference}
-          </Text>
-        </div>
-      </div>
-      <button type="button" className={classNames(styles.lightboxButton, styles.lightboxClose)} aria-label={closeLabel} onClick={onClose}>
-        <Icon name="close" pixelSize={20} color="#fff" />
-      </button>
-      {position > 0 && (
-        <button
-          type="button"
-          className={classNames(styles.lightboxButton, styles.lightboxPrevious)}
-          aria-label={previousLabel}
-          onClick={(event) => {
-            event.stopPropagation();
-            onPosition(position - 1);
-          }}
-        >
-          <Icon name="arrowLeft" pixelSize={20} color="#fff" />
-        </button>
-      )}
-      {position < files.length - 1 && (
-        <button
-          type="button"
-          className={classNames(styles.lightboxButton, styles.lightboxNext)}
-          aria-label={nextLabel}
-          onClick={(event) => {
-            event.stopPropagation();
-            onPosition(position + 1);
-          }}
-        >
-          <Icon name="arrowRight" pixelSize={20} color="#fff" />
-        </button>
-      )}
-    </div>,
-    document.body,
-  );
-};
-
 /**
- * The gallery itself, in the message and in the canvas: lettered tiles, the lightbox, and with `selection` `one` or
+ * The gallery itself, in the message and in the canvas: lettered tiles, the file viewer (`FileViewer`) over the page
+ * for an enlarged picture, and with `selection` `one` or
  * `many` the pick. The pick and the decline post a FRONTEND_WIDGET_CLICK signal (`injectSignal`) whose sentence is the
  * stored contract of `image-gallery-widget-contract.json`; the gallery locks once the host confirms the send and shows
  * what was picked in its place.
@@ -312,12 +218,11 @@ export const ImageGallery = ({ gallery, interactive, surface, testId }: ImageGal
         )}
       </div>
       {lightboxPosition !== null && (
-        <ImageGalleryLightbox
-          files={gallery.files}
-          position={lightboxPosition}
-          onPosition={setLightboxPosition}
+        <FileViewer
+          pictures={gallery.files.map((file) => ({ reference: file.reference, name: file.label ?? file.reference }))}
+          startIndex={lightboxPosition}
           onClose={() => setLightboxPosition(null)}
-          testId={testId}
+          testId={`${testId}-lightbox`}
         />
       )}
     </div>

@@ -22,11 +22,13 @@ export {
   unregisterDriveFileCardsSource,
 } from "../widgets/DriveFilesConversationWidget/shared/drive-file-cards-source";
 export {
+  DRIVE_FILE_CANVAS_OPENER_WIDGET_NAMES,
   type DriveFileCanvasOpener,
   type DriveFileCanvasTarget,
   driveFileCanvasTargetOf,
   readDriveFileCanvasOpener,
   unregisterDriveFileCanvasOpener,
+  withDriveFileCanvasOpenerWidgetNames,
 } from "../widgets/DriveFilesConversationWidget/shared/drive-file-canvas-openers";
 export {
   DRIVE_FILES_MAX_FILES,
@@ -126,7 +128,74 @@ export {
 } from "../widgets/ImageGalleryConversationWidget/shared/image-gallery-payload";
 export { AttachedFilesConversationWidget } from "../widgets/AttachedFilesConversationWidget/AttachedFilesConversationWidget";
 export { getAttachedFilesMax } from "../provider/environment";
-export { AttachedFilesStrip, type AttachedFileUpload } from "../widgets/AttachedFilesConversationWidget/AttachedFilesStrip";
+export {
+  AttachedFilesStrip,
+  type AttachedFilesStripProps,
+  type AttachedFileUpload,
+} from "../widgets/AttachedFilesConversationWidget/AttachedFilesStrip";
+// The files of the own message and of the composer under the design language (`AttachedFilesStrip` switches to them
+// while `useAgentsDesignLanguage()`): the picture block with the file tiles, the composer's 64 px tiles, the layout.
+export {
+  AttachedFileTile,
+  type AttachedFileTileProps,
+  AttachedFilesGallery,
+  type AttachedFilesGalleryProps,
+} from "../widgets/AttachedFilesConversationWidget/AttachedFilesGallery";
+export {
+  AttachedFilesComposerTiles,
+  type AttachedFilesComposerTilesProps,
+} from "../widgets/AttachedFilesConversationWidget/AttachedFilesComposerTiles";
+export {
+  ATTACHED_FILE_TYPE_MARK_TONES,
+  ATTACHED_FILES_GALLERY_SHAPES,
+  ATTACHED_FILES_GALLERY_TILES_MAX,
+  type AttachedFileTypeMark,
+  type AttachedFileTypeMarkTone,
+  type AttachedFilesGalleryLayout,
+  type AttachedFilesGalleryShape,
+  type AttachedFilesSplit,
+  attachedFileTypeMarkOf,
+  attachedFilesGalleryLayoutOf,
+  attachedFilesGalleryTileVariantOf,
+  splitAttachedFilesIntoPicturesAndFiles,
+} from "../widgets/AttachedFilesConversationWidget/attached-files-gallery-layout";
+// The file viewer over the page: every picture of the package opens here (`AttachedFiles`, `ImageGallery`, the pictures
+// of `DriveFiles`, `openImageGallery` without the app's own lightbox).
+export { FileViewer, type FileViewerProps } from "../widgets/FileViewer/FileViewer";
+export {
+  type FileViewerPicture,
+  fileViewerPictureKeyOf,
+  isFileViewerPictureUrl,
+  useFileViewerPictureUrl,
+} from "../widgets/FileViewer/file-viewer-picture";
+export {
+  closeFileViewerOverPage,
+  fileViewerPicturesOfGalleryImages,
+  openFileViewerOverPage,
+} from "../widgets/FileViewer/open-file-viewer-over-page";
+export {
+  FILE_VIEWER_KEY_ACTIONS,
+  type FileViewerKeyAction,
+  fileViewerKeyActionOf,
+} from "../widgets/FileViewer/file-viewer-keys";
+export {
+  FILE_VIEWER_KEY_PAN_STEP_PX,
+  FILE_VIEWER_MAX_SCALE,
+  FILE_VIEWER_ZOOM_STEPS,
+  type FileViewerFrame,
+  type FileViewerPoint,
+  type FileViewerSize,
+  clampFileViewerOffset,
+  clampFileViewerScale,
+  fileViewerFitScaleOf,
+  fileViewerOffsetAfterZoomAt,
+  fileViewerScaleAfterWheel,
+  fileViewerVisibleFrameOf,
+  fileViewerZoomPercentOf,
+  isFileViewerZoomedIn,
+  nextFileViewerZoomStepOf,
+  previousFileViewerZoomStepOf,
+} from "../widgets/FileViewer/file-viewer-zoom";
 export {
   ATTACHED_FILES_MAX,
   ATTACHED_FILES_WIDGET_TYPE,
