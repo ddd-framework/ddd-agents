@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: a mount's outward-write decision made by its store is kept.** `AgentDriveStoresService` no longer overwrites
+  `AgentDriveMount::$isOutwardWriteConsentRequired` that a store set (true or false) with `AI.drives.outwardWritesNeedConsent`;
+  the setting and the hook `isOutwardWriteConsentRequired()` only fill a mount left null. A connected-drive place at
+  `SEND_BY_RULE` is now described to the model as `rw`, as its writes run, not as "write with consent".
+
 ## 0.37.0
 
 - **Added (web): the file viewer, `FileViewer`** (`/widgets`): every picture of the package over the whole page on a

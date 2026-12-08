@@ -107,6 +107,39 @@ class AgentDriveOutwardWriteConsentTest extends UnitTestCase
         self::assertSame(AgentDriveMount::MODE_WRITE_WITH_CONSENT, $agentDriveMounts->findByMountName('partners')->getEffectiveWriteMode());
     }
 
+    public function testADecisionTheStoreMadeIsKeptSoTheStateLineMatchesThePlace(): void
+    {
+        // a connected-drive place at SEND_BY_RULE: the store says its writes need no consent of the mount (the
+        // connection's gate decides); the package default (true) must not turn it into "write with consent"
+        $this->inMemoryAgentDriveStore->libraryOutwardWriteConsentRequired = false;
+        $libraryMount = $this->findLibraryMount($this->buildAgentDriveStoresService());
+
+        self::assertFalse($libraryMount->isOutwardWriteConsentRequired);
+        self::assertSame(AgentDriveMount::MODE_READ_WRITE, $libraryMount->getEffectiveWriteMode());
+        self::assertSame('mount drivespaces/library · partner users of World 31 · rw', $libraryMount->buildStateLine());
+
+        // and the other way round: a store that asks for consent keeps it although the application switched the setting off
+        $this->setOutwardWritesNeedConsent(false);
+        $this->inMemoryAgentDriveStore->libraryOutwardWriteConsentRequired = true;
+        $libraryMount = $this->findLibraryMount($this->buildAgentDriveStoresService());
+        self::assertTrue($libraryMount->isOutwardWriteConsentRequired);
+        self::assertSame(AgentDriveMount::MODE_WRITE_WITH_CONSENT, $libraryMount->getEffectiveWriteMode());
+    }
+
+    public function testTheHookIsNotAskedForAMountTheStoreDecided(): void
+    {
+        $this->inMemoryAgentDriveStore->libraryOutwardWriteConsentRequired = false;
+        $this->inMemoryAgentDriveStore->partnersMode = AgentDriveMount::MODE_READ_WRITE;
+        $this->inMemoryAgentDriveStore->partnersIsOutwardVisible = true;
+        $mountDecidingAgentDriveStoresService = new MountDecidingAgentDriveStoresService();
+        $mountDecidingAgentDriveStoresService->setAgentDriveStores([$this->inMemoryAgentDriveStore]);
+
+        $agentDriveMounts = $mountDecidingAgentDriveStoresService->findMountsOfCall(AgentToolCallProvenance::forEvalHarness(null));
+
+        self::assertSame(AgentDriveMount::MODE_READ_WRITE, $agentDriveMounts->findByMountName('library')->getEffectiveWriteMode(), 'the store\'s no stays');
+        self::assertSame(AgentDriveMount::MODE_WRITE_WITH_CONSENT, $agentDriveMounts->findByMountName('partners')->getEffectiveWriteMode(), 'an undecided mount is still decided by the hook');
+    }
+
     public function testTheHookAlsoDecidesASpaceOpenedByName(): void
     {
         $this->inMemoryAgentDriveStore->namedSpaceModesByMountName['record-77'] = AgentDriveMount::MODE_READ_WRITE;

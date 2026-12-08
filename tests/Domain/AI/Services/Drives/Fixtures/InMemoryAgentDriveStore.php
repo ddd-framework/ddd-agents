@@ -39,6 +39,9 @@ class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFi
     /** @var string|null Who sees the library, as the space describes it */
     public ?string $libraryAudienceDescription = null;
 
+    /** @var bool|null The outward-write decision the store itself makes for the library; null = left to the package */
+    public ?bool $libraryOutwardWriteConsentRequired = null;
+
     /** @var string|null The mode of a second space `partners`; null = not mounted */
     public ?string $partnersMode = null;
 
@@ -80,6 +83,7 @@ class InMemoryAgentDriveStore implements AgentDriveStore, AgentDriveNamedMountFi
         $library->mode = $this->libraryMode;
         $library->isOutwardVisible = $this->libraryIsOutwardVisible;
         $library->audienceDescription = $this->libraryAudienceDescription;
+        $library->isOutwardWriteConsentRequired = $this->libraryOutwardWriteConsentRequired;
         $agentDriveMounts->add($library);
         if ($this->partnersMode !== null) {
             $partners = new AgentDriveMount();

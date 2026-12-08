@@ -131,10 +131,14 @@ every write tool of a store (copyFiles here, the folder and file tools of a driv
 
 `AgentDriveStoresService::findMountsOfCall()` and `findNamedMountOfCall()` ask the hook for every `READ_WRITE` mount
 with `isOutwardVisible` (`applyOutwardWriteConsentDecision()`) and store the answer on the mount
-(`AgentDriveMount::$isOutwardWriteConsentRequired`); `getEffectiveWriteMode()` reads it. Not decided (null, a mount a
+(`AgentDriveMount::$isOutwardWriteConsentRequired`); `getEffectiveWriteMode()` reads it. **A decision the store made
+itself is kept:** a store that sets `isOutwardWriteConsentRequired` (true or false) on its mount is never overwritten
+by the setting or the hook, which only fill a mount the store left null. A connected-drive place at `SEND_BY_RULE`
+(writes go through the connection's gate without a yes) is mounted with `false`, so the model reads `rw`, not "write
+with consent" (before, the setting's default `true` replaced it). Not decided (null, a mount a
 store built and used without the registry) asks, as before. Unaffected: an explicit `WRITE_WITH_CONSENT` mode of a
-mount, `READ_ONLY` mounts, and connected (external) drives — they are mounted read-only and their writes go through
-the connection's levels and gate (`AgentDriveTransferTarget`, `Agent.Connections.Files`).
+mount, `READ_ONLY` mounts, and the writes into connected (external) drives — their mount follows the place's FILES
+level and every write goes through the connection's levels and gate (`AgentDriveTransferTarget`, `Agent.Connections.Files`).
 
 The consequence line of such a write for the owner's step is a text key:
 `AgentDriveMount::buildWriteConsentConsequenceLine()` gives `OwnerConsentStepTexts::DRIVE_WRITE_AUDIENCE_CONSEQUENCE_LINE_MESSAGE`

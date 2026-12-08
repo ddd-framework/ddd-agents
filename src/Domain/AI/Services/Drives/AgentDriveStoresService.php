@@ -274,11 +274,15 @@ class AgentDriveStoresService extends Service
     /**
      * Decides for a READ_WRITE mount of an outward-visible space whether its writes ask the owner first
      * ({@see AgentDriveMount::$isOutwardWriteConsentRequired}); every other mount stays as the store built it (READ_ONLY,
-     * an explicit WRITE_WITH_CONSENT, an internal space).
+     * an explicit WRITE_WITH_CONSENT, an internal space). A decision the store already made (true or false, e.g. a
+     * connected-drive place at SEND_BY_RULE whose writes go through the connection's own gate) is kept: the setting and
+     * the hook only fill a mount nobody decided, so the model's state line matches what a write does.
      */
     protected function applyOutwardWriteConsentDecision(AgentDriveMount $agentDriveMount, AgentToolCallProvenance $callProvenance): void
     {
-        if ($agentDriveMount->mode !== AgentDriveMount::MODE_READ_WRITE || !$agentDriveMount->isOutwardVisible) {
+        if ($agentDriveMount->mode !== AgentDriveMount::MODE_READ_WRITE || !$agentDriveMount->isOutwardVisible
+            || $agentDriveMount->isOutwardWriteConsentRequired !== null
+        ) {
             return;
         }
         $agentDriveMount->isOutwardWriteConsentRequired = $this->isOutwardWriteConsentRequired($agentDriveMount, $callProvenance);
@@ -288,8 +292,9 @@ class AgentDriveStoresService extends Service
      * Whether a write into this READ_WRITE mount of an outward-visible space (people outside the staff see it) asks the
      * owner first. Default: the setting `AI.drives.outwardWritesNeedConsent` (true). An application decides per mount
      * or space by overriding this method (a same-path subclass of the service): e.g. no consent for the spaces of
-     * one kind, consent for all others. Asked only for READ_WRITE mounts with `isOutwardVisible`; the state line keeps
-     * naming who sees the space either way.
+     * one kind, consent for all others. Asked only for READ_WRITE mounts with `isOutwardVisible` whose store left
+     * {@see AgentDriveMount::$isOutwardWriteConsentRequired} null; the state line keeps naming who sees the space either
+     * way.
      */
     protected function isOutwardWriteConsentRequired(AgentDriveMount $agentDriveMount, AgentToolCallProvenance $callProvenance): bool
     {

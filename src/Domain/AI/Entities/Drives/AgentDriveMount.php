@@ -14,7 +14,7 @@ use DDD\Domain\Base\Entities\ValueObject;
  * prefix) or a further space below `drivespaces/<mountName>/`. The mode decides what a write tool does: READ_ONLY
  * refuses, READ_WRITE writes, WRITE_WITH_CONSENT asks the owner first, naming the space and who sees it. A READ_WRITE
  * mount of an outward-visible space is written with consent unless the application decided otherwise
- * ({@see $isOutwardWriteConsentRequired}, set by `AgentDriveStoresService` from the setting
+ * ({@see $isOutwardWriteConsentRequired}: set by the store, else by `AgentDriveStoresService` from the setting
  * `AI.drives.outwardWritesNeedConsent` and its hook `isOutwardWriteConsentRequired()`).
  */
 class AgentDriveMount extends ValueObject
@@ -52,10 +52,12 @@ class AgentDriveMount extends ValueObject
     public bool $isOutwardVisible = false;
 
     /**
-     * @var bool|null Whether a write into this READ_WRITE mount of an outward-visible space asks the owner first:
-     *     decided by `AgentDriveStoresService::isOutwardWriteConsentRequired()` for every mount of a call (the setting
-     *     `AI.drives.outwardWritesNeedConsent`, default true); null = not decided, which asks (the behaviour before
-     *     the setting). An explicit WRITE_WITH_CONSENT mode and READ_ONLY are never changed by it.
+     * @var bool|null Whether a write into this READ_WRITE mount of an outward-visible space asks the owner first. A
+     *     store that knows it sets it (e.g. false for a connected-drive place whose writes the connection's gate
+     *     decides); it is kept. Left null by the store, it is decided by
+     *     `AgentDriveStoresService::isOutwardWriteConsentRequired()` for every mount of a call (the setting
+     *     `AI.drives.outwardWritesNeedConsent`, default true); still null = not decided, which asks (the behaviour
+     *     before the setting). An explicit WRITE_WITH_CONSENT mode and READ_ONLY are never changed by it.
      */
     public ?bool $isOutwardWriteConsentRequired = null;
 
