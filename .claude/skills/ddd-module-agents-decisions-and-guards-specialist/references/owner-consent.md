@@ -223,6 +223,11 @@ A host whose permission rows need more facts than the tool call builds the step 
 
 ## Confirmation by the owner's click (chat)
 
+A stored step of a chat conversation (Slack) also gets an approval card in its thread: a button or the owner's strict
+plain-text yes or no answers the SAME stored step through `AgentStepConfirmationsService::execute()` / `discard()`
+(`AgentConnectionChatStepCardsService`; skill `ddd-module-agents-tools-specialist`, slack-colleague-mode, "The approval
+card in the thread").
+
 With `AI.ownerConsent.stepConfirmation.byButtonInChat` true (package default false; `openHours`, default 24) the
 decision model no longer reads a "yes" from the chat. In an attended chat whose conversation is stored, a step that
 reaches the decision path (no mandate or order decided it) is stored as asked — tool, package

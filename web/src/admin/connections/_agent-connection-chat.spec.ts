@@ -10,8 +10,11 @@ import {
   buildAgentConnectionChatTimeline,
   buildAgentConnectionChatTranscript,
   filterAgentConnectionChatConversations,
+  isAgentConnectionChatAgentMessage,
   isAgentConnectionChatMessageShown,
   safeAgentConnectionChatHref,
+  AGENT_CONNECTION_CHAT_MARKER_LABEL,
+  AGENT_CONNECTION_CHAT_STEP_ANSWER_VIA_LABEL,
 } from "./agent-connection-chat";
 import type { AgentConnectionChatConversationSummary, AgentConnectionChatMessage, AgentConnectionChatTurnTrace } from "./agent-connections-types";
 
@@ -108,5 +111,16 @@ describe("the transcript of a chat conversation", () => {
     expect(messages.filter((message) => isAgentConnectionChatMessageShown(message, "answers")).map((message) => message.id)).toEqual([1, 2, 5, 6]);
     expect(messages.filter((message) => isAgentConnectionChatMessageShown(message, "silent")).map((message) => message.id)).toEqual([3, 4]);
     expect(messages.filter((message) => isAgentConnectionChatMessageShown(message, "files")).map((message) => message.id)).toEqual([4]);
+  });
+});
+
+describe("the approval of a step in the chat", () => {
+  it("shows the card as the agent's message and names how a step was answered", () => {
+    expect(isAgentConnectionChatAgentMessage({ marker: "STEP_CARD" })).toBe(true);
+    expect(isAgentConnectionChatAgentMessage({ marker: "AGENT_POST" })).toBe(true);
+    expect(isAgentConnectionChatAgentMessage({ marker: "STEP_APPROVED" })).toBe(false);
+    expect(AGENT_CONNECTION_CHAT_MARKER_LABEL.STEP_APPROVED).toContain("%via%");
+    expect(AGENT_CONNECTION_CHAT_MARKER_LABEL.STEP_CANCELLED).toContain("%via%");
+    expect(Object.keys(AGENT_CONNECTION_CHAT_STEP_ANSWER_VIA_LABEL)).toEqual(["BUTTON", "TEXT"]);
   });
 });

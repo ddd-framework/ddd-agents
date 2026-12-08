@@ -21,6 +21,13 @@ class AgentStepPreview extends ValueObject
     /** @var string A change of items of a connected drive: rename, move, trash, a new folder or file, a copy */
     public const string KIND_DRIVE_ITEM_CHANGE = 'DRIVE_ITEM_CHANGE';
 
+    /**
+     * @var string A post into a chat channel (`postChatMessage`): `channelId`, `channelLabel`, `threadId` and `files`
+     *     (each `name`, `sizeBytes`) as the tool resolved them; the chat's approval card names the files by it. The
+     *     package's frontend does not draw it yet (the two lines show)
+     */
+    public const string KIND_CHAT_POST = 'CHAT_POST';
+
     /** @var string[] The kinds the package's frontend draws */
     public const array KINDS = [self::KIND_DRIVE_ITEM_CHANGE];
 

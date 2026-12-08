@@ -18,6 +18,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepPreview;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
@@ -110,6 +111,8 @@ class AgentConnectionsChatMCPPackage extends AgentConnectionsBaseMCPPackage
         $agentConnectionOperation->approvalSummary = 'Post into ' . $channelLabel;
         $agentConnectionOperation->approvalContent = $chatPost->describeForApproval();
         $agentConnectionOperation->stepArguments->chatPost = $chatPost;
+        // what the owner's approval card names (the files by their names; the arguments carry only references)
+        $agentConnectionOperation->stepPreview = AgentStepPreview::of(AgentStepPreview::KIND_CHAT_POST, $chatPost->buildStepPreviewData($channelLabel));
         // only a turn that came in through a chat connection runs in a chat thread (no lookup for any other call)
         $conversationId = $callProvenance->rootConversationId ?? $callProvenance->conversationId;
         $agentConnectionOperation->isAnswerInOwnChatThread = $conversationId !== null && AgentConnectionOperationsService::isChatConnectionCall($callProvenance)

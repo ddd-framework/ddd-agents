@@ -178,6 +178,15 @@ class AgentStepConfirmation extends Entity
     #[DatabaseColumn(ignoreProperty: true)]
     public ?string $bundleTurnKey;
 
+    /**
+     * @var AgentStepChatCard|null The approval card of the step in a chat thread (Slack), with the token of its buttons;
+     *     null while none was posted. No column of its own: the repository keeps it under the key
+     *     {@see DBAgentStepConfirmation::TARGET_TEXT_CHAT_CARD_KEY} of the `targetText` JSON column. Never shown by the API
+     */
+    #[HideProperty]
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?AgentStepChatCard $chatCard;
+
     #[Length(max: 16)]
     #[Choice(choices: self::STATUSES)]
     public string $status = self::STATUS_OPEN;

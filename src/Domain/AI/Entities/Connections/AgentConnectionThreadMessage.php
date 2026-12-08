@@ -54,6 +54,15 @@ class AgentConnectionThreadMessage extends Entity
     /** @var string A post of the agent itself into the external conversation (the transcript the classifier reads) */
     public const string MARKER_AGENT_POST = 'AGENT_POST';
 
+    /** @var string The approval card of a stored step the bot posted into the thread (the agent's own post) */
+    public const string MARKER_STEP_CARD = 'STEP_CARD';
+
+    /** @var string The owner approved a stored step in the chat (a card button or a plain-text yes): no turn of its own */
+    public const string MARKER_STEP_APPROVED = 'STEP_APPROVED';
+
+    /** @var string The owner cancelled a stored step in the chat (a card button or a plain-text no): no turn of its own */
+    public const string MARKER_STEP_CANCELLED = 'STEP_CANCELLED';
+
     /** @var string[] The markers that start a turn */
     public const array TURN_MARKERS = [self::MARKER_MENTION, self::MARKER_ADDRESSED_SURE, self::MARKER_ADDRESSED_UNSURE, self::MARKER_CORRECTION];
 
@@ -67,6 +76,10 @@ class AgentConnectionThreadMessage extends Entity
     public const string DECIDED_BY_SETTINGS = 'SETTINGS';
     /** @var string Read silently: the agent was told to keep out and was not mentioned or called by name since */
     public const string DECIDED_BY_STAND_DOWN = 'STAND_DOWN';
+    /** @var string A button of the step's approval card in the chat */
+    public const string DECIDED_BY_BUTTON = 'BUTTON';
+    /** @var string The owner's plain-text yes or no, matched strictly against the configured words (never a model) */
+    public const string DECIDED_BY_TEXT = 'TEXT';
 
     public ?int $agentConnectionId = null;
 
@@ -95,12 +108,12 @@ class AgentConnectionThreadMessage extends Entity
     public ?int $authorAccountId = null;
 
     #[Length(max: 32)]
-    #[Choice(choices: [self::MARKER_MENTION, self::MARKER_ADDRESSED_SURE, self::MARKER_ADDRESSED_UNSURE, self::MARKER_READ_SILENT, self::MARKER_FILE_TAKEN, self::MARKER_CORRECTION, self::MARKER_AGENT_POST])]
+    #[Choice(choices: [self::MARKER_MENTION, self::MARKER_ADDRESSED_SURE, self::MARKER_ADDRESSED_UNSURE, self::MARKER_READ_SILENT, self::MARKER_FILE_TAKEN, self::MARKER_CORRECTION, self::MARKER_AGENT_POST, self::MARKER_STEP_CARD, self::MARKER_STEP_APPROVED, self::MARKER_STEP_CANCELLED])]
     public string $marker = self::MARKER_READ_SILENT;
 
     #[Length(max: 16)]
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
-    #[Choice(choices: [self::DECIDED_BY_MENTION, self::DECIDED_BY_CLASSIFIER, self::DECIDED_BY_FALLBACK, self::DECIDED_BY_SETTINGS, self::DECIDED_BY_STAND_DOWN])]
+    #[Choice(choices: [self::DECIDED_BY_MENTION, self::DECIDED_BY_CLASSIFIER, self::DECIDED_BY_FALLBACK, self::DECIDED_BY_SETTINGS, self::DECIDED_BY_STAND_DOWN, self::DECIDED_BY_BUTTON, self::DECIDED_BY_TEXT])]
     public string $decidedBy = self::DECIDED_BY_SETTINGS;
 
     /** @var float|null The classifier's probability that the message is meant for the agent */

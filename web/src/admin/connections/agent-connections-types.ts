@@ -712,10 +712,10 @@ export type AgentConnectionChatScope = "CHANNEL" | "THREAD" | "DIRECT";
 export type AgentConnectionChatState = "RUNNING" | "ENDED" | "LASTING";
 
 /** How the agent handled one chat message (`AgentConnectionThreadMessage::MARKER_*`). */
-export type AgentConnectionChatMarker = "MENTION" | "ADDRESSED_SURE" | "ADDRESSED_UNSURE" | "READ_SILENT" | "FILE_TAKEN" | "CORRECTION" | "AGENT_POST";
+export type AgentConnectionChatMarker = "MENTION" | "ADDRESSED_SURE" | "ADDRESSED_UNSURE" | "READ_SILENT" | "FILE_TAKEN" | "CORRECTION" | "AGENT_POST" | "STEP_CARD" | "STEP_APPROVED" | "STEP_CANCELLED";
 
 /** What decided it (`AgentConnectionThreadMessage::DECIDED_BY_*`). */
-export type AgentConnectionChatDecidedBy = "MENTION" | "CLASSIFIER" | "FALLBACK" | "SETTINGS" | "STAND_DOWN";
+export type AgentConnectionChatDecidedBy = "MENTION" | "CLASSIFIER" | "FALLBACK" | "SETTINGS" | "STAND_DOWN" | "BUTTON" | "TEXT";
 
 /** One chat conversation of a connection (`AgentConnectionChatConversationSummary`). Times offsetless UTC. */
 export interface AgentConnectionChatConversationSummary {

@@ -24599,6 +24599,28 @@
       ]
     },
     {
+      "key": "a button of the approval card",
+      "defaultText": "a button of the approval card",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-decided-by"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
+      "key": "a plain yes or no of the owner",
+      "defaultText": "a plain yes or no of the owner",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-decided-by"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
       "key": "a standing directive",
       "defaultText": "a standing directive",
       "placeholders": [],
@@ -24786,6 +24808,30 @@
       ]
     },
     {
+      "key": "approval card",
+      "defaultText": "approval card",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-marker"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
+      "key": "approved in Slack (%via%)",
+      "defaultText": "approved in Slack (%via%)",
+      "placeholders": [
+        "via"
+      ],
+      "contexts": [
+        "agent-connection-chat-marker"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
       "key": "as configured",
       "defaultText": "as configured",
       "placeholders": [],
@@ -24910,6 +24956,17 @@
       ]
     },
     {
+      "key": "button",
+      "defaultText": "button",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-step-answer-via"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
+      ]
+    },
+    {
       "key": "by a sub-agent",
       "defaultText": "by a sub-agent",
       "placeholders": [],
@@ -24965,6 +25022,19 @@
       "usedIn": [
         "src/admin/conversations/ConversationTurns.tsx",
         "src/admin/conversations/DelegationPanel.tsx"
+      ]
+    },
+    {
+      "key": "cancelled in Slack (%via%)",
+      "defaultText": "cancelled in Slack (%via%)",
+      "placeholders": [
+        "via"
+      ],
+      "contexts": [
+        "agent-connection-chat-marker"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
       ]
     },
     {
@@ -27033,6 +27103,17 @@
       "contexts": [],
       "usedIn": [
         "src/chat/trace/QueuedMessageChip.tsx"
+      ]
+    },
+    {
+      "key": "text",
+      "defaultText": "text",
+      "placeholders": [],
+      "contexts": [
+        "agent-connection-chat-step-answer-via"
+      ],
+      "usedIn": [
+        "src/admin/connections/agent-connection-chat.ts"
       ]
     },
     {

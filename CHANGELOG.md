@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- **Added: approvals in the Slack thread.** A stored step of a chat conversation (owner's click) gets an approval card
+  in its thread, posted by the bot under the turn's answer (`AgentConnectionChatStepCardsService`): what happens (target
+  channel and thread, the text, the file names, or the step's lines; a list numbered) and two buttons whose value carries
+  a random token, never an id (`approval:<token>:APPROVE|REJECT`). A click, or the owner's plain-text yes or no in the
+  thread, answers the SAME stored step through `AgentStepConfirmationsService::execute()` / `discard()`; the outcome
+  resumes the waiting turn, whose answer goes into the thread. The text answer is deterministic: only the linked owner's
+  own conversation of the thread, exactly one open step with its card in the channel, a whole message of
+  `stepApproval.yesWords` / `noWords`; several open steps ask for the buttons; anyone else's yes and read-along text are
+  normal messages. A foreign, expired, closed or unknown click answers only the clicker (`chat.postEphemeral`) and
+  changes nothing. The card is updated to its outcome (`chat.update`), also after an answer in the admin.
+- **Added:** settings `adapters.<PROVIDER>.stepApproval` (`AgentConnectionStepApprovalSettings`: switches, words,
+  wording; default English), `AgentStepConfirmation::$chatCard` (`AgentStepChatCard`, stored under the key `chatCard`
+  of the `targetText` JSON column, no DDL), the step preview kind `AgentStepPreview::KIND_CHAT_POST` (written by
+  `postChatMessage`), `SlackAgentConnectionAdapter::postStepCard()` / `postEphemeralLine()`, the chat trace markers
+  `STEP_CARD`, `STEP_APPROVED`, `STEP_CANCELLED` with `decidedBy` `BUTTON` / `TEXT` (shown by the admin's conversation
+  view as "approved in Slack (text)").
+- **Host note:** a routing double of `AgentConnectionInboundService` that runs `handleChannelMessage()` without a
+  database overrides `getChatStepCardsService()` (the text answer reads the conversation's open steps).
+
 ## 0.33.2
 
 - **Added: the agent tells which model answers.** New tool `getConversationModel` (`AgentModelInfoMCPPackage`,

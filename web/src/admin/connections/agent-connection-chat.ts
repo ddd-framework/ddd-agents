@@ -52,7 +52,19 @@ export const AGENT_CONNECTION_CHAT_MARKER_LABEL: Readonly<Record<Exclude<AgentCo
   READ_SILENT: m("read along · silent", { context: "agent-connection-chat-marker" }),
   FILE_TAKEN: m("file taken", { context: "agent-connection-chat-marker" }),
   CORRECTION: m("correction", { context: "agent-connection-chat-marker" }),
+  STEP_CARD: m("approval card", { context: "agent-connection-chat-marker" }),
+  STEP_APPROVED: m("approved in Slack (%via%)", { context: "agent-connection-chat-marker" }),
+  STEP_CANCELLED: m("cancelled in Slack (%via%)", { context: "agent-connection-chat-marker" }),
 };
+
+/** How an approval was given in the chat, in the mark of its message ("approved in Slack (text)"). */
+export const AGENT_CONNECTION_CHAT_STEP_ANSWER_VIA_LABEL: Readonly<Record<string, string>> = {
+  BUTTON: m("button", { context: "agent-connection-chat-step-answer-via" }),
+  TEXT: m("text", { context: "agent-connection-chat-step-answer-via" }),
+};
+
+/** Whether the agent wrote the message: its answer, or the approval card of a step. */
+export const isAgentConnectionChatAgentMessage = (message: Pick<AgentConnectionChatMessage, "marker">): boolean => message.marker === "AGENT_POST" || message.marker === "STEP_CARD";
 
 /** What started a turn, in the trace ("Triggered by"). */
 export const AGENT_CONNECTION_CHAT_TRIGGER_LABEL: Readonly<Record<string, string>> = {
@@ -70,6 +82,8 @@ export const AGENT_CONNECTION_CHAT_DECIDED_BY_LABEL: Readonly<Record<string, str
   FALLBACK: m("the fallback rule (the check did not answer)", { context: "agent-connection-chat-decided-by" }),
   SETTINGS: m("the channel's settings", { context: "agent-connection-chat-decided-by" }),
   STAND_DOWN: m("the request to keep out", { context: "agent-connection-chat-decided-by" }),
+  BUTTON: m("a button of the approval card", { context: "agent-connection-chat-decided-by" }),
+  TEXT: m("a plain yes or no of the owner", { context: "agent-connection-chat-decided-by" }),
 };
 
 /** The tone class of a marker chip in the transcript. */
@@ -84,6 +98,10 @@ export const agentConnectionChatMarkerToneClass = (marker: string | null | undef
       return "bg-destructive/10 text-destructive";
     case "FILE_TAKEN":
       return "bg-info/10 text-info";
+    case "STEP_APPROVED":
+      return "bg-success/10 text-success";
+    case "STEP_CANCELLED":
+      return "bg-destructive/10 text-destructive";
     default:
       return "bg-muted text-muted-foreground";
   }

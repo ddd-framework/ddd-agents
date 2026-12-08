@@ -34,6 +34,8 @@ class AgentConnectionAdapterSettings extends ValueObject
     public bool $answerInUnnamedChannels = false;
     /** @var string[] The authserv-ids of the mailbox's own receiving servers (IMAP): only their Authentication-Results prove a sender; empty = no sender is proven */
     public array $trustedAuthenticationServerIds = [];
+    /** @var AgentConnectionStepApprovalSettings|null The approval card of a chat thread and its texts (`stepApproval`); null = the defaults */
+    public ?AgentConnectionStepApprovalSettings $stepApproval = null;
 
     /** @param array<string, mixed> $configuredSettings */
     public static function fromConfiguration(array $configuredSettings): static
@@ -56,6 +58,13 @@ class AgentConnectionAdapterSettings extends ValueObject
         }
         $adapterSettings->answerInUnnamedChannels = (bool)($configuredSettings['answerInUnnamedChannels'] ?? false);
         $adapterSettings->trustedAuthenticationServerIds = array_values(array_map('strval', (array)($configuredSettings['trustedAuthenticationServerIds'] ?? [])));
+        $adapterSettings->stepApproval = AgentConnectionStepApprovalSettings::fromConfiguration(is_array($configuredSettings['stepApproval'] ?? null) ? $configuredSettings['stepApproval'] : []);
         return $adapterSettings;
+    }
+
+    /** The approval card's settings: the configured ones, else the package defaults */
+    public function getStepApprovalSettings(): AgentConnectionStepApprovalSettings
+    {
+        return $this->stepApproval ?? AgentConnectionStepApprovalSettings::newInstance();
     }
 }

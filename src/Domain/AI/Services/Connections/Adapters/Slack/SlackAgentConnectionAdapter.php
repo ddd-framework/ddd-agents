@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatUploads;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatFileDownload;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPost;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatButtons;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionInbound;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionInbounds;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSlackBotIdentity;
@@ -769,6 +770,69 @@ class SlackAgentConnectionAdapter extends AgentConnectionAdapter implements Chat
             }
         }
         return null;
+    }
+
+    /**
+     * The approval card of a stored step ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionChatStepCardsService}):
+     * `$cardMrkdwn` is mrkdwn the core built and escaped itself (it may name the channel as `<#C…>`), the buttons carry
+     * `approval:<token>:<option>`. With `$replacesMessageId` the card is updated in place (`chat.update`): an outcome
+     * line replaces the buttons. `$fallbackText` is the plain text of notifications.
+     */
+    public function postStepCard(string $channelId, ?string $threadId, string $cardMrkdwn, ?AgentConnectionChatButtons $chatButtons, ?string $outcomeMrkdwn, ?string $replacesMessageId, string $fallbackText): AgentConnectionSendResult
+    {
+        $parameters = [
+            'channel' => $channelId, 'text' => static::escapeText(mb_substr($fallbackText, 0, 300)), 'unfurl_links' => false, 'unfurl_media' => false,
+            'blocks' => static::buildStepCardBlocks($cardMrkdwn, $chatButtons, $outcomeMrkdwn),
+        ];
+        if ($replacesMessageId !== null) {
+            $parameters['ts'] = $replacesMessageId;
+            $answer = $this->callApi('chat.update', $parameters);
+        } else {
+            if ($threadId !== null) {
+                $parameters['thread_ts'] = $threadId;
+            }
+            $answer = $this->callApi('chat.postMessage', $parameters);
+        }
+        $sendResult = new AgentConnectionSendResult();
+        $sendResult->externalId = (string)($answer['ts'] ?? ($replacesMessageId ?? ''));
+        $sendResult->channelId = (string)($answer['channel'] ?? $channelId);
+        $sendResult->threadId = $threadId ?? $sendResult->externalId;
+        return $sendResult;
+    }
+
+    /**
+     * A line only one person sees (`chat.postEphemeral`, scope chat:write): the answer to a click or a text answer that
+     * changed nothing. The line is escaped.
+     */
+    public function postEphemeralLine(string $channelId, ?string $threadId, string $externalUserId, string $line): void
+    {
+        $parameters = ['channel' => $channelId, 'user' => $externalUserId, 'text' => static::escapeText($line)];
+        if ($threadId !== null) {
+            $parameters['thread_ts'] = $threadId;
+        }
+        $this->callApi('chat.postEphemeral', $parameters);
+    }
+
+    /**
+     * Block Kit of a step card: the card's mrkdwn as a section, then its buttons, or — once answered — the outcome as a
+     * context line (no buttons left).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function buildStepCardBlocks(string $cardMrkdwn, ?AgentConnectionChatButtons $chatButtons, ?string $outcomeMrkdwn): array
+    {
+        $blocks = [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => mb_substr($cardMrkdwn, 0, 3000)]]];
+        if ($outcomeMrkdwn !== null) {
+            $blocks[] = ['type' => 'context', 'elements' => [['type' => 'mrkdwn', 'text' => mb_substr($outcomeMrkdwn, 0, 3000)]]];
+            return $blocks;
+        }
+        $buttonsPost = new AgentConnectionChatPost();
+        $buttonsPost->buttons = $chatButtons;
+        $actionsBlock = static::buildBlocks($buttonsPost)[1];
+        if ($actionsBlock['elements'] !== []) {
+            $blocks[] = $actionsBlock;
+        }
+        return $blocks;
     }
 
     /** @return array<int, array<string, mixed>> Block Kit: the text and one actions block with the buttons */

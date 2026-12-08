@@ -50,6 +50,21 @@ class AgentConnectionChatPost extends ValueObject
         return false;
     }
 
+    /**
+     * The data of the step preview `CHAT_POST` (the approval card in a chat thread names the files by it): the target and
+     * the files as resolved, never their content.
+     *
+     * @return array<string, mixed>
+     */
+    public function buildStepPreviewData(string $channelLabel): array
+    {
+        $previewFiles = [];
+        foreach ($this->files?->getElements() ?? [] as $chatPostFile) {
+            $previewFiles[] = ['name' => $chatPostFile->name, 'sizeBytes' => $chatPostFile->sizeBytes];
+        }
+        return ['channelId' => $this->channelId, 'channelLabel' => $channelLabel, 'threadId' => $this->threadId, 'files' => $previewFiles];
+    }
+
     public function describeForApproval(): string
     {
         $description = 'Channel: ' . $this->channelId . ($this->threadId !== null ? ' (thread ' . $this->threadId . ')' : '') . "\n\n" . $this->text;

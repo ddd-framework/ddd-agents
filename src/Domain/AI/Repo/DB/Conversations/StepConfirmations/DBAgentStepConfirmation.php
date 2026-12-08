@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations;
 
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepChatCard;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepPreview;
 use DDD\Domain\Base\Entities\DefaultObject;
@@ -16,7 +17,8 @@ use DDD\Infrastructure\Services\AuthService;
 /**
  * The step confirmations of an account's conversations.
  *
- * The step's typed preview ({@see AgentStepConfirmation::$preview}) and its bundle ({@see AgentStepConfirmation::$bundleStepConfirmationId},
+ * The step's typed preview ({@see AgentStepConfirmation::$preview}), its approval card in a chat thread
+ * ({@see AgentStepConfirmation::$chatCard}, key {@see TARGET_TEXT_CHAT_CARD_KEY}) and its bundle ({@see AgentStepConfirmation::$bundleStepConfirmationId},
  * `$bundleKey`, `$bundleTurnKey`) have no column of their own: they are stored under the keys
  * {@see TARGET_TEXT_STEP_PREVIEW_KEY} and {@see TARGET_TEXT_STEP_BUNDLE_KEY} of the `targetText` JSON column, beside the
  * target line's text key. A row written before (or without a preview or a bundle) has no such key and reads
@@ -39,11 +41,14 @@ class DBAgentStepConfirmation extends DBEntity
     /** @var string The key of the `targetText` JSON column that holds the step's bundle (`headId`, `key`, `turn`) */
     public const string TARGET_TEXT_STEP_BUNDLE_KEY = 'stepBundle';
 
+    /** @var string The key of the `targetText` JSON column that holds the step's approval card in a chat thread */
+    public const string TARGET_TEXT_CHAT_CARD_KEY = 'chatCard';
+
     /** @var string[] The keys of the `targetText` JSON column that are no part of the target line's text key */
-    public const array TARGET_TEXT_SIDE_KEYS = [self::TARGET_TEXT_STEP_PREVIEW_KEY, self::TARGET_TEXT_STEP_BUNDLE_KEY];
+    public const array TARGET_TEXT_SIDE_KEYS = [self::TARGET_TEXT_STEP_PREVIEW_KEY, self::TARGET_TEXT_STEP_BUNDLE_KEY, self::TARGET_TEXT_CHAT_CARD_KEY];
 
     /** @var string[] The entity properties stored in the `targetText` column besides the target line's text key */
-    public const array SIDE_PROPERTY_NAMES = ['preview', 'bundleStepConfirmationId', 'bundleKey', 'bundleTurnKey'];
+    public const array SIDE_PROPERTY_NAMES = ['preview', 'bundleStepConfirmationId', 'bundleKey', 'bundleTurnKey', 'chatCard'];
 
     /** @var string The entity property (and model column) the preview and the bundle are stored in */
     protected const string PREVIEW_HOLDING_PROPERTY_NAME = 'targetText';
@@ -62,6 +67,7 @@ class DBAgentStepConfirmation extends DBEntity
         $storedTargetText = $this->ormInstance->$holdingPropertyName;
         $storedPreview = static::findStoredPreviewOfTargetText($storedTargetText);
         $storedBundle = static::convertToArray($storedTargetText)[static::TARGET_TEXT_STEP_BUNDLE_KEY] ?? null;
+        $storedChatCard = static::convertToArray($storedTargetText)[static::TARGET_TEXT_CHAT_CARD_KEY] ?? null;
         $this->ormInstance->$holdingPropertyName = static::removePreviewFromStoredTargetText($storedTargetText);
         try {
             $agentStepConfirmation = parent::mapToEntity($useEntityRegistryCache, $initiatorClasses);
@@ -71,6 +77,7 @@ class DBAgentStepConfirmation extends DBEntity
         if ($agentStepConfirmation instanceof AgentStepConfirmation) {
             $agentStepConfirmation->preview = static::buildPreviewFromStoredValue($storedPreview);
             static::applyStoredBundle($agentStepConfirmation, $storedBundle);
+            $agentStepConfirmation->chatCard = AgentStepChatCard::fromStoredValue($storedChatCard);
         }
         return $agentStepConfirmation;
     }
@@ -131,7 +138,8 @@ class DBAgentStepConfirmation extends DBEntity
         $targetTextInitialized = ReflectionClass::isPropertyInitialized($entity, $holdingPropertyName);
         $preview = ReflectionClass::isPropertyInitialized($entity, 'preview') ? $entity->preview : null;
         $storedBundleValue = static::buildStoredBundleValue($entity);
-        if (!$targetTextInitialized && $preview === null && $storedBundleValue === null) {
+        $chatCard = ReflectionClass::isPropertyInitialized($entity, 'chatCard') ? $entity->chatCard : null;
+        if (!$targetTextInitialized && $preview === null && $storedBundleValue === null && $chatCard === null) {
             // nothing of the column is known here: the column is not written, its stored value stays
             return $mapped;
         }
@@ -151,6 +159,9 @@ class DBAgentStepConfirmation extends DBEntity
         }
         if ($storedBundleValue !== null) {
             $targetTextColumnValue[static::TARGET_TEXT_STEP_BUNDLE_KEY] = $storedBundleValue;
+        }
+        if ($chatCard !== null) {
+            $targetTextColumnValue[static::TARGET_TEXT_CHAT_CARD_KEY] = $chatCard->toStoredValue();
         }
         $this->ormInstance->$holdingPropertyName = $targetTextColumnValue === [] ? null : $targetTextColumnValue;
         return $mapped;

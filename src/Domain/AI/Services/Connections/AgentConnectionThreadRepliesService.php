@@ -29,7 +29,8 @@ use Throwable;
  * channel's top level (CHANNEL, DIRECT), in order, once. Each post restarts the WATCH cooldown, counts on the row and
  * reaches the other running conversations of the same thread as a silent read. A turn started
  * from the application's own chat leaves the thread alone ({@see AgentConnectionThread::$answerOwed} is set only by an
- * inbound message). Widgets cannot be shown in a chat: the text is posted as it is.
+ * inbound message). Widgets cannot be shown in a chat: the text is posted as it is; a step stored for the owner's click
+ * gets its approval card with buttons under the answer ({@see AgentConnectionChatStepCardsService}).
  */
 class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerTurnListener
 {
@@ -74,6 +75,7 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
         }
         ksort($messagesByIndex);
         $postedUpToIndex = $agentConnectionThread->postedUpToMessageIndex;
+        $postFailed = false;
         foreach ($messagesByIndex as $messageIndex => $message) {
             if ($messageIndex <= $agentConnectionThread->postedUpToMessageIndex || !$message->isAssistantAuthoredText()) {
                 continue;
@@ -105,6 +107,7 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
                 // posted after the next settled turn
                 $agentConnectionsService->recordProviderCallFailure($agentConnection, $postFailure, 'thread reply');
                 $this->markAnswerOwedAgain($agentConnectionThread);
+                $postFailed = true;
                 break;
             }
             $postedUpToIndex = max($postedUpToIndex, $messageIndex);
@@ -116,6 +119,17 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
             );
             $agentConnectionThread->postedUpToMessageIndex = $postedUpToIndex;
         }
+        // a step the turn stored for the owner's click gets its approval card under the answer (once per step)
+        if (!$postFailed) {
+            $this->getChatStepCardsService()->postCardsOfOpenSteps($conversation, $agentConnection, $agentConnectionThread, $chatAdapter);
+        }
+    }
+
+    protected function getChatStepCardsService(): AgentConnectionChatStepCardsService
+    {
+        /** @var AgentConnectionChatStepCardsService $agentConnectionChatStepCardsService */
+        $agentConnectionChatStepCardsService = DDDService::instance()->getService(AgentConnectionChatStepCardsService::class);
+        return $agentConnectionChatStepCardsService;
     }
 
     /**

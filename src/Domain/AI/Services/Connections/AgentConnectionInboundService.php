@@ -60,7 +60,9 @@ use Throwable;
  *    the application finds exactly one account for it ({@see findAccountIdByVerifiedEmail()}); an unlinked author who
  *    addresses the agent gets ONE fixed line and nothing else; an unlinked author's other messages are read silently
  *    where a conversation reads;
- * 3. a button answers its approval request (the author's account must be allowed to approve);
+ * 3. a button answers its approval request (the author's account must be allowed to approve), or the approval card of
+ *    a stored step ({@see AgentConnectionChatStepCardsService}); the owner's plain yes or no to the one open step of
+ *    their conversation in the thread answers that card too, and starts no turn;
  * 4. routing ({@see handleChannelMessage()}): a mention, a reply to a post of the agent or a direct message opens or
  *    continues the author's conversation (scope THREAD in a thread, CHANNEL at the top level, DIRECT in a direct
  *    message). Without a mention the channel's behaviour decides: READ_WHEN_ASKED reads nothing, WATCH reads while a
@@ -148,6 +150,15 @@ class AgentConnectionInboundService
         $scope = $isDirectMessage ? AgentConnectionThread::SCOPE_DIRECT : ($inbound->isThreadReply ? AgentConnectionThread::SCOPE_THREAD : AgentConnectionThread::SCOPE_CHANNEL);
         $externalThreadKey = $inbound->findExternalThreadKey();
         $runningThreads = $this->findRunningThreadsOfExternalThread($agentConnection, $channelId, $externalThreadKey, $scope);
+
+        // the owner's plain yes or no to the ONE open step of their conversation here: it answers the step's card
+        // (matched strictly, never by the classifier) and starts no turn of its own; anything else is routed below
+        if ($accountId !== null) {
+            $stepAnswerOutcome = $this->getChatStepCardsService()->answerStepByText($agentConnection, $inbound, $accountId, $runningThreads);
+            if ($stepAnswerOutcome !== null) {
+                return $stepAnswerOutcome;
+            }
+        }
 
         if ($inbound->isAddressedByItself()) {
             if ($accountId === null) {
@@ -785,6 +796,13 @@ class AgentConnectionInboundService
         $agentConnectionApprovalRequestsService = DDDService::instance()->getService(AgentConnectionApprovalRequestsService::class);
         $agentConnectionApprovalRequest = $agentConnectionApprovalRequestsService->findByToken((string)$inbound->approvalToken);
         if (!$agentConnectionApprovalRequest instanceof AgentConnectionApprovalRequest) {
+            // the approval card of a stored step in a chat thread: its own token, the same step the admin card runs
+            $chatStepCardsService = $this->getChatStepCardsService();
+            $stepCardOutcome = $chatStepCardsService->answerCardButton($agentConnection, $inbound, $accountId);
+            if ($stepCardOutcome !== null) {
+                return $stepCardOutcome;
+            }
+            $chatStepCardsService->answerUnknownCard($agentConnection, $inbound);
             return 'unknown approval';
         }
         try {
@@ -1096,6 +1114,13 @@ class AgentConnectionInboundService
         /** @var AgentConnectionChatSchemaService $agentConnectionChatSchemaService */
         $agentConnectionChatSchemaService = DDDService::instance()->getService(AgentConnectionChatSchemaService::class);
         return $agentConnectionChatSchemaService;
+    }
+
+    protected function getChatStepCardsService(): AgentConnectionChatStepCardsService
+    {
+        /** @var AgentConnectionChatStepCardsService $agentConnectionChatStepCardsService */
+        $agentConnectionChatStepCardsService = DDDService::instance()->getService(AgentConnectionChatStepCardsService::class);
+        return $agentConnectionChatStepCardsService;
     }
 
     protected function getThreadMessagesService(): AgentConnectionThreadMessagesService

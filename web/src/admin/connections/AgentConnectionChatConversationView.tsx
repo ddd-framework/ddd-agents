@@ -8,6 +8,8 @@ import { wireElementsOf } from "../wire/admin-wire";
 import {
   AGENT_CONNECTION_CHAT_DECIDED_BY_LABEL,
   AGENT_CONNECTION_CHAT_MARKER_LABEL,
+  AGENT_CONNECTION_CHAT_STEP_ANSWER_VIA_LABEL,
+  isAgentConnectionChatAgentMessage,
   AGENT_CONNECTION_CHAT_SCOPE_HEAD_LABEL,
   AGENT_CONNECTION_CHAT_STATE,
   AGENT_CONNECTION_CHAT_TRANSCRIPT_FILTER_LABEL,
@@ -109,6 +111,8 @@ const Trace = ({ id, entry, entries, summary }: TraceProps) => {
   const decidedBy = (turn?.decidedBy || message.decidedBy) ?? "";
   const decidedByLabel = AGENT_CONNECTION_CHAT_DECIDED_BY_LABEL[decidedBy] ?? null;
   const markerLabel = message.marker && message.marker !== "AGENT_POST" ? (AGENT_CONNECTION_CHAT_MARKER_LABEL[message.marker as keyof typeof AGENT_CONNECTION_CHAT_MARKER_LABEL] ?? null) : null;
+  const stepAnswerViaLabel = AGENT_CONNECTION_CHAT_STEP_ANSWER_VIA_LABEL[message.decidedBy ?? ""];
+  const stepAnswerVia = stepAnswerViaLabel !== undefined ? t(stepAnswerViaLabel, { context: "agent-connection-chat-step-answer-via" }) : "";
   return (
     <aside id={id} className="scroll-mt-4 space-y-4 rounded-xl border bg-muted/20 p-4 lg:sticky lg:top-4 lg:w-[22rem] lg:shrink-0" aria-label={t("Trace", { context: "agent-connection-chat" })} data-testid="agent-connection-chat-trace">
       <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
@@ -119,7 +123,7 @@ const Trace = ({ id, entry, entries, summary }: TraceProps) => {
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
         {turn === null ? (
           <>
-            {markerLabel !== null && <Fact label={t("Handled", { context: "agent-connection-chat" })}>{t(markerLabel, { context: "agent-connection-chat-marker", replacements: { agentName } })}</Fact>}
+            {markerLabel !== null && <Fact label={t("Handled", { context: "agent-connection-chat" })}>{t(markerLabel, { context: "agent-connection-chat-marker", replacements: { agentName, via: stepAnswerVia } })}</Fact>}
             {decidedByLabel !== null && <Fact label={t("Decided by", { context: "agent-connection-chat" })}>{t(decidedByLabel, { context: "agent-connection-chat-decided-by", replacements: { agentName } })}</Fact>}
             {probability !== null && <Fact label={t("Meant for %agentName%", { context: "agent-connection-chat", replacements: { agentName } })}>{`${probability} %`}</Fact>}
           </>
@@ -416,6 +420,7 @@ const TranscriptMessage = ({ entry, entries, isSelected, onSelect }: TranscriptM
   const { moment } = useAgentConnectionChatTimeFormat();
   const message: AgentConnectionChatMessage = entry.message;
   const isAgentPost = message.marker === "AGENT_POST";
+  const isAgentMessage = isAgentConnectionChatAgentMessage(message);
   const isQuiet = message.marker === "READ_SILENT";
   const files = agentConnectionChatFilesOf(message);
   const agentName = texts.agentName;
@@ -431,7 +436,9 @@ const TranscriptMessage = ({ entry, entries, isSelected, onSelect }: TranscriptM
     else if (model !== null) mark = model;
     if (trigger?.message.marker === "ADDRESSED_UNSURE") mark = `${mark !== null ? `${mark} · ` : ""}${t("answer without being addressed", { context: "agent-connection-chat" })}`;
   } else if (message.marker && message.marker in AGENT_CONNECTION_CHAT_MARKER_LABEL) {
-    mark = t(AGENT_CONNECTION_CHAT_MARKER_LABEL[message.marker as keyof typeof AGENT_CONNECTION_CHAT_MARKER_LABEL], { context: "agent-connection-chat-marker", replacements: { agentName } });
+    const viaLabel = AGENT_CONNECTION_CHAT_STEP_ANSWER_VIA_LABEL[message.decidedBy ?? ""];
+    const via = viaLabel !== undefined ? t(viaLabel, { context: "agent-connection-chat-step-answer-via" }) : "";
+    mark = t(AGENT_CONNECTION_CHAT_MARKER_LABEL[message.marker as keyof typeof AGENT_CONNECTION_CHAT_MARKER_LABEL], { context: "agent-connection-chat-marker", replacements: { agentName, via } });
   }
   const markTone = isAgentPost ? agentConnectionChatMarkerToneClass(entry.turn !== null ? (entries.find((candidate) => candidate.turn === entry.turn && candidate.message.triggersTurn === true)?.message.marker ?? null) : null) : agentConnectionChatMarkerToneClass(message.marker);
   return (
@@ -446,16 +453,16 @@ const TranscriptMessage = ({ entry, entries, isSelected, onSelect }: TranscriptM
         isQuiet && !isSelected && "opacity-70",
       )}
     >
-      {isAgentPost ? <AgentConnectionChatAgentAvatar /> : <AgentConnectionChatPersonDisc name={message.authorName} size="md" />}
+      {isAgentMessage ? <AgentConnectionChatAgentAvatar /> : <AgentConnectionChatPersonDisc name={message.authorName} size="md" />}
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-sm font-semibold">{isAgentPost ? agentName : (message.authorName ?? "—")}</span>
+          <span className="text-sm font-semibold">{isAgentMessage ? agentName : (message.authorName ?? "—")}</span>
           <span className="text-xs text-muted-foreground">{moment(message.postedAt)}</span>
           {mark !== null && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", isAgentPost ? "bg-muted text-muted-foreground" : markTone)}>{mark}</span>}
         </span>
         {message.text != null && message.text !== "" ? (
           <span className="text-sm break-words whitespace-pre-wrap">{message.text}</span>
-        ) : message.text === undefined && !isAgentPost && files.length === 0 ? (
+        ) : message.text === undefined && !isAgentMessage && files.length === 0 ? (
           <span className="text-sm text-muted-foreground italic">{t("The text of a direct message is only shown to its person.", { context: "agent-connection-chat" })}</span>
         ) : null}
         {files.length > 0 && (

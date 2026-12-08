@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace DDD\Presentation\Api\Agents\Conversations\Controller;
 
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
+use DDD\Domain\AI\Services\Connections\AgentConnectionChatStepCardsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Services\AuthService;
+use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStepConfirmationExecutePostRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStepConfirmationGetRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationStepConfirmationGetResponseDto;
@@ -72,13 +74,18 @@ trait AgentConversationStepConfirmationsTrait
     ): AIConversationStepConfirmationGetResponseDto {
         $this->authorizeConversationAccess();
         $requestDto = $this->resolveRequestDtoOfRoutedMethod(__FUNCTION__, $requestDto);
-        return $this->buildStepConfirmationResponse($agentStepConfirmationsService, $agentStepConfirmationsService->execute(
-            $this->findConversationIdOfStepConfirmation($requestDto, $aiConversationsService),
+        $aiConversationId = $this->findConversationIdOfStepConfirmation($requestDto, $aiConversationsService);
+        $clickingAccountId = $this->requireAccountIdOfStepConfirmation();
+        $this->prepareChatThreadsOfStepAnswer($aiConversationId);
+        $agentStepConfirmation = $agentStepConfirmationsService->execute(
+            $aiConversationId,
             (int)$requestDto->stepConfirmationId,
             $requestDto->contentHash,
-            $this->requireAccountIdOfStepConfirmation(),
+            $clickingAccountId,
             bundleHash: $requestDto->bundleHash
-        ));
+        );
+        $this->showStepAnswerInChat($agentStepConfirmation, $clickingAccountId);
+        return $this->buildStepConfirmationResponse($agentStepConfirmationsService, $agentStepConfirmation);
     }
 
     /**
@@ -97,11 +104,31 @@ trait AgentConversationStepConfirmationsTrait
     ): AIConversationStepConfirmationGetResponseDto {
         $this->authorizeConversationAccess();
         $requestDto = $this->resolveRequestDtoOfRoutedMethod(__FUNCTION__, $requestDto);
-        return $this->buildStepConfirmationResponse($agentStepConfirmationsService, $agentStepConfirmationsService->discard(
-            $this->findConversationIdOfStepConfirmation($requestDto, $aiConversationsService),
-            (int)$requestDto->stepConfirmationId,
-            $this->requireAccountIdOfStepConfirmation()
-        ));
+        $aiConversationId = $this->findConversationIdOfStepConfirmation($requestDto, $aiConversationsService);
+        $clickingAccountId = $this->requireAccountIdOfStepConfirmation();
+        $this->prepareChatThreadsOfStepAnswer($aiConversationId);
+        $agentStepConfirmation = $agentStepConfirmationsService->discard($aiConversationId, (int)$requestDto->stepConfirmationId, $clickingAccountId);
+        $this->showStepAnswerInChat($agentStepConfirmation, $clickingAccountId);
+        return $this->buildStepConfirmationResponse($agentStepConfirmationsService, $agentStepConfirmation);
+    }
+
+    /**
+     * A conversation of a chat thread (Slack): the thread owes the answer of the resumed turn, before the step is
+     * answered (a fast worker answers before this request returns)
+     */
+    protected function prepareChatThreadsOfStepAnswer(int $aiConversationId): void
+    {
+        /** @var AgentConnectionChatStepCardsService $agentConnectionChatStepCardsService */
+        $agentConnectionChatStepCardsService = DDDService::instance()->getService(AgentConnectionChatStepCardsService::class);
+        $agentConnectionChatStepCardsService->beforeStepAnswer($aiConversationId);
+    }
+
+    /** The step's approval card in a chat thread shows the answer given here (no card: nothing to do) */
+    protected function showStepAnswerInChat(AgentStepConfirmation $agentStepConfirmation, int $clickingAccountId): void
+    {
+        /** @var AgentConnectionChatStepCardsService $agentConnectionChatStepCardsService */
+        $agentConnectionChatStepCardsService = DDDService::instance()->getService(AgentConnectionChatStepCardsService::class);
+        $agentConnectionChatStepCardsService->afterStepAnsweredInAdmin($agentStepConfirmation, $clickingAccountId);
     }
 
     /** The answer of a step route: the step and its bundle as stored now */
