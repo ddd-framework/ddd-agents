@@ -840,11 +840,15 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         self::assertSame(AgentConnectionPermission::LEVEL_DELETE_WITH_APPROVAL, $answer->connectionFilesLevel);
         self::assertNull($this->rootsByItemId($answer)['root-a']->filesLevel, 'a new place is as its connection');
         self::assertSame(AgentConnectionPermission::LEVEL_DELETE_WITH_APPROVAL, $this->rootsByItemId($answer)['root-a']->effectiveFilesLevel);
+        self::assertTrue($this->rootsByItemId($answer)['root-a']->writesNeedConsent, 'below SEND_BY_RULE every write asks');
+        self::assertTrue($this->rootsByItemId($answer)['root-a']->deletesNeedConsent);
 
         $afterRead = $this->controller->setAgentConnectionDriveRootFilesLevel($this->filesLevelRequest($rootId, 'READ'));
         self::assertSame('Level of the place changed.', $afterRead->note);
         self::assertSame(AgentConnectionPermission::LEVEL_READ, $this->rootsByItemId($afterRead)['root-a']->filesLevel);
         self::assertSame(AgentConnectionPermission::LEVEL_READ, $this->rootsByItemId($afterRead)['root-a']->effectiveFilesLevel);
+        self::assertNull($this->rootsByItemId($afterRead)['root-a']->writesNeedConsent, 'a read-only place: the agent does not write there');
+        self::assertNull($this->rootsByItemId($afterRead)['root-a']->deletesNeedConsent);
         self::assertSame(AgentConnectionPermission::LEVEL_DELETE_WITH_APPROVAL, $this->rootsByItemId($afterRead)['root-b']->effectiveFilesLevel, 'the other place is untouched');
 
         $afterConsent = $this->controller->setAgentConnectionDriveRootFilesLevel($this->filesLevelRequest($rootId, AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL));
@@ -887,6 +891,8 @@ class AdminAgentConnectionDrivesTraitTest extends IntegrationTestCase
         $answer = $this->controller->listAgentConnectionDriveRoots($this->rootsRequest());
         self::assertFalse($answer->placeFilesLevelsAvailable);
         self::assertSame(AgentConnectionPermission::LEVEL_SEND_BY_RULE, $this->rootsByItemId($answer)['root-a']->effectiveFilesLevel);
+        self::assertFalse($this->rootsByItemId($answer)['root-a']->writesNeedConsent, 'the connection\'s rule: writes without asking');
+        self::assertTrue($this->rootsByItemId($answer)['root-a']->deletesNeedConsent, 'the connection\'s rule: a delete asks');
         $this->assertThrows(ConflictException::class, fn() => $this->controller->setAgentConnectionDriveRootFilesLevel($this->filesLevelRequest($rootId, 'READ')), '409, no 500');
     }
 

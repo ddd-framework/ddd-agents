@@ -76,6 +76,8 @@ class AgentConnectionDrivePlaceLevelsDatabaseTest extends DatabaseTestCase
         $readRoot = $readRoots->getElements()[0];
         self::assertSame(AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL, $readRoot->filesLevel);
         self::assertSame(AgentConnectionPermission::LEVEL_DELETE_WITH_APPROVAL, $readRoot->effectiveFilesLevel);
+        self::assertTrue($readRoot->writesNeedConsent);
+        self::assertTrue($readRoot->deletesNeedConsent);
 
         $placeLevelsService->setFilesLevelOfPlace($this->agentConnection, $readRoot, null);
         self::assertNull($this->findStoredRow((string)DBAgentConnectionDriveRootModel::getTableName(), (int)$agentConnectionDriveRoot->id)['filesLevel']);
@@ -99,6 +101,8 @@ class AgentConnectionDrivePlaceLevelsDatabaseTest extends DatabaseTestCase
         $readRoot = $readRoots->getElements()[0];
         self::assertNull($readRoot->filesLevel);
         self::assertSame(AgentConnectionPermission::LEVEL_DELETE_WITH_APPROVAL, $readRoot->effectiveFilesLevel);
+        self::assertTrue($readRoot->writesNeedConsent, 'without the column: the connection\'s rule, no error');
+        self::assertTrue($readRoot->deletesNeedConsent);
         self::assertInstanceOf(AgentConnectionDriveRoot::class, AgentConnectionDriveRoot::getService()->find((int)$agentConnectionDriveRoot->id, false));
 
         $this->expectException(ConflictException::class);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDrivePlaceLevel;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoot;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionDriveRoots;
@@ -90,13 +91,41 @@ class AgentConnectionDrivePlaceLevelsService extends Service
         return AgentConnectionPermission::lowerLevel($filesLevel, $agentConnectionsService->findHighestAllowedLevel($agentConnection, AgentConnectionPermission::CAPABILITY_FILES));
     }
 
-    /** Fills {@see AgentConnectionDriveRoot::$effectiveFilesLevel} of every root for a drive answer */
+    /**
+     * Fills {@see AgentConnectionDriveRoot::$effectiveFilesLevel}, {@see AgentConnectionDriveRoot::$writesNeedConsent}
+     * and {@see AgentConnectionDriveRoot::$deletesNeedConsent} of every root for a drive answer. The two facts come from
+     * the outward gate's own function ({@see AgentConnectionDrivePlaceLevel::findConsentNeedOfFileStepUnder()}) with the
+     * place that decides a step in the root as the gate finds it ({@see findDecidingPlaceFilesLevelOfRoot()}); read
+     * only, nothing is stored or asked at the provider.
+     */
     public function fillEffectiveFilesLevels(AgentConnection $agentConnection, AgentConnectionDriveRoots $agentConnectionDriveRoots): void
     {
         $connectionFilesLevel = $this->findConnectionFilesLevel($agentConnection);
+        $placeFilesLevelsAvailable = $this->arePlaceFilesLevelsAvailable();
         foreach ($agentConnectionDriveRoots->getElements() as $agentConnectionDriveRoot) {
             $agentConnectionDriveRoot->effectiveFilesLevel = $agentConnectionDriveRoot->findEffectiveFilesLevelUnder($connectionFilesLevel);
+            if (!$agentConnectionDriveRoot->isActive()) {
+                $agentConnectionDriveRoot->writesNeedConsent = null;
+                $agentConnectionDriveRoot->deletesNeedConsent = null;
+                continue;
+            }
+            $decidingPlaceFilesLevel = $this->findDecidingPlaceFilesLevelOfRoot($agentConnectionDriveRoot, $placeFilesLevelsAvailable);
+            $agentConnectionDriveRoot->writesNeedConsent = AgentConnectionDrivePlaceLevel::findConsentNeedOfFileStepUnder($decidingPlaceFilesLevel, $connectionFilesLevel, AgentConnectionAction::OPERATION_UPDATE);
+            $agentConnectionDriveRoot->deletesNeedConsent = AgentConnectionDrivePlaceLevel::findConsentNeedOfFileStepUnder($decidingPlaceFilesLevel, $connectionFilesLevel, AgentConnectionAction::OPERATION_DELETE);
         }
+    }
+
+    /**
+     * The place level that decides a step on an item lying in this active root only, as
+     * {@see findPlaceFilesLevelOfItemIds()} decides it: null before the DDL of the column and for a root without a
+     * level of its own (the connection's rule), a stored value no level knows as READ (fail closed), else the level.
+     */
+    protected function findDecidingPlaceFilesLevelOfRoot(AgentConnectionDriveRoot $agentConnectionDriveRoot, bool $placeFilesLevelsAvailable): ?string
+    {
+        if (!$placeFilesLevelsAvailable || $agentConnectionDriveRoot->filesLevel === null) {
+            return null;
+        }
+        return in_array($agentConnectionDriveRoot->filesLevel, AgentConnectionDriveRoot::PLACE_FILES_LEVELS, true) ? $agentConnectionDriveRoot->filesLevel : AgentConnectionPermission::LEVEL_READ;
     }
 
     /**

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **Added: whether the agent asks before a write and before a delete, per place of a connected drive.** Every root of
+  the drives answer (`AdminAgentConnectionDriveRootsGetResponseDto`, all drive routes) carries the read-only facts
+  `writesNeedConsent` and `deletesNeedConsent` (`AgentConnectionDriveRoot`, never stored; `true` asks, `false` runs
+  without a yes, `null` = the agent does not make that step there). They tell apart two places that both show "write
+  without asking": a place left as a `SEND_BY_RULE` connection still asks before a delete (trash), a place set to
+  `SEND_BY_RULE` does not. Computed by the outward gate's own function
+  (`AgentConnectionDrivePlaceLevel::findConsentNeedOfFileStepUnder()` on `levelsRequireConsentForStep()` and
+  `placeDecidesWithoutConsentUnder()`, which `AgentConnectionOperationsService::runOutwardStep()` now calls for the
+  levels part of its decision); no behaviour changes. Before the column `filesLevel` exists every root reads as its
+  connection. Web: the types (`AgentConnectionDriveRoot`) and the drives drawer, which names the difference beside the
+  effective level ("Ada writes without asking, asks before deleting"; new text keys in the context
+  `agent-connection-drive`).
+
 ## 0.38.0
 
 - **Changed (behaviour, breaking): a place's FILES level now binds a person's writes too.** `AgentConnectionOperationsService::runPersonStep()`

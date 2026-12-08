@@ -20,7 +20,9 @@ class AdminAgentConnectionDriveRootsGetResponseDto extends RestResponseDto
      * each with its FILES level `filesLevel` (READ, WRITE_WITH_APPROVAL, SEND_BY_RULE; null = as the
      * connection) and `effectiveFilesLevel` (what the agent works with there); since 0.25.0 each with `path` ("My Drive › Marketing › Flyer", null when the provider did not answer), `section`
      * (MY_DRIVE, SHARED_DRIVE, SHARED_WITH_ME; null for the rules ALL_SHARED_DRIVES and WHOLE_ACCOUNT) and
-     * `lastCheckedAt` (when the provider last confirmed it; null when not known)
+     * `lastCheckedAt` (when the provider last confirmed it; null when not known); each with `writesNeedConsent` and
+     * `deletesNeedConsent` (whether the agent's write, its delete, asks for a yes there: true asks, false does not,
+     * null = the agent does not write, delete there; computed by the outward gate's own function, read only)
      */
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public AgentConnectionDriveRoots $driveRoots;

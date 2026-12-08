@@ -60,4 +60,55 @@ class AgentConnectionDrivePlaceLevel extends ValueObject
     {
         return $this->filesLevel === AgentConnectionPermission::LEVEL_SEND_BY_RULE;
     }
+
+    /**
+     * Whether the levels alone make an outward step of the agent wait for a person's yes, as the outward gate decides
+     * it ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService::runOutwardStep()} calls this):
+     * a place with consent (WRITE_WITH_APPROVAL) always asks; a place without consent decides without a yes while
+     * `$level` is SEND_BY_RULE ({@see placeDecidesWithoutConsentUnder()}); every other step follows the connection's
+     * rule: below SEND_BY_RULE it asks, a removal ({@see AgentConnectionPermission::REMOVING_OPERATIONS}) always asks.
+     * The signals of the turn come on top in the gate (an untrusted read, a step the connection's rule does not cover).
+     *
+     * @param string|null $placeFilesLevel the level of the place that decides the step; null = no place level decides
+     * @param string $level the level the agent works with (the connection's level, lowered by a release where one applies)
+     * @param string $operation the step's operation ({@see AgentConnectionAction} `OPERATION_*`)
+     */
+    public static function levelsRequireConsentForStep(?string $placeFilesLevel, string $level, string $operation): bool
+    {
+        if ($placeFilesLevel === AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL) {
+            return true;
+        }
+        if (static::placeDecidesWithoutConsentUnder($placeFilesLevel, $level)) {
+            return false;
+        }
+        return $level !== AgentConnectionPermission::LEVEL_SEND_BY_RULE
+            || in_array($operation, AgentConnectionPermission::REMOVING_OPERATIONS, true);
+    }
+
+    /**
+     * Whether the place's own "without consent" decides the step (a place at SEND_BY_RULE while `$level` is
+     * SEND_BY_RULE): it writes, a removal included, without a yes and without the connection's rule; only an untrusted
+     * read of the turn makes it ask.
+     */
+    public static function placeDecidesWithoutConsentUnder(?string $placeFilesLevel, string $level): bool
+    {
+        return $placeFilesLevel === AgentConnectionPermission::LEVEL_SEND_BY_RULE && $level === AgentConnectionPermission::LEVEL_SEND_BY_RULE;
+    }
+
+    /**
+     * Whether a file step of the agent (`$operation`: UPDATE for a write, DELETE for a trash) in a place waits for a
+     * person's yes, from the levels alone, through {@see levelsRequireConsentForStep()}: null = the agent may not make
+     * the step there at all (the place is READ or holds a value no level knows, or `$level` is below what the step needs,
+     * {@see AgentConnectionPermission::levelNeededFor()}); true = it asks; false = it runs without a yes (an untrusted
+     * read of the turn still makes it ask).
+     */
+    public static function findConsentNeedOfFileStepUnder(?string $placeFilesLevel, string $level, string $operation): ?bool
+    {
+        $placeAllowsWrites = $placeFilesLevel === null
+            || in_array($placeFilesLevel, [AgentConnectionPermission::LEVEL_WRITE_WITH_APPROVAL, AgentConnectionPermission::LEVEL_SEND_BY_RULE], true);
+        if (!$placeAllowsWrites || AgentConnectionPermission::rankOfLevel($level) < AgentConnectionPermission::rankOfLevel(AgentConnectionPermission::levelNeededFor($operation, false))) {
+            return null;
+        }
+        return static::levelsRequireConsentForStep($placeFilesLevel, $level, $operation);
+    }
 }

@@ -162,6 +162,28 @@ class AgentConnectionDriveRoot extends Entity
     #[DatabaseColumn(ignoreProperty: true)]
     public ?string $effectiveFilesLevel = null;
 
+    /**
+     * @var bool|null Whether a write of the agent in this place (create, rename, move, copy into) waits for a person's
+     * yes, from the levels alone: true = it asks, false = it writes without asking (an untrusted read of the turn still
+     * makes it ask), null = the agent does not write here (the place is READ, the connection's level is below a write,
+     * or the root is not active). Computed by the outward gate's own function
+     * ({@see AgentConnectionDrivePlaceLevel::findConsentNeedOfFileStepUnder()}) under the connection's own FILES level,
+     * for an item that lies in this place only (nested places: the strictest decides; a release to a space may lower
+     * the level there). Filled on the drive answers only, never stored.
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?bool $writesNeedConsent = null;
+
+    /**
+     * @var bool|null Whether a delete (trash) of the agent in this place waits for a person's yes, as
+     * {@see $writesNeedConsent}: a place left as the connection asks before every delete even under SEND_BY_RULE (true),
+     * a place set to SEND_BY_RULE under a SEND_BY_RULE connection deletes without asking (false); null = the agent does
+     * not delete here (the place is READ, the connection's level is below DELETE_WITH_APPROVAL, or the root is not
+     * active). Filled on the drive answers only, never stored.
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?bool $deletesNeedConsent = null;
+
     /** @var string the root is in the account's own drive (Google "My Drive") */
     public const string SECTION_MY_DRIVE = 'MY_DRIVE';
     /** @var string the root is a shared drive or lies in one */

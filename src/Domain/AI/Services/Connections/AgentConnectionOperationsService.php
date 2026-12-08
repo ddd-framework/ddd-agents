@@ -235,14 +235,14 @@ class AgentConnectionOperationsService
         // (their text could have asked for it: it never was the owner's order). A place of a connected drive decides its
         // file writes itself: with consent always asks; without consent writes (a delete counts as a write) without a
         // rule while the connection's level is SEND_BY_RULE, but never after an untrusted read of the turn.
-        if ($drivePlaceLevel !== null && $drivePlaceLevel->needsConsentForWrites()) {
+        // the levels part is one function, which the drive answers read as well (writesNeedConsent, deletesNeedConsent)
+        $placeFilesLevel = $drivePlaceLevel?->filesLevel;
+        if (AgentConnectionDrivePlaceLevel::levelsRequireConsentForStep($placeFilesLevel, $level, $agentConnectionOperation->operation)) {
             $needsApproval = true;
-        } elseif ($drivePlaceLevel !== null && $drivePlaceLevel->allowsWritesWithoutConsent() && $level === AgentConnectionPermission::LEVEL_SEND_BY_RULE) {
+        } elseif (AgentConnectionDrivePlaceLevel::placeDecidesWithoutConsentUnder($placeFilesLevel, $level)) {
             $needsApproval = $this->findUntrustedSignalLabelsOfOperation($agentConnectionOperation) !== [];
         } else {
-            $needsApproval = $level !== AgentConnectionPermission::LEVEL_SEND_BY_RULE
-                || in_array($agentConnectionOperation->operation, AgentConnectionPermission::REMOVING_OPERATIONS, true)
-                || $this->findUntrustedSignalLabelsOfOperation($agentConnectionOperation) !== []
+            $needsApproval = $this->findUntrustedSignalLabelsOfOperation($agentConnectionOperation) !== []
                 || ($agentConnectionOperation->stepArguments->chatPost?->hasFileRequiringOwnerConsent() ?? false)
                 || !$this->isCoveredByRule($agentConnectionOperation);
         }

@@ -596,6 +596,32 @@ connection.
 - **The drives answer** (`AdminAgentConnectionDriveRootsGetResponseDto`) carries per root `filesLevel` and
   `effectiveFilesLevel` (`AgentConnectionDriveRoot::$effectiveFilesLevel`, not stored, filled by `AgentConnectionDrivePlaceLevelsService::fillEffectiveFilesLevels()`), and
   `connectionFilesLevel` and `placeFilesLevelsAvailable`.
+- **Whether the agent asks there** (read-only facts of the drives answer, filled by the same
+  `fillEffectiveFilesLevels()`): per root `writesNeedConsent` and `deletesNeedConsent`
+  (`AgentConnectionDriveRoot::$writesNeedConsent`, `AgentConnectionDriveRoot::$deletesNeedConsent`; never stored):
+  `true` = the agent's write (create, rename, move, copy into) or delete (trash) there asks for a yes, `false` = it runs
+  without one, `null` = the agent does not make that step there (a `READ` place or a stored value no level knows, the
+  connection below the level the step needs, a root that is not active). The effective level alone does not tell two
+  places apart that both read "write without asking":
+
+  | Connection | Place | `effectiveFilesLevel` | `writesNeedConsent` | `deletesNeedConsent` |
+  |---|---|---|---|---|
+  | `SEND_BY_RULE` | null (as the connection) | `SEND_BY_RULE` | false | **true** (the connection's rule: a removal always asks) |
+  | `SEND_BY_RULE` | `SEND_BY_RULE` | `SEND_BY_RULE` | false | **false** (the place's own rule: a trash too) |
+  | `SEND_BY_RULE` | `WRITE_WITH_APPROVAL` | `SEND_WITH_APPROVAL` | true | true |
+  | `DELETE_WITH_APPROVAL` | null | `DELETE_WITH_APPROVAL` | true | true |
+  | `WRITE_WITH_APPROVAL` | null | `WRITE_WITH_APPROVAL` | true | null (a trash needs `DELETE_WITH_APPROVAL`) |
+  | any | `READ` | `READ` (or lower) | null | null |
+
+  So storing `SEND_BY_RULE` on a place under a `SEND_BY_RULE` connection changes one thing: deletes stop asking.
+  Both facts come from the gate's own function, `AgentConnectionDrivePlaceLevel::findConsentNeedOfFileStepUnder()`
+  (level check, then `AgentConnectionDrivePlaceLevel::levelsRequireConsentForStep()`, which `runOutwardStep()` calls
+  for its decision, with `AgentConnectionDrivePlaceLevel::placeDecidesWithoutConsentUnder()`), so they cannot drift
+  from the enforcement. They describe the levels only: an untrusted read in the turn still makes a step ask, a release
+  to a space may lower the level there, and with nested places the strictest decides an item in both. Before the DDL
+  of the column every root reads as its connection (no error). The drives drawer shows them beside the effective level
+  ("Ada writes without asking, asks before deleting", "… writes and deletes without asking", "… asks before every write
+  and delete"; context `agent-connection-drive`), nothing where the agent does not write or the server sends no facts.
 - **The release of a root to a space keeps its own ceiling.** `filesLevel` of `POST /driveRoots/{id}/releases` is the
   FILES ceiling of the space's release for its released roots and never writes the place level; in that space the
   agent works with the lowest of the connection's level, that ceiling and the place's level.
