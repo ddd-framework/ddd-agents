@@ -37,7 +37,10 @@ export interface UseResizableSplitOptions {
   measureWidth?: () => number | null;
   /**
    * Remembers the width under this key in the browser (localStorage, every access guarded) while the hook keeps the
-   * width itself (no `width` option): read once on mount, written on every change, removed on the reset.
+   * width itself (no `width` option): read when the key is first used, written on every change, removed on the reset.
+   * The key may change with the layout (one key per layout state, e.g. a pane without and with a canvas): the hook then
+   * shows the width kept under the new key (none: the default, `defaultWidth` of that state) and from then on writes
+   * there; each key keeps its own width, also for this page when the browser has no storage.
    */
   storageKey?: string;
   /** No drag, no keys, no reset (the separator stays, `aria-disabled`). */
@@ -110,8 +113,24 @@ const writeStoredWidth = (storageKey: string | undefined, width: number | null):
 export const useResizableSplit = (options: UseResizableSplitOptions): ResizableSplit => {
   const { edge = "end", keyStepPx = RESIZABLE_SPLIT_KEY_STEP_PX, storageKey, disabled = false } = options;
   const isControlled = options.width !== undefined;
-  const [ownWidth, setOwnWidth] = useState<number | null>(() => (isControlled ? null : readStoredWidth(storageKey)));
-  const width = isControlled ? (options.width ?? null) : ownWidth;
+  // the widths the hook kept on this page, per storage key: switching back to a key shows its width without a new read
+  const keptWidthsRef = useRef<Map<string | undefined, number | null>>(new Map());
+  const readKeptWidth = (key: string | undefined): number | null => {
+    const keptWidths = keptWidthsRef.current;
+    if (!keptWidths.has(key)) keptWidths.set(key, readStoredWidth(key));
+    return keptWidths.get(key) ?? null;
+  };
+  const [ownWidth, setOwnWidth] = useState<{ storageKey: string | undefined; width: number | null }>(() => ({
+    storageKey,
+    width: isControlled ? null : readKeptWidth(storageKey),
+  }));
+  // a new key (the layout changed): the width kept under it, set during the render so no frame shows the old one
+  let ownWidthOfKey = ownWidth.width;
+  if (!isControlled && ownWidth.storageKey !== storageKey) {
+    ownWidthOfKey = readKeptWidth(storageKey);
+    setOwnWidth({ storageKey, width: ownWidthOfKey });
+  }
+  const width = isControlled ? (options.width ?? null) : ownWidthOfKey;
   const separatorRef = useRef<HTMLDivElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const latest = useRef(options);
@@ -127,12 +146,15 @@ export const useResizableSplit = (options: UseResizableSplitOptions): ResizableS
       const { min, max } = readLimits();
       const clamped = next === null ? null : clampResizableSplitWidth(next, min, max);
       if (!isControlled) {
-        setOwnWidth(clamped);
-        writeStoredWidth(storageKey, clamped);
+        // the key of the latest render: a drag that runs while the layout changes writes under the new key
+        const currentStorageKey = latest.current.storageKey;
+        keptWidthsRef.current.set(currentStorageKey, clamped);
+        setOwnWidth({ storageKey: currentStorageKey, width: clamped });
+        writeStoredWidth(currentStorageKey, clamped);
       }
       latest.current.onWidthChange?.(clamped);
     },
-    [isControlled, readLimits, storageKey],
+    [isControlled, readLimits],
   );
   const resetWidth = useCallback(() => setWidth(null), [setWidth]);
 

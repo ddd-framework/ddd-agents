@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ResizableSplitHandle } from "./ResizableSplitHandle";
 import { clampResizableSplitWidth, useResizableSplit, type UseResizableSplitOptions } from "./use-resizable-split";
@@ -134,6 +134,83 @@ describe("useResizableSplit with ResizableSplitHandle", () => {
     });
     render(<Column storageKey="example.split" />);
     fireEvent.keyDown(separator(), { key: "End" });
+    expect(separator().getAttribute("aria-valuenow")).toBe("500");
+  });
+
+  it("takes the host's test id, default resizable-split-handle", () => {
+    render(<Column />);
+    expect(separator().getAttribute("data-testid")).toBe("resizable-split-handle");
+    cleanup();
+    const split = renderHook(() => useResizableSplit({ minWidth: 200, maxWidth: 500 })).result.current;
+    render(<ResizableSplitHandle split={split} label="Resize the list" testId="history-column-handle" />);
+    expect(screen.getByTestId("history-column-handle")).toBe(separator());
+  });
+
+  it("follows a changed storage key: the width kept under the new key, else that state's default, and writes there", () => {
+    storage.setItem("example.split.canvas", "450");
+    const { rerender } = render(<Column storageKey="example.split.card" defaultWidth={300} />);
+    expect(separator().getAttribute("aria-valuenow")).toBe("300");
+    fireEvent.keyDown(separator(), { key: "Home" });
+    expect(storage.getItem("example.split.card")).toBe("200");
+    // the canvas opens: its own remembered width
+    rerender(<Column storageKey="example.split.canvas" defaultWidth={400} />);
+    expect(separator().getAttribute("aria-valuenow")).toBe("450");
+    fireEvent.keyDown(separator(), { key: "End" });
+    expect(storage.getItem("example.split.canvas")).toBe("500");
+    expect(storage.getItem("example.split.card")).toBe("200");
+    // back to the card: its width, untouched by the canvas state
+    rerender(<Column storageKey="example.split.card" defaultWidth={300} />);
+    expect(separator().getAttribute("aria-valuenow")).toBe("200");
+    // a key nothing was kept under: the default of that state
+    rerender(<Column storageKey="example.split.wide" defaultWidth={420} />);
+    expect(separator().getAttribute("aria-valuenow")).toBe("420");
+    fireEvent.doubleClick(separator());
+    expect(storage.getItem("example.split.wide")).toBeNull();
+    expect(storage.getItem("example.split.canvas")).toBe("500");
+  });
+
+  it("keeps independent widths per key: a reset under one key leaves the other's width", () => {
+    const { rerender } = render(<Column storageKey="example.split.card" />);
+    fireEvent.keyDown(separator(), { key: "End" });
+    rerender(<Column storageKey="example.split.canvas" />);
+    fireEvent.keyDown(separator(), { key: "Home" });
+    fireEvent.doubleClick(separator());
+    expect(separator().getAttribute("aria-valuenow")).toBe("300");
+    expect(storage.getItem("example.split.canvas")).toBeNull();
+    rerender(<Column storageKey="example.split.card" />);
+    expect(separator().getAttribute("aria-valuenow")).toBe("500");
+    expect(storage.getItem("example.split.card")).toBe("500");
+  });
+
+  it("ignores garbage stored under the new key and shows that state's default", () => {
+    storage.setItem("example.split.canvas", "-40");
+    storage.setItem("example.split.other", "{\"width\":300}");
+    const { rerender } = render(<Column storageKey="example.split.card" />);
+    rerender(<Column storageKey="example.split.canvas" defaultWidth={410} />);
+    expect(separator().getAttribute("aria-valuenow")).toBe("410");
+    rerender(<Column storageKey="example.split.other" defaultWidth={260} />);
+    expect(separator().getAttribute("aria-valuenow")).toBe("260");
+  });
+
+  it("switches keys while the storage throws: each key keeps its width for this page", () => {
+    vi.spyOn(storage, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    vi.spyOn(storage, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    vi.spyOn(storage, "removeItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    const { rerender } = render(<Column storageKey="example.split.card" />);
+    fireEvent.keyDown(separator(), { key: "End" });
+    expect(separator().getAttribute("aria-valuenow")).toBe("500");
+    rerender(<Column storageKey="example.split.canvas" defaultWidth={350} />);
+    expect(separator().getAttribute("aria-valuenow")).toBe("350");
+    fireEvent.keyDown(separator(), { key: "Home" });
+    fireEvent.doubleClick(separator());
+    expect(separator().getAttribute("aria-valuenow")).toBe("350");
+    rerender(<Column storageKey="example.split.card" />);
     expect(separator().getAttribute("aria-valuenow")).toBe("500");
   });
 

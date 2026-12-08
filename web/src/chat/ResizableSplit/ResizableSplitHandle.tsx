@@ -11,6 +11,8 @@ export interface ResizableSplitHandleProps {
   label?: string;
   className?: string;
   style?: CSSProperties;
+  /** The handle's `data-testid`; default `resizable-split-handle` (two handles on one page take one each). */
+  testId?: string;
 }
 
 /**
@@ -19,7 +21,7 @@ export interface ResizableSplitHandleProps {
  * two parts, or absolutely positioned).
  */
 export const ResizableSplitHandle = (props: ResizableSplitHandleProps) => {
-  const { split, label, className, style } = props;
+  const { split, label, className, style, testId = "resizable-split-handle" } = props;
   return (
     <div
       {...split.separatorProps}
@@ -27,7 +29,7 @@ export const ResizableSplitHandle = (props: ResizableSplitHandleProps) => {
       style={style}
       data-dragging={split.isDragging ? "true" : undefined}
       aria-label={label ?? translateText("Resize")}
-      data-testid="resizable-split-handle"
+      data-testid={testId}
     >
       <span className={styles.bar} aria-hidden="true" />
     </div>

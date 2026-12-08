@@ -236,6 +236,11 @@ const tabs = agentSidePaneTabsOf(content, canSeeDebug, canSeeAdmin); // `admin` 
   `client` (`AgentAdminSettingsClient`), `decisionLayer`, `refreshKey`, `className`. Labels: the tab's through
   `labels.admin`, every text of the tab a package text key (`Settings`, `Show in the trace`, `Overrides`, `Reply
   language`, …) through the host's `AgentsEnvironment.texts`.
+- **Translating the tab.** Every key, with its English default and placeholders, is in the published manifest
+  `@mgamadeus/ddd-agents/i18n-keys.json`: the entries whose `usedIn` names `src/chat/parts/AgentAdminSettingsPane.tsx`
+  (the tab's body, the row values among them) or `src/chat/parts/AgentSidePane.tsx` (the tab label `Settings`), and
+  `src/chat/ResizableSplit/ResizableSplitHandle.tsx` for the split handle's default name `Resize`. The package ships
+  English only (no translations of other languages); a host adds its own to its dictionary.
 - **Look.** The controls are the package's components (`Checkbox`, `Tabs` as the segments, `Select`), so a host's
   component set applies; below `data-agents-design-language` the fields are flat on `--agents-control-tint` without an
   edge (`--agents-control-edge`), the segments' selected value takes `--agents-selected`, the reset pill
@@ -261,6 +266,18 @@ const split = useResizableSplit({ minWidth: 280, maxWidth: () => window.innerWid
   the left), `keyStepPx` (default `RESIZABLE_SPLIT_KEY_STEP_PX`, 24), `measureWidth` (the shown width when neither width
   is known), `storageKey` (remembered in localStorage per key while the hook keeps the width; every access in
   try/catch, a stored value that is no positive number is ignored, the reset removes it), `disabled`.
+- **One width per layout state:** the `storageKey` may change. A new key shows the width kept under it (none: the
+  default — pass the `defaultWidth` of that state) and every later change writes under it; switching back shows the
+  old key's width. Each key keeps its own width, also for this page when the storage is missing or throws. A key per
+  state, not a map of keys:
+
+```tsx
+const split = useResizableSplit({
+  minWidth: 320, maxWidth: () => window.innerWidth * 0.6, edge: "start",
+  storageKey: hasCanvas ? "app.rightPane.width.canvas" : "app.rightPane.width.card",
+  defaultWidth: hasCanvas ? 640 : 380,
+});
+```
 - `ResizableSplit`: `width` (null = default), `shownWidth`, `setWidth` (clamped, rounded:
   `clampResizableSplitWidth(width, min, max)`), `resetWidth`, `readLimits`, `isDragging`, `separatorProps`
   (`ResizableSplitSeparatorProps`, spread on a host's own element if it does not use the handle).
@@ -269,7 +286,8 @@ const split = useResizableSplit({ minWidth: 280, maxWidth: () => window.innerWid
   end side; a double click resets to the default (`onWidthChange(null)`); a pointer drag follows the pointer, committed
   per move.
 - `ResizableSplitHandle` (`ResizableSplitHandleProps`: `split`, `label` — default the text key "Resize" —,
-  `className`, `style`): a strip of `--agents-resizable-split-handle-width` (12 px) with a bar that shows on hover,
+  `className`, `style`, `testId` — its `data-testid`, default `resizable-split-handle`, like the `testId` of the
+  package's other parts): a strip of `--agents-resizable-split-handle-width` (12 px) with a bar that shows on hover,
   focus and drag. The host places it on the edge (in flow between the two parts, or absolutely).
 - The package's canvas handle off: `AgentsEnvironment.canvasLayout.showsResizeHandle: false` (interaction contracts ›
   "A canvas inside a host's frame"); without it the divider toggle shows again where `showsDividerToggle` allows.

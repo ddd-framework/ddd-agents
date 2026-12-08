@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Added (web): `ResizableSplitHandle` takes `testId`** (its `data-testid`, default `resizable-split-handle` as
+  before), so a page with two handles can tell them apart.
+- **Changed (web): the `storageKey` of `useResizableSplit` may change.** While the hook keeps the width, a new key
+  shows the width kept under it (none, or a stored value that is no positive number: the default, i.e. the
+  `defaultWidth` passed for that state) and every later change writes there; each key keeps its own width, also for
+  the page when the browser has no storage or its access throws. A host remembers one width per layout state (a pane
+  without and with a canvas) by passing one key per state. Nothing changes for a host whose key stays the same.
+- **Docs (web):** where a host finds the text keys of the side pane's admin settings tab and of the split handle: every
+  key is in `@mgamadeus/ddd-agents/i18n-keys.json` with its English default (`usedIn`
+  `src/chat/parts/AgentAdminSettingsPane.tsx`, `src/chat/parts/AgentSidePane.tsx`,
+  `src/chat/ResizableSplit/ResizableSplitHandle.tsx`); the package ships English only.
+
 ## 0.35.0
 
 - **Added (web): the conversation admin settings as a built-in tab of the side pane.** `AgentSidePaneTab` gains
