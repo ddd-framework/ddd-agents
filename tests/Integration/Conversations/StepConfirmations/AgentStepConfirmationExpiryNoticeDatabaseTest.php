@@ -154,6 +154,17 @@ class AgentStepConfirmationExpiryNoticeDatabaseTest extends DatabaseTestCase
         self::assertFalse($this->stepConfirmationsService->beforeTurnStarts($this->conversation));
     }
 
+    public function testATurnStartNoLongerReadsAToldStep(): void
+    {
+        $this->insertLegacyExpiredRow(21, 'call_told_now');
+        $this->insertLegacyExpiredRow(22, 'call_not_in_context');
+        $this->conversation->messages = $this->loadedRowsWithToolCallsOf('call_told_now');
+        self::assertSame([21, 22], $this->stepConfirmationsService->findIdsOfStepsReadAtTurnStart(self::CONVERSATION_ID));
+
+        self::assertTrue($this->stepConfirmationsService->beforeTurnStarts($this->conversation));
+        self::assertSame([22], $this->stepConfirmationsService->findIdsOfStepsReadAtTurnStart(self::CONVERSATION_ID), 'a told step is not read again');
+    }
+
     public function testAStepAskedAgainInALaterTurnIsNoRepeatAndGetsItsWidgetAgain(): void
     {
         $firstVerdict = $this->ownerConsentsService->holdStep($this->provenanceOf('Urkunden', 900, 'first', '-10 minutes'), $this->conversation, $this->requestOf('Urkunden'));

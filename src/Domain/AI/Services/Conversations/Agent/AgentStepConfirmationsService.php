@@ -1180,7 +1180,10 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         return $toolCallIds;
     }
 
-    /** The OPEN and EXPIRED steps of a conversation, oldest first, read without rights (one indexed read) */
+    /**
+     * The OPEN steps and the EXPIRED steps not told yet (no outcome) of a conversation, oldest first, read without rights
+     * (one indexed read). A told step is never read again, so the read does not grow with the conversation's history.
+     */
     protected function findOpenOrExpiredStepsOfConversation(int $aiConversationId): AgentStepConfirmations
     {
         DDDService::instance()->deactivateEntityRightsRestrictions();
@@ -1190,6 +1193,8 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
             $queryBuilder = $repository::createQueryBuilder(true);
             $queryBuilder->andWhere("$alias.aiConversationId = :aiConversationId")->setParameter('aiConversationId', $aiConversationId)
                 ->andWhere("$alias.status IN (:statuses)")->setParameter('statuses', [AgentStepConfirmation::STATUS_OPEN, AgentStepConfirmation::STATUS_EXPIRED])
+                ->andWhere("($alias.status = :openStatus OR $alias.resultExcerpt IS NULL OR $alias.resultExcerpt = :emptyText)")
+                ->setParameter('openStatus', AgentStepConfirmation::STATUS_OPEN)->setParameter('emptyText', '')
                 ->orderBy("$alias.id", 'ASC');
             $agentStepConfirmations = $repository->find($queryBuilder, false);
         } finally {

@@ -96,4 +96,14 @@ class AgentStepConfirmationsServiceWithScriptedRunsDouble extends AgentStepConfi
     {
         return null;
     }
+
+    /** The steps the turn start reads ({@see findOpenOrExpiredStepsOfConversation()}), as ids */
+    public function findIdsOfStepsReadAtTurnStart(int $aiConversationId): array
+    {
+        $stepIds = [];
+        foreach ($this->findOpenOrExpiredStepsOfConversation($aiConversationId)->getElements() as $agentStepConfirmation) {
+            $stepIds[] = (int)$agentStepConfirmation->id;
+        }
+        return $stepIds;
+    }
 }

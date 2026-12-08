@@ -294,6 +294,7 @@ shows a new widget, as the settings of the moment decide (e.g. after `AI.drives.
 | Told once: the step gets `AgentStepConfirmationsService::EXPIRED_AND_TOLD_TEXT` as its outcome by a compare-and-set (`status = EXPIRED` and no outcome yet); a failed signal write takes the mark back | `markExpiredStepTold()`, `unmarkToldSteps()` |
 | Only steps whose tool call is in the turn's loaded rows are told (the model still reads their old result); with no rows loaded every untold step | `claimUntoldExpiredStepsOfConversation()` |
 | Old rows: an EXPIRED row without an outcome (written before the notice) is told once like a new one; no column, no DDL | the same |
+| Cost: one read per turn on the index (`aiConversationId`, `status`) of the OPEN steps and the EXPIRED steps not told yet; a told step is never read again. A step whose tool call left the turn's rows stays untold (and read) until its conversation ends | `findOpenOrExpiredStepsOfConversation()` |
 | Not told (the agent already knows): a step the owner discarded or ran (`STEP_CONFIRMATION` signal), a step a newer call of the same target SUPERSEDED (the agent made that call), a step that read differently at the click (signalled), a step that joined a list after the owner read it (named in the list's signal) | — |
 | Changing a setting (`outwardWritesNeedConsent`, `byButtonInChat`) changes no stored step: an open step stays clickable until it expires | — |
 
