@@ -970,15 +970,18 @@ without them shows no channel screens). A host keeps the open connection and tab
   layer, the cards inside lift by their edge.
 - **Design-language roles** (all optional, like the design roles: unset, each part keeps exactly the value it has
   without them, held by `src/styles/_design-language-roles.spec.ts`). A host with a design language of its own sets
-  them, typically on `body` under its own switch; the package never defines them and keys on no attribute:
+  them, typically on `body` under its own switch; the package never defines them. Declarations a part had no value
+  for before (the answer pill's shadow, hover fill and focus ring, the option tile's focus ring) are emitted only below
+  an ancestor with `data-agents-design-language` (any value, e.g. on `body`): without it the pill and tile declare
+  nothing new, so a host's own `button` shadow or surface shadow keeps showing. The other roles need no attribute:
 
   | Role | What it styles | Unset |
   |---|---|---|
   | `--agents-selected`, `--agents-selected-fg` | a selected step: the own message of the agent chat (`ConversationMessageUser` `theme="dark"`, radius 20, no line), the chosen answer pill (`QuickReplies`), a selected option tile (`MultiChoice`, its inset ring takes the same colour), the selected tab of a widget | bubble `--agents-chat-user-bubble-background` / `-text`; pill `--agents-fg-cta` / `--agents-bg-surface`; tile an 8 % CTA tint with a CTA ring, label `--agents-fg-cta`; tab `--agents-bg-surface` / `--agents-fg` |
-  | `--agents-control-fill`, `--agents-control-fill-hover`, `--agents-control-shadow` | a control straight on the chat: the answer pills and the option tiles of the setup and choice widgets | `--agents-bg-surface`, no hover fill, pill no shadow, tile THE card shadow (`--agents-card-shadow` or the package's) |
+  | `--agents-control-fill`, `--agents-control-fill-hover`, `--agents-control-shadow` | a control straight on the chat: the answer pills and the option tiles of the setup and choice widgets; the pill's hover fill and shadow only with `data-agents-design-language` | `--agents-bg-surface`, no hover fill, pill no shadow, tile THE card shadow (`--agents-card-shadow` or the package's) |
   | `--agents-control-edge` | the edge line of a control: the answer pill's border (rest and hover), a default button's inset edge and a field's border inside a widget; `transparent` drops the line | pill `--agents-brd-gl`, hover `--agents-fg-cta`; button and field `--agents-brd-gl` |
   | `--agents-control-tint`, `--agents-control-tint-hover` | a control inside a widget, on the card ground (the widget host's wrapper `[data-agents-widget-root]` or a widget surface `[data-surface-level]`): default and muted buttons, text fields, selects, date inputs, the tab track | default button `--agents-bg-surface` / hover `--agents-bg-var`; muted 6 % / 10 % of `--agents-fg`; fields `--agents-bg-surface`; tab track `--agents-bg-var` |
-  | `--agents-focus-ring` | the focus ring (a `box-shadow`) of the answer pills, the option tiles, and buttons, tabs and fields inside a widget | pills none, tiles their shadow, buttons and tabs a 2 px surface gap with a 2 px CTA ring, fields an 18 % CTA glow |
+  | `--agents-focus-ring` | the focus ring (a `box-shadow`) of the answer pills and the option tiles (only with `data-agents-design-language`; the tile's rule keeps the specificity of `.option`), and of buttons, tabs and fields inside a widget | pills none, tiles their shadow, buttons and tabs a 2 px surface gap with a 2 px CTA ring, fields an 18 % CTA glow |
   | `--agents-focus-outline` | the focus outline of the answer pills and option tiles; set it to `none` with `--agents-focus-ring` | `2px solid --agents-fg-cta` (pill, offset 2 px), `0.125rem solid --agents-fg-cta` inset (tile) |
   | `--agents-card-radius` | the corner of a top-level widget frame on the chat: `WidgetSurface` elevated, a rich kit node's own tile, the entity mention card, the canvas launcher cards | the card radius, 16 px; nested tiles, compact frames and chips keep theirs |
 

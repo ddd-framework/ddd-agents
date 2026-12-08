@@ -190,13 +190,15 @@ A host with a design language of its own sets the design-language roles (web REA
 | Role | Part | Unset |
 |---|---|---|
 | `--agents-selected`, `--agents-selected-fg` | the own message of the agent chat (`theme="dark"`), the chosen `QuickReplies` pill, a selected `MultiChoice` tile (ring in the same colour), a widget's selected tab | `--agents-chat-user-bubble-background` / `-text`; the CTA fill / surface text; the 8 % CTA tint with CTA ring and label; surface / `--agents-fg` |
-| `--agents-control-fill`, `-fill-hover`, `--agents-control-shadow` | the answer pills and option tiles on the chat | `--agents-bg-surface`; pill no shadow, tile the card shadow |
+| `--agents-control-fill`, `-fill-hover`, `--agents-control-shadow` | the answer pills and option tiles on the chat (pill hover fill and shadow only below `data-agents-design-language`) | `--agents-bg-surface`; pill no shadow, tile the card shadow |
 | `--agents-control-edge` | the pill's border, a widget's default button edge and field border (`transparent` = no line) | `--agents-brd-gl`, pill hover `--agents-fg-cta` |
 | `--agents-control-tint`, `-tint-hover` | default and muted buttons, fields and the tab track inside `[data-agents-widget-root]` or `[data-surface-level]` | surface / `--agents-bg-var`; 6 % / 10 % of `--agents-fg`; surface; `--agents-bg-var` |
-| `--agents-focus-ring`, `--agents-focus-outline` | the focus of pills, tiles and widget controls (the host sets the outline `none` with a ring) | today's outline or ring |
+| `--agents-focus-ring`, `--agents-focus-outline` | the focus of pills, tiles and widget controls (the host sets the outline `none` with a ring; the ring of pills and tiles only below `data-agents-design-language`) | today's outline or ring |
 | `--agents-card-radius` | top-level widget frames (`WidgetSurface` elevated, a kit node's own tile, entity mention card, canvas launcher) | 16 px |
 
-The frame shadow stays `--agents-card-shadow`. A role that names a host variable resolves where it is set: re-point the
+Declarations a pill or tile had no value for before (pill shadow, hover fill, focus rings) sit below an ancestor with
+`data-agents-design-language` (opt-in, e.g. on `body`) at the specificity of the rules they follow: without it a host's
+own `button` or surface shadow keeps showing. The frame shadow stays `--agents-card-shadow`. A role that names a host variable resolves where it is set: re-point the
 role on the same element where the host re-points its own variable.
 
 Every widget of a reply sits in the widget host's wrapper `[data-agents-widget-root]`. The list rules of the reply's

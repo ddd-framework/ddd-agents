@@ -44,12 +44,24 @@ Done against the net diff `v0.32.0..HEAD`:
 
 ## Runs
 
-- web: typecheck clean; vitest 314 files, 2801 tests; `pnpm build` with the package check OK (`public-api.json`
+- web: typecheck clean; vitest 314 files, 2803 tests; `pnpm build` with the package check OK (`public-api.json`
   unchanged). The new spec fails when a fallback is changed (checked by changing the option tile's selected tint).
 - Fallback proof: the touched stylesheets compiled before and after, every role read replaced by its fallback: no
-  declaration of before is changed or removed; the additions restate, inside a widget scope or a `:has()` focus
-  state, the value the element already had, apart from the two declarations named under Open points.
+  declaration of before is changed or removed; the additions restate, inside a widget scope or an opt-in focus
+  state, the value the element already had; declarations a pill or tile had no value for sit only below the opt-in.
 - phpunit: 9837 tests green (no PHP change).
+
+## Fixed after the pass
+
+- The answer pill declared `box-shadow: none` (rest and focus) and a hover fill it never had, so a host's global
+  `button` / `button:focus-visible` shadow or hover fill stopped showing on a pill. The shadow, hover fill and focus
+  ring now sit below `:where([data-agents-design-language])` (opt-in on an ancestor); without it the pill declares
+  exactly the properties of v0.32.0 (held by the spec, `selector | property` list from the tag).
+- The option tile's focus state `.option:has(.optionControl:focus-visible)` (0,3,0) overrode a host `InteractiveSurface`
+  shadow on focus. Now `.option:where(:has(…))` / `.optionSelected:where(:has(…))` (0,1,0, the specificity of the
+  rules they follow) and opt-in like the pill's; the spec checks the specificity and that no `:has()` stands outside a
+  `:where()` in the touched stylesheets. No other selector of the diff raises specificity: the restatements inside a
+  widget use `:where()` around the scope.
 
 ## Open points
 
@@ -57,8 +69,3 @@ Done against the net diff `v0.32.0..HEAD`:
   package ships no shader), so the preset belongs to the host.
 - `AttachedFiles` and `ImageGallery` have no preview fixtures: the first is the owner's upload strip, the second reads
   pictures through the host's `FilePreviewSource`, which the preview does not provide.
-- Two additions are not plain restatements, visible only beside host styles that reach package elements: the answer
-  pill now declares `box-shadow: none` (rest and focus), so a host's global `button` / `button:focus-visible` box
-  shadow no longer shows on a pill; and the option tile's focus state `.option:has(.optionControl:focus-visible)`
-  (specificity 0,3,0) overrides a box shadow of a host's own `InteractiveSurface` while a tile has keyboard focus.
-  Not changed in this release; `:where()` around the `:has()` part would restore the old specificity.

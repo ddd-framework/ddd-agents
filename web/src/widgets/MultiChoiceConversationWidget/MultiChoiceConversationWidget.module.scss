@@ -38,17 +38,21 @@
     var(--agents-control-shadow, #{$chat-surface-shadow});
 }
 
-// The host's focus ring around the whole tile (the root clips its children, so the ring sits on the root).
-.option:has(.optionControl:focus-visible) {
-  box-shadow: var(--agents-focus-ring, var(--agents-control-shadow, #{$chat-surface-shadow}));
-}
+// The host's focus ring around the whole tile (the root clips its children, so the ring sits on the root). Opt-in
+// (`data-agents-design-language` on an ancestor) and at the specificity of `.option` / `.optionSelected` (`:where()`),
+// so a host's own surface shadow on focus keeps winning where it did.
+:where([data-agents-design-language]) {
+  .option:where(:has(.optionControl:focus-visible)) {
+    box-shadow: var(--agents-focus-ring, var(--agents-control-shadow, #{$chat-surface-shadow}));
+  }
 
-.optionSelected:has(.optionControl:focus-visible) {
-  box-shadow: var(
-    --agents-focus-ring,
-    inset 0 0 0 $x0_125 var(--agents-selected, var(--agents-fg-cta)),
-    var(--agents-control-shadow, #{$chat-surface-shadow})
-  );
+  .optionSelected:where(:has(.optionControl:focus-visible)) {
+    box-shadow: var(
+      --agents-focus-ring,
+      inset 0 0 0 $x0_125 var(--agents-selected, var(--agents-fg-cta)),
+      var(--agents-control-shadow, #{$chat-surface-shadow})
+    );
+  }
 }
 
 .optionControl {

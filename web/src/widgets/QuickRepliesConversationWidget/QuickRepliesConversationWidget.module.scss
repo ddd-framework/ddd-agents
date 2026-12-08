@@ -18,8 +18,9 @@
 }
 
 // An answer pill is a control on the chat: the host's control roles where it sets them (`--agents-control-fill`,
-// `-fill-hover`, `-shadow`, `-edge`; chosen `--agents-selected`, `-fg`; focus `--agents-focus-ring`,
-// `--agents-focus-outline`), else the package's look. Unset, every value below is the one the pill had without them.
+// `-edge`; chosen `--agents-selected`, `-fg`; focus `--agents-focus-outline`), else the package's look. Unset, every
+// value below is the one the pill had without them. Declarations the pill had no value for (its shadow, its hover fill,
+// its focus ring) sit in the opt-in block below, so that a host without the roles sees no new declaration.
 .pill {
   display: inline-flex;
   align-items: center;
@@ -28,18 +29,15 @@
   border-radius: $x4;
   padding: calc($x1 / 2) $x2;
   background: var(--agents-control-fill, var(--agents-bg-surface));
-  box-shadow: var(--agents-control-shadow, none);
   cursor: pointer;
 
   &:hover:not(:disabled) {
     border-color: var(--agents-control-edge, var(--agents-fg-cta));
-    background: var(--agents-control-fill-hover, var(--agents-control-fill, var(--agents-bg-surface)));
   }
 
   &:focus-visible {
     outline: var(--agents-focus-outline, 2px solid var(--agents-fg-cta));
     outline-offset: 2px;
-    box-shadow: var(--agents-focus-ring, var(--agents-control-shadow, none));
   }
 
   &:disabled {
@@ -52,11 +50,6 @@
   border-color: var(--agents-selected, var(--agents-fg-cta));
   background: var(--agents-selected, var(--agents-fg-cta));
 
-  &:hover:not(:disabled) {
-    border-color: var(--agents-selected, var(--agents-fg-cta));
-    background: var(--agents-selected, var(--agents-fg-cta));
-  }
-
   &:disabled {
     // The chosen pill stays fully legible while its send is in flight — only the others dim.
     opacity: 1;
@@ -64,6 +57,26 @@
 
   .pillLabel {
     color: var(--agents-selected-fg, var(--agents-bg-surface));
+  }
+}
+
+// Opt-in (`data-agents-design-language` on an ancestor, e.g. `body`): the shadow, hover fill and focus ring of the
+// host's control roles. Without the attribute the pill declares none of them; a host's own button shadow still shows.
+:where([data-agents-design-language]) {
+  .pill {
+    box-shadow: var(--agents-control-shadow, none);
+  }
+
+  .pill:hover:not(:disabled) {
+    background: var(--agents-control-fill-hover, var(--agents-control-fill, var(--agents-bg-surface)));
+  }
+
+  .pill:focus-visible {
+    box-shadow: var(--agents-focus-ring, var(--agents-control-shadow, none));
+  }
+
+  .pillChosen:hover:not(:disabled) {
+    background: var(--agents-selected, var(--agents-fg-cta));
   }
 }
 

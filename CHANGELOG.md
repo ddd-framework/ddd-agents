@@ -9,7 +9,9 @@
   `--agents-control-tint` / `-tint-hover` (buttons, fields and tab tracks inside a widget), `--agents-focus-ring` /
   `--agents-focus-outline`, and `--agents-card-radius` (top-level widget frames; the frame shadow stays
   `--agents-card-shadow`). The package defines none of them: unset, every part keeps exactly today's value (a spec
-  compares each fallback). Table: web README › Stylesheet and theme, "Design-language roles".
+  compares each fallback). The pill's shadow, hover fill and focus ring and the tile's focus ring apply only below an
+  ancestor with `data-agents-design-language` (opt-in): without it the pill and tile declare nothing new, so a host's
+  own button or surface shadow keeps showing. Table: web README › Stylesheet and theme, "Design-language roles".
 - **Fixed (web): every package widget has preview fixtures or a named exclusion.** A new spec
   (`src/preview/_widget-preview-fixture-coverage.spec.ts`) fails when a registered package widget has no
   `*.preview-fixtures.json` and no exclusion with its reason, when an exclusion names an unregistered widget or one that
