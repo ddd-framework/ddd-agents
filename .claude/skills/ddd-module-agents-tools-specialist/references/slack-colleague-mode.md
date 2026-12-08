@@ -195,7 +195,7 @@ chat connection, and for a step approved there) and only for CHAT (`AgentConnect
   asked again and the bytes are read again (`AgentConnectionChatPostFilesService::readUploads()` →
   `AgentConnectionChatUploads` of `AgentConnectionChatUpload`); a file the rule now wants confirmed is refused
   (`AgentConnectionChatPostFilesService::FILE_FLOW_CONSENT_NOW_REQUIRED`). One message through Slack's external upload
-  (`SlackAgentConnectionAdapter::postChatMessageWithFiles()`, scope `files:write`): an upload URL outside Slack's file
+  (`SlackAgentConnectionAdapter::postChatMessageWithFiles()`, scope files:write): an upload URL outside Slack's file
   host is refused before a byte leaves. Names: `AgentConnectionChatPostFilesService::buildPostedFileName()`.
 
 ## Links and text in Slack
@@ -233,7 +233,7 @@ note, never the owner's words; a turn with an untrusted read schedules none.
   template).
 - **Settings** (`config/app/AI/agentConnections.php`): `adapters.SLACK.hourlyLimitLine`, `limits.inboundRunsPerSenderPerHour`,
   `limits.chatTurnDebounceSeconds`, `publicBaseUrl` (links of host paths), `lockCacheGroup`.
-- **Slack app:** scopes `files:read` and `files:write` for files, `users:read` for names; the events `message.channels`
+- **Slack app:** scopes files:read and files:write for files, users:read for names; the events `message.channels`
   and `message.groups` for reading along.
 - **Hooks:** `AgentConnectionInboundService::storeChatFileInDrive()`, `AgentConnectionInboundService::findAgentSpaceForInboundConversation()`,
   `AgentConversationModelSwitchesService::mayAccountSwitchConversationModel()`,
