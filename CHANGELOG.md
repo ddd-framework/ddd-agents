@@ -15,9 +15,10 @@
 - **Action (hosts with their own `config/app/AI/skillPackages.php`):** the host's file replaces the package's whole, so
   the new binding reaches such a host only when it adds `AgentModelInfoMCPPackage::class` to its `Agent.Model` entry
   (or binds `Agent.Model` to it alone). Until then the skill keeps the host's old binding: where it holds only
-  `AgentModelMCPPackage`, an account that may switch gets the new skill text, whose section "Which model answers"
-  names `getConversationModel` although that tool is not offered, and an account that may not switch gets no
-  `Agent.Model` at all (as in 0.33.1). A host without an `Agent.Model` entry is unchanged.
+  `AgentModelMCPPackage`, an account that may switch gets the skill without `getConversationModel` (its section "Which
+  model answers" is gated on the tool and then tells the agent to say it does not know the model, never to guess), and
+  an account that may not switch gets no `Agent.Model` at all (as in 0.33.1). A host without an `Agent.Model` entry is
+  unchanged.
 - **Fixed (web): the Slack connection screens are translated throughout.** The Log tab of `AgentConnectionSlackDetail`
   showed the raw operation (`SEND`, `VISIBILITY` …) and the server's English `outcomeText`; it now shows a translated
   label per operation and outcome (contexts `agent-connection-operation`, `agent-connection-outcome`; an unknown value

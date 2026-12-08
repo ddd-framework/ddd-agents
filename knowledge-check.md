@@ -83,12 +83,13 @@ the changelog, the skills and references named above and the web README.
 - `ddd-knowledge-check release --since v0.33.1 --dir .`: 11 new symbols, all named; 6424 symbols and 247 links
   consistent, 0 findings; the only complaint is the version (`composer.json` still 0.33.1 until the release bump).
 
+## Fixed after the pass
+
+- The section "Which model answers" of `Model.md` is gated with `ifToolOffered: getConversationModel`: a host that keeps
+  its old `Agent.Model` binding gets "say you do not know the model" instead of a call to a tool it does not offer.
+
 ## Open points
 
-- **Hosts with their own `skillPackages.php` that keep `Agent.Model => [AgentModelMCPPackage::class]`:** the section
-  "Which model answers" of `Model.md` is not gated, so a switching account is told to call `getConversationModel`,
-  which is not offered there. Recorded as the changelog's Action; a later patch could gate that section with
-  `ifToolOffered: getConversationModel` so the old binding degrades without the host's change.
 - The kind of the last error is read from the provider's words for the codes the package knows; a new provider code
   falls into PROVIDER_ERROR (generic summary) until it is added to `AgentConnection::getLastErrorKind()`.
 - The chat widget ConnectionStatus (`ConnectionStatusRow`) still prints `lastErrorText` of the conversation contract;
