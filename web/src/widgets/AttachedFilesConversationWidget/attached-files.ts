@@ -27,12 +27,65 @@ export interface AttachedFile {
   modifiedAt?: string;
 }
 
-/** An upload the host is still sending, or that was refused: shown after the files with its name and its state. */
+/**
+ * An upload the host is still sending, or that was refused: shown after the files with its name and its state. The
+ * host's own state of the upload, never part of the block (the composer sends only the files).
+ */
 export interface AttachedFileUpload {
   key: string;
   name: string;
   /** `uploading`, or the reason it failed (a sentence for the owner) */
   state: "uploading" | { failed: string };
+  /**
+   * How far a running upload is, from 0 to 1 (clamped). Absent: `sentBytes` / `totalBytes`, else not known (the progress
+   * line runs without an end).
+   */
+  progress?: number;
+  /** The bytes sent so far of a running upload; with `totalBytes` its progress when `progress` is absent. */
+  sentBytes?: number;
+  /** The upload's whole size in bytes. */
+  totalBytes?: number;
+  /** Whether a refused upload can be sent again (its retry button, with the strip's `onRetryUpload`). Default true. */
+  canRetry?: boolean;
+  /** The tile's test id (its parts `-remove-button`, `-retry-button`, …). Default `<testId>-upload`. */
+  testId?: string;
+}
+
+/**
+ * How far a running upload is, from 0 to 1: its `progress`, else `sentBytes` of `totalBytes`; `null` when not known
+ * (no figure, a figure that is no number, a total of 0) or for a refused upload.
+ */
+export const attachedFileUploadProgressOf = (upload: AttachedFileUpload): number | null => {
+  if (upload.state !== "uploading") return null;
+  const clamp = (value: number) => Math.min(1, Math.max(0, value));
+  if (typeof upload.progress === "number" && Number.isFinite(upload.progress)) return clamp(upload.progress);
+  const { sentBytes, totalBytes } = upload;
+  if (typeof sentBytes === "number" && typeof totalBytes === "number" && Number.isFinite(sentBytes) && Number.isFinite(totalBytes) && totalBytes > 0) {
+    return clamp(sentBytes / totalBytes);
+  }
+  return null;
+};
+
+/** The action of the host's state line below the composer's files: a button with the host's label. */
+export interface AttachedFilesStatusLineAction {
+  /** Shown as it comes (the host's text). */
+  label: string;
+  onSelect: () => void;
+  disabled?: boolean;
+}
+
+/**
+ * The host's state line below the composer's files: one sentence about all of them (e.g. "The files are being
+ * checked…") with an optional action. The package draws it; what it says and does is the host's.
+ */
+export interface AttachedFilesStatusLine {
+  /** Shown as it comes (the host's text). */
+  text: string;
+  /** `neutral` (default), `warning` or `danger`: the line's colour. */
+  tone?: "neutral" | "warning" | "danger";
+  /** A spinner before the text while the host's step runs. */
+  isBusy?: boolean;
+  action?: AttachedFilesStatusLineAction;
 }
 
 export const ATTACHED_FILES_WIDGET_TYPE = "AttachedFiles";

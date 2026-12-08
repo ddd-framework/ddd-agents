@@ -446,6 +446,26 @@ opt-in the stylesheet's rules hang on — is set on `body` or the root element, 
   (`onRetryUpload`, new and optional), the state as tooltip and hidden text. Test ids `<testId>-file`, `-upload`, each
   with `-remove-button`, `-retry-button`, `-upload-progress`, `-status`.
 
+The host's state of an upload rides on its `AttachedFileUpload` (the host's object, never part of the block):
+`progress` (0–1) or `sentBytes` / `totalBytes` fill the progress line to that share and name it ("Uploading… 42%",
+`attachedFileUploadProgressOf`; without them the line runs without an end); `canRetry: false` drops the retry of one
+refused upload; `testId` names its tile (default `<testId>-upload`). On the strip (and `AttachedFilesComposerTiles`):
+`onCancelUpload(key)` puts a remove button on a running upload (the host stops sending it); `testIdOfFile(file)` names
+a file's tile (default `<testId>-file`); `statusLine` (`AttachedFilesStatusLine`: `text`, `tone` `neutral` | `warning` |
+`danger`, `isBusy`, `action` — `AttachedFilesStatusLineAction`: `label`, `onSelect`, `disabled`) draws one line of the
+host's below the composer's files, e.g. a check it runs on them with a button, drawn by `AttachedFilesStatusLineView`
+(test ids `<testId>-status-line`, `-status-line-busy`, `-status-line-action`; a polite live region). The chips without
+the design language take `onCancelUpload`, `testIdOfFile`, the upload's `testId`, the named progress and the state line
+as well.
+
+```tsx
+<AttachedFilesStrip inComposer files={files} onRemove={removeFile}
+  uploads={uploads.map((upload) => ({ key: upload.id, name: upload.name, state: upload.state, sentBytes: upload.sent, totalBytes: upload.size, canRetry: upload.isTransient }))}
+  onCancelUpload={abortUpload} onDismissUpload={dropUpload} onRetryUpload={retryUpload}
+  statusLine={isChecking ? { text: t("The files are being checked…"), isBusy: true, action: { label: t("Cancel"), onSelect: stopCheck } } : null}
+  testIdOfFile={(file) => `composer-file-${file.reference}`} />
+```
+
 Without the opt-in the chips stay exactly as before. A picture opens the viewer unless the host passes
 `onOpenPicture`; a file opens the canvas of its store's opener (`registerDriveFileCanvasOpener`; the store is found by
 the reference, see "Drive file cards": its source, `drive` of `drive/812`, else the store mapped or declared for that

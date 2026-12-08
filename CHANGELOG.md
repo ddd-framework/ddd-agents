@@ -27,6 +27,14 @@
   **Hosts:** until the store package declares its sources, call `registerDriveFileReferenceSource("drive", "<store>")`
   (and `"external"` for connected drives) next to the store's registration.
 
+- **Added (web): the host's upload state on the composer's files.** `AttachedFileUpload` takes `progress` (0–1) or
+  `sentBytes` / `totalBytes` (the tile's line fills to the share and the state names it, "Uploading… 42%";
+  `attachedFileUploadProgressOf`), `canRetry` (false drops the retry of one refused upload) and `testId` (its tile).
+  `AttachedFilesStrip` / `AttachedFilesComposerTiles` take `onCancelUpload` (a remove button on a running upload),
+  `testIdOfFile` and `statusLine` (`AttachedFilesStatusLine` with an optional `AttachedFilesStatusLineAction`: one
+  line of the host's below the composer's files, e.g. a check it runs with a button; `AttachedFilesStatusLineView`).
+  New text key "Uploading… %progress%". **Hosts:** nothing changes without the new fields; translate the new key.
+
 ## 0.38.0
 
 - **Changed (behaviour, breaking): a place's FILES level now binds a person's writes too.** `AgentConnectionOperationsService::runPersonStep()`

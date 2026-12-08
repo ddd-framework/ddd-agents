@@ -150,6 +150,8 @@ export {
 export {
   AttachedFilesComposerTiles,
   type AttachedFilesComposerTilesProps,
+  AttachedFilesStatusLineView,
+  type AttachedFilesStatusLineViewProps,
 } from "../widgets/AttachedFilesConversationWidget/AttachedFilesComposerTiles";
 export {
   ATTACHED_FILE_TYPE_MARK_TONES,
@@ -205,9 +207,12 @@ export {
 export {
   ATTACHED_FILES_MAX,
   ATTACHED_FILES_WIDGET_TYPE,
+  attachedFileUploadProgressOf,
   buildAttachedFilesComposerWidget,
   readAttachedFiles,
   type AttachedFile,
+  type AttachedFilesStatusLine,
+  type AttachedFilesStatusLineAction,
 } from "../widgets/AttachedFilesConversationWidget/attached-files";
 // The frame of a proposal widget (`StepProposalConversationWidget` on the server): an app's own proposal (its typed
 // preview) inside, the stored step's state, "changed meanwhile", Run and Discard around it.

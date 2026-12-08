@@ -7,9 +7,9 @@ import { useConversationWidgetContext } from "../../renderer/ConversationWidgetC
 import { useFilePictureUrl } from "../_shared/file-preview-source";
 import { driveFileCanvasTargetOf } from "../DriveFilesConversationWidget/shared/drive-file-canvas-openers";
 import { FileViewer } from "../FileViewer/FileViewer";
-import type { AttachedFile, AttachedFileUpload } from "./attached-files";
+import { type AttachedFile, type AttachedFilesStatusLine, type AttachedFileUpload, attachedFileUploadProgressOf } from "./attached-files";
 import { splitAttachedFilesIntoPicturesAndFiles } from "./attached-files-gallery-layout";
-import { AttachedFilesComposerTiles } from "./AttachedFilesComposerTiles";
+import { AttachedFilesComposerTiles, AttachedFilesStatusLineView, useUploadingStateText } from "./AttachedFilesComposerTiles";
 import { AttachedFilesGallery } from "./AttachedFilesGallery";
 import styles from "./AttachedFilesConversationWidget.module.scss";
 
@@ -37,8 +37,20 @@ export interface AttachedFilesStripProps {
   onRemove?: (reference: string) => void;
   /** The composer's remove of a refused upload. */
   onDismissUpload?: (key: string) => void;
-  /** Sends a refused upload again (the retry of its tile under the design language). */
+  /**
+   * Sends a refused upload again (the retry of its tile under the design language); offered on each refused upload
+   * whose `canRetry` is not false.
+   */
   onRetryUpload?: (key: string) => void;
+  /** Removes a running upload (the host stops sending it): a remove button on an uploading tile or chip. */
+  onCancelUpload?: (key: string) => void;
+  /**
+   * The host's state line below the composer's files (`inComposer`), e.g. a check the host runs on them, with an
+   * optional action. Test ids `<testId>-status-line`, `-status-line-action`, `-status-line-busy`.
+   */
+  statusLine?: AttachedFilesStatusLine | null;
+  /** The test id of a file's tile or chip; default `<testId>-file`. An upload's is its own `testId`. */
+  testIdOfFile?: (file: AttachedFile) => string | undefined;
   /** In the host's composer (`AgentChat`'s `inputTopSlot`) instead of the owner's message. */
   inComposer?: boolean;
   /**
@@ -107,6 +119,9 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
     onRemove,
     onDismissUpload,
     onRetryUpload,
+    onCancelUpload,
+    statusLine,
+    testIdOfFile,
     inComposer = false,
     onOpenPicture,
     onOpenFile,
@@ -116,6 +131,7 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
   } = props;
   const isDesignLanguage = useAgentsDesignLanguage();
   const defaultOpening = useDefaultAttachedFileOpening(files, messageId);
+  const uploadingStateTextOf = useUploadingStateText();
   if (files.length === 0 && uploads.length === 0) return null;
   if (isDesignLanguage && inComposer) {
     return (
@@ -125,6 +141,9 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
         onRemove={onRemove}
         onDismissUpload={onDismissUpload}
         onRetryUpload={onRetryUpload}
+        onCancelUpload={onCancelUpload}
+        statusLine={statusLine}
+        testIdOfFile={testIdOfFile}
         testId={testId}
       />
     );
@@ -145,54 +164,59 @@ export const AttachedFilesStrip = (props: AttachedFilesStripProps) => {
     );
   }
   return (
-    <div className={classNames(styles.strip, inComposer && styles.stripInComposer)} data-testid={testId}>
-      {files.map((file) => (
-        <div key={file.reference} className={styles.chip} title={file.reference} data-testid={`${testId}-file`}>
-          <AttachedFileThumb file={file} />
-          <Text role="help" translate={false} ellipsis className={styles.name}>
-            {file.name}
-          </Text>
-          {onRemove && (
-            <button
-              type="button"
-              className={styles.remove}
-              aria-label={translateText("Remove %name%", { name: file.name })}
-              onClick={() => onRemove(file.reference)}
-            >
-              <Icon name="close" pixelSize={10} />
-            </button>
-          )}
-        </div>
-      ))}
-      {uploads.map((upload) => (
-        <div key={upload.key} className={styles.chip} data-testid={`${testId}-upload`}>
-          <span className={styles.thumb} aria-hidden>
-            <Icon name={upload.state === "uploading" ? "clock" : "exclamation"} pixelSize={18} />
-          </span>
-          <span className={styles.state}>
-            <Text role="help" translate={false} ellipsis>
-              {upload.name}
+    <>
+      <div className={classNames(styles.strip, inComposer && styles.stripInComposer)} data-testid={testId}>
+        {files.map((file) => (
+          <div key={file.reference} className={styles.chip} title={file.reference} data-testid={testIdOfFile?.(file) || `${testId}-file`}>
+            <AttachedFileThumb file={file} />
+            <Text role="help" translate={false} ellipsis className={styles.name}>
+              {file.name}
             </Text>
-            {upload.state === "uploading" ? (
-              <Text role="caption">Uploading…</Text>
-            ) : (
-              <Text role="caption" translate={false} ellipsis>
-                {upload.state.failed}
-              </Text>
+            {onRemove && (
+              <button
+                type="button"
+                className={styles.remove}
+                aria-label={translateText("Remove %name%", { name: file.name })}
+                onClick={() => onRemove(file.reference)}
+              >
+                <Icon name="close" pixelSize={10} />
+              </button>
             )}
-          </span>
-          {upload.state !== "uploading" && onDismissUpload && (
-            <button
-              type="button"
-              className={styles.remove}
-              aria-label={translateText("Remove %name%", { name: upload.name })}
-              onClick={() => onDismissUpload(upload.key)}
-            >
-              <Icon name="close" pixelSize={10} />
-            </button>
-          )}
-        </div>
-      ))}
-    </div>
+          </div>
+        ))}
+        {uploads.map((upload) => (
+          <div key={upload.key} className={styles.chip} data-testid={upload.testId || `${testId}-upload`}>
+            <span className={styles.thumb} aria-hidden>
+              <Icon name={upload.state === "uploading" ? "clock" : "exclamation"} pixelSize={18} />
+            </span>
+            <span className={styles.state}>
+              <Text role="help" translate={false} ellipsis>
+                {upload.name}
+              </Text>
+              {upload.state === "uploading" ? (
+                <Text role="caption" translate={false}>
+                  {uploadingStateTextOf(attachedFileUploadProgressOf(upload))}
+                </Text>
+              ) : (
+                <Text role="caption" translate={false} ellipsis>
+                  {upload.state.failed}
+                </Text>
+              )}
+            </span>
+            {(upload.state === "uploading" ? onCancelUpload : onDismissUpload) && (
+              <button
+                type="button"
+                className={styles.remove}
+                aria-label={translateText("Remove %name%", { name: upload.name })}
+                onClick={() => (upload.state === "uploading" ? onCancelUpload : onDismissUpload)?.(upload.key)}
+              >
+                <Icon name="close" pixelSize={10} />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      {inComposer && statusLine ? <AttachedFilesStatusLineView statusLine={statusLine} testId={`${testId}-status-line`} /> : null}
+    </>
   );
 };

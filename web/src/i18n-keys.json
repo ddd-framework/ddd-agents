@@ -23460,8 +23460,18 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/AttachedFilesConversationWidget/AttachedFilesComposerTiles.tsx",
-        "src/widgets/AttachedFilesConversationWidget/AttachedFilesGallery.tsx",
-        "src/widgets/AttachedFilesConversationWidget/AttachedFilesStrip.tsx"
+        "src/widgets/AttachedFilesConversationWidget/AttachedFilesGallery.tsx"
+      ]
+    },
+    {
+      "key": "Uploading… %progress%",
+      "defaultText": "Uploading… %progress%",
+      "placeholders": [
+        "progress"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/AttachedFilesConversationWidget/AttachedFilesComposerTiles.tsx"
       ]
     },
     {

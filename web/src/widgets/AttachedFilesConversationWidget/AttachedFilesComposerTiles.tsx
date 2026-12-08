@@ -1,8 +1,9 @@
-import { Icon, Text } from "../../provider/components";
+import { useAgentsOwnerSettings } from "../../provider/AgentsProvider";
+import { Button, Icon, LoadingSpinner, Text } from "../../provider/components";
 import { classNames } from "../../provider/class-names";
 import { translateText } from "../../provider/environment";
 import { useFilePictureUrl } from "../_shared/file-preview-source";
-import type { AttachedFile, AttachedFileUpload } from "./attached-files";
+import { type AttachedFile, type AttachedFilesStatusLine, type AttachedFileUpload, attachedFileUploadProgressOf } from "./attached-files";
 import { attachedFileTypeMarkOf } from "./attached-files-gallery-layout";
 import styles from "./AttachedFilesGallery.module.scss";
 
@@ -14,6 +15,8 @@ interface AttachedFilesComposerTileProps {
   /** The state in one sentence: the tooltip and the hidden text of the tile. */
   stateText: string;
   isUploading: boolean;
+  /** A running upload's progress from 0 to 1; null: not known (the line runs without an end). */
+  progress: number | null;
   isFailed: boolean;
   onRemove?: () => void;
   onRetry?: () => void;
@@ -22,12 +25,12 @@ interface AttachedFilesComposerTileProps {
 
 /**
  * One file in the composer under the design language: a 64 px tile — the picture, or the file's type mark — with its
- * own 20 px remove button at the top right (a 32 px target). An upload runs a progress line along the bottom; a
- * refused upload has the red inner line and, when the host can send it again, a retry button in the middle. The state
- * is the tile's tooltip and its hidden text.
+ * own 20 px remove button at the top right (a 32 px target). An upload runs a progress line along the bottom (filled
+ * to its progress when the host knows it); a refused upload has the red inner line and, when the host can send it
+ * again, a retry button in the middle. The state is the tile's tooltip and its hidden text.
  */
 const AttachedFilesComposerTile = (props: AttachedFilesComposerTileProps) => {
-  const { name, pictureReference, isFolder, stateText, isUploading, isFailed, onRemove, onRetry, testId } = props;
+  const { name, pictureReference, isFolder, stateText, isUploading, progress, isFailed, onRemove, onRetry, testId } = props;
   const picture = useFilePictureUrl(pictureReference, "THUMBNAIL");
   const typeMark = attachedFileTypeMarkOf({ name, isFolder });
   return (
@@ -48,7 +51,16 @@ const AttachedFilesComposerTile = (props: AttachedFilesComposerTileProps) => {
       <span className={styles.visuallyHidden} data-testid={`${testId}-status`}>
         <Text translate={false}>{`${name}: ${stateText}`}</Text>
       </span>
-      {isUploading ? <span className={styles.composerTileProgress} data-testid={`${testId}-upload-progress`} aria-hidden /> : null}
+      {isUploading ? (
+        <span
+          className={classNames(styles.composerTileProgress, progress !== null && styles.composerTileProgressKnown)}
+          data-testid={`${testId}-upload-progress`}
+          data-progress={progress === null ? undefined : String(progress)}
+          aria-hidden
+        >
+          {progress !== null ? <span className={styles.composerTileProgressFill} style={{ width: `${progress * 100}%` }} /> : null}
+        </span>
+      ) : null}
       {isFailed && onRetry ? (
         <button
           type="button"
@@ -75,50 +87,120 @@ const AttachedFilesComposerTile = (props: AttachedFilesComposerTileProps) => {
   );
 };
 
+export interface AttachedFilesStatusLineViewProps {
+  statusLine: AttachedFilesStatusLine;
+  /** The line's test id; its action is `<testId>-action`. */
+  testId: string;
+}
+
+/**
+ * The host's state line below the composer's files (`AttachedFilesStatusLine`): its text as it comes, a spinner while
+ * busy, and its action as a small button. A polite live region, so a change of the text is read out.
+ */
+export const AttachedFilesStatusLineView = ({ statusLine, testId }: AttachedFilesStatusLineViewProps) => {
+  const tone = statusLine.tone ?? "neutral";
+  return (
+    <div className={styles.composerStatusLine} data-tone={tone} data-testid={testId} role="status" aria-live="polite">
+      {statusLine.isBusy === true ? (
+        <span className={styles.composerStatusLineSpinner} aria-hidden data-testid={`${testId}-busy`}>
+          <LoadingSpinner />
+        </span>
+      ) : null}
+      <span className={styles.composerStatusLineText}>
+        <Text role="help" translate={false}>
+          {statusLine.text}
+        </Text>
+      </span>
+      {statusLine.action ? (
+        <Button
+          variant="muted"
+          size="small"
+          rounded
+          translate={false}
+          disabled={statusLine.action.disabled}
+          onClick={() => statusLine.action?.onSelect()}
+          testId={`${testId}-action`}
+        >
+          {statusLine.action.label}
+        </Button>
+      ) : null}
+    </div>
+  );
+};
+
 export interface AttachedFilesComposerTilesProps {
   files: AttachedFile[];
   uploads: AttachedFileUpload[];
   onRemove?: (reference: string) => void;
+  /** Removes a refused upload. */
   onDismissUpload?: (key: string) => void;
+  /** Sends a refused upload again; offered on each refused upload whose `canRetry` is not false. */
   onRetryUpload?: (key: string) => void;
+  /** Removes a running upload (the host stops sending it): the remove button on an uploading tile. */
+  onCancelUpload?: (key: string) => void;
+  /** The host's state line below the tiles, with an optional action. */
+  statusLine?: AttachedFilesStatusLine | null;
+  /** The test id of a file's tile. Default `<testId>-file`. */
+  testIdOfFile?: (file: AttachedFile) => string | undefined;
   testId: string;
 }
 
-/** The composer's files under the design language: 64 px tiles in one wrapping row, 10 px apart, uploads after files. */
+/** A running upload's state for its tooltip and hidden text: "Uploading…", with the share when known ("Uploading… 42%"). */
+export const useUploadingStateText = () => {
+  const { locale, dateLocale } = useAgentsOwnerSettings();
+  return (progress: number | null): string => {
+    if (progress === null) return translateText("Uploading…");
+    const formattedProgress = new Intl.NumberFormat(locale || dateLocale || undefined, { style: "percent", maximumFractionDigits: 0 }).format(progress);
+    return translateText("Uploading… %progress%", { progress: formattedProgress });
+  };
+};
+
+/**
+ * The composer's files under the design language: 64 px tiles in one wrapping row, 10 px apart, uploads after files,
+ * and below them the host's state line when it passes one.
+ */
 export const AttachedFilesComposerTiles = (props: AttachedFilesComposerTilesProps) => {
-  const { files, uploads, onRemove, onDismissUpload, onRetryUpload, testId } = props;
+  const { files, uploads, onRemove, onDismissUpload, onRetryUpload, onCancelUpload, statusLine, testIdOfFile, testId } = props;
+  const uploadingStateTextOf = useUploadingStateText();
   return (
-    <ul className={styles.composerTiles} data-testid={testId}>
-      {files.map((file) => (
-        <AttachedFilesComposerTile
-          key={file.reference}
-          name={file.name}
-          pictureReference={file.isImage && file.isFolder !== true ? file.reference : null}
-          isFolder={file.isFolder === true}
-          stateText={translateText("Ready")}
-          isUploading={false}
-          isFailed={false}
-          onRemove={onRemove ? () => onRemove(file.reference) : undefined}
-          testId={`${testId}-file`}
-        />
-      ))}
-      {uploads.map((upload) => {
-        const isUploading = upload.state === "uploading";
-        return (
+    <>
+      <ul className={styles.composerTiles} data-testid={testId}>
+        {files.map((file) => (
           <AttachedFilesComposerTile
-            key={upload.key}
-            name={upload.name}
-            pictureReference={null}
-            isFolder={false}
-            stateText={upload.state === "uploading" ? translateText("Uploading…") : upload.state.failed}
-            isUploading={isUploading}
-            isFailed={!isUploading}
-            onRemove={!isUploading && onDismissUpload ? () => onDismissUpload(upload.key) : undefined}
-            onRetry={!isUploading && onRetryUpload ? () => onRetryUpload(upload.key) : undefined}
-            testId={`${testId}-upload`}
+            key={file.reference}
+            name={file.name}
+            pictureReference={file.isImage && file.isFolder !== true ? file.reference : null}
+            isFolder={file.isFolder === true}
+            stateText={translateText("Ready")}
+            isUploading={false}
+            progress={null}
+            isFailed={false}
+            onRemove={onRemove ? () => onRemove(file.reference) : undefined}
+            testId={testIdOfFile?.(file) || `${testId}-file`}
           />
-        );
-      })}
-    </ul>
+        ))}
+        {uploads.map((upload) => {
+          const isUploading = upload.state === "uploading";
+          const progress = attachedFileUploadProgressOf(upload);
+          const removeUpload = isUploading ? onCancelUpload : onDismissUpload;
+          return (
+            <AttachedFilesComposerTile
+              key={upload.key}
+              name={upload.name}
+              pictureReference={null}
+              isFolder={false}
+              stateText={upload.state === "uploading" ? uploadingStateTextOf(progress) : upload.state.failed}
+              isUploading={isUploading}
+              progress={progress}
+              isFailed={!isUploading}
+              onRemove={removeUpload ? () => removeUpload(upload.key) : undefined}
+              onRetry={!isUploading && upload.canRetry !== false && onRetryUpload ? () => onRetryUpload(upload.key) : undefined}
+              testId={upload.testId || `${testId}-upload`}
+            />
+          );
+        })}
+      </ul>
+      {statusLine ? <AttachedFilesStatusLineView statusLine={statusLine} testId={`${testId}-status-line`} /> : null}
+    </>
   );
 };

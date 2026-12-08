@@ -368,6 +368,57 @@
   }
 }
 
+// A known progress: the fill grows to it, no running stripe.
+.composerTileProgressKnown::after {
+  content: none;
+}
+
+.composerTileProgressFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--agents-fg-cta);
+  transition: width 160ms linear;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+// The host's state line below the composer's tiles (`AttachedFilesStatusLine`).
+.composerStatusLine {
+  display: flex;
+  align-items: center;
+  gap: $x1;
+  min-height: $x4;
+  padding: $x1 $x1 0;
+  color: var(--agents-fg-light);
+
+  &[data-tone="warning"] {
+    color: var(--agents-warning-500);
+  }
+
+  &[data-tone="danger"] {
+    color: var(--agents-danger-500);
+  }
+}
+
+.composerStatusLineSpinner {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+.composerStatusLineText {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: inherit;
+
+  & > * {
+    color: inherit;
+  }
+}
+
 .composerTileRetry {
   position: absolute;
   top: 50%;
