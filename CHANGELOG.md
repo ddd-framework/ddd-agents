@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+- **Changed (web): the composer's files and uploads are one ordered list.** `AttachedFilesComposerTiles` drew the
+  stored files before the uploads, so a tile jumped when its upload finished. Each tile now keeps the place it first
+  appeared at, and a file takes the place of the upload it came from: the file named by the upload's new optional
+  `fileReference`, else a new file of the gone upload's name (`orderAttachedFilesComposerTiles`,
+  `AttachedFilesComposerTile`, `AttachedFilesComposerSlot`, `AttachedFilesComposerOrder`). New tiles go to the end, new
+  files before new uploads, so a first render is unchanged. The chips without the design language keep their order.
+- **Added (web): `AttachedFileUpload.previewUrl`,** the host's preview of a picture upload (e.g. an object URL): the
+  composer tile's thumbnail instead of the type mark. Drawn only as the `src` of an `<img>`, only for `blob:`,
+  `data:image/…`, `https:`, `http:` or a same-origin path (`attachedFileUploadPreviewUrlOf`); a picture that does not
+  load falls back to the type mark.
+- **Added (web): `data-key` on every composer tile and chip** (the file's reference or the upload's key), e.g. for the
+  host to move the focus after a removal.
+- **Added (web): `data-slot="attached-files-composer-tiles"` on the composer's tile list**
+  (`ATTACHED_FILES_COMPOSER_TILES_SLOT`) and the optional roles `--agents-composer-tiles-padding` (default 8 px 8 px 0)
+  and `--agents-composer-tiles-gap` (default 10 px).
+- **Fixed (web): a file of an owner's message that is not stored yet opens again.** The default opening of
+  `AttachedFilesStrip` needed the message id, so right after sending a file opened nothing. Without a message id it
+  now opens the store's canvas by the reference alone, anchored on the page of the chat's agent space
+  (`driveFileCanvasTargetOf` takes an optional fourth argument `pageAnchorAgentSpaceKey`); with the id it stays
+  anchored on the message. Without an agent space it still opens nothing.
+- **Hosts:** nothing to change; set `fileReference` on an upload once its file's reference is known, and `previewUrl`
+  for picture uploads, to use the new parts.
+
 ## 0.38.2
 
 - **Fixed (web): the files of the owner's message open in the canvas of a store named otherwise than their

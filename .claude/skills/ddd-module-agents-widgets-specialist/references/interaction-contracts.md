@@ -205,6 +205,7 @@ A host with a design language of its own sets the design-language roles (web REA
 | `--agents-viewer-veil` | the file viewer's veil (`FileViewer`) and the gap around its focus rings | 90 % of `--agents-neutral-950` (the darkest neutral, `#081018` in light and dark, so a host's own `--agents-neutral-900` never lightens it) |
 | `--agents-accent-on-dark` | the focus ring of the file viewer's controls on the veil | `--agents-fg-on-dark` |
 | `--agents-file-viewer-layer` | the file viewer's `z-index`, above the host's own windows | 1100 (the phone sheets are 1000) |
+| `--agents-composer-tiles-padding`, `--agents-composer-tiles-gap` | the room of the composer's file tiles (`AttachedFilesComposerTiles`, the list `[data-slot="attached-files-composer-tiles"]`): its padding and the gap between tiles | 8 px 8 px 0; 10 px |
 
 The setup progress stepper is the host's node (`progressStepperSlot`); the package draws none and has no role for it.
 

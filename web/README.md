@@ -477,6 +477,19 @@ host's below the composer's files, e.g. a check it runs on them with a button, d
 the design language take `onCancelUpload`, `testIdOfFile`, the upload's `testId`, the named progress and the state line
 as well.
 
+The composer's tiles are ONE ordered list (`orderAttachedFilesComposerTiles`, `AttachedFilesComposerTile`,
+`AttachedFilesComposerSlot`, `AttachedFilesComposerOrder`): a tile keeps the place it first appeared at, and a file
+takes the place of the upload it came from, so a tile no longer jumps when its upload finishes. The upload names the
+file it becomes with `fileReference` (the reference, once the host knows it); without it, a new file of the gone
+upload's name takes the place. New tiles go to the end, new files before new uploads (a first render is files, then
+uploads, as before). An upload's `previewUrl` (the host's own URL, e.g. `URL.createObjectURL(file)` of a picked
+picture) is the tile's thumbnail instead of the type mark: drawn only as the `src` of an `<img>`, never as markup, and
+only for `blob:`, `data:image/…`, `https:`, `http:` or a same-origin path (`attachedFileUploadPreviewUrlOf`); a picture
+that fails to load falls back to the type mark; the host revokes its object URL. Every tile and chip carries `data-key`
+(the file's reference or the upload's key), so a host can move the focus after a removal
+(`list.querySelector('[data-key="u2"] button')`); the list carries `data-slot="attached-files-composer-tiles"`, its
+room is the roles `--agents-composer-tiles-padding` and `--agents-composer-tiles-gap` (design-language roles below).
+
 ```tsx
 <AttachedFilesStrip inComposer files={files} onRemove={removeFile}
   uploads={uploads.map((upload) => ({ key: upload.id, name: upload.name, state: upload.state, sentBytes: upload.sent, totalBytes: upload.size, canRetry: upload.isTransient }))}
@@ -490,7 +503,10 @@ Without the opt-in the chips stay exactly as before. A picture opens the viewer 
 the reference, see "Drive file cards": its source, `drive` of `drive/812`, else the store mapped or declared for that
 source) anchored on the owner's message (`messageId`, which every widget of the
 owner's message now receives: `ConversationMessageUser` takes `messageId`) unless the host passes `onOpenFile` /
-`canOpenFile`. Such a canvas restores after a reload like one a `DriveFiles` row opened: a canvas kind opened by one of
+`canOpenFile`. A message not stored yet (no `messageId`, e.g. right after sending) opens the same canvas by the
+reference alone, anchored on the page of the chat's agent space (`chatAgentSpaceKey`, else the active one; the fourth,
+optional argument `pageAnchorAgentSpaceKey` of `driveFileCanvasTargetOf`); such a canvas restores like a page-opened
+one. Without an agent space it opens nothing. Such a canvas restores after a reload like one a `DriveFiles` row opened: a canvas kind opened by one of
 `DRIVE_FILE_CANVAS_OPENER_WIDGET_NAMES` is opened by both (`withDriveFileCanvasOpenerWidgetNames`), and a turn canvas
 anchored on an owner's message lasts until the next owner message.
 
@@ -1243,6 +1259,7 @@ direct conversation is shown to its own person only (the backend sends none to o
   | `--agents-viewer-veil` | the veil of the file viewer (`FileViewer`) and the ring around its focused controls | 90 % of `--agents-neutral-950` (the darkest neutral, `#081018` in light and dark: rgba(8, 16, 24, 0.9)) |
   | `--agents-accent-on-dark` | the focus ring of the file viewer's controls on the veil | `--agents-fg-on-dark` |
   | `--agents-file-viewer-layer` | the stacking level (`z-index`) of the file viewer, above the host's own windows | 1100 (above the sheets' 1000) |
+  | `--agents-composer-tiles-padding`, `--agents-composer-tiles-gap` | the room of the composer's file tiles (`AttachedFilesComposerTiles`; the list carries `data-slot="attached-files-composer-tiles"`, `ATTACHED_FILES_COMPOSER_TILES_SLOT`): the list's padding and the gap between tiles | 8 px 8 px 0 (`0.5rem 0.5rem 0`); 10 px |
   | `--agents-chat-message-gap` | the room between the rows of the message list (own message, a turn's trace, the answer) and between the lines of a turn's trace; set, the trace's own margin drops to 0, so every pair stands this far apart | 24 px between rows, 8 px between trace lines (compact 6 px), the trace 6 px (compact 4 px) further from its neighbours |
   | `--agents-plan-running-row-fill`, `--agents-plan-running-row-edge` | the running step row of the work plan (`TaskPlanPane`): its fill and its 1 px inset line (`transparent` = no line); the marks keep `--agents-plan-running` | a 10 % CTA tint, a 35 % CTA line |
   | `--agents-plan-running-row-fg`, `--agents-plan-running-row-radius` | the running step row's text colour (the title; the number and the note keep the light foreground) and corner; only with `data-agents-design-language` | the inherited colour, 12 px |
