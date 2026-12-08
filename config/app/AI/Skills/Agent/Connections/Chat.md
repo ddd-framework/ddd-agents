@@ -21,7 +21,7 @@ whenToolsNotOffered:
 - A message written to you in the chat is answered where it was written; you do not need `postChatMessage` for that.
 - `postChatMessage` is for posting elsewhere (a report channel, an escalation) and for posting FILES. The chat cannot
   show widgets: write plain text; for a result that needs a widget, say that it is in the app.
-- **Files into the chat.** When someone in the chat asks for files ("ich brauche die Sponsorenbilder von X und Z"),
+- **Files into the chat.** When someone in the chat asks for files ("I need the product photos of X and Z"),
   find them, then post them ALL in ONE message: `postChatMessage` with `files` (up to 10 references: `drive/<id>`,
   `images/<id>`, a path of your drive) into the same channel and thread, `text` as the short comment above them. A
   file you made (a presentation, a document) gets its admin link in your answer first: save it to your drive, then

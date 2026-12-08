@@ -46,6 +46,7 @@ check; `ddd-knowledge-check release`).
 
 - Taint is per owner turn: a message read along before the previous owner turn no longer taints (the package rule for
   tool reads too).
-- The schema gate covers the inbound handling only; the connections' admin screens need the DDL first (host step).
+- Before the DDL the colleague mode is off as a whole (inbound refused, conversations screens empty); everything else
+  of the connections runs on the columns of 0.32 (tested against a database without the new columns and table).
 - The cost figures of the conversations screen use the package's raw SQL with backtick quoting, which Core's
   PostgreSQL dialect rewrites; kept as the package's existing cost query does.

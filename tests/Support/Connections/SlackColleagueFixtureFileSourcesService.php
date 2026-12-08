@@ -22,7 +22,7 @@ class SlackColleagueFixtureFileSourcesService extends FileSourcesService
     {
         $fileFacts = new FileFacts();
         $fileFacts->fileReference = $fileReference;
-        $fileFacts->name = 'sponsor.png';
+        $fileFacts->name = 'photo.png';
         $fileFacts->contentType = 'image/png';
         $fileFacts->family = FileFamily::IMAGE;
         $fileFacts->sizeBytes = 3;

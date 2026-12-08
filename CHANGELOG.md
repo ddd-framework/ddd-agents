@@ -2,12 +2,14 @@
 
 ## Unreleased
 
-- **Action (hosts with Slack connections): DDL before the code.** New columns on `AgentConnectionAddresses`
+- **Action (hosts with agent connections): the DDL of the colleague mode.** New columns on `AgentConnectionAddresses`
   (`watchCooldownMinutes`, `answersWithoutMention`, `agentSpaceId`) and `AgentConnectionThreads` (`scope`,
   `agentSpaceId`, `agentSpaceKey`, `lastAgentActivityAt`, `endedAt`, `openKey`, `messagesRead`, `answersPosted`,
-  `filesTaken`, `corrections`), new table `AgentConnectionThreadMessages`. Until they exist the inbound handling
-  answers `chat schema not applied: …` and handles no event (`AgentConnectionChatSchemaService`); the connections'
-  admin screens read the new columns, so the DDL goes first there too. Route `AgentConnectionThreadTurnMessage` to
+  `filesTaken`, `corrections`), new table `AgentConnectionThreadMessages`. The code runs before them: until they
+  exist the repositories of addresses and threads read and write only the columns of 0.32 (approval requests, the
+  connections list and detail, the chat tools work as in 0.32), the inbound handling of a chat connection answers
+  `chat schema not applied: …` and handles no event, and the chat conversations screens answer an empty list with
+  `schemaMissingNote` (`AgentConnectionChatSchemaService`). Route `AgentConnectionThreadTurnMessage` to
   `agent_connections_inbound` (commented line in the messenger template). Slack app: scopes `files:read`,
   `files:write`, `users:read`, events `message.channels` and `message.groups`. Settings (optional):
   `adapters.SLACK.hourlyLimitLine`, `limits.chatTurnDebounceSeconds` (default 4), `limits.inboundRunsPerSenderPerHour`.
@@ -36,13 +38,20 @@
   longer the conversation's own thread. The conversation's own chat connection is looked up only for a chat turn
   (`AgentConnectionReach::$originChatConversationId`) and only for the CHAT capability. A failed lookup that only adds
   to a message (author name, permalink; `AgentConnectionsService::recordLookupFailure()`) no longer counts towards the
-  pause of the connection: a message deleted right after it was written paused the bot. The posting use of a channel
+  pause of the connection: a message deleted right after it was written paused the bot.
+  **Breaking for a host that overrides `AgentConnectionInboundService::findAgentSpaceForInboundConversation()` for
+  channels:** the hook is now asked only for a direct message (in 0.32.1 also for a channel or thread conversation), so
+  such a channel's conversations fall back to the writer's account rights. Give a channel its space with `agentSpaceId`
+  on its address (`POST connections/{id}/addresses`; INTERNAL channels only, set by a member of the space, the writer a
+  member). The posting use of a channel
   no longer depends on its behaviour; the behaviours of 0.32 (`ANSWER_MENTIONS`, `MAY_POST`) read as WATCH
   (`agentConnectionPostingUseFor()` in the web package is deprecated).
 - **Fixed (connections), found in the review:** a delegated sub-task inherits the read-along taint of its root
   conversation (an unreadable root counts as tainted), so a sub-task can no longer post into the own thread without a
-  yes after an untrusted read; a file the flow rule wants confirmed only at the upload is refused before any byte is
-  read or sent (post it again for the owner's yes); the model's `{preCallMessage}` token never reaches a chat answer,
+  yes after an untrusted read, and a call whose loop handed no messages reads its conversation (an unreadable one
+  counts as tainted); a file the flow rule wants confirmed only at the upload is refused before any byte is sent (post
+  it again for the owner's yes); a debounced turn re-checks that its row still runs and its writer is still a member of
+  the row's space; the model's `{preCallMessage}` token never reaches a chat answer,
   and a status line that an answer follows in the same batch is not posted.
 
 ## 0.32.1

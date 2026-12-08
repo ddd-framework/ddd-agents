@@ -81,7 +81,7 @@ class AgentConnectionsChatMCPPackage extends AgentConnectionsBaseMCPPackage
      * images/<id>, chatfile/… or a path of the own drive): the text is the comment above them.
      *
      * @example {"channelId": "C0123456", "text": "Bericht: …"}
-     * @example {"channelId": "C0123456", "threadId": "1732700000.123456", "text": "Die Sponsorenbilder", "files": ["images/901", "images/902"]}
+     * @example {"channelId": "C0123456", "threadId": "1732700000.123456", "text": "The product photos", "files": ["images/901", "images/902"]}
      */
     #[MCPTool]
     #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_SEND)]

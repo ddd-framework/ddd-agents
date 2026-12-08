@@ -76,7 +76,8 @@ the agent or a direct message; `AgentConnectionInbound::findExternalThreadKey()`
 - **The turn.** `AgentConnectionThreadTurnMessage` waits `AgentConnectionInboundService::getTurnDebounceSeconds()`
   (`chatTurnDebounceSeconds`, default `AgentConnectionInboundService::DEFAULT_TURN_DEBOUNCE_SECONDS`) so a burst of one
   author becomes one turn; `AgentConnectionThreadTurnHandler` calls `AgentConnectionInboundService::runDueTurn()`,
-  which claims the author's waiting messages and drives ONE turn under the author's rights with
+  which first re-checks the row (not ended meanwhile) and the writer (still a member of the row's space), then claims
+  the author's waiting messages and drives ONE turn under the author's rights with
   `AgentConnectionInboundService::buildTurnText()` (author, channel `AgentConnectionInboundService::buildChannelLabel()`,
   how it was addressed, the files as `AgentConnectionInboundService::buildAttachedFilesBlock()`).
 - **Messages.** Every message a conversation handles is an `AgentConnectionThreadMessage` (set
@@ -137,7 +138,9 @@ of its own adds them there) appended since the owner turn before the current one
 `AgentTurnUntrustedReadsService::CHAT_READ_ALONG_LABEL`). A delegated sub-task also counts the signals of its root
 conversation's current owner turn (`AgentTurnUntrustedReadsService::isDelegatedCall()`; an unreadable root is
 `AgentTurnUntrustedReadsService::ROOT_CONVERSATION_UNREADABLE_LABEL`, read from the newest
-`AgentTurnUntrustedReadsService::ROOT_CONVERSATION_MESSAGES_READ` messages). Such a turn:
+`AgentTurnUntrustedReadsService::ROOT_CONVERSATION_MESSAGES_READ` messages). A call whose loop handed no messages reads
+its own conversation the same way; an unreadable one is `AgentTurnUntrustedReadsService::CONVERSATION_UNREADABLE_LABEL`.
+Such a turn:
 
 - holds writes under the write gate after an untrusted read like a tool read (skill
   `ddd-module-agents-decisions-and-guards-specialist`, injection-defence);
@@ -223,12 +226,24 @@ note, never the owner's words; a turn with an untrusted read schedules none.
 
 ## Schema, transport, settings, hooks
 
-- **Schema (host DDL, before the code):** `AgentConnectionAddresses` gains `watchCooldownMinutes`,
+- **Schema (host DDL; the code runs before it):** `AgentConnectionAddresses` gains `watchCooldownMinutes`,
   `answersWithoutMention`, `agentSpaceId` (`behaviour` default WATCH); `AgentConnectionThreads` gains `scope`,
   `agentSpaceId`, `agentSpaceKey`, `lastAgentActivityAt`, `endedAt`, `openKey`, `messagesRead`, `answersPosted`,
-  `filesTaken`, `corrections` and a new unique index; new table `AgentConnectionThreadMessages`. Until they exist the
-  inbound handling answers `chat schema not applied: …` and handles no event (`AgentConnectionChatSchemaService`); the
-  admin screens of the connections read the new columns, so apply the DDL before the deploy.
+  `filesTaken`, `corrections` and a new unique index; new table `AgentConnectionThreadMessages`. Until they exist
+  (`AgentConnectionChatSchemaService::isChatSchemaComplete()`, probed once per process while complete, every
+  `AgentConnectionChatSchemaService::MISSING_SCHEMA_RECHECK_SECONDS` while not):
+  - the repositories of addresses and threads (`AgentConnectionChatSchemaRepoTrait`, `AgentConnectionChatSchemaRepoSetTrait`)
+    select only the columns the table has (`AgentConnectionChatSchemaService::narrowSelectToStoredColumns()`), map no
+    missing one (`AgentConnectionChatSchemaService::isMissingColumnOfModel()`: the entity keeps its default, the
+    behaviour of 0.32, no `agentSpaceId`) and write none (`AgentConnectionChatSchemaService::removeMissingColumnsFromModel()`);
+    approval requests, the connections list and detail and the chat tools work as in 0.32;
+  - a row has no end: ending rows and the own-thread check skip `endedAt`, a post records no counters;
+  - the inbound handling answers `chat schema not applied: …` and handles no event;
+  - the conversations lists answer empty with `schemaMissingNote`, one conversation answers 404 `chat_schema_not_applied`;
+  - the eval purge leaves out the missing table of the chat messages.
+
+  After the DDL, `AgentConnectionChatSchemaService::forgetProbedSchema()` (or a worker restart) makes a running process
+  see it at once; otherwise it does within the recheck interval.
 - **Transport:** `AgentConnectionThreadTurnMessage` on `agent_connections_inbound` (the commented line of the Messenger
   template).
 - **Settings** (`config/app/AI/agentConnections.php`): `adapters.SLACK.hourlyLimitLine`, `limits.inboundRunsPerSenderPerHour`,
@@ -247,7 +262,7 @@ note, never the owner's words; a turn with an untrusted read schedules none.
 
 | Route | Answer |
 |---|---|
-| `GET connections/{id}/chatConversations` (`channelId`, `scope`, `state`, `accountId`, `aiModelName`, `from`, `to`, `limit`) | `AgentConnectionChatConversationSummaries` of `AgentConnectionChatConversationSummary` and `AgentConnectionChatConversationMetrics` (filter `AgentConnectionChatConversationFilter`) |
+| `GET connections/{id}/chatConversations` (`channelId`, `scope`, `state`, `accountId`, `aiModelName`, `from`, `to`, `limit`) | `AgentConnectionChatConversationSummaries` of `AgentConnectionChatConversationSummary` and `AgentConnectionChatConversationMetrics` (filter `AgentConnectionChatConversationFilter`); before the DDL empty with `schemaMissingNote` |
 | `GET connections/{id}/chatChannels/{channelId}/conversations` | one channel's conversations |
 | `GET connections/{id}/chatConversations/{conversationId}` | one conversation: its messages with markers and `AgentConnectionChatTurnTraces` of `AgentConnectionChatTurnTrace` per turn |
 

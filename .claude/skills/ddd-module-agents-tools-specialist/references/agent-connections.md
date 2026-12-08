@@ -508,11 +508,13 @@ default, for a direct message with the bot only, the space that owns the system 
 `AgentConnection::$agentSpaceId`, when the speaking account is a member of it (`isAccountMemberOfAgentSpace()`); the
 space row is read by the protected `AgentConnectionInboundService::findAgentSpaceIgnoringRights()`, and
 `AgentConnectionInboundService::isDirectMessageOfNewConversation()` tells the hook whether the opening event is a
-direct message. A thread in a channel (a mention, a reply) stays at account level: the channel's readers are not the
-space's members, and a conversation in the space can bring space content into the channel — connections released to
-the space (drives, mail) and recalled conversations of the space (`AgentConversationRecallService::mayContentFlowInto()`).
-A host that overrides the hook for channels takes on that exposure; a connection the host owns and a non-member keep
-account level).
+direct message. Since 0.33.0 the hook is asked ONLY for a direct message: a channel or thread conversation never
+reaches it. Such a conversation works in a space only when the channel's address names one (`AgentConnectionAddress::$agentSpaceId`,
+INTERNAL only, the writer a member; [the Slack colleague mode](slack-colleague-mode.md#the-space-guard)); otherwise it
+stays at account level: the channel's readers are not the space's members, and a conversation in the space can bring
+space content into the channel — connections released to the space (drives, mail) and recalled conversations of the
+space (`AgentConversationRecallService::mayContentFlowInto()`). A host that overrode the hook for channels sets
+`agentSpaceId` on the channel's address instead; a connection the host owns and a non-member keep account level).
 `AdminAgentConnectionsTrait`: `throwForbiddenUnlessConnectionsAccessAllowed`, `mayManageSystemConnections`,
 `findSystemConnectionsAgentSpaceId`, `mayLinkChatUserToAccount`, the choices of the channel and link forms
 (0.32.0: `findAddressRightChoices`, `findAddressPurposeChoices`, `findAccountLinkChoices`, `mayUnlinkChatUserFromAccount`,
