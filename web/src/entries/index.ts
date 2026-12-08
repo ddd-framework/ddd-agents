@@ -29,7 +29,9 @@ export {
 // The canvas a store's files and folders open in (a file viewer, a folder browser); stores without one keep the tab.
 export {
   registerDriveFileCanvasOpener,
+  registerDriveFileReferenceSource,
   type DriveFileCanvasOpener,
+  type DriveFileCanvasOpenerOptions,
 } from "../widgets/DriveFilesConversationWidget/shared/drive-file-canvas-openers";
 export {
   registerComposedViewDataSourceFetcher,

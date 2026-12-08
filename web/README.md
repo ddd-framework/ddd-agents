@@ -338,7 +338,22 @@ registerDriveFileCanvasOpener("drive", (card) =>
 ```
 
 The opener answers per entry (`null` = no canvas for this one); the instance id carries the store's reference only, and
-the body reads the file itself under the viewer's rights. `@mgamadeus/ddd-clouddrive/agents` brings both for the cloud
+the body reads the file itself under the viewer's rights.
+
+A `DriveFiles` row finds the opener by the block's `store`. A file named only by its reference (the files of the
+owner's message, `AttachedFiles`) finds it by the reference: the opener registered under the reference's source
+(`drive` of `drive/812`), else the store the host mapped that source to (`registerDriveFileReferenceSource(source,
+store)`), else the store that declared the source with its opener (`registerDriveFileCanvasOpener(store, opener, {
+referenceSources: ["drive", "external"] })`, `DriveFileCanvasOpenerOptions`). A store whose name differs from the
+source of its references (store `clouddrive`, references `drive/…`) declares its sources, or the host maps them:
+
+```ts
+registerDriveFileReferenceSource("drive", "clouddrive"); // the files of the owner's message open in that store's canvas
+```
+
+`driveFileStoreOfReference(reference)`, `readDriveFileCanvasOpenerOfReference(reference)`, `referenceSourceOf(reference)`
+and `unregisterDriveFileReferenceSource(source)` (`/widgets`) answer and undo the same; `driveFileCanvasTargetOf(null,
+card, messageId)` resolves by the reference. `@mgamadeus/ddd-clouddrive/agents` brings both for the cloud
 drive (`registerCloudDriveFileCanvas`).
 
 The pure helpers of the cards come from `/widgets`: `parseDriveFilesPayload`, `driveFileFamilyOf`,
@@ -432,8 +447,9 @@ opt-in the stylesheet's rules hang on — is set on `body` or the root element, 
   with `-remove-button`, `-retry-button`, `-upload-progress`, `-status`.
 
 Without the opt-in the chips stay exactly as before. A picture opens the viewer unless the host passes
-`onOpenPicture`; a file opens the canvas of its store's opener (`registerDriveFileCanvasOpener`; the store is the
-reference's source, `drive` of `drive/812`) anchored on the owner's message (`messageId`, which every widget of the
+`onOpenPicture`; a file opens the canvas of its store's opener (`registerDriveFileCanvasOpener`; the store is found by
+the reference, see "Drive file cards": its source, `drive` of `drive/812`, else the store mapped or declared for that
+source) anchored on the owner's message (`messageId`, which every widget of the
 owner's message now receives: `ConversationMessageUser` takes `messageId`) unless the host passes `onOpenFile` /
 `canOpenFile`. Such a canvas restores after a reload like one a `DriveFiles` row opened: a canvas kind opened by one of
 `DRIVE_FILE_CANVAS_OPENER_WIDGET_NAMES` is opened by both (`withDriveFileCanvasOpenerWidgetNames`), and a turn canvas

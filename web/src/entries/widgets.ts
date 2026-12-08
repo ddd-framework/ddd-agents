@@ -24,10 +24,16 @@ export {
 export {
   DRIVE_FILE_CANVAS_OPENER_WIDGET_NAMES,
   type DriveFileCanvasOpener,
+  type DriveFileCanvasOpenerOptions,
   type DriveFileCanvasTarget,
   driveFileCanvasTargetOf,
+  driveFileStoreOfReference,
   readDriveFileCanvasOpener,
+  readDriveFileCanvasOpenerOfReference,
+  referenceSourceOf,
+  registerDriveFileReferenceSource,
   unregisterDriveFileCanvasOpener,
+  unregisterDriveFileReferenceSource,
   withDriveFileCanvasOpenerWidgetNames,
 } from "../widgets/DriveFilesConversationWidget/shared/drive-file-canvas-openers";
 export {

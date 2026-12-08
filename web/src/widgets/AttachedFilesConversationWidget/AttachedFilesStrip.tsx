@@ -55,16 +55,14 @@ export interface AttachedFilesStripProps {
   canOpenFile?: (file: AttachedFile) => boolean;
   /**
    * The message the files belong to: a file the default opens shows in the canvas of its store's opener
-   * (`registerDriveFileCanvasOpener`, the store is the reference's source, `drive` of `drive/812`), anchored on this
+   * (`registerDriveFileCanvasOpener`; the store is found from the reference: the opener under its source, `drive` of
+   * `drive/812`, else the store the source is mapped to — `driveFileStoreOfReference`), anchored on this
    * message, so the canvas restores after a reload. Without it (a reply still streaming, the composer) a file opens
    * nothing by default.
    */
   messageId?: string | number;
   testId?: string;
 }
-
-/** The store of a reference: its source (`drive` of `drive/812`). */
-const storeOfReference = (reference: string): string => reference.slice(0, Math.max(reference.indexOf("/"), 0));
 
 /**
  * What a click on the message's files opens when the host passes nothing: a picture the file viewer over the page at
@@ -75,7 +73,7 @@ const useDefaultAttachedFileOpening = (files: AttachedFile[], messageId: string 
   const [viewerStartIndex, setViewerStartIndex] = useState<number | null>(null);
   const canvasTargetOf = (file: AttachedFile) =>
     hostHasCanvasSurface
-      ? driveFileCanvasTargetOf(storeOfReference(file.reference), { reference: file.reference, name: file.name, isFolder: file.isFolder === true }, messageId)
+      ? driveFileCanvasTargetOf(null, { reference: file.reference, name: file.name, isFolder: file.isFolder === true }, messageId)
       : null;
   const openFileInCanvas = (file: AttachedFile) => {
     const canvasTarget = canvasTargetOf(file);

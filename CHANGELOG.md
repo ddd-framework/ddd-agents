@@ -15,6 +15,18 @@
   effective level ("Ada writes without asking, asks before deleting"; new text keys in the context
   `agent-connection-drive`).
 
+- **Fixed (web): the files of the owner's message open in the canvas of a store named otherwise than their
+  references' source.** The default opening of `AttachedFilesStrip` looked the opener up by the reference's source
+  only (`drive` of `drive/812`), while a store registers under its store name (e.g. `clouddrive`), so the file opened
+  nothing. The lookup now has one key, the reference (`driveFileStoreOfReference`): the opener under the source, else
+  the store the host mapped the source to (`registerDriveFileReferenceSource(source, store)`, new), else the store that
+  declared the source with its opener (`registerDriveFileCanvasOpener(store, opener, { referenceSources })`, new
+  optional third argument, `DriveFileCanvasOpenerOptions`). New from `/widgets`: `readDriveFileCanvasOpenerOfReference`,
+  `referenceSourceOf`, `unregisterDriveFileReferenceSource`; `driveFileCanvasTargetOf` takes `null` as store to resolve
+  by the reference. A `DriveFiles` row keeps its block's store; `onOpenFile` / `canOpenFile` keep winning.
+  **Hosts:** until the store package declares its sources, call `registerDriveFileReferenceSource("drive", "<store>")`
+  (and `"external"` for connected drives) next to the store's registration.
+
 ## 0.38.0
 
 - **Changed (behaviour, breaking): a place's FILES level now binds a person's writes too.** `AgentConnectionOperationsService::runPersonStep()`

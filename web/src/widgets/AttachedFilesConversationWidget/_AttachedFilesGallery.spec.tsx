@@ -7,7 +7,12 @@ import { registerCanvasKind, unregisterCanvasKind } from "../../renderer/canvas/
 import { canvasInstanceIdForReference, messageAnchor } from "../../renderer/canvas/canvas-state";
 import { StandaloneConversationWidgetProvider } from "../../renderer/ConversationWidgetCallbacksContext";
 import { type FilePreviewSource, registerFilePreviewSource, unregisterFilePreviewSource } from "../_shared/file-preview-source";
-import { registerDriveFileCanvasOpener, unregisterDriveFileCanvasOpener } from "../DriveFilesConversationWidget/shared/drive-file-canvas-openers";
+import {
+  registerDriveFileCanvasOpener,
+  registerDriveFileReferenceSource,
+  unregisterDriveFileCanvasOpener,
+  unregisterDriveFileReferenceSource,
+} from "../DriveFilesConversationWidget/shared/drive-file-canvas-openers";
 import type { AttachedFile } from "./attached-files";
 import { AttachedFilesConversationWidget } from "./AttachedFilesConversationWidget";
 import { AttachedFilesGallery } from "./AttachedFilesGallery";
@@ -34,6 +39,8 @@ afterEach(() => {
   readPictureUrl.mockClear();
   document.body.removeAttribute(AGENTS_DESIGN_LANGUAGE_ATTRIBUTE);
   unregisterDriveFileCanvasOpener("drive");
+  unregisterDriveFileCanvasOpener("exampleStore");
+  unregisterDriveFileReferenceSource("drive");
   unregisterCanvasKind("exampleDriveFile");
 });
 
@@ -173,6 +180,59 @@ describe("AttachedFilesStrip — the design language switches the markup", () =>
       origin: "widgetClick",
       justDelivered: false,
     });
+  });
+
+  it.each([
+    ["the store declares the source", true],
+    ["the host maps the source", false],
+  ])("opens a file in the opener of a store named otherwise than the reference's source (%s)", (_, isDeclaredByTheStore) => {
+    document.body.setAttribute(AGENTS_DESIGN_LANGUAGE_ATTRIBUTE, "");
+    registerCanvasKind({
+      canvasId: "exampleDriveFile",
+      behaviour: { lifetime: "pinned", layout: "split", narrowViewport: "overlay", fullBleed: false },
+      body: () => null,
+      openedByWidgets: ["DriveFiles"],
+    });
+    const opener = (card: { reference: string }) => ({ canvasId: "exampleDriveFile", instanceId: canvasInstanceIdForReference("exampleDriveFile", card.reference) });
+    if (isDeclaredByTheStore) {
+      registerDriveFileCanvasOpener("exampleStore", opener, { referenceSources: ["drive"] });
+    } else {
+      registerDriveFileCanvasOpener("exampleStore", opener);
+      registerDriveFileReferenceSource("drive", "exampleStore");
+    }
+    const openCanvas = vi.fn();
+    render(
+      inChat(<AttachedFilesStrip files={[{ reference: "drive/90", name: "plan.pdf", isImage: false }]} messageId={55} />, {
+        hostHasCanvasSurface: true,
+        openCanvas,
+      }),
+    );
+    fireEvent.click(screen.getByTestId("attached-files-widget-file"));
+    expect(openCanvas).toHaveBeenCalledWith(expect.objectContaining({ instanceId: canvasInstanceIdForReference("exampleDriveFile", "drive/90") }));
+  });
+
+  it("keeps the host's onOpenFile and canOpenFile over the store's opener", () => {
+    document.body.setAttribute(AGENTS_DESIGN_LANGUAGE_ATTRIBUTE, "");
+    registerDriveFileCanvasOpener("exampleStore", () => ({ canvasId: "exampleDriveFile", instanceId: "exampleDriveFile:reference:drive/90" }), {
+      referenceSources: ["drive"],
+    });
+    const onOpenFile = vi.fn();
+    const openCanvas = vi.fn();
+    const files: AttachedFile[] = [
+      { reference: "drive/90", name: "plan.pdf", isImage: false },
+      { reference: "drive/91", name: "notes.txt", isImage: false },
+    ];
+    render(
+      inChat(<AttachedFilesStrip files={files} messageId={55} onOpenFile={onOpenFile} canOpenFile={(file) => file.reference === "drive/91"} />, {
+        hostHasCanvasSurface: true,
+        openCanvas,
+      }),
+    );
+    const fileTiles = screen.getAllByTestId("attached-files-widget-file");
+    expect(fileTiles.map((tile) => tile.tagName)).toEqual(["SPAN", "BUTTON"]);
+    fireEvent.click(fileTiles[1]!);
+    expect(onOpenFile).toHaveBeenCalledWith(files[1]);
+    expect(openCanvas).not.toHaveBeenCalled();
   });
 
   it("opens no file without the message's id", () => {
