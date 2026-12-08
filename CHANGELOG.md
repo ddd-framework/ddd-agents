@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.34.1
 
 - **Fixed: history cards without a title.** Many root conversations never got a display summary. Causes found and
   fixed: (1) a turn whose loop threw (provider error, budget refusal, a crash) skipped the summary refresh after the
