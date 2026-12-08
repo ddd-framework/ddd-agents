@@ -61,7 +61,37 @@ The change came as a host handoff and was reviewed as an ingest (security-releva
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Pending.
+Done by a session that neither built nor ingested the change, checked against the code.
+
+- **Interactivity POST to execution.** `PublicAgentConnectionsEventsTrait::receiveSlackEvents()` →
+  `AgentConnectionInboundDispatchService::acceptDelivery()` → `SlackAgentConnectionAdapter::verifyAndParseDelivery()`:
+  the HMAC over the raw body and the time window are checked before `parse_str` / `json_decode`; Socket Mode is refused
+  in production. The connection comes from the payload's `team.id` (`findSystemConnectionOfInbound()`); a click is
+  deduplicated by `trigger_id` (`registerDelivery()`), a message by `message:<channel>:<ts>` whatever
+  `X-Slack-Retry-Num` says. `response_url` is not used anywhere. The token is 16 random bytes (hex), matched only on the
+  card's own message of the connection (`findCardMessage()` joins the thread's channel) and compared with
+  `hash_equals`. Execution is `AgentStepConfirmationsService::execute()` / `discard()` with the owner check of
+  `requireStepOfOwner()`, the content and list hashes and `claimOpen()` from OPEN — the same call the admin route makes,
+  so the stored step's tool run (write gate, flow rule before the upload) is unchanged. No path from a click or a text
+  reaches execution around these checks.
+- **Text yes/no.** `matchAnswer()` is an exact match after lower case, single spaces, `, ` and no closing `.`/`!`.
+  Edits and the bot's own messages are dropped in `parsePayload()`; a message with files never answers. Exactly one open
+  step of the author's own running conversation of this thread, its card in this channel and thread, the message's
+  Slack `ts` after the card's `ts` (`isPostedAfter()`, no local clock), `cardsEnabled` and `textAnswersEnabled` both
+  checked. The owner's yes counts in a channel thread while others read along: intended, now said in the reference
+  and covered by the open point below.
+- **Signed-tokens standard.** Core `ddd-standards` › references/signed-tokens.md, "What this standard does not cover",
+  lists "Opaque random tokens stored in the database (login tokens, approval tokens)" (released since ddd 3.60.0).
+- **Host Action lines.** Interactivity with the Request URL on `/slack/events` (the trait serves events and
+  interactivity on one URL, form-encoded `payload` parsed after the signature). Completed in this pass: a configured
+  `yesWords` / `noWords` list replaces the English default (German words named as the example), the defaults of
+  `cardsEnabled` / `textAnswersEnabled` (true), the full wording list referenced.
+- **Fixed in this pass (docs only):** the reference named the normalisation without the comma rule, said "needs the
+  click" where a strict text yes also answers, did not state the switches' defaults nor that a word list replaces the
+  default, nor that an owner's yes with several open steps is not routed; the property comment of `yesWords` said "a
+  host adds its own" (it replaces).
+- **Public repository.** No host names, internal channel names, paths or people in code, tests, docs or commit
+  messages (`#general` / `#support` only as neutral examples).
 
 ## Runs
 
@@ -69,13 +99,20 @@ Pending.
 - web: `pnpm typecheck` clean; `pnpm test` 316 files, 2826 tests passed; `pnpm build` with the i18n and package checks
   OK.
 - `ddd-knowledge-check check --dir .`: 17 new symbols, all named; 6460 symbols and 247 links consistent, 0 findings.
+- Knowledge pass re-run: phpunit 9908 tests, 0 failures, 0 errors (369 skipped); web typecheck clean, vitest 316 files /
+  2826 tests passed, build with the i18n and package checks OK; `ddd-knowledge-check release --since v0.33.2`: 17 new
+  symbols named, 6460 symbols and 247 links consistent, 0 findings; only complaint the version (0.33.2 until the bump).
 
 ## Open points
 
 - A list (bundle) that gains a step after its card was posted keeps the old card: its click is refused (409, the list
   changed) and the owner answers in the admin.
-- An answer in the admin marks the conversation's Slack threads as owing an answer before the port is asked; a refused
-  admin answer leaves that mark, so the next settled turn of that conversation also posts into its thread.
+- Every answer (admin, button, text) marks the conversation's Slack threads as owing an answer before the port is
+  asked; an answer the port refuses (a lost race, a changed list, an expired step) leaves that mark, so the next settled
+  turn of that conversation also posts into its thread. A chat refusal decided before the port (not the owner, closed,
+  expired as stored) sets no mark.
+- With several open steps of the conversation, the owner's whole-message yes or no in that thread gets the ephemeral
+  "use the buttons" line and is not routed to the conversation, even where none of the open steps has a card there.
 - A whole-message yes is a weaker signal than a click (a yes meant for a colleague in the same thread while exactly one
   step waits). The rules bind it to the owner, the thread, the time after the card and one open step; a host that
   wants clicks only sets `textAnswersEnabled` false.

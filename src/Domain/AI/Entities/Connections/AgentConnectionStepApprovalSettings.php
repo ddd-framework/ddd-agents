@@ -43,7 +43,7 @@ class AgentConnectionStepApprovalSettings extends ValueObject
 
     /**
      * @var string[] The answers that approve, compared after {@see normalizeAnswer()} (lower case, single spaces, no
-     *     closing punctuation). Input words of the host's language: the package default is English; a host adds its own
+     *     closing punctuation). Input words of the host's language: the package default is English; a configured list replaces this one
      */
     public array $yesWords = ['yes', 'yes please', 'ok', 'okay', 'go', 'go ahead', 'approve', 'post', 'post it', 'do it'];
 

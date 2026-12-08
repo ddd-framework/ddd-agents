@@ -22,8 +22,11 @@
   view as "approved in Slack (text)").
 - **Action (host, Slack):** turn on Interactivity in the Slack app with the Request URL on the inbound route of the
   Events API (the clicks are signed with the same signing secret); Socket Mode delivers them without a setting.
-- **Action (host):** a host whose people answer in another language sets `adapters.SLACK.stepApproval.yesWords` /
-  `noWords` (the package default is English) and the wording of the card (`postTitle`, `postButton`, … `ownerLabel`).
+- **Action (host):** a host whose people answer in another language (e.g. German "ja" / "nein") sets
+  `adapters.SLACK.stepApproval.yesWords` / `noWords`; the package default is English, and a configured list replaces
+  the default list (list the English words too when they should still count). It also sets the wording of the card
+  (`postTitle`, `postButton`, … `ownerLabel`; the full list in the reference). Cards and text answers are on by default
+  (`cardsEnabled`, `textAnswersEnabled` true); a host that wants clicks only sets `textAnswersEnabled` false.
 - **Host note:** a routing double of `AgentConnectionInboundService` that runs `handleChannelMessage()` without a
   database overrides `getChatStepCardsService()` (the text answer reads the conversation's open steps).
 

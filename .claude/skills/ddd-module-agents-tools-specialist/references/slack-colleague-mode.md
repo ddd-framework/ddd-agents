@@ -192,10 +192,12 @@ called by `AgentConnectionThreadRepliesService::postNewAnswers()`; Slack only, `
   `handleChannelMessage()` for a linked author): only the author's own running conversation of this thread, only while
   EXACTLY ONE step of it is open and its card is in this channel and this thread, only a message posted after the card
   (`AgentConnectionChatStepCardsService::isPostedAfter()`, fail-closed), only a whole message that is one of `yesWords` /
-  `noWords` (`AgentConnectionStepApprovalSettings::matchAnswer()`: lower case, single spaces, no closing `.`/`!`; no
+  `noWords` (`AgentConnectionStepApprovalSettings::matchAnswer()`: lower case, single spaces, a comma followed by one space, no closing `.`/`!`; no
   other normalisation, so markup, emoji, invisible characters and look-alike letters never match; never the
-  classifier), never with files. Edits (the subtype message_changed) and the bot's own messages are never read. Several open steps: the person is asked (ephemeral) to use the buttons. Anyone
-  else's yes, and every read-along message, is routed as a normal message.
+  classifier), never with files. Edits (the subtype message_changed) and the bot's own messages are never read. Several open steps: the person is asked (ephemeral) to use the buttons, and
+  that message is not routed. Anyone else's yes, and every read-along message, is routed as a normal message. The
+  owner's yes counts in a channel thread too, while other people read along: it is a weaker signal than a click (a yes
+  meant for a colleague answers the card); a host that wants clicks only sets `textAnswersEnabled` false.
 - **The answer** goes through the owner's port (`AgentStepConfirmationsService::execute()` / `discard()`, under the
   owner's account): the SAME stored step the admin card runs, once; the outcome signal resumes the waiting turn, the
   answer itself starts no turn. The thread owes the resumed turn's answer first
@@ -206,13 +208,15 @@ called by `AgentConnectionThreadRepliesService::postNewAnswers()`; Slack only, `
   `AgentConnectionThreadMessage::MARKER_STEP_APPROVED` / `AgentConnectionThreadMessage::MARKER_STEP_CANCELLED`, decided
   by `AgentConnectionThreadMessage::DECIDED_BY_BUTTON` / `AgentConnectionThreadMessage::DECIDED_BY_TEXT` (the admin's conversation view shows
   "approved in Slack (text)" with the person).
-- **The step's own gates stay**: a turn with read-along text needs the click for every outward step; the flow rule of
+- **The step's own gates stay**: a turn with read-along text needs the owner's answer (a button, the strict text yes, or the admin) for every
+  outward step; the flow rule of
   files is asked again right before the upload.
 - **Settings** `adapters.SLACK.stepApproval` (`AgentConnectionAdapterSettings::$stepApproval`, an
   `AgentConnectionStepApprovalSettings`; `AgentConnectionAdapterSettings::getStepApprovalSettings()` gives the defaults
   when it is not set):
-  `cardsEnabled`, `textAnswersEnabled`, `yesWords`, `noWords` (input words; the package default is English, a host
-  sets the words of its own language),
+  `cardsEnabled` and `textAnswersEnabled` (both true by default; `textAnswersEnabled` false = buttons only), `yesWords`,
+  `noWords` (input words; the package default is English; a configured list REPLACES the default list, so a host that
+  wants its own language and English lists both),
   `postToolNames`, and the wording (package default English, neutral): `postTitle`, `removeTitle`, `approveTitle`,
   `postButton`, `removeButton`, `approveButton`, `cancelButton`, `whereLabel`, `inThreadSuffix`, `textLabel`,
   `filesLabel`, `stepsLabel`, `answerHint`, `approvedLine`, `failedLine`, `cancelledLine` (`%1$s` who, `%2$s` how),
