@@ -296,8 +296,9 @@ arguments, bound to `Agent.Model` beside the switch) names the model of the mess
 (`AIConversationMessage::$aiModelName`) and the model of a pending switch (the root conversation's
 `AIConversation::$aiModelNameOverride`), each as the picker list's display name, else the catalog name; with no
 recorded model it tells the agent to say it cannot tell. It reveals the model's name only (no key, endpoint or
-provider setting). It is available to everyone: where `mayAccountSwitchConversationModel()` refuses, `Agent.Model`
-keeps this package alone, the skill's switch passage is gated out (`ifToolOffered: switchConversationModel`) and its
+provider setting). It is available to everyone: where `mayAccountSwitchConversationModel()` refuses — asked for the
+signed-in account on every read of the binding (`AgentModelMCPPackage::isAvailableToAuthenticatedAccount()`), never
+cached for a worker's life — `Agent.Model` keeps this package alone, the skill's switch passage is gated out (`ifToolOffered: switchConversationModel`) and its
 routing texts come from `whenToolsNotOffered`.
 
 ## Schema, transport, settings, hooks

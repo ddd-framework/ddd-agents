@@ -25,14 +25,31 @@ class MCPPackage extends ValueObject
     public static ?string $description = null;
 
     /**
-     * Whether the package is available in this installation. An unavailable package is left out of the skill binding
+     * Whether the package is available in this INSTALLATION. An unavailable package is left out of the skill binding
      * ({@see \DDD\Domain\AI\Entities\Skills\AISkill::getPackageClassesBySkillName()}): its tools are neither offered
      * nor listed, and a skill bound to unavailable packages only is no skill. Every package is available unless it
      * depends on a component an application switches on (the package's memory tools: the memory store).
      *
+     * Read ONCE per process ({@see \DDD\Domain\AI\Entities\Skills\AISkill::getInstallationPackageClassesBySkillName()}):
+     * the answer may depend on configuration and code only, never on the signed-in account or the request — a worker
+     * runs the turns of many accounts. A package offered to some accounts only answers
+     * {@see isAvailableToAuthenticatedAccount()}.
+     *
      * @return bool
      */
     public static function isAvailable(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Whether the package is available to the signed-in account (`AuthService`). Asked on EVERY read of the skill
+     * binding ({@see \DDD\Domain\AI\Entities\Skills\AISkill::getPackageClassesBySkillName()}), never cached: a worker
+     * process runs the turns of many accounts one after the other. Keep it cheap. Default: every account.
+     *
+     * @return bool
+     */
+    public static function isAvailableToAuthenticatedAccount(): bool
     {
         return true;
     }

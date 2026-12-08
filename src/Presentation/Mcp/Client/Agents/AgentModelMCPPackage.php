@@ -21,7 +21,9 @@ use DDD\Presentation\Mcp\Dtos\MCPToolResponse;
 /**
  * The model of the conversation, switched in words: `switchConversationModel` takes a name or its short form from the
  * model picker list and stores it for the following turns ({@see AgentConversationModelSwitchesService}). Offered only
- * to accounts that may pick the model.
+ * to accounts that may pick the model, decided per account on every read of the binding
+ * ({@see isAvailableToAuthenticatedAccount()}); which model answers is told to everyone by
+ * {@see AgentModelInfoMCPPackage}.
  */
 class AgentModelMCPPackage extends MCPPackage
 {
@@ -29,7 +31,8 @@ class AgentModelMCPPackage extends MCPPackage
 
     public static ?string $description = 'Switch the language model of this conversation when the owner explicitly asks for another model.';
 
-    public static function isAvailable(): bool
+    /** The host hook {@see AgentConversationModelSwitchesService::mayAccountSwitchConversationModel()} for the signed-in account */
+    public static function isAvailableToAuthenticatedAccount(): bool
     {
         /** @var AgentConversationModelSwitchesService $agentConversationModelSwitchesService */
         $agentConversationModelSwitchesService = DDDService::instance()->getService(AgentConversationModelSwitchesService::class);

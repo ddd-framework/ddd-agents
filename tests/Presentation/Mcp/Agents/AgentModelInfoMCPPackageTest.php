@@ -90,11 +90,14 @@ class AgentModelInfoMCPPackageTest extends UnitTestCase
         }
         self::assertSame(['getConversationModel'], $toolNames);
 
-        // the package default lets nobody switch: the skill stays with the info package alone
-        self::assertFalse(AgentModelMCPPackage::isAvailable());
+        // the package default lets nobody switch: the skill stays with the info package alone. Decided per account on
+        // every read, never by the installation availability that is read once per process
+        self::assertTrue(AgentModelMCPPackage::isAvailable());
+        self::assertFalse(AgentModelMCPPackage::isAvailableToAuthenticatedAccount());
+        self::assertTrue(AgentModelInfoMCPPackage::isAvailableToAuthenticatedAccount());
         self::assertSame(
             [AISkill::AGENT_MODEL => [AgentModelInfoMCPPackage::class]],
-            AISkill::withoutUnavailablePackages([AISkill::AGENT_MODEL => [AgentModelMCPPackage::class, AgentModelInfoMCPPackage::class]])
+            AISkill::withoutPackagesUnavailableToAuthenticatedAccount([AISkill::AGENT_MODEL => [AgentModelMCPPackage::class, AgentModelInfoMCPPackage::class]])
         );
     }
 
@@ -113,7 +116,7 @@ class AgentModelInfoMCPPackageTest extends UnitTestCase
 
     public function testWithTheSwitchToolTheSkillTellsAndSwitches(): void
     {
-        $modelSkill = $this->readEffectiveModelSkill([AgentModelMCPPackage::class, AgentModelInfoMCPPackage::class]);
+        $modelSkill = $this->readEffectiveModelSkill([AgentModelMCPPackageOfferedToEveryAccount::class, AgentModelInfoMCPPackage::class]);
 
         self::assertStringContainsString('`getConversationModel`', $modelSkill->instruction);
         self::assertStringContainsString('`switchConversationModel`', $modelSkill->instruction);

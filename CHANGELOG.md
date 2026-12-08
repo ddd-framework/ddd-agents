@@ -36,6 +36,18 @@
   language or `AgentSpace::findLanguageCode()` (e.g. on the account) overrides
   `AgentSpacesService::findKnownUserLanguageCode()`. An application that replaced the prompt file
   `AI/Conversation/Summary.md` whole writes `{%SUMMARY_LANGUAGE%}` into its copy.
+- **Fixed: the first account of a worker decided the model switch for every later one.** The skill binding was cached
+  per process together with the availability of its packages, and `AgentModelMCPPackage::isAvailable()` asked the
+  signed-in account: a turn worker offered `switchConversationModel` (and the skill text of `Agent.Model` with the
+  switch) to every account after an allowed one, or to nobody after a refused one. The binding now caches only what the
+  installation runs (`AISkill::getInstallationPackageClassesBySkillName()`, `MCPPackage::isAvailable()`); what an
+  account is offered is decided on every read (`MCPPackage::isAvailableToAuthenticatedAccount()`, new, default every
+  account; `AISkill::withoutPackagesUnavailableToAuthenticatedAccount()`), and the `ifToolOffered` /
+  `whenToolsNotOffered` variants of the skill files follow it. `AgentModelMCPPackage` decides through
+  `AgentConversationModelSwitchesService::mayAccountSwitchConversationModel()` per account; `getConversationModel` stays
+  offered to everyone. The other packages' `isAvailable()` read configuration only and keep their per-process answer.
+- **Action (host):** a host package whose `isAvailable()` depends on the signed-in account or the request moves that
+  check to `isAvailableToAuthenticatedAccount()`; `isAvailable()` is read once per process.
 
 ## 0.34.0
 

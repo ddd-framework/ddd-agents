@@ -151,7 +151,11 @@ class AISkill extends Entity
     // Currency conversion at the DATED rate of a day (cached up to a month) — never a live quote.
     public const string MONEY_CURRENCY_CONVERSION = 'Money.CurrencyConversion';
 
-    /** @var array<string, string[]>|null the binding read once per process ({@see getPackageClassesBySkillName()}) */
+    /**
+     * @var array<string, string[]>|null the installation binding, read once per process
+     *      ({@see getInstallationPackageClassesBySkillName()}): code and configuration only, never an answer that depends
+     *      on the signed-in account (that is filtered on every read, {@see getPackageClassesBySkillName()})
+     */
     protected static ?array $packageClassesBySkillName = null;
 
     /** @var string The skill name / dot-path, e.g. 'Agent.Mandates' — the skill's identifier. */
@@ -814,15 +818,29 @@ class AISkill extends Entity
     }
 
     /**
-     * skill name (dot-path) => list of MCPPackage classes providing the skill's tools, from config
-     * ({@see AISkillsService::CONFIG_SKILL_PACKAGES}). The keys are the authoritative registry of skills (one entry per
-     * skill), in catalog order. Read once per process: the binding is code metadata, the same in every process. The
-     * binding may name a package by class or by package id; the ids are resolved here, once, so every reader sees
-     * classes ({@see resolvePackageIdsOfBinding()}).
+     * skill name (dot-path) => list of MCPPackage classes providing the skill's tools, as the SIGNED-IN account is
+     * offered them: the installation binding ({@see getInstallationPackageClassesBySkillName()}) without the packages
+     * not available to that account ({@see MCPPackage::isAvailableToAuthenticatedAccount()}). The keys are the
+     * authoritative registry of skills (one entry per skill), in catalog order. The account filter runs on every call
+     * and is never cached: a worker runs the turns of many accounts, and the first account must not decide the tools
+     * (and the `ifToolOffered` passages of the skill files) of the next.
      *
      * @return array<string, string[]>
      */
     public static function getPackageClassesBySkillName(): array
+    {
+        return self::withoutPackagesUnavailableToAuthenticatedAccount(self::getInstallationPackageClassesBySkillName());
+    }
+
+    /**
+     * skill name => MCPPackage classes from config ({@see AISkillsService::CONFIG_SKILL_PACKAGES}) without the packages
+     * this installation does not run ({@see MCPPackage::isAvailable()}). Read once per process: code and configuration
+     * only, the same for every account. The binding may name a package by class or by package id; the ids are resolved
+     * here, once, so every reader sees classes ({@see resolvePackageIdsOfBinding()}).
+     *
+     * @return array<string, string[]>
+     */
+    public static function getInstallationPackageClassesBySkillName(): array
     {
         if (self::$packageClassesBySkillName === null) {
             $configuredPackageClassesBySkillName = Config::get(AISkillsService::CONFIG_SKILL_PACKAGES);
@@ -844,11 +862,35 @@ class AISkill extends Entity
      */
     public static function withoutUnavailablePackages(array $packageClassesBySkillName): array
     {
+        return self::withoutPackagesFailingAvailability($packageClassesBySkillName, false);
+    }
+
+    /**
+     * A resolved skill binding without the packages the signed-in account is not offered
+     * ({@see MCPPackage::isAvailableToAuthenticatedAccount()}), by the same rule as {@see withoutUnavailablePackages()}.
+     *
+     * @param array<string, string[]> $packageClassesBySkillName skill name => package classes
+     * @return array<string, string[]> the same binding without the packages the account is not offered
+     */
+    public static function withoutPackagesUnavailableToAuthenticatedAccount(array $packageClassesBySkillName): array
+    {
+        return self::withoutPackagesFailingAvailability($packageClassesBySkillName, true);
+    }
+
+    /**
+     * @param array<string, string[]> $packageClassesBySkillName skill name => package classes
+     * @param bool $askAuthenticatedAccount true: {@see MCPPackage::isAvailableToAuthenticatedAccount()}; false: {@see MCPPackage::isAvailable()}
+     * @return array<string, string[]>
+     */
+    protected static function withoutPackagesFailingAvailability(array $packageClassesBySkillName, bool $askAuthenticatedAccount): array
+    {
         $availablePackageClassesBySkillName = [];
         foreach ($packageClassesBySkillName as $skillName => $packageClasses) {
             $availablePackageClasses = [];
             foreach ($packageClasses as $packageClass) {
-                if (!is_subclass_of($packageClass, MCPPackage::class) || $packageClass::isAvailable()) {
+                $isAvailable = !is_subclass_of($packageClass, MCPPackage::class)
+                    || ($askAuthenticatedAccount ? $packageClass::isAvailableToAuthenticatedAccount() : $packageClass::isAvailable());
+                if ($isAvailable) {
                     $availablePackageClasses[] = $packageClass;
                 }
             }

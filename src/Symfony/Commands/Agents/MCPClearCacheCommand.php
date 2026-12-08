@@ -33,7 +33,7 @@ use UnexpectedValueException;
  *     a bundle encodes only its package composition ({@see MCPBundle::buildDocumentationCacheKey()}), the key of a
  *     package only its class — neither a tool signature, a DTO shape, an always-load flag nor a skill's package set —
  *     so the cache stays stale on every such change until it is cleared. Cleared: every bundle of
- *     {@see getBundleClasses()} and every package bound to a skill ({@see AISkill::getPackageClassesBySkillName()}),
+ *     {@see getBundleClasses()} and every package bound to a skill ({@see AISkill::getInstallationPackageClassesBySkillName()}: whatever account may be offered it),
  *     which covers the packages a skill loads without a bundle; a skill entry that names no MCP package class (a class
  *     removed or renamed since) is skipped with a line saying so.
  *  2. The compiled container (the command {@see getContainerCacheClearCommandName()}): a new tool method, MCP package,
@@ -198,7 +198,7 @@ class MCPClearCacheCommand extends AgentConsoleCommand
     protected function findPackageClassNamesBoundToSkills(): array
     {
         $packageClassNames = [];
-        foreach (AISkill::getPackageClassesBySkillName() as $packageClassNamesOfSkill) {
+        foreach (AISkill::getInstallationPackageClassesBySkillName() as $packageClassNamesOfSkill) {
             foreach ($packageClassNamesOfSkill as $packageClassName) {
                 $packageClassNames[$packageClassName] = true;
             }

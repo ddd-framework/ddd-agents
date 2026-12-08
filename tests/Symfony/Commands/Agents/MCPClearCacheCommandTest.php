@@ -296,7 +296,7 @@ class MCPClearCacheCommandTest extends UnitTestCase
 
         self::assertSame([], self::invokeMethod($mCPClearCacheCommand, 'getBundleClasses'), 'the module ships no bundle');
         $expectedPackageClassNames = [];
-        foreach (AISkill::getPackageClassesBySkillName() as $packageClassNamesOfSkill) {
+        foreach (AISkill::getInstallationPackageClassesBySkillName() as $packageClassNamesOfSkill) {
             foreach ($packageClassNamesOfSkill as $packageClassName) {
                 $expectedPackageClassNames[$packageClassName] = true;
             }

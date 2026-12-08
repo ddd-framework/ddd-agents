@@ -19,6 +19,18 @@ through `MCPPackageIdsService::findPackageClassForId()`) still resolves, but the
 names classes, a typo then fails at load. A missing or empty binding and an id no package
 names both throw `LogicException` on first use: the agent does not run on a broken binding.
 
+**Two kinds of availability.** A package this installation does not run answers `MCPPackage::isAvailable()` false:
+read once per process (`AISkill::getInstallationPackageClassesBySkillName()`), so it may depend on configuration and
+code only. A package offered to some ACCOUNTS only answers `MCPPackage::isAvailableToAuthenticatedAccount()` (the
+signed-in account of `AuthService`): asked on every read of `AISkill::getPackageClassesBySkillName()` and never cached,
+because a worker runs the turns of many accounts one after the other
+(`AISkill::withoutPackagesUnavailableToAuthenticatedAccount()`). The `ifToolOffered` passages and the
+`whenToolsNotOffered` texts of a skill file are decided on the same account binding, so each account reads the text of
+its own tools. An account-dependent answer in `isAvailable()` is a bug: the first account of a worker would decide for
+every later one. Example: `AgentModelMCPPackage` (`switchConversationModel`) asks the host hook
+`AgentConversationModelSwitchesService::mayAccountSwitchConversationModel()` per account; `AgentModelInfoMCPPackage`
+(`getConversationModel`) is offered to everyone.
+
 The reference kernel's binding is the smallest complete one:
 
 ```php
@@ -174,7 +186,8 @@ as a preload candidate (`isSkillPreloadCandidate()`).
 
 ## What is read once per process
 
-The binding (`AISkill::getPackageClassesBySkillName()`), the package ids, the skill and purpose requirement overlays,
+The installation binding (`AISkill::getInstallationPackageClassesBySkillName()`; the account filter is applied on
+every read), the package ids, the skill and purpose requirement overlays,
 the agent-relevant flag set (`AISkillsService::getAgentRelevantFeatureFlagNames()`) and each skill's resident token
 estimate are memoized per process. After changing a binding, an overlay or a package class, restart the workers.
 The framework also keeps read config files in a per-process tree: restart the workers after a skill or purpose file
