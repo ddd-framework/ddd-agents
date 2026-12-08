@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.36.0
 
 - **Added: a FILES level per place of a connected drive.** Every drive root (`AgentConnectionDriveRoot`, a folder,
   shared drive or rule root) may carry its own level in the new nullable column `filesLevel`: `READ` (the agent reads,
