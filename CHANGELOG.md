@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.33.2
 
 - **Added: the agent tells which model answers.** New tool `getConversationModel` (`AgentModelInfoMCPPackage`,
   package id `agent.model.info`, READ, no arguments), bound to `Agent.Model` beside `switchConversationModel`. It names
