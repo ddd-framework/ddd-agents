@@ -32,7 +32,8 @@
   admin rule) to `agentSidePaneTabsOf(…, …, canSeeAdminSettings)` and `AgentSidePaneBody`, and let the "Admin" pill
   open the side pane with `setTab("admin")` (its badge: `countAgentAdminActiveOverrides(useAgentAdminSettings())`). A
   host that sent the overrides itself (through `extraRequestParameters` or its own binding) stops doing so: the
-  package's drive sends them now, a second copy of the same parameter would be appended. Pass your admin list of
+  package's drive sends them now, and a parameter of `extraRequestParameters` replaces the package's of the same name
+  (one value per name, the host's wins), so a host value left in place would override what the tab sets. Pass your admin list of
   eligible models as `adminSettings.models` (`AgentAdminSettingsModel`: `name`, `label`, `description` for the metrics
   line); without it the override offers the customer's picker list. To keep what admins stored, read your old
   localStorage entry once and hand it to `updateAgentAdminSettings(normalizeAgentAdminSettings(old))` (same field names;

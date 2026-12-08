@@ -190,7 +190,10 @@ const tabs = agentSidePaneTabsOf(content, canSeeDebug, canSeeAdmin); // `admin` 
 ```
 
 - **What it holds.** "Show in the trace": `showToolCalls`, `showDelegations` (sub-agents), `showTokens`, `showCost`,
-  `showRequestSnapshot` ("What the model saw"), all on by default; `ConversationTurnTrace` reads them (rendering only).
+  `showRequestSnapshot` ("What the model saw"), all on by default; `ConversationTurnTrace` reads them (rendering only)
+  in every chat of the browser, whether the tab is offered or not — on by default so a reader without the tab sees the
+  trace as before; the "What the model saw" link itself shows only where the host or the chat binds
+  `openModelCallContext` / `onOpenContext`.
   "Overrides": `modelName` ("Agent default" + the models), `budgetBypass`, the decision rows
   `decisionModelReplyLanguage`, `decisionModelSkillPreload`, `decisionModelTurnClosing` (`deterministicCounter`,
   `decisionModel`, `counterThenDecisionModel`, `off`), `decisionModelReasoningEffort` (`off`, `low`, `medium`, `high`),
@@ -207,7 +210,9 @@ const tabs = agentSidePaneTabsOf(content, canSeeDebug, canSeeAdmin); // `admin` 
   `AIConversationPostMessagePostRequestDto`. The server is the lock: `AIConversationAgentService::driveConversation()`
   applies the rows (`AIConversationsService::applyAdminRunSettingsOverride()`), the budget lift
   (`AIConversationDriveRequest::decideBudgetBypass()`) and a model off the customer's picker list only while an admin
-  operates the session (`AuthService::isCurrentSessionAdmin()`); a customer's values are dropped.
+  operates the session (`AuthService::isCurrentSessionAdmin()`); a customer's values are dropped. Each parameter goes
+  once: a host's `extraRequestParameters` of the same name replaces the package's value, so a host that sent the
+  overrides itself stops doing so.
 - **The store.** One per page, kept in `localStorage` under `AGENT_ADMIN_SETTINGS_STORAGE_KEY`; every access in
   try/catch, without storage (private window, blocked site data, server render) it lives in memory. A stored value
   that is no value of its row reads as the row's default (`normalizeAgentAdminSettings`), so old and foreign data never
@@ -259,7 +264,7 @@ const split = useResizableSplit({ minWidth: 280, maxWidth: () => window.innerWid
 - `ResizableSplit`: `width` (null = default), `shownWidth`, `setWidth` (clamped, rounded:
   `clampResizableSplitWidth(width, min, max)`), `resetWidth`, `readLimits`, `isDragging`, `separatorProps`
   (`ResizableSplitSeparatorProps`, spread on a host's own element if it does not use the handle).
-- The separator: `role="separator"`, `aria-orientation="vertical"`, `aria-valuemin` / `-max` / `-now`, focusable;
+- The separator: `role="separator"`, `aria-orientation` vertical, `aria-valuemin` / `-max` / `-now`, focusable;
   arrows move the edge the way they point (on a `start` edge left widens), Home moves it to the start side, End to the
   end side; a double click resets to the default (`onWidthChange(null)`); a pointer drag follows the pointer, committed
   per move.
