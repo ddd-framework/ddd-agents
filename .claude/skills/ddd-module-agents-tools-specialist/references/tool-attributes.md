@@ -28,8 +28,9 @@ All live in `DDD\Domain\AI\Entities\MCPPackages`. They are read by reflection, n
   its parent packages (`MCPPackage::findClassAttributesOfPackageHierarchy()`): a subclass that replaces a package keeps
   its rights and flags and may add its own; a tool's right is lifted only by a tool overlay (`AI.toolOverlays`).
 - A reader that holds only a STORED call (a name) asks `MCPToolAttributeCatalog` or `MCPToolEffectCatalog`. Both are
-  built once per process from the packages of every skill (`AISkill::getPackageClassesBySkillName()`): a tool bound to
-  no skill is unknown to them.
+  built once per process from the packages of every skill as the installation runs them
+  (`AISkill::getInstallationPackageClassesBySkillName()`, whichever account is signed in): a tool bound to no skill is
+  unknown to them.
 - `MCPToolRequiresOwnerConfirmation` gates nothing by itself (the tool body calls the consent step), and
   `MCPDeliversProductCapability` has **no effect in the package** (rows below). `WithAIEnvelope` of `ddd-ai` is read by nothing on a tool method either —
   the executor invokes the method by reflection (call-context-and-agent-space-defaults.md).

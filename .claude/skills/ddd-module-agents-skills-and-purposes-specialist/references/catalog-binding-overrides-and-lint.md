@@ -8,11 +8,12 @@ the admin catalog and its namespace groups · what is read once per process
 
 ## The binding is the registry
 
-`AISkill::getPackageClassesBySkillName()` reads the config `AI.skillPackages` (`AISkillsService::CONFIG_SKILL_PACKAGES`,
+`AISkill::getInstallationPackageClassesBySkillName()` reads the config `AI.skillPackages` (`AISkillsService::CONFIG_SKILL_PACKAGES`,
 file `config/app/AI/skillPackages.php`): skill name → list of MCP packages. Its KEYS are the registry of skills
 (`AISkill::getAllSkillNames()`), in catalog order. A skill file without a key is never offered; a key without a file
 is skipped by `AISkillsService::getCatalog()` and reported by the lint. A skill without tools is bound to an empty
-list.
+list. What one account is offered is `AISkill::getPackageClassesBySkillName()`: the same binding, filtered per account
+(below).
 
 A value names a package by class (it holds a backslash and is kept as it stands); an id (anything else, resolved
 through `MCPPackageIdsService::findPackageClassForId()`) still resolves, but the naming lint refuses it: the binding
@@ -27,7 +28,11 @@ because a worker runs the turns of many accounts one after the other
 (`AISkill::withoutPackagesUnavailableToAuthenticatedAccount()`). The `ifToolOffered` passages and the
 `whenToolsNotOffered` texts of a skill file are decided on the same account binding, so each account reads the text of
 its own tools. An account-dependent answer in `isAvailable()` is a bug: the first account of a worker would decide for
-every later one. Example: `AgentModelMCPPackage` (`switchConversationModel`) asks the host hook
+every later one. Without a signed-in account (a console run, a cron) the hook is asked as it is: `AgentModelMCPPackage` passes null
+to `mayAccountSwitchConversationModel()`, whose default refuses. What is code metadata reads the installation binding,
+whatever account is signed in: the tool catalogs `MCPToolAttributeCatalog` / `MCPToolEffectCatalog` and the widget
+catalog (built once per process, read for every later account), the lint, the installation check, `app:mcp:clear-cache`,
+the tool statistics, the trace's tool catalog and the eval harness. Example: `AgentModelMCPPackage` (`switchConversationModel`) asks the host hook
 `AgentConversationModelSwitchesService::mayAccountSwitchConversationModel()` per account; `AgentModelInfoMCPPackage`
 (`getConversationModel`) is offered to everyone.
 
@@ -90,7 +95,7 @@ The config reader takes the application's file instead of the module's, key by k
 
 | Config | Package default | What a host's file must do |
 |---|---|---|
-| `AI.skillPackages` | binds `Agent.Mandates` → `agent.mandates`, `Agent.Tasks` → `agent.tasks`, `Agent.TaskRunReports` → `agent.taskRunReports`, `Agent.Memory` → `agent.memory`, `Agent.Images` → `agent.images`, `Agent.Model` → `agent.model` + `agent.model.info` (the info package alone where nobody may switch) | list EVERY skill the host offers, the package's four included (`Agent.Memory` only while the memory store is on: an unavailable package, `MCPPackage::isAvailable()`, is left out of the binding and a skill bound to it alone disappears, also from the `subSkillNames` of its roots). Without `Agent.TaskRunReports` the purpose `Schedule.Run` preloads a skill that has no tools |
+| `AI.skillPackages` | binds `Agent.Mandates` → `agent.mandates`, `Agent.Tasks` → `agent.tasks`, `Agent.TaskRunReports` → `agent.taskRunReports`, `Agent.Memory` → `agent.memory`, `Agent.Images` → `agent.images`, `Agent.Model` → `agent.model` + `agent.model.info` (an account that may not switch is offered the info package alone) | list EVERY skill the host offers, the package's four included (`Agent.Memory` only while the memory store is on: an unavailable package, `MCPPackage::isAvailable()`, is left out of the binding and a skill bound to it alone disappears, also from the `subSkillNames` of its roots). Without `Agent.TaskRunReports` the purpose `Schedule.Run` preloads a skill that has no tools |
 | `AI.skillRequirements` | empty | the gates the host puts on any skill, its own or a module's (reference [gating-by-entitlements-and-rights.md](gating-by-entitlements-and-rights.md)) |
 | `AI.purposeRequirements` | empty | the flags a purpose needs before a customer may start it |
 | `AI.skillNamespaceGroups` | one group, `Agent` | the groups of the admin catalog view (below) |

@@ -83,7 +83,8 @@ class DemoNotesMCPPackage extends MCPPackage
 A tool reaches the agent only through a loaded skill. The host's `config/app/AI/skillPackages.php` maps each skill
 name to its packages, by class or by package id; it **replaces the package's file whole**, so a host that wants the
 package's own skills (`Agent.Mandates`, `Agent.Tasks`, `Agent.TaskRunReports`) lists them itself.
-`AISkill::getPackageClassesBySkillName()` reads the binding once per process. A package id resolves only for a package
+`AISkill::getInstallationPackageClassesBySkillName()` reads the binding once per process; what an account is offered
+(`AISkill::getPackageClassesBySkillName()`, `MCPPackage::isAvailableToAuthenticatedAccount()`) is decided on every read. A package id resolves only for a package
 the source-root scan finds (`MCPPackageIdsService`); the rules of the scan are the skills-and-purposes skill's, and the
 way out for a host under another root namespace — bind by class, as the reference kernel does — is the entry
 skill's. How a skill file is written and loaded is the
