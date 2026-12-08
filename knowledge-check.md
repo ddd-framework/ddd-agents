@@ -1,106 +1,127 @@
-# Knowledge check 0.38.1
+# Knowledge check 0.38.2
 
-Version: 0.38.1
-Since: v0.38.0
+Version: 0.38.2
+Since: v0.38.1
 
-A patch release: read-only facts `writesNeedConsent` / `deletesNeedConsent` per root of the drive answers, computed by
-the outward gate's own level functions (the levels part of `runOutwardStep()` moved into
-`AgentConnectionDrivePlaceLevel`, no behaviour change), and the drives drawer naming them.
+A patch release of additive web work: the files of the owner's message find their store's canvas opener by the
+reference, the composer's files carry the host's upload state, the design language switches per surface, and the file
+viewer's default veil rests on a new darkest neutral. Nothing breaking (checked below).
 
 ## Changelog entries
 
-- **Added: whether the agent asks before a write and before a delete, per place of a connected drive.** Every root of the drives answer (`AdminAgentConnectionDriveRootsGetResponseDto`, all drive routes) carries the read-only facts `writesNeedConsent` and `deletesNeedConsent` (`AgentConnectionDriveRoot`, never stored; `true` asks, `false` runs without a yes, `null` = the agent does not make that step there). They tell apart two places that both show "write without asking": a place left as a `SEND_BY_RULE` connection still asks before a delete (trash), a place set to `SEND_BY_RULE` does not. Computed by the outward gate's own function (`AgentConnectionDrivePlaceLevel::findConsentNeedOfFileStepUnder()` on `levelsRequireConsentForStep()` and `placeDecidesWithoutConsentUnder()`, which `AgentConnectionOperationsService::runOutwardStep()` now calls for the levels part of its decision); no behaviour changes. Before the column `filesLevel` exists every root reads as its connection. Web: the types (`AgentConnectionDriveRoot`) and the drives drawer, which names the difference beside the effective level ("Ada writes without asking, asks before deleting"; new text keys in the context `agent-connection-drive`). → `ddd-module-agents-tools-specialist` › references/agent-files-and-connected-drives.md, "The level of a place" (bullet "Whether the agent asks there", with the connection × place table); the web types carry the docblocks.
+- **Fixed (web): the files of the owner's message open in the canvas of a store named otherwise than their references' source.** The default opening of `AttachedFilesStrip` looked the opener up by the reference's source only (`drive` of `drive/812`), while a store registers under its store name (e.g. `clouddrive`), so the file opened nothing. The lookup now has one key, the reference (`driveFileStoreOfReference`): the opener under the source, else the store the host mapped the source to (`registerDriveFileReferenceSource(source, store)`, new), else the store that declared the source with its opener (`registerDriveFileCanvasOpener(store, opener, { referenceSources })`, new optional third argument, `DriveFileCanvasOpenerOptions`). New from `/widgets`: `readDriveFileCanvasOpenerOfReference`, `referenceSourceOf`, `unregisterDriveFileReferenceSource`; `driveFileCanvasTargetOf` takes `null` as store to resolve by the reference. A `DriveFiles` row keeps its block's store; `onOpenFile` / `canOpenFile` keep winning. **Hosts:** until the store package declares its sources, call `registerDriveFileReferenceSource("drive", "<store>")` (and `"external"` for connected drives) next to the store's registration. → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (rows "Opening" and "The store of a file"); web/README.md › "Drive file cards" and the attached-files paragraph; DriveFilesConversationWidget.md (row vs. message file, this pass)
+- **Added (web): the host's upload state on the composer's files.** `AttachedFileUpload` takes `progress` (0–1) or `sentBytes` / `totalBytes` (the tile's line fills to the share and the state names it, "Uploading… 42%"; `attachedFileUploadProgressOf`), `canRetry` (false drops the retry of one refused upload) and `testId` (its tile). `AttachedFilesStrip` / `AttachedFilesComposerTiles` take `onCancelUpload` (a remove button on a running upload), `testIdOfFile` and `statusLine` (`AttachedFilesStatusLine` with an optional `AttachedFilesStatusLineAction`: one line of the host's below the composer's files, e.g. a check it runs with a button; `AttachedFilesStatusLineView`). New text key "Uploading… %progress%". **Hosts:** nothing changes without the new fields; translate the new key. → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (row "Composer tiles, host state"); web/README.md (the host's state of an upload, with an example)
+- **Added (web): the design language per surface.** The markup switch read the opt-in only on `body` and the root element, so a surface that set `data-agents-design-language` on its own element got the new styles with the old markup. `AgentsDesignLanguageScope` (`isOn`, a box-less wrapper that carries the attribute and tells the switch through context) switches one surface; `useScopedAgentsDesignLanguage()` (`{ isOn, ref }`) reads the nearest ancestor with the attribute — once when the element mounts and again only when the attribute changes (one shared observer), never per render — and `isAgentsDesignLanguageOn(element)` answers for one element. `AttachedFilesStrip` reads its own place; `AttachedFilesGallery` and `AttachedFilesComposerTiles` take `rootRef`. `useAgentsDesignLanguage()` and `isAgentsDesignLanguageOn()` answer as before (plus an enclosing scope). **Hosts:** nothing to change; a host that switched a surface by the attribute now gets the markup there too. → `ddd-module-agents-widgets-specialist` › references/chat-window-parts.md (row "Markup switch" and the setup example); web/README.md › "The design language switches the markup"
+- **Changed (web): the file viewer's default veil is the design's dark veil.** The fallback of `--agents-viewer-veil` was 90 % of `--agents-neutral-900`, which a host that maps the neutral scale to its own (or flips it in dark mode) lightened until the page showed through. It is now 90 % of the new token `--agents-neutral-950` (`#081018` in light and dark, with its triplet `--agents-neutral-950-rgb`): rgba(8, 16, 24, 0.9). **Hosts:** a host that sets `--agents-viewer-veil` keeps its veil; one that wants another base sets `--agents-neutral-950`. → `ddd-module-agents-widgets-specialist` › references/interaction-contracts.md (design-language roles table, `--agents-viewer-veil`); web/README.md (roles table)
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AgentConnectionDrivePlaceLevel::findConsentNeedOfFileStepUnder()` | src/Domain/AI/Entities/Connections/AgentConnectionDrivePlaceLevel.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionDrivePlaceLevel::levelsRequireConsentForStep()` | src/Domain/AI/Entities/Connections/AgentConnectionDrivePlaceLevel.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionDrivePlaceLevel::placeDecidesWithoutConsentUnder()` | src/Domain/AI/Entities/Connections/AgentConnectionDrivePlaceLevel.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionDriveRoot::$deletesNeedConsent` | src/Domain/AI/Entities/Connections/AgentConnectionDriveRoot.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
-| `AgentConnectionDriveRoot::$writesNeedConsent` | src/Domain/AI/Entities/Connections/AgentConnectionDriveRoot.php | .claude/skills/ddd-module-agents-tools-specialist/references/agent-files-and-connected-drives.md |
+| `AgentsDesignLanguageScope` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `AgentsDesignLanguageScopeProps` | web/public-api.json | web/README.md |
+| `AgentsScopedDesignLanguage` | web/public-api.json | web/README.md |
+| `AttachedFilesStatusLine` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `AttachedFilesStatusLineAction` | web/public-api.json | web/README.md |
+| `AttachedFilesStatusLineView` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `AttachedFilesStatusLineViewProps` | web/public-api.json | left out: *Props |
+| `DriveFileCanvasOpenerOptions` | web/public-api.json | web/README.md |
+| `attachedFileUploadProgressOf` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `driveFileStoreOfReference` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `readDriveFileCanvasOpenerOfReference` | web/public-api.json | web/README.md |
+| `referenceSourceOf` | web/public-api.json | web/README.md |
+| `registerDriveFileReferenceSource` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
+| `unregisterDriveFileReferenceSource` | web/public-api.json | web/README.md |
+| `useScopedAgentsDesignLanguage` | web/public-api.json | .claude/skills/ddd-module-agents-widgets-specialist/references/chat-window-parts.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.38.0..HEAD`).
+Done by a session that neither built nor reviewed the change, checked against the code (`git diff v0.38.1..HEAD`).
+`CHANGELOG.md`: `git diff v0.38.1 -- CHANGELOG.md` shows only the four entries added under `## Unreleased`; the
+`## 0.38.1` section is as tagged. Nothing breaking, so a patch: 0.38.2.
 
-- Skills new or updated, their `description` triggers: no new skill. `ddd-module-agents-tools-specialist` already
-  names "connected drives (… roots and their FILES level …)" and "a drive folder read-only"; it stands at the
-  1,024-character limit, so nothing was added. No other description touches place levels.
-- References and READMEs updated: with the change agent-files-and-connected-drives.md ("Whether the agent asks there":
-  the facts, the connection × place table, the gate functions, the drawer texts). This pass: agent-connections.md
-  said "A rule never covers a removal" and "a removal always waits for a yes" without the exception a drive place at
-  `SEND_BY_RULE` makes (since 0.36.0; it is what `deletesNeedConsent` false shows) — both now name it and link the
-  place level. No web README names the drawer's lines; the web types carry docblocks.
-- Stale knowledge removed: searched skills, references, READMEs and docblocks for `needsConsentForWrites`,
-  `allowsWritesWithoutConsent`, "removal always", "always asks", the place table rows. The VO methods stay (still
-  used by the person gate and the store), the place table (`SEND_BY_RULE`: "writes, a trash included, without a yes")
-  agrees with the new table; the two agent-connections.md sentences were the only contradiction (fixed above). No
-  symbol renamed or removed.
-- `CHANGELOG.md`: one entry under `## Unreleased`, accurate (no behaviour change, verified below). A patch, so 0.38.1.
-- Standards (`ddd-standards`): read-only computed properties on an existing answer, no token, signed link, secret,
-  setting or env variable, no foreign input handled; the web texts go through `t()` with keys in `i18n-keys.json`
-  (`i18n-keys.mjs --check` green in the build). Nothing to send back.
+- Skills new or updated, their `description` triggers: no new skill. `ddd-module-agents-widgets-specialist`: the
+  description now also names the look "per page or surface", "shows upload progress" and "a sent file opens nothing"
+  (room made by dropping the parenthesised group words before `appendWidget`, `ShownConversationWidgets` and
+  `phoneLayout`, whose symbols stay); 1,024 characters, no hash character. The body's chat-window row names
+  `AgentsDesignLanguageScope` / `useScopedAgentsDesignLanguage`, `driveFileStoreOfReference` /
+  `registerDriveFileReferenceSource` and the upload-state props.
+- References and READMEs updated: with the change chat-window-parts.md, interaction-contracts.md and web/README.md (see
+  the mapping above). This pass: web/src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.md said only
+  how a row finds its opener; it now says a row uses the block's `store` only and a file of the owner's message is
+  resolved by its reference.
+- Stale knowledge removed: searched skills, references, READMEs and docblocks for "the store is the reference's
+  source", `storeOfReference`, "store = the reference", "markup follows the page-wide attribute", "styles below it
+  only", "on `body` or the root element" (as the only carriers) and `--agents-neutral-900` as the veil's base. The old
+  statements in chat-window-parts.md ("store = the reference's source"), web/README.md (the store is the reference's
+  source; markup only page-wide) and the old `design-language.ts` docblock ("An opt-in set on an inner element switches
+  the styles below it only; the markup follows the page-wide attribute") are gone with the change; no other hit. The
+  remaining `--agents-neutral-900` uses (sheet veil, shadows) are other roles and stay. No symbol renamed or removed
+  (`design-language.ts` became `.tsx`, same exports plus the new ones). The sister store package (ddd-clouddrive)
+  documents its declared `referenceSources` on its own side.
+- Standards (`ddd-standards`): no token, signed link, secret, setting or env variable; no foreign input interpreted —
+  the host's status-line text, action label and test ids are rendered as React text and attributes, never as HTML.
+  The new text key "Uploading… %progress%" goes through `translateText` and is in `i18n-keys.json` (the build's
+  `i18n-keys.mjs --check` is green). Nothing to send back.
 - Trigger questions (a fresh session picks the right skill):
-  - "The screen shows 'write without asking' for two folders, but in one the agent still asks before a delete — why?"
-    → `ddd-module-agents-tools-specialist` ("connected drives … roots and their FILES level") →
-    agent-files-and-connected-drives.md, "Whether the agent asks there": a place left as a `SEND_BY_RULE` connection
-    keeps the connection's rule (a removal asks, `deletesNeedConsent` true); a place set to `SEND_BY_RULE` trashes
-    without a yes (false). Store `SEND_BY_RULE` on the place to stop the delete asking.
-  - "What does `writesNeedConsent: null` mean in the drives answer?" → same skill and section: the agent does not
-    write there at all (a `READ` place or an unknown stored value, the connection below `WRITE_WITH_APPROVAL`, a root
-    not active); the drawer shows no consent line then. (A host session with the drive client package may open
-    `ddd-module-clouddrive-specialist` first; it links the connected-drive places here.)
+  - "A file the owner attached to the message (`drive/812`) opens nothing in the canvas, though our cloud drive
+    registered its opener under `clouddrive` — why?" → `ddd-module-agents-widgets-specialist` ("a sent file opens
+    nothing") → chat-window-parts.md, "The store of a file": declare `referenceSources: ["drive", "external"]` with
+    the opener or call `registerDriveFileReferenceSource("drive", "clouddrive")`. (A host session with the drive client
+    package may open `ddd-module-clouddrive-specialist` first.)
+  - "How do I show upload percentage and a cancel button on the composer's file tiles?" → same skill ("shows upload
+    progress") → "Composer tiles, host state": `progress` or `sentBytes` / `totalBytes`, `onCancelUpload`.
+  - "Our new look is on for the chat panel only (`data-agents-design-language` on its section), but the composer still
+    shows the old chips — how?" → same skill ("takes the host's look … per page or surface") → "Markup switch":
+    `AgentsDesignLanguageScope` or `useScopedAgentsDesignLanguage`; `AttachedFilesStrip` reads its own place as of
+    0.38.2.
+  - "The file viewer's backdrop is see-through in our dark mode." → same skill ("takes the host's look (--agents-*
+    roles)") → interaction-contracts.md: `--agents-viewer-veil`, default 90 % of `--agents-neutral-950`.
 
 ## Review of the diff (this pass)
 
-- **The gate's decision is unchanged: verified case by case.** Old (v0.38.0): A `place?->needsConsentForWrites()`
-  (place = `WRITE_WITH_APPROVAL`) → ask; B `place?->allowsWritesWithoutConsent() && level === SEND_BY_RULE` → ask only
-  on an untrusted read; C `level !== SEND_BY_RULE || removal || untrusted || chat file needing consent || !ruleCovered`.
-  New: A' `levelsRequireConsentForStep()` = (place `WRITE_WITH_APPROVAL`) → true; else (place `SEND_BY_RULE` and level
-  `SEND_BY_RULE`) → false; else `level !== SEND_BY_RULE || removal`. B' `placeDecidesWithoutConsentUnder()` = the same
-  condition as B. C' `untrusted || chat file || !ruleCovered`. Place `WRITE_WITH_APPROVAL` (any level): A = A' → ask.
-  Place and level `SEND_BY_RULE`: A' false, B' = B → untrusted only. Every other case (no place level, place
-  `SEND_BY_RULE` under a lower level; `READ` / unknown is refused earlier by `requirePlaceAllowsWrites()`): A' ∨ C' =
-  C, with the same evaluation order (levels, then untrusted, then chat file, then rule), so no signal lookup runs that
-  did not run before. `$drivePlaceLevel === null` ↔ `$placeFilesLevel === null` (the VO's `filesLevel` is a non-null
-  string). Connection levels below SEND_BY_RULE always ask (A' true) as before through C. Covered by the 70
-  data-set test `AgentConnectionDrivePlaceConsentFactsTest` (every connection level × place level × column present or
-  not, against the real `runOutwardStep()` with the level refusal of `requireLevel()`) and the unchanged gate tests.
-- **The facts match the gate's place lookup:** `findDecidingPlaceFilesLevelOfRoot()` returns null before the DDL and
-  for a root without a level, an unknown stored value as `READ` (fail closed), as `findPlaceFilesLevelOfItemIds()`
-  does; inactive roots get null. The facts use the connection's level, not a space release's lower ceiling —
-  documented ("a release to a space may lower the level there").
-- **The builder's note (point 5): no gap, and unchanged by this patch.** Under a place at `SEND_BY_RULE` and a
-  connection at `SEND_BY_RULE` the gate skips `isCoveredByRule()` and the chat-file check (branch B, introduced with
-  place levels in 0.36.0 and identical through 0.38.0; this patch only moved its condition into a function). Both
-  skipped checks are vacuous for every step that can reach that branch: a place level exists only for a FILES write
-  (`findPlaceFilesLevelOfOperation()` returns null for every other capability and for reads), and no FILES step ever
-  carries recipients (recipients are set only by the mail, calendar and chat tool packages and from a stored mail
-  draft or event of an approval) or a `chatPost`. For a FILES step without recipients `areAllRecipientsInternal()` is
-  true, so `isCoveredByRule()` is always true and the chat check always false: branch C would decide exactly as B
-  does. No outward step reaching people can reach branch B. Residual, theoretical: a host's own tool that built a
-  FILES operation with recipients would skip the rule check there; hardening (keep the rule and chat checks in B) is an
-  open point, not a defect of this release.
-- **Web:** the drawer shows the line only when `writesNeedConsent` is not null, so an older server (no facts) and a
-  read-only place show nothing; two specs pin it. Five text keys with context `agent-connection-drive`.
+- **Nothing breaking; old props and calls behave the same.** `registerDriveFileCanvasOpener(store, opener)` with two
+  arguments: the third defaults to `{}`, the store's opener is set as before (and a former declaration is cleared).
+  `driveFileCanvasTargetOf(store, …)` with a string store reads that store's opener only, as before; only `null`
+  resolves by the reference (a spec pins that a block's store gets no fallback). `AttachedFilesStrip` formerly looked
+  up the opener under the reference's source; `driveFileStoreOfReference` tries that store first, so every former hit
+  still hits, and a reference without a slash still finds none. `AttachedFileUpload` without the new fields: no
+  progress (the running line as before), retry offered when `onRetryUpload` is passed (`canRetry` defaults to true), no
+  remove on a running upload unless `onCancelUpload` is passed (as before), the dismiss on a refused one unchanged, test
+  ids default as before; the state text is still "Uploading…" through `translateText`. `isAgentsDesignLanguageOn()`
+  without an argument and `useAgentsDesignLanguage()` read `body` and the root element as before (plus an enclosing
+  scope, which only exists where a host adds one). The new `neutral-950` token is additive; a host that set
+  `--agents-viewer-veil` keeps its veil — the only visible change is the default veil's base for hosts that did not.
+- **The shared observer:** one `MutationObserver` for all readers (`useAgentsDesignLanguage` via
+  `useSyncExternalStore` with a module-level subscribe, and each `useScopedAgentsDesignLanguage` element), observing
+  the document with an `attributeFilter`, created on the first subscription and disconnected when the last listener
+  leaves; a new reader after that creates a fresh one. No test pinned it: added
+  `the observer of the attribute` in `_design-language.spec.tsx` (four readers → one observer, unmount → one
+  disconnect, a later reader → a new one). Not a defect, so a `test:` commit.
+- **`progress` clamping:** `attachedFileUploadProgressOf` clamps `progress` to 0–1, ignores a non-finite one (NaN,
+  Infinity) and falls back to `sentBytes / totalBytes` (finite, total above 0, clamped), else null; a refused upload is
+  always null. The tile's fill width is therefore 0–100 %. Covered by the spec.
+- **Cancel and retry:** a running upload's remove calls `onCancelUpload`, a refused upload's remove calls
+  `onDismissUpload` (chips and tiles alike); retry only on a refused upload, with `onRetryUpload` and `canRetry !==
+  false`. The host keeps the upload's `key` across retry, so the tile changes state in place. Covered by the specs.
+- **A `DriveFiles` row uses only its block's store:** both calls in `DriveFilesConversationWidget.tsx` pass the
+  block's `store` (a string), never `null`.
 - No defect found that needed a `fix:` commit.
 
 ## Runs
 
-- `vendor/bin/phpunit`: 10,069 tests green (380 database tests skipped without a driver; the flaky voice delegation
-  test passed).
-- Connection integration tests (`--testsuite integration --filter AgentConnection`, own compose project and ports,
-  stopped afterwards): MariaDB 8 tests green, PostgreSQL 8 tests green.
-- Web: typecheck green; vitest 339 files, 2,990 tests green; build green (i18n-keys check, package check).
-- `ddd-knowledge-check release --since v0.38.0 --dir .`: 5 new symbols, 5 named, 0 left out, 0 not named;
-  consistency 6,645 symbols and 247 links, 0 findings; only complaint the version (`composer.json` names 0.38.0 until
+- Web: typecheck green; vitest 343 files, 3,020 tests green (with the added observer test); build green (i18n-keys
+  check, package check: every subpath of `public-api.json` exported); `public-api.json` and `i18n-keys.json` unchanged
+  by the build.
+- No PHP changed since v0.38.1 (web, docs and changelog only), so no PHPUnit or integration run for this patch.
+- `ddd-knowledge-check release --since v0.38.1 --dir .`: 15 new symbols, 14 named, 1 left out (`*Props`), 0 not named;
+  consistency 6,657 symbols and 247 links, 0 findings; only complaint the version (`composer.json` names 0.38.1 until
   the release bump).
 
 ## Open points
 
-- Hardening for host extensions: branch B of `runOutwardStep()` could keep `isCoveredByRule()` and the chat-file check
-  (vacuous for the package's own FILES steps), so a FILES operation that ever carries recipients cannot skip the rule.
-- The facts describe the connection's own level; where a space's release ceiling is lower, the agent in that space
-  may ask (or be refused) where the fact says it writes without asking (documented on the property).
+- The drive client package (ddd-clouddrive) declares its `referenceSources` in its own next release; until a host is on
+  it, the host maps the sources (`registerDriveFileReferenceSource`), as the changelog says.
+- `useScopedAgentsDesignLanguage` reads the ancestors when its element mounts and when the attribute changes; an
+  element moved under another ancestor without an attribute change keeps its answer until then (documented: "read when
+  the element mounts and when the attribute changes").

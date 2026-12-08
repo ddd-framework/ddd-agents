@@ -61,4 +61,7 @@ registerDriveFileCardsSource({
 A cloud drive host registers the source of `@mgamadeus/ddd-clouddrive/agents`.
 
 A store that registered a canvas opener (`registerDriveFileCanvasOpener(store, opener)` with a canvas kind of
-`registerCanvasKind`) opens its entries in the canvas beside the chat; without one a file opens in a new tab.
+`registerCanvasKind`) opens its entries in the canvas beside the chat; without one a file opens in a new tab. A row
+finds the opener by the block's `store` only; a file of the owner's message (`AttachedFiles`) finds it by its
+reference (`driveFileStoreOfReference`: the source's own opener, else `registerDriveFileReferenceSource`, else a store's
+declared `referenceSources`).
