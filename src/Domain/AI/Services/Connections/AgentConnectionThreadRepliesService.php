@@ -14,6 +14,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionThread;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThreadMessage;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Listeners\Conversations\AIConversationSettledOwnerTurnListener;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
@@ -77,8 +78,14 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
             if ($messageIndex <= $agentConnectionThread->postedUpToMessageIndex || !$message->isAssistantAuthoredText()) {
                 continue;
             }
-            $text = trim((string)($message->message ?? ''));
+            // the chat shows text as it is: the model's {preCallMessage} protocol token never reaches it (as on the web)
+            $text = static::buildPostTextOfMessage($message);
             if ($text === '') {
+                continue;
+            }
+            // a status line ("loading the numbers …") announces a step: posted only when no answer follows in this batch
+            if ($message->isStatusOnlyAnnouncementLine() && static::hasAnswerAfterIndex($messagesByIndex, $messageIndex)) {
+                $postedUpToIndex = max($postedUpToIndex, $messageIndex);
                 continue;
             }
             $chatPost = AgentConnectionChatPost::newInstance();
@@ -109,6 +116,33 @@ class AgentConnectionThreadRepliesService implements AIConversationSettledOwnerT
             );
             $agentConnectionThread->postedUpToMessageIndex = $postedUpToIndex;
         }
+    }
+
+    /**
+     * The text of an agent message as the chat gets it: the {@see AIConversationMessage::PRE_CALL_MESSAGE_MARKER}
+     * (and its mangled JSON form) removed, trimmed; empty when nothing is left
+     */
+    public static function buildPostTextOfMessage(AIConversationMessage $message): string
+    {
+        return trim(AIConversationMessage::stripPreCallMessageMarker((string)($message->message ?? '')));
+    }
+
+    /**
+     * Whether an answer (an agent text that is no status line and not empty) follows `$messageIndex` among the new
+     * messages
+     *
+     * @param array<int, AIConversationMessage> $messagesByIndex
+     */
+    protected static function hasAnswerAfterIndex(array $messagesByIndex, int $messageIndex): bool
+    {
+        foreach ($messagesByIndex as $laterIndex => $laterMessage) {
+            if ($laterIndex > $messageIndex && $laterMessage->isAssistantAuthoredText() && !$laterMessage->isStatusOnlyAnnouncementLine()
+                && static::buildPostTextOfMessage($laterMessage) !== ''
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

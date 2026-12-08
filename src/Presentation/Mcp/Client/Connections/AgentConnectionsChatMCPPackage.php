@@ -17,6 +17,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPost;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
@@ -93,7 +94,8 @@ class AgentConnectionsChatMCPPackage extends AgentConnectionsBaseMCPPackage
         $chatPost = AgentConnectionChatPost::newInstance();
         $chatPost->channelId = $channelId;
         $chatPost->threadId = $requestDto->threadId;
-        $chatPost->text = $requestDto->text;
+        // the model's {preCallMessage} protocol token is no content of a post
+        $chatPost->text = AIConversationMessage::stripPreCallMessageMarker($requestDto->text);
         /** @var AgentConnectionChatPostFilesService $agentConnectionChatPostFilesService */
         $agentConnectionChatPostFilesService = DDDService::instance()->getService(AgentConnectionChatPostFilesService::class);
         $chatPost->files = $agentConnectionChatPostFilesService->resolvePostFiles($requestDto->files, $callProvenance, $agentConnection, $channelId);
