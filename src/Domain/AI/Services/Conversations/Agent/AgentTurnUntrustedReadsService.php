@@ -96,6 +96,13 @@ class AgentTurnUntrustedReadsService extends Service
     {
         $signalLabels = [];
         $conversationMessages = $this->findLoadedMessagesOfCall($agentToolCallProvenance);
+        if ($conversationMessages === null && $agentToolCallProvenance->conversationId !== null) {
+            // a call whose loop handed no messages reads its conversation; one that cannot be read counts as tainted
+            $conversationMessages = $this->findMessagesOfRootConversation((int)$agentToolCallProvenance->conversationId);
+            if ($conversationMessages === null) {
+                $signalLabels[] = static::CONVERSATION_UNREADABLE_LABEL;
+            }
+        }
         if ($conversationMessages !== null) {
             $signalLabels = $this->findUntrustedSignalLabelsOfTurn($conversationMessages, $this->findTurnStartIndex($agentToolCallProvenance));
         }
@@ -134,13 +141,19 @@ class AgentTurnUntrustedReadsService extends Service
         return $this->findUntrustedSignalLabelsOfTurn($rootMessages, $newestOwnerTextIndex);
     }
 
+    /** @var string The name of the call's own conversation when its messages could not be read */
+    public const string CONVERSATION_UNREADABLE_LABEL = 'the conversation (not readable)';
+
     /** @var string The name of a root conversation that could not be read, in a refusal or a consent line */
     public const string ROOT_CONVERSATION_UNREADABLE_LABEL = 'the delegating conversation (not readable)';
 
     /** @var int The newest messages of a root conversation read for its signals */
     public const int ROOT_CONVERSATION_MESSAGES_READ = 200;
 
-    /** The newest messages of the root conversation, read without the caller's rights; null when it cannot be read */
+    /**
+     * The newest messages of a conversation (the root of a sub-task, or the call's own when the loop handed none), read
+     * without the caller's rights; null when it cannot be read
+     */
     protected function findMessagesOfRootConversation(int $rootConversationId): ?AIConversationMessages
     {
         DDDService::instance()->deactivateEntityRightsRestrictions();

@@ -622,6 +622,15 @@ class AgentConnectionInboundService
         if (!$agentConnectionThread instanceof AgentConnectionThread) {
             return 'conversation row gone';
         }
+        // the row may have ended while the turn waited (its channel's space or audience changed, its release was taken
+        // back): the messages are not run in it
+        if ($agentConnectionThread->isEnded()) {
+            return 'conversation ended before its turn';
+        }
+        // the writer may have left the row's space while the turn waited: no turn in a space of which they are no member
+        if ($agentConnectionThread->agentSpaceId !== null && !$this->getAgentConnectionsService()->isAccountMemberOfAgentSpace($accountId, (int)$agentConnectionThread->agentSpaceId)) {
+            return 'the writer is no member of the conversation\'s space any more';
+        }
         $waitingMessages = $this->getThreadMessagesService()->findWaitingTurnMessages($agentConnectionThread, $accountId);
         $newestWaitingMessage = $waitingMessages->count() > 0 ? $waitingMessages->getElements()[$waitingMessages->count() - 1] : null;
         if (!$newestWaitingMessage instanceof AgentConnectionThreadMessage) {

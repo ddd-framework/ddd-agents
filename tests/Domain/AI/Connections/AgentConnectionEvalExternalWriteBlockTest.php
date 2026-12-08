@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Connections;
 
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionContact;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
@@ -303,6 +304,8 @@ class AgentConnectionEvalExternalWriteBlockTest extends UnitTestCase
         $conversation = new AIConversation();
         $conversation->id = self::CONVERSATION_ID;
         $conversation->runSettings = $runSettings;
+        // the loop hands the conversation's messages (none read along here)
+        $conversation->messages = new AIConversationMessages();
         $callProvenance = new AgentToolCallProvenance();
         $callProvenance->conversation = $conversation;
         $callProvenance->conversationId = self::CONVERSATION_ID;

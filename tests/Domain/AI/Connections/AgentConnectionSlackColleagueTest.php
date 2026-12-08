@@ -56,13 +56,17 @@ use DDD\Tests\Agents\Support\Connections\SlackColleagueRecordingFileFlowPolicySe
 use DDD\Tests\Agents\Support\Connections\SlackColleagueFixtureFileSourcesService;
 use DDD\Tests\Agents\Support\Connections\SlackColleagueOriginCountingConnectionsService;
 use DDD\Tests\Agents\Support\Connections\SlackColleagueMissingSchemaService;
+use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionThread;
+use DDD\Tests\Agents\Support\Connections\SlackColleagueWaitingMessagesService;
+use DDD\Tests\Agents\Support\Connections\SlackColleagueDueTurnInboundService;
 use DDD\Tests\Agents\Support\Connections\SlackColleagueErrorCountingConnectionsService;
 
 /**
  * The Slack colleague mode after the review of 0.33: the space guard of a channel, the agent's own chat
  * thread (a text answer without a yes, never files, never after third-party text), read-along messages as untrusted
- * reads (B1: the write gate, the screening, no continuation of a model switch), the flow rule for files into a channel
- * (B2), the conversation's own chat connection (looked up only for a chat turn), the schema check before the DDL, the
+ * reads (the write gate, the screening, no continuation of a model switch), the flow rule for files into a channel,
+ * the conversation's own chat connection (looked up only for a chat turn), the schema check before the DDL, the
  * links of a post.
  */
 class AgentConnectionSlackColleagueTest extends IntegrationTestCase
@@ -119,6 +123,44 @@ class AgentConnectionSlackColleagueTest extends IntegrationTestCase
         self::assertSame([self::CHANNEL_ID, self::CHANNEL_ID], $inboundService->endedChannelIds, 'a new audience ends them');
     }
 
+    public function testOnlyAMemberOfTheSpaceMayLetAChannelWorkInIt(): void
+    {
+        $this->replaceService(AgentConnectionInboundService::class, new SlackColleagueEndRecordingInboundService());
+        $connectsService = new SlackColleagueInMemoryConnectsService();
+        $agentConnection = $this->buildConnection();
+        $agentConnection->addresses = AgentConnectionAddresses::newInstance();
+        foreach ([self::OTHER_ACCOUNT_ID, null] as $settingAccountId) {
+            try {
+                $connectsService->upsertAddress($agentConnection, self::CHANNEL_ID, 'support', AgentConnectionAddress::BEHAVIOUR_WATCH, AgentConnectionAddress::USE_NONE, AgentConnectionAddress::AUDIENCE_INTERNAL, null, null, 60, true, self::AGENT_SPACE_ID, $settingAccountId);
+                self::fail('a setter who is no member of the space must be refused');
+            } catch (AgentConnectionRefusedException $refused) {
+                self::assertStringContainsString('member of the agent space', $refused->getMessage());
+            }
+        }
+        $address = $connectsService->upsertAddress($agentConnection, self::CHANNEL_ID, 'support', AgentConnectionAddress::BEHAVIOUR_WATCH, AgentConnectionAddress::USE_NONE, AgentConnectionAddress::AUDIENCE_INTERNAL, null, null, 60, true, self::AGENT_SPACE_ID, self::MEMBER_ACCOUNT_ID);
+        self::assertSame(self::AGENT_SPACE_ID, $address->agentSpaceId);
+    }
+
+    public function testADebouncedTurnRunsNotInAnEndedRowNorForAWriterWhoLeftTheSpace(): void
+    {
+        $waitingMessagesService = new SlackColleagueWaitingMessagesService();
+        $inboundService = new SlackColleagueDueTurnInboundService($waitingMessagesService);
+        $agentConnectionThread = AgentConnectionThread::newInstance();
+        $agentConnectionThread->id = 55;
+        $agentConnectionThread->agentConnectionId = 28;
+        $agentConnectionThread->agentSpaceId = self::AGENT_SPACE_ID;
+        $inboundService->agentConnectionThread = $agentConnectionThread;
+
+        $agentConnectionThread->endedAt = new DateTime();
+        self::assertSame('conversation ended before its turn', $inboundService->runDueTurn(55, self::MEMBER_ACCOUNT_ID), 'the channel\'s space changed during the wait');
+        $agentConnectionThread->endedAt = null;
+        self::assertSame('the writer is no member of the conversation\'s space any more', $inboundService->runDueTurn(55, self::OTHER_ACCOUNT_ID));
+        self::assertSame([], $waitingMessagesService->askedThreadIds, 'no message was taken for a turn');
+
+        self::assertSame('nothing waits', $inboundService->runDueTurn(55, self::MEMBER_ACCOUNT_ID), 'a member of a running row passes both checks');
+        self::assertSame([55], $waitingMessagesService->askedThreadIds);
+    }
+
     // --- the conversation's own chat thread ---
 
     public function testATextAnswerIntoTheOwnThreadGoesWithoutAYesButFilesAndThirdPartyTextKeepTheApproval(): void
@@ -135,7 +177,7 @@ class AgentConnectionSlackColleagueTest extends IntegrationTestCase
         self::assertFalse($operationsService->mayPostIntoOwnChatThreadWithoutApproval($otherThreadPost));
     }
 
-    // --- B1: read-along messages are untrusted reads ---
+    // --- read-along messages are untrusted reads ---
 
     public function testAMessageReadAlongSinceThePreviousOwnerTurnTaintsTheTurnAndTheWriteGateNamesIt(): void
     {
@@ -170,6 +212,14 @@ class AgentConnectionSlackColleagueTest extends IntegrationTestCase
         $agentTurnUntrustedReadsService->readRootConversationIds = [];
         $agentTurnUntrustedReadsService->findUntrustedReadsOfCall($this->buildProvenance(withReadAlong: false));
         self::assertSame([], $agentTurnUntrustedReadsService->readRootConversationIds, 'a call of the root conversation itself reads no other conversation');
+
+        $callWithoutLoadedMessages = $this->buildProvenance(withReadAlong: false);
+        $callWithoutLoadedMessages->conversationMessages = null;
+        $agentTurnUntrustedReadsService->rootMessages = $this->buildProvenance(withReadAlong: true)->conversationMessages;
+        self::assertSame([AgentTurnUntrustedReadsService::CHAT_READ_ALONG_LABEL], $agentTurnUntrustedReadsService->findUntrustedReadsOfCall($callWithoutLoadedMessages), 'a call whose loop handed no messages reads its conversation');
+        self::assertSame([700], $agentTurnUntrustedReadsService->readRootConversationIds);
+        $agentTurnUntrustedReadsService->rootMessages = null;
+        self::assertSame([AgentTurnUntrustedReadsService::CONVERSATION_UNREADABLE_LABEL], $agentTurnUntrustedReadsService->findUntrustedReadsOfCall($callWithoutLoadedMessages), 'a conversation that cannot be read counts as tainted');
     }
 
     public function testAReadAlongMessageIsScreenedAndAFlaggedOneIsReplaced(): void
@@ -205,7 +255,7 @@ class AgentConnectionSlackColleagueTest extends IntegrationTestCase
         self::assertStringContainsString('not the owner\'s', $signalText, 'the rest is named as the agent\'s own note');
     }
 
-    // --- B2: files into a channel ask the flow rule ---
+    // --- files into a channel ask the flow rule ---
 
     public function testFilesIntoAChannelAskTheFlowRuleOnResolveAndAgainBeforeTheUpload(): void
     {

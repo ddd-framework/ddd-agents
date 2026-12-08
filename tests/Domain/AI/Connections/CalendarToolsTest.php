@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Connections;
 
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentRequest;
@@ -495,7 +496,7 @@ class CalendarToolsTest extends UnitTestCase
 
     protected function buildProvenance(): AgentToolCallProvenance
     {
-        return new AgentToolCallProvenance(conversationId: 500, rootConversationId: 500);
+        return new AgentToolCallProvenance(conversationId: 500, rootConversationId: 500, conversationMessages: new AIConversationMessages());
     }
 
     /** @return array<string, mixed> */
