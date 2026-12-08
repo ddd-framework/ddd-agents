@@ -645,6 +645,7 @@ builders, wire types, values and OAuth helpers without any package by `@mgamadeu
 | `AgentConnectionDriveRootsResponse` | type | The answer of every drive route: the roots (the ended ones too unless `includeRevoked` was false), their releases to agent spaces, the spaces the viewer may release to, the connection is shared with (`connectionAgentSpaceIds`) and that use only their released roots (`driveRootsOnlyAgentSpaceIds`), the host's labels, the items of a … |
 | `AgentConnectionDriveRootStatus` | type | `AgentConnectionDriveRoot::STATUS_*`. |
 | `AgentConnectionDriveRootWay` | type | How a root came to a drive connection (`AgentConnectionDriveRoot::WAY_*`). |
+| `AgentConnectionDrivePlaceFilesLevel` | type | The FILES level of one place of a connected drive (`READ`, `WRITE_WITH_APPROVAL`, `SEND_BY_RULE`); a root's `filesLevel`, null = as the connection. |
 | `AgentConnectionLevel` | type | A level of one capability (`AgentConnectionPermission::LEVEL_*`), lowest first. |
 | `AgentConnectionCapabilityLevelEntry` | type | One entry of the summary's `capabilityLevels` (since 0.25.0): capability, the level usable here and its `ceiling`. |
 | `AgentConnectionCapabilityCeiling` | type | One ceiling of a release; `isMainInAgentSpace` marks the space's main connection of the capability (since 0.25.0). |
@@ -749,6 +750,13 @@ builders, wire types, values and OAuth helpers without any package by `@mgamadeu
 | `agentConnectionDriveRootReleaseIdOf` | function | The numeric id of a release row, `null` for a row without one. |
 | `agentConnectionDriveRootSpaceStateOf` | function | Whether a drive root is open to every agent space or restricted, with its releases. |
 | `agentConnectionDriveSearchQueryOf` | function | The query a typed search text sends: trimmed and cut to the route's length, `null` while it is too short to search. |
+| `AGENT_CONNECTION_DRIVE_PLACE_FILES_LEVELS` | constant | The levels a place may take, read only first; "as the connection" is no level. |
+| `AGENT_CONNECTION_DRIVE_PLACE_FILES_LEVEL_INHERIT` | constant | The value of the level control that stands for "as the connection" (the request sends null). |
+| `AGENT_CONNECTION_DRIVE_PLACE_FILES_LEVEL_LABEL` | constant | The names of the place levels and of "as the connection" in the control (text keys, context `agent-connection-drive`). |
+| `agentConnectionDrivePlaceFilesLevelsUnder` | function | The place levels the server accepts under the connection's FILES level (`connectionFilesLevel`): never above it. |
+| `agentConnectionDrivePlaceFilesLevelChoiceOf` | function | The value of the level control for one root: its level, or the inherit choice. |
+| `canSetAgentConnectionDrivePlaceFilesLevel` | function | `POST /driveRoots/{id}/filesLevel` is offered: an active root of a connection the viewer manages, once the answer says `placeFilesLevelsAvailable`. |
+| `isAgentConnectionDrivePlaceFilesLevel` | function | Whether a string is a place level. |
 | `attachableAgentConnectionDriveItemsOf` | value | The rows of a picker listing: the folders and shared drives of a page, in its order; the files are left out. |
 | `canReleaseAgentConnectionDriveItemToAgent` | function | Whether "release to the agent" is offered for an item. |
 | `canRevokeAgentConnectionDriveRootRelease` | function | `POST /driveRootReleases/{id}/revoke`: the person who released the root to the space, or the system right. |

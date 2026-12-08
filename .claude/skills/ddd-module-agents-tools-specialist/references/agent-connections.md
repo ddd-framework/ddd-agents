@@ -368,6 +368,12 @@ resolvers, the listeners (`AgentConnectionDriveItemWrittenListener`, `AgentConne
 the batch copy (`STEP_COPY_BATCH`, `CopyingDriveAgentConnectionAdapter`), listed vs usable connections and the sheet
 range key: [Agent.Files and connected drives](agent-files-and-connected-drives.md).
 
+Each root may carry its own FILES level (`AgentConnectionDriveRoot::$filesLevel`: read only, write with consent, write
+without consent; null = as the connection), never above the connection's: `runOutwardStep()` refuses a write in a
+read-only place, asks in a place with consent even where a rule would write, and writes without a yes in a place
+without consent while the connection is at SEND_BY_RULE (the untrusted-read guard still asks). The owner changes it
+with `POST /driveRoots/{driveRootId}/filesLevel`: [The level of a place](agent-files-and-connected-drives.md#the-level-of-a-place).
+
 ## Mail attachments as files (0.27.0)
 
 An attachment of a connected mailbox is the file `mail/<connectionId>-<messageId>-<part>` (a message id of any form

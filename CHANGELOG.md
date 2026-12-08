@@ -2,6 +2,52 @@
 
 ## Unreleased
 
+- **Added: a FILES level per place of a connected drive.** Every drive root (`AgentConnectionDriveRoot`, a folder,
+  shared drive or rule root) may carry its own level in the new nullable column `filesLevel`: `READ` (the agent reads,
+  every write is refused with a text that names the place), `WRITE_WITH_APPROVAL` (every write, a trash included, asks
+  first: the owner's consent step while the owner is there, an approval request in an unattended run, also where the
+  connection's rule would write without a yes) or `SEND_BY_RULE` (writes and trashes without a yes while the
+  connection's own FILES level is `SEND_BY_RULE`); null = as the connection, as before. The level the agent works with
+  is the lower of the place's and the connection's (`AgentConnectionDriveRoot::findEffectiveFilesLevelUnder()`); a
+  write that touches several places (a move) takes the strictest of the places of its item and its target folder
+  (`AgentConnectionDrivePlaceLevelsService::findPlaceFilesLevelOfOperation()`, `AgentConnectionDrivePlaceLevel`).
+  Enforced in `AgentConnectionOperationsService::runOutwardStep()` for every FILES write (`createFile`, `renameFile`,
+  `moveItem`, `trashDriveItem`, the document and copy steps), before the stage guard and an approved request; without
+  consent never skips the untrusted-read guard, the stage guard, the limits or the schedule gate.
+- **Added: `POST /driveRoots/{driveRootId}/filesLevel`** (`AdminAgentConnectionDrivesTrait::setAgentConnectionDriveRootFilesLevel()`,
+  body `filesLevel`: `READ`, `WRITE_WITH_APPROVAL`, `SEND_BY_RULE` or null = as the connection). Whoever manages the
+  connection, under its own rights; an active root of that connection only. **A level above the connection's FILES
+  level is refused with 400, not clamped**; an unknown value 400; before the DDL 409. The drives answer
+  (`AdminAgentConnectionDriveRootsGetResponseDto`, every drive route) carries per root `filesLevel` and
+  `effectiveFilesLevel`, and `connectionFilesLevel` and `placeFilesLevelsAvailable`.
+- **Unchanged: `filesLevel` of `POST /driveRoots/{id}/releases`** stays the FILES ceiling of a space's release for its
+  released roots and never writes the place level; in such a space the lowest of the three counts.
+- **Added (web):** "Files here" per active root in the drives drawer (`AgentConnectionDrivePlaceLevel`): as the
+  connection, read only, write with consent, write without consent (levels above the connection are not offered) and
+  the effective level; shown without the control to a viewer who does not manage the connection, hidden while
+  `placeFilesLevelsAvailable` is false. The api hook `useSetAgentConnectionDriveRootFilesLevelMutation` (optional for an
+  api object a host builds itself), the request `setDriveRootFilesLevel`, the types `AgentConnectionDrivePlaceFilesLevel`
+  and `AgentConnectionDriveRootFilesLevelArg`, the helpers `agentConnectionDrivePlaceFilesLevelsUnder`,
+  `agentConnectionDrivePlaceFilesLevelChoiceOf`, `canSetAgentConnectionDrivePlaceFilesLevel`,
+  `isAgentConnectionDrivePlaceFilesLevel` and the constants `AGENT_CONNECTION_DRIVE_PLACE_FILES_LEVELS`,
+  `AGENT_CONNECTION_DRIVE_PLACE_FILES_LEVEL_INHERIT`, `AGENT_CONNECTION_DRIVE_PLACE_FILES_LEVEL_LABEL`; new text keys in
+  `i18n-keys.json` ("Files here", "As the connection", "Read only", "Write with consent", "Write without consent",
+  "%agentName% works here at: %level%", "The level of the place could not be changed", "“%name%”: %level%").
+- **Changed (internal):** the code-before-schema probe of the chat schema (0.33) is now the base
+  `AgentConnectionAddedColumnsSchemaService` with the repository traits `AgentConnectionAddedColumnsRepoTrait` /
+  `AgentConnectionAddedColumnsRepoSetTrait`; `AgentConnectionChatSchemaService` and its traits keep their names and
+  behaviour. `AgentConnectionDriveRootSchemaService` probes the new column the same way.
+- **DDL** (additive, nullable, no index; the code runs before it: every place is as its connection, the change answers
+  409). With a table prefix or a `tableNames` entry use the host's table name.
+  - MariaDB: `ALTER TABLE AgentConnectionDriveRoots ADD COLUMN filesLevel VARCHAR(20) DEFAULT NULL;`
+  - PostgreSQL: `ALTER TABLE "AgentConnectionDriveRoots" ADD COLUMN "filesLevel" VARCHAR(20) NULL;`
+- **Host adoption:** run the DDL; a host with `DATABASE_TABLE_PREFIX` or `tableNames` regenerates its models
+  (`app:generate-doctrine-models-for-entities`, the shipped `DBAgentConnectionDriveRootModel` has the column); a host
+  that builds its own connections api object adds `useSetAgentConnectionDriveRootFilesLevelMutation` to show the
+  control (without it the drawer shows the level only); a host that translates the admin texts adds the new keys. A
+  drive store that writes through a mount of a connected drive honours the level only through `runOutwardStep()` with
+  `itemId` / `parentFolderId` set.
+
 - **Added (web): the chat on a phone.** Off by default; `AgentsEnvironment.phoneLayout` (`AgentsPhoneLayout`: `{}` or
   `{ maxWidthPx }`, default `AGENTS_PHONE_MAX_WIDTH_PX` = 767, a media query on the window) turns it on below the
   breakpoint. The chat root then carries `data-agents-phone-layout` (`data-agents-keyboard-up` and

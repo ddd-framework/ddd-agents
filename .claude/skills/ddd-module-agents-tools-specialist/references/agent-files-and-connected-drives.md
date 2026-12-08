@@ -340,8 +340,9 @@ the bytes are downloaded and uploaded again, opened right before the write by an
 `renameFile`, `moveItem` and `trashDriveItem` run through `runDriveWrite()`: the item is checked against the released
 roots before the question and again when the step runs. `createFile` checks its `parentFolderId` against the released
 folders of the connection and of its release (`findAllowedFolderIds()`) and takes it in every form of
-[references](#references-and-bare-provider-ids). All four end in `runOutwardStep()` (level, stage guard, limits, then
-the owner's consent or an approval request).
+[references](#references-and-bare-provider-ids). All four end in `runOutwardStep()` (level, the place level, stage
+guard, limits, then the owner's consent or an approval request). The level of the place the item and its target folder
+lie in decides whether the write is refused, asked or done without a yes: [The level of a place](#the-level-of-a-place).
 
 **The owner-consent step of a file write** is named in the owner's terms, read from the provider
 (`AgentConnectionOperationsService::applyFileConsentLines()`, place `AgentConnectionFileTargetPlace`): a new text
@@ -527,6 +528,69 @@ ACTIVE roots carry a `FOLDER:` boundary line; an ended root keeps its row and is
   level only where the space does not have the whole connection. A root released before 0.20.0 to a space without the
   connection is in that state until it is released again; nothing changes by itself. Stored in the existing release
   columns (JSON): no schema change.
+
+## The level of a place
+
+Every root (a "place") may carry its own FILES level in the nullable column `filesLevel` of `AgentConnectionDriveRoot`
+(`AgentConnectionDriveRoot::PLACE_FILES_LEVELS`, the constants of `AgentConnectionPermission`); null = as the
+connection.
+
+| `filesLevel` | In the place the agent … | Ceiling (`AgentConnectionDriveRoot::ceilingOfPlaceFilesLevel()`) |
+|---|---|---|
+| null | works at the connection's FILES level and rule, as before | none |
+| `READ` | reads, lists and searches; every write (create, rename, move, copy into, trash) is refused | `READ` |
+| `WRITE_WITH_APPROVAL` | writes and deletes only after a yes, also where the connection's rule would write without one | `SEND_WITH_APPROVAL` (a trash still needs `DELETE_WITH_APPROVAL` of the connection) |
+| `SEND_BY_RULE` | writes, a trash included, without a yes while the connection's own level is `SEND_BY_RULE` | `SEND_BY_RULE` |
+
+- **Effective level:** the lower of the place's ceiling and the connection's FILES level
+  (`AgentConnectionDriveRoot::findEffectiveFilesLevelUnder()`; the connection's level is its FILES permission lowered by
+  the application's limit, `AgentConnectionDrivePlaceLevelsService::findConnectionFilesLevel()`, OFF without a row). A
+  place never lifts the connection: a lowered connection lowers every place at once, and the stored level stays.
+  An unknown stored value reads as `READ` (fail closed).
+- **Which place decides a write** (`AgentConnectionDrivePlaceLevelsService::findPlaceFilesLevelOfOperation()`, a
+  `AgentConnectionDrivePlaceLevel`): the item (`itemId`) and the target folder (`parentFolderId`) of the step are walked
+  up to their parents (`AgentConnectionDriveScopeService::findItemAndAncestorIds()`); every active root on those chains
+  counts (a rule root through the folders it stands for, `AgentConnectionDriveRootRulesService::resolveRuleItemIds()`),
+  and the strictest wins: `READ`, then with consent, then a place without a level, then without consent. A move out of
+  or into a read-only place is refused; nested roots take the stricter one. Null when no active root of the connection
+  has a level (no provider read then), before the DDL, or when the strictest place inherits.
+- **The gate** (`AgentConnectionOperationsService::runOutwardStep()`, FILES steps that write; reads and person steps
+  untouched): right after the connection's level and before the stage guard and an approved request,
+  `requirePlaceAllowsWrites()` refuses at `READ` (`AgentConnectionRefusedException`, 400, outcome
+  `REFUSED_BY_GUARD`, `AgentConnectionOperationsService::PLACE_READ_ONLY` names place and connection; an approval request approved before the change is
+  refused too). With consent sets `needsApproval`: the owner's consent step while the owner is there
+  (`OwnerConsentsService::requireOwnerConsentForStep()`, the card of the step), an approval request in an unattended
+  run. Without consent writes without a yes only while the connection's own level is `SEND_BY_RULE`; the untrusted-read
+  guard of the turn, the stage guard, the limits and the schedule gate still apply (an untrusted read makes it ask).
+  A step covered by an approved order of a schedule runs: the order is the consent given in advance.
+- **Changing it:** `POST /driveRoots/{driveRootId}/filesLevel` (`AdminAgentConnectionDrivesTrait::setAgentConnectionDriveRootFilesLevel()`,
+  `AdminAgentConnectionDriveRootFilesLevelPostRequestDto`, body `filesLevel`: `READ`, `WRITE_WITH_APPROVAL`,
+  `SEND_BY_RULE` or null = as the connection; trimmed, any case). Whoever manages the connection (its owner with the
+  right to manage own connections, the system right for a system connection), under the connection's own rights; an
+  active root of that connection only. **A level above the connection is refused with 400, never clamped**
+  (`AgentConnectionDriveRoot::isPlaceFilesLevelAboveConnection()`: `SEND_BY_RULE` needs the connection at `SEND_BY_RULE`, `WRITE_WITH_APPROVAL` at
+  least at `WRITE_WITH_APPROVAL`, `READ` at least at `READ`); an unknown value is refused with 400. The service is
+  `AgentConnectionDrivePlaceLevelsService::setFilesLevelOfPlace()`, written with `updatePartialIgnoringRights('filesLevel')`.
+  The answer is the drives answer with the note "Level of the place changed.".
+- **The drives answer** (`AdminAgentConnectionDriveRootsGetResponseDto`) carries per root `filesLevel` and
+  `effectiveFilesLevel` (`AgentConnectionDriveRoot::$effectiveFilesLevel`, not stored, filled by `AgentConnectionDrivePlaceLevelsService::fillEffectiveFilesLevels()`), and
+  `connectionFilesLevel` and `placeFilesLevelsAvailable`.
+- **The release of a root to a space keeps its own ceiling.** `filesLevel` of `POST /driveRoots/{id}/releases` is the
+  FILES ceiling of the space's release for its released roots and never writes the place level; in that space the
+  agent works with the lowest of the connection's level, that ceiling and the place's level.
+- **Before the DDL** (code before schema, like the chat schema of 0.33): `AgentConnectionDriveRootSchemaService`
+  (`arePlaceFilesLevelsAvailable()`, `DRIVE_ROOT_COLUMNS`) probes the column once and keeps the complete verdict in the
+  cache (`ddd-agents.driveRootSchema.complete.`, base `AgentConnectionAddedColumnsSchemaService`); without the column
+  the repositories (`AgentConnectionDriveRootSchemaRepoTrait` on `AgentConnectionAddedColumnsRepoTrait`, `AgentConnectionAddedColumnsRepoSetTrait`) select and
+  write without it, every place is as its connection, the gate asks nothing extra, the answer says
+  `placeFilesLevelsAvailable: false` and the change answers 409 (`ConflictException`).
+- **The screen:** the drives drawer shows "Files here" per active root once `placeFilesLevelsAvailable` is true
+  (`AgentConnectionDrivePlaceLevel`): as the connection, read only, write with consent, write without consent — the
+  levels above the connection are not offered — and the effective level; a viewer who does not manage the connection
+  sees the level without the control.
+- **Writes through a mount of another package** (a drive store that mounts the connected drive) honour the level only
+  when they go through `runOutwardStep()` with `itemId` / `parentFolderId` set, or ask
+  `findPlaceFilesLevelOfOperation()` and apply the same three rules.
 
 ## Where a root lies (0.25.0)
 
