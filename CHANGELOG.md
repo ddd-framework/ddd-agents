@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.33.1
 
 - **Added (web): design-language roles, round 2.** Further optional custom properties for a host with a design
   language of its own; the package defines none of them, and unset every part keeps exactly the value of 0.33.0 (held
