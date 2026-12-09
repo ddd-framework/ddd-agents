@@ -62,6 +62,21 @@ class AgentFilePicturesService extends Service
     /** @var string The refusal of a picture over `maxViewedImageSourceBytes` (`%1$s` the file, `%2$s` its size, `%3$s` the cap) */
     public const string PICTURE_SOURCE_TOO_LARGE = '%1$s has %2$s; pictures are looked at up to %3$s.';
 
+    /** @var string The type of an SVG picture */
+    public const string SVG_CONTENT_TYPE = 'image/svg+xml';
+
+    /** @var string[] The extensions of an SVG picture (lower case) */
+    public const array SVG_FILE_EXTENSIONS = ['svg', 'svgz'];
+
+    /** @var string The refusal of an SVG picture (`%1$s` the file, `%2$s` the reason) */
+    public const string SVG_NOT_RASTERISED_TEXT = '%1$s: cannot rasterise SVG here: %2$s. Show it to the owner with showFiles.';
+
+    /**
+     * @var string Why an SVG is not rasterised: the untrusted-input standard has no SVG rasteriser yet (sanitiser plus
+     *      a rasteriser run as an isolated process without network and file access); the agent never builds its own
+     */
+    public const string SVG_RASTERISER_UNAVAILABLE_REASON = 'no safe SVG rasteriser is available on this server';
+
     /** @var int The length of the fingerprint of the source bytes in a picture id */
     public const int FINGERPRINT_LENGTH = 12;
 
@@ -79,12 +94,16 @@ class AgentFilePicturesService extends Service
     {
         $fileFacts = $this->getFileSourcesService()->requireFileFacts($fileReference);
         $fileFlowDecision = $this->requireFlowToModel($fileFacts);
+        // an SVG is refused before a byte is read: its markup never reaches a parser or a decoder here
+        $this->requireNoSvgPicture($fileReference->toString(), $fileFacts->contentType, $fileFacts->name);
         if (!$fileFacts->isImage()) {
             throw new BadRequestException(static::buildNoPictureText($fileReference->toString(), $fileFacts->contentType ?? strtolower($fileFacts->family), $fileFacts->name));
         }
         $settings = $this->getSettings();
         $this->requireSourcePixelsWithinCap($fileFacts, $settings);
         $fileContent = $this->getFileSourcesService()->readFileContent($fileReference, $settings->maxViewedImageSourceBytes);
+        // a source whose facts named another type: the bytes decide
+        $this->requireNoSvgPicture($fileReference->toString(), RasterImageDecoder::describeContentType($fileContent->getContent()), $fileFacts->name);
         return $this->renderAndKeepPicture($fileContent, $maxEdgePixels, $fileFlowDecision, $settings);
     }
 
@@ -169,6 +188,8 @@ class AgentFilePicturesService extends Service
         if ($agentDriveFile->isFolder) {
             throw new NotFoundException(sprintf('%s is a folder: list its pictures with listFiles.', $referenceText));
         }
+        // an SVG by the listing's type or name is refused before the store's reader downloads a byte
+        $this->requireNoSvgPicture($referenceText, $agentDriveFile->contentType, $agentDriveFile->name);
         if ($agentDriveFile->contentType !== null && $agentDriveFile->contentType !== '' && !str_starts_with(strtolower($agentDriveFile->contentType), 'image/')) {
             throw new BadRequestException(static::buildNoPictureText($referenceText, $agentDriveFile->contentType, $agentDriveFile->name));
         }
@@ -187,6 +208,8 @@ class AgentFilePicturesService extends Service
             throw new BadRequestException(static::buildPictureSourceTooLargeText($referenceText, strlen($bytes), $settings->maxViewedImageSourceBytes));
         }
         $fileFacts = $this->buildMeasuredFactsOfDriveFile($referenceText, $agentDrivePath, $agentDriveFile, $bytes);
+        // the bytes are an SVG though the listing said nothing: measured by libmagic only, never parsed or decoded
+        $this->requireNoSvgPicture($referenceText, $fileFacts->contentType, $agentDriveFile->name);
         if (!$fileFacts->isImage()) {
             throw new BadRequestException(static::buildNoPictureText($referenceText, $fileFacts->contentType, $agentDriveFile->name));
         }
@@ -296,6 +319,35 @@ class AgentFilePicturesService extends Service
     protected function findAudienceOfDriveFile(AgentDrivePath $agentDrivePath, AgentDriveFile $agentDriveFile): string
     {
         return FileAudience::PERSONAL;
+    }
+
+    /**
+     * Refuses an SVG picture ({@see isSvgPicture()}) with {@see SVG_NOT_RASTERISED_TEXT}: the model is told why it
+     * cannot look at it, not that it is no picture. An SVG is foreign markup (scripts, external references, entity
+     * expansion): it is shown to the model only once the untrusted-input standard offers a safe rasteriser.
+     *
+     * @throws BadRequestException
+     */
+    protected function requireNoSvgPicture(string $referenceText, ?string $contentType, string $fileName): void
+    {
+        if (static::isSvgPicture($contentType, $fileName)) {
+            throw new BadRequestException(static::buildSvgNotRasterisedText($referenceText));
+        }
+    }
+
+    /** Whether a file is an SVG picture: by its type (`image/svg+xml`, parameters ignored) or by its extension (`.svg`, `.svgz`) */
+    public static function isSvgPicture(?string $contentType, string $fileName): bool
+    {
+        if ($contentType !== null && strtolower(trim(explode(';', $contentType, 2)[0])) === self::SVG_CONTENT_TYPE) {
+            return true;
+        }
+        return in_array(strtolower((string)pathinfo($fileName, PATHINFO_EXTENSION)), self::SVG_FILE_EXTENSIONS, true);
+    }
+
+    /** "cannot rasterise SVG here: <reason>" ({@see SVG_NOT_RASTERISED_TEXT}) */
+    public static function buildSvgNotRasterisedText(string $referenceText): string
+    {
+        return sprintf(static::SVG_NOT_RASTERISED_TEXT, $referenceText, static::SVG_RASTERISER_UNAVAILABLE_REASON);
     }
 
     /** "is no picture": names the type, and says so plainly for an edit file of a photo app (`.xmp`, `.aae`) */

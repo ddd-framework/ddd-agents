@@ -37,6 +37,13 @@
   raises, never lowers, is clamped to the model's ceiling, leaves a fixed effort alone and also applies with the
   decision site `reasoningEffort` off; an effort reaches only a model and wire API that take one. The skill-file lint
   reports any other value.
+- **Changed: `viewImages` says why it cannot show an SVG.** An SVG was refused as "no picture that can be rendered";
+  now `<reference>: cannot rasterise SVG here: no safe SVG rasteriser is available on this server. Show it to the owner
+  with showFiles.` (`AgentFilePicturesService::SVG_NOT_RASTERISED_TEXT`, `SVG_RASTERISER_UNAVAILABLE_REASON`,
+  `isSvgPicture()`, `buildSvgNotRasterisedText()`). The SVG is recognised by its type or extension before a byte is
+  read (a connected drive's file is not downloaded), else by the type measured on the bytes before the decoder; its
+  markup is never parsed, fetched from or decoded. The untrusted-input standard of `mgamadeus/ddd` has no SVG
+  rasteriser yet; the package builds none of its own.
 - **Added: the states of a drive file as constants** (`AgentDriveFile::STATE_PENDING_SCAN`, `STATE_BLOCKED`,
   `STATE_QUARANTINED`, `STATE_WRITTEN_BY_THIRD_PARTY`, `STATE_UNCOMMITTED`; `STATES_REFUSED_BY_SCAN`,
   `isRefusedByScan()`, `buildStateText()`), so a store reports a file the scan refused apart from one still being

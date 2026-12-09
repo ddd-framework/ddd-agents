@@ -236,6 +236,19 @@ store's reader may keep a copy of its own: ddd-clouddrive keeps the downloaded b
 (`AgentFilePicturesService::readDriveFilePictureContent()`, `AgentFilePicturesService::renderDriveFilePictureForModel()`;
 references/agent-files-and-connected-drives.md).
 
+**SVG (0.40.0).** An SVG is foreign markup (scripts, external references, entity expansion), and the untrusted-input
+standard of `mgamadeus/ddd` has no SVG rasteriser yet (`RasterImageDecoder` decodes raster formats only, the
+ImageMagick policy denies the SVG coder). `viewImages` therefore refuses an SVG with
+`<reference>: cannot rasterise SVG here: no safe SVG rasteriser is available on this server. Show it to the owner with
+showFiles.` (`AgentFilePicturesService::SVG_NOT_RASTERISED_TEXT`, `SVG_RASTERISER_UNAVAILABLE_REASON`,
+`buildSvgNotRasterisedText()`), never with "no picture". It is recognised (`isSvgPicture()`: the type `image/svg+xml`
+or the extension `.svg` / `.svgz`) from the facts or the listing BEFORE a byte is read, and for a file whose facts or
+listing named neither from the type libmagic measures on the bytes (`RasterImageDecoder::describeContentType()`, no
+XML parser) BEFORE the decoder (`requireNoSvgPicture()`, protected). The markup is never parsed, fetched from or
+decoded in the package. No local rasteriser is built: the piece belongs to Core (a sanitiser plus a rasteriser run as
+`IsolatedProcess` without network and file access, bounded output); once Core offers it, `requireNoSvgPicture()` is the
+place that hands an SVG to it.
+
 A host tool that showed pictures of its own store through an own `ToolCallImageStore` can drop tool and store: make the
 store a `FileSource`, name its find tool in `findTools`, and bind `agent.files`.
 
