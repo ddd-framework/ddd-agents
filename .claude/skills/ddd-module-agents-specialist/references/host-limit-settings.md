@@ -58,7 +58,11 @@ Defaults changed in 0.41.0 are marked with the old value.
 The constants the getters fall back to keep their names (`AgentFileTransfersService::MAXIMUM_INLINE_PARTS`,
 `AgentConnectionChatPostFilesService::MAXIMUM_FILES`, `ImapClient::MAXIMUM_MESSAGE_BYTES`,
 `AgentDocumentTextExtractionService::MAX_OCR_PAGES`, …) and hold the defaults above; code that compares against a limit
-asks the getter, never the constant.
+asks the getter, never the constant. The defaults new in 0.41.0 are constants too:
+`AgentFileSourceSettings::DEFAULT_MAX_VIEWED_IMAGES_PER_CALL`, `AgentFileSourceSettings::DEFAULT_SVG_MAX_EDGE_PIXELS`,
+`DriveFilesConversationWidget::DEFAULT_MAX_FILES_PER_CARD`, `CalendarAgendaConversationWidget::DEFAULT_MAX_AGENDA_CALENDARS`,
+`AgentDocumentSettings::DEFAULT_MAX_OCR_PAGES`, `AgentDocumentSettings::DEFAULT_TEXT_FILE_EXTENSIONS`. The base64 cap of a
+screen picture follows its byte cap (`AgentClientToolRequestsService::getMaxPictureBase64Chars()`).
 
 ## Notes per limit
 
@@ -70,8 +74,9 @@ asks the getter, never the constant.
 - **showFiles:** the web card renders up to 100 references (`DRIVE_FILES_MAX_FILES` of the npm package).
 - **copyFiles:** the item cap counts files and empty folders over all targets; a copy into a connected drive is a batch
   step of its own with `driveCopyMaxParts`. Above a cap nothing starts.
-- **Chat post files:** Slack shows 10 files per message; a post with more completes its uploads in groups of 10 (the
-  first carries the text, the rest follow in the same channel and thread).
+- **Chat post files:** Slack shows 10 files per message; a post with more completes its uploads in groups of 10
+  (`SlackAgentConnectionAdapter::MAXIMUM_FILES_PER_UPLOAD_MESSAGE`, Slack's own limit, no setting; the first carries the
+  text, the rest follow in the same channel and thread).
 - **Slack files per message:** files of an inbound message beyond `slackMaxFilesPerMessage` are not taken; each such
   message is a WARNING of the issues log (`SlackAgentConnectionAdapter::reportDroppedFilesOfEvent()`, error group
   `agentConnectionChatFilesDropped`, carrier `AgentConnectionChatFilesDroppedException`), never silent.

@@ -251,7 +251,8 @@ the rasteriser refuses (a DOCTYPE with entities, active content left) gets the r
 `AgentFilePicturesService::SVG_RASTERISATION_FAILED_REASON`; never "no picture". Hosts install `librsvg2-bin` and
 `prlimit` (util-linux) in the image of the workers. It is recognised (`AgentFilePicturesService::isSvgPicture()`: the type `image/svg+xml`
 (`AgentFilePicturesService::SVG_CONTENT_TYPE`) or the extension `.svg` / `.svgz`
-(`AgentFilePicturesService::SVG_FILE_EXTENSIONS`)) from the facts or the listing BEFORE a byte is read, and for a file whose facts or
+(`AgentFilePicturesService::SVG_FILE_EXTENSIONS`)) from the facts or the listing BEFORE a byte is read (a
+`FileContent` already read: `AgentFilePicturesService::isSvgContent()`), and for a file whose facts or
 listing named neither from the type libmagic measures on the bytes (`RasterImageDecoder::describeContentType()`, no
 XML parser) BEFORE the decoder (`requireSvgPictureRasterisable()`, protected). The markup is never parsed, fetched from
 or decoded in the package: the raw bytes go only to Core's rasteriser (`rasterizeSvgToPng()`, protected, the seam a
